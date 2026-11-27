@@ -49,3 +49,6 @@ data/
 .cache/
 tmp/
 
+
+# Local agent worktrees
+.claude/worktrees/
