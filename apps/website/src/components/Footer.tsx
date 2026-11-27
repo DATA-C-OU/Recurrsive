@@ -1,12 +1,9 @@
 import Link from 'next/link';
-import { Github, Mail, Heart } from 'lucide-react';
+import { Github, Heart } from 'lucide-react';
 
 const FOOTER_LINKS = {
   Product: [
     { label: 'Features', href: '/product' },
-    { label: 'Pricing', href: '/pricing' },
-    { label: 'Marketplace', href: '/marketplace' },
-    { label: 'Cloud', href: '/cloud' },
     { label: 'Changelog', href: '/changelog' },
   ],
   Resources: [
@@ -17,25 +14,15 @@ const FOOTER_LINKS = {
     { label: 'Plugin SDK', href: '/docs/plugin-sdk' },
     { label: 'Deployment', href: '/docs/deployment' },
     { label: 'Architecture', href: '/docs/architecture' },
-    { label: 'Blog', href: '/blog' },
-  ],
-  Partners: [
-    { label: 'Partner Program', href: '/partners' },
-    { label: 'Partner Directory', href: '/partners/directory' },
-    { label: 'Certification', href: '/partners/certification' },
-    { label: 'Apply', href: '/partners/apply' },
   ],
   Company: [
-    { label: 'About', href: '/about' },
     { label: 'Contact', href: '/contact' },
-    { label: 'Careers', href: '/about' },
     { label: 'Apache 2.0 License', href: 'https://github.com/Talomia/Recurrsive/blob/main/LICENSE' },
   ],
 };
 
 const SOCIAL_LINKS = [
   { icon: Github, href: 'https://github.com/Talomia/Recurrsive', label: 'GitHub' },
-  { icon: Mail, href: 'mailto:hello@recurrsive.dev', label: 'Email' },
 ];
 
 export function Footer() {
@@ -144,6 +131,9 @@ export function Footer() {
                   <li key={link.label} style={{ marginBottom: '10px' }}>
                     <Link
                       href={link.href}
+                      {...(link.href.startsWith('http')
+                        ? { target: '_blank', rel: 'noopener noreferrer' }
+                        : {})}
                       style={{
                         fontSize: '0.88rem',
                         color: 'var(--text-secondary)',

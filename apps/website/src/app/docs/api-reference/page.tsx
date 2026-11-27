@@ -127,12 +127,6 @@ export default function ApiReferencePage() {
             <div style={{ marginBottom: 16 }}>
               <span className="string">https://your-instance.com/api/v1</span>
             </div>
-            <div style={{ marginBottom: 8 }}>
-              <span className="comment"># Recurrsive Cloud</span>
-            </div>
-            <div>
-              <span className="string">https://api.recurrsive.dev/v1</span>
-            </div>
           </div>
           <div className="glass-card" style={{ padding: 'var(--space-md) var(--space-lg)', borderLeft: '3px solid var(--cyan)' }}>
             <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
@@ -213,32 +207,31 @@ export default function ApiReferencePage() {
                 POST
               </span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                /api/v1/analyses
+                /api/v1/analyze
               </span>
             </div>
           </div>
           <div className="code-block" style={{ marginBottom: 'var(--space-xl)' }}>
-            <div><span className="keyword">curl</span> -X POST <span className="string">https://api.recurrsive.dev/v1/analyses</span> \</div>
+            <div><span className="keyword">curl</span> -X POST <span className="string">http://localhost:3000/api/v1/analyze</span> \</div>
             <div>{'  '}-H <span className="string">&quot;Authorization: Bearer $TOKEN&quot;</span> \</div>
             <div>{'  '}-H <span className="string">&quot;Content-Type: application/json&quot;</span> \</div>
-            <div>{'  '}-d <span className="string">{`'{`}</span></div>
-            <div><span className="string">{'    '}&quot;repository&quot;: &quot;https://github.com/acme/app&quot;,</span></div>
-            <div><span className="string">{'    '}&quot;branch&quot;: &quot;main&quot;,</span></div>
-            <div><span className="string">{'    '}&quot;analyzers&quot;: [&quot;architecture&quot;, &quot;security&quot;, &quot;performance&quot;]</span></div>
-            <div><span className="string">{`  }'`}</span></div>
+            <div>{'  '}-d <span className="string">{`'{ "gitUrl": "https://github.com/acme/app" }'`}</span></div>
           </div>
+          <p className="text-secondary" style={{ marginBottom: 'var(--space-xl)', fontSize: '0.92rem' }}>
+            Send either <code>gitUrl</code> or <code>path</code> (an absolute path on the server). Optional:{' '}
+            <code>analyzers</code> (array), <code>include_reasoning</code> (boolean). The server answers{' '}
+            <code>202 Accepted</code> and runs the analysis in the background; poll{' '}
+            <code>GET /api/v1/analysis/status</code> or listen on the WebSocket.
+          </p>
 
           {/* Response */}
-          <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--space-md)' }}>Response</h3>
+          <h3 style={{ fontSize: '1.1rem', marginBottom: 'var(--space-md)' }}>Response (202)</h3>
           <div className="code-block">
             <div>{`{`}</div>
-            <div>{'  '}<span className="keyword">&quot;id&quot;</span>: <span className="string">&quot;ana_8f3k2j1m&quot;</span>,</div>
-            <div>{'  '}<span className="keyword">&quot;status&quot;</span>: <span className="string">&quot;running&quot;</span>,</div>
-            <div>{'  '}<span className="keyword">&quot;repository&quot;</span>: <span className="string">&quot;https://github.com/acme/app&quot;</span>,</div>
-            <div>{'  '}<span className="keyword">&quot;branch&quot;</span>: <span className="string">&quot;main&quot;</span>,</div>
-            <div>{'  '}<span className="keyword">&quot;analyzers&quot;</span>: [<span className="string">&quot;architecture&quot;</span>, <span className="string">&quot;security&quot;</span>, <span className="string">&quot;performance&quot;</span>],</div>
-            <div>{'  '}<span className="keyword">&quot;created_at&quot;</span>: <span className="string">&quot;2026-07-02T10:30:00Z&quot;</span>,</div>
-            <div>{'  '}<span className="keyword">&quot;estimated_duration&quot;</span>: <span className="number">45</span></div>
+            <div>{'  '}<span className="keyword">&quot;message&quot;</span>: <span className="string">&quot;Analysis started&quot;</span>,</div>
+            <div>{'  '}<span className="keyword">&quot;status&quot;</span>: {`{ … }`},</div>
+            <div>{'  '}<span className="keyword">&quot;project&quot;</span>: <span className="string">&quot;/tmp/…&quot;</span>,</div>
+            <div>{'  '}<span className="keyword">&quot;endpoints&quot;</span>: {`{ "status": "/api/v1/analysis/status", … }`}</div>
             <div>{`}`}</div>
           </div>
         </div>
@@ -303,7 +296,7 @@ export default function ApiReferencePage() {
               <span className="keyword">const</span> <span className="function">ws</span> = <span className="keyword">new</span> <span className="function">WebSocket</span>(
             </div>
             <div style={{ marginBottom: 12 }}>
-              {'  '}<span className="string">&apos;wss://api.recurrsive.dev/v1/ws?token=YOUR_TOKEN&apos;</span>
+              {'  '}<span className="string">&apos;ws://localhost:3000/ws?token=YOUR_TOKEN&apos;</span>
             </div>
             <div>);</div>
             <div style={{ marginTop: 12, marginBottom: 4 }}>

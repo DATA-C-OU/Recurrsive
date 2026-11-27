@@ -28,11 +28,6 @@ describe('Sitemap', () => {
     expect(urls).toContain('https://recurrsive.dev/product');
   });
 
-  it('includes /pricing', () => {
-    const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/pricing');
-  });
-
   it('includes documentation routes', () => {
     const urls = entries.map((e) => e.url);
     expect(urls).toContain('https://recurrsive.dev/docs');
@@ -42,30 +37,17 @@ describe('Sitemap', () => {
     expect(urls).toContain('https://recurrsive.dev/docs/plugin-sdk');
   });
 
-  it('includes /about', () => {
+  it('includes /contact and /changelog', () => {
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/about');
+    expect(urls).toContain('https://recurrsive.dev/contact');
+    expect(urls).toContain('https://recurrsive.dev/changelog');
   });
 
-  it('includes /blog', () => {
-    const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/blog');
-  });
-
-  it('includes /marketplace', () => {
-    const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/marketplace');
-  });
-
-  it('includes /partners routes', () => {
-    const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/partners');
-    expect(urls).toContain('https://recurrsive.dev/partners/directory');
-  });
-
-  it('includes /cloud', () => {
-    const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.dev/cloud');
+  it('does not include removed pages', () => {
+    const paths = entries.map((e) => e.url.replace('https://recurrsive.dev', ''));
+    for (const removed of ['/pricing', '/cloud', '/marketplace', '/partners', '/about', '/blog']) {
+      expect(paths.some((p) => p === removed || p.startsWith(`${removed}/`))).toBe(false);
+    }
   });
 
   it('every entry has a lastModified date', () => {

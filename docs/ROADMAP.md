@@ -10,8 +10,8 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 |---|---|---|
 | Build + typecheck | ✅ | `pnpm build && pnpm typecheck` pass |
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
-| Unit tests | ✅ | `pnpm test` all pass, including with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials) |
-| Dashboard typecheck | ✅ | added `typecheck` script (was unchecked; 22 errors in tests fixed) |
+| Unit tests | ✅ | `turbo run test --force`: 3,303 passed, 0 failed, with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
+| Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
 | CI | 🟡 | `.github/workflows/ci.yml` added (build, typecheck, lint, test); ✅ once a run is green on GitHub |
 | CLI `analyze` on a local repo | 🟡 | runs; false positives; 0 opportunities without an LLM key |
 | Knowledge graph / digital twin | 🟡 | random IDs per run, no incremental model; AGE untested, injectable |
@@ -25,14 +25,15 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Persistence | ❌ | generic kv JSONB, no migrations/tenancy |
 | Dashboard | 🟡 | wired to API; fake chat; errors shown as zeros |
 | MCP | ❌ | 27/42 tools always 401 |
-| Website | ❌ | false compliance/SLA/pricing/customer claims; forms discard input |
+| Website | 🟡 | fictional pages removed (cloud, billing, partners, marketplace, pricing, about, blog); contact routes to GitHub; API example matches the real endpoint. Landing/product copy still to be rewritten for the chosen positioning |
 
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
 - [x] Lint clean across all packages (0 errors)
 - [ ] Dashboard data fetching via one hook; re-enable `set-state-in-effect` as error
-- [ ] Website: remove false claims and fake data; forms either submit for real or are removed
+- [x] Website: remove false claims and fake data; no form discards input
+- [ ] Website: rewrite landing/product copy for the chosen wedge (needs decision a/b)
 - [ ] Server: SAML verified via a vetted library or disabled; refuse to boot with default/weak secrets or demo users in production; deny-by-default authorization with a route-enumeration test; auth on export/download
 
 ## Phase 1 — The core loop (pending owner decisions a–d)

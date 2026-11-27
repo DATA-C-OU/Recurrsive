@@ -337,7 +337,7 @@ export default function ProductPage() {
             Open source. Apache 2.0. Start analyzing in 5 minutes.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-md)' }}>
-            <Link href="/cloud" className="btn btn-primary btn-lg">
+            <Link href="/docs/getting-started" className="btn btn-primary btn-lg">
               Get Started <ArrowRight size={18} />
             </Link>
             <Link href="/docs" className="btn btn-secondary btn-lg">

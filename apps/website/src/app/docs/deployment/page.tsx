@@ -8,7 +8,6 @@ import {
   Globe,
   Shield,
   Activity,
-  Cloud,
   CheckCircle2,
   Settings,
   AlertTriangle,
@@ -17,7 +16,7 @@ import {
 export const metadata: Metadata = {
   title: 'Deployment Guide — Recurrsive Docs',
   description:
-    'Deploy Recurrsive in production with Docker Compose, Kubernetes, or Recurrsive Cloud. Includes environment config and monitoring.',
+    'Self-host Recurrsive with Docker Compose or Kubernetes. Includes environment config and monitoring.',
 };
 
 const ENV_VARS = [
@@ -58,8 +57,7 @@ export default function DeploymentPage() {
               lineHeight: 1.7,
             }}
           >
-            Deploy Recurrsive in production with Docker Compose, Kubernetes, or let us handle
-            infrastructure with Recurrsive Cloud.
+            Self-host Recurrsive with Docker Compose or Kubernetes.
           </p>
         </div>
       </section>
@@ -278,35 +276,6 @@ export default function DeploymentPage() {
         </div>
       </section>
 
-      {/* Recurrsive Cloud */}
-      <section className="section-sm">
-        <div className="container" style={{ maxWidth: 900 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: 'var(--space-xl)' }}>
-            <Cloud size={28} style={{ color: 'var(--cyan)' }} />
-            <h2 style={{ fontSize: '1.5rem' }}>
-              Recurrsive <span className="text-gradient">Cloud</span>
-            </h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-xl)', lineHeight: 1.7 }}>
-            Skip infrastructure management entirely. Recurrsive Cloud provides a fully managed
-            deployment with automatic scaling, backups, and updates.
-          </p>
-          <div className="grid-3">
-            {[
-              { title: 'Managed Infrastructure', desc: 'Auto-scaling, HA, zero-downtime deploys' },
-              { title: 'Automatic Backups', desc: 'Daily backups with 30-day retention' },
-              { title: 'SOC 2 Compliant', desc: 'Enterprise security and audit controls' },
-            ].map((item) => (
-              <div key={item.title} className="glass-card" style={{ textAlign: 'center', padding: 'var(--space-lg)' }}>
-                <CheckCircle2 size={24} style={{ color: 'var(--green)', marginBottom: 'var(--space-sm)' }} />
-                <h4 style={{ fontSize: '0.95rem', marginBottom: 4 }}>{item.title}</h4>
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)' }}>{item.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Monitoring */}
       <section className="section-sm" style={{ background: 'var(--bg-secondary)' }}>
         <div className="container" style={{ maxWidth: 900 }}>
@@ -363,11 +332,11 @@ export default function DeploymentPage() {
             Ready to <span className="text-gradient">Deploy?</span>
           </h2>
           <p style={{ color: 'var(--text-secondary)', maxWidth: 500, margin: '0 auto var(--space-xl)', lineHeight: 1.7 }}>
-            Start with Docker Compose for the fastest path, or explore Recurrsive Cloud for managed hosting.
+            Start with Docker Compose for the fastest path.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
-            <Link href="/cloud" className="btn btn-primary btn-lg">
-              Try Recurrsive Cloud <ArrowRight size={18} />
+            <Link href="/docs/getting-started" className="btn btn-primary btn-lg">
+              Getting Started <ArrowRight size={18} />
             </Link>
             <Link href="/docs/architecture" className="btn btn-secondary btn-lg">
               Architecture Guide

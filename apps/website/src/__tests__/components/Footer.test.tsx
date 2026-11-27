@@ -34,7 +34,7 @@ describe('Footer', () => {
     const headingTexts = headings.map((h) => h.textContent);
     expect(headingTexts).toContain('Product');
     expect(headingTexts).toContain('Resources');
-    expect(headingTexts).toContain('Partners');
+    expect(headingTexts).not.toContain('Partners');
     expect(headingTexts).toContain('Company');
   });
 
@@ -44,9 +44,6 @@ describe('Footer', () => {
     const links = footer.querySelectorAll('a');
     const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
     expect(hrefs).toContain('/product');
-    expect(hrefs).toContain('/pricing');
-    expect(hrefs).toContain('/marketplace');
-    expect(hrefs).toContain('/cloud');
     expect(hrefs).toContain('/changelog');
   });
 
@@ -62,14 +59,12 @@ describe('Footer', () => {
     expect(hrefs).toContain('/docs/plugin-sdk');
   });
 
-  it('renders partner links', () => {
+  it('does not link to removed pages', () => {
     const { container } = render(<Footer />);
-    const footer = container.querySelector('footer')!;
-    const links = footer.querySelectorAll('a');
-    const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
-    expect(hrefs).toContain('/partners');
-    expect(hrefs).toContain('/partners/directory');
-    expect(hrefs).toContain('/partners/certification');
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href') ?? '');
+    for (const removed of ['/pricing', '/cloud', '/marketplace', '/partners', '/about', '/blog']) {
+      expect(hrefs.some((h) => h === removed || h.startsWith(`${removed}/`))).toBe(false);
+    }
   });
 
   it('renders company links', () => {
@@ -77,7 +72,6 @@ describe('Footer', () => {
     const footer = container.querySelector('footer')!;
     const links = footer.querySelectorAll('a');
     const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
-    expect(hrefs).toContain('/about');
     expect(hrefs).toContain('/contact');
   });
 
