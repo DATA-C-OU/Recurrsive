@@ -112,6 +112,15 @@ function enforce(access: Exclude<Access, 'public'>): onRequestHookHandler {
 /** Access level resolved for each registered route, for auditing and tests. */
 export const routeAccess = new Map<string, Access>();
 
+/** Every registered route with its access level and schema (source of the OpenAPI document). */
+export interface CatalogRoute {
+  method: string;
+  url: string;
+  access: Access;
+  schema?: RouteOptions['schema'];
+}
+export const routeCatalog: CatalogRoute[] = [];
+
 /**
  * Install the access layer. Must be called before any route is registered,
  * after an app-level onRequest hook that populates `request.user`
@@ -125,7 +134,10 @@ export function registerAccessControl(app: FastifyInstance): void {
     // A route object serving several methods gets the strictest level among them.
     const order: Access[] = ['admin', 'analyst', 'viewer', 'public'];
     const access = order.find((a) => levels.has(a)) ?? 'admin';
-    for (const m of methods) routeAccess.set(`${m.toUpperCase()} ${route.url}`, access);
+    for (const m of methods) {
+      routeAccess.set(`${m.toUpperCase()} ${route.url}`, access);
+      if (m.toUpperCase() !== 'HEAD') routeCatalog.push({ method: m.toUpperCase(), url: route.url, access, ...(route.schema ? { schema: route.schema } : {}) });
+    }
     if (access === 'public') return;
 
     // onRequest: runs before body parsing and schema validation.

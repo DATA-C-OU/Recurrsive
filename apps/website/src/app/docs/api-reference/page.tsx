@@ -341,11 +341,11 @@ export default function ApiReferencePage() {
             OpenAPI <span className="text-gradient">Specification</span>
           </h2>
           <p style={{ color: 'var(--text-secondary)', maxWidth: 500, margin: '0 auto var(--space-xl)', lineHeight: 1.7 }}>
-            Import our OpenAPI 3.1 spec into Postman, Insomnia, or generate client SDKs in any language.
+            Every server generates its OpenAPI 3.1 document from the routes it actually registers, including the role each operation requires. Fetch it from your deployment at <code>/api/v1/openapi.json</code>, or browse it at <code>/api/docs</code>.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
-            <Link href="https://github.com/Talomia/Recurrsive/blob/main/docs/openapi.yaml" className="btn btn-primary btn-lg" target="_blank">
-              <ExternalLink size={18} /> Download OpenAPI Spec
+            <Link href="https://github.com/Talomia/Recurrsive/blob/main/apps/server/src/routes/openapi.ts" className="btn btn-primary btn-lg" target="_blank">
+              <ExternalLink size={18} /> How the spec is generated
             </Link>
             <Link href="/docs/getting-started" className="btn btn-secondary btn-lg">
               Getting Started <ArrowRight size={18} />

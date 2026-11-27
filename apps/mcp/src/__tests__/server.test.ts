@@ -3,8 +3,8 @@
  *
  * Tests cover:
  * - Server has correct name and version
- * - All 42 tools are registered
- * - All 16 resources are registered
+ * - All 33 tools are registered
+ * - All 12 resources are registered
  * - All 21 prompts are registered
  * - Tools have valid schemas (verified by spy call args)
  * - createServer returns a valid McpServer instance
@@ -180,9 +180,9 @@ describe('MCP Server', () => {
   // ── Tool Registration ──────────────────────────────────────────────────
 
   describe('tool registration', () => {
-    it('registers exactly 42 tools', () => {
+    it('registers exactly 33 tools', () => {
       createServer();
-      expect(mockTool).toHaveBeenCalledTimes(42);
+      expect(mockTool).toHaveBeenCalledTimes(33);
     });
 
     it('registers "analyze_project" tool', () => {
@@ -345,21 +345,7 @@ describe('MCP Server', () => {
       expect(toolNames).toContain('get_batch_status');
     });
 
-    it('registers "list_experiments" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('list_experiments');
-    });
 
-    it('registers "create_experiment" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('create_experiment');
-    });
 
     it('registers "search_codebase" tool', () => {
       createServer();
@@ -409,13 +395,13 @@ describe('MCP Server', () => {
       expect(toolNames).toContain('compare_analysis_runs');
     });
 
-    it('all 42 tool names are unique', () => {
+    it('all 33 tool names are unique', () => {
       createServer();
       const toolNames = mockTool.mock.calls.map(
         (call: unknown[]) => call[0],
       );
       const uniqueNames = new Set(toolNames);
-      expect(uniqueNames.size).toBe(42);
+      expect(uniqueNames.size).toBe(33);
     });
 
     it('each tool has a description string as second argument', () => {
@@ -452,9 +438,9 @@ describe('MCP Server', () => {
   // ── Resource Registration ──────────────────────────────────────────────
 
   describe('resource registration', () => {
-    it('registers exactly 16 resources', () => {
+    it('registers exactly 12 resources', () => {
       createServer();
-      expect(mockResource).toHaveBeenCalledTimes(16);
+      expect(mockResource).toHaveBeenCalledTimes(12);
     });
 
     it('registers "health-latest" resource', () => {
@@ -509,25 +495,9 @@ describe('MCP Server', () => {
       expect(uris).toContain('recurrsive://policies/active');
       expect(uris).toContain('recurrsive://webhooks/status');
       expect(uris).toContain('recurrsive://analytics/summary');
-      expect(uris).toContain('recurrsive://experiments/active');
-      expect(uris).toContain('recurrsive://experiments/results');
     });
 
-    it('registers "experiments-active" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('experiments-active');
-    });
 
-    it('registers "experiments-results" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('experiments-results');
-    });
 
     it('registers "analytics-summary" resource', () => {
       createServer();

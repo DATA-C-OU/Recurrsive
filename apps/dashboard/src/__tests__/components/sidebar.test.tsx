@@ -37,7 +37,6 @@ describe('Sidebar', () => {
     render(<Sidebar />);
     // Intelligence section (expanded by default)
     expect(screen.getByText('Overview')).toBeInTheDocument();
-    expect(screen.getByText('Forecasting')).toBeInTheDocument();
     expect(screen.getByText('Health')).toBeInTheDocument();
     expect(screen.getByText('Timeline')).toBeInTheDocument();
     expect(screen.getByText('Comparisons')).toBeInTheDocument();
@@ -61,8 +60,6 @@ describe('Sidebar', () => {
     expect(screen.getByText('Scheduling')).toBeInTheDocument();
     expect(screen.getByText('Reports')).toBeInTheDocument();
     expect(screen.getByText('Search')).toBeInTheDocument();
-    expect(screen.getByText('Experiments')).toBeInTheDocument();
-    expect(screen.getByText('Simulation')).toBeInTheDocument();
     expect(screen.getByText('Snapshots')).toBeInTheDocument();
 
     // Expand Administration
@@ -77,8 +74,6 @@ describe('Sidebar', () => {
     expect(screen.getByText('Data Masking')).toBeInTheDocument();
     expect(screen.getByText('Webhooks')).toBeInTheDocument();
     expect(screen.getByText('Notifications')).toBeInTheDocument();
-    expect(screen.getByText('Marketplace')).toBeInTheDocument();
-    expect(screen.getByText('Plugins')).toBeInTheDocument();
     expect(screen.getByText('SSO')).toBeInTheDocument();
     expect(screen.getByText('Tenants')).toBeInTheDocument();
   });
@@ -87,7 +82,7 @@ describe('Sidebar', () => {
     render(<Sidebar />);
     // By default, only expanded section links are visible (10 links)
     const links = screen.getAllByRole('link');
-    expect(links.length).toBe(10);
+    expect(links.length).toBe(9);
   });
 
   it('renders all links when all sections are expanded', () => {
@@ -101,7 +96,7 @@ describe('Sidebar', () => {
 
     const links = screen.getAllByRole('link');
     // 5 (Intelligence) + 5 (Analysis) + 7 (Operations) + 12 (Administration) = 29 items
-    expect(links.length).toBe(29);
+    expect(links.length).toBe(24);
   });
 });
 

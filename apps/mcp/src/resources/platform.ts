@@ -7,9 +7,7 @@
  * AI assistants can read without side effects:
  *
  * - `recurrsive://platform/status` — Platform status overview
- * - `recurrsive://plugins/installed` — Installed plugins list
  * - `recurrsive://tenants/overview` — Multi-tenant overview
- * - `recurrsive://benchmarks/latest` — Latest cloud benchmarks
  *
  * @packageDocumentation
  */
@@ -27,28 +25,12 @@ interface HealthResponse {
   uptime: string;
 }
 
-interface Plugin {
-  name: string;
-  version: string;
-  status: string;
-  type: string;
-}
-
 interface Tenant {
   name: string;
   tier: string;
   projects: number;
   usagePct: number;
   activeUsers: number;
-}
-
-interface Benchmark {
-  name: string;
-  result: string;
-  baseline: string;
-  delta: string;
-  runDate?: string;
-  environment?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,43 +79,6 @@ export function registerPlatformResources(server: McpServer): void {
     },
   );
 
-  // ── recurrsive://plugins/installed ──────────────────────────────────────
-
-  server.resource(
-    'plugins-installed',
-    'recurrsive://plugins/installed',
-    {
-      description: 'List of installed plugins with version, status, and capabilities.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      let plugins: Plugin[] = [];
-
-      try {
-        plugins = await apiGet<Plugin[]>('/api/v1/plugins');
-      } catch {
-        // API unavailable — fall back to empty list
-      }
-
-      const lines = [
-        '# Installed Plugins',
-        '',
-        `**Total:** ${plugins.length}`,
-        `**Active:** ${plugins.filter(p => p.status === 'active').length}`,
-        '',
-        '| Plugin | Version | Status | Type |',
-        '| --- | --- | --- | --- |',
-      ];
-
-      for (const p of plugins) {
-        const icon = p.status === 'active' ? '✅' : '⏸️';
-        lines.push(`| ${p.name} | ${p.version} | ${icon} ${p.status} | ${p.type} |`);
-      }
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
-    },
-  );
-
   // ── recurrsive://tenants/overview ───────────────────────────────────────
 
   server.resource(
@@ -148,7 +93,7 @@ export function registerPlatformResources(server: McpServer): void {
       let tenants: Tenant[] = [];
 
       try {
-        tenants = await apiGet<Tenant[]>('/api/v1/multi-tenant/tenants');
+        tenants = await apiGet<Tenant[]>('/api/v1/tenants');
       } catch {
         // API unavailable — fall back to empty list
       }
@@ -171,46 +116,4 @@ export function registerPlatformResources(server: McpServer): void {
     },
   );
 
-  // ── recurrsive://benchmarks/latest ──────────────────────────────────────
-
-  server.resource(
-    'benchmarks-latest',
-    'recurrsive://benchmarks/latest',
-    {
-      description: 'Latest cloud benchmark results including analysis throughput, ' +
-        'graph query latency, and memory efficiency metrics.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      let benchmarks: Benchmark[] = [];
-
-      try {
-        benchmarks = await apiGet<Benchmark[]>('/api/v1/cloud/benchmarks');
-      } catch {
-        // API unavailable — fall back to empty list
-      }
-
-      const lines = [
-        '# Latest Benchmarks',
-        '',
-      ];
-
-      if (benchmarks.length === 0) {
-        lines.push('No benchmark data available. Ensure the Recurrsive server is running.');
-      } else {
-        lines.push(
-          '| Benchmark | Result | Baseline | Delta |',
-          '| --- | --- | --- | --- |',
-        );
-
-        for (const b of benchmarks) {
-          lines.push(`| ${b.name} | ${b.result} | ${b.baseline} | ${b.delta} |`);
-        }
-
-        lines.push('', '> Benchmarks are updated after each scheduled performance run.');
-      }
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
-    },
-  );
 }

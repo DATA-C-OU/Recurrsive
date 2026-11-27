@@ -354,7 +354,7 @@ recurrsive/
 │   ├── PRD.md              # Product requirements
 │   ├── STRATEGY.md         # Product strategy & business model
 │   ├── ROADMAP.md          # Phased roadmap
-│   └── openapi.yaml        # OpenAPI 3.0 specification
+│   └── …                   # API reference is generated: GET /api/v1/openapi.json
 ├── easypanel.json      # EasyPanel "Create from Schema" config
 └── turbo.json          # Turborepo build orchestration
 ```

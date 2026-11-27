@@ -10,7 +10,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 |---|---|---|
 | Build + typecheck | ✅ | `pnpm build && pnpm typecheck` pass |
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
-| Unit tests | ✅ | `turbo run test --force`: 2,513 passed, 0 failed (fabricated-behaviour tests removed with their code), with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
+| Unit tests | ✅ | `turbo run test --force`: 2,439 passed, 0 failed (fabricated-behaviour tests removed with their code), with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
 | Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
 | CI | 🟡 | `.github/workflows/ci.yml` added (build, typecheck, lint, test); ✅ once a run is green on GitHub |
 | CLI `analyze` on a local repo | ✅ | shared pipeline; WeRhythm (1,308 files): 12,996 entities, 128 findings → 9 ranked opportunities in ~6 s, spot-checked true positives; end-to-end CLI tests |
@@ -56,6 +56,14 @@ connect → digital twin → evidence-backed findings → ranked opportunities w
 - [ ] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
 - [ ] CLI/MCP/dashboard authenticated end to end against the server
 
-## Frozen until the loop is proven
+## Removed (fabricated or hollow) — 2026-11-27
 
-Marketplace, partners, cloud, forecasting, plugin ecosystem, extra dashboard pages beyond the loop.
+Removed from server, dashboard, CLI and MCP because they returned invented data or did nothing real:
+Recurrsive Cloud tiers/prices/SLAs, partners & certification, marketplace, ecosystem overview, simulations and
+"generated PRs" (invented latency/cost/health deltas), forecasting (extrapolated an arbitrary score), plugins
+(installs that loaded nothing), intelligence packs (could never be created), confidence "predictions",
+experiments. Real replacements planned: a rules catalogue with per-project rule configuration (instead of
+plugins/packs) and an outcome-verification loop (instead of confidence predictions).
+
+The hand-written OpenAPI files (28 of ~200 operations) were replaced by a document generated from the
+registered routes (`GET /api/v1/openapi.json`), including each operation's required role.

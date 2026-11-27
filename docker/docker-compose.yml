@@ -60,7 +60,6 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3100,http://localhost:3200}
       # Tier configuration
       ENABLE_ENTERPRISE: ${ENABLE_ENTERPRISE:-true}
-      ENABLE_ECOSYSTEM: ${ENABLE_ECOSYSTEM:-true}
     ports:
       - "3000:3000"
     volumes:

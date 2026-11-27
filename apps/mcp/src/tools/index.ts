@@ -12,13 +12,10 @@ import { registerInspectTools } from './inspect.js';
 import { registerGovernanceTools } from './governance.js';
 import { registerWebhookTools } from './webhooks.js';
 import { registerBatchTools } from './batch.js';
-import { registerExperimentTools } from './experiments.js';
 import { registerSearchTools } from './search.js';
 import { registerSnapshotTools } from './snapshots.js';
 import { registerExportTools } from './export.js';
 import { registerProjectTools } from './projects.js';
-import { registerForecastTools } from './forecasting.js';
-import { registerIntelligenceTools } from './intelligence.js';
 import { registerPlatformTools } from './platform.js';
 
 /**
@@ -32,12 +29,9 @@ export function registerTools(server: McpServer): void {
   registerGovernanceTools(server);
   registerWebhookTools(server);
   registerBatchTools(server);
-  registerExperimentTools(server);
   registerSearchTools(server);
   registerSnapshotTools(server);
   registerExportTools(server);
   registerProjectTools(server);
-  registerForecastTools(server);
-  registerIntelligenceTools(server);
   registerPlatformTools(server);
 }

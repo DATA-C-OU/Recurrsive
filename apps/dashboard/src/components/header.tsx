@@ -268,7 +268,6 @@ interface CommandItem {
 const COMMAND_ITEMS: CommandItem[] = [
   // Intelligence
   { label: 'Overview', href: '/', icon: LayoutDashboard, group: 'Pages' },
-  { label: 'Forecasting', href: '/forecasting', icon: Brain, group: 'Pages' },
   { label: 'Health', href: '/health', icon: HeartPulse, group: 'Pages' },
   { label: 'Timeline', href: '/timeline', icon: Clock, group: 'Pages' },
   { label: 'Comparisons', href: '/comparisons', icon: GitCompare, group: 'Pages' },
@@ -282,8 +281,6 @@ const COMMAND_ITEMS: CommandItem[] = [
   { label: 'Batch', href: '/batch', icon: Layers, group: 'Pages' },
   { label: 'Scheduling', href: '/scheduling', icon: Calendar, group: 'Pages' },
   { label: 'Reports', href: '/reports', icon: FileText, group: 'Pages' },
-  { label: 'Experiments', href: '/experiments', icon: FlaskConical, group: 'Pages' },
-  { label: 'Simulation', href: '/simulation', icon: Bot, group: 'Pages' },
   { label: 'Snapshots', href: '/snapshots', icon: Camera, group: 'Pages' },
   // Administration
   { label: 'Users', href: '/users', icon: Users, group: 'Pages' },
@@ -294,8 +291,6 @@ const COMMAND_ITEMS: CommandItem[] = [
   { label: 'Data Masking', href: '/data-masking', icon: Eye, group: 'Pages' },
   { label: 'Webhooks', href: '/webhooks', icon: Webhook, group: 'Pages' },
   { label: 'Notifications', href: '/notifications', icon: Bell, group: 'Pages' },
-  { label: 'Marketplace', href: '/marketplace', icon: Zap, group: 'Pages' },
-  { label: 'Plugins', href: '/plugins', icon: Package, group: 'Pages' },
   { label: 'SSO', href: '/sso', icon: KeyRound, group: 'Pages' },
   { label: 'Tenants', href: '/tenants', icon: Building2, group: 'Pages' },
   // Actions

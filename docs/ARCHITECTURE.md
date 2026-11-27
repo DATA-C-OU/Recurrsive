@@ -1753,7 +1753,7 @@ recurrsive/
 │   ├── PLUGIN_SDK.md
 │   ├── ROADMAP.md
 │   ├── STRATEGY.md
-│   └── openapi.yaml
+│   └── (API reference: served live at /api/v1/openapi.json)
 │
 ├── packages/
 │   ├── core/                 # Shared types, schemas, utilities
@@ -2517,7 +2517,6 @@ stateDiagram-v2
 | `GITHUB_TOKEN` | No | — | GitHub personal access token for collectors |
 | `SLACK_WEBHOOK_URL` | No | — | Slack notification webhook |
 | `ENABLE_ENTERPRISE` | No | `true` | Set to `false` to disable Tier 2 Enterprise routes (SSO, multi-tenant, secrets, data masking) |
-| `ENABLE_ECOSYSTEM` | No | `true` | Set to `false` to disable Tier 3 Ecosystem routes (cloud, marketplace, partners) |
 | `ALLOW_DEMO_USERS` | No | `false` | Enable demo accounts for local development. Refused in production. |
 | `JWT_SECRET` | Prod | random per process (dev) | HMAC-SHA256 secret for JWT signing. Production refuses to start unless it is ≥ 32 chars and not a placeholder. |
 | `SECRETS_ENCRYPTION_KEY` | Prod (enterprise) | random per process (dev) | AES-256-GCM key for stored secrets. Same rules as `JWT_SECRET`. |
