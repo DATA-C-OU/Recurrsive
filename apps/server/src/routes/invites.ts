@@ -13,7 +13,7 @@
 import type { FastifyInstance } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { authMiddleware, createToken } from '../middleware/auth.js';
+import { authMiddleware, issueSessionToken } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import { store } from '../store.js';
 import { createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
@@ -322,7 +322,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
       await store.set<Invite>(INVITES_TABLE, invite.id, invite);
 
       // Generate a JWT token for the new user
-      const jwtToken = createToken(newUser.id, invite.role, undefined, username);
+      const { token: jwtToken } = await issueSessionToken({ id: newUser.id, role: invite.role, username }, request, 'invite');
 
       logger.info(`Invite '${invite.id}' accepted by '${username}'`);
       return reply.status(201).send({

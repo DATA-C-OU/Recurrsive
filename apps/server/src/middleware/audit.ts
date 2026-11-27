@@ -5,7 +5,8 @@
  *
  * Registers a Fastify `onResponse` hook that captures request metadata,
  * authenticated user info, action classification, and timing for every
- * request. Events are stored in an in-memory circular buffer (last 1000).
+ * request. Events are persisted (newest AUDIT_MAX_EVENTS kept); credentials in
+ * query strings are redacted before storage.
  *
  * @packageDocumentation
  */
@@ -94,7 +95,25 @@ export interface AuditStats {
 // In-memory circular buffer
 // ---------------------------------------------------------------------------
 
-const MAX_EVENTS = 1000;
+/** Events kept (oldest trimmed first). AUDIT_MAX_EVENTS, default 20,000. */
+const MAX_EVENTS = Math.max(1000, Number(process.env['AUDIT_MAX_EVENTS'] ?? 20_000) || 20_000);
+
+const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key|key|secret|password|code|signature|sig)$/i;
+
+/** Remove credentials from a request URL before it is stored (e.g. the WebSocket ?token=). */
+export function redactUrl(url: string): string {
+  const q = url.indexOf('?');
+  if (q < 0) return url;
+  const params = new URLSearchParams(url.slice(q + 1));
+  let changed = false;
+  for (const key of [...params.keys()]) {
+    if (SENSITIVE_PARAM.test(key)) {
+      params.set(key, '[REDACTED]');
+      changed = true;
+    }
+  }
+  return changed ? `${url.slice(0, q)}?${params.toString()}` : url;
+}
 
 /** Debounce trim — only run trim every N events instead of on every request. */
 const TRIM_INTERVAL = 50;
@@ -231,7 +250,7 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
       id: generateId(),
       timestamp: nowISO(),
       method: request.method,
-      url: request.url,
+      url: redactUrl(request.url),
       statusCode: reply.statusCode,
       action: classifyAction(request.method, request.url),
       duration_ms: Math.round(reply.elapsedTime),

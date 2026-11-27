@@ -12,7 +12,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import { createToken } from '../middleware/auth.js';
+import { issueSessionToken } from '../middleware/auth.js';
+import { store } from '../store.js';
 import { createUser, countUsers } from '../middleware/users.js';
 
 const logger = createLogger({ context: { component: 'server:routes:setup' } });
@@ -82,10 +83,22 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
 
     const { username, email, password, displayName } = request.body ?? {};
 
-    if (!username || !email || !password) {
+    if (typeof username !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !username || !email || !password) {
       return reply.status(400).send({
         error: 'Bad Request',
         message: '"username", "email", and "password" are required for initial setup',
+      });
+    }
+    if (password.length < 12) {
+      return reply.status(400).send({ error: 'Bad Request', message: 'The admin password must be at least 12 characters' });
+    }
+
+    // Atomic claim: of concurrent setup requests exactly one proceeds.
+    const claimed = await store.insertIfAbsent('system', 'setup', { claimedAt: new Date().toISOString(), username });
+    if (!claimed) {
+      return reply.status(409).send({
+        error: 'Conflict',
+        message: 'Setup has already been completed. Use the admin panel to manage users.',
       });
     }
 
@@ -98,7 +111,7 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
         displayName: displayName ?? username,
       });
 
-      const token = createToken(user.id, 'admin', undefined, user.username);
+      const { token } = await issueSessionToken({ id: user.id, role: 'admin', username: user.username }, request, 'setup');
 
       logger.info(`Initial setup completed — admin user '${username}' created`);
 
@@ -110,6 +123,8 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
         message: 'Setup complete — first admin user created',
       });
     } catch (err) {
+      // Release the claim so setup can be retried after a failure.
+      await store.delete('system', 'setup');
       logger.error(`Setup failed: ${err instanceof Error ? err.message : String(err)}`);
       return reply.status(500).send({
         error: 'Internal Server Error',

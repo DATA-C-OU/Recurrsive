@@ -9,6 +9,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { VERSION } from '@recurrsive/core';
+import { createHash } from 'node:crypto';
 
 const OPENAPI_SPEC = {
   openapi: '3.1.0',
@@ -21,7 +22,7 @@ const OPENAPI_SPEC = {
   },
   servers: [
     { url: `http://localhost:${process.env['PORT'] ?? '3000'}`, description: 'Local development' },
-    { url: 'https://api.recurrsive.dev', description: 'Production' },
+    ...(process.env['PUBLIC_URL'] ? [{ url: process.env['PUBLIC_URL'], description: 'This deployment' }] : []),
   ],
   tags: [
     { name: 'Health', description: 'Health check and system status' },
@@ -2274,23 +2275,21 @@ export async function registerOpenAPIRoutes(app: FastifyInstance): Promise<void>
    * Serves a minimal Swagger UI page.
    */
   app.get('/api/docs', async (_request, reply) => {
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Recurrsive API — Documentation</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css" />
-  <style>
+    return reply
+      .header('Content-Type', 'text/html; charset=utf-8')
+      .header('Content-Security-Policy', DOCS_CSP)
+      .send(DOCS_HTML);
+  });
+}
+
+// ── Swagger UI page with a hash-based CSP ─────────────────────────────────────
+const SWAGGER_UI = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14';
+const DOCS_STYLE = `
     body { margin: 0; background: #0a0a0f; }
     .swagger-ui .topbar { display: none; }
     .swagger-ui { max-width: 1200px; margin: 0 auto; padding: 20px; }
-  </style>
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
+  `;
+const DOCS_SCRIPT = `
     SwaggerUIBundle({
       url: '/api/v1/openapi.json',
       dom_id: '#swagger-ui',
@@ -2298,9 +2297,31 @@ export async function registerOpenAPIRoutes(app: FastifyInstance): Promise<void>
       presets: [SwaggerUIBundle.presets.apis],
       layout: 'BaseLayout',
     });
-  </script>
+  `;
+const sha256 = (text: string): string => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
+const DOCS_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recurrsive API — Documentation</title>
+  <link rel="stylesheet" href="${SWAGGER_UI}/swagger-ui.css" />
+  <style>${DOCS_STYLE}</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="${SWAGGER_UI}/swagger-ui-bundle.js"></script>
+  <script>${DOCS_SCRIPT}</script>
 </body>
 </html>`;
-    return reply.header('Content-Type', 'text/html').send(html);
-  });
-}
+const DOCS_CSP = [
+  "default-src 'none'",
+  `script-src https://cdn.jsdelivr.net ${sha256(DOCS_SCRIPT)}`,
+  `style-src https://cdn.jsdelivr.net ${sha256(DOCS_STYLE)}`,
+  "img-src 'self' data: https://cdn.jsdelivr.net",
+  "font-src https://cdn.jsdelivr.net data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');

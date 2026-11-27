@@ -30,6 +30,7 @@
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/collectors": "workspace:*",
     "@recurrsive/core": "workspace:*",
+    "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/policy": "workspace:*",
@@ -39,7 +40,7 @@
     "better-sqlite3": "^11.0.0",
     "fastify": "^5.0.0",
     "pg": "^8.13.0",
-    "@recurrsive/engine": "workspace:*"
+    "undici": "^6.21.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",

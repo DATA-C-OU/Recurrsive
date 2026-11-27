@@ -10,6 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { safeFetch } from '../security/outbound.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -108,7 +109,7 @@ async function deliverNotification(
       ? JSON.stringify({ text: message })
       : JSON.stringify({ message, channel, timestamp: new Date().toISOString() });
 
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,

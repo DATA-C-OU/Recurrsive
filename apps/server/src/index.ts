@@ -62,13 +62,25 @@ export interface ServerOptions {
  * await app.listen({ port: 3000, host: '0.0.0.0' });
  * ```
  */
+/** `TRUST_PROXY`: unset/false → none; an integer → that many hops; otherwise a comma-separated list of addresses/CIDRs. */
+export function parseTrustProxy(value: string | undefined): boolean | number | string[] {
+  if (!value || value === 'false' || value === '0') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === 'true') {
+    throw new Error('TRUST_PROXY=true would let any client spoof its IP; set the number of proxy hops (e.g. 1) or the proxy addresses');
+  }
+  return value.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
   // Refuse to start in production with default/weak secrets or demo users.
   assertSecureConfig();
 
   const app = Fastify({
     logger: options?.logger ?? true,
-    trustProxy: true, // Behind EasyPanel reverse proxy — trust X-Forwarded-* headers
+    // Which X-Forwarded-* hops to believe. Unset: none (direct exposure).
+    // Behind one reverse proxy (EasyPanel/Traefik, nginx): TRUST_PROXY=1.
+    trustProxy: parseTrustProxy(process.env['TRUST_PROXY']),
   });
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
@@ -90,8 +102,18 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   });
 
   // Register security headers (X-Frame-Options, CSP, etc.)
+  // JSON API: nothing should ever be rendered or framed. Routes that serve
+  // HTML (the API docs page) set their own, narrower policy.
   await app.register(helmet, {
-    contentSecurityPolicy: false, // Allow Swagger UI inline scripts
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
   });
 
   // Register rate limiting (skip if explicitly disabled)

@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { generateId, nowISO } from '@recurrsive/core';
-import { createToken, authMiddleware } from '../middleware/auth.js';
+import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { findOrCreateSSOUser } from '../middleware/users.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
@@ -247,7 +247,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     const username = ssoUser?.username ?? assertion.userId;
 
     // Create JWT token for the SSO user
-    const token = createToken(userId, role, undefined, username);
+    const { token } = await issueSessionToken({ id: userId, role, username }, request, 'sso');
 
     // Store session
     const sessionId = generateId();

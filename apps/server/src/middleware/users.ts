@@ -15,6 +15,7 @@
 import { generateId, nowISO } from '@recurrsive/core';
 import { store } from '../store.js';
 import { hashPassword, verifyPassword } from './passwords.js';
+import { revokeUserSessions } from './sessions.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -121,23 +122,18 @@ export function toPublicUser(user: User): PublicUser {
  * @returns The created user as a {@link PublicUser}.
  */
 export async function createUser(input: CreateUserInput): Promise<PublicUser> {
-  // Check for duplicate username via index (O(1) lookup)
-  const existingId = await store.get<string>(USERNAME_INDEX_TABLE, input.username);
-  if (existingId) {
+  const id = generateId();
+  // Claim the username and email atomically (concurrent creates cannot both succeed).
+  if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, input.username, id))) {
     throw new Error(`Username '${input.username}' is already taken`);
   }
-
-  // Check for duplicate email if provided
-  if (input.email) {
-    const existingEmailId = await store.get<string>(EMAIL_INDEX_TABLE, input.email);
-    if (existingEmailId) {
-      throw new Error(`Email '${input.email}' is already registered`);
-    }
+  if (input.email && !(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, input.email, id))) {
+    await store.delete(USERNAME_INDEX_TABLE, input.username);
+    throw new Error(`Email '${input.email}' is already registered`);
   }
 
   const { hash, salt } = await hashPassword(input.password);
   const now = nowISO();
-  const id = generateId();
 
   const user: User = {
     id,
@@ -154,12 +150,6 @@ export async function createUser(input: CreateUserInput): Promise<PublicUser> {
   };
 
   await store.set<User>(USERS_TABLE, id, user);
-
-  // Write secondary indexes for O(1) lookup
-  await store.set<string>(USERNAME_INDEX_TABLE, input.username, id);
-  if (input.email) {
-    await store.set<string>(EMAIL_INDEX_TABLE, input.email, id);
-  }
 
   return toPublicUser(user);
 }
@@ -241,8 +231,7 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
 
   // Check username uniqueness if changing
   if (updates.username !== undefined && updates.username !== oldUsername) {
-    const existingId = await store.get<string>(USERNAME_INDEX_TABLE, updates.username);
-    if (existingId && existingId !== id) {
+    if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, updates.username, id))) {
       throw new Error(`Username '${updates.username}' is already taken`);
     }
     user.username = updates.username;
@@ -250,8 +239,8 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
 
   // Check email uniqueness if changing
   if (updates.email !== undefined && updates.email !== oldEmail) {
-    const existingId = await store.get<string>(EMAIL_INDEX_TABLE, updates.email);
-    if (existingId && existingId !== id) {
+    if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, updates.email, id))) {
+      if (user.username !== oldUsername) await store.delete(USERNAME_INDEX_TABLE, user.username);
       throw new Error(`Email '${updates.email}' is already registered`);
     }
     user.email = updates.email;
@@ -271,14 +260,17 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
 
   await store.set<User>(USERS_TABLE, id, user);
 
+  // Role, status or password changes take effect now: end existing sessions.
+  if (updates.role !== undefined || updates.status !== undefined || updates.password) {
+    await revokeUserSessions(id);
+  }
+
   // Update secondary indexes if username/email changed
   if (updates.username !== undefined && updates.username !== oldUsername) {
     await store.delete(USERNAME_INDEX_TABLE, oldUsername);
-    await store.set<string>(USERNAME_INDEX_TABLE, updates.username, id);
   }
   if (updates.email !== undefined && updates.email !== oldEmail) {
-    await store.delete(EMAIL_INDEX_TABLE, oldEmail);
-    await store.set<string>(EMAIL_INDEX_TABLE, updates.email, id);
+    if (oldEmail) await store.delete(EMAIL_INDEX_TABLE, oldEmail);
   }
 
   return toPublicUser(user);
@@ -297,6 +289,7 @@ export async function deleteUser(id: string): Promise<boolean> {
   user.status = 'disabled';
   user.updatedAt = nowISO();
   await store.set<User>(USERS_TABLE, id, user);
+  await revokeUserSessions(id);
   return true;
 }
 
@@ -398,6 +391,7 @@ export async function resetUserPassword(id: string, newPassword: string): Promis
   user.passwordSalt = salt;
   user.updatedAt = nowISO();
   await store.set<User>(USERS_TABLE, id, user);
+  await revokeUserSessions(id);
   return toPublicUser(user);
 }
 

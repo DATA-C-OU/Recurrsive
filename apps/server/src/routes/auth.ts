@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import { createToken, authMiddleware } from '../middleware/auth.js';
+import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { generateApiKey, listApiKeys, revokeApiKey } from '../middleware/api-keys.js';
 import { requireRole } from '../middleware/rbac.js';
@@ -21,6 +21,7 @@ import { authenticateUser, findUserById } from '../middleware/users.js';
 import { hashPassword, verifyPassword } from '../middleware/passwords.js';
 import { store } from '../store.js';
 import type { User } from '../middleware/users.js';
+import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
 
 const logger = createLogger({ context: { component: 'server:routes:auth' } });
 
@@ -103,7 +104,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     // 1. Try real (store-backed) users first
     const realUser = await authenticateUser(username, password);
     if (realUser) {
-      const token = createToken(realUser.id, realUser.role as Role, undefined, realUser.username);
+      const { token } = await issueSessionToken({ id: realUser.id, role: realUser.role as Role, username: realUser.username }, request, 'password');
       logger.info(`User '${realUser.username}' logged in successfully (store)`);
       return reply.status(200).send({
         data: {
@@ -119,7 +120,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     );
 
     if (demo) {
-      const token = createToken(demo.id, demo.role, undefined, demo.username);
+      const { token } = await issueSessionToken({ id: demo.id, role: demo.role, username: demo.username }, request, 'password');
       logger.info(`User '${demo.username}' logged in successfully (demo)`);
       return reply.status(200).send({
         data: {
@@ -155,8 +156,12 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     preHandler: authMiddleware,
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
-
-    const token = createToken(user.id, user.role, undefined, user.username);
+    // Only session-backed tokens can be refreshed, and never past the session's absolute expiry.
+    const session = user.sessionId ? await getSession(user.sessionId) : null;
+    if (!session || session.revokedAt) {
+      return reply.status(401).send({ error: 'Unauthorized', message: 'This token cannot be refreshed; sign in again' });
+    }
+    const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
 
     return reply.status(200).send({
       data: {
@@ -351,6 +356,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     storeUser.passwordSalt = salt;
     storeUser.updatedAt = new Date().toISOString();
     await store.set<User>('users', storeUser.id, storeUser);
+    // Sign out every other session; the one that changed the password stays.
+    await revokeUserSessions(storeUser.id, user.sessionId);
 
     logger.info(`User '${user.id}' changed their password`);
     return reply.status(200).send({
@@ -373,19 +380,49 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     preHandler: authMiddleware,
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
-    const now = new Date().toISOString();
+    const sessions = await listUserSessions(user.id);
+    return reply.status(200).send({
+      data: sessions.map((s) => ({
+        id: s.id,
+        created_at: s.createdAt,
+        last_seen_at: s.lastSeenAt,
+        expires_at: s.expiresAt,
+        ip_address: s.ip,
+        user_agent: s.userAgent,
+        method: s.method,
+        current: s.id === user.sessionId,
+      })),
+    });
+  });
 
-    // Derive session info from the current request
-    const sessions = [
-      {
-        id: `session_${user.id}_current`,
-        created_at: now,
-        ip_address: request.ip ?? '127.0.0.1',
-        user_agent: request.headers['user-agent'] ?? 'unknown',
-        current: true,
-      },
-    ];
+  // DELETE /api/v1/auth/sessions/:id — sign out one of your own sessions
+  app.delete<{ Params: { id: string } }>('/api/v1/auth/sessions/:id', {
+    preHandler: authMiddleware,
+  }, async (request, reply) => {
+    const user = (request as typeof request & { user: AuthUser }).user;
+    const session = await getSession(request.params.id);
+    if (!session || (session.userId !== user.id && user.role !== 'admin')) {
+      return reply.status(404).send({ error: 'Not Found', message: 'Session not found' });
+    }
+    await revokeSession(session.id);
+    return reply.status(204).send();
+  });
 
-    return reply.status(200).send({ data: sessions });
+  // POST /api/v1/auth/logout — end the current session
+  app.post('/api/v1/auth/logout', {
+    preHandler: authMiddleware,
+  }, async (request, reply) => {
+    const user = (request as typeof request & { user: AuthUser }).user;
+    if (user.sessionId) await revokeSession(user.sessionId);
+    return reply.status(204).send();
+  });
+
+  // POST /api/v1/auth/sessions/revoke-others — sign out everywhere else
+  app.post('/api/v1/auth/sessions/revoke-others', {
+    preHandler: authMiddleware,
+  }, async (request, reply) => {
+    const user = (request as typeof request & { user: AuthUser }).user;
+    const revoked = await revokeUserSessions(user.id, user.sessionId);
+    return reply.status(200).send({ data: { revoked } });
   });
 }

@@ -33,6 +33,7 @@ import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { store } from './store.js';
+import { assertPublicUrl } from './security/outbound.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -313,12 +314,10 @@ export class ServerState {
    */
   async cloneRepo(gitUrl: string): Promise<string> {
     // Validate URL to prevent SSRF and injection
-    if (!/^https?:\/\//i.test(gitUrl)) {
-      throw new Error('Only HTTP(S) git URLs are allowed');
-    }
     if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
       throw new Error('Git URL contains invalid control characters');
     }
+    await assertPublicUrl(gitUrl, { allowCredentials: true });
 
     const crypto = await import('node:crypto');
     const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
@@ -338,7 +337,13 @@ export class ServerState {
     try {
       await execFileAsync(
         'git',
-        ['clone', '--depth', '50', '--single-branch', gitUrl, cloneDir],
+        [
+          // https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts
+          '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+          '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
+          '-c', 'http.followRedirects=false',
+          'clone', '--depth', '50', '--single-branch', '--no-tags', '--', gitUrl, cloneDir,
+        ],
         { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
       );
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);

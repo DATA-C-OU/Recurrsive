@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes } from 'node:crypto';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { assertPublicUrl, safeFetch } from '../security/outbound.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -144,7 +145,7 @@ export async function deliverWebhook(
   const start = performance.now();
 
   try {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       method: 'POST',
       headers,
       body,
@@ -281,44 +282,11 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       });
     }
 
-    // Validate URL format and prevent SSRF
-    let parsed: URL;
+    // Validate URL and prevent SSRF (resolves the host; rejects non-public addresses)
     try {
-      parsed = new URL(url);
-    } catch {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must be a valid URL.',
-      });
-    }
-
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must use http or https protocol.',
-      });
-    }
-
-    // Block requests to private/internal networks (SSRF prevention)
-    const hostname = parsed.hostname.toLowerCase();
-    const blockedPatterns = [
-      /^127\./,              // Loopback
-      /^10\./,               // Private class A
-      /^172\.(1[6-9]|2\d|3[01])\./, // Private class B
-      /^192\.168\./,         // Private class C
-      /^169\.254\./,         // Link-local / cloud metadata
-      /^0\./,                // Current network
-      /^fc00:/i,             // IPv6 unique local
-      /^fe80:/i,             // IPv6 link-local
-      /^::1$/,               // IPv6 loopback
-    ];
-    const blockedHosts = ['localhost', 'metadata.google.internal', 'metadata.internal'];
-
-    if (blockedHosts.includes(hostname) || blockedPatterns.some((p) => p.test(hostname))) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must not point to a private or internal network address.',
-      });
+      await assertPublicUrl(url);
+    } catch (err) {
+      return reply.status(400).send({ error: 'Invalid request', message: `url rejected: ${err instanceof Error ? err.message : String(err)}` });
     }
 
     if (!events || !Array.isArray(events) || events.length === 0) {
@@ -434,7 +402,14 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
 
     if (active !== undefined) hook.active = active;
     if (events !== undefined) hook.events = events;
-    if (url !== undefined) hook.url = url;
+    if (url !== undefined) {
+      try {
+        await assertPublicUrl(url);
+      } catch (err) {
+        return reply.status(400).send({ error: 'Invalid request', message: `url rejected: ${err instanceof Error ? err.message : String(err)}` });
+      }
+      hook.url = url;
+    }
 
     await store.set('webhooks', id, hook);
 

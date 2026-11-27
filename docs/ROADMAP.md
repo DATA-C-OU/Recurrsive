@@ -21,7 +21,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Reasoning | ✅ | explanation-only: zod-validated, rejects invented figures; multi-agent debate/specialists removed |
 | Opportunities / impact | ✅ | deterministic builder (no LLM); one ranking formula; impact `not_quantified` with the missing data named until runtime evidence exists |
 | Reports (HTML/SARIF) | ❌ | stored XSS; SARIF fails 2.1.0 schema |
-| Server security | 🟡 | SAML via @node-saml (signature, audience, issuer, expiry, replay, InResponseTo; 9 tests with real signatures); production refuses weak/placeholder secrets, demo users, open CORS (verified: `NODE_ENV=production node dist/bin.js` exits 1); deny-by-default access on all 207 routes (12 public, 110 viewer, 26 analyst, 59 admin) with an enumeration test. Open: setup race, rate-limit bypass, SSRF, token revocation, tenant isolation, CSP |
+| Server security | 🟡 | verified SAML; production refuses weak secrets/demo users/open CORS; deny-by-default access on all routes (enumeration test); server-side sessions (logout/revocation, finite refresh, revoke on password/role change; tested); atomic setup claim (concurrency test); rate limit keyed on proxy-aware `request.ip` (`TRUST_PROXY` hop count); SSRF guard with connect-time address checks (30 tests); audit log redacts `?token=`; strict CSP. Open: tenant isolation (needs persistence rework) |
 | Persistence | ❌ | generic kv JSONB, no migrations/tenancy |
 | Dashboard | 🟡 | wired to API; fake chat; errors shown as zeros |
 | MCP | ❌ | 27/42 tools always 401 |
@@ -35,7 +35,8 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 - [x] Website: remove false claims and fake data; no form discards input
 - [ ] Website: rewrite landing/product copy for the chosen wedge (needs decision a/b)
 - [x] Server: SAML verified via a vetted library; refuse to boot with default/weak secrets or demo users in production; deny-by-default authorization with a route-enumeration test; auth on export/download
-- [ ] Server (high): setup race, X-Forwarded-For rate-limit bypass, SSRF guard (webhooks, notifications, git clone), token revocation + finite refresh, audit log without `?token=`, CSP
+- [x] Server (high): setup race, X-Forwarded-For rate-limit bypass, SSRF guard (webhooks, notifications, git clone), token revocation + finite refresh, audit log without `?token=`, CSP
+- [x] Production server image builds (`docker/Dockerfile`, pnpm deploy) and analyses a mounted repository end to end
 
 ## Phase 1 — The core loop (pending owner decisions a–d)
 

@@ -9,6 +9,11 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
+
+// The cap is configurable; pin it for this test before the module loads.
+vi.hoisted(() => {
+  process.env['AUDIT_MAX_EVENTS'] = '1000';
+});
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import Fastify from 'fastify';
 

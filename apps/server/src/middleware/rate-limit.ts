@@ -85,17 +85,6 @@ export async function registerRateLimit(
       return;
     }
 
-    // Skip localhost connections to ensure automated testing stability (but not in unit tests)
-    const clientIp = keyGenerator(request);
-    if (
-      process.env['NODE_ENV'] !== 'test' &&
-      (clientIp === '127.0.0.1' ||
-       clientIp === '::1' ||
-       clientIp === '::ffff:127.0.0.1')
-    ) {
-      return;
-    }
-
     // Custom skip logic
     if (skip?.(request)) {
       return;
@@ -134,14 +123,12 @@ export async function registerRateLimit(
 }
 
 /**
- * Default key generator — uses client IP address.
+ * Default key generator — the client IP as Fastify resolved it.
  *
- * Respects `X-Forwarded-For` for reverse proxy setups.
+ * `request.ip` honours X-Forwarded-For only for hops the server is configured
+ * to trust (`TRUST_PROXY`), so clients cannot choose their own key by sending
+ * the header themselves.
  */
 function defaultKeyGenerator(request: FastifyRequest): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') {
-    return forwarded.split(',')[0]!.trim();
-  }
   return request.ip;
 }

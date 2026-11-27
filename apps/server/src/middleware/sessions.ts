@@ -1,0 +1,112 @@
+/**
+ * @module @recurrsive/server/middleware/sessions
+ *
+ * Server-side sessions behind the JWTs. Every token issued to a person
+ * carries a session id (`sid`); a request is authenticated only while that
+ * session exists, is not revoked and is within its absolute lifetime.
+ *
+ * - Logout and "sign out other sessions" revoke immediately.
+ * - Refresh issues a new token for the same session but never extends the
+ *   session's absolute expiry (SESSION_MAX_AGE_HOURS, default 168 = 7 days).
+ * - Password, role or status changes revoke all of the user's sessions.
+ */
+
+import type { FastifyRequest } from 'fastify';
+import { generateId, nowISO } from '@recurrsive/core';
+import { store } from '../store.js';
+import type { Role } from './rbac.js';
+
+const TABLE = 'auth_sessions';
+const LAST_SEEN_RESOLUTION_MS = 60_000;
+
+export interface Session {
+  id: string;
+  userId: string;
+  role: Role;
+  username?: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  ip: string;
+  userAgent: string;
+  method: 'password' | 'sso' | 'setup' | 'invite';
+  revokedAt?: string;
+}
+
+export function sessionMaxAgeMs(): number {
+  const hours = Number(process.env['SESSION_MAX_AGE_HOURS'] ?? 168);
+  return (Number.isFinite(hours) && hours > 0 ? hours : 168) * 3_600_000;
+}
+
+export async function startSession(
+  user: { id: string; role: Role; username?: string },
+  request: FastifyRequest | undefined,
+  method: Session['method'],
+): Promise<Session> {
+  const now = Date.now();
+  const session: Session = {
+    id: generateId(),
+    userId: user.id,
+    role: user.role,
+    ...(user.username ? { username: user.username } : {}),
+    createdAt: new Date(now).toISOString(),
+    lastSeenAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + sessionMaxAgeMs()).toISOString(),
+    ip: request?.ip ?? 'unknown',
+    userAgent: String(request?.headers['user-agent'] ?? 'unknown').slice(0, 300),
+    method,
+  };
+  await store.set<Session>(TABLE, session.id, session);
+  return session;
+}
+
+/** The session if it is valid now; refreshes lastSeenAt at most once a minute. */
+export async function activeSession(sid: string): Promise<Session | null> {
+  const s = await store.get<Session>(TABLE, sid);
+  if (!s || s.revokedAt || Date.parse(s.expiresAt) <= Date.now()) return null;
+  if (Date.now() - Date.parse(s.lastSeenAt) > LAST_SEEN_RESOLUTION_MS) {
+    s.lastSeenAt = nowISO();
+    await store.set<Session>(TABLE, s.id, s);
+  }
+  return s;
+}
+
+export async function revokeSession(sid: string): Promise<boolean> {
+  const s = await store.get<Session>(TABLE, sid);
+  if (!s || s.revokedAt) return false;
+  s.revokedAt = nowISO();
+  await store.set<Session>(TABLE, sid, s);
+  return true;
+}
+
+/** Revoke every live session of a user, optionally keeping one (e.g. the caller's). */
+export async function revokeUserSessions(userId: string, keep?: string): Promise<number> {
+  let n = 0;
+  for (const s of await store.all<Session>(TABLE)) {
+    if (s.userId === userId && s.id !== keep && !s.revokedAt) {
+      s.revokedAt = nowISO();
+      await store.set<Session>(TABLE, s.id, s);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Live sessions of a user, newest first. Expired/revoked ones older than a day are pruned. */
+export async function listUserSessions(userId: string): Promise<Session[]> {
+  const now = Date.now();
+  const live: Session[] = [];
+  for (const s of await store.all<Session>(TABLE)) {
+    const ended = s.revokedAt ? Date.parse(s.revokedAt) : Date.parse(s.expiresAt);
+    if ((s.revokedAt || Date.parse(s.expiresAt) <= now) && now - ended > 86_400_000) {
+      await store.delete(TABLE, s.id);
+      continue;
+    }
+    if (s.userId === userId && !s.revokedAt && Date.parse(s.expiresAt) > now) live.push(s);
+  }
+  return live.sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+}
+
+export async function getSession(sid: string): Promise<Session | null> {
+  return store.get<Session>(TABLE, sid);
+}

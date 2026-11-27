@@ -99,6 +99,13 @@ export interface IServerStore {
   /** Trim a table to keep only the most recent N records. */
   trim(table: string, keepCount: number): Promise<number>;
 
+  /**
+   * Atomically insert a record only if `id` is not already present.
+   * Returns true when this call created it. Use for uniqueness claims
+   * (setup, usernames) where check-then-set would race.
+   */
+  insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean>;
+
   /** Execute operations atomically. For PostgreSQL, the callback receives the transaction client. */
   transaction(fn: (client?: unknown) => void | Promise<void>): Promise<void>;
 
@@ -229,6 +236,14 @@ export class SqliteServerStore implements IServerStore {
     const json = JSON.stringify(value);
     const now = nowISO();
     this.stmtSet.run(table, id, json, now, now);
+  }
+
+  async insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean> {
+    const now = nowISO();
+    const result = this.db
+      .prepare('INSERT OR IGNORE INTO kv_store (table_name, id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(table, id, JSON.stringify(value), now, now);
+    return result.changes > 0;
   }
 
   async delete(table: string, id: string): Promise<boolean> {
@@ -411,6 +426,16 @@ export class PostgresServerStore implements IServerStore {
        DO UPDATE SET data = $3::jsonb, updated_at = NOW()`,
       [table, id, json],
     );
+  }
+
+  async insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO kv_store (table_name, id, data, created_at, updated_at)
+       VALUES ($1, $2, $3::jsonb, NOW(), NOW())
+       ON CONFLICT (table_name, id) DO NOTHING`,
+      [table, id, JSON.stringify(value)],
+    );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async delete(table: string, id: string): Promise<boolean> {

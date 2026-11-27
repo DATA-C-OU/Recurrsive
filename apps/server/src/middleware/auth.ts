@@ -19,6 +19,8 @@ import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHook
 import { createLogger } from '@recurrsive/core';
 import type { Role } from './rbac.js';
 import { validateApiKey } from './api-keys.js';
+import { activeSession, startSession } from './sessions.js';
+import type { Session } from './sessions.js';
 
 const logger = createLogger({ context: { component: 'server:middleware:auth' } });
 
@@ -67,6 +69,8 @@ export interface TokenPayload {
   exp: number;
   /** Optional username (present for local/SSO users, absent for API keys). */
   username?: string;
+  /** Server-side session id; tokens with a sid are valid only while the session is. */
+  sid?: string;
 }
 
 /** Shape of the `user` object decorated onto Fastify requests. */
@@ -79,6 +83,8 @@ export interface AuthUser {
   authMethod: 'jwt' | 'api-key';
   /** Username (present when authenticated via JWT with a username claim). */
   username?: string;
+  /** Session id for session-backed JWTs. */
+  sessionId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -131,14 +137,22 @@ function sign(headerPayload: string): string {
  * @param username - Optional username to embed in the token.
  * @returns A signed `header.payload.signature` JWT string.
  */
-export function createToken(userId: string, role: Role, ttlSeconds?: number, username?: string): string {
+export function createToken(
+  userId: string,
+  role: Role,
+  ttlSeconds?: number,
+  username?: string,
+  options: { sid?: string; notAfterMs?: number } = {},
+): string {
   const now = Math.floor(Date.now() / 1000);
-  const exp = now + (ttlSeconds ?? TOKEN_TTL_SECONDS);
+  let exp = now + (ttlSeconds ?? TOKEN_TTL_SECONDS);
+  if (options.notAfterMs !== undefined) exp = Math.min(exp, Math.floor(options.notAfterMs / 1000));
 
   const tokenPayload: TokenPayload = { sub: userId, role, iat: now, exp };
   if (username) {
     tokenPayload.username = username;
   }
+  if (options.sid) tokenPayload.sid = options.sid;
 
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(JSON.stringify(tokenPayload));
@@ -217,6 +231,8 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
     const token = authHeader.slice(7);
     const payload = verifyToken(token);
     if (payload) {
+      // Session-backed tokens die with their session (logout, revocation, expiry).
+      if (payload.sid && !(await activeSession(payload.sid))) return null;
       const user: AuthUser = {
         id: payload.sub,
         role: payload.role,
@@ -225,6 +241,7 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
       if (payload.username) {
         user.username = payload.username;
       }
+      if (payload.sid) user.sessionId = payload.sid;
       return user;
     }
     // Invalid token — fall through (don't try API key if Bearer was provided)
@@ -307,3 +324,25 @@ export const optionalAuth: preHandlerHookHandler & onRequestHookHandler = async 
     (request as FastifyRequest & { user: AuthUser }).user = user;
   }
 };
+
+/**
+ * Start a server-side session for a person and return its first token.
+ * Use for every interactive sign-in (password, SSO, setup, invite).
+ */
+export async function issueSessionToken(
+  user: { id: string; role: Role; username?: string },
+  request: FastifyRequest | undefined,
+  method: Session['method'],
+): Promise<{ token: string; session: Session }> {
+  const session = await startSession(user, request, method);
+  const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+  return { token, session };
+}
+
+/** Verify a token and its session (for transports outside the HTTP hooks, e.g. WebSocket). */
+export async function verifySessionToken(token: string): Promise<TokenPayload | null> {
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  if (payload.sid && !(await activeSession(payload.sid))) return null;
+  return payload;
+}

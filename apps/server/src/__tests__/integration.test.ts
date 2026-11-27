@@ -16,6 +16,16 @@
  */
 
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+
+// Webhook targets are DNS-validated (SSRF guard); this test host does not resolve.
+const { safeFetchMock } = vi.hoisted(() => {
+  process.env['OUTBOUND_ALLOWED_HOSTS'] = 'integration-test.example.com';
+  return { safeFetchMock: vi.fn() };
+});
+vi.mock('../security/outbound.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../security/outbound.js')>()),
+  safeFetch: safeFetchMock,
+}));
 import type { FastifyInstance } from 'fastify';
 
 // ---------------------------------------------------------------------------
@@ -321,37 +331,26 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   });
 
   it('9. POST /api/v1/webhooks/:id/test triggers a test delivery', async () => {
-    // Mock fetch so the real HTTP delivery succeeds in tests
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      status: 200,
-      statusText: 'OK',
-    }) as unknown as typeof fetch;
-
-    try {
-      const res = await app.inject({
+    safeFetchMock.mockResolvedValueOnce({ status: 200, statusText: 'OK' });
+    const res = await app.inject({
       headers: authHeaders,
-        headers: authHeaders,
-        method: 'POST',
-        url: `/api/v1/webhooks/${webhookId}/test`,
-      });
-      expect(res.statusCode).toBe(200);
-      const body = res.json();
-      expect(body).toHaveProperty('data');
-      expect(body.data.delivered).toBe(true);
-      expect(body.data.webhook_id).toBe(webhookId);
+      method: 'POST',
+      url: `/api/v1/webhooks/${webhookId}/test`,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json();
+    expect(body).toHaveProperty('data');
+    expect(body.data.delivered).toBe(true);
+    expect(body.data.webhook_id).toBe(webhookId);
 
-      // Verify the actual fetch was called with the webhook URL
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        'https://integration-test.example.com/webhook',
-        expect.objectContaining({
-          method: 'POST',
-          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
-        }),
-      );
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    // Delivery goes through the SSRF-guarded client with the webhook URL
+    expect(safeFetchMock).toHaveBeenCalledWith(
+      'https://integration-test.example.com/webhook',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+      }),
+    );
   });
 
   it ('10. GET /api/v1/webhooks/:id/deliveries returns delivery history', async () => {
