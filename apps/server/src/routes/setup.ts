@@ -11,6 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { timingSafeEqual } from 'node:crypto';
 import { createLogger } from '@recurrsive/core';
 import { issueSessionToken } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -27,6 +28,7 @@ interface SetupBody {
   email: string;
   password: string;
   displayName?: string;
+  setupToken?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,6 +43,11 @@ interface SetupBody {
  *
  * @param app - Fastify instance.
  */
+/** Setup needs a token in production, or whenever SETUP_TOKEN is configured. */
+export function setupTokenRequired(): boolean {
+  return process.env['NODE_ENV'] === 'production' || !!process.env['SETUP_TOKEN'];
+}
+
 export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
   // ─────────────────────────────────────────────────────────────────────────
   // GET /api/v1/setup/status
@@ -58,6 +65,7 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
       data: {
         setupRequired: userCount === 0,
         hasUsers: userCount > 0,
+        tokenRequired: setupTokenRequired(),
       },
     });
   });
@@ -81,7 +89,25 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    const { username, email, password, displayName } = request.body ?? {};
+    const { username, email, password, displayName, setupToken } = request.body ?? {};
+
+    // In production the first admin can only be created by someone who can
+    // read the server's SETUP_TOKEN (i.e. the operator), never by whoever
+    // reaches a fresh deployment first.
+    if (setupTokenRequired()) {
+      const expected = process.env['SETUP_TOKEN'];
+      if (!expected) {
+        return reply.status(403).send({
+          error: 'Forbidden',
+          message: 'First-run setup is locked: set SETUP_TOKEN in the server environment, then enter it here.',
+        });
+      }
+      const given = Buffer.from(String(setupToken ?? ''));
+      const want = Buffer.from(expected);
+      if (given.length !== want.length || !timingSafeEqual(given, want)) {
+        return reply.status(403).send({ error: 'Forbidden', message: 'Invalid setup token.' });
+      }
+    }
 
     if (typeof username !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !username || !email || !password) {
       return reply.status(400).send({

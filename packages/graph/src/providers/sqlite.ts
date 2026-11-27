@@ -12,6 +12,8 @@
  */
 
 import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { GraphError } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
@@ -120,6 +122,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   private getDb(): Database.Database {
     if (this.db) return this.db;
     try {
+      if (this.dbPath !== ':memory:') mkdirSync(dirname(this.dbPath), { recursive: true });
       this.db = new Database(this.dbPath);
       if (this.walMode) {
         this.db.pragma('journal_mode = WAL');

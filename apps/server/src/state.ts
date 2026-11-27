@@ -162,6 +162,17 @@ export type WSBroadcast = (event: WSEvent) => void;
  * Lazily initializes the graph client and opportunity manager on first
  * use, and caches analysis results between API calls.
  */
+/**
+ * SQLite knowledge-graph file: GRAPH_DB_PATH, else next to the server store
+ * (DATABASE_PATH's directory, default ./data/graph.db); in-memory for tests.
+ */
+export function graphDbPath(): string {
+  if (process.env['GRAPH_DB_PATH']) return process.env['GRAPH_DB_PATH'];
+  if (process.env['NODE_ENV'] === 'test') return ':memory:';
+  const storePath = process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
+  return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
+}
+
 export class ServerState {
   private graphClient: ExtendedGraphClient | null = null;
   private opportunityManager: OpportunityManager = new OpportunityManager();
@@ -252,29 +263,19 @@ export class ServerState {
         }
       }
 
-      // If all retries failed, fall back to in-memory SQLite
+      // A configured database that cannot be reached is an error, not a reason
+      // to silently keep the graph in memory.
       if (lastError) {
         const message = lastError instanceof Error ? lastError.message : String(lastError);
-        logger.error(
-          `All ${MAX_RETRIES} database connection attempts failed: ${message}. ` +
-          `Falling back to in-memory SQLite.`,
-        );
-        this.graphClient = await createGraphClient({
-          provider: 'sqlite',
-          sqlitePath: ':memory:',
-          autoMigrate: true,
-        });
+        throw new Error(`Graph database unreachable after ${MAX_RETRIES} attempts: ${message}`);
       }
     } else {
       if (provider === 'postgresql_age' && !connectionString) {
-        logger.warn(
-          'GRAPH_PROVIDER is set to "postgresql_age" but DATABASE_URL is not configured. ' +
-          'Falling back to in-memory SQLite.',
-        );
+        throw new Error('GRAPH_PROVIDER=postgresql_age requires DATABASE_URL');
       }
       this.graphClient = await createGraphClient({
         provider: 'sqlite',
-        sqlitePath: ':memory:',
+        sqlitePath: graphDbPath(),
         autoMigrate: true,
       });
     }

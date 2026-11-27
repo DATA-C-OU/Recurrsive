@@ -17,6 +17,7 @@ import { Loader2 } from 'lucide-react';
 
 interface SetupStatus {
   setupRequired: boolean;
+  tokenRequired?: boolean;
 }
 
 export default function SetupPage() {
@@ -32,6 +33,8 @@ export default function SetupPage() {
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [setupToken, setSetupToken] = useState('');
+  const [tokenRequired, setTokenRequired] = useState(false);
 
   // Check if setup is actually needed
   useEffect(() => {
@@ -39,6 +42,7 @@ export default function SetupPage() {
     async function checkSetup() {
       try {
         const status = await apiFetch<SetupStatus>('/api/v1/setup/status');
+        if (!cancelled) setTokenRequired(!!status?.tokenRequired);
         if (!cancelled && !status?.setupRequired) {
           router.replace('/login');
           return;
@@ -62,9 +66,11 @@ export default function SetupPage() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Invalid email address';
 
     if (!password) errors.password = 'Password is required';
-    else if (password.length < 8) errors.password = 'Password must be at least 8 characters';
+    else if (password.length < 12) errors.password = 'Password must be at least 12 characters';
 
     if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match';
+
+    if (tokenRequired && !setupToken.trim()) errors.setupToken = 'The setup token is required';
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -86,6 +92,7 @@ export default function SetupPage() {
           email: email.trim(),
           password,
           displayName: displayName.trim() || undefined,
+          ...(tokenRequired ? { setupToken: setupToken.trim() } : {}),
         }),
       });
 
@@ -171,6 +178,31 @@ export default function SetupPage() {
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {tokenRequired && (
+              <div>
+                <label htmlFor="setup-token" className="block text-sm font-medium text-text-secondary mb-1.5">
+                  Setup token <span className="text-red-400">*</span>
+                </label>
+                <input
+                  id="setup-token"
+                  type="password"
+                  value={setupToken}
+                  onChange={(e) => { setSetupToken(e.target.value); setFieldErrors((p) => ({ ...p, setupToken: '' })); }}
+                  className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
+                  style={{
+                    background: 'var(--color-base)',
+                    border: fieldErrors.setupToken ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
+                  }}
+                  placeholder="SETUP_TOKEN from the server environment"
+                  required
+                  autoComplete="off"
+                />
+                <p className="text-xs text-text-tertiary mt-1">
+                  Proves you operate this server. Find it in the server&apos;s environment variables.
+                </p>
+                {fieldErrors.setupToken && <p className="text-xs text-red-400 mt-1">{fieldErrors.setupToken}</p>}
+              </div>
+            )}
             {/* Username */}
             <div>
               <label htmlFor="setup-username" className="block text-sm font-medium text-text-secondary mb-1.5">
@@ -254,7 +286,7 @@ export default function SetupPage() {
                   background: 'var(--color-base)',
                   border: fieldErrors.password ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
                 }}
-                placeholder="Min. 8 characters"
+                placeholder="Min. 12 characters"
                 required
                 autoComplete="new-password"
               />

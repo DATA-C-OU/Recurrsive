@@ -97,3 +97,18 @@ describe('sessions', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(b) })).statusCode).toBe(401);
   });
 });
+
+describe('setup token', () => {
+  it('locks first-run setup behind SETUP_TOKEN when configured', async () => {
+    const { setupTokenRequired } = await import('../routes/setup.js');
+    process.env['SETUP_TOKEN'] = 'operator-only-token-123';
+    try {
+      expect(setupTokenRequired()).toBe(true);
+      const status = await app.inject({ method: 'GET', url: '/api/v1/setup/status' });
+      expect(status.json().data.tokenRequired).toBe(true);
+    } finally {
+      delete process.env['SETUP_TOKEN'];
+    }
+    expect(setupTokenRequired()).toBe(false);
+  });
+});
