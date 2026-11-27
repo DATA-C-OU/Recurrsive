@@ -41,6 +41,7 @@ import { registerGraphQLRoutes } from './graphql.js';
 import { registerOpenAPIRoutes } from './openapi.js';
 import { registerOpportunityRoutes } from './opportunities.js';
 import { registerActivityRoutes } from './activity.js';
+import { registerRuleRoutes } from './rules.js';
 
 // ---------------------------------------------------------------------------
 // Tier 2 — Enterprise
@@ -77,6 +78,7 @@ import { registerDataMaskingRoutes } from '../middleware/data-masking.js';
  * - `/api/v1/scheduling/*` — Scheduled analysis and cron jobs
  * - `/api/v1/graphql` — GraphQL query endpoint
  * - `/api/v1/openapi` — OpenAPI specification and docs
+ * - `/api/v1/rules`, `/api/v1/outcomes` — Rule catalogue/configuration and verified outcomes
  *
  * **Tier 2 (Enterprise)** — gated by `ENABLE_ENTERPRISE`:
  * - `/api/v1/sso/*` — Single sign-on integration
@@ -118,6 +120,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerGraphQLRoutes(app);
   await registerOpenAPIRoutes(app);
   await registerActivityRoutes(app);
+  await registerRuleRoutes(app);
 
   // ── Tier 2 — Enterprise ─────────────────────────────────────────────────
   if (enableEnterprise) {

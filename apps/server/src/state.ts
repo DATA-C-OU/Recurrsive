@@ -15,6 +15,9 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
 import { analyzeProject } from '@recurrsive/engine';
+import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
+import type { Outcome } from '@recurrsive/opportunities';
+import { getRuleConfig } from './routes/rules.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -24,6 +27,7 @@ import type {
   MaturityScore,
   ProjectInfo,
   ProjectFacts,
+  OpportunityStatus,
   ConsensusResult,
 } from '@recurrsive/core';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
@@ -494,8 +498,14 @@ export class ServerState {
     try {
       // ── Shared pipeline: facts → graph → analyzers → opportunities ──────
       const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
+      const previous = this.analysisCache?.opportunities
+        ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!))?.opportunities
+        ?? [];
+      const ruleConfig = await getRuleConfig();
       const run = await analyzeProject(this.projectPath!, {
         ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+        disabledRules: ruleConfig.disabled,
+        ruleFeedback: ruleFeedback(previous),
         onStage: (stage, detail) => {
           const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
           this.updateStatus(phase, progressOf[stage], detail);
@@ -539,9 +549,18 @@ export class ServerState {
 
       const analysisResult = { findings: run.findings };
       const consensus: ConsensusResult | null = null;
+      // Verify outcomes: carry decisions over, validate what was fixed, reopen regressions.
+      const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO());
+      for (const outcome of reconciled.outcomes) {
+        if (outcome.kind === 'new') continue;
+        await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
+        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome } });
+      }
+      await store.trim('outcomes', 10_000);
+      const ranked = rankOpportunities(reconciled.opportunities);
       const opportunities: Opportunity[] = includeReasoning
-        ? await this.explainOpportunities(run.opportunities)
-        : run.opportunities;
+        ? await this.explainOpportunities(ranked)
+        : ranked;
 
       // Seed the opportunity manager
       this.opportunityManager = new OpportunityManager(opportunities);
@@ -773,6 +792,23 @@ export class ServerState {
    *
    * @returns The analysis cache or null if no analysis has been run.
    */
+  /**
+   * Record a decision on an opportunity and persist it, so it survives
+   * restarts and carries over to the next analysis.
+   */
+  async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string): Promise<Opportunity> {
+    this.assertInitialized();
+    const updated = this.opportunityManager!.updateStatus(id, status, reason);
+    if (this.analysisCache) {
+      this.analysisCache = {
+        ...this.analysisCache,
+        opportunities: this.analysisCache.opportunities.map((o) => (o.id === id ? updated : o)),
+      };
+      await store.set('analysis_cache', this.projectPath!, this.analysisCache);
+    }
+    return updated;
+  }
+
   getAnalysisCache(): AnalysisCache | null {
     return this.analysisCache;
   }

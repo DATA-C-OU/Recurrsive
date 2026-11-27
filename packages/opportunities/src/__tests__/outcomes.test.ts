@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import type { Opportunity, OpportunityStatus } from '@recurrsive/core';
+import { calibratedPrecision } from '@recurrsive/core';
+import { reconcileOpportunities, ruleFeedback } from '../outcomes.js';
+
+const T0 = '2026-11-01T00:00:00.000Z';
+const T1 = '2026-11-27T00:00:00.000Z';
+
+function opp(id: string, occurrences: number, status: OpportunityStatus = 'proposed', reason?: string): Opportunity {
+  return {
+    id, title: id, type: 'risk', category: 'reliability', severity: 'medium', problem: '', evidence: [], recommendation: '',
+    expected_impact: { summary: '', metrics: [], affected_services: [] }, confidence: 0.85,
+    effort: { t_shirt: 'xs', estimated_hours: 1, skills_required: [], dependencies: [] },
+    risk: { level: 'medium', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: `rule:${id}`, supporters: [], dissenters: [], consensus_score: 1 },
+    locations: Array.from({ length: occurrences }, (_, i) => ({ file: `src/${i}.ts`, start_line: 1 })),
+    related: [], status, tags: [id], created_at: T0, updated_at: T0, ...(reason ? { decision_reason: reason } : {}),
+  };
+}
+
+describe('reconcileOpportunities', () => {
+  it('carries decisions over to the new run', () => {
+    const r = reconcileOpportunities([opp('a', 3, 'accepted', 'do it this sprint')], [opp('a', 3)], T1);
+    expect(r.opportunities[0]).toMatchObject({ status: 'accepted', decision_reason: 'do it this sprint', created_at: T0 });
+  });
+
+  it('validates implemented opportunities whose rule no longer fires', () => {
+    const r = reconcileOpportunities([opp('a', 4, 'implemented')], [], T1);
+    expect(r.opportunities[0]).toMatchObject({ status: 'validated', validated_at: T1 });
+    expect(r.opportunities[0]!.actual_impact?.summary).toContain('4 → 0');
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 4, after: 0, at: T1 }]);
+  });
+
+  it('records partial progress and keeps the status', () => {
+    const r = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 2)], T1);
+    expect(r.opportunities[0]!.status).toBe('in_progress');
+    expect(r.opportunities[0]!.actual_impact?.metrics[0]).toMatchObject({ current_value: 2, direction: 'decrease', change_percent: -60 });
+    expect(r.outcomes[0]!.kind).toBe('progress');
+  });
+
+  it('reopens validated opportunities that regress', () => {
+    const r = reconcileOpportunities([opp('a', 0, 'validated')], [opp('a', 1)], T1);
+    expect(r.opportunities[0]!.status).toBe('proposed');
+    expect(r.opportunities[0]!.decision_reason).toMatch(/^Regressed/);
+    expect(r.outcomes[0]!.kind).toBe('regressed');
+  });
+
+  it('marks issues fixed outside the tracked flow and keeps rejected ones for history', () => {
+    const r = reconcileOpportunities([opp('a', 2), opp('b', 1, 'rejected', 'false positive')], [], T1);
+    const a = r.opportunities.find((o) => o.id === 'a')!;
+    expect(a.status).toBe('validated');
+    expect(a.decision_reason).toMatch(/without being tracked/);
+    expect(r.opportunities.find((o) => o.id === 'b')!.status).toBe('rejected');
+    expect(r.outcomes.map((o) => o.kind)).toEqual(['resolved_untracked']);
+  });
+
+  it('reports genuinely new opportunities', () => {
+    expect(reconcileOpportunities([], [opp('a', 1)], T1).outcomes[0]!.kind).toBe('new');
+  });
+});
+
+describe('calibration', () => {
+  it('counts confirmations and false-positive rejections per rule', () => {
+    const fb = ruleFeedback([opp('a', 1, 'validated'), opp('a', 1, 'implemented'), opp('b', 1, 'rejected', 'False positive: generated code'), opp('b', 1, 'rejected', 'not now')]);
+    expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 } });
+  });
+
+  it('moves precision towards observed outcomes, weighted against the prior', () => {
+    expect(calibratedPrecision(0.6, undefined)).toBe(0.6);
+    expect(calibratedPrecision(0.6, { confirmed: 0, falsePositive: 0 })).toBe(0.6);
+    expect(calibratedPrecision(0.6, { confirmed: 10, falsePositive: 0 })).toBe(0.8);
+    expect(calibratedPrecision(0.6, { confirmed: 0, falsePositive: 10 })).toBe(0.3);
+  });
+});

@@ -10,9 +10,9 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 |---|---|---|
 | Build + typecheck | ✅ | `pnpm build && pnpm typecheck` pass |
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
-| Unit tests | ✅ | `turbo run test --force`: 2,439 passed, 0 failed (fabricated-behaviour tests removed with their code), with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
+| Unit tests | ✅ | `turbo run test --force`: 2,422 passed, 0 failed, hermetic |
 | Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
-| CI | 🟡 | `.github/workflows/ci.yml` added (build, typecheck, lint, test); ✅ once a run is green on GitHub |
+| CI | ✅ | GitHub Actions (build, typecheck, lint, hermetic tests) green on `claude/validation-baseline` — run #2, 2026-11-27 |
 | CLI `analyze` on a local repo | ✅ | shared pipeline; WeRhythm (1,308 files): 12,996 entities, 128 findings → 9 ranked opportunities in ~6 s, spot-checked true positives; end-to-end CLI tests |
 | Knowledge graph / digital twin | 🟡 | deterministic UUIDv5 IDs (identical across runs, tested); SQLite snapshot sync upserts and prunes stale nodes; AGE backend still unverified |
 | Extraction | ✅ | `@recurrsive/engine`: TypeScript compiler AST (TS/JS/TSX) and tree-sitter (Python) → typed `ProjectFacts`; regex `parsers` package removed; Go not yet supported |
@@ -20,7 +20,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Analyzers | ✅ | 41 rules in 11 analyzers over typed facts; each states detection precision + basis (= confidence); fixture tests for true positives and near-misses |
 | Reasoning | ✅ | explanation-only: zod-validated, rejects invented figures; multi-agent debate/specialists removed |
 | Opportunities / impact | ✅ | deterministic builder (no LLM); one ranking formula; impact `not_quantified` with the missing data named until runtime evidence exists |
-| Reports (HTML/SARIF) | ❌ | stored XSS; SARIF fails 2.1.0 schema |
+| Reports (HTML/SARIF) | ✅ | one SARIF implementation, validated against the official OASIS 2.1.0 schema in tests; HTML report hardened against hostile imported data (test) |
 | Server security | 🟡 | verified SAML; production refuses weak secrets/demo users/open CORS; deny-by-default access on all routes (enumeration test); server-side sessions (logout/revocation, finite refresh, revoke on password/role change; tested); atomic setup claim (concurrency test); rate limit keyed on proxy-aware `request.ip` (`TRUST_PROXY` hop count); SSRF guard with connect-time address checks (30 tests); audit log redacts `?token=`; strict CSP. Open: tenant isolation (needs persistence rework) |
 | Persistence | ❌ | generic kv JSONB, no migrations/tenancy |
 | Dashboard | 🟡 | wired to API; fake chat; errors shown as zeros |
@@ -52,8 +52,10 @@ connect → digital twin → evidence-backed findings → ranked opportunities w
 - [x] LLM output zod-validated, restricted to explanation
 - [x] CI gate: `recurrsive analyze --fail-on <severity>` exits 2
 - [ ] Postgres schema with migrations, transactions, tenant scoping
-- [ ] Outcome verification: re-measure after action and record the delta
-- [ ] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
+- [x] Outcome verification: decisions persist and carry over between runs; implemented opportunities are validated when their rule stops firing (before/after occurrences recorded), progress and regressions logged (`GET /api/v1/outcomes`); end-to-end server test
+- [x] Confidence calibration from the project's decisions (Beta-binomial on confirmations vs. false-positive rejections)
+- [x] Rules catalogue with per-deployment enable/disable (`GET/PUT /api/v1/rules`)
+- [x] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
 - [ ] CLI/MCP/dashboard authenticated end to end against the server
 
 ## Removed (fabricated or hollow) — 2026-11-27

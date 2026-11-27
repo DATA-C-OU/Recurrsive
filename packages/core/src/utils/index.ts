@@ -46,3 +46,5 @@ export {
 } from './validation.js';
 
 export { LRUCache } from './cache.js';
+export { calibratedPrecision } from './calibration.js';
+export type { RuleFeedback } from './calibration.js';

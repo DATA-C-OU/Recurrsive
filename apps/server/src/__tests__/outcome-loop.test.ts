@@ -1,0 +1,98 @@
+/**
+ * The core loop on the real server and engine (no mocks):
+ * analyze → decide → fix → re-analyze → outcome verified; plus rule config.
+ */
+
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { cp, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+const ctx = vi.hoisted(() => ({ dir: '' }));
+
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+
+let app: FastifyInstance;
+const auth = { authorization: `Bearer ${createToken('loop-admin', 'admin')}` };
+
+async function analyze(): Promise<void> {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: ctx.dir } });
+  expect(res.statusCode, res.body).toBe(202);
+  for (let i = 0; i < 100; i++) {
+    const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
+    if (s.phase === 'complete') return;
+    if (s.phase === 'error') throw new Error(s.error);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('analysis did not finish');
+}
+
+async function opportunities(): Promise<Array<{ id: string; status: string; tags: string[]; actual_impact?: { summary: string } }>> {
+  const res = await app.inject({ method: 'GET', url: '/api/v1/opportunities?limit=200', headers: auth });
+  expect(res.statusCode, res.body).toBe(200);
+  const body = res.json();
+  return (Array.isArray(body.data) ? body.data : body.data.opportunities) as never;
+}
+
+beforeAll(async () => {
+  ctx.dir = await mkdtemp(join(tmpdir(), 'recurrsive-loop-'));
+  await cp(FIXTURE, ctx.dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  await rm(ctx.dir, { recursive: true, force: true });
+});
+
+describe('outcome verification loop', () => {
+  it('validates an implemented opportunity once the fix removes every occurrence', async () => {
+    await analyze();
+    const before = await opportunities();
+    const target = before.find((o) => o.tags.includes('security.insecure-random-token'));
+    expect(target).toBeDefined();
+
+    for (const status of ['accepted', 'in_progress', 'implemented']) {
+      const r = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${target!.id}`, headers: auth, payload: { status, reason: 'fixing token generation' } });
+      expect(r.statusCode, r.body).toBe(200);
+    }
+
+    // Fix the code: use crypto instead of Math.random()
+    const file = join(ctx.dir, 'src/server.ts');
+    const src = await readFile(file, 'utf8');
+    await writeFile(file, src.replace("export const token = Math.random().toString(36);", "export const token = crypto.randomUUID();"));
+
+    await analyze();
+    const after = await opportunities();
+    const verified = after.find((o) => o.id === target!.id);
+    expect(verified?.status).toBe('validated');
+    expect(verified?.actual_impact?.summary).toMatch(/1 → 0/);
+
+    const outcomes = (await app.inject({ method: 'GET', url: '/api/v1/outcomes', headers: auth })).json().data as Array<{ kind: string; opportunityId: string }>;
+    expect(outcomes.some((o) => o.kind === 'validated' && o.opportunityId === target!.id)).toBe(true);
+
+    // other decisions survive re-analysis untouched
+    expect(after.filter((o) => o.id !== target!.id).every((o) => o.status === 'proposed')).toBe(true);
+  });
+
+  it('exposes the rule catalogue and honours disabled rules', async () => {
+    const rules = (await app.inject({ method: 'GET', url: '/api/v1/rules', headers: auth })).json().data as Array<{ id: string; precision: number; basis: string; enabled: boolean }>;
+    expect(rules.length).toBeGreaterThan(30);
+    expect(rules.every((r) => r.enabled && r.precision > 0 && r.basis.length > 0)).toBe(true);
+
+    const off = await app.inject({ method: 'PUT', url: '/api/v1/rules/architecture.import-cycle', headers: auth, payload: { enabled: false } });
+    expect(off.statusCode, off.body).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/rules/not.a-rule', headers: auth, payload: { enabled: false } })).statusCode).toBe(404);
+
+    await analyze();
+    const findings = (await app.inject({ method: 'GET', url: '/api/v1/findings?limit=500', headers: auth })).json();
+    const list = (Array.isArray(findings.data) ? findings.data : findings.data.findings) as Array<{ metadata?: { rule_id?: string } }>;
+    expect(list.length).toBeGreaterThan(5);
+    expect(list.some((f) => f.metadata?.rule_id === 'architecture.import-cycle')).toBe(false);
+  });
+});

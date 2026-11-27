@@ -1,0 +1,73 @@
+/**
+ * SARIF output must validate against the official OASIS 2.1.0 schema
+ * (vendored in fixtures/), and follow the conventions code-scanning tools rely on.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Ajv from 'ajv-draft-04';
+import addFormats from 'ajv-formats';
+import type { Opportunity } from '@recurrsive/core';
+import { exportToSarif, toSarifUri } from '../sarif.js';
+
+const schema = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'sarif-schema-2.1.0.json'), 'utf8')) as object;
+const ajv = new Ajv({ allErrors: true, strict: false });
+addFormats(ajv);
+const validate = ajv.compile(schema);
+
+function opp(over: Partial<Opportunity> = {}): Opportunity {
+  return {
+    id: '3f2b6c1e-8a1d-5a4b-9c7e-0d2f4a6b8c9e', title: 'Credentials committed to the repository (2 in 2 files)', type: 'risk',
+    category: 'security', severity: 'critical', problem: 'p', evidence: [], recommendation: 'Rotate the credential.',
+    expected_impact: { summary: 'Anyone with read access can use it.', metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [] } },
+    confidence: 0.9, effort: { t_shirt: 'xs', estimated_hours: 3, skills_required: [], dependencies: [] },
+    risk: { level: 'critical', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:security.hardcoded-credential', supporters: [], dissenters: [], consensus_score: 1 },
+    locations: [
+      { file: 'src/config files/a key.ts', start_line: 2, start_column: 1 },
+      { file: 'src/b.ts', start_line: 5 },
+    ],
+    related: [], status: 'proposed', tags: ['security.hardcoded-credential', 'security'],
+    created_at: '2026-11-27T00:00:00.000Z', updated_at: '2026-11-27T00:00:00.000Z',
+    ...over,
+  };
+}
+
+describe('SARIF export', () => {
+  it('validates against the official 2.1.0 schema', () => {
+    const log = JSON.parse(exportToSarif([opp(), opp({ id: 'x', tags: ['performance.sequential-await-in-loop'], category: 'performance', severity: 'low', locations: [{ file: 'a.ts', start_line: 1, start_column: 3, end_line: 4 }] })]));
+    const ok = validate(log);
+    expect(validate.errors ?? []).toEqual([]);
+    expect(ok).toBe(true);
+  });
+
+  it('uses rule IDs, 1-based regions, encoded relative URIs and security-severity', () => {
+    const log = JSON.parse(exportToSarif([opp()]));
+    const run = log.runs[0];
+    expect(run.tool.driver.rules[0].id).toBe('security.hardcoded-credential');
+    expect(run.tool.driver.rules[0].properties['security-severity']).toBe('9.5');
+    const r = run.results[0];
+    expect(r.ruleId).toBe('security.hardcoded-credential');
+    expect(r.ruleIndex).toBe(0);
+    expect(r.locations[0].physicalLocation.artifactLocation).toEqual({ uri: 'src/config%20files/a%20key.ts', uriBaseId: '%SRCROOT%' });
+    expect(r.locations[0].physicalLocation.region).toEqual({ startLine: 2, startColumn: 1 });
+    expect(run.results).toHaveLength(2);
+  });
+
+  it('emits a location-less result for project-level opportunities', () => {
+    const log = JSON.parse(exportToSarif([opp({ locations: [] })]));
+    expect(validate(log)).toBe(true);
+    expect(log.runs[0].results).toHaveLength(1);
+    expect(log.runs[0].results[0].locations).toEqual([]);
+  });
+
+  it('omits closed opportunities', () => {
+    const log = JSON.parse(exportToSarif([opp({ status: 'validated' }), opp({ status: 'rejected' })]));
+    expect(log.runs[0].results).toEqual([]);
+  });
+
+  it('encodes each path segment', () => {
+    expect(toSarifUri('./a b/c#d.ts')).toBe('a%20b/c%23d.ts');
+  });
+});

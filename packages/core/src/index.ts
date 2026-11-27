@@ -128,12 +128,14 @@ export {
   type RecurrsiveConfig,
 } from './types/index.js';
 export type * from './types/facts.js';
+export type { RuleFeedback } from './utils/calibration.js';
 
 // ─── Utilities ───────────────────────────────────────────────────────────────
 
 export {
   generateId,
   stableId,
+  calibratedPrecision,
   RECURRSIVE_ID_NAMESPACE,
   isValidId,
   qualifiedName,

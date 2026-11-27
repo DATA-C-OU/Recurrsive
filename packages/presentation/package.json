@@ -30,7 +30,8 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@recurrsive/core": "workspace:*"
+    "@recurrsive/core": "workspace:*",
+    "@recurrsive/opportunities": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

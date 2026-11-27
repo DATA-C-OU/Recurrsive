@@ -486,7 +486,8 @@ describe ('Opportunities detail and update endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad request');
+    expect(body.error).toMatch(/bad request/i);
+    expect(body.message).toMatch(/status/);
   });
 
   it ('PATCH /api/v1/opportunities/:id returns 400 for invalid status', async () => {
@@ -498,7 +499,7 @@ describe ('Opportunities detail and update endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.message).toContain('Invalid status');
+    expect(body.message).toMatch(/status must be equal to one of the allowed values/);
   });
 
   it ('GET /api/v1/opportunities/export/:format returns 400 for invalid format', async () => {

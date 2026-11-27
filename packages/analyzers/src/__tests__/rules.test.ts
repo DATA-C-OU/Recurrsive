@@ -139,3 +139,25 @@ describe('FactIndex', () => {
     expect(importCycles(f, new FactIndex(f))).toEqual([['a.ts', 'b.ts', 'c.ts']]);
   });
 });
+
+describe('project configuration and calibration', () => {
+  const f = facts({
+    files: [file('src/a.ts')],
+    errorHandling: [{ kind: 'empty_catch', loc: { file: 'src/a.ts', line: 3, column: 5 } }],
+  });
+  const reliability = () => createDefaultAnalyzers().find((a) => a.id === 'reliability')!;
+
+  it('skips disabled rules', async () => {
+    const c = ctx(f);
+    c.config.custom = { disabledRules: ['reliability.swallowed-error'] };
+    expect(await reliability().analyze(c)).toEqual([]);
+  });
+
+  it('calibrates confidence with the project\'s decisions and says so', async () => {
+    const c = ctx(f);
+    c.config.custom = { ruleFeedback: { 'reliability.swallowed-error': { confirmed: 0, falsePositive: 10 } } };
+    const [finding] = await reliability().analyze(c);
+    expect(finding!.confidence).toBeLessThan(0.85);
+    expect(String(finding!.metadata?.['confidence_basis'])).toMatch(/calibrated with this project's decisions \(0 confirmed, 10 false positive\)/);
+  });
+});

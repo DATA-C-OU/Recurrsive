@@ -121,7 +121,20 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
    */
   app.patch<{ Params: OpportunityParams; Body: UpdateStatusBody }>(
     '/api/v1/opportunities/:id',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        body: {
+          type: 'object',
+          required: ['status'],
+          additionalProperties: false,
+          properties: {
+            status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
+            reason: { type: 'string', maxLength: 2000 },
+          },
+        },
+      },
+    },
     async (request, reply) => {
       const { id } = request.params;
       const { status, reason } = request.body;
@@ -145,9 +158,8 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
       }
 
 
-      const manager = state.getOpportunities();
       try {
-        const updated = manager.updateStatus(id, status, reason);
+        const updated = await state.updateOpportunityStatus(id, status, reason);
         return reply.status(200).send({ data: updated });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

@@ -27,3 +27,7 @@ export { exportToMarkdown } from './markdown.js';
 // Roadmap
 export { generateRoadmap, renderRoadmapMarkdown } from './roadmap.js';
 export type { PhaseName, RoadmapEntry, RoadmapPhase, Roadmap } from './roadmap.js';
+
+// Outcome verification and calibration feedback
+export { reconcileOpportunities, ruleFeedback } from './outcomes.js';
+export type { Outcome, OutcomeKind, ReconcileResult } from './outcomes.js';

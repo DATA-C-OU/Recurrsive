@@ -19,6 +19,7 @@ import type {
   Opportunity,
   ProjectFacts,
   Relationship,
+  RuleFeedback,
 } from '@recurrsive/core';
 import { nowISO } from '@recurrsive/core';
 import { createDefaultAnalyzers } from '@recurrsive/analyzers';
@@ -36,6 +37,10 @@ export interface AnalyzeOptions extends ExtractOptions {
   analyzerIds?: string[];
   estimators?: ImpactEstimator[];
   history?: AnalysisHistory;
+  /** Rule IDs to skip (project configuration). */
+  disabledRules?: string[];
+  /** Per-rule decisions from previous runs, used to calibrate confidence. */
+  ruleFeedback?: Record<string, RuleFeedback>;
   onStage?: (stage: PipelineStage, detail: string) => void;
 }
 
@@ -137,7 +142,11 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     graph,
     facts,
     history: options.history ?? EMPTY_HISTORY,
-    config: { enabled: true, severity_threshold: 'info', custom: {} },
+    config: {
+      enabled: true,
+      severity_threshold: 'info',
+      custom: { disabledRules: options.disabledRules ?? [], ruleFeedback: options.ruleFeedback ?? {} },
+    },
     project: {
       name: facts.name,
       root_path: facts.root,

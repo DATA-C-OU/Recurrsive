@@ -2,6 +2,7 @@
  * Tests for HTML report generation.
  */
 
+import { VERSION } from '@recurrsive/core';
 import { describe, it, expect } from 'vitest';
 import type { Opportunity, MaturityScore } from '@recurrsive/core';
 import { generateHtmlReport } from '../../reports/html.js';
@@ -340,7 +341,24 @@ describe('generateHtmlReport', () => {
   describe('footer', () => {
     it('contains Recurrsive version in footer', () => {
       const html = generateHtmlReport([]);
-      expect(html).toContain('Recurrsive v0.1.0');
+      expect(html).toContain(`Recurrsive v${VERSION}`);
     });
+  });
+});
+
+describe('generateHtmlReport — hostile input', () => {
+  it('does not let imported data inject markup through text or attributes', () => {
+    const evil = '"><img src=x onerror=alert(1)><script>alert(2)</script>';
+    const html = generateHtmlReport([{
+      id: 'x', title: evil, type: 'risk', category: evil, severity: evil, problem: evil, evidence: [], recommendation: evil,
+      expected_impact: { summary: evil, metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [evil] } },
+      confidence: 0.5, effort: { t_shirt: evil, estimated_hours: 2, skills_required: [], dependencies: [] },
+      risk: { level: 'low', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
+      rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'x', supporters: [], dissenters: [], consensus_score: 1 },
+      locations: [], related: [], status: 'proposed', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+    } as never]);
+    expect(html).not.toContain('<script>alert');
+    expect(html).not.toContain('<img src=x');
+    expect(html).not.toMatch(/badge-"/);
   });
 });

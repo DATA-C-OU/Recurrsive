@@ -1,0 +1,125 @@
+/**
+ * Outcome verification: close the loop between a decision and the code.
+ *
+ * Opportunity IDs are stable (one per rule and project), so a new analysis
+ * can be compared with the previous one:
+ *
+ * - decisions (status, reason, timestamps) carry over to the new run;
+ * - an opportunity marked `implemented` (or accepted/in progress) whose rule
+ *   no longer fires is `validated`, with the before/after occurrence counts
+ *   recorded as its actual impact;
+ * - one that still fires keeps its status and records the progress made;
+ * - a `validated` opportunity that fires again is reopened as a regression;
+ * - opportunities that disappear without having been worked on are reported
+ *   as resolved (e.g. fixed outside the tracked flow) and kept for history.
+ */
+
+import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
+
+export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
+
+export interface Outcome {
+  opportunityId: string;
+  ruleId: string;
+  kind: OutcomeKind;
+  before: number;
+  after: number;
+  at: string;
+}
+
+export interface ReconcileResult {
+  opportunities: Opportunity[];
+  outcomes: Outcome[];
+}
+
+const WORKED_ON: ReadonlySet<OpportunityStatus> = new Set(['accepted', 'in_progress', 'implemented']);
+
+function ruleOf(o: Opportunity): string {
+  return o.tags?.[0] ?? o.reasoning.proposer.replace(/^rule:/, '');
+}
+
+function occurrences(o: Opportunity): number {
+  return o.locations.length;
+}
+
+function impact(summary: string, before: number, after: number): Impact {
+  return {
+    summary,
+    metrics: [{ name: 'occurrences', current_value: after, expected_value: 0, change_percent: before > 0 ? Math.round(((after - before) / before) * 100) : 0, direction: after < before ? 'decrease' : after > before ? 'increase' : 'unchanged' }],
+    affected_services: [],
+  };
+}
+
+/** Merge the previous run's decisions into the current run and verify outcomes. */
+export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string): ReconcileResult {
+  const prev = new Map(previous.map((o) => [o.id, o]));
+  const outcomes: Outcome[] = [];
+  const out: Opportunity[] = [];
+
+  for (const cur of current) {
+    const old = prev.get(cur.id);
+    prev.delete(cur.id);
+    const after = occurrences(cur);
+    if (!old) {
+      out.push(cur);
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'new', before: 0, after, at: now });
+      continue;
+    }
+    const before = occurrences(old);
+    const carried: Opportunity = {
+      ...cur,
+      status: old.status,
+      created_at: old.created_at,
+      ...(old.decision_reason ? { decision_reason: old.decision_reason } : {}),
+      ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
+      ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
+    };
+    if (old.status === 'validated' || old.status === 'archived') {
+      // It was gone and is back: a regression.
+      out.push({
+        ...carried,
+        status: 'proposed',
+        decision_reason: `Regressed on ${now.slice(0, 10)}: ${after} occurrence(s) after being validated.`,
+        actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
+      });
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'regressed', before: 0, after, at: now });
+    } else if (WORKED_ON.has(old.status) && after < before) {
+      out.push({ ...carried, actual_impact: impact(`Progress: ${before} → ${after} occurrence(s).`, before, after) });
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'progress', before, after, at: now });
+    } else {
+      out.push({ ...carried, ...(old.actual_impact ? { actual_impact: old.actual_impact } : {}) });
+    }
+  }
+
+  // Opportunities that no longer fire.
+  for (const old of prev.values()) {
+    const before = occurrences(old);
+    if (old.status === 'validated' || old.status === 'archived' || old.status === 'rejected') {
+      out.push(old);
+      continue;
+    }
+    const worked = WORKED_ON.has(old.status);
+    out.push({
+      ...old,
+      status: 'validated',
+      validated_at: now,
+      updated_at: now,
+      ...(worked ? {} : { decision_reason: old.decision_reason ?? 'Resolved without being tracked: the rule no longer fires.' }),
+      actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrence(s).`, before, 0),
+    });
+    outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: worked ? 'validated' : 'resolved_untracked', before, after: 0, at: now });
+  }
+
+  return { opportunities: out, outcomes };
+}
+
+export function ruleFeedback(opportunities: readonly Opportunity[]): Record<string, RuleFeedback> {
+  const out: Record<string, RuleFeedback> = {};
+  for (const o of opportunities) {
+    const rule = ruleOf(o);
+    const fb = (out[rule] ??= { confirmed: 0, falsePositive: 0 });
+    if (o.status === 'rejected' && /false[ _-]?positive/i.test(o.decision_reason ?? '')) fb.falsePositive++;
+    else if (o.status === 'accepted' || o.status === 'in_progress' || o.status === 'implemented' || o.status === 'validated') fb.confirmed++;
+  }
+  return out;
+}

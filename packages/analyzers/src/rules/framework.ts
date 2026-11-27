@@ -21,7 +21,8 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { stableId, nowISO } from '@recurrsive/core';
+import { stableId, nowISO, calibratedPrecision } from '@recurrsive/core';
+import type { RuleFeedback } from '@recurrsive/core';
 
 export interface RuleHit {
   /** Stable key that identifies this occurrence group across runs (e.g. a file path). */
@@ -199,10 +200,22 @@ export class RuleAnalyzer implements Analyzer {
     const index = new FactIndex(ctx.facts);
     const at = nowISO();
     const findings: Finding[] = [];
+    const custom = ctx.config.custom ?? {};
+    const disabled = new Set((custom['disabledRules'] as string[] | undefined) ?? []);
+    const feedback = (custom['ruleFeedback'] as Record<string, RuleFeedback> | undefined) ?? {};
     for (const rule of this.rules) {
+      if (disabled.has(rule.id)) continue;
+      const fb = feedback[rule.id];
       for (const hit of rule.check(ctx.facts, index)) {
         if (hit.locations.length === 0) continue;
-        const f = hitToFinding(this.id, rule, hit, at);
+        const calibrated: RuleHit = fb ? { ...hit, confidence: calibratedPrecision(hit.confidence ?? rule.precision, fb) } : hit;
+        const f = hitToFinding(this.id, rule, calibrated, at);
+        if (fb) {
+          f.metadata = {
+            ...f.metadata,
+            confidence_basis: `${rule.basis}; calibrated with this project's decisions (${fb.confirmed} confirmed, ${fb.falsePositive} false positive)`,
+          };
+        }
         findings.push(f);
         ctx.emit(f);
       }
