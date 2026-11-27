@@ -1,64 +1,63 @@
 # Recurrsive CLI
 
-**Engineering Intelligence from the Terminal** — 28 commands for analyzing, inspecting, and managing software projects via the `recurrsive` executable.
+The `recurrsive` executable: analyse a project locally, inspect the results, and
+work with a Recurrsive server.
 
-## Overview
+## Local commands (no server needed)
 
-The Recurrsive CLI is a Commander-based tool that brings the full Engineering Intelligence Platform to your terminal. Run analyses, query the knowledge graph, manage policies, generate reports, and more — all from a single `recurrsive` command.
+`recurrsive analyze [path]` runs the deterministic pipeline (`@recurrsive/engine`:
+facts → knowledge graph → rule analyzers → ranked opportunities) and writes to
+`.recurrsive/`: `findings.json`, `opportunities.json`, `analysis.json`,
+`history.jsonl` (one line per run), `graph.db` and `reports/`.
 
-### Key Features
+These commands read those files:
 
-| Feature | Description |
-|---------|-------------|
-| 🔍 **analyze** | Run full or incremental analysis on a project |
-| 🏥 **health** | Project health scores and maturity assessment |
-| 💡 **opportunities** | Discover prioritized improvement opportunities |
-| 🗺️ **graph** | Query and explore the knowledge graph |
-| 📊 **analytics** | Aggregate metrics, trends, and category breakdowns |
-| ⏳ **timeline** | View intelligence timeline and historical trends |
-| 📋 **report** | Generate reports in markdown, HTML, SARIF, and JSON |
-| 🛡️ **policy** | Manage governance rules and compliance checks |
-| 🔔 **notifications** | Configure notification channels and alerts |
-| 🧪 **experiments** | Manage engineering experiments and A/B tests |
-| 📦 **batch** | Run batch analysis across multiple projects |
-| 🔮 **forecasting** | Generate and view project forecasts |
-| 🎭 **simulation** | Run what-if simulations on proposed changes |
-| 🔌 **plugins** | Manage analysis plugins |
-| ☁️ **cloud** | Interact with Recurrsive Cloud services |
+| Command | What it shows |
+|---------|---------------|
+| `health` | Latest run: findings by severity and category, coverage, top open items (no invented health percentage) |
+| `opportunities` | List, `--detail <id>` (impact quantified or not + missing data, effort and its assumption, confidence and its basis), `--accept/--reject <id>`, `--export` |
+| `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |
+| `report` | Markdown / JSON / SARIF (same exporter as `analyze`) or HTML |
+| `policy check` / `policy list` | Built-in policy evaluation of `opportunities.json` |
+| `graph`, `search`, `snapshot` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables |
+| `init`, `config` | Project configuration |
 
-Additional commands: `init`, `config`, `search`, `snapshot`, `webhooks`, `audit`, `comparisons`, `export`, `projects`, `secrets`.
+## Server commands
 
-### Tech Stack
+| Command | Server endpoints |
+|---------|------------------|
+| `login`, `logout`, `whoami` | `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` |
+| `projects list/show/health-compare` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health` |
+| `batch run/status/history` | `/api/v1/batch/analyze`, `/api/v1/batch/status/{id}`, `/api/v1/batch/history` |
+| `comparisons list/diff` | `/api/v1/analysis/history`, `/api/v1/analysis/compare` |
+| `analytics summary/categories` | `/api/v1/analytics/summary`, `/api/v1/analytics/top-categories` |
+| `export create/download/history` | `/api/v1/export`, `/api/v1/export/{id}/download`, `/api/v1/export/history` |
+| `webhooks list/add/remove/enable/disable/test/deliveries/events` | `/api/v1/webhooks…` |
+| `notifications channels/test/history` | `/api/v1/notifications/…` |
+| `audit list/export` (admin) | `/api/v1/audit` |
+| `secrets list/rotate/audit-log` (admin) | `/api/v1/secrets…` |
 
-- **Commander 12** for argument parsing and subcommands
-- **TypeScript 5.7+**
-- Consumes `@recurrsive/core`, `analyzers`, `graph`, `reasoning`, and more
+### Server and credentials
 
-## Getting Started
-
-```bash
-# From the monorepo root
-pnpm install
-pnpm build
-
-# Run the CLI
-pnpm --filter @recurrsive/cli start
-
-# Or invoke directly after build
-node apps/cli/dist/bin.js analyze ./my-project
-```
+- Server URL: `--server` on `login`/`whoami`, else `RECURRSIVE_API_URL`, else the
+  server saved by `login`, else `http://localhost:3000`.
+- Credentials: `RECURRSIVE_API_KEY` (sent as `X-API-Key`), else
+  `RECURRSIVE_TOKEN` (bearer), else the token saved by `recurrsive login` in
+  `~/.recurrsive/config` (mode 0600; only sent to the server that issued it).
+- `recurrsive login --password-stdin` reads the password from stdin for scripts.
+- `recurrsive logout` revokes the session on the server before deleting the
+  token (`--force` deletes it even when the server is unreachable).
+- Errors show the HTTP status and the server's message (401/403/404 explained).
 
 ## Scripts
 
 | Script | Description |
 |--------|-------------|
-| `build` | Compile TypeScript with `tsc` |
-| `dev` | Watch-mode compilation |
-| `start` | Run the CLI entry point (`dist/bin.js`) |
-| `test` | Run tests with Vitest |
-| `clean` | Remove the `dist/` directory |
-| `typecheck` | Type-check without emitting |
-| `lint` | Lint source with ESLint |
+| `build` / `dev` | Compile TypeScript (`tsc`, watch mode) |
+| `start` | Run `dist/bin.js` |
+| `test` | Vitest (hermetic: loopback fake API, temp dirs) |
+| `typecheck` / `lint` | `tsc --noEmit` / ESLint |
+| `check:api` | Check every server call in `src/` against the running server's `openapi.json` (`RECURRSIVE_API_URL`, or `--spec <url|file>`) |
 
 ## License
 

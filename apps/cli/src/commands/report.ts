@@ -19,10 +19,7 @@ import type { Command } from 'commander';
 import type { Finding, Opportunity } from '@recurrsive/core';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import {
-  generateMarkdownReport,
   generateHtmlReport,
-  generateJsonReport,
-  generateSarifReport,
 } from '@recurrsive/presentation';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -203,32 +200,17 @@ export function registerReportCommand(program: Command): void {
         const reportTitle = opts.title ?? `Recurrsive Analysis Report`;
         let content: string;
 
-        switch (format) {
-          case 'markdown': {
-            content = generateMarkdownReport(opportunities, {
-              title: reportTitle,
-              includeActionItems: true,
-            });
-            break;
-          }
-          case 'html': {
-            content = generateHtmlReport(opportunities, {
-              title: reportTitle,
-            });
-            break;
-          }
-          case 'sarif': {
-            content = generateSarifReport(opportunities, {
-              title: reportTitle,
-            });
-            break;
-          }
-          case 'json': {
-            content = generateJsonReport(opportunities, {
-              title: reportTitle,
-              includeEvidence: true,
-            });
-            break;
+        if (format === 'html') {
+          // The presentation generator counts opportunities but labels the
+          // stat "Total Findings"; relabel it so the number is not misread.
+          content = generateHtmlReport(opportunities, { title: reportTitle })
+            .replace('>Total Findings<', '>Total Opportunities<');
+        } else {
+          // Same exporter `recurrsive analyze` uses for its report.
+          const manager = new OpportunityManager(opportunities);
+          content = manager.export(format);
+          if (opts.title && format === 'markdown') {
+            content = content.replace(/^# .*$/m, `# ${opts.title}`);
           }
         }
 

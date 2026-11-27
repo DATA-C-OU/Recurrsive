@@ -19,12 +19,12 @@ import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
 import { formatDuration } from '@recurrsive/core';
-import { createGraphClient } from '@recurrsive/graph';
 import { analyzeProject } from '@recurrsive/engine';
 import type { PipelineStage } from '@recurrsive/engine';
 import { OpportunityManager, computeScore } from '@recurrsive/opportunities';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
+import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
   banner, Spinner, success, error, warning, info, header, bold, cyan, dim, table, severityColor, severityBadge,
 } from '../output/terminal.js';
@@ -98,11 +98,7 @@ export function registerAnalyzeCommand(program: Command): void {
 
       if (opts.graph) {
         try {
-          const dbPath = config.graph.connection_string ?? join(outputDir, 'graph.db');
-          const graph = await createGraphClient({
-            provider: config.graph.provider,
-            ...(config.graph.provider === 'sqlite' ? { sqlitePath: dbPath } : { connectionString: config.graph.connection_string }),
-          });
+          const graph = await createProjectGraph(config, outputDir);
           try {
             if (graph.syncSnapshot) {
               const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
@@ -122,7 +118,7 @@ export function registerAnalyzeCommand(program: Command): void {
       const manager = new OpportunityManager(opportunities);
       await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
       await manager.save(join(outputDir, 'opportunities.json'));
-      await writeFile(join(outputDir, 'analysis.json'), JSON.stringify({
+      const summary: AnalysisSummaryFile = {
         project: facts.name,
         commit: facts.commit,
         analyzed_at: run.startedAt,
@@ -134,7 +130,10 @@ export function registerAnalyzeCommand(program: Command): void {
         graph: { entities: run.entities.length, relationships: run.relationships.length },
         analyzers: run.analyzers,
         counts: { findings: findings.length, opportunities: opportunities.length },
-      }, null, 2), 'utf-8');
+      };
+      await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
+      // One line per run, read by `recurrsive timeline`.
+      await appendRunHistory(outputDir, buildRunRecord(summary, findings, opportunities));
 
       const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
       const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${ext}`);

@@ -9,15 +9,10 @@
  * @packageDocumentation
  */
 
-import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import {
-  createGraphClient,
-  type ExtendedGraphClient,
-} from '@recurrsive/graph';
-import { OpportunityManager } from '@recurrsive/opportunities';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { loadConfig } from '../config/loader.js';
+import { loadOpportunityManager, outputDirOf } from '../local/analysis-output.js';
 import {
   banner,
   header,
@@ -36,28 +31,6 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Create a graph client from current config.
- *
- * @returns Graph client and project root.
- */
-async function getGraphClient(): Promise<{
-  client: ExtendedGraphClient;
-  projectRoot: string;
-}> {
-  const { config, projectRoot } = await loadConfig();
-  const dbPath =
-    config.graph.connection_string ??
-    resolve(projectRoot, '.recurrsive', 'graph.db');
-
-  const client = await createGraphClient({
-    provider: 'sqlite',
-    sqlitePath: dbPath,
-    autoMigrate: false,
-  });
-
-  return { client, projectRoot };
-}
 
 /**
  * Color a compliance rate based on value.
@@ -106,16 +79,18 @@ export function registerPolicyCommand(program: Command): void {
     .description('Run policy checks against all opportunities')
     .option('--json', 'Output results as JSON')
     .action(async (options: { json?: boolean }) => {
-      banner();
-      let client: ExtendedGraphClient | null = null;
-
       try {
-        const { client: graphClient } = await getGraphClient();
-        client = graphClient;
-
-        // Load opportunities from graph
-        const manager = new OpportunityManager();
+        // Load the opportunities written by `recurrsive analyze`
+        const { config, projectRoot } = await loadConfig();
+        const outputDir = outputDirOf(config, projectRoot);
+        const manager = await loadOpportunityManager(outputDir);
+        if (!manager) {
+          error(`No opportunities.json in ${outputDir}. Run \`recurrsive analyze\` first.`);
+          process.exitCode = 1;
+          return;
+        }
         const opportunities = manager.list();
+        if (!options.json) banner();
 
         // Create policy engine with built-in policies
         const engine = new PolicyEngine(BUILTIN_POLICIES);
@@ -143,7 +118,7 @@ export function registerPolicyCommand(program: Command): void {
               passed,
               compliance_rate: results.length > 0
                 ? Math.round((passed / results.length) * 100)
-                : 100,
+                : null,
               policy_sets: policies.length,
             },
             results,
@@ -161,7 +136,7 @@ export function registerPolicyCommand(program: Command): void {
         console.log();
 
         if (opportunities.length === 0) {
-          info('No opportunities to evaluate. Run `recurrsive analyze` first.');
+          info('No opportunities to evaluate: the latest analysis produced none.');
           return;
         }
 
@@ -194,10 +169,6 @@ export function registerPolicyCommand(program: Command): void {
         const msg = err instanceof Error ? err.message : String(err);
         error(`Policy check failed: ${msg}`);
         process.exitCode = 1;
-      } finally {
-        if (client && 'dispose' in client) {
-          await (client as unknown as { dispose(): Promise<void> }).dispose();
-        }
       }
     });
 

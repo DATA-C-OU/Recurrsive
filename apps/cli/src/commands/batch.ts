@@ -1,218 +1,187 @@
 /**
  * @module @recurrsive/cli/commands/batch
  *
- * `recurrsive batch` — Run batch analysis on multiple projects.
+ * `recurrsive batch` — sequential server-side analysis of several projects.
  *
- * Provides subcommands for starting, monitoring, and reviewing
- * multi-project batch analysis runs.
+ * Server endpoints:
+ * - `POST /api/v1/batch/analyze`     — submit (analyst role)
+ * - `GET  /api/v1/batch/status/{id}` — one batch
+ * - `GET  /api/v1/batch/history`     — recent batches
+ *
+ * Paths are read by the server, so they must exist on the server's filesystem
+ * inside its RECURRSIVE_ALLOWED_PATHS.
  *
  * @packageDocumentation
  */
 
-import { apiRequest } from '../config.js';
+import { isAbsolute, resolve } from 'node:path';
 import type { Command } from 'commander';
-import {
-  header,
-  info,
-  error,
-  bold,
-  cyan,
-  green,
-  red,
-  yellow,
-  dim,
-  table,
-} from '../output/terminal.js';
+import { apiGet, apiPost } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, error, bold, cyan, green, red, yellow, dim, table } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+type ProjectStatus = 'pending' | 'running' | 'completed' | 'failed';
+type BatchStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed';
 
-/** Batch project entry. */
+/** A project inside a batch. */
 interface BatchProject {
   path: string;
-  status: 'pending' | 'running' | 'complete' | 'failed';
-  started_at?: string;
-  completed_at?: string;
-  findings_count?: number;
-  opportunities_count?: number;
+  status: ProjectStatus;
+  started_at?: string | null;
+  completed_at?: string | null;
+  error?: string;
 }
 
-/** Batch run record. */
+/** A batch run as stored by the server. */
 interface BatchRun {
   batch_id: string;
-  status: 'pending' | 'running' | 'complete' | 'partial';
+  status: BatchStatus;
   projects: BatchProject[];
-  created_at: string;
-  completed_at?: string;
+  options?: Record<string, unknown>;
+  created_at?: string;
+  completed_at?: string | null;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
+function colorStatus(status: string): string {
+  switch (status) {
+    case 'completed': return green(status);
+    case 'failed': return red(status);
+    case 'partial': return yellow(status);
+    default: return dim(status);
+  }
+}
 
+function printBatch(run: BatchRun): void {
+  info(`${bold('Batch ID:')}  ${cyan(run.batch_id)}`);
+  info(`${bold('Status:')}    ${colorStatus(run.status)}`);
+  if (run.created_at) info(`${bold('Created:')}   ${run.created_at}`);
+  if (run.completed_at) info(`${bold('Completed:')} ${run.completed_at}`);
+  console.log('');
+  console.log(table(
+    ['#', 'Project', 'Status', 'Error'],
+    run.projects.map((p, i) => [String(i + 1), p.path, colorStatus(p.status), p.error ? red(p.error) : '']),
+  ));
+}
 
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `batch` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `batch` command on the Commander program. */
 export function registerBatchCommand(program: Command): void {
   const batch = program
     .command('batch')
-    .description('Run batch analysis on multiple projects');
+    .description('Server-side analysis of several projects');
 
   // ── batch run ──────────────────────────────────────────────────────
   batch
     .command('run')
-    .description('Start a batch analysis run')
-    .argument('<paths...>', 'Project paths to analyze')
+    .description('Submit projects (paths on the server) for sequential analysis')
+    .argument('<paths...>', 'Project paths (relative paths are resolved against the current directory)')
+    .option('--wait', 'Poll until the batch finishes')
+    .option('--timeout <seconds>', 'Maximum time to wait with --wait', '600')
     .option('--json', 'Output as JSON')
-    .action(async (paths: string[], opts: { json?: boolean }) => {
-      if (paths.length === 0) {
-        error('Please provide at least one project path');
-        process.exitCode = 1;
-        return;
-      }
-
+    .action(async (paths: string[], opts: { wait?: boolean; timeout: string; json?: boolean }) => {
       if (paths.length > 10) {
-        error(`Maximum 10 projects per batch (got ${paths.length})`);
+        error(`At most 10 projects per batch (got ${paths.length}).`);
         process.exitCode = 1;
         return;
       }
+      const projects = paths.map((p) => (isAbsolute(p) ? p : resolve(p)));
 
+      let run: BatchRun;
       try {
-        let result: BatchRun;
-        try {
-          result = await apiRequest('/api/v1/batch/analyze', {
-            method: 'POST',
-            body: JSON.stringify({ projects: paths }),
-          }) as BatchRun;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(result, null, 2));
-          return;
-        }
-
-        header('Batch Analysis Started');
-        info(`${bold('Batch ID:')} ${cyan(result.batch_id)}`);
-        info(`${bold('Projects:')} ${result.projects.length}`);
-        info(`${bold('Status:')}  ${result.status}\n`);
-
-        const rows = result.projects.map((p, i) => [
-          String(i + 1),
-          p.path,
-          p.status === 'complete' ? green(p.status) : dim(p.status),
-        ]);
-
-        console.log(table(['#', 'Project Path', 'Status'], rows));
-
-        info(`\n${dim('Use')} ${cyan(`recurrsive batch status ${result.batch_id}`)} ${dim('to check progress')}`);
+        run = await apiPost<BatchRun>('/api/v1/batch/analyze', { projects });
       } catch (err) {
-        error(`Failed to start batch: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not start the batch', err);
+        return;
       }
+
+      if (opts.wait) {
+        const deadline = Date.now() + Math.max(1, parseInt(opts.timeout, 10) || 600) * 1000;
+        while (run.status === 'pending' || run.status === 'running') {
+          if (Date.now() > deadline) {
+            error(`Batch ${run.batch_id} still ${run.status} after ${opts.timeout}s.`);
+            process.exitCode = 1;
+            break;
+          }
+          await sleep(1000);
+          try {
+            run = await apiGet<BatchRun>(`/api/v1/batch/status/${encodeURIComponent(run.batch_id)}`);
+          } catch (err) {
+            reportApiError(`Could not poll batch ${run.batch_id}`, err);
+            return;
+          }
+        }
+      }
+
+      if (opts.json) {
+        console.log(JSON.stringify(run, null, 2));
+        return;
+      }
+      header(opts.wait ? 'Batch Analysis' : 'Batch Analysis Submitted');
+      printBatch(run);
+      if (!opts.wait) {
+        console.log('');
+        info(`${dim('Check progress with')} ${cyan(`recurrsive batch status ${run.batch_id}`)}`);
+      }
+      if (run.status === 'failed' || run.status === 'partial') process.exitCode = 1;
     });
 
   // ── batch status ───────────────────────────────────────────────────
   batch
-    .command('status <batch_id>')
-    .description('Check the status of a batch run')
+    .command('status <batchId>')
+    .description('Show the status of a batch')
     .option('--json', 'Output as JSON')
     .action(async (batchId: string, opts: { json?: boolean }) => {
+      let run: BatchRun;
       try {
-        let result: BatchRun;
-        try {
-          result = await apiRequest(`/api/v1/batch/status/${batchId}`) as BatchRun;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(result, null, 2));
-          return;
-        }
-
-        header(`Batch Status: ${batchId}`);
-        info(`${bold('Status:')} ${result.status === 'complete' ? green(result.status) : result.status}`);
-        info(`${bold('Created:')} ${result.created_at}`);
-        if (result.completed_at) {
-          info(`${bold('Completed:')} ${result.completed_at}`);
-        }
-        info('');
-
-        const rows = result.projects.map((p, i) => {
-          const statusStr = p.status === 'complete' ? green('✔ complete')
-            : p.status === 'failed' ? red('✗ failed')
-            : dim(p.status);
-          return [
-            String(i + 1),
-            p.path,
-            statusStr,
-            p.findings_count !== undefined ? String(p.findings_count) : dim('-'),
-            p.opportunities_count !== undefined ? String(p.opportunities_count) : dim('-'),
-          ];
-        });
-
-        console.log(table(['#', 'Project', 'Status', 'Findings', 'Opps'], rows));
+        run = await apiGet<BatchRun>(`/api/v1/batch/status/${encodeURIComponent(batchId)}`);
       } catch (err) {
-        error(`Failed to get batch status: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError(`Could not load batch ${batchId}`, err);
+        return;
       }
+      if (opts.json) {
+        console.log(JSON.stringify(run, null, 2));
+        return;
+      }
+      header(`Batch ${batchId}`);
+      printBatch(run);
     });
 
   // ── batch history ──────────────────────────────────────────────────
   batch
     .command('history')
-    .description('View past batch analysis runs')
+    .description('List recent batches')
     .option('--limit <n>', 'Maximum entries to show', '10')
     .option('--json', 'Output as JSON')
     .action(async (opts: { limit: string; json?: boolean }) => {
+      let runs: BatchRun[];
       try {
-        let runs: BatchRun[];
-        try {
-          const data = await apiRequest(`/api/v1/batch/history?limit=${opts.limit}`) as { batches: BatchRun[] };
-          runs = data.batches;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(runs, null, 2));
-          return;
-        }
-
-        header('Batch Run History');
-
-        if (runs.length === 0) {
-          info(dim('No batch runs recorded yet.'));
-          return;
-        }
-
-        const rows = runs.map(r => [
-          r.batch_id,
-          r.status === 'complete' ? green(r.status) : r.status,
-          String(r.projects.length),
-          r.created_at.replace('T', ' ').replace(/\.\d+Z$/, 'Z'),
-        ]);
-
-        console.log(table(['Batch ID', 'Status', 'Projects', 'Created'], rows));
-
-        info(`\n${dim(`Showing ${runs.length} batch run(s)`)}`);
+        runs = await apiGet<BatchRun[]>('/api/v1/batch/history');
       } catch (err) {
-        error(`Failed to get batch history: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not load batch history', err);
+        return;
       }
+      const shown = runs.slice(0, Math.max(1, parseInt(opts.limit, 10) || 10));
+      if (opts.json) {
+        console.log(JSON.stringify(shown, null, 2));
+        return;
+      }
+      header('Batch History');
+      if (shown.length === 0) {
+        info('No batches recorded.');
+        return;
+      }
+      console.log(table(
+        ['Batch ID', 'Status', 'Projects', 'Failed', 'Created'],
+        shown.map((r) => [
+          r.batch_id,
+          colorStatus(r.status),
+          String(r.projects.length),
+          String(r.projects.filter((p) => p.status === 'failed').length),
+          dim(r.created_at ?? ''),
+        ]),
+      ));
+      console.log('');
+      info(dim(`Showing ${shown.length} of ${runs.length} batch(es)`));
     });
 }

@@ -9,15 +9,11 @@
  * @packageDocumentation
  */
 
-import { resolve } from 'node:path';
 import type { Command } from 'commander';
 import type { EntityType } from '@recurrsive/core';
-import {
-  createGraphClient,
-  type ExtendedGraphClient,
-  type GraphStats,
-} from '@recurrsive/graph';
+import type { ExtendedGraphClient, GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
+import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
   header,
   error,
@@ -40,21 +36,29 @@ import {
  * @returns The graph client and project root.
  */
 async function getGraphClient(): Promise<{
-  client: ExtendedGraphClient;
+  client: ExtendedGraphClient | null;
   projectRoot: string;
 }> {
   const { config, projectRoot } = await loadConfig();
-  const dbPath =
-    config.graph.connection_string ??
-    resolve(projectRoot, '.recurrsive', 'graph.db');
-
-  const client = await createGraphClient({
-    provider: 'sqlite',
-    sqlitePath: dbPath,
-    autoMigrate: false,
-  });
-
+  const client = await openProjectGraph(config, outputDirOf(config, projectRoot));
   return { client, projectRoot };
+}
+
+/**
+ * Resolve a full entity ID from an ID or a unique ID prefix (as shown in the
+ * 8-character ID columns).
+ */
+async function resolveEntityId(client: ExtendedGraphClient, idOrPrefix: string): Promise<string | null | 'ambiguous'> {
+  if (await client.getEntity(idOrPrefix)) return idOrPrefix;
+  const stats = await client.getStats();
+  const matches: string[] = [];
+  for (const type of Object.keys(stats.entityCountsByType)) {
+    for (const e of await client.getEntities(type as EntityType)) {
+      if (e.id.startsWith(idOrPrefix)) matches.push(e.id);
+    }
+  }
+  if (matches.length === 1) return matches[0]!;
+  return matches.length === 0 ? null : 'ambiguous';
 }
 
 // ---------------------------------------------------------------------------
@@ -88,6 +92,11 @@ export function registerGraphCommand(program: Command): void {
         try {
           const result = await getGraphClient();
           client = result.client;
+          if (!client) {
+            error('No knowledge graph found. Run `recurrsive analyze` first.');
+            process.exitCode = 1;
+            return;
+          }
 
           // Default to --stats if no options given
           if (!opts.type && !opts.search && !opts.neighbors) {
@@ -249,16 +258,16 @@ export function registerGraphCommand(program: Command): void {
 
           // ── Neighbors ──────────────────────────────────────────
           if (opts.neighbors) {
-            const entityId = opts.neighbors;
             const depth = opts.depth ?? 1;
-
-            const entity = await client.getEntity(entityId);
+            const resolved = await resolveEntityId(client, opts.neighbors);
+            const entity = resolved && resolved !== 'ambiguous' ? await client.getEntity(resolved) : null;
+            const entityId = entity?.id ?? opts.neighbors;
             if (!entity) {
-              // Try prefix match
-              error(`Entity not found: ${entityId}`);
-              info(
-                'Use a full UUID or search for the entity first with --search.',
-              );
+              error(resolved === 'ambiguous'
+                ? `ID prefix "${opts.neighbors}" matches several entities; use more characters.`
+                : `Entity not found: ${opts.neighbors}`);
+              info('Find IDs with --search or --type.');
+              process.exitCode = 1;
             } else {
               header(`Neighbors of: ${entity.name} (depth ${depth})`);
 
@@ -318,9 +327,7 @@ export function registerGraphCommand(program: Command): void {
           error(
             `Graph error: ${err instanceof Error ? err.message : String(err)}`,
           );
-          info(
-            `Ensure you have run ${bold(cyan('recurrsive analyze'))} first.`,
-          );
+          process.exitCode = 1;
         } finally {
           if (client) {
             await client.dispose();

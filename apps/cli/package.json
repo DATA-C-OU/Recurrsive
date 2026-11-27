@@ -22,7 +22,8 @@
     "test": "vitest run",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "check:api": "node scripts/check-api-contract.mjs --src src"
   },
   "dependencies": {
     "@recurrsive/core": "workspace:*",

@@ -1,0 +1,168 @@
+/**
+ * `recurrsive login` / `logout` / `whoami` against a loopback fake API that
+ * returns the real server's shapes ({ data: { token, user } }, 204 logout…).
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readUserConfig, writeUserConfig, userConfigPath } from '../../config.js';
+import { startFakeApi, unusedPort, type FakeApi } from '../helpers/fake-api.js';
+import { runCli } from '../helpers/run-cli.js';
+
+const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_SERVER', 'RECURRSIVE_API_KEY', 'RECURRSIVE_TOKEN', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+let saved: Record<string, string | undefined>;
+let api: FakeApi;
+let home: string;
+
+function withStdin(text: string): void {
+  vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([text]) as unknown as typeof process.stdin);
+}
+
+beforeAll(async () => {
+  api = await startFakeApi();
+});
+afterAll(async () => {
+  await api.close();
+});
+
+beforeEach(async () => {
+  saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+  for (const k of ENV_KEYS) delete process.env[k];
+  home = await mkdtemp(join(tmpdir(), 'recurrsive-home-'));
+  process.env['RECURRSIVE_CONFIG_DIR'] = join(home, '.recurrsive');
+  api.requests.length = 0;
+  api.routes.clear();
+  api.on('POST /api/v1/auth/login', (req) => {
+    const { username, password } = req.body as { username: string; password: string };
+    return username === 'admin' && password === 'admin'
+      ? { body: { data: { token: 'tok-123', user: { id: 'user-admin', username: 'admin', role: 'admin', displayName: 'Admin User' } } } }
+      : { status: 401, body: { error: 'Unauthorized', message: 'Invalid username or password' } };
+  });
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const k of ENV_KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
+  await rm(home, { recursive: true, force: true });
+});
+
+describe('recurrsive login', () => {
+  it('unwraps { data: { token, user } } and saves token + server with mode 0600', async () => {
+    withStdin('admin\n');
+    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', api.url);
+
+    expect(exitCode).toBe(0);
+    expect(output).toContain('Logged in as admin (admin)');
+    expect(api.requests[0]).toMatchObject({ method: 'POST', path: '/api/v1/auth/login', body: { username: 'admin', password: 'admin' } });
+    expect(api.requests[0]!.headers['authorization']).toBeUndefined();
+    expect(readUserConfig()).toEqual({ server: api.url, token: 'tok-123', username: 'admin' });
+    expect((await stat(userConfigPath())).mode & 0o777).toBe(0o600);
+  });
+
+  it('reports the server message on bad credentials and saves nothing', async () => {
+    withStdin('wrong\n');
+    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', api.url);
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Login failed (HTTP 401): Invalid username or password');
+    expect(readUserConfig().token).toBeUndefined();
+  });
+
+  it('reports an unreachable server', async () => {
+    withStdin('admin\n');
+    const server = `http://127.0.0.1:${await unusedPort()}`;
+    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', server);
+    expect(exitCode).toBe(1);
+    expect(output).toContain(`Could not reach the Recurrsive server at ${server}`);
+  });
+});
+
+describe('recurrsive whoami', () => {
+  it('shows the user from GET /api/v1/auth/me using the saved token', async () => {
+    writeUserConfig({ server: api.url, token: 'tok-123' });
+    api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin', authMethod: 'jwt' } } });
+
+    const { output, exitCode } = await runCli(home, 'whoami');
+
+    expect(exitCode).toBe(0);
+    expect(api.requests[0]!.headers['authorization']).toBe('Bearer tok-123');
+    expect(output).toContain('Logged in as admin');
+    expect(output).toContain('Role:        admin');
+  });
+
+  it('uses RECURRSIVE_API_KEY and RECURRSIVE_API_URL when set', async () => {
+    process.env['RECURRSIVE_API_URL'] = api.url;
+    process.env['RECURRSIVE_API_KEY'] = 'rk_abc';
+    api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin', authMethod: 'api-key' } } });
+
+    const { output } = await runCli(home, 'whoami', '--json');
+
+    expect(api.requests[0]!.headers['x-api-key']).toBe('rk_abc');
+    expect(JSON.parse(output)).toMatchObject({ username: 'admin', credentials: 'RECURRSIVE_API_KEY', server: api.url });
+  });
+
+  it('says the token is invalid when the server answers 401', async () => {
+    writeUserConfig({ server: api.url, token: 'expired' });
+    api.on('GET /api/v1/auth/me', { status: 401, body: { error: 'Unauthorized', message: 'Session has been revoked' } });
+
+    const { output, exitCode } = await runCli(home, 'whoami');
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Not authenticated (HTTP 401): Session has been revoked');
+  });
+});
+
+describe('recurrsive logout', () => {
+  it('revokes the session with POST /api/v1/auth/logout before deleting the token', async () => {
+    writeUserConfig({ server: api.url, token: 'tok-123', username: 'admin' });
+    let tokenOnDiskDuringRevoke: unknown;
+    api.on('POST /api/v1/auth/logout', () => {
+      tokenOnDiskDuringRevoke = readUserConfig().token;
+      return { status: 204 };
+    });
+
+    const { output, exitCode } = await runCli(home, 'logout');
+
+    expect(exitCode).toBe(0);
+    expect(api.requests[0]).toMatchObject({ method: 'POST', path: '/api/v1/auth/logout' });
+    expect(api.requests[0]!.headers['authorization']).toBe('Bearer tok-123');
+    expect(tokenOnDiskDuringRevoke).toBe('tok-123');
+    expect(readUserConfig()).toEqual({ server: api.url, username: 'admin' });
+    expect(output).toContain('Session revoked');
+  });
+
+  it('keeps the token when the server cannot be reached, unless --force', async () => {
+    const server = `http://127.0.0.1:${await unusedPort()}`;
+    writeUserConfig({ server, token: 'tok-123' });
+
+    const kept = await runCli(home, 'logout');
+    expect(kept.exitCode).toBe(1);
+    expect(readUserConfig().token).toBe('tok-123');
+
+    const forced = await runCli(home, 'logout', '--force');
+    expect(forced.exitCode).toBe(0);
+    expect(readUserConfig().token).toBeUndefined();
+  });
+
+  it('deletes the token when the server says the session is already invalid', async () => {
+    writeUserConfig({ server: api.url, token: 'stale' });
+    api.on('POST /api/v1/auth/logout', { status: 401, body: { error: 'Unauthorized', message: 'Session has been revoked' } });
+
+    const { exitCode } = await runCli(home, 'logout');
+
+    expect(exitCode).toBe(0);
+    expect(readUserConfig().token).toBeUndefined();
+  });
+
+  it('does nothing when not logged in', async () => {
+    const { output } = await runCli(home, 'logout');
+    expect(output).toContain('Not logged in');
+    expect(api.requests).toHaveLength(0);
+  });
+});

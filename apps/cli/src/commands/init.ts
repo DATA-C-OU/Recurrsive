@@ -315,8 +315,8 @@ export function registerInitCommand(program: Command): void {
 
       if (project.aiProviders.length > 0) {
         info(
-          `AI providers detected! Set ${bold('RECURRSIVE_LLM_API_KEY')} ` +
-            `to enable multi-agent reasoning.`,
+          `AI providers detected (${project.aiProviders.join(', ')}): ` +
+            `the ${bold('ai')} analyzer checks their model call sites.`,
         );
       }
 

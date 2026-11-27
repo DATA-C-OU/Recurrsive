@@ -1,316 +1,147 @@
 /**
  * @module @recurrsive/cli/commands/health
  *
- * `recurrsive health` — Show health score and maturity breakdown.
+ * `recurrsive health` — what the latest `recurrsive analyze` run found.
  *
- * Displays the overall health score with a visual bar, maturity
- * scores by dimension, and the top risks and opportunities.
+ * Reads `analysis.json`, `findings.json` and `opportunities.json` from the
+ * output directory and shows counts by severity and category, the run's
+ * coverage (files, analyzers) and the highest-priority open items.
+ *
+ * Recurrsive does not compute a single health percentage: a number like that
+ * would need weights nobody has measured, so the command shows the counts
+ * that such a score would be built from.
  *
  * @packageDocumentation
  */
 
-import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import type { EvolutionSnapshot, Opportunity } from '@recurrsive/core';
-import { OpportunityManager } from '@recurrsive/opportunities';
-import { createGraphClient } from '@recurrsive/graph';
+import type { Finding, Opportunity, Severity } from '@recurrsive/core';
+import { computeScore } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
+import {
+  outputDirOf,
+  readAnalysisSummary,
+  readFindings,
+  loadOpportunityManager,
+  countBySeverity,
+  SEVERITY_ORDER,
+} from '../local/analysis-output.js';
 import {
   header,
   info,
+  error,
   bold,
   cyan,
   dim,
-  green,
-  yellow,
   red,
+  yellow,
   magenta,
-  progressBar,
-  scoreBar,
+  table,
   severityBadge,
   severityColor,
   banner,
 } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const OPEN_STATUSES = new Set(['proposed', 'accepted', 'in_progress']);
 
-/**
- * Load the latest evolution snapshot from disk.
- *
- * @param snapshotsDir - Path to the snapshots directory.
- * @returns The latest snapshot, or null if none found.
- */
-async function loadLatestSnapshot(
-  snapshotsDir: string,
-): Promise<EvolutionSnapshot | null> {
-  if (!existsSync(snapshotsDir)) return null;
-
-  const files = await readdir(snapshotsDir);
-  const jsonFiles = files.filter((f) => f.endsWith('.json'));
-  if (jsonFiles.length === 0) return null;
-
-  let latest: EvolutionSnapshot | null = null;
-  let latestTime = 0;
-
-  for (const file of jsonFiles) {
-    try {
-      const raw = await readFile(join(snapshotsDir, file), 'utf-8');
-      const snapshot = JSON.parse(raw) as EvolutionSnapshot;
-      const time = new Date(snapshot.timestamp).getTime();
-      if (time > latestTime) {
-        latestTime = time;
-        latest = snapshot;
-      }
-    } catch { // expected
-      // Skip malformed
-    }
-  }
-
-  return latest;
+function countByCategory(findings: Finding[]): Array<[string, Record<Severity, number>, number]> {
+  const map = new Map<string, Finding[]>();
+  for (const f of findings) map.set(f.category, [...(map.get(f.category) ?? []), f]);
+  return [...map.entries()]
+    .map(([cat, list]) => [cat, countBySeverity(list), list.length] as [string, Record<Severity, number>, number])
+    .sort((a, b) => b[2] - a[2]);
 }
 
-/**
- * Compute a health score from graph stats and opportunities when no
- * snapshot is available (first-run scenario).
- *
- * @param stats - Graph statistics.
- * @param opportunities - Loaded opportunities.
- * @returns An estimated overall health score (0–100).
- */
-function estimateHealthScore(
-  entityCount: number,
-  opportunities: Opportunity[],
-): number {
-  // Base score starts at 50, modified by findings
-  let score = 70;
-
-  const criticalCount = opportunities.filter(
-    (o) => o.severity === 'critical',
-  ).length;
-  const highCount = opportunities.filter(
-    (o) => o.severity === 'high',
-  ).length;
-  const mediumCount = opportunities.filter(
-    (o) => o.severity === 'medium',
-  ).length;
-
-  score -= criticalCount * 10;
-  score -= highCount * 5;
-  score -= mediumCount * 2;
-
-  // Bonus for having entities in the graph (project is scanned)
-  if (entityCount > 0) score += 5;
-
-  return Math.max(0, Math.min(100, score));
+function impactLabel(o: Opportunity): string {
+  const q = o.expected_impact.quantification;
+  return q?.status === 'quantified' ? `${q.low}–${q.high} ${q.unit}` : 'impact not quantified';
 }
 
-/**
- * Format a trend direction with colour.
- *
- * @param trend - The trend direction.
- * @returns Formatted trend string.
- */
-function formatTrend(trend: string): string {
-  switch (trend) {
-    case 'improving':
-      return green('▲');
-    case 'declining':
-      return red('▼');
-    case 'stable':
-    default:
-      return dim('─');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `health` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `health` command on the Commander program. */
 export function registerHealthCommand(program: Command): void {
   program
     .command('health')
-    .description('Show project health score and maturity breakdown')
+    .description('Summarise the latest analysis: findings by severity and category, top open items')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       const { config, projectRoot } = await loadConfig();
-      const outputDir = config.output.directory;
+      const outputDir = outputDirOf(config, projectRoot);
 
-      // Load snapshot
-      const snapshotsDir = join(projectRoot, outputDir, 'snapshots');
-      const snapshot = await loadLatestSnapshot(snapshotsDir);
-
-      // Load opportunities
-      const oppsPath = join(projectRoot, outputDir, 'opportunities.json');
-      const manager = new OpportunityManager();
-      let opportunities: Opportunity[] = [];
-      if (existsSync(oppsPath)) {
-        try {
-          await manager.load(oppsPath);
-          opportunities = manager.list();
-        } catch { // expected
-          // Ignore
-        }
-      }
-
-      // Get graph stats for additional context
-      let entityCount = 0;
-      try {
-        const dbPath =
-          config.graph.connection_string ??
-          resolve(projectRoot, '.recurrsive', 'graph.db');
-
-        if (existsSync(dbPath)) {
-          const client = await createGraphClient({
-            provider: 'sqlite',
-            sqlitePath: dbPath,
-            autoMigrate: false,
-          });
-          const stats = await client.getStats();
-          entityCount = stats.totalEntities;
-          await client.dispose();
-        }
-      } catch { // expected
-        // Ignore — graph may not exist yet
-      }
-
-      // Compute health score
-      const healthScore = snapshot
-        ? snapshot.overall_health
-        : estimateHealthScore(entityCount, opportunities);
-
-      // ── JSON output ────────────────────────────────────────
-      if (opts.json) {
-        const output = {
-          overall_health: healthScore,
-          maturity_scores: snapshot?.maturity_scores ?? [],
-          opportunity_count: opportunities.length,
-          risk_count: opportunities.filter((o) => o.type === 'risk').length,
-          debt_count: opportunities.filter((o) => o.type === 'debt').length,
-          entity_count: entityCount,
-          snapshot_id: snapshot?.id ?? null,
-          snapshot_timestamp: snapshot?.timestamp ?? null,
-        };
-        console.log(JSON.stringify(output, null, 2));
+      const summary = await readAnalysisSummary(outputDir);
+      const findings = await readFindings(outputDir);
+      const manager = await loadOpportunityManager(outputDir);
+      if (!summary || !findings || !manager) {
+        error(`No analysis results in ${outputDir}. Run \`recurrsive analyze\` first.`);
+        process.exitCode = 1;
         return;
       }
 
-      // ── Visual output ──────────────────────────────────────
+      const opportunities = manager.list();
+      const open = opportunities
+        .filter((o) => OPEN_STATUSES.has(o.status))
+        .sort((a, b) => computeScore(b) - computeScore(a));
+      const bySeverity = countBySeverity(findings);
+      const byCategory = countByCategory(findings);
+      const byType = { risk: 0, debt: 0, opportunity: 0 } as Record<string, number>;
+      for (const o of open) byType[o.type] = (byType[o.type] ?? 0) + 1;
+
+      if (opts.json) {
+        console.log(JSON.stringify({
+          project: summary.project,
+          commit: summary.commit ?? null,
+          analyzed_at: summary.analyzed_at,
+          files: summary.stats.files,
+          parse_errors: summary.stats.parseErrors.length,
+          analyzers: summary.analyzers,
+          findings: { total: findings.length, by_severity: bySeverity, by_category: Object.fromEntries(byCategory.map(([c, , n]) => [c, n])) },
+          opportunities: { total: opportunities.length, open: open.length, open_by_type: byType },
+          top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
+        }, null, 2));
+        return;
+      }
+
       banner();
-
-      header('Project Health');
-
-      // Big health score
-      console.log(`  ${bold('Overall Health Score:')}`);
-      console.log('');
-      console.log(`    ${progressBar(healthScore, 100, 40)}`);
-      console.log('');
-
-      // Quick stats
-      const riskCount = opportunities.filter((o) => o.type === 'risk').length;
-      const debtCount = opportunities.filter((o) => o.type === 'debt').length;
-      const oppCount = opportunities.filter(
-        (o) => o.type === 'opportunity',
-      ).length;
-
-      console.log(
-        `  ${bold('Graph:')} ${cyan(String(entityCount))} entities  │  ` +
-          `${magenta('Opportunities:')} ${oppCount}  │  ` +
-          `${red('Risks:')} ${riskCount}  │  ` +
-          `${yellow('Debt:')} ${debtCount}`,
-      );
+      header('Latest Analysis');
+      console.log(`  ${bold('Project:')}    ${cyan(summary.project)}${summary.commit ? dim(` @ ${summary.commit.slice(0, 10)}`) : ''}`);
+      console.log(`  ${bold('Analyzed:')}   ${summary.analyzed_at}`);
+      console.log(`  ${bold('Coverage:')}   ${summary.stats.files} files (${summary.stats.sourceFiles} source, ${summary.stats.testFiles} test)` +
+        (summary.stats.parseErrors.length ? red(` · ${summary.stats.parseErrors.length} could not be parsed`) : ''));
+      console.log(`  ${bold('Analyzers:')}  ${summary.analyzers.run.length} run` +
+        (summary.analyzers.failed.length ? red(` · ${summary.analyzers.failed.length} failed (${summary.analyzers.failed.map((f) => f.id).join(', ')})`) : ''));
       console.log('');
 
-      // Maturity scores
-      if (snapshot && snapshot.maturity_scores.length > 0) {
-        header('Maturity by Dimension');
-
-        for (const score of snapshot.maturity_scores) {
-          const trend = formatTrend(score.trend);
-          console.log(
-            `  ${trend} ${scoreBar(score.dimension, score.score)} ${dim(`(${score.level})`)}`,
-          );
-        }
-        console.log('');
+      header('Findings by Severity');
+      const sevRows = SEVERITY_ORDER.filter((s) => bySeverity[s] > 0).map((s) => [severityColor(s), String(bySeverity[s])]);
+      if (sevRows.length === 0) {
+        info('No findings: none of the enabled rules matched.');
       } else {
-        info(
-          'No maturity data available. ' +
-            `Run ${bold(cyan('recurrsive analyze'))} to generate a snapshot.`,
-        );
+        console.log(table(['Severity', 'Findings'], sevRows));
         console.log('');
+        header('Findings by Category');
+        console.log(table(
+          ['Category', 'Total', 'Critical', 'High', 'Medium', 'Low'],
+          byCategory.map(([cat, c, n]) => [cat, String(n), String(c.critical), String(c.high), String(c.medium), String(c.low)]),
+        ));
       }
-
-      // Top risks
-      const risks = opportunities
-        .filter((o) => o.type === 'risk')
-        .slice(0, 5);
-
-      if (risks.length > 0) {
-        header('Top Risks');
-
-        for (const risk of risks) {
-          console.log(
-            `  ${severityBadge(risk.severity)} ${bold(risk.title)}`,
-          );
-          console.log(
-            `    ${dim(risk.category)} · ${severityColor(risk.severity)} · ${dim(`${Math.round(risk.confidence * 100)}%`)}`,
-          );
-        }
-        console.log('');
-      }
-
-      // Top opportunities
-      const topOpps = opportunities
-        .filter((o) => o.type === 'opportunity' && o.status === 'proposed')
-        .slice(0, 5);
-
-      if (topOpps.length > 0) {
-        header('Top Opportunities');
-
-        for (const opp of topOpps) {
-          console.log(
-            `  ${severityBadge(opp.severity)} ${bold(opp.title)}`,
-          );
-          console.log(
-            `    ${dim(opp.category)} · Effort: ${dim(opp.effort.t_shirt.toUpperCase())} · ${dim(`${Math.round(opp.confidence * 100)}%`)}`,
-          );
-        }
-        console.log('');
-      }
-
-      // Recommendations
-      if (snapshot) {
-        const recommendations: string[] = [];
-        for (const score of snapshot.maturity_scores) {
-          if (score.score < 40 && score.recommendations.length > 0) {
-            recommendations.push(
-              `${bold(score.dimension)}: ${score.recommendations[0]}`,
-            );
-          }
-        }
-
-        if (recommendations.length > 0) {
-          header('Key Recommendations');
-          for (const rec of recommendations.slice(0, 5)) {
-            console.log(`  ${green('→')} ${rec}`);
-          }
-          console.log('');
-        }
-      }
+      console.log('');
 
       console.log(
-        dim('  Run ') +
-          cyan(bold('recurrsive analyze')) +
-          dim(' to update health scores.'),
+        `  ${bold('Open items:')} ${open.length} of ${opportunities.length}  │  ` +
+        `${red('risks:')} ${byType['risk'] ?? 0}  │  ${yellow('debt:')} ${byType['debt'] ?? 0}  │  ${magenta('opportunities:')} ${byType['opportunity'] ?? 0}`,
       );
+      console.log('');
+
+      if (open.length > 0) {
+        header('Highest Priority Open Items');
+        for (const o of open.slice(0, 5)) {
+          console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
+          console.log(dim(`     ${o.type} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
+            `~${o.effort.estimated_hours ?? '?'}h (${o.effort.t_shirt}) · ${impactLabel(o)}`));
+        }
+        console.log('');
+      }
+      console.log(dim('  No overall health percentage is computed; the counts above are the measured result.'));
+      console.log(dim(`  Details: ${cyan('recurrsive opportunities')} · history: ${cyan('recurrsive timeline')}`));
       console.log('');
     });
 }

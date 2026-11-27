@@ -1,33 +1,26 @@
 /**
  * @module @recurrsive/cli/commands/analytics
  *
- * `recurrsive analytics` — View analytics summaries and categories.
+ * `recurrsive analytics` — server-side analysis statistics.
  *
- * Provides subcommands for viewing analysis trends, aggregate
- * statistics, and top finding categories from the Recurrsive server.
+ * Server endpoints:
+ * - `GET /api/v1/analytics/summary`        — run count, findings, per-run trend
+ * - `GET /api/v1/analytics/top-categories` — finding counts by category
+ *
+ * The human-readable summary shows only fields that are measured: the server's
+ * `findings_resolved` / `resolution_rate` / per-point `resolved` currently hold
+ * opportunity counts rather than resolved findings, so they are not presented
+ * as resolutions (`--json` passes the server payload through unchanged).
  *
  * @packageDocumentation
  */
 
-import { apiRequest } from '../config.js';
 import type { Command } from 'commander';
-import {
-  header,
-  info,
-  error,
-  dim,
-  table,
-  bold,
-  cyan,
-  green,
-  yellow,
-} from '../output/terminal.js';
+import { apiGet } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, dim, table, bold, cyan } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** A single data point in the trend time series. */
+/** One point of the server's per-run trend. */
 interface TrendPoint {
   date: string;
   findings: number;
@@ -35,7 +28,7 @@ interface TrendPoint {
   health: number;
 }
 
-/** Summary analytics response. */
+/** `GET /api/v1/analytics/summary` data. */
 interface AnalyticsSummary {
   analysis_runs: number;
   total_findings: number;
@@ -45,122 +38,81 @@ interface AnalyticsSummary {
   trends: TrendPoint[];
 }
 
-/** A single finding category. */
+/** `GET /api/v1/analytics/top-categories` item. */
 interface CategoryStat {
   name: string;
   count: number;
   percentage: number;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `analytics` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `analytics` command on the Commander program. */
 export function registerAnalyticsCommand(program: Command): void {
   const analytics = program
     .command('analytics')
-    .description('View analytics summaries and categories');
+    .description('Server-side analysis statistics');
 
   // ── analytics summary ─────────────────────────────────────────────────
   analytics
     .command('summary')
-    .description('View analytics summary and trends')
-    .option('--json', 'Output as JSON')
+    .description('Analysis runs and finding counts recorded by the server')
+    .option('--json', 'Output the server payload as JSON')
     .action(async (opts: { json?: boolean }) => {
+      let summary: AnalyticsSummary;
       try {
-        let summary: AnalyticsSummary;
-        try {
-          summary = await apiRequest('/api/v1/analytics/summary') as AnalyticsSummary;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(summary, null, 2));
-          return;
-        }
-
-        header('Analytics Summary');
-
-        info(`  ${bold('Analysis Runs:')}    ${cyan(String(summary.analysis_runs))}`);
-        info(`  ${bold('Total Findings:')}   ${cyan(String(summary.total_findings))}`);
-        info(`  ${bold('Resolved:')}         ${green(String(summary.findings_resolved))}`);
-        info(`  ${bold('Resolution Rate:')}  ${green(`${summary.resolution_rate}%`)}`);
-        info(`  ${bold('Avg Health Score:')} ${cyan(String(summary.avg_health_score))}`);
-
-        if (summary.trends.length > 0) {
-          info('');
-          info(bold('  Trends (weekly):'));
-
-          const rows = summary.trends.map(t => [
-            t.date,
-            String(t.findings),
-            String(t.resolved),
-            `${t.health}%`,
-          ]);
-
-          table(['Date', 'Findings', 'Resolved', 'Health'], rows);
-        }
-
-        info(`\n${dim(`Showing ${summary.trends.length} data point(s)`)}`);
+        summary = await apiGet<AnalyticsSummary>('/api/v1/analytics/summary');
       } catch (err) {
-        error(`Failed to load analytics summary: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not load the analytics summary', err);
+        return;
+      }
+      if (opts.json) {
+        console.log(JSON.stringify(summary, null, 2));
+        return;
+      }
+
+      header('Analytics Summary');
+      if (summary.analysis_runs === 0) {
+        info('The server has not run an analysis yet (POST /api/v1/analyze).');
+        return;
+      }
+      info(`${bold('Analysis runs:')}            ${cyan(String(summary.analysis_runs))}`);
+      info(`${bold('Findings (latest run):')}    ${cyan(String(summary.total_findings))}`);
+      if (summary.trends.length > 0) {
+        console.log('');
+        console.log(table(['Run date', 'Findings'], summary.trends.map((t) => [t.date, String(t.findings)])));
+        console.log('');
+        info(dim(`${summary.trends.length} successful run(s)`));
       }
     });
 
   // ── analytics categories ──────────────────────────────────────────────
   analytics
     .command('categories')
-    .description('View top finding categories')
+    .description('Finding counts by category (latest server analysis)')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
+      let categories: CategoryStat[];
       try {
-        let categories: CategoryStat[];
-        try {
-          const data = await apiRequest('/api/v1/analytics/top-categories') as { categories: CategoryStat[] };
-          categories = data.categories;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(categories, null, 2));
-          return;
-        }
-
-        header('Top Categories');
-
-        if (categories.length === 0) {
-          info(dim('No category data available.'));
-          return;
-        }
-
-        // Find max name length for alignment
-        const maxName = Math.max(...categories.map(c => c.name.length));
-
-        for (const cat of categories) {
-          const barLength = Math.round(cat.percentage / 2);
-          const bar = '█'.repeat(barLength);
-          const name = cat.name.padEnd(maxName);
-          info(`  ${bold(name)}  ${cyan(bar)} ${dim(`${cat.count} (${cat.percentage}%)`)}`);
-        }
-
-        info(`\n${dim(`${categories.length} categories`)}`);
+        categories = await apiGet<CategoryStat[]>('/api/v1/analytics/top-categories');
       } catch (err) {
-        error(`Failed to load categories: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not load finding categories', err);
+        return;
       }
+      if (opts.json) {
+        console.log(JSON.stringify(categories, null, 2));
+        return;
+      }
+
+      header('Finding Categories');
+      if (categories.length === 0) {
+        info('No findings on the server yet.');
+        return;
+      }
+      const maxName = Math.max(...categories.map((c) => c.name.length));
+      for (const cat of categories) {
+        const bar = '█'.repeat(Math.max(1, Math.round(cat.percentage / 2)));
+        console.log(`  ${bold(cat.name.padEnd(maxName))}  ${cyan(bar)} ${dim(`${cat.count} (${cat.percentage}%)`)}`);
+      }
+      console.log('');
+      info(dim(`${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}`));
     });
 }

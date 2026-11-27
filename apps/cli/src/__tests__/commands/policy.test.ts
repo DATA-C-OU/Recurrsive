@@ -37,6 +37,13 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
+// `policy check` reads opportunities.json written by `recurrsive analyze`.
+vi.mock('../../local/analysis-output.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
+  const { OpportunityManager } = await import('@recurrsive/opportunities');
+  return { ...actual, loadOpportunityManager: vi.fn(async () => new OpportunityManager()) };
+});
+
 vi.mock('@recurrsive/policy', () => ({
   PolicyEngine: vi.fn().mockImplementation(() => ({
     getPolicies: vi.fn().mockReturnValue([
@@ -216,6 +223,32 @@ describe('recurrsive policy', () => {
     expect(parsed.summary).toHaveProperty('passed');
     expect(parsed.summary).toHaveProperty('compliance_rate');
     expect(parsed.summary).toHaveProperty('policy_sets');
+  });
+
+  it('policy check evaluates the opportunities from opportunities.json', async () => {
+    const { loadOpportunityManager } = await import('../../local/analysis-output.js');
+    const opp = { id: 'o1', title: 'Shell commands built from dynamic input', severity: 'critical' };
+    (loadOpportunityManager as Mock).mockResolvedValueOnce({ list: () => [opp] });
+
+    const program = createTestProgram();
+    await program.parseAsync(['node', 'test', 'policy', 'check', '--json']);
+
+    const parsed = JSON.parse(consoleLogSpy.mock.calls[0]?.[0]);
+    expect(parsed.summary.total).toBe(1);
+    expect(parsed.results[0].id).toBe('o1');
+  });
+
+  it('policy check fails clearly when there is no analysis output', async () => {
+    const { loadOpportunityManager } = await import('../../local/analysis-output.js');
+    (loadOpportunityManager as Mock).mockResolvedValueOnce(null);
+    const errorFn = (await import('../../output/terminal.js')).error;
+
+    const program = createTestProgram();
+    await program.parseAsync(['node', 'test', 'policy', 'check']);
+
+    expect(errorFn).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+    expect(process.exitCode).toBe(1);
+    process.exitCode = 0;
   });
 
   it('policy check handles errors gracefully', async () => {
