@@ -5,7 +5,7 @@
  *
  * Provides login, token refresh, and user info endpoints, plus CRUD
  * operations for API keys. Demo users available for development
- * (disabled in production unless ALLOW_DEMO_USERS=true).
+ * (only with ALLOW_DEMO_USERS=true outside production).
  *
  * @packageDocumentation
  */
@@ -43,18 +43,17 @@ const _ALL_DEMO_USERS: DemoUser[] = [
 ];
 
 /**
- * In production, demo users are disabled unless ALLOW_DEMO_USERS=true.
- * This prevents trivial credential-based access to production deployments.
+ * Demo users exist only when explicitly enabled outside production
+ * (ALLOW_DEMO_USERS=true). Production refuses to start with that flag
+ * (see config/security.ts), so they can never be reached there.
  */
 const DEMO_USERS: DemoUser[] =
-  process.env['NODE_ENV'] === 'production' && process.env['ALLOW_DEMO_USERS'] !== 'true'
-    ? []
-    : _ALL_DEMO_USERS;
+  process.env['NODE_ENV'] !== 'production' && process.env['ALLOW_DEMO_USERS'] === 'true'
+    ? _ALL_DEMO_USERS
+    : [];
 
-if (DEMO_USERS.length === 0) {
-  logger.warn('Demo users disabled in production. Set ALLOW_DEMO_USERS=true to override.');
-} else if (process.env['NODE_ENV'] === 'production') {
-  logger.warn('Demo users are enabled in production (ALLOW_DEMO_USERS=true).');
+if (DEMO_USERS.length > 0) {
+  logger.warn('Demo users admin/analyst/viewer are enabled (ALLOW_DEMO_USERS=true). Never use this outside local development.');
 }
 
 // ---------------------------------------------------------------------------
@@ -89,7 +88,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    * Authenticate with username/password and receive a JWT token.
    *
    * Authenticates using built-in accounts (admin/admin, analyst/analyst, viewer/viewer).
-   * Demo users are disabled in production unless ALLOW_DEMO_USERS=true.
+   * Demo users are available only with ALLOW_DEMO_USERS=true outside production.
    */
   app.post<{ Body: LoginBody }>('/api/v1/auth/login', async (request, reply) => {
     const { username, password } = request.body ?? {};

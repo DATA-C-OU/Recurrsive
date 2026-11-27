@@ -1400,7 +1400,17 @@ describe ('SSO endpoints', () => {
       },
     });
 
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/sso/login/okta' });
+    // Without PUBLIC_URL the ACS URL cannot be built safely: SSO refuses to run.
+    const saved = process.env['PUBLIC_URL'];
+    delete process.env['PUBLIC_URL'];
+    const unconfigured = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta' });
+    expect(unconfigured.statusCode).toBe(503);
+
+    process.env['PUBLIC_URL'] = 'https://recurrsive.example.test';
+    // Public: an unauthenticated browser starts the login.
+    const res = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta' });
+    if (saved === undefined) delete process.env['PUBLIC_URL'];
+    else process.env['PUBLIC_URL'] = saved;
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toHaveProperty('redirectUrl');

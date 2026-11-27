@@ -9,7 +9,7 @@
           "type": "image",
           "image": "apache/age:release_PG16_1.5.0"
         },
-        "env": "POSTGRES_USER=postgres\nPOSTGRES_PASSWORD=recurrsive\nPOSTGRES_DB=postgres",
+        "env": "POSTGRES_USER=postgres\nPOSTGRES_PASSWORD=\nPOSTGRES_DB=postgres",
         "deploy": {
           "command": null,
           "replicas": 1,
@@ -41,7 +41,7 @@
           "type": "dockerfile",
           "file": "docker/Dockerfile"
         },
-        "env": "DATABASE_URL=postgresql://postgres:recurrsive@recurrsive_postgres:5432/postgres\nGRAPH_PROVIDER=postgresql_age\nPORT=3000\nHOST=0.0.0.0\nNODE_ENV=production\nJWT_SECRET=change-me-in-production\nCORS_ORIGIN=https://recurrsive-dashboard.easypanel.host\nALLOW_DEMO_USERS=true\nENABLE_ENTERPRISE=true\nENABLE_ECOSYSTEM=true\nRECURRSIVE_LLM_PROVIDER=openai\nRECURRSIVE_LLM_MODEL=gpt-4.1-mini\nRECURRSIVE_LLM_API_KEY=\nRECURRSIVE_WEBHOOK_SECRET=\nRECURRSIVE_WEBHOOK_TIMEOUT_MS=5000\nRECURRSIVE_WEBHOOK_MAX_RETRIES=3",
+        "env": "DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@recurrsive_postgres:5432/postgres\nGRAPH_PROVIDER=postgresql_age\nPORT=3000\nHOST=0.0.0.0\nNODE_ENV=production\nJWT_SECRET=\nSECRETS_ENCRYPTION_KEY=\nPUBLIC_URL=https://recurrsive-server.easypanel.host\nCORS_ORIGIN=https://recurrsive-dashboard.easypanel.host\nENABLE_ENTERPRISE=true\nENABLE_ECOSYSTEM=true\nRECURRSIVE_LLM_PROVIDER=openai\nRECURRSIVE_LLM_MODEL=gpt-4.1-mini\nRECURRSIVE_LLM_API_KEY=\nRECURRSIVE_WEBHOOK_SECRET=\nRECURRSIVE_WEBHOOK_TIMEOUT_MS=5000\nRECURRSIVE_WEBHOOK_MAX_RETRIES=3",
         "deploy": {
           "command": null,
           "replicas": 1,

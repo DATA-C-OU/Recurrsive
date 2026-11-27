@@ -25,9 +25,18 @@ const IV_LENGTH = 12; // 96-bit IV recommended for GCM
 const AUTH_TAG_LENGTH = 16;
 
 /** Derive a 32-byte key from the configured secret. */
+let devKey: Buffer | undefined;
+
 function getEncryptionKey(): Buffer {
-  const raw = process.env['SECRETS_ENCRYPTION_KEY'] ?? 'recurrsive-default-encryption-key-32b';
-  return createHash('sha256').update(raw).digest();
+  const raw = process.env['SECRETS_ENCRYPTION_KEY'];
+  if (raw) return createHash('sha256').update(raw).digest();
+  if (process.env['NODE_ENV'] === 'production') {
+    throw new Error('SECRETS_ENCRYPTION_KEY must be set in production');
+  }
+  // Outside production: a random per-process key. Secrets stored without a
+  // configured key cannot be decrypted after a restart, by design.
+  devKey ??= randomBytes(32);
+  return devKey;
 }
 
 /** Encrypt a plaintext value using AES-256-GCM. Returns base64(iv + ciphertext + authTag). */

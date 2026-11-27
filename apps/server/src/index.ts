@@ -10,6 +10,7 @@
  */
 
 import Fastify, { type FastifyInstance } from 'fastify';
+import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { registerRoutes } from './routes/index.js';
@@ -18,6 +19,8 @@ import { registerRateLimit } from './middleware/rate-limit.js';
 import { registerErrorHandler } from './middleware/error-handler.js';
 import { registerAuditMiddleware } from './middleware/audit.js';
 import { optionalAuth } from './middleware/auth.js';
+import { registerAccessControl } from './middleware/access.js';
+import { assertSecureConfig } from './config/security.js';
 import { store } from './store.js';
 
 // ---------------------------------------------------------------------------
@@ -60,6 +63,9 @@ export interface ServerOptions {
  * ```
  */
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
+  // Refuse to start in production with default/weak secrets or demo users.
+  assertSecureConfig();
+
   const app = Fastify({
     logger: options?.logger ?? true,
     trustProxy: true, // Behind EasyPanel reverse proxy — trust X-Forwarded-* headers
@@ -67,6 +73,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
   await store.initialize();
+
+  // SAML IdPs POST application/x-www-form-urlencoded to the ACS endpoint
+  await app.register(formbody);
 
   // Register global error handler
   registerErrorHandler(app);
@@ -95,7 +104,12 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   registerAuditMiddleware(app);
 
   // Register optional auth (populates request.user if token present, never rejects)
-  app.addHook('preHandler', optionalAuth);
+  // Runs in onRequest so the access check below precedes body parsing and
+  // validation: unauthenticated callers get 401, never a 400 leaking schema.
+  app.addHook('onRequest', optionalAuth);
+
+  // Deny by default: attach an access check to every route registered below
+  registerAccessControl(app);
 
   // Register all REST routes
   await registerRoutes(app);

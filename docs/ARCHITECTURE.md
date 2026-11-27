@@ -2131,7 +2131,7 @@ Users are persisted in the `users` table of the SQLite store. Passwords are hash
 
 #### Demo Users (Development Only)
 
-Three demo accounts (`admin/admin`, `analyst/analyst`, `viewer/viewer`) are available when `NODE_ENV !== 'production'` or `ALLOW_DEMO_USERS=true`. These are checked as a fallback after the real user store.
+Three demo accounts (`admin/admin`, `analyst/analyst`, `viewer/viewer`) exist only when `ALLOW_DEMO_USERS=true` outside production. The server refuses to start in production with that flag; create the first admin with the setup wizard.
 
 #### Team Invites
 
@@ -2518,8 +2518,10 @@ stateDiagram-v2
 | `SLACK_WEBHOOK_URL` | No | — | Slack notification webhook |
 | `ENABLE_ENTERPRISE` | No | `true` | Set to `false` to disable Tier 2 Enterprise routes (SSO, multi-tenant, secrets, data masking) |
 | `ENABLE_ECOSYSTEM` | No | `true` | Set to `false` to disable Tier 3 Ecosystem routes (cloud, marketplace, partners) |
-| `ALLOW_DEMO_USERS` | No | `false` | Enable demo user accounts in production |
-| `JWT_SECRET` | Prod | `recurrsive-dev-secret` | HMAC-SHA256 secret for JWT signing. **Must** be changed in production. |
+| `ALLOW_DEMO_USERS` | No | `false` | Enable demo accounts for local development. Refused in production. |
+| `JWT_SECRET` | Prod | random per process (dev) | HMAC-SHA256 secret for JWT signing. Production refuses to start unless it is ≥ 32 chars and not a placeholder. |
+| `SECRETS_ENCRYPTION_KEY` | Prod (enterprise) | random per process (dev) | AES-256-GCM key for stored secrets. Same rules as `JWT_SECRET`. |
+| `PUBLIC_URL` | For SSO | — | Externally reachable base URL; SAML ACS and SP entity ID derive from it. |
 | `DATABASE_PATH` | No | `./data/recurrsive.db` | SQLite database file path (`:memory:` in tests) |
 
 ## Appendix C: ADR Index

@@ -22,10 +22,10 @@ services:
     image: apache/age:latest
     environment:
       POSTGRES_USER: recurrsive
-      POSTGRES_PASSWORD: recurrsive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (openssl rand -hex 24)}
       POSTGRES_DB: recurrsive
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"  # never expose the database publicly
     volumes:
       - pgdata:/var/lib/postgresql
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
     depends_on:
       - postgres
     environment:
-      DATABASE_URL: postgresql://recurrsive:recurrsive@postgres:5432/recurrsive
+      DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
       GRAPH_PROVIDER: postgresql_age
       PORT: "3000"
       NODE_ENV: production
@@ -51,8 +51,11 @@ services:
       RECURRSIVE_WEBHOOK_TIMEOUT_MS: ${RECURRSIVE_WEBHOOK_TIMEOUT_MS:-5000}
       RECURRSIVE_WEBHOOK_MAX_RETRIES: ${RECURRSIVE_WEBHOOK_MAX_RETRIES:-3}
       # Auth configuration
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
-      ALLOW_DEMO_USERS: ${ALLOW_DEMO_USERS:-false}
+      # Required; the server refuses to start with a weak or placeholder value.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+      SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?set SECRETS_ENCRYPTION_KEY (openssl rand -hex 32)}
+      # Externally reachable URL of the API; required for SAML SSO.
+      PUBLIC_URL: ${PUBLIC_URL:-}
       # CORS — allow dashboard and website origins
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3100,http://localhost:3200}
       # Tier configuration

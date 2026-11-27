@@ -23,8 +23,10 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",
+    "@fastify/formbody": "^9.0.2",
     "@fastify/helmet": "^13.0.2",
     "@fastify/websocket": "^11.0.0",
+    "@node-saml/node-saml": "^5.1.0",
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/collectors": "workspace:*",
     "@recurrsive/core": "workspace:*",
@@ -42,6 +44,7 @@
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "xml-crypto": "^6.1.2"
   }
 }

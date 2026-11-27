@@ -15,6 +15,17 @@ import { generateId, nowISO } from '@recurrsive/core';
 import { createToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { findOrCreateSSOUser } from '../middleware/users.js';
+import { generateServiceProviderMetadata } from '@node-saml/node-saml';
+import {
+  acsUrl,
+  buildLoginUrl,
+  verifySAMLResponse,
+  spEntityId,
+  SSOConfigurationError,
+} from '../sso/saml.js';
+import type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
+
+export type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,167 +34,12 @@ import { findOrCreateSSOUser } from '../middleware/users.js';
 /** Supported identity providers. */
 export type IdentityProvider = 'okta' | 'auth0' | 'azure-ad' | 'google-workspace' | 'custom';
 
-/** SSO configuration. */
-export interface SSOConfig {
-  /** Provider type. */
-  provider: IdentityProvider;
-  /** Provider display name. */
-  displayName: string;
-  /** Entity ID / Issuer. */
-  entityId: string;
-  /** SSO Login URL. */
-  ssoUrl: string;
-  /** Certificate (Base64-encoded X.509). */
-  certificate: string;
-  /** Attribute mapping for SAML assertions. */
-  attributeMapping: {
-    userId: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    role: string;
-    groups: string;
-  };
-  /** Auto-provision users on first login. */
-  autoProvision: boolean;
-  /** Default role for new SSO users. */
-  defaultRole: 'admin' | 'analyst' | 'viewer';
-  /** JIT group-to-role mapping. */
-  groupRoleMapping: Record<string, 'admin' | 'analyst' | 'viewer'>;
-  /** Created timestamp. */
-  createdAt: string;
-  /** Updated timestamp. */
-  updatedAt: string;
-}
-
-/** SAML assertion parsed from an IdP response. */
-export interface SAMLAssertion {
-  id: string;
-  issuer: string;
-  userId: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  role: string;
-  groups: string[];
-  attributes: Record<string, string>;
-  issuedAt: string;
-  expiresAt: string;
-}
-
-/** Stored SSO session record. */
+/** Active SSO session. */
 interface SSOSession {
   assertion: SAMLAssertion;
   token: string;
   createdAt: string;
 }
-
-// No seed data — SSO providers are configured by the user via the API.
-
-// ---------------------------------------------------------------------------
-// Synthetic SAML response processor
-// ---------------------------------------------------------------------------
-
-/**
- * Parse a SAML response by decoding base64 XML and extracting assertions.
- * Validates structure, timestamps, and issuer. No signature verification
- * (would require a crypto library like xml-crypto).
- */
-async function parseSAMLResponse(provider: string, samlResponse: string): Promise<SAMLAssertion> {
-  const config = await store.get<SSOConfig>('sso_configs', provider);
-
-  // Decode base64 SAML response
-  let xml: string;
-  try {
-    xml = Buffer.from(samlResponse, 'base64').toString('utf-8');
-  } catch {
-    throw new Error('Invalid SAML response: failed to decode base64');
-  }
-
-  // Validate it looks like SAML XML
-  if (!xml.includes('saml') && !xml.includes('SAML') && !xml.includes('<Response')) {
-    throw new Error('Invalid SAML response: not valid SAML XML');
-  }
-
-  // Extract NameID (the primary user identifier)
-  const nameIdMatch = xml.match(/<(?:saml[2p]*:)?NameID[^>]*>([^<]+)<\//);
-  if (!nameIdMatch?.[1]) {
-    throw new Error('Invalid SAML response: missing NameID');
-  }
-  const email = nameIdMatch[1].trim();
-
-  // Extract Issuer
-  const issuerMatch = xml.match(/<(?:saml[2p]*:)?Issuer[^>]*>([^<]+)<\//);
-  const issuer = issuerMatch?.[1]?.trim() ?? 'unknown';
-
-  // Validate issuer matches config if available
-  if (config?.entityId && issuer !== config.entityId && issuer !== 'unknown') {
-    throw new Error(`SAML issuer mismatch: expected ${config.entityId}, got ${issuer}`);
-  }
-
-  // Extract timing conditions
-  const notBeforeMatch = xml.match(/NotBefore="([^"]+)"/);
-  const notOnOrAfterMatch = xml.match(/NotOnOrAfter="([^"]+)"/);
-  const now = new Date();
-
-  if (notBeforeMatch?.[1]) {
-    const notBefore = new Date(notBeforeMatch[1]);
-    if (now < notBefore) {
-      throw new Error(`SAML response not yet valid: NotBefore=${notBeforeMatch[1]}`);
-    }
-  }
-  if (notOnOrAfterMatch?.[1]) {
-    const notOnOrAfter = new Date(notOnOrAfterMatch[1]);
-    if (now >= notOnOrAfter) {
-      throw new Error(`SAML response expired: NotOnOrAfter=${notOnOrAfterMatch[1]}`);
-    }
-  }
-
-  // Extract attributes
-  const attributes: Record<string, string> = {};
-  const attrRegex = /<(?:saml[2p]*:)?Attribute\s+Name="([^"]+)"[^>]*>[\s\S]*?<(?:saml[2p]*:)?AttributeValue[^>]*>([^<]+)<\//g;
-  let attrMatch;
-  while ((attrMatch = attrRegex.exec(xml)) !== null) {
-    if (attrMatch[1] && attrMatch[2]) {
-      attributes[attrMatch[1]] = attrMatch[2].trim();
-    }
-  }
-
-  // Map common attribute names
-  const firstName = attributes['firstName'] ?? attributes['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'] ?? attributes['givenName'] ?? email.split('@')[0] ?? 'User';
-  const lastName = attributes['lastName'] ?? attributes['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname'] ?? attributes['sn'] ?? '';
-
-  // Extract groups from attributes
-  const groupAttr = attributes['groups'] ?? attributes['memberOf'] ?? attributes['http://schemas.xmlsoap.org/claims/Group'] ?? '';
-  const groups = groupAttr ? groupAttr.split(',').map(g => g.trim()).filter(Boolean) : [];
-
-  // Resolve role from group mapping in config, or default to 'viewer'
-  let role: 'admin' | 'analyst' | 'viewer' = config?.defaultRole ?? 'viewer';
-  if (config?.groupRoleMapping) {
-    for (const group of groups) {
-      const mapped = config.groupRoleMapping[group];
-      if (mapped) { role = mapped; break; }
-    }
-  }
-
-  const expiresAt = new Date(now.getTime() + 8 * 3600 * 1000);
-
-  return {
-    id: generateId(),
-    issuer,
-    userId: `sso-${provider}-${email.replace(/[^a-zA-Z0-9]/g, '-')}`,
-    email,
-    firstName,
-    lastName,
-    role,
-    groups,
-    attributes,
-    issuedAt: now.toISOString(),
-    expiresAt: expiresAt.toISOString(),
-  };
-}
-
-
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -255,7 +111,8 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     const now = nowISO();
 
     const config: SSOConfig = {
-      provider: body.provider ?? existing?.provider ?? 'custom',
+      // The store key is the provider id used in login/callback/metadata URLs.
+      provider: request.params.id,
       displayName: body.displayName ?? existing?.displayName ?? request.params.id,
       entityId: body.entityId ?? existing?.entityId ?? '',
       ssoUrl: body.ssoUrl ?? existing?.ssoUrl ?? '',
@@ -271,6 +128,20 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
+
+    const missing = (['entityId', 'ssoUrl', 'certificate'] as const).filter((k) => !config[k].trim());
+    if (missing.length > 0) {
+      return reply.status(400).send({
+        error: 'Bad Request',
+        message: `SAML provider requires: ${missing.join(', ')}`,
+      });
+    }
+    try {
+      const url = new URL(config.ssoUrl);
+      if (url.protocol !== 'https:' && process.env['NODE_ENV'] === 'production') throw new Error('https required');
+    } catch {
+      return reply.status(400).send({ error: 'Bad Request', message: 'ssoUrl must be a valid https URL' });
+    }
 
     await store.set<SSOConfig>('sso_configs', request.params.id, config);
     return reply.status(existing ? 200 : 201).send({ data: config });
@@ -290,32 +161,40 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     const config = await store.get<SSOConfig>('sso_configs', request.params.provider);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not configured' });
 
-    // Generate a SAML AuthnRequest
-    const requestId = `_${generateId()}`;
-    const issueInstant = new Date().toISOString();
-    const acsUrl = `${request.protocol}://${request.hostname}/api/v1/sso/callback/${config.provider}`;
-
-    const authnRequest = `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
-  xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
-  ID="${requestId}"
-  Version="2.0"
-  IssueInstant="${issueInstant}"
-  Destination="${config.ssoUrl}"
-  AssertionConsumerServiceURL="${acsUrl}"
-  ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST">
-  <saml:Issuer>${config.entityId}</saml:Issuer>
-  <samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/>
-</samlp:AuthnRequest>`;
-
-    const encodedRequest = Buffer.from(authnRequest).toString('base64');
-    const redirectUrl = `${config.ssoUrl}?SAMLRequest=${encodeURIComponent(encodedRequest)}`;
+    let redirectUrl: string;
+    try {
+      redirectUrl = await buildLoginUrl(config);
+    } catch (err) {
+      if (err instanceof SSOConfigurationError) {
+        return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
+      }
+      throw err;
+    }
 
     return reply.send({
       redirectUrl,
       provider: config.provider,
-      entityId: config.entityId,
-      requestId,
+      entityId: spEntityId(config.provider),
     });
+  });
+
+  // Service-provider metadata for configuring the IdP
+  app.get<{ Params: { provider: string } }>('/api/v1/sso/metadata/:provider', async (request, reply) => {
+    const config = await store.get<SSOConfig>('sso_configs', request.params.provider);
+    if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not configured' });
+    try {
+      const xml = generateServiceProviderMetadata({
+        issuer: spEntityId(config.provider),
+        callbackUrl: acsUrl(config.provider),
+        wantAssertionsSigned: true,
+      });
+      return reply.type('application/samlmetadata+xml').send(xml);
+    } catch (err) {
+      if (err instanceof SSOConfigurationError) {
+        return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
+      }
+      throw err;
+    }
   });
 
   // SSO callback (process SAML response)
@@ -338,18 +217,19 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: 'Bad Request', message: 'SAMLResponse is required' });
     }
 
-    // Parse and validate SAML assertion
+    // Verify signature, audience, issuer, timing, replay and InResponseTo
     let assertion: SAMLAssertion;
     try {
-      assertion = await parseSAMLResponse(request.params.provider, body.SAMLResponse);
+      assertion = await verifySAMLResponse(config, body.SAMLResponse);
     } catch (err) {
-      return reply.status(401).send({
-        error: 'Unauthorized',
-        message: err instanceof Error ? err.message : 'Failed to parse SAML response',
-      });
+      if (err instanceof SSOConfigurationError) {
+        return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
+      }
+      request.log.warn({ provider: request.params.provider, err: err instanceof Error ? err.message : String(err) }, 'SAML response rejected');
+      return reply.status(401).send({ error: 'Unauthorized', message: 'SAML response could not be verified' });
     }
 
-    const role = assertion.role as 'admin' | 'analyst' | 'viewer';
+    const role = assertion.role;
 
     // Auto-provision or find existing user in the user store
     const autoProvision = config.autoProvision !== false;
