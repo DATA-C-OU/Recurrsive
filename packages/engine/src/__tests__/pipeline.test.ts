@@ -1,0 +1,190 @@
+/**
+ * End-to-end tests of the engine on a fixture project that seeds each rule
+ * with true positives and near-misses that must not be reported.
+ */
+
+import { describe, it, expect, beforeAll } from 'vitest';
+import { join } from 'node:path';
+import type { Finding } from '@recurrsive/core';
+import { OpportunitySchema } from '@recurrsive/core';
+import { analyzeProject, extractFacts } from '../index.js';
+import type { AnalysisRun } from '../index.js';
+
+const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
+let run: AnalysisRun;
+
+const byRule = (id: string): Finding[] => run.findings.filter((f) => f.metadata?.['rule_id'] === id);
+const lines = (id: string, file: string): number[] =>
+  byRule(id).flatMap((f) => f.locations).filter((l) => l.file === file).map((l) => l.start_line!).sort((a, b) => a - b);
+
+beforeAll(async () => {
+  run = await analyzeProject(FIXTURE);
+});
+
+describe('fact extraction', () => {
+  it('inventories files with roles and languages', () => {
+    const role = Object.fromEntries(run.facts.files.map((f) => [f.path, f.role]));
+    expect(role['src/server.ts']).toBe('source');
+    expect(role['app.py']).toBe('source');
+    expect(role['Dockerfile']).toBe('build');
+    expect(role['package.json']).toBe('config');
+    expect(run.facts.languages.typescript).toBeGreaterThanOrEqual(7);
+    expect(run.facts.stats.parseErrors).toEqual([]);
+  });
+
+  it('extracts symbols with complexity and endpoints with validation/body facts', () => {
+    const notifyAll = run.facts.symbols.find((s) => s.name === 'notifyAll');
+    expect(notifyAll).toMatchObject({ kind: 'function', exported: true, async: true });
+    expect(notifyAll!.complexity).toBeGreaterThanOrEqual(4);
+    const ep = (m: string, p: string) => run.facts.endpoints.find((e) => e.method === m && e.path === p);
+    expect(ep('POST', '/users')).toMatchObject({ framework: 'fastify', hasValidation: false, readsBody: 'present' });
+    expect(ep('POST', '/items')).toMatchObject({ hasValidation: true });
+    expect(ep('PUT', '/items/:id')).toMatchObject({ hasValidation: true });
+    expect(ep('POST', '/items/:id/archive')).toMatchObject({ readsBody: 'absent' });
+    expect(ep('POST', '/run')).toMatchObject({ framework: 'flask', readsBody: 'present' });
+  });
+
+  it('resolves relative imports (NodeNext .js → .ts) and marks type-only imports', () => {
+    const imp = run.facts.imports.find((i) => i.file === 'src/server.ts' && i.specifier === './db.js');
+    expect(imp?.resolved).toBe('src/db.ts');
+    expect(run.facts.imports.find((i) => i.file === 'src/types.ts')?.typeOnly).toBe(true);
+  });
+
+  it('extracts LLM clients and calls with their settings', () => {
+    expect(run.facts.aiProviders).toContain('openai');
+    expect(run.facts.llmClients).toHaveLength(1);
+    expect(run.facts.llmClients[0]).toMatchObject({ provider: 'openai', timeout: 'absent', binding: 'openai' });
+    const [bad, good] = [...run.facts.llmCalls].sort((a, b) => a.loc.line - b.loc.line);
+    expect(bad).toMatchObject({ provider: 'openai', model: 'gpt-3.5-turbo-0301', maxTokens: 'absent', timeout: 'absent', handled: false, unvalidatedJsonParse: true });
+    expect(good).toMatchObject({ model: 'gpt-4.1-mini', maxTokens: 200, timeout: 'present', handled: true, unvalidatedJsonParse: false, schemaValidated: true });
+  });
+
+  it('documents env-example keys and redacts secrets', () => {
+    expect(run.facts.docs.find((d) => d.kind === 'env_example')?.keys).toEqual(['DATABASE_URL']);
+    const secret = run.facts.secrets.find((s) => s.kind === 'aws_access_key');
+    expect(secret?.preview).toBe('AKIA… (20 chars)');
+    expect(JSON.stringify(run.facts)).not.toContain('AKIAIOSFODNN7EXAMPLE');
+  });
+
+  it('reads OpenAPI operations, CI and container facts', () => {
+    expect(run.facts.apiSpecs[0]?.operations).toEqual([{ method: 'POST', path: '/users' }, { method: 'GET', path: '/legacy' }]);
+    expect(run.facts.ci[0]).toMatchObject({ provider: 'github_actions', runsTests: false, unpinnedActions: [{ ref: 'some-org/setup-thing@v2', line: 8 }] });
+    expect(run.facts.containers[0]).toMatchObject({ nonRootUser: false, baseImages: [{ image: 'node:latest', pinned: 'latest', line: 1 }] });
+  });
+});
+
+describe('rules: true positives and near-misses', () => {
+  it('flags request-derived SQL but not placeholder indexes', () => {
+    expect(lines('security.sql-built-from-input', 'src/server.ts')).toEqual([12]);
+  });
+
+  it('flags only unvalidated write endpoints that read a body', () => {
+    const msg = byRule('api.mutating-endpoint-without-validation').map((f) => f.description).join(' ');
+    expect(msg).toContain('POST /users');
+    expect(msg).not.toContain('/items');
+  });
+
+  it('flags fetch without timeout but not with an abort signal', () => {
+    expect(lines('reliability.http-call-without-timeout', 'src/server.ts')).toEqual([30]);
+    expect(lines('reliability.http-call-without-timeout', 'app.py')).toHaveLength(1);
+  });
+
+  it('flags empty catches unless they carry a comment (TS and Python)', () => {
+    expect(lines('reliability.swallowed-error', 'src/server.ts')).toEqual([42]);
+    expect(lines('reliability.swallowed-error', 'app.py')).toHaveLength(1);
+  });
+
+  it('flags independent sequential awaits only', () => {
+    expect(lines('performance.sequential-await-in-loop', 'src/server.ts')).toHaveLength(1);
+    expect(lines('performance.blocking-io-in-async', 'src/server.ts')).toEqual([36]);
+  });
+
+  it('flags dynamic evaluation, insecure tokens and shell commands from input', () => {
+    expect(byRule('security.dynamic-code-evaluation')).toHaveLength(1);
+    expect(byRule('security.insecure-random-token')).toHaveLength(1);
+    const shell = byRule('security.shell-command-from-input');
+    expect(shell).toHaveLength(1);
+    expect(shell[0]!.severity).toBe('critical');
+  });
+
+  it('flags committed credentials in product code', () => {
+    const f = byRule('security.hardcoded-credential');
+    expect(f).toHaveLength(1);
+    expect(f[0]!.severity).toBe('critical');
+    expect(f[0]!.description).not.toContain('AKIAIOSFODNN7EXAMPLE');
+  });
+
+  it('flags AI call problems only on the unsafe call', () => {
+    expect(byRule('ai.llm-call-without-timeout').flatMap((f) => f.locations).map((l) => l.start_line).sort()).toEqual([4, 8]);
+    expect(lines('ai.llm-call-without-output-cap', 'src/llm.ts')).toEqual([8]);
+    expect(lines('ai.unvalidated-structured-output', 'src/llm.ts')).toEqual([8]);
+    expect(lines('ai.retired-model', 'src/llm.ts')).toEqual([8]);
+    expect(byRule('ai.no-llm-observability')).toHaveLength(1);
+  });
+
+  it('finds the runtime import cycle but ignores type-only edges', () => {
+    const cycles = byRule('architecture.import-cycle');
+    expect(cycles).toHaveLength(1);
+    expect(cycles[0]!.metadata?.['data']).toEqual({ modules: ['src/cycle-a.ts', 'src/cycle-b.ts'] });
+  });
+
+  it('flags undeclared imports, unused dependencies and undocumented env vars', () => {
+    expect(byRule('dependency.undeclared-import')[0]?.metadata?.['data']).toMatchObject({ packages: expect.arrayContaining(['left-pad-alias', 'react']) });
+    expect(byRule('dependency.unused-runtime-dependency')[0]?.metadata?.['data']).toEqual({ packages: ['left-pad'] });
+    expect(byRule('dependency.missing-lockfile')).toHaveLength(1);
+    expect(byRule('docs.undocumented-env-vars')[0]?.metadata?.['data']).toEqual({ variables: ['API_URL'] });
+  });
+
+  it('flags accessibility issues in JSX', () => {
+    expect(lines('ux.image-without-alt', 'src/App.tsx')).toEqual([6]);
+    expect(lines('ux.click-handler-not-keyboard-accessible', 'src/App.tsx')).toEqual([5]);
+  });
+
+  it('flags CI, container and spec-drift problems', () => {
+    expect(byRule('security.unpinned-ci-actions')).toHaveLength(1);
+    expect(byRule('security.container-runs-as-root')).toHaveLength(1);
+    expect(byRule('security.unpinned-base-image')).toHaveLength(1);
+    expect(byRule('devex.ci-skips-tests')).toHaveLength(0); // no test files in the fixture
+    const drift = byRule('api.spec-drift')[0]?.metadata?.['data'] as { undocumented: string[]; stale: string[] };
+    expect(drift.stale).toEqual(['GET /legacy']);
+    expect(drift.undocumented).toContain('PUT /items/:id');
+  });
+});
+
+describe('determinism and opportunities', () => {
+  it('produces identical IDs on a second run', async () => {
+    const again = await analyzeProject(FIXTURE);
+    const ids = (x: Array<{ id: string }>) => x.map((e) => e.id).sort();
+    expect(ids(again.entities)).toEqual(ids(run.entities));
+    expect(ids(again.findings)).toEqual(ids(run.findings));
+    expect(ids(again.opportunities)).toEqual(ids(run.opportunities));
+  });
+
+  it('builds schema-valid, ranked opportunities with stated assumptions and no invented impact', () => {
+    expect(run.analyzers.failed).toEqual([]);
+    expect(run.opportunities.length).toBe(new Set(run.findings.map((f) => f.metadata?.['rule_id'])).size);
+    for (const o of run.opportunities) {
+      expect(() => OpportunitySchema.parse(o)).not.toThrow();
+      expect(o.expected_impact.quantification?.status).toBe('not_quantified');
+      expect(o.assumptions?.[0]).toMatch(/^Effort = /);
+      expect(o.validation.steps[0]!.description).toMatch(/reports 0 occurrences/);
+    }
+    // the critical credential outranks low-severity hygiene items
+    expect(run.opportunities[0]!.severity).toBe('critical');
+  });
+
+  it('builds a graph whose relationships reference existing entities', () => {
+    const ids = new Set(run.entities.map((e) => e.id));
+    for (const r of run.relationships) {
+      expect(ids.has(r.source_id)).toBe(true);
+      expect(ids.has(r.target_id)).toBe(true);
+    }
+    expect(run.entities.some((e) => e.type === 'model' && e.name === 'gpt-3.5-turbo-0301')).toBe(true);
+  });
+
+  it('can extract a subset of files incrementally', async () => {
+    const facts = await extractFacts(FIXTURE, { onlyFiles: new Set(['src/llm.ts']) });
+    expect(new Set(facts.symbols.map((s) => s.loc.file))).toEqual(new Set(['src/llm.ts']));
+    expect(facts.files.length).toBe(run.facts.files.length);
+  });
+});

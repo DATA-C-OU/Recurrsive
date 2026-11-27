@@ -1,0 +1,186 @@
+/**
+ * Deterministic opportunity builder: findings → opportunities, without an LLM.
+ *
+ * One opportunity per rule (all of its occurrences), with:
+ * - effort from the rule's stated formula (base + per-occurrence hours),
+ * - confidence from the detection precision of the underlying findings,
+ * - a validation plan that re-checks the same rule,
+ * - impact that is quantified only from collected evidence (see
+ *   {@link ImpactEstimator}); otherwise explicitly `not_quantified`, naming the
+ *   data that would allow quantification.
+ */
+
+import type {
+  EffortEstimate,
+  Finding,
+  ImpactQuantification,
+  Opportunity,
+  OpportunityCategory,
+  OpportunityType,
+  RiskAssessment,
+  Severity,
+  ValidationPlan,
+} from '@recurrsive/core';
+import { stableId, nowISO } from '@recurrsive/core';
+
+const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+
+const TYPE_BY_CATEGORY: Partial<Record<OpportunityCategory, OpportunityType>> = {
+  security: 'risk', reliability: 'risk', privacy: 'risk', compliance: 'risk', data: 'risk',
+  architecture: 'debt', documentation: 'debt', developer_experience: 'debt', infrastructure: 'debt',
+  performance: 'opportunity', cost: 'opportunity', ai_quality: 'opportunity', ux: 'opportunity',
+  accessibility: 'opportunity', product: 'opportunity',
+};
+
+const SKILLS_BY_CATEGORY: Partial<Record<OpportunityCategory, string[]>> = {
+  security: ['application security'], reliability: ['backend'], performance: ['backend', 'profiling'],
+  architecture: ['software design', 'refactoring'], cost: ['LLM integration'], ai_quality: ['LLM integration', 'evaluation'],
+  accessibility: ['frontend', 'accessibility'], ux: ['frontend'], documentation: ['technical writing'],
+  developer_experience: ['build & CI'], data: ['database'], infrastructure: ['infrastructure'],
+};
+
+/** Supplies an evidence-based impact quantification for a rule, when runtime data allows it. */
+export type ImpactEstimator = (ruleId: string, findings: Finding[]) => ImpactQuantification | undefined;
+
+export interface BuildOptions {
+  /** Project name; part of each opportunity's stable ID. */
+  project: string;
+  estimators?: ImpactEstimator[];
+  now?: string;
+}
+
+interface RuleMeta {
+  rule_id: string;
+  confidence_basis?: string;
+  effort?: { baseHours: number; perOccurrenceHours: number };
+  quantifiable_with?: string[];
+}
+
+function meta(f: Finding): RuleMeta {
+  const m = (f.metadata ?? {}) as Partial<RuleMeta>;
+  return { rule_id: m.rule_id ?? f.analyzer_id, ...m } as RuleMeta;
+}
+
+export function tShirt(hours: number): EffortEstimate['t_shirt'] {
+  if (hours <= 2) return 'xs';
+  if (hours <= 8) return 's';
+  if (hours <= 24) return 'm';
+  if (hours <= 80) return 'l';
+  return 'xl';
+}
+
+const RISK_LEVEL: Record<Severity, RiskAssessment['level']> = {
+  critical: 'critical', high: 'high', medium: 'medium', low: 'low', info: 'negligible',
+};
+
+function firstParagraph(text: string): string {
+  return text.split('\n\n')[0] ?? text;
+}
+
+function rationaleOf(text: string): string {
+  const i = text.indexOf('Why it matters: ');
+  return i >= 0 ? text.slice(i + 'Why it matters: '.length) : '';
+}
+
+/** Group findings by rule and turn each group into a fully specified opportunity. */
+export function buildOpportunities(findings: Finding[], options: BuildOptions): Opportunity[] {
+  const now = options.now ?? nowISO();
+  const groups = new Map<string, Finding[]>();
+  for (const f of findings) {
+    const id = meta(f).rule_id;
+    groups.set(id, [...(groups.get(id) ?? []), f]);
+  }
+
+  const out: Opportunity[] = [];
+  for (const [ruleId, group] of groups) {
+    group.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+    const lead = group[0]!;
+    const m = meta(lead);
+    const severity = lead.severity;
+    const locations = group.flatMap((f) => f.locations);
+    const occurrences = group.reduce((n, f) => n + (Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length), 0);
+    const files = new Set(locations.map((l) => l.file));
+    const effortModel = m.effort ?? { baseHours: 1, perOccurrenceHours: 0.5 };
+    const hours = Math.round((effortModel.baseHours + effortModel.perOccurrenceHours * occurrences) * 10) / 10;
+    // Weighted by occurrences: one high-confidence hit should not be diluted by many weak ones.
+    const confidence = Math.round((group.reduce((s, f) => s + f.confidence * f.locations.length, 0) / Math.max(1, locations.length)) * 100) / 100;
+
+    const quantification: ImpactQuantification = options.estimators
+      ?.map((e) => e(ruleId, group))
+      .find((q): q is ImpactQuantification => q !== undefined)
+      ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? ['No runtime data source measures this effect'] };
+
+    const validation: ValidationPlan = {
+      steps: [
+        { description: `Re-run the analysis; rule ${ruleId} reports 0 occurrences (currently ${occurrences}).`, type: 'automated_test' },
+        { description: 'Add or update tests that cover the changed code paths.', type: 'automated_test' },
+        { description: 'Review the change against the rule rationale.', type: 'review' },
+      ],
+      success_criteria: [`${ruleId}: 0 occurrences`, 'Existing test suite passes'],
+    };
+    if (quantification.status === 'quantified') {
+      validation.steps.push({ description: `Compare ${quantification.metric} before and after for at least one full ${quantification.period ?? 'week'}.`, type: 'monitoring', duration: quantification.period ?? '1 week' });
+      validation.success_criteria.push(`${quantification.metric} moves within the estimated range (${quantification.low}–${quantification.high} ${quantification.unit})`);
+    }
+
+    const services = [...new Set(locations.map((l) => l.file.split('/').slice(0, 2).join('/')))].slice(0, 20);
+    const rationale = rationaleOf(lead.description);
+    out.push({
+      id: stableId('opportunity', options.project, ruleId),
+      title: `${lead.title}${files.size > 1 ? ` (${occurrences} in ${files.size} files)` : occurrences > 1 ? ` (${occurrences})` : ''}`,
+      type: TYPE_BY_CATEGORY[lead.category] ?? 'debt',
+      category: lead.category,
+      severity,
+      problem: [
+        ...group.slice(0, 5).map((f) => firstParagraph(f.description)),
+        ...(group.length > 5 ? [`…and ${group.length - 5} more.`] : []),
+      ].join('\n'),
+      evidence: group.flatMap((f) => f.evidence).slice(0, 50),
+      recommendation: lead.suggested_fix ?? '',
+      expected_impact: {
+        summary: rationale || lead.title,
+        quantification,
+        metrics: quantification.status === 'quantified'
+          ? [{ name: quantification.metric, expected_value: `${quantification.low}–${quantification.high} ${quantification.unit}` }]
+          : [],
+        affected_services: services,
+      },
+      confidence,
+      effort: {
+        t_shirt: tShirt(hours),
+        estimated_hours: hours,
+        skills_required: SKILLS_BY_CATEGORY[lead.category] ?? [],
+        dependencies: [],
+      },
+      risk: {
+        level: RISK_LEVEL[severity],
+        description: rationale || lead.title,
+        mitigations: ['Fix behind tests; re-run the analysis to confirm the occurrences are gone.'],
+        cost_of_inaction: rationale || undefined,
+      },
+      validation,
+      rollback: {
+        strategy: 'manual',
+        steps: ['Revert the change set that addressed this opportunity.'],
+      },
+      reasoning: {
+        proposer: `rule:${ruleId}`,
+        supporters: [],
+        dissenters: [],
+        consensus_score: 1,
+        reasoning_trace: m.confidence_basis,
+      },
+      locations,
+      related: [],
+      status: 'proposed',
+      assumptions: [
+        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${occurrences} occurrence(s) = ${hours}h (rule estimate, not measured).`,
+        `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
+      ],
+      tags: [ruleId, lead.category],
+      created_at: now,
+      updated_at: now,
+    });
+  }
+  return out;
+}

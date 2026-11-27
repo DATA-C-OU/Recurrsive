@@ -13,22 +13,21 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { AnalyzerRegistry, AnalyzerRunner, createDefaultAnalyzers } from '@recurrsive/analyzers';
-import { ReasoningEngine } from '@recurrsive/reasoning';
-import { GitCollector, DocumentationCollector, EnvironmentCollector, CICDCollector, DatabaseCollector } from '@recurrsive/collectors';
-import { ParsingPipeline } from '@recurrsive/parsers';
+import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
+import { analyzeProject } from '@recurrsive/engine';
+import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
   EvolutionSnapshot,
   EvolutionTimeline,
   MaturityScore,
-  AnalysisContext,
   ProjectInfo,
+  ProjectFacts,
   ConsensusResult,
 } from '@recurrsive/core';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { readFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
@@ -118,10 +117,12 @@ export interface AnalysisHistoryEntry {
 export interface AnalysisCache {
   /** Raw findings from analyzers. */
   findings: Finding[];
-  /** Opportunities produced by reasoning. */
+  /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
   opportunities: Opportunity[];
-  /** Consensus result from the reasoning engine. */
+  /** Legacy multi-agent consensus; always null since opportunities became deterministic. */
   consensus: ConsensusResult | null;
+  /** Outcome of the optional LLM explanation step. */
+  explanations?: { requested: boolean; explained: number; failed: number; error?: string };
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -166,6 +167,9 @@ export class ServerState {
   private projectPath: string | null = null;
   private projectInfo: ProjectInfo | null = null;
   private analysisCache: AnalysisCache | null = null;
+  /** Facts from the most recent analysis (typed project model). */
+  private lastFacts: ProjectFacts | null = null;
+  private lastExplanation: AnalysisCache['explanations'] = { requested: false, explained: 0, failed: 0 };
   private _analysisStatus: AnalysisStatus = {
     phase: 'idle',
     progress: 0,
@@ -395,6 +399,47 @@ export class ServerState {
     };
   }
 
+  /** Typed facts from the most recent analysis, or null before the first run. */
+  getFacts(): ProjectFacts | null {
+    return this.lastFacts;
+  }
+
+  /**
+   * Add LLM explanations to the top opportunities. Requires
+   * RECURRSIVE_LLM_API_KEY; without it the analysis still completes and the
+   * cache records why no explanations were produced.
+   */
+  private async explainOpportunities(opportunities: Opportunity[]): Promise<Opportunity[]> {
+    const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
+    if (!apiKey) {
+      this.lastExplanation = { requested: true, explained: 0, failed: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' };
+      logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
+      return opportunities;
+    }
+    this.updateStatus('reasoning', 80, 'Writing explanations for the top opportunities…');
+    const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+    const model = process.env['RECURRSIVE_LLM_MODEL'] ?? (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini');
+    const adapter = createLLMAdapter({
+      llm_provider: provider,
+      llm_model: model,
+      llm_api_key: apiKey,
+      ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+      max_debate_rounds: 0,
+      min_consensus_score: 0,
+      specialists: [],
+      temperature: 0.2,
+    });
+    const result = await explainOpportunities(opportunities, adapter, { limit: 10, model });
+    this.lastExplanation = {
+      requested: true,
+      explained: result.explained,
+      failed: result.failed.length,
+      ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+    };
+    for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
+    return result.opportunities;
+  }
+
   /**
    * Run the full analysis pipeline on the current project.
    *
@@ -440,324 +485,57 @@ export class ServerState {
       },
     });
 
-    // Declare collectors outside try for cleanup in finally
-    let collector: InstanceType<typeof GitCollector> | null = null;
-    let docsCollector: InstanceType<typeof DocumentationCollector> | null = null;
-    let envCollector: InstanceType<typeof EnvironmentCollector> | null = null;
-    let cicdCollector: InstanceType<typeof CICDCollector> | null = null;
-    let dbCollector: InstanceType<typeof DatabaseCollector> | null = null;
-
     try {
-      // ── Step 0: Clear stale graph data ────────────────────────────────
-      // Prevent entity duplication across runs — each collector generates
-      // new UUIDs, so old entities would accumulate without clearing.
-      this.updateStatus('collecting', 5, 'Clearing previous analysis data…');
-      await this.graphClient!.clearAll();
-
-      // ── Step 1: Collect ──────────────────────────────────────────────────
-      this.updateStatus('collecting', 10, 'Running git collector…');
-
-      collector = new GitCollector(this.projectPath!);
-      await collector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
+      // ── Shared pipeline: facts → graph → analyzers → opportunities ──────
+      const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
+      const run = await analyzeProject(this.projectPath!, {
+        ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+        onStage: (stage, detail) => {
+          const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
+          this.updateStatus(phase, progressOf[stage], detail);
+          this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
         },
-        custom: { root_path: this.projectPath! },
       });
-
-      const collectorResult = await collector.collect();
-
-      // Ingest entities and relationships into the graph
-      let skippedRels = 0;
-      for (const entity of collectorResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
+      for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
+      if (run.facts.stats.parseErrors.length > 0) {
+        logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
       }
-      for (const rel of collectorResult.relationships) {
-        try {
-          await this.graphClient!.upsertRelationship(rel);
-        } catch {
-          skippedRels++;
-        }
-      }
-      if (skippedRels > 0) logger.warn(`Skipped ${skippedRels} relationships (missing entity refs)`);
-
-      this.updateStatus(
-        'collecting',
-        12,
-        `Collected ${collectorResult.entities.length} entities and ${collectorResult.relationships.length} relationships`,
-      );
-
-      logger.info(
-        `Collected ${collectorResult.entities.length} entities and ` +
-        `${collectorResult.relationships.length} relationships`,
-      );
-
-      // ── Step 1b: Documentation collector ─────────────────────────────
-      this.updateStatus('collecting', 15, 'Running documentation collector…');
-      docsCollector = new DocumentationCollector(this.projectPath!);
-      await docsCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const docsResult = await docsCollector.collect();
-      for (const entity of docsResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of docsResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Documentation: ${docsResult.entities.length} entities`);
-
-      // ── Step 1c: Environment collector ───────────────────────────────
-      this.updateStatus('collecting', 18, 'Running environment collector…');
-      envCollector = new EnvironmentCollector(this.projectPath!);
-      await envCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const envResult = await envCollector.collect();
-      for (const entity of envResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of envResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Environment: ${envResult.entities.length} entities`);
-
-      // ── Step 1d: CI/CD collector ────────────────────────────────────
-      this.updateStatus('collecting', 21, 'Running CI/CD collector…');
-      cicdCollector = new CICDCollector(this.projectPath!);
-      await cicdCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: [],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const cicdResult = await cicdCollector.collect();
-      for (const entity of cicdResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of cicdResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`CI/CD: ${cicdResult.entities.length} entities`);
-
-      // ── Step 1e: Database collector ──────────────────────────────────
-      this.updateStatus('collecting', 24, 'Running database collector…');
-      dbCollector = new DatabaseCollector(this.projectPath!);
-      await dbCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: [],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const dbResult = await dbCollector.collect();
-      for (const entity of dbResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of dbResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Database: ${dbResult.entities.length} entities`);
-
-      // ── Step 2: Parse source code ──────────────────────────────────────
-      this.updateStatus('collecting', 28, 'Parsing source code…');
-
-      const detectedLanguages = new Set<string>();
-      for (const entity of collectorResult.entities) {
-        if (entity.type === 'file') {
-          const lang = entity.properties['language'];
-          if (typeof lang === 'string' && lang !== 'unknown') {
-            detectedLanguages.add(lang);
-          }
-        }
+      for (const finding of run.findings) {
+        this.broadcast({
+          type: 'analysis:finding',
+          timestamp: nowISO(),
+          data: { findingId: finding.id, title: finding.title, severity: finding.severity, category: finding.category, analyzer_id: finding.analyzer_id },
+        });
       }
 
-      const parsingPipeline = new ParsingPipeline();
-      await parsingPipeline.initialize([...detectedLanguages]);
-
-      // Read source files from file entities
-      const sourceFiles: Array<{ path: string; content: string; language: string }> = [];
-      const fileEntities = collectorResult.entities.filter(
-        (e) => e.type === 'file' && e.properties['is_source'] === true,
-      );
-      for (const entity of fileEntities) {
-        const filePath = entity.properties['absolute_path'];
-        if (typeof filePath !== 'string') continue;
-        const language = entity.properties['language'];
-        if (typeof language !== 'string') continue;
-        try {
-          const content = await readFile(filePath, 'utf-8');
-          const relativePath = filePath.startsWith(this.projectPath!)
-            ? filePath.slice(this.projectPath!.length + 1)
-            : filePath;
-          sourceFiles.push({ path: relativePath, content, language });
-        } catch {
-          // Skip unreadable files
-        }
+      // ── Persist the knowledge graph (deterministic IDs: upsert + prune) ──
+      this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
+      if (this.graphClient!.syncSnapshot) {
+        await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+      } else {
+        await this.graphClient!.clearAll();
+        for (const entity of run.entities) await this.graphClient!.upsertEntity(entity);
+        for (const rel of run.relationships) await this.graphClient!.upsertRelationship(rel);
       }
 
-      if (sourceFiles.length > 0) {
-        const parseResult = await parsingPipeline.parseProject(sourceFiles);
-        for (const entity of parseResult.entities) {
-          await this.graphClient!.upsertEntity(entity);
-        }
-        let skippedParserRels = 0;
-        for (const rel of parseResult.relationships) {
-          try {
-            await this.graphClient!.upsertRelationship(rel);
-          } catch {
-            skippedParserRels++;
-          }
-        }
-        if (skippedParserRels > 0) {
-          logger.warn(`Skipped ${skippedParserRels} parser relationships (FK constraint violations)`);
-        }
-        logger.info(`Parsed ${sourceFiles.length} files → ${parseResult.entities.length} code entities`);
-      }
-
-      // ── Enrich project info ────────────────────────────────────────────
-      const aiProviders: string[] = [];
-      const detectedFrameworks: string[] = [];
-      for (const entity of collectorResult.entities) {
-        if (entity.type === 'repository') {
-          const providers = entity.properties['ai_providers'];
-          if (Array.isArray(providers)) aiProviders.push(...(providers as string[]));
-          const fws = entity.properties['frameworks'];
-          if (Array.isArray(fws)) detectedFrameworks.push(...(fws as string[]));
-        }
-      }
       this.projectInfo = {
         ...this.projectInfo!,
-        languages: [...detectedLanguages],
-        frameworks: detectedFrameworks,
-        ai_providers: aiProviders,
+        languages: Object.keys(run.facts.languages),
+        frameworks: run.facts.frameworks,
+        ai_providers: run.facts.aiProviders,
       };
-
-      // ── Step 3: Analyze ──────────────────────────────────────────────────
-      this.updateStatus('analyzing', 35, 'Running analyzers…');
-
-      const defaultAnalyzers = createDefaultAnalyzers();
-      const registry = new AnalyzerRegistry();
-      for (const analyzer of defaultAnalyzers) {
-        registry.register(analyzer);
-      }
-      const runner = new AnalyzerRunner(registry);
-
-      const analysisContext: AnalysisContext = {
-        graph: this.graphClient!,
-        config: {
-          enabled: true,
-          severity_threshold: 'info' as const,
-          custom: {},
-        },
-        history: {
-          getPreviousFindings: async () => [],
-          getAcceptedOpportunities: async () => [],
-          getRejectedOpportunities: async () => [],
-        },
-        project: this.projectInfo!,
-        emit: (finding: Finding) => {
-          this.broadcast({
-            type: 'analysis:finding',
-            timestamp: nowISO(),
-            data: {
-              findingId: finding.id,
-              title: finding.title,
-              severity: finding.severity,
-              category: finding.category,
-              analyzer_id: finding.analyzer_id,
-            },
-          });
-        },
-      };
-
-      const idsToRun = analyzerIds ?? ('*' as const);
-      const analysisResult = await runner.run(idsToRun, analysisContext, {
-        parallel: true,
-        timeout_ms: 60_000,
-        on_progress: (analyzerId: string, status: string) => {
-          this.broadcast({
-            type: 'analysis:progress',
-            timestamp: nowISO(),
-            data: { analyzerId, status, phase: 'analyzing' },
-          });
-        },
-      });
-
-      this.updateStatus(
-        'analyzing',
-        70,
-        `Analysis produced ${analysisResult.findings.length} findings`,
-      );
+      this.lastFacts = run.facts;
 
       logger.info(
-        `Analysis produced ${analysisResult.findings.length} findings ` +
-        `(${analysisResult.analyzers_run.length} analyzers ran, ` +
-        `${analysisResult.analyzers_failed.length} failed)`,
+        `Analysis: ${run.facts.stats.files} files, ${run.entities.length} entities, ${run.findings.length} findings, ` +
+        `${run.opportunities.length} opportunities (${run.analyzers.run.length} analyzers ran, ${run.analyzers.failed.length} failed)`,
       );
 
-      // ── Step 4: Reason (optional) ────────────────────────────────────────
-      let consensus: ConsensusResult | null = null;
-      let opportunities: Opportunity[] = [];
-
-      if (includeReasoning && analysisResult.findings.length > 0) {
-        this.updateStatus('reasoning', 70, 'Running reasoning engine…');
-
-        try {
-          const reasoningConfig = {
-            llm_provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'openai',
-            llm_model: process.env['RECURRSIVE_LLM_MODEL'] ?? 'gpt-4.1-mini',
-            llm_api_key: process.env['RECURRSIVE_LLM_API_KEY'],
-            max_debate_rounds: 3,
-            min_consensus_score: 0.6,
-            specialists: [
-              'architecture_engineer' as const,
-              'security_engineer' as const,
-              'performance_engineer' as const,
-              'cost_optimizer' as const,
-            ],
-            temperature: 0.3,
-          };
-
-          const engine = new ReasoningEngine(reasoningConfig);
-          consensus = await engine.process(
-            analysisResult.findings,
-            this.graphClient!,
-          );
-          opportunities = consensus.opportunities;
-          logger.info(`Reasoning produced ${opportunities.length} opportunities`);
-        } catch (err) {
-          logger.error(
-            `Reasoning engine failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
-          // Fall through — we still have raw findings
-        }
-      }
+      const analysisResult = { findings: run.findings };
+      const consensus: ConsensusResult | null = null;
+      const opportunities: Opportunity[] = includeReasoning
+        ? await this.explainOpportunities(run.opportunities)
+        : run.opportunities;
 
       // Seed the opportunity manager
       this.opportunityManager = new OpportunityManager(opportunities);
@@ -766,6 +544,7 @@ export class ServerState {
         findings: analysisResult.findings,
         opportunities,
         consensus,
+        explanations: this.lastExplanation,
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
       };
@@ -919,11 +698,6 @@ export class ServerState {
       // Always release the analysis lock
       this._analysisLock = false;
 
-      // Always dispose collectors to prevent resource leaks
-      const disposals = [collector, docsCollector, envCollector, cicdCollector, dbCollector];
-      for (const c of disposals) {
-        if (c) { try { await c.dispose(); } catch { /* already cleaned up */ } }
-      }
     }
   }
 

@@ -20,6 +20,8 @@ function makeOpp(overrides: Partial<{
   evidence_count: number;
   metric_count: number;
   estimated_hours?: number;
+  occurrences: number;
+  status: 'proposed' | 'rejected' | 'archived' | 'validated';
   dependencies: string[];
   related: string[];
 }> = {}): Opportunity {
@@ -32,6 +34,8 @@ function makeOpp(overrides: Partial<{
     evidence_count = 2,
     metric_count = 1,
     estimated_hours,
+    occurrences = 1,
+    status = 'proposed',
     dependencies = [],
     related = [],
   } = overrides;
@@ -90,9 +94,9 @@ function makeOpp(overrides: Partial<{
       dissenters: [],
       consensus_score: 0.9,
     },
-    locations: [],
+    locations: Array.from({ length: occurrences }, (_, i) => ({ file: `src/f${i}.ts`, start_line: 1 })),
     related,
-    status: 'proposed',
+    status,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
   } as unknown as Opportunity;
@@ -103,122 +107,53 @@ function makeOpp(overrides: Partial<{
 // ---------------------------------------------------------------------------
 
 describe('computeScore', () => {
-  it('returns a number between 0 and 1', () => {
-    const opp = makeOpp();
-    const score = computeScore(opp);
-    expect(score).toBeGreaterThanOrEqual(0);
-    expect(score).toBeLessThanOrEqual(1);
+  it('matches the documented formula', () => {
+    // medium (3) × 0.8 × (1 + log2(1)) / √8 = 0.8485…; score = 1 − e^(−0.8485/10)
+    const opp = makeOpp({ severity: 'medium', confidence: 0.8, estimated_hours: 8, occurrences: 1 });
+    expect(computeScore(opp)).toBeCloseTo(1 - Math.exp(-(3 * 0.8) / Math.sqrt(8) / 10), 3);
   });
 
-  it('computes a known score for specific inputs', () => {
-    // Using default weights:
-    //   confidence * 0.20 + impact * 0.30 + effortInverse * 0.20 + riskInverse * 0.15 + evidenceNorm * 0.15
-    //
-    // Inputs: severity=critical(1.0), confidence=1.0, t_shirt=xs(0.1), risk=negligible(0.1), evidence=20
-    // impact: min(1.0 + min(1/5,1)*0.2, 1.0) = min(1.0 + 0.04, 1.0) = 1.0
-    // effortInverse: 1.0 - 0.1 = 0.9
-    // riskInverse: 1.0 - 0.1 = 0.9
-    // evidenceNorm: min(20/20, 1.0) = 1.0
-    //
-    // score = 1.0*0.2 + 1.0*0.3 + 0.9*0.2 + 0.9*0.15 + 1.0*0.15
-    //       = 0.2 + 0.3 + 0.18 + 0.135 + 0.15 = 0.965
-    const opp = makeOpp({
-      severity: 'critical',
-      confidence: 1.0,
-      t_shirt: 'xs',
-      risk_level: 'negligible',
-      evidence_count: 20,
-      metric_count: 1,
-    });
-    const score = computeScore(opp);
-    expect(score).toBeCloseTo(0.965, 3);
+  it('ranks higher severity above lower, all else equal', () => {
+    const a = computeScore(makeOpp({ severity: 'critical', estimated_hours: 4 }));
+    const b = computeScore(makeOpp({ severity: 'high', estimated_hours: 4 }));
+    const c = computeScore(makeOpp({ severity: 'low', estimated_hours: 4 }));
+    expect(a).toBeGreaterThan(b);
+    expect(b).toBeGreaterThan(c);
   });
 
-  it('higher confidence produces higher score, all else equal', () => {
-    const low = makeOpp({ confidence: 0.2 });
-    const high = makeOpp({ confidence: 0.9 });
-    expect(computeScore(high)).toBeGreaterThan(computeScore(low));
+  it('lower effort produces a higher score, all else equal', () => {
+    expect(computeScore(makeOpp({ estimated_hours: 1 }))).toBeGreaterThan(computeScore(makeOpp({ estimated_hours: 16 })));
   });
 
-  it('higher severity produces higher score, all else equal', () => {
-    const low = makeOpp({ severity: 'low' });
-    const critical = makeOpp({ severity: 'critical' });
-    expect(computeScore(critical)).toBeGreaterThan(computeScore(low));
+  it('more occurrences raise the score logarithmically', () => {
+    const one = computeScore(makeOpp({ occurrences: 1, estimated_hours: 4 }));
+    const eight = computeScore(makeOpp({ occurrences: 8, estimated_hours: 4 }));
+    expect(eight).toBeGreaterThan(one);
+    expect(eight).toBeLessThan(Math.min(1, one * 8));
   });
 
-  it('lower effort produces higher score, all else equal', () => {
-    const small = makeOpp({ t_shirt: 'xs' });
-    const large = makeOpp({ t_shirt: 'xl' });
-    expect(computeScore(small)).toBeGreaterThan(computeScore(large));
+  it('confidence scales the score', () => {
+    expect(computeScore(makeOpp({ confidence: 0.9 }))).toBeGreaterThan(computeScore(makeOpp({ confidence: 0.3 })));
   });
 
-  it('lower risk produces higher score, all else equal', () => {
-    const low = makeOpp({ risk_level: 'negligible' });
-    const high = makeOpp({ risk_level: 'critical' });
-    expect(computeScore(low)).toBeGreaterThan(computeScore(high));
-  });
-
-  it('more evidence produces higher score, all else equal', () => {
-    const few = makeOpp({ evidence_count: 1 });
-    const many = makeOpp({ evidence_count: 15 });
-    expect(computeScore(many)).toBeGreaterThan(computeScore(few));
-  });
-
-  it('more metrics give a small impact bonus', () => {
-    const fewMetrics = makeOpp({ metric_count: 0 });
-    const manyMetrics = makeOpp({ metric_count: 5 });
-    expect(computeScore(manyMetrics)).toBeGreaterThan(computeScore(fewMetrics));
+  it('rejected and archived opportunities score 0', () => {
+    expect(computeScore(makeOpp({ status: 'rejected' }))).toBe(0);
+    expect(computeScore(makeOpp({ status: 'archived' }))).toBe(0);
   });
 
   describe('edge cases', () => {
-    it('handles all-zero/minimum values gracefully', () => {
-      const opp = makeOpp({
-        severity: 'info',
-        confidence: 0,
-        t_shirt: 'xl',
-        risk_level: 'critical',
-        evidence_count: 0,
-        metric_count: 0,
-      });
-      const score = computeScore(opp);
-      expect(score).toBeGreaterThanOrEqual(0);
-      expect(typeof score).toBe('number');
-      expect(Number.isFinite(score)).toBe(true);
+    it('stays within [0, 1) for extreme inputs', () => {
+      const s = computeScore(makeOpp({ severity: 'critical', confidence: 1, estimated_hours: 0, occurrences: 10_000 }));
+      expect(s).toBeGreaterThan(0.99);
+      expect(s).toBeLessThanOrEqual(1);
+      expect(computeScore(makeOpp({ severity: 'info', confidence: 0 }))).toBe(0);
     });
 
-    it('handles all-max values gracefully', () => {
-      const opp = makeOpp({
-        severity: 'critical',
-        confidence: 1,
-        t_shirt: 'xs',
-        risk_level: 'negligible',
-        evidence_count: 20,
-        metric_count: 10,
-      });
-      const score = computeScore(opp);
-      expect(score).toBeLessThanOrEqual(1);
-      expect(score).toBeGreaterThan(0.9);
-    });
-
-    it('evidence normalization caps at MAX_EVIDENCE_COUNT (20)', () => {
-      const at20 = makeOpp({ evidence_count: 20 });
-      const at30 = makeOpp({ evidence_count: 30 });
-      // Both should produce the same score since evidence is capped
-      expect(computeScore(at20)).toBe(computeScore(at30));
-    });
-
-    it('returns a rounded result (3 decimal places)', () => {
-      const opp = makeOpp();
-      const score = computeScore(opp);
-      const rounded = Math.round(score * 1000) / 1000;
-      expect(score).toBe(rounded);
+    it('falls back to estimated_days when hours are missing', () => {
+      expect(computeScore(makeOpp({ estimated_hours: undefined }))).toBeGreaterThan(0);
     });
   });
 });
-
-// ---------------------------------------------------------------------------
-// rankOpportunities tests
-// ---------------------------------------------------------------------------
 
 describe('rankOpportunities', () => {
   it('returns a new array sorted by composite score descending', () => {

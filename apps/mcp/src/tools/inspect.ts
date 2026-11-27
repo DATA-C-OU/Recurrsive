@@ -526,75 +526,35 @@ export function registerInspectTools(server: McpServer): void {
           };
         }
 
-        // Use the reasoning engine to generate an explanation
-        const { ReasoningEngine } = await import('@recurrsive/reasoning');
-
-        const reasoningConfig = {
-          llm_provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'openai',
-          llm_model: process.env['RECURRSIVE_LLM_MODEL'] ?? 'gpt-4.1-mini',
+        // LLM explanation, validated and grounded in the graph context
+        const { createLLMAdapter, explainEntity } = await import('@recurrsive/reasoning');
+        const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+        const model = process.env['RECURRSIVE_LLM_MODEL'] ?? (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini');
+        const adapter = createLLMAdapter({
+          llm_provider: provider,
+          llm_model: model,
           llm_api_key: apiKey,
-          max_debate_rounds: 1,
-          min_consensus_score: 0.5,
-          specialists: ['architecture_engineer' as const],
-          temperature: 0.3,
-        };
-
-        const engine = new ReasoningEngine(reasoningConfig);
-
-        // Create a synthetic finding to drive the explanation
-        const locations: { file: string; start_line?: number; end_line?: number }[] = [];
-        if (entity.source_location?.file) {
-          locations.push({
-            file: entity.source_location.file,
-            start_line: entity.source_location.start_line,
-            end_line: entity.source_location.end_line,
-          });
-        }
-
-        const syntheticFinding: Finding = {
-          id: crypto.randomUUID(),
-          analyzer_id: 'mcp:explain_entity',
-          title: `Explain: ${entity.name}`,
-          description: [
-            `Explain what this ${entity.type} entity does and its role in the system.`,
-            '',
-            'Context:',
-            ...contextLines,
-          ].join('\n'),
-          severity: 'info',
-          category: 'architecture',
-          evidence: [],
-          locations,
-          confidence: 1.0,
-          tags: ['explanation'],
-          created_at: new Date().toISOString(),
-        };
-
-        const consensus = await engine.process([syntheticFinding], graph);
+          ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+          max_debate_rounds: 0,
+          min_consensus_score: 0,
+          specialists: [],
+          temperature: 0.2,
+        });
+        const explanation = await explainEntity(contextLines.join('\n'), adapter, { model });
 
         const output = [
           `# Entity Explanation: ${entity.name}`,
           '',
           formatEntityDetail(entity),
           '',
+          '## Explanation',
+          '',
+          explanation.summary,
+          '',
+          ...(explanation.responsibilities.length ? ['### Responsibilities', '', ...explanation.responsibilities.map((r) => `- ${r}`), ''] : []),
+          ...(explanation.risks.length ? ['### Risks', '', ...explanation.risks.map((r) => `- ${r}`), ''] : []),
+          `_Written by ${explanation.model} from the knowledge-graph context above; validated against it._`,
         ];
-
-        if (consensus.opportunities.length > 0) {
-          output.push('## LLM Explanation', '');
-          for (const opp of consensus.opportunities) {
-            output.push(opp.problem);
-            if (opp.recommendation) {
-              output.push('', `**Recommendation:** ${opp.recommendation}`);
-            }
-          }
-        } else {
-          output.push(
-            '## Context Summary',
-            '',
-            `This is a \`${entity.type}\` entity with ${relatedEntities.length} ` +
-            `direct connections in the knowledge graph.`,
-          );
-        }
 
         return {
           content: [{ type: 'text' as const, text: output.join('\n') }],

@@ -109,11 +109,39 @@ export const EvidenceSchema = z.object({
 export type Evidence = z.infer<typeof EvidenceSchema>;
 
 /**
+ * How (and whether) an impact was quantified. Numbers appear only when they
+ * are computed from collected evidence with a stated formula; otherwise the
+ * impact is explicitly `not_quantified` and explained qualitatively.
+ */
+export const ImpactQuantificationSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('quantified'),
+    metric: z.string(),
+    unit: z.string(),
+    low: z.number(),
+    high: z.number(),
+    period: z.string().optional(),
+    formula: z.string(),
+    assumptions: z.array(z.string()),
+    /** Evidence IDs the inputs came from. */
+    evidence_ids: z.array(z.string()),
+  }),
+  z.object({
+    status: z.literal('not_quantified'),
+    /** Which data would allow quantification (e.g. "LLM usage from Langfuse"). */
+    missing_data: z.array(z.string()),
+  }),
+]);
+export type ImpactQuantification = z.infer<typeof ImpactQuantificationSchema>;
+
+/**
  * Quantified impact assessment for an opportunity.
  */
 export const ImpactSchema = z.object({
   /** One-line summary of the impact. */
   summary: z.string(),
+  /** Evidence-based quantification, or an explicit statement that there is none. */
+  quantification: ImpactQuantificationSchema.optional(),
   /** Quantified metrics affected by this opportunity. */
   metrics: z.array(
     z.object({
@@ -301,6 +329,16 @@ export type SimulationResult = z.infer<typeof SimulationResultSchema>;
  * Every opportunity goes through a lifecycle:
  *   proposed → accepted/rejected → in_progress → implemented → validated → archived
  */
+/** LLM-written narrative for an opportunity. Never carries scores or figures. */
+export const OpportunityExplanationSchema = z.object({
+  summary: z.string(),
+  steps: z.array(z.string()),
+  caveats: z.array(z.string()),
+  model: z.string(),
+  generated_at: z.string().datetime(),
+});
+export type OpportunityExplanation = z.infer<typeof OpportunityExplanationSchema>;
+
 export const OpportunitySchema = z.object({
   /** Globally unique identifier (UUID v4). */
   id: z.string().uuid(),
@@ -348,6 +386,7 @@ export const OpportunitySchema = z.object({
   tags: z.array(z.string()).optional(),
   /** Measured impact after implementation (filled post-validation). */
   actual_impact: ImpactSchema.optional(),
+  explanation: OpportunityExplanationSchema.optional(),
   /** ISO-8601 creation timestamp. */
   created_at: z.string().datetime(),
   /** ISO-8601 last-update timestamp. */

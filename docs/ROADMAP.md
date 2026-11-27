@@ -10,16 +10,16 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 |---|---|---|
 | Build + typecheck | ✅ | `pnpm build && pnpm typecheck` pass |
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
-| Unit tests | ✅ | `turbo run test --force`: 3,303 passed, 0 failed, with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
+| Unit tests | ✅ | `turbo run test --force`: 2,513 passed, 0 failed (fabricated-behaviour tests removed with their code), with a fake `GITHUB_TOKEN` set (collectors strip ambient credentials); vitest aligned to 3.2 everywhere |
 | Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
 | CI | 🟡 | `.github/workflows/ci.yml` added (build, typecheck, lint, test); ✅ once a run is green on GitHub |
-| CLI `analyze` on a local repo | 🟡 | runs; false positives; 0 opportunities without an LLM key |
-| Knowledge graph / digital twin | 🟡 | random IDs per run, no incremental model; AGE untested, injectable |
-| Parsers | 🟡 | regex extraction; tree-sitter output discarded; no Go grammar |
-| Collectors | 🟡 | 5/14 used; several hollow; failures silent |
-| Analyzers | ❌ | 126/155 property keys never produced → systematic false positives |
-| Reasoning | 🟡 | adapters real; output unvalidated; 4/19 specialists enabled |
-| Opportunities / impact | ❌ | no deterministic path; impact numbers LLM-invented |
+| CLI `analyze` on a local repo | ✅ | shared pipeline; WeRhythm (1,308 files): 12,996 entities, 128 findings → 9 ranked opportunities in ~6 s, spot-checked true positives; end-to-end CLI tests |
+| Knowledge graph / digital twin | 🟡 | deterministic UUIDv5 IDs (identical across runs, tested); SQLite snapshot sync upserts and prunes stale nodes; AGE backend still unverified |
+| Extraction | ✅ | `@recurrsive/engine`: TypeScript compiler AST (TS/JS/TSX) and tree-sitter (Python) → typed `ProjectFacts`; regex `parsers` package removed; Go not yet supported |
+| Collectors | 🟡 | repository facts now come from the engine; runtime collectors (Langfuse, Helicone, OTel, APM, cost) not yet feeding impact quantification |
+| Analyzers | ✅ | 41 rules in 11 analyzers over typed facts; each states detection precision + basis (= confidence); fixture tests for true positives and near-misses |
+| Reasoning | ✅ | explanation-only: zod-validated, rejects invented figures; multi-agent debate/specialists removed |
+| Opportunities / impact | ✅ | deterministic builder (no LLM); one ranking formula; impact `not_quantified` with the missing data named until runtime evidence exists |
 | Reports (HTML/SARIF) | ❌ | stored XSS; SARIF fails 2.1.0 schema |
 | Server security | 🟡 | SAML via @node-saml (signature, audience, issuer, expiry, replay, InResponseTo; 9 tests with real signatures); production refuses weak/placeholder secrets, demo users, open CORS (verified: `NODE_ENV=production node dist/bin.js` exits 1); deny-by-default access on all 207 routes (12 public, 110 viewer, 26 analyst, 59 admin) with an enumeration test. Open: setup race, rate-limit bypass, SSRF, token revocation, tenant isolation, CSP |
 | Persistence | ❌ | generic kv JSONB, no migrations/tenancy |
@@ -41,12 +41,15 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 
 connect → digital twin → evidence-backed findings → ranked opportunities with honest impact + validation plan → act → verify outcome.
 
-- [ ] One shared pipeline package used by CLI, MCP and server
-- [ ] Deterministic entity IDs; incremental twin
-- [ ] AST-based extraction producing a typed fact contract that analyzers consume (test: every key an analyzer reads is produced somewhere)
-- [ ] Evidence-derived confidence (no literals)
-- [ ] Deterministic opportunity path (works without an LLM); impact only from evidence, as ranges with formula + assumptions, else "not quantified"
-- [ ] LLM output zod-validated, restricted to explanation
+- [x] One shared pipeline package (`@recurrsive/engine`) used by CLI, MCP and server
+- [x] Deterministic entity IDs; graph snapshot sync (upsert + prune)
+- [ ] Incremental extraction keyed on file hashes (API exists: `onlyFiles`; not yet wired to change detection)
+- [x] AST-based extraction producing a typed fact contract that analyzers consume (compile-time enforced: rules read `ProjectFacts`, not untyped properties)
+- [x] Confidence = stated detection precision per rule (basis documented on every finding); calibration from accepted/rejected outcomes still to do
+- [x] Deterministic opportunity path (works without an LLM); impact `not_quantified` unless evidence exists
+- [ ] Evidence-based impact estimators from runtime data (Langfuse/Helicone usage → LLM cost ranges; APM → latency)
+- [x] LLM output zod-validated, restricted to explanation
+- [x] CI gate: `recurrsive analyze --fail-on <severity>` exits 2
 - [ ] Postgres schema with migrations, transactions, tenant scoping
 - [ ] Outcome verification: re-measure after action and record the delta
 - [ ] Safe reports (escaped HTML, schema-valid SARIF, single implementation)

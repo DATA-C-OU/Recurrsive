@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Finding } from './findings.js';
 import type { Entity, EntityType } from './entities.js';
 import type { Relationship } from './relationships.js';
+import type { ProjectFacts } from './facts.js';
 import type { OpportunityCategory, Severity } from './opportunities.js';
 import { OpportunityCategorySchema } from './opportunities.js';
 
@@ -148,6 +149,11 @@ export interface AnalysisContext {
    * @param finding - The finding to emit.
    */
   emit: (finding: Finding) => void;
+  /**
+   * Typed facts extracted from the project snapshot. Rule-based analyzers
+   * read these instead of untyped graph properties.
+   */
+  facts?: ProjectFacts;
 }
 
 // ---------------------------------------------------------------------------

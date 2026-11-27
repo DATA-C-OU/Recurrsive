@@ -1,0 +1,144 @@
+/**
+ * LLM explanations for deterministic opportunities.
+ *
+ * The model's role is limited to explanation: it rewrites what the rule
+ * engine found into a short, project-specific narrative and fix plan. It never
+ * produces or changes scores, severities, effort or impact numbers.
+ *
+ * Every response is validated against a schema, and rejected if it contains
+ * a figure (number with 2+ digits, percentage or currency amount) that does
+ * not appear in the evidence it was given — models are not allowed to invent
+ * quantities.
+ */
+
+import { z } from 'zod';
+import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
+import { nowISO } from '@recurrsive/core';
+import type { LLMAdapter } from './llm/adapter.js';
+
+export const ExplanationSchema = z.object({
+  summary: z.string().min(20).max(1500),
+  steps: z.array(z.string().min(3).max(500)).min(1).max(8),
+  caveats: z.array(z.string().max(500)).max(5).default([]),
+});
+
+const SYSTEM_PROMPT = [
+  'You explain findings from a static and runtime analysis of a software project to its engineering team.',
+  'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
+  'If something is uncertain, say so in caveats. Be concrete and brief.',
+  'Respond with JSON only: {"summary": string, "steps": string[], "caveats": string[]}.',
+  '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
+  '"steps": an ordered fix plan referring to the given locations.',
+].join('\n');
+
+/** Figures that must be grounded in the input: 2+ digit numbers, percentages, currency. */
+const FIGURE = /[$€£]\s?\d[\d,.]*|\d[\d,.]*\s?%|\b\d{2,}(?:[.,]\d+)?\b/g;
+
+export function ungroundedFigures(output: string, input: string): string[] {
+  const norm = (s: string): string => s.replace(/[\s,$€£%]/g, '');
+  const grounded = new Set((input.match(FIGURE) ?? []).map(norm));
+  // also accept any digit run that appears verbatim in the input (line numbers, versions)
+  const inputDigits = new Set(input.match(/\d+/g) ?? []);
+  return (output.match(FIGURE) ?? []).filter((f) => {
+    const n = norm(f);
+    return !grounded.has(n) && !(n.match(/\d+/g) ?? []).every((d) => inputDigits.has(d));
+  });
+}
+
+function promptFor(o: Opportunity): string {
+  const locations = o.locations.slice(0, 12).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
+  return [
+    `Title: ${o.title}`,
+    `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%`,
+    `What was found:\n${o.problem}`,
+    `Why it matters (rule rationale): ${o.expected_impact.summary}`,
+    `Recommended fix (rule guidance): ${o.recommendation}`,
+    `Locations (${o.locations.length} total, first ${locations.length}):\n${locations.join('\n')}`,
+  ].join('\n\n');
+}
+
+export interface ExplainOptions {
+  /** Explain at most this many opportunities (highest ranked first). */
+  limit?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+  model?: string;
+}
+
+export interface ExplainResult {
+  opportunities: Opportunity[];
+  explained: number;
+  failed: Array<{ opportunityId: string; error: string }>;
+  usage: { prompt_tokens: number; completion_tokens: number };
+}
+
+/** Attach validated explanations to the top opportunities; never alters their other fields. */
+export async function explainOpportunities(
+  opportunities: Opportunity[],
+  adapter: LLMAdapter,
+  options: ExplainOptions = {},
+): Promise<ExplainResult> {
+  const limit = options.limit ?? 10;
+  const failed: ExplainResult['failed'] = [];
+  const usage = { prompt_tokens: 0, completion_tokens: 0 };
+  let explained = 0;
+  const out: Opportunity[] = [];
+
+  for (const [i, o] of opportunities.entries()) {
+    if (i >= limit) {
+      out.push(o);
+      continue;
+    }
+    const input = promptFor(o);
+    try {
+      const res = await adapter.chat(
+        [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }],
+        { temperature: 0.2, max_tokens: options.maxTokens ?? 700, response_format: 'json', timeout_ms: options.timeoutMs ?? 60_000 },
+      );
+      usage.prompt_tokens += res.usage.prompt_tokens;
+      usage.completion_tokens += res.usage.completion_tokens;
+      const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
+      if (!json) throw new Error('response contained no JSON object');
+      const parsed = ExplanationSchema.safeParse(JSON.parse(json));
+      if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
+      const text = [parsed.data.summary, ...parsed.data.steps, ...parsed.data.caveats].join('\n');
+      const invented = ungroundedFigures(text, input);
+      if (invented.length > 0) throw new Error(`response introduced figures not present in the evidence: ${invented.join(', ')}`);
+      const explanation: OpportunityExplanation = { ...parsed.data, model: res.model || options.model || 'unknown', generated_at: nowISO() };
+      out.push({ ...o, explanation });
+      explained++;
+    } catch (err) {
+      failed.push({ opportunityId: o.id, error: err instanceof Error ? err.message : String(err) });
+      out.push(o);
+    }
+  }
+  return { opportunities: out, explained, failed, usage };
+}
+
+export const EntityExplanationSchema = z.object({
+  summary: z.string().min(20).max(1500),
+  responsibilities: z.array(z.string().max(300)).max(8).default([]),
+  risks: z.array(z.string().max(300)).max(5).default([]),
+});
+export type EntityExplanation = z.infer<typeof EntityExplanationSchema> & { model: string };
+
+const ENTITY_PROMPT = [
+  'You explain one element of a software system (a file, function, endpoint, dependency, model…) from its knowledge-graph context.',
+  'Use only the context given. Do not invent numbers, names or behaviour that the context does not show; say what is unknown.',
+  'Respond with JSON only: {"summary": string, "responsibilities": string[], "risks": string[]}.',
+].join('\n');
+
+/** Explain a knowledge-graph entity from its context; validated and grounded like opportunity explanations. */
+export async function explainEntity(context: string, adapter: LLMAdapter, options: ExplainOptions = {}): Promise<EntityExplanation> {
+  const res = await adapter.chat(
+    [{ role: 'system', content: ENTITY_PROMPT }, { role: 'user', content: context }],
+    { temperature: 0.2, max_tokens: options.maxTokens ?? 700, response_format: 'json', timeout_ms: options.timeoutMs ?? 60_000 },
+  );
+  const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
+  if (!json) throw new Error('response contained no JSON object');
+  const parsed = EntityExplanationSchema.safeParse(JSON.parse(json));
+  if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
+  const invented = ungroundedFigures([parsed.data.summary, ...parsed.data.responsibilities, ...parsed.data.risks].join('\n'), context);
+  if (invented.length > 0) throw new Error(`response introduced figures not present in the context: ${invented.join(', ')}`);
+  return { ...parsed.data, model: res.model || options.model || 'unknown' };
+}

@@ -1,0 +1,38 @@
+/**
+ * Built-in analyzers: each groups the rules of one domain.
+ */
+
+import type { Analyzer } from '@recurrsive/core';
+import { RuleAnalyzer } from './framework.js';
+import type { Rule } from './framework.js';
+import { aiRules } from './ai.js';
+import { securityRules } from './security.js';
+import { reliabilityRules, performanceRules, architectureRules } from './code-health.js';
+import { dependencyRules, docsRules, devexRules, dataRules, uxRules, apiRules } from './project.js';
+
+export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description: string; rules: Rule[] }> = [
+  { id: 'ai', name: 'AI Systems', description: 'How the code calls language models: timeouts, output caps, validation, observability, retired models.', rules: aiRules },
+  { id: 'security', name: 'Security', description: 'Committed credentials, injection sinks, TLS, CI supply chain and container hardening.', rules: securityRules },
+  { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls and swallowed errors.', rules: reliabilityRules },
+  { id: 'performance', name: 'Performance', description: 'Sequential awaits and blocking I/O on the event loop.', rules: performanceRules },
+  { id: 'architecture', name: 'Architecture', description: 'Import cycles, complexity hot spots and oversized modules.', rules: architectureRules },
+  { id: 'dependency', name: 'Dependencies', description: 'Undeclared, unused and drifting dependencies; lockfiles.', rules: dependencyRules },
+  { id: 'docs', name: 'Documentation', description: 'README, security policy and configuration documentation.', rules: docsRules },
+  { id: 'devex', name: 'Delivery', description: 'Continuous integration and automated tests.', rules: devexRules },
+  { id: 'data', name: 'Data', description: 'Destructive schema migrations.', rules: dataRules },
+  { id: 'ux', name: 'Accessibility', description: 'WCAG issues detectable in JSX.', rules: uxRules },
+  { id: 'api-contract', name: 'API Contracts', description: 'Input validation, duplicate routes and drift from the OpenAPI description.', rules: apiRules },
+];
+
+export function createRuleAnalyzers(): Analyzer[] {
+  return ANALYZER_DEFINITIONS.map((d) => new RuleAnalyzer(d.id, d.name, d.description, d.rules));
+}
+
+/** Every rule, for documentation and the contract test. */
+export function allRules(): Rule[] {
+  return ANALYZER_DEFINITIONS.flatMap((d) => d.rules);
+}
+
+export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc } from './framework.js';
+export type { Rule, RuleHit } from './framework.js';
+export { importCycles } from './code-health.js';

@@ -28,13 +28,13 @@
     "@recurrsive/core": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/collectors": "workspace:*",
-    "@recurrsive/parsers": "workspace:*",
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/policy": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.0.0",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0",
+    "@recurrsive/engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

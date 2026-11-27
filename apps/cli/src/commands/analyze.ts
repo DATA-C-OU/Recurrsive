@@ -1,704 +1,184 @@
 /**
  * @module @recurrsive/cli/commands/analyze
  *
- * `recurrsive analyze [path]` — Full analysis pipeline.
+ * `recurrsive analyze [path]` — run the shared analysis pipeline
+ * (`@recurrsive/engine`): AST fact extraction → knowledge graph → rule-based
+ * analyzers → ranked opportunities. Deterministic and offline; no LLM.
  *
- * Orchestrates the entire Recurrsive analysis workflow:
- * 1. Load config
- * 2. Create graph client
- * 3. Run git + docs + environment + ci/cd + database collectors
- * 4. Run parsing pipeline
- * 5. Populate knowledge graph
- * 6. Run all enabled analyzers
- * 7. (Optional) Run reasoning engine
- * 8. Generate opportunities
- * 9. Save results
- * 10. Display summary
+ * Results are written to the project's output directory (default
+ * `.recurrsive/`): `findings.json`, `opportunities.json`, `analysis.json`,
+ * the knowledge graph, and a report in the requested format.
  *
- * @packageDocumentation
+ * `--fail-on <severity>` exits with code 2 when any finding is at or above
+ * that severity, for use as a CI gate.
  */
 
 import { existsSync } from 'node:fs';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
-import type { Finding, Opportunity, Entity, Relationship } from '@recurrsive/core';
+import type { Severity } from '@recurrsive/core';
 import { formatDuration } from '@recurrsive/core';
-import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { GitCollector, DocumentationCollector, EnvironmentCollector, CICDCollector, DatabaseCollector } from '@recurrsive/collectors';
-import { ParsingPipeline } from '@recurrsive/parsers';
-import {
-  AnalyzerRegistry,
-  AnalyzerRunner,
-  createDefaultAnalyzers,
-  type AnalysisResult,
-} from '@recurrsive/analyzers';
-import { OpportunityManager } from '@recurrsive/opportunities';
+import { createGraphClient } from '@recurrsive/graph';
+import { analyzeProject } from '@recurrsive/engine';
+import type { PipelineStage } from '@recurrsive/engine';
+import { OpportunityManager, computeScore } from '@recurrsive/opportunities';
+import type { ExportFormat } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
-  banner,
-  Spinner,
-  success,
-  error,
-  warning,
-  info,
-  step,
-  header,
-  bold,
-  cyan,
-  dim,
-  table,
-  severityColor,
-  severityBadge,
+  banner, Spinner, success, error, warning, info, header, bold, cyan, dim, table, severityColor, severityBadge,
 } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+const STAGE_LABEL: Record<PipelineStage, string> = {
+  extract: 'Extracting facts',
+  graph: 'Building knowledge graph',
+  analyze: 'Running analyzers',
+  opportunities: 'Ranking opportunities',
+};
 
-/**
- * Build a minimal AnalysisContext for the analyzer runner.
- *
- * @param graph - The graph client.
- * @param projectRoot - Absolute path to the project root.
- * @param projectName - Project display name.
- * @param languages - Detected languages.
- * @param frameworks - Detected frameworks.
- * @param aiProviders - Detected AI providers.
- * @returns An AnalysisContext suitable for passing to analyzers.
- */
-function buildAnalysisContext(
-  graph: ExtendedGraphClient,
-  projectRoot: string,
-  projectName: string,
-  languages: string[],
-  frameworks: string[],
-  aiProviders: string[],
-) {
-  const findings: Finding[] = [];
-
-  return {
-    graph,
-    config: {
-      enabled: true,
-      severity_threshold: 'info' as const,
-      custom: {},
-    },
-    history: {
-      async getPreviousFindings(_analyzerId: string) {
-        return [];
-      },
-      async getAcceptedOpportunities() {
-        return [];
-      },
-      async getRejectedOpportunities() {
-        return [];
-      },
-    },
-    project: {
-      name: projectName,
-      root_path: projectRoot,
-      languages,
-      frameworks,
-      ai_providers: aiProviders,
-    },
-    emit: (finding: Finding) => {
-      findings.push(finding);
-    },
-    /** Retrieve emitted findings for post-analysis processing. */
-    getEmitted: () => findings,
-  };
-}
-
-/**
- * Read all source files from the collector's file entities for parsing.
- *
- * @param entities - All entities from the collector.
- * @param projectRoot - Project root for resolving paths.
- * @returns Array of file descriptors for the parser pipeline.
- */
-async function readSourceFiles(
-  entities: Entity[],
-  projectRoot: string,
-): Promise<Array<{ path: string; content: string; language: string }>> {
-  const files: Array<{ path: string; content: string; language: string }> = [];
-  const fileEntities = entities.filter(
-    (e) => e.type === 'file' && e.properties['is_source'] === true,
-  );
-
-  for (const entity of fileEntities) {
-    const filePath = entity.properties['absolute_path'];
-    if (typeof filePath !== 'string') continue;
-    const language = entity.properties['language'];
-    if (typeof language !== 'string') continue;
-
-    try {
-      const content = await readFile(filePath, 'utf-8');
-      const relativePath = filePath.startsWith(projectRoot)
-        ? filePath.slice(projectRoot.length + 1)
-        : filePath;
-      files.push({ path: relativePath, content, language });
-    } catch {
-      // Skip unreadable files
-    }
-  }
-
-  return files;
-}
-
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `analyze` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
 export function registerAnalyzeCommand(program: Command): void {
   program
     .command('analyze')
-    .description('Run the full Recurrsive analysis pipeline')
+    .description('Analyze a project: facts → knowledge graph → findings → ranked opportunities')
     .argument('[path]', 'Path to analyze', '.')
-    .option('--format <format>', 'Output format: markdown, json, sarif', 'markdown')
-    .option('--analyzers <list>', 'Comma-separated analyzer IDs to run')
-    .option('--output <path>', 'Output file path')
-    .option('--no-reasoning', 'Skip LLM-based reasoning')
-    .option('--verbose', 'Verbose output')
-    .action(
-      async (
-        pathArg: string,
-        opts: {
-          format: string;
-          analyzers?: string;
-          output?: string;
-          reasoning: boolean;
-          verbose?: boolean;
-        },
-      ) => {
-        const startTime = Date.now();
-        const projectPath = resolve(pathArg);
-        const totalSteps = opts.reasoning ? 13 : 11;
+    .option('--format <format>', 'Report format: markdown, json, sarif', 'markdown')
+    .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: all)')
+    .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
+    .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity')
+    .option('--no-graph', 'Do not persist the knowledge graph')
+    .option('--verbose', 'Show parse errors and every opportunity')
+    .action(async (pathArg: string, opts: {
+      format: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean;
+    }) => {
+      const projectPath = resolve(pathArg);
+      banner();
+      if (!existsSync(projectPath)) {
+        error(`Path does not exist: ${projectPath}`);
+        process.exit(1);
+      }
+      const format = opts.format as ExportFormat;
+      if (!['markdown', 'json', 'sarif'].includes(format)) {
+        error(`Unknown format "${opts.format}". Use markdown, json or sarif.`);
+        process.exit(1);
+      }
+      if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) {
+        error(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
+        process.exit(1);
+      }
 
-        banner();
+      const { config, projectRoot } = await loadConfig({ cwd: projectPath });
+      const spinner = new Spinner('Extracting facts...').start();
+      let run;
+      try {
+        run = await analyzeProject(projectPath, {
+          name: config.project.name,
+          ...(opts.analyzers ? { analyzerIds: opts.analyzers.split(',').map((s) => s.trim()).filter(Boolean) } : {}),
+          onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
+        });
+      } catch (err) {
+        spinner.fail('Analysis failed');
+        error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
+      }
+      const { facts, findings, opportunities } = run;
+      spinner.succeed(
+        `Analyzed ${bold(String(facts.stats.files))} files (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
+      );
 
-        if (!existsSync(projectPath)) {
-          error(`Path does not exist: ${projectPath}`);
-          process.exit(1);
-        }
+      if (facts.stats.parseErrors.length > 0) {
+        warning(`${facts.stats.parseErrors.length} file(s) could not be parsed and were skipped.`);
+        if (opts.verbose) for (const p of facts.stats.parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
+      }
+      for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
 
-        // ── Step 1: Load config ────────────────────────────────────────
-        step(1, totalSteps, 'Loading configuration...');
-        const { config, projectRoot } = await loadConfig({ cwd: projectPath });
-        const projectName = config.project.name;
-        success(`Project: ${cyan(bold(projectName))}`);
+      // ── Persist ────────────────────────────────────────────────────────
+      const outputDir = resolve(projectRoot, config.output.directory);
+      await mkdir(join(outputDir, 'reports'), { recursive: true });
 
-        // ── Step 2: Create graph client ────────────────────────────────
-        step(2, totalSteps, 'Initializing knowledge graph...');
-        const dbPath = config.graph.connection_string ??
-          resolve(projectRoot, '.recurrsive', 'graph.db');
-
-        // Ensure .recurrsive directory exists
-        await mkdir(resolve(projectRoot, '.recurrsive'), { recursive: true });
-
-        let graphClient: ExtendedGraphClient;
+      if (opts.graph) {
         try {
-          graphClient = await createGraphClient({
+          const dbPath = config.graph.connection_string ?? join(outputDir, 'graph.db');
+          const graph = await createGraphClient({
             provider: config.graph.provider,
-            sqlitePath: config.graph.provider === 'sqlite' ? dbPath : undefined,
-            connectionString:
-              config.graph.provider === 'postgresql_age'
-                ? config.graph.connection_string
-                : undefined,
+            ...(config.graph.provider === 'sqlite' ? { sqlitePath: dbPath } : { connectionString: config.graph.connection_string }),
           });
-          success(`Graph initialized (${config.graph.provider})`);
-        } catch (err: unknown) {
-          error(`Failed to create graph client: ${err instanceof Error ? err.message : String(err)}`);
-          process.exit(1);
+          try {
+            if (graph.syncSnapshot) {
+              const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
+              if (opts.verbose) info(`Graph synced: ${r.upserted} upserted, ${r.removed} stale removed`);
+            } else {
+              for (const e of run.entities) await graph.upsertEntity(e);
+              for (const r of run.relationships) await graph.upsertRelationship(r);
+            }
+          } finally {
+            await graph.dispose();
+          }
+        } catch (err) {
+          warning(`Knowledge graph not saved: ${err instanceof Error ? err.message : String(err)}`);
         }
+      }
 
-        try {
-          // ── Step 3: Run git collector ───────────────────────────────
-          step(3, totalSteps, 'Collecting repository data...');
-          const spinner = new Spinner('Scanning files and git history...').start();
+      const manager = new OpportunityManager(opportunities);
+      await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
+      await manager.save(join(outputDir, 'opportunities.json'));
+      await writeFile(join(outputDir, 'analysis.json'), JSON.stringify({
+        project: facts.name,
+        commit: facts.commit,
+        analyzed_at: run.startedAt,
+        duration_ms: run.durationMs,
+        stats: facts.stats,
+        languages: facts.languages,
+        frameworks: facts.frameworks,
+        ai_providers: facts.aiProviders,
+        graph: { entities: run.entities.length, relationships: run.relationships.length },
+        analyzers: run.analyzers,
+        counts: { findings: findings.length, opportunities: opportunities.length },
+      }, null, 2), 'utf-8');
 
-          const gitCollector = new GitCollector(projectRoot);
-          await gitCollector.initialize({
-            governance: {
-              masked_fields: config.governance.masked_fields,
-              excluded_patterns: config.governance.excluded_patterns,
-              pii_detection: config.governance.pii_detection,
-              audit_log: config.governance.audit_log,
-              retention_days: config.governance.retention_days,
-            },
-            custom: {},
-          });
+      const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
+      const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${ext}`);
+      await writeFile(reportPath, manager.export(format), 'utf-8');
+      success(`Report saved to ${dim(reportPath)}`);
 
-          const validation = await gitCollector.validate();
-          if (!validation.valid) {
-            spinner.fail('Git validation failed');
-            for (const e of validation.errors) {
-              warning(e);
-            }
-            // Continue without git — might be a non-git project
-          }
+      // ── Summary ───────────────────────────────────────────────────────
+      header('Analysis Summary');
+      console.log(`  ${bold('Project:')}        ${cyan(facts.name)}${facts.commit ? dim(` @ ${facts.commit.slice(0, 10)}`) : ''}`);
+      console.log(`  ${bold('Languages:')}      ${Object.entries(facts.languages).map(([l, n]) => `${l} (${n})`).join(', ') || '—'}`);
+      if (facts.frameworks.length) console.log(`  ${bold('Frameworks:')}     ${facts.frameworks.join(', ')}`);
+      if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
+      console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
+      console.log(`  ${bold('Findings:')}       ${findings.length}`);
+      console.log(`  ${bold('Opportunities:')}  ${opportunities.length}`);
+      console.log('');
 
-          const gitResult = await gitCollector.collect();
-          spinner.succeed(
-            `Collected ${bold(String(gitResult.entities.length))} entities, ` +
-              `${bold(String(gitResult.relationships.length))} relationships ` +
-              dim(`(${formatDuration(gitResult.metadata.duration_ms)})`),
-          );
+      const bySeverity = SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length] as const).filter(([, n]) => n > 0);
+      if (bySeverity.length) {
+        console.log(table(['Severity', 'Findings'], bySeverity.map(([s, n]) => [severityColor(s), String(n)])));
+        console.log('');
+      }
 
-          // ── Step 4: Run documentation collector ────────────────────
-          step(4, totalSteps, 'Collecting documentation...');
-          const docSpinner = new Spinner('Scanning documentation files...').start();
-
-          const docsCollector = new DocumentationCollector(projectRoot);
-          await docsCollector.initialize({
-            governance: {
-              masked_fields: config.governance.masked_fields,
-              excluded_patterns: config.governance.excluded_patterns,
-              pii_detection: config.governance.pii_detection,
-              audit_log: config.governance.audit_log,
-              retention_days: config.governance.retention_days,
-            },
-            custom: {},
-          });
-
-          const docsResult = await docsCollector.collect();
-          docSpinner.succeed(
-            `Collected ${bold(String(docsResult.entities.length))} documentation entities`,
-          );
-
-          // ── Step 5: Run environment collector ────────────────────
-          step(5, totalSteps, 'Collecting infrastructure data...');
-          const envSpinner = new Spinner('Scanning Docker, Compose, K8s files...').start();
-
-          const envCollector = new EnvironmentCollector(projectRoot);
-          await envCollector.initialize({
-            governance: {
-              masked_fields: config.governance.masked_fields,
-              excluded_patterns: config.governance.excluded_patterns,
-              pii_detection: config.governance.pii_detection,
-              audit_log: config.governance.audit_log,
-              retention_days: config.governance.retention_days,
-            },
-            custom: {},
-          });
-          const envResult = await envCollector.collect();
-          envSpinner.succeed(
-            `Collected ${bold(String(envResult.entities.length))} infrastructure entities`,
-          );
-
-          // ── Step 6: Run CI/CD collector ──────────────────────────
-          step(6, totalSteps, 'Collecting CI/CD pipelines...');
-          const ciSpinner = new Spinner('Scanning GitHub Actions, GitLab CI...').start();
-
-          const cicdCollector = new CICDCollector(projectRoot);
-          await cicdCollector.initialize({
-            governance: {
-              masked_fields: config.governance.masked_fields,
-              excluded_patterns: config.governance.excluded_patterns,
-              pii_detection: config.governance.pii_detection,
-              audit_log: config.governance.audit_log,
-              retention_days: config.governance.retention_days,
-            },
-            custom: {},
-          });
-          const cicdResult = await cicdCollector.collect();
-          ciSpinner.succeed(
-            `Collected ${bold(String(cicdResult.entities.length))} CI/CD entities`,
-          );
-
-          // ── Step 7: Run database collector ───────────────────────
-          step(7, totalSteps, 'Collecting database schemas...');
-          const dbSpinner = new Spinner('Scanning SQL, Prisma, Drizzle schemas...').start();
-
-          const dbCollector = new DatabaseCollector(projectRoot);
-          await dbCollector.initialize({
-            governance: {
-              masked_fields: config.governance.masked_fields,
-              excluded_patterns: config.governance.excluded_patterns,
-              pii_detection: config.governance.pii_detection,
-              audit_log: config.governance.audit_log,
-              retention_days: config.governance.retention_days,
-            },
-            custom: {},
-          });
-          const dbResult = await dbCollector.collect();
-          dbSpinner.succeed(
-            `Collected ${bold(String(dbResult.entities.length))} database entities`,
-          );
-
-          // ── Step 8: Run parsing pipeline ─────────────────────────
-          step(8, totalSteps, 'Parsing source code...');
-          const parseSpinner = new Spinner('Extracting entities and AI patterns...').start();
-
-          // Detect languages from collected data
-          const detectedLanguages = new Set<string>();
-          for (const entity of gitResult.entities) {
-            if (entity.type === 'file') {
-              const lang = entity.properties['language'];
-              if (typeof lang === 'string' && lang !== 'unknown') {
-                detectedLanguages.add(lang);
-              }
-            }
-          }
-
-          const pipeline = new ParsingPipeline();
-          await pipeline.initialize([...detectedLanguages]);
-
-          const sourceFiles = await readSourceFiles(gitResult.entities, projectRoot);
-          let parseEntities: Entity[] = [];
-          let parseRelationships: Relationship[] = [];
-
-          if (sourceFiles.length > 0) {
-            const parseResult = await pipeline.parseProject(sourceFiles);
-            parseEntities = parseResult.entities;
-            parseRelationships = parseResult.relationships;
-          }
-
-          parseSpinner.succeed(
-            `Parsed ${bold(String(sourceFiles.length))} files → ` +
-              `${bold(String(parseEntities.length))} code entities`,
-          );
-
-          // ── Step 9: Populate knowledge graph ───────────────────────
-          step(9, totalSteps, 'Populating knowledge graph...');
-          const graphSpinner = new Spinner('Ingesting entities and relationships...').start();
-
-          const allEntities = [
-            ...gitResult.entities,
-            ...docsResult.entities,
-            ...envResult.entities,
-            ...cicdResult.entities,
-            ...dbResult.entities,
-            ...parseEntities,
-          ];
-          const allRelationships = [
-            ...gitResult.relationships,
-            ...docsResult.relationships,
-            ...envResult.relationships,
-            ...cicdResult.relationships,
-            ...dbResult.relationships,
-            ...parseRelationships,
-          ];
-
-          let ingested = 0;
-          for (const entity of allEntities) {
-            await graphClient.upsertEntity(entity);
-            ingested++;
-          }
-          let relIngested = 0;
-          let relSkipped = 0;
-          for (const rel of allRelationships) {
-            try {
-              await graphClient.upsertRelationship(rel);
-              relIngested++;
-            } catch {
-              // Skip relationships that reference missing entities
-              // (common when parser generates refs to unresolvable symbols)
-              relSkipped++;
-            }
-          }
-
-          graphSpinner.succeed(
-            `Ingested ${bold(String(ingested))} entities, ` +
-              `${bold(String(relIngested))} relationships` +
-              (relSkipped > 0 ? ` (${relSkipped} skipped)` : ''),
-          );
-
-          // ── Step 10: Run analyzers ──────────────────────────────────
-          step(10, totalSteps, 'Running analyzers...');
-          const analyzerSpinner = new Spinner('Analyzing knowledge graph...').start();
-
-          // Detect AI providers and frameworks for analysis context
-          const aiProviders: string[] = [];
-          const frameworks: string[] = [];
-          for (const entity of gitResult.entities) {
-            if (entity.type === 'repository') {
-              const providers = entity.properties['ai_providers'];
-              if (Array.isArray(providers)) {
-                aiProviders.push(...(providers as string[]));
-              }
-              const fws = entity.properties['frameworks'];
-              if (Array.isArray(fws)) {
-                frameworks.push(...(fws as string[]));
-              }
-            }
-          }
-
-          const registry = new AnalyzerRegistry();
-          const allAnalyzers = createDefaultAnalyzers();
-
-          // Filter analyzers if --analyzers specified
-          const analyzerIds = opts.analyzers?.split(',').map((s) => s.trim());
-          for (const analyzer of allAnalyzers) {
-            if (!analyzerIds || analyzerIds.includes(analyzer.id)) {
-              registry.register(analyzer);
-            }
-          }
-
-          const runner = new AnalyzerRunner(registry);
-          const ctx = buildAnalysisContext(
-            graphClient,
-            projectRoot,
-            projectName,
-            [...detectedLanguages],
-            frameworks,
-            aiProviders,
-          );
-
-          const analysisResult: AnalysisResult = await runner.run(
-            analyzerIds ?? '*',
-            ctx,
-            {
-              parallel: true,
-              timeout_ms: 60_000,
-              on_progress: (id, status) => {
-                if (opts.verbose) {
-                  analyzerSpinner.update(`${id}: ${status}`);
-                }
-              },
-            },
-          );
-
-          analyzerSpinner.succeed(
-            `${bold(String(analysisResult.analyzers_run.length))} analyzers ran, ` +
-              `${bold(String(analysisResult.findings.length))} findings discovered ` +
-              dim(`(${formatDuration(analysisResult.duration_ms)})`),
-          );
-
-          if (analysisResult.analyzers_failed.length > 0) {
-            warning(
-              `${analysisResult.analyzers_failed.length} analyzers failed: ` +
-                analysisResult.analyzers_failed.join(', '),
-            );
-          }
-
-          // Combine emitted findings with returned findings
-          const allFindings = [...analysisResult.findings, ...ctx.getEmitted()];
-          // ── Step 11 (optional): Reasoning ───────────────────────────
-          let opportunities: Opportunity[] = [];
-          const reasoningStep = 11;
-
-          // Build reasoning config — prefer config file, fall back to env var
-          const llmApiKey =
-            config.reasoning?.api_key ?? process.env['RECURRSIVE_LLM_API_KEY'];
-          const reasoningConfig = config.reasoning ?? (llmApiKey ? {
-            provider: 'openai' as const,
-            model: 'gpt-4.1-mini',
-            api_key: llmApiKey,
-          } : null);
-
-          if (opts.reasoning && reasoningConfig && llmApiKey) {
-            step(reasoningStep, totalSteps, 'Running reasoning engine...');
-            const reasonSpinner = new Spinner('Multi-agent debate in progress...').start();
-
-            try {
-              const { ReasoningEngine } = await import('@recurrsive/reasoning');
-              const engine = new ReasoningEngine({
-                llm_provider: reasoningConfig.provider,
-                llm_model: reasoningConfig.model,
-                llm_api_key: llmApiKey,
-                llm_base_url: 'base_url' in reasoningConfig ? reasoningConfig.base_url : undefined,
-                max_debate_rounds: 'max_debate_rounds' in reasoningConfig ? reasoningConfig.max_debate_rounds : 3,
-                min_consensus_score: 0.6,
-                specialists: [
-                  'architecture_engineer',
-                  'security_engineer',
-                  'performance_engineer',
-                  'cost_optimizer',
-                ],
-                temperature: 'temperature' in reasoningConfig ? reasoningConfig.temperature : 0.3,
-              });
-
-              const consensusResult = await engine.process(allFindings, graphClient);
-              opportunities = consensusResult.opportunities;
-              reasonSpinner.succeed(
-                `Reasoning complete: ${bold(String(opportunities.length))} opportunities promoted`,
-              );
-            } catch (err: unknown) {
-              reasonSpinner.fail('Reasoning engine failed');
-              warning(
-                `Reasoning error: ${err instanceof Error ? err.message : String(err)}`,
-              );
-              info('Falling back to analyzer findings only.');
-            }
-          } else if (opts.reasoning && !llmApiKey) {
-            info(
-              'Reasoning skipped — no LLM configured. ' +
-                `Set ${bold('reasoning')} in config or ${bold('RECURRSIVE_LLM_API_KEY')} env var.`,
-            );
-          }
-
-          // ── Step: Generate opportunities from findings ─────────────
-          const oppsStep = opts.reasoning ? 12 : 11;
-          step(oppsStep, totalSteps, 'Generating opportunity reports...');
-
-          // If no reasoning, create basic opportunities from findings
-          if (opportunities.length === 0 && allFindings.length > 0) {
-            info(
-              `Converting ${bold(String(allFindings.length))} findings to opportunities...`,
-            );
-          }
-
-          const manager = new OpportunityManager(opportunities);
-
-          // ── Step: Save results ─────────────────────────────────────
-          const saveStep = opts.reasoning ? 13 : 11;
-          step(saveStep, totalSteps, 'Saving results...');
-
-          const outputDir = resolve(projectRoot, config.output.directory);
-          await mkdir(join(outputDir, 'reports'), { recursive: true });
-
-          // Save findings
-          const findingsPath = join(outputDir, 'findings.json');
-          await writeFile(findingsPath, JSON.stringify(allFindings, null, 2), 'utf-8');
-
-          // Save opportunities
-          const oppsPath = join(outputDir, 'opportunities.json');
-          await manager.save(oppsPath);
-
-          // Export in requested format
-          const format = opts.format as 'markdown' | 'json' | 'sarif';
-          let exportContent: string;
-          if (opportunities.length > 0) {
-            exportContent = manager.export(format === 'sarif' ? 'sarif' : format === 'json' ? 'json' : 'markdown');
-          } else {
-            exportContent = format === 'json'
-              ? JSON.stringify(allFindings, null, 2)
-              : `# Recurrsive Analysis Report\n\n` +
-                `**Project:** ${projectName}\n` +
-                `**Date:** ${new Date().toISOString()}\n` +
-                `**Findings:** ${allFindings.length}\n\n` +
-                allFindings
-                  .map(
-                    (f) =>
-                      `## ${f.title}\n\n` +
-                      `**Severity:** ${f.severity} | **Category:** ${f.category} | **Confidence:** ${Math.round(f.confidence * 100)}%\n\n` +
-                      `${f.description}\n\n` +
-                      (f.suggested_fix ? `**Suggested fix:** ${f.suggested_fix}\n\n` : ''),
-                  )
-                  .join('---\n\n');
-          }
-
-          let outputPath: string;
-          if (opts.output) {
-            outputPath = resolve(opts.output);
-          } else {
-            const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
-            outputPath = join(outputDir, 'reports', `analysis-report.${ext}`);
-          }
-
-          await writeFile(outputPath, exportContent, 'utf-8');
-          success(`Report saved to ${dim(outputPath)}`);
-
-          // ── Summary ────────────────────────────────────────────────
-          const elapsed = Date.now() - startTime;
-
-          header('Analysis Summary');
-
-          const stats = await graphClient.getStats();
-          console.log(`  ${bold('Project:')}          ${cyan(projectName)}`);
-          console.log(`  ${bold('Duration:')}         ${formatDuration(elapsed)}`);
-          console.log(`  ${bold('Graph entities:')}   ${bold(String(stats.totalEntities))}`);
-          console.log(`  ${bold('Relationships:')}    ${bold(String(stats.totalRelationships))}`);
-          console.log(`  ${bold('Findings:')}         ${bold(String(allFindings.length))}`);
-          console.log(
-            `  ${bold('Opportunities:')}    ${bold(String(opportunities.length))}`,
-          );
-          console.log('');
-
-          // Findings by severity
-          if (allFindings.length > 0) {
-            const bySeverity = new Map<string, number>();
-            for (const f of allFindings) {
-              bySeverity.set(f.severity, (bySeverity.get(f.severity) ?? 0) + 1);
-            }
-
-            const severityRows: string[][] = [];
-            for (const sev of ['critical', 'high', 'medium', 'low', 'info'] as const) {
-              const count = bySeverity.get(sev);
-              if (count !== undefined && count > 0) {
-                severityRows.push([severityColor(sev), String(count)]);
-              }
-            }
-
-            if (severityRows.length > 0) {
-              console.log(table(['Severity', 'Count'], severityRows));
-              console.log('');
-            }
-          }
-
-          // Findings by category
-          if (allFindings.length > 0) {
-            const byCategory = new Map<string, number>();
-            for (const f of allFindings) {
-              byCategory.set(f.category, (byCategory.get(f.category) ?? 0) + 1);
-            }
-
-            const categoryRows = [...byCategory.entries()]
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 8)
-              .map(([cat, count]) => [cat, String(count)]);
-
-            if (categoryRows.length > 0) {
-              console.log(table(['Category', 'Findings'], categoryRows));
-              console.log('');
-            }
-          }
-
-          // Top findings preview
-          if (allFindings.length > 0) {
-            header('Top Findings');
-            const topFindings = allFindings
-              .sort((a, b) => {
-                const sevOrder = ['critical', 'high', 'medium', 'low', 'info'];
-                return sevOrder.indexOf(a.severity) - sevOrder.indexOf(b.severity);
-              })
-              .slice(0, 5);
-
-            for (const finding of topFindings) {
-              console.log(
-                `  ${severityBadge(finding.severity)} ${bold(finding.title)}`,
-              );
-              console.log(
-                `    ${dim(finding.category)} · ${dim(`${Math.round(finding.confidence * 100)}% confidence`)}`,
-              );
-              if (finding.locations.length > 0) {
-                const loc = finding.locations[0]!;
-                console.log(
-                  `    ${dim('→')} ${dim(loc.file)}${loc.start_line ? dim(`:${loc.start_line}`) : ''}`,
-                );
-              }
-              console.log('');
-            }
-          }
-
-          console.log(
-            dim('  Run ') +
-              cyan(bold('recurrsive opportunities')) +
-              dim(' to view and manage opportunities.'),
-          );
-          console.log('');
-
-          // Cleanup
-          await gitCollector.dispose();
-          await docsCollector.dispose();
-          await envCollector.dispose();
-          await cicdCollector.dispose();
-          await dbCollector.dispose();
-          await graphClient.dispose();
-
-          success(
-            `Analysis complete in ${bold(formatDuration(elapsed))} ✨`,
-          );
-        } catch (err: unknown) {
-          await graphClient.dispose();
-          throw err;
+      if (opportunities.length) {
+        header('Top Opportunities');
+        for (const o of opportunities.slice(0, opts.verbose ? opportunities.length : 10)) {
+          const q = o.expected_impact.quantification;
+          const impact = q?.status === 'quantified' ? `${q.low}–${q.high} ${q.unit}` : 'impact not quantified';
+          console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
+          console.log(dim(`     priority ${computeScore(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt}) · ${impact}`));
         }
-      },
-    );
+        console.log('');
+        info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
+      } else {
+        success('No issues found by the enabled rules.');
+      }
+
+      if (opts.failOn) {
+        const threshold = SEVERITIES.indexOf(opts.failOn as Severity);
+        const failing = findings.filter((f) => SEVERITIES.indexOf(f.severity) <= threshold);
+        if (failing.length > 0) {
+          error(`${failing.length} finding(s) at or above "${opts.failOn}".`);
+          process.exit(2);
+        }
+      }
+    });
 }

@@ -11,7 +11,11 @@ export { OpportunityManager } from './manager.js';
 export type { OpportunityFilters, ExportFormat } from './manager.js';
 
 // Ranking
-export { computeScore, rankOpportunities, groupByDependency } from './ranking.js';
+export { computeScore, priority, rankOpportunities, groupByDependency, SEVERITY_WEIGHT } from './ranking.js';
+
+// Deterministic builder (findings → opportunities)
+export { buildOpportunities, tShirt } from './builder.js';
+export type { BuildOptions, ImpactEstimator } from './builder.js';
 export type { DependencyGroup } from './ranking.js';
 
 // SARIF export

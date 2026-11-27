@@ -30,7 +30,8 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@recurrsive/core": "workspace:*"
+    "@recurrsive/core": "workspace:*",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

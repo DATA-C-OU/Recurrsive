@@ -1,0 +1,180 @@
+/**
+ * Security rules over code, configuration, CI and container facts.
+ */
+
+import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
+import type { Rule, RuleHit } from './framework.js';
+import { perFile } from './framework.js';
+
+const STRONG_SECRET: Set<SecretKind> = new Set([
+  'aws_access_key', 'openai_key', 'anthropic_key', 'github_token', 'stripe_secret_key', 'slack_token', 'google_api_key', 'private_key',
+]);
+
+function dangerous(kind: DangerousCallFact['kind'][], filter: (d: DangerousCallFact) => boolean) {
+  return (facts: { dangerous: DangerousCallFact[] }, isProduct: (f: string) => boolean): DangerousCallFact[] =>
+    facts.dangerous.filter((d) => kind.includes(d.kind) && isProduct(d.loc.file) && filter(d));
+}
+
+export const securityRules: Rule[] = [
+  {
+    id: 'security.hardcoded-credential',
+    title: 'Credentials committed to the repository',
+    category: 'security',
+    severity: 'critical',
+    precision: 0.9,
+    basis: 'Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys); excludes tests and fixtures',
+    rationale: 'Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.',
+    fix: 'Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.',
+    effort: { baseHours: 1, perOccurrenceHours: 1 },
+    check: (facts, ix) => {
+      const relevant = facts.secrets.filter((s) => {
+        const role = ix.role(s.loc.file);
+        return role !== 'test' && role !== 'fixture' && role !== 'docs';
+      });
+      const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind));
+      const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));
+      return [
+        ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => `${s.kind.replace(/_/g, ' ')} ${s.preview}`).join(', ')}.`),
+        ...perFile(weak, (file, l) => `${file} assigns ${l.length} literal value(s) to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
+          () => ({ severity: 'high', confidence: 0.6 })),
+      ].map((h) => ({ ...h, key: `${h.key}:${h.severity ?? 'critical'}` }));
+    },
+  },
+  {
+    id: 'security.sql-built-from-input',
+    title: 'SQL built from request input',
+    category: 'security',
+    severity: 'high',
+    precision: 0.6,
+    basis: 'AST: query text is a template/concatenation whose interpolated expressions reference request-like names (req, body, params, query, input…); data flow is not traced further',
+    rationale: 'Interpolating request data into SQL allows SQL injection: reading or modifying other tenants\' data, or the whole database.',
+    fix: 'Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => perFile(
+      dangerous(['sql_interpolation'], (d) => d.inputDerived)(facts, (f) => ix.isProduct(f)),
+      (file, l) => `${l.length} quer${l.length === 1 ? 'y' : 'ies'} in ${file} interpolate request-derived values: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}`,
+    ),
+  },
+  {
+    id: 'security.shell-command-from-input',
+    title: 'Shell commands built from dynamic input',
+    category: 'security',
+    severity: 'high',
+    precision: 0.7,
+    basis: 'AST: child_process exec/execSync (or subprocess with shell=True / os.system) with a non-literal command string',
+    rationale: 'A shell parses the whole string, so any attacker-influenced part can append commands (command injection), which means code execution on the server.',
+    fix: 'Use execFile/spawn (or subprocess with an argument list) so arguments are never parsed by a shell, and validate inputs against an allow-list.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => perFile(
+      dangerous(['child_process_exec'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
+      (file, l) => `${l.length} shell command(s) in ${file} are built dynamically.`,
+      (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'critical', confidence: 0.85 } : {}),
+    ),
+  },
+  {
+    id: 'security.dynamic-code-evaluation',
+    title: 'Dynamic code evaluation',
+    category: 'security',
+    severity: 'high',
+    precision: 0.85,
+    basis: 'AST: eval / new Function / exec with a non-literal argument',
+    rationale: 'Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.',
+    fix: 'Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).',
+    effort: { baseHours: 1, perOccurrenceHours: 2 },
+    check: (facts, ix) => perFile(
+      dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
+      (file, l) => `${l.length} dynamic evaluation(s) in ${file}.`,
+    ),
+  },
+  {
+    id: 'security.html-injection',
+    title: 'HTML injected from dynamic values',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.6,
+    basis: 'AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a non-literal value',
+    rationale: 'Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users\' sessions.',
+    fix: 'Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => perFile(
+      dangerous(['inner_html', 'dangerously_set_inner_html'], () => true)(facts, (f) => ix.isProduct(f)),
+      (file, l) => `${l.length} HTML injection point(s) in ${file}.`,
+      (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'high', confidence: 0.8 } : {}),
+    ),
+  },
+  {
+    id: 'security.tls-verification-disabled',
+    title: 'TLS certificate verification disabled',
+    category: 'security',
+    severity: 'high',
+    precision: 0.95,
+    basis: 'AST: rejectUnauthorized: false, NODE_TLS_REJECT_UNAUTHORIZED = "0", or verify=False',
+    rationale: 'Disabling verification allows anyone on the network path to impersonate the remote service and read or alter traffic, including credentials.',
+    fix: 'Remove the override; for private CAs, pass the CA certificate (ca / NODE_EXTRA_CA_CERTS / verify=path) instead.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => perFile(
+      dangerous(['tls_verification_disabled'], () => true)(facts, (f) => ix.isProduct(f) || ix.role(f) === 'config'),
+      (file, l) => `${l.length} place(s) in ${file} disable certificate verification.`,
+    ),
+  },
+  {
+    id: 'security.insecure-random-token',
+    title: 'Security tokens generated with Math.random()',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.85,
+    basis: 'AST: a token/secret/nonce/password-named value initialized from Math.random()',
+    rationale: 'Math.random() is predictable; tokens derived from it can be guessed.',
+    fix: 'Use crypto.randomBytes / crypto.randomUUID (or the Web Crypto getRandomValues).',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => perFile(
+      dangerous(['insecure_random_token'], () => true)(facts, (f) => ix.isProduct(f)),
+      (file, l) => `${l.length} token(s) in ${file} come from Math.random().`,
+    ),
+  },
+  {
+    id: 'security.unpinned-ci-actions',
+    title: 'Third-party CI actions referenced by mutable tag',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.95,
+    basis: 'CI file: `uses: owner/action@ref` where ref is not a full commit SHA (GitHub-owned actions excluded)',
+    rationale: 'A tag can be moved to malicious code (as in the tj-actions/changed-files compromise); the workflow then runs it with your repository token and secrets.',
+    fix: 'Pin third-party actions to a full commit SHA (with the version in a comment) and let Dependabot/Renovate update the pins.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
+    check: (facts) => facts.ci.filter((c) => c.unpinnedActions.length > 0).map((c) => ({
+      key: c.path,
+      message: `${c.path} uses ${c.unpinnedActions.length} third-party action(s) by tag: ${c.unpinnedActions.map((a) => a.ref).join(', ')}.`,
+      locations: c.unpinnedActions.map((a) => ({ file: c.path, line: a.line, column: 1 })),
+    })),
+  },
+  {
+    id: 'security.container-runs-as-root',
+    title: 'Container image runs as root',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.9,
+    basis: 'Dockerfile: the final stage sets no non-root USER',
+    rationale: 'A compromise of the process is then root inside the container, which makes container escapes and tampering with mounted volumes far easier.',
+    fix: 'Create an unprivileged user in the final stage and switch to it with USER before CMD.',
+    effort: { baseHours: 1, perOccurrenceHours: 0.5 },
+    check: (facts) => facts.containers.filter((c) => !c.nonRootUser && c.baseImages.length > 0 && !/distroless.*nonroot/.test(c.baseImages.map((b) => b.image).join(' '))).map((c) => ({
+      key: c.path, message: `${c.path} has no non-root USER in its final stage.`, locations: [{ file: c.path, line: 1, column: 1 }],
+    })),
+  },
+  {
+    id: 'security.unpinned-base-image',
+    title: 'Container base image not pinned',
+    category: 'security',
+    severity: 'low',
+    precision: 0.95,
+    basis: 'Dockerfile: FROM without a tag or with :latest',
+    rationale: 'Builds silently pick up a different base image over time, which makes builds non-reproducible and can pull in breaking or compromised changes.',
+    fix: 'Pin to a version tag, ideally with its digest (image:tag@sha256:…).',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts) => facts.containers.flatMap((c): RuleHit[] => {
+      const latest = c.baseImages.filter((b) => b.pinned === 'latest');
+      return latest.length ? [{ key: c.path, message: `${c.path} uses ${latest.map((b) => b.image).join(', ')}.`, locations: latest.map((b) => ({ file: c.path, line: b.line, column: 1 })) }] : [];
+    }),
+  },
+];

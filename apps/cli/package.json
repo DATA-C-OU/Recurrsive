@@ -28,13 +28,13 @@
     "@recurrsive/core": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/collectors": "workspace:*",
-    "@recurrsive/parsers": "workspace:*",
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/policy": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
-    "commander": "^12.0.0"
+    "commander": "^12.0.0",
+    "@recurrsive/engine": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

@@ -49,5 +49,3 @@ data/
 .cache/
 tmp/
 
-# GitHub Actions workflows (requires OAuth workflow scope to push)
-.github/

@@ -32,6 +32,8 @@ export {
   OpportunityStatusSchema,
   EvidenceSchema,
   ImpactSchema,
+  ImpactQuantificationSchema,
+  OpportunityExplanationSchema,
   EffortEstimateSchema,
   RiskAssessmentSchema,
   ValidationPlanSchema,
@@ -46,6 +48,8 @@ export {
   type OpportunityStatus,
   type Evidence,
   type Impact,
+  type ImpactQuantification,
+  type OpportunityExplanation,
   type EffortEstimate,
   type RiskAssessment,
   type ValidationPlan,
@@ -141,3 +145,5 @@ export {
 
 // Config
 export { RecurrsiveConfigSchema, type RecurrsiveConfig } from './config.js';
+
+export type * from './facts.js';

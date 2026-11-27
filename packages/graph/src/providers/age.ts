@@ -131,6 +131,13 @@ export interface ExtendedGraphClient extends GraphClient {
   getStats(): Promise<GraphStats>;
 
   /**
+   * Make the graph contain exactly this snapshot for `source`: upsert every
+   * entity and relationship, then delete entities/relationships of that
+   * source that are no longer present. Atomic where the backend supports it.
+   */
+  syncSnapshot?(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }>;
+
+  /**
    * Close all connections and release resources.
    */
   dispose(): Promise<void>;

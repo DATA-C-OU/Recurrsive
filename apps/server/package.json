@@ -32,14 +32,14 @@
     "@recurrsive/core": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
-    "@recurrsive/parsers": "workspace:*",
     "@recurrsive/policy": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
     "@types/pg": "^8.11.0",
     "better-sqlite3": "^11.0.0",
     "fastify": "^5.0.0",
-    "pg": "^8.13.0"
+    "pg": "^8.13.0",
+    "@recurrsive/engine": "workspace:*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",

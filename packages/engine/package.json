@@ -1,0 +1,46 @@
+{
+  "name": "@recurrsive/engine",
+  "version": "0.5.7",
+  "private": true,
+  "description": "Repository inventory and AST fact extraction: the single analysis pipeline shared by the CLI, MCP server and API server",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Talomia/Recurrsive.git",
+    "directory": "packages/engine"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "test": "vitest run",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@recurrsive/core": "workspace:*",
+    "ignore": "^7.0.5",
+    "js-yaml": "^4.1.0",
+    "tree-sitter": "^0.22.0",
+    "tree-sitter-python": "^0.23.0",
+    "typescript": "^5.9.3",
+    "@recurrsive/analyzers": "workspace:*",
+    "@recurrsive/opportunities": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "vitest": "^3.2.6"
+  }
+}

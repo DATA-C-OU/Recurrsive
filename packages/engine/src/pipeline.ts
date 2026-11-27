@@ -1,0 +1,172 @@
+/**
+ * The analysis pipeline shared by every surface:
+ *
+ *   extract facts → build graph → run analyzers → build & rank opportunities
+ *
+ * Deterministic end to end: the same commit produces the same entity,
+ * finding and opportunity IDs. No LLM is involved; explanations can be added
+ * on top by the reasoning package, never numbers.
+ */
+
+import type {
+  Analyzer,
+  AnalysisContext,
+  AnalysisHistory,
+  Entity,
+  EntityType,
+  Finding,
+  GraphClient,
+  Opportunity,
+  ProjectFacts,
+  Relationship,
+} from '@recurrsive/core';
+import { nowISO } from '@recurrsive/core';
+import { createDefaultAnalyzers } from '@recurrsive/analyzers';
+import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
+import type { ImpactEstimator } from '@recurrsive/opportunities';
+import { extractFacts } from './facts.js';
+import type { ExtractOptions } from './facts.js';
+import { factsToGraph } from './graph.js';
+
+export type PipelineStage = 'extract' | 'graph' | 'analyze' | 'opportunities';
+
+export interface AnalyzeOptions extends ExtractOptions {
+  analyzers?: Analyzer[];
+  /** Only run these analyzer IDs. */
+  analyzerIds?: string[];
+  estimators?: ImpactEstimator[];
+  history?: AnalysisHistory;
+  onStage?: (stage: PipelineStage, detail: string) => void;
+}
+
+export interface AnalysisRun {
+  facts: ProjectFacts;
+  entities: Entity[];
+  relationships: Relationship[];
+  findings: Finding[];
+  /** Ranked, highest priority first. */
+  opportunities: Opportunity[];
+  analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
+  startedAt: string;
+  durationMs: number;
+}
+
+/** Read-only GraphClient over an in-memory entity set. */
+export class InMemoryGraph implements GraphClient {
+  private readonly byId: Map<string, Entity>;
+  private readonly out = new Map<string, Relationship[]>();
+  private readonly in = new Map<string, Relationship[]>();
+
+  constructor(entities: Entity[], relationships: Relationship[]) {
+    this.byId = new Map(entities.map((e) => [e.id, e]));
+    for (const r of relationships) {
+      this.out.set(r.source_id, [...(this.out.get(r.source_id) ?? []), r]);
+      this.in.set(r.target_id, [...(this.in.get(r.target_id) ?? []), r]);
+    }
+  }
+
+  async getEntity(id: string): Promise<Entity | null> {
+    return this.byId.get(id) ?? null;
+  }
+
+  async getEntities(type: EntityType, filter?: Record<string, unknown>): Promise<Entity[]> {
+    return [...this.byId.values()].filter((e) => e.type === type
+      && Object.entries(filter ?? {}).every(([k, v]) => e.properties[k] === v));
+  }
+
+  async getRelationships(entityId: string, direction: 'in' | 'out' | 'both' = 'both'): Promise<Relationship[]> {
+    return [
+      ...(direction !== 'in' ? this.out.get(entityId) ?? [] : []),
+      ...(direction !== 'out' ? this.in.get(entityId) ?? [] : []),
+    ];
+  }
+
+  async query(): Promise<unknown[]> {
+    throw new Error('Cypher queries require a graph database backend; the in-memory graph supports entity and relationship lookups only.');
+  }
+
+  async getNeighbors(entityId: string, depth = 1): Promise<{ entities: Entity[]; relationships: Relationship[] }> {
+    const seen = new Set([entityId]);
+    const rels = new Map<string, Relationship>();
+    let frontier = [entityId];
+    for (let d = 0; d < depth; d++) {
+      const next: string[] = [];
+      for (const id of frontier) {
+        for (const r of await this.getRelationships(id)) {
+          rels.set(r.id, r);
+          const other = r.source_id === id ? r.target_id : r.source_id;
+          if (!seen.has(other)) {
+            seen.add(other);
+            next.push(other);
+          }
+        }
+      }
+      frontier = next;
+    }
+    seen.delete(entityId);
+    return { entities: [...seen].map((id) => this.byId.get(id)).filter((e): e is Entity => !!e), relationships: [...rels.values()] };
+  }
+}
+
+const EMPTY_HISTORY: AnalysisHistory = {
+  getPreviousFindings: async () => [],
+  getAcceptedOpportunities: async () => [],
+  getRejectedOpportunities: async () => [],
+};
+
+/** Analyse the project at `root` end to end. */
+export async function analyzeProject(root: string, options: AnalyzeOptions = {}): Promise<AnalysisRun> {
+  const started = Date.now();
+  const startedAt = nowISO();
+  const stage = options.onStage ?? (() => {});
+
+  stage('extract', 'Extracting facts');
+  const facts = await extractFacts(root, options);
+  stage('extract', `${facts.stats.files} files, ${facts.symbols.length} symbols, ${facts.endpoints.length} endpoints, ${facts.llmCalls.length} LLM calls`);
+
+  stage('graph', 'Building knowledge graph');
+  const { entities, relationships } = factsToGraph(facts, startedAt);
+  const graph = new InMemoryGraph(entities, relationships);
+
+  const all = options.analyzers ?? createDefaultAnalyzers();
+  const analyzers = options.analyzerIds ? all.filter((a) => options.analyzerIds!.includes(a.id)) : all;
+  const findings: Finding[] = [];
+  const run: string[] = [];
+  const failed: AnalysisRun['analyzers']['failed'] = [];
+  const ctx: AnalysisContext = {
+    graph,
+    facts,
+    history: options.history ?? EMPTY_HISTORY,
+    config: { enabled: true, severity_threshold: 'info', custom: {} },
+    project: {
+      name: facts.name,
+      root_path: facts.root,
+      languages: Object.keys(facts.languages),
+      frameworks: facts.frameworks,
+      ai_providers: facts.aiProviders,
+    },
+    emit: () => {},
+  };
+  for (const a of analyzers) {
+    stage('analyze', a.name);
+    try {
+      await a.initialize(ctx);
+      findings.push(...(await a.analyze(ctx)), ...(await a.finalize(ctx)));
+      run.push(a.id);
+    } catch (err) {
+      failed.push({ id: a.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  stage('opportunities', `${findings.length} findings`);
+  const opportunities = rankOpportunities(buildOpportunities(findings, {
+    project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
+  }));
+
+  return {
+    facts, entities, relationships, findings, opportunities,
+    analyzers: { run, failed },
+    startedAt,
+    durationMs: Date.now() - started,
+  };
+}

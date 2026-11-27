@@ -32,6 +32,8 @@ export {
   OpportunityStatusSchema,
   EvidenceSchema,
   ImpactSchema,
+  ImpactQuantificationSchema,
+  OpportunityExplanationSchema,
   EffortEstimateSchema,
   RiskAssessmentSchema,
   ValidationPlanSchema,
@@ -46,6 +48,8 @@ export {
   type OpportunityStatus,
   type Evidence,
   type Impact,
+  type ImpactQuantification,
+  type OpportunityExplanation,
   type EffortEstimate,
   type RiskAssessment,
   type ValidationPlan,
@@ -123,11 +127,14 @@ export {
   RecurrsiveConfigSchema,
   type RecurrsiveConfig,
 } from './types/index.js';
+export type * from './types/facts.js';
 
 // ─── Utilities ───────────────────────────────────────────────────────────────
 
 export {
   generateId,
+  stableId,
+  RECURRSIVE_ID_NAMESPACE,
   isValidId,
   qualifiedName,
   nowISO,

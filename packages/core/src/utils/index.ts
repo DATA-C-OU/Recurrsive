@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-export { generateId, isValidId, qualifiedName } from './id.js';
+export { generateId, stableId, RECURRSIVE_ID_NAMESPACE, isValidId, qualifiedName } from './id.js';
 
 export { nowISO, toISO, fromISO, durationMs, formatDuration, isOlderThan } from './datetime.js';
 
