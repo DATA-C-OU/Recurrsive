@@ -47,9 +47,7 @@ import { registerRuleRoutes } from './rules.js';
 // Tier 2 — Enterprise
 // ---------------------------------------------------------------------------
 import { registerSSORoutes } from './sso.js';
-import { registerMultiTenantRoutes } from './multi-tenant.js';
 import { registerSecretRoutes } from './secrets.js';
-import { registerDataMaskingRoutes } from '../middleware/data-masking.js';
 /**
  * Register all REST API routes on the Fastify application.
  *
@@ -82,9 +80,7 @@ import { registerDataMaskingRoutes } from '../middleware/data-masking.js';
  *
  * **Tier 2 (Enterprise)** — gated by `ENABLE_ENTERPRISE`:
  * - `/api/v1/sso/*` — Single sign-on integration
- * - `/api/v1/tenants/*` — Multi-tenant workspace management
  * - `/api/v1/secrets/*` — Secret and credential management
- * - `/api/v1/data-masking/*` — Data masking and PII redaction
  *
  * @param app - The Fastify application instance.
  */
@@ -125,8 +121,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // ── Tier 2 — Enterprise ─────────────────────────────────────────────────
   if (enableEnterprise) {
     await registerSSORoutes(app);
-    await registerMultiTenantRoutes(app);
     await registerSecretRoutes(app);
-    await registerDataMaskingRoutes(app);
   }
 }

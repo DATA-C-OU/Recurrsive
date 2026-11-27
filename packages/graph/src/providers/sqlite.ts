@@ -17,7 +17,7 @@ import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { GraphError } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
-import type { ExtendedGraphClient, GraphStats } from './age.js';
+import type { ExtendedGraphClient, GraphStats } from './types.js';
 import { migrate } from '../migrations/001_initial_schema.js';
 
 // ---------------------------------------------------------------------------
@@ -273,37 +273,29 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   /**
    * Execute a raw SQL query.
    *
-   * Because SQLite does not support Cypher natively, this method
-   * accepts SQL strings. Pass the query exactly as you would pass
-   * it to `better-sqlite3`.
-   *
    * @param sqlQuery - SQL query string.
-   * @param _params - Ignored in this implementation (use `?` placeholders in the SQL).
-   * @returns Array of result rows.
+   * @param params - Positional values for `?` placeholders (array) or named
+   *   values for `$name` placeholders (record; keys with or without `$`).
+   * @returns Array of result rows (or `{ changes, lastInsertRowid }` for writes).
    * @throws {GraphError} If the query fails.
    */
-  async query(sqlQuery: string, _params?: Record<string, unknown>): Promise<unknown[]> {
+  async query(sqlQuery: string, params?: readonly unknown[] | Record<string, unknown>): Promise<unknown[]> {
     try {
       const db = this.getDb();
-
-      // Convert named params to SQLite named bindings ($key format)
-      const bindParams = _params
-        ? Object.fromEntries(
-            Object.entries(_params).map(([k, v]) => [
-              k.startsWith('$') ? k : `$${k}`,
-              v,
-            ]),
-          )
-        : {};
+      const bindParams: unknown[] = Array.isArray(params)
+        ? [...params]
+        : params
+          ? [Object.fromEntries(Object.entries(params).map(([k, v]) => [k.replace(/^[$:@]/, ''), v]))]
+          : [];
 
       // Detect if it's a read (SELECT) or write statement
       const trimmed = sqlQuery.trim().toUpperCase();
       if (trimmed.startsWith('SELECT') || trimmed.startsWith('WITH')) {
-        return db.prepare(sqlQuery).all(bindParams) as unknown[];
+        return db.prepare(sqlQuery).all(...bindParams) as unknown[];
       }
 
       // For mutations, run and return info
-      const result = db.prepare(sqlQuery).run(bindParams);
+      const result = db.prepare(sqlQuery).run(...bindParams);
       return [{ changes: result.changes, lastInsertRowid: result.lastInsertRowid }];
     } catch (error) {
       throw new GraphError(

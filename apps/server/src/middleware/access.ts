@@ -52,22 +52,15 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/api-keys',
   '/api/v1/sso',
   '/api/v1/secrets',
-  '/api/v1/tenants',
   '/api/v1/audit',
-  '/api/v1/data-masking',
 ];
 
 /** Mutations under these prefixes require admin (reads require viewer). */
 export const ADMIN_WRITE_PREFIXES: readonly string[] = [
   '/api/v1/config',
   '/api/v1/rules',
-  '/api/v1/settings',
   '/api/v1/webhooks',
   '/api/v1/notifications',
-  '/api/v1/plugins',
-  '/api/v1/marketplace',
-  '/api/v1/partners',
-  '/api/v1/cloud',
 ];
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

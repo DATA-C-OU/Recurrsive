@@ -70,7 +70,8 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   AnalyzerRegistry: vi.fn().mockImplementation(() => ({
     register: vi.fn(),
     getAll: vi.fn().mockReturnValue([]),
@@ -140,7 +141,8 @@ vi.mock('@recurrsive/policy', () => {
   };
 });
 
-vi.mock('@recurrsive/core', () => ({
+vi.mock('@recurrsive/core', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),
@@ -849,120 +851,51 @@ describe ('Webhook endpoints', () => {
 // ---------------------------------------------------------------------------
 
 describe ('Config endpoints', () => {
-  it('GET /api/v1/config returns 503 before initialization', async () => {
-    // Reset state to un-initialized by creating a fresh server
-    // The default mock starts un-initialized. Since state was initialized
-    // in a prior test, we test the features endpoint instead (no init required)
-    // and rely on the initial 503 test from before state.initialize() was called.
-    // We test the shape here with an already-initialized state.
+  it('GET /api/v1/config reports the effective configuration', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config' });
-    // state was initialized in the policy tests, so this returns 200
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('project');
-    expect(body.data).toHaveProperty('graph');
-    expect(body.data).toHaveProperty('analysis');
-    expect(body.data).toHaveProperty('report');
-    expect(body.data).toHaveProperty('features');
-    expect(body.data).toHaveProperty('overrides_applied');
-    expect(body.data.project).toHaveProperty('root');
-    expect(body.data.graph).toHaveProperty('provider');
+    const { data } = res.json();
+    expect(data.graph).toEqual({ provider: 'sqlite' });
+    expect(data.store.backend).toBe('sqlite');
+    expect(data.analyzers.length).toBe(11);
+    expect(data.analyzers.every((a: { enabled: boolean; rules: number }) => a.enabled && a.rules > 0)).toBe(true);
+    expect(data.reasoning).toHaveProperty('configured');
+    expect(data.security.session_max_age_minutes).toBeGreaterThan(0);
   });
 
-  it ('GET /api/v1/config/features returns feature inventory with analyzers, collectors, and policy_sets', async () => {
+  it('PATCH /api/v1/config stores analysis defaults that the next GET reflects', async () => {
+    const res = await app.inject({
+      headers: authHeaders, method: 'PATCH', url: '/api/v1/config',
+      payload: { enabled_analyzers: ['security', 'ai'], enable_reasoning: false },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().data.enabled_analyzers).toEqual(['ai', 'security']);
+
+    const after = (await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config' })).json().data;
+    const enabled = after.analyzers.filter((a: { enabled: boolean }) => a.enabled).map((a: { id: string }) => a.id).sort();
+    expect(enabled).toEqual(['ai', 'security']);
+    expect(after.reasoning.enabled_by_default).toBe(false);
+
+    // restore defaults for later tests
+    const all = after.analyzers.map((a: { id: string }) => a.id);
+    expect((await app.inject({ headers: authHeaders, method: 'PATCH', url: '/api/v1/config', payload: { enabled_analyzers: all } })).statusCode).toBe(200);
+  });
+
+  it('PATCH /api/v1/config rejects unknown analyzers, unknown fields and empty selections', async () => {
+    for (const payload of [
+      { enabled_analyzers: ['nonexistent.analyzer'] },
+      { graphProvider: 'postgresql_age' },
+      { enabled_analyzers: [] },
+      {},
+    ]) {
+      const res = await app.inject({ headers: authHeaders, method: 'PATCH', url: '/api/v1/config', payload });
+      expect(res.statusCode, JSON.stringify(payload)).toBe(400);
+    }
+  });
+
+  it('GET /api/v1/config/features no longer exists', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config/features' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('analyzers');
-    expect(body.data).toHaveProperty('collectors');
-    expect(body.data).toHaveProperty('policy_sets');
-    expect(body.data).toHaveProperty('summary');
-    expect(Array.isArray(body.data.analyzers)).toBe(true);
-    expect(Array.isArray(body.data.collectors)).toBe(true);
-    expect(Array.isArray(body.data.policy_sets)).toBe(true);
-  });
-
-  it ('GET /api/v1/config/features includes correct counts', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config/features' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body.data.summary.total_analyzers).toBe(10);
-    expect(body.data.summary.enabled_analyzers).toBe(10);
-    expect(body.data.summary.total_collectors).toBe(5);
-    expect(body.data.summary.enabled_collectors).toBe(5);
-    expect(body.data.summary.total_policy_sets).toBe(5);
-    expect(body.data.summary.active_policy_sets).toBe(5);
-  });
-
-  it ('PATCH /api/v1/config returns 200 with valid overrides', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PATCH',
-      url: '/api/v1/config',
-      payload: { severityThreshold: 'high' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('message');
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('overrides');
-    expect(body.message).toContain('Configuration updated');
-  });
-
-  it ('PATCH /api/v1/config returns 400 for invalid severityThreshold value', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PATCH',
-      url: '/api/v1/config',
-      payload: { severityThreshold: 'extreme' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toMatch(/Bad Request|Invalid severity threshold/);
-  });
-
-  it ('PATCH /api/v1/config returns 400 for invalid reportFormat value', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PATCH',
-      url: '/api/v1/config',
-      payload: { reportFormat: 'xml' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid report format');
-  });
-
-  it ('PATCH /api/v1/config returns 400 for invalid analyzer IDs', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PATCH',
-      url: '/api/v1/config',
-      payload: { enabledAnalyzers: ['nonexistent.analyzer'] },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid analyzer IDs');
-    expect(body.message).toContain('nonexistent.analyzer');
-  });
-
-  it ('PATCH /api/v1/config accepts graphProvider as any string', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PATCH',
-      url: '/api/v1/config',
-      payload: { graphProvider: 'postgresql_age' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body.data.overrides.graphProvider).toBe('postgresql_age');
+    expect(res.statusCode).toBe(404);
   });
 });
 

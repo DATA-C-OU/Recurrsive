@@ -81,6 +81,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
     // Which X-Forwarded-* hops to believe. Unset: none (direct exposure).
     // Behind one reverse proxy (EasyPanel/Traefik, nginx): TRUST_PROXY=1.
     trustProxy: parseTrustProxy(process.env['TRUST_PROXY']),
+    // Reject unknown body fields where a schema says additionalProperties:false
+    // (Fastify's default silently strips them, so typos "succeed" doing nothing).
+    ajv: { customOptions: { removeAdditional: false } },
   });
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
@@ -117,7 +120,8 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   });
 
   // Register rate limiting (skip if explicitly disabled)
-  const rateLimitMax = options?.rateLimitMax ?? 100;
+  const envLimit = Number(process.env['RATE_LIMIT_MAX'] ?? '');
+  const rateLimitMax = options?.rateLimitMax ?? (Number.isInteger(envLimit) && envLimit >= 0 && process.env['RATE_LIMIT_MAX'] ? envLimit : 100);
   if (rateLimitMax > 0) {
     await registerRateLimit(app, { max: rateLimitMax });
   }

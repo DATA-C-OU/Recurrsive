@@ -89,7 +89,8 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   AnalyzerRegistry: vi.fn().mockImplementation(() => ({
     register: vi.fn(),
     getAll: vi.fn().mockReturnValue([]),
@@ -156,7 +157,8 @@ vi.mock('@recurrsive/policy', () => {
   };
 });
 
-vi.mock('@recurrsive/core', () => ({
+vi.mock('@recurrsive/core', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),
@@ -510,123 +512,6 @@ describe ('GraphQL endpoints', () => {
 
 // ===========================================================================
 // Multi-Tenant (8 tests)
-// ===========================================================================
-
-describe ('Multi-Tenant endpoints', () => {
-  it('GET /api/v1/tenants returns an array of tenants', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-    // No seed data — may be empty until tenants are created
-    expect(body.total).toBeGreaterThanOrEqual(0);
-  });
-
-  it ('GET /api/v1/tenants/:id returns tenant details', async () => {
-    // Create a tenant first since there's no seed data
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/tenants',
-      payload: { name: 'Detail Test Tenant', slug: `detail-test-${Date.now()}`, tier: 'free', ownerId: 'test-user' },
-    });
-    const tenantId = createRes.json().data?.id ?? createRes.json().id;
-
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/tenants/${tenantId}` });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.id).toBe(tenantId);
-    expect(body.data).toHaveProperty('name');
-    expect(body.data).toHaveProperty('tier');
-    expect(body.data).toHaveProperty('quotas');
-    expect(body.data).toHaveProperty('features');
-  });
-
-  it ('POST /api/v1/tenants creates a tenant', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/tenants',
-      payload: {
-        name: 'Test Tenant Corp',
-        slug: `test-tenant-${Date.now()}`,
-        tier: 'team',
-        ownerId: 'test-user',
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json();
-    expect(body.data.name).toBe('Test Tenant Corp');
-    expect(body.data.tier).toBe('team');
-    expect(body.data).toHaveProperty('quotas');
-    expect(body.data).toHaveProperty('usage');
-  });
-
-  it ('Tenants have tier field', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants' });
-    const body = res.json();
-    for (const tenant of body.data) {
-      expect(tenant).toHaveProperty('tier');
-      expect(['free', 'team', 'enterprise']).toContain(tenant.tier);
-    }
-  });
-
-  it ('GET /api/v1/tenants/:id/quotas returns usage data', async () => {
-    const listRes = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants' });
-    const firstTenant = listRes.json().data[0];
-
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/tenants/${firstTenant.id}/quotas` });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('tenant');
-    expect(body.data).toHaveProperty('quotas');
-    expect(body.data).toHaveProperty('overallUtilization');
-    expect(Array.isArray(body.data.quotas)).toBe(true);
-    expect(body.data.quotas.length).toBeGreaterThan(0);
-    // Verify quota entry shape
-    const quota = body.data.quotas[0];
-    expect(quota).toHaveProperty('resource');
-    expect(quota).toHaveProperty('limit');
-    expect(quota).toHaveProperty('current');
-  });
-
-  it ('GET /api/v1/tenants/tiers/info returns tier comparison', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants/tiers/info' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('tiers');
-    expect(Array.isArray(body.data.tiers)).toBe(true);
-    expect(body.data.tiers).toHaveLength(3);
-    const tierNames = body.data.tiers.map((t: { tier: string }) => t.tier);
-    expect(tierNames).toContain('free');
-    expect(tierNames).toContain('team');
-    expect(tierNames).toContain('enterprise');
-  });
-
-  it ('Invalid tenant ID returns 404', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants/nonexistent-tenant-xyz' });
-    expect(res.statusCode).toBe(404);
-    const body = res.json();
-    expect(body.error).toBe('Not Found');
-    expect(body.message).toBe('Tenant not found');
-  });
-
-  it ('Tiers are free/team/enterprise', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/tenants/tiers/info' });
-    const body = res.json();
-    for (const tier of body.data.tiers) {
-      expect(['free', 'team', 'enterprise']).toContain(tier.tier);
-      expect(tier).toHaveProperty('price');
-      expect(tier).toHaveProperty('quotas');
-      expect(tier).toHaveProperty('features');
-    }
-  });
-});
-
-// ===========================================================================
-// Simulation (8 tests)
 // ===========================================================================
 
 describe ('Secrets endpoints', () => {

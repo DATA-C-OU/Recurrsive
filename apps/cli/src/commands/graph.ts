@@ -49,12 +49,8 @@ async function getGraphClient(): Promise<{
     resolve(projectRoot, '.recurrsive', 'graph.db');
 
   const client = await createGraphClient({
-    provider: config.graph.provider,
-    sqlitePath: config.graph.provider === 'sqlite' ? dbPath : undefined,
-    connectionString:
-      config.graph.provider === 'postgresql_age'
-        ? config.graph.connection_string
-        : undefined,
+    provider: 'sqlite',
+    sqlitePath: dbPath,
     autoMigrate: false,
   });
 

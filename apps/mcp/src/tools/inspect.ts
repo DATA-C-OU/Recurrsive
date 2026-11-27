@@ -348,15 +348,8 @@ export function registerInspectTools(server: McpServer): void {
           };
         }
 
-        // Execute the dependency tree query.
-        // Dialect is 'sql' because the MCP server always uses the SQLite
-        // backend (see state.ts:80-82). If AGE support is added to MCP,
-        // this must be updated to detect the graph provider dynamically.
-        const depQuery = findDependencyTree(source_id, 'sql');
-        const rows = await graph.query(depQuery.sql, {
-          '1': depQuery.params[0],
-          '2': depQuery.params[1],
-        });
+        const depQuery = findDependencyTree(source_id);
+        const rows = await graph.query(depQuery.sql, depQuery.params);
 
         // Parse results — rows are entity-shaped records
         const depEntities: Array<{ id: string; name: string; type: string }> = [];
@@ -621,10 +614,7 @@ FROM rev_tree rt
 JOIN entities e ON e.id = rt.entity_id
 ORDER BY rt.depth;`.trim();
 
-        const rows = await graph.query(reverseDepsQuery, {
-          '1': entity_id,
-          '2': entity_id,
-        });
+        const rows = await graph.query(reverseDepsQuery, [entity_id, entity_id]);
 
         // Parse dependent entities
         const dependents: Array<{ id: string; name: string; type: string }> = [];

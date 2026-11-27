@@ -97,7 +97,8 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   AnalyzerRegistry: vi.fn().mockImplementation(() => ({
     register: vi.fn(),
     getAll: vi.fn().mockReturnValue([]),
@@ -164,7 +165,8 @@ vi.mock('@recurrsive/policy', () => {
   };
 });
 
-vi.mock('@recurrsive/core', () => ({
+vi.mock('@recurrsive/core', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),
@@ -451,34 +453,14 @@ describe('Flow: Batch Lifecycle (start → status → history)', async () => {
 // ===========================================================================
 
 describe('Flow: Config + Notifications (config → features → channels → test → history)', async () => {
-  it('16. GET /api/v1/config returns current configuration', async () => {
+  it('16. GET /api/v1/config returns the effective configuration', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config' });
-    // 200 if initialized, 503 or 404 if not (depends on route guard)
-    expect([200, 404, 503]).toContain(res.statusCode);
-    if (res.statusCode === 200) {
-      const body = res.json();
-      expect(body).toHaveProperty('data');
-      expect(body.data).toHaveProperty('project');
-      expect(body.data).toHaveProperty('graph');
-      expect(body.data).toHaveProperty('analysis');
-      expect(body.data).toHaveProperty('report');
-      expect(body.data).toHaveProperty('features');
-    }
-  });
-
-  it ('17. GET /api/v1/config/features returns feature inventory', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config/features' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('analyzers');
-    expect(body.data).toHaveProperty('collectors');
-    expect(body.data).toHaveProperty('policy_sets');
-    expect(body.data).toHaveProperty('summary');
+    expect(body.data.graph.provider).toBe('sqlite');
     expect(Array.isArray(body.data.analyzers)).toBe(true);
-    expect(body.data.summary).toHaveProperty('total_analyzers');
-    expect(body.data.summary).toHaveProperty('total_collectors');
-    expect(body.data.summary).toHaveProperty('total_policy_sets');
+    expect(body.data).toHaveProperty('reasoning');
+    expect(body.data).toHaveProperty('security');
   });
 
   it ('18. GET /api/v1/notifications/channels returns available channels', async () => {

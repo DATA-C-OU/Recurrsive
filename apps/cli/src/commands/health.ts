@@ -170,12 +170,8 @@ export function registerHealthCommand(program: Command): void {
 
         if (existsSync(dbPath)) {
           const client = await createGraphClient({
-            provider: config.graph.provider,
-            sqlitePath: config.graph.provider === 'sqlite' ? dbPath : undefined,
-            connectionString:
-              config.graph.provider === 'postgresql_age'
-                ? config.graph.connection_string
-                : undefined,
+            provider: 'sqlite',
+            sqlitePath: dbPath,
             autoMigrate: false,
           });
           const stats = await client.getStats();

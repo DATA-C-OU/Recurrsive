@@ -20,8 +20,8 @@ const fullConfig = {
     repository: 'https://github.com/org/repo',
   },
   graph: {
-    provider: 'postgresql_age' as const,
-    connection_string: 'postgresql://localhost/recurrsive',
+    provider: 'sqlite' as const,
+    connection_string: '/data/recurrsive/graph.db',
   },
   reasoning: {
     provider: 'anthropic',
@@ -237,12 +237,12 @@ describe('RecurrsiveConfigSchema – graph validation', () => {
     expect(result.success).toBe(true);
   });
 
-  it('accepts "postgresql_age" provider', () => {
+  it('rejects the removed "postgresql_age" provider', () => {
     const result = RecurrsiveConfigSchema.safeParse({
       ...minimalConfig,
       graph: { provider: 'postgresql_age' },
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   it('rejects an unknown graph provider', () => {
@@ -257,8 +257,8 @@ describe('RecurrsiveConfigSchema – graph validation', () => {
     const result = RecurrsiveConfigSchema.safeParse({
       ...minimalConfig,
       graph: {
-        provider: 'postgresql_age',
-        connection_string: 'postgresql://localhost/db',
+        provider: 'sqlite',
+        connection_string: './graph.db',
       },
     });
     expect(result.success).toBe(true);
@@ -431,8 +431,8 @@ describe('RecurrsiveConfigSchema – full round-trip', () => {
     expect(parsed.project.name).toBe('my-project');
     expect(parsed.project.description).toBe('A great project');
     expect(parsed.project.repository).toBe('https://github.com/org/repo');
-    expect(parsed.graph.provider).toBe('postgresql_age');
-    expect(parsed.graph.connection_string).toBe('postgresql://localhost/recurrsive');
+    expect(parsed.graph.provider).toBe('sqlite');
+    expect(parsed.graph.connection_string).toBe('/data/recurrsive/graph.db');
     expect(parsed.reasoning?.provider).toBe('anthropic');
     expect(parsed.reasoning?.model).toBe('claude-3');
     expect(parsed.reasoning?.max_debate_rounds).toBe(5);

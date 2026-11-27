@@ -76,6 +76,9 @@ export interface IServerStore {
   has(table: string, id: string): Promise<boolean>;
 
   /** List records with pagination and ordering. */
+  /** Which persistence backend this store uses. */
+  readonly backend: 'sqlite' | 'postgres';
+
   list<T>(table: string, options?: ListOptions): Promise<ListResult<T>>;
 
   /** Get all records in a table. */
@@ -126,6 +129,7 @@ export interface IServerStore {
  * Used for tests (`NODE_ENV=test`) and local development without PostgreSQL.
  */
 export class SqliteServerStore implements IServerStore {
+  readonly backend = 'sqlite' as const;
   private db: DatabaseType;
   private readonly dbPath: string;
 
@@ -359,6 +363,7 @@ export class SqliteServerStore implements IServerStore {
  * table using JSONB for efficient querying.
  */
 export class PostgresServerStore implements IServerStore {
+  readonly backend = 'postgres' as const;
   private readonly pool: pg.Pool;
   private readonly connectionString: string;
   private _initialized = false;

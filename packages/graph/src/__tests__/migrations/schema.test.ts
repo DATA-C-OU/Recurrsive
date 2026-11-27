@@ -32,49 +32,6 @@ describe('migrations/001_initial_schema', () => {
   // ── getMigrationStatements ─────────────────────────────────────────────
 
   describe('getMigrationStatements', () => {
-    // ── PostgreSQL + AGE ─────────────────────────────────────────────────
-
-    describe('postgresql_age provider', () => {
-      const stmts = getMigrationStatements('postgresql_age');
-
-      it('returns a non-empty array of SQL statements', () => {
-        expect(Array.isArray(stmts)).toBe(true);
-        expect(stmts.length).toBeGreaterThan(0);
-      });
-
-      it('creates the AGE extension', () => {
-        expect(stmts.some((s) => s.includes('CREATE EXTENSION IF NOT EXISTS age'))).toBe(true);
-      });
-
-      it('loads the AGE extension', () => {
-        expect(stmts.some((s) => s.includes("LOAD 'age'"))).toBe(true);
-      });
-
-      it('creates the recurrsive graph', () => {
-        expect(stmts.some((s) => s.includes("create_graph('recurrsive')"))).toBe(true);
-      });
-
-      it('creates vertex labels for entity types', () => {
-        expect(stmts.some((s) => s.includes('create_vlabel'))).toBe(true);
-      });
-
-      it('creates edge labels for relation types', () => {
-        expect(stmts.some((s) => s.includes('create_elabel'))).toBe(true);
-      });
-
-      it('creates the migration tracking table', () => {
-        expect(stmts.some((s) => s.includes('recurrsive_migrations'))).toBe(true);
-      });
-
-      it('all statements are strings', () => {
-        for (const s of stmts) {
-          expect(typeof s).toBe('string');
-        }
-      });
-    });
-
-    // ── SQLite ───────────────────────────────────────────────────────────
-
     describe('sqlite provider', () => {
       const stmts = getMigrationStatements('sqlite');
 
@@ -151,16 +108,6 @@ describe('migrations/001_initial_schema', () => {
       expect(executed.length).toBe(stmts.length + 1); // +1 for INSERT migration record
     });
 
-    it('executes all statements for postgresql_age', async () => {
-      const executed: string[] = [];
-      const exec = vi.fn((sql: string) => { executed.push(sql); });
-
-      const result = await migrate(exec, 'postgresql_age');
-
-      expect(result.applied).toBe(true);
-      expect(result.summary).toContain('postgresql_age');
-    });
-
     it('records the migration with INSERT OR IGNORE for sqlite', async () => {
       const executed: string[] = [];
       const exec = vi.fn((sql: string) => { executed.push(sql); });
@@ -170,17 +117,6 @@ describe('migrations/001_initial_schema', () => {
       const insertStmt = executed.find((s) => s.includes(MIGRATION_NAME));
       expect(insertStmt).toBeDefined();
       expect(insertStmt).toContain('INSERT OR IGNORE');
-    });
-
-    it('records the migration with ON CONFLICT for postgresql_age', async () => {
-      const executed: string[] = [];
-      const exec = vi.fn((sql: string) => { executed.push(sql); });
-
-      await migrate(exec, 'postgresql_age');
-
-      const insertStmt = executed.find((s) => s.includes(MIGRATION_NAME));
-      expect(insertStmt).toBeDefined();
-      expect(insertStmt).toContain('ON CONFLICT');
     });
 
     it('propagates exec errors', async () => {

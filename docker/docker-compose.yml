@@ -2,7 +2,7 @@
 # Recurrsive Full Stack — Docker Compose
 #
 # Services:
-#   postgres   — Apache AGE graph database (PostgreSQL + Cypher)
+#   postgres   — PostgreSQL for server state (users, sessions, decisions, audit)
 #   server     — Recurrsive REST + WebSocket API
 #   dashboard  — Recurrsive Dashboard (Next.js)
 #   website    — Recurrsive Marketing Website (Next.js)
@@ -19,7 +19,7 @@
 services:
   # ── PostgreSQL + Apache AGE ────────────────────────────────────────────────
   postgres:
-    image: apache/age:latest
+    image: postgres:17.6-alpine
     environment:
       POSTGRES_USER: recurrsive
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (openssl rand -hex 24)}
@@ -39,7 +39,8 @@ services:
       - postgres
     environment:
       DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
-      GRAPH_PROVIDER: postgresql_age
+      # Knowledge graph: a SQLite file on the persistent volume
+      GRAPH_DB_PATH: /app/data/graph.db
       PORT: "3000"
       NODE_ENV: production
       # LLM configuration (optional — set in .env or override)

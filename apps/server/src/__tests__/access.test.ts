@@ -73,7 +73,7 @@ describe('access policy', () => {
 
   it('registers a substantial route table', () => {
     const all = routes();
-    expect(all.length).toBeGreaterThan(150);
+    expect(all.length).toBeGreaterThan(120);
   });
 
   it('exposes exactly the allow-listed public routes', () => {
@@ -120,6 +120,5 @@ describe('access policy', () => {
     expect((await call('PUT', '/api/v1/sso/providers/okta', tokens.viewer)).statusCode).toBe(403);
     expect((await call('PATCH', '/api/v1/config', tokens.viewer)).statusCode).toBe(403);
     expect((await call('POST', '/api/v1/secrets', tokens.analyst)).statusCode).toBe(403);
-    expect((await call('POST', '/api/v1/tenants', tokens.analyst)).statusCode).toBe(403);
   });
 });

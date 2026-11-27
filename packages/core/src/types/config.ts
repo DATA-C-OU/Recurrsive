@@ -22,9 +22,9 @@ export const RecurrsiveConfigSchema = z.object({
 
   /** Knowledge graph storage configuration. */
   graph: z.object({
-    /** Graph provider backend. */
-    provider: z.enum(['postgresql_age', 'sqlite']).default('sqlite'),
-    /** Connection string (provider-specific). */
+    /** Graph provider backend (SQLite). */
+    provider: z.enum(['sqlite']).default('sqlite'),
+    /** SQLite graph file path (default: .recurrsive/graph.db). */
     connection_string: z.string().optional(),
   }),
 

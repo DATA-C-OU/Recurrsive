@@ -45,12 +45,13 @@ export interface GraphClient {
   ): Promise<Relationship[]>;
 
   /**
-   * Execute a raw graph query (Cypher-style).
-   * @param cypher - Query string.
-   * @param params - Optional bind parameters.
+   * Execute a raw read query against the graph store (SQL for SQLite).
+   * @param sql - Query string.
+   * @param params - Positional values for `?` placeholders (array) or named
+   *   values for `$name` placeholders (record).
    * @returns Array of result rows.
    */
-  query(cypher: string, params?: Record<string, unknown>): Promise<unknown[]>;
+  query(sql: string, params?: readonly unknown[] | Record<string, unknown>): Promise<unknown[]>;
 
   /**
    * Walk the graph outward from `entityId` up to `depth` hops.

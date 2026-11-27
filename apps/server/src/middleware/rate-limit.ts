@@ -48,12 +48,20 @@ interface ClientRecord {
  * @param app - The Fastify instance.
  * @param options - Rate limiter configuration.
  */
+let effective: { max: number; windowMs: number } | null = null;
+
+/** The limit actually enforced by this process (null when disabled). */
+export function effectiveRateLimit(): { max: number; windowMs: number } | null {
+  return effective;
+}
+
 export async function registerRateLimit(
   app: FastifyInstance,
   options?: RateLimitOptions,
 ): Promise<void> {
   const max = options?.max ?? 100;
   const windowMs = options?.windowMs ?? 60_000;
+  effective = { max, windowMs };
   const keyGenerator = options?.keyGenerator ?? defaultKeyGenerator;
   const skip = options?.skip;
 

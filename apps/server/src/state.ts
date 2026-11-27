@@ -18,6 +18,7 @@ import { analyzeProject } from '@recurrsive/engine';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './routes/rules.js';
+import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -222,7 +223,7 @@ export class ServerState {
   /**
    * Initialize the server state for a given project directory.
    *
-   * Creates a graph client (SQLite by default, AGE if DATABASE_URL set)
+   * Opens the persistent SQLite knowledge graph
    * and seeds an empty opportunity manager.
    *
    * @param projectPath - Absolute path to the project root.
@@ -234,55 +235,15 @@ export class ServerState {
 
     this.projectPath = projectPath;
 
-    const provider = (process.env['GRAPH_PROVIDER'] ?? 'sqlite') as 'sqlite' | 'postgresql_age';
-    const connectionString = process.env['DATABASE_URL'];
-
-    if (provider === 'postgresql_age' && connectionString) {
-      // Retry connection with exponential backoff — postgres may not be ready
-      // immediately in Docker/container environments.
-      const MAX_RETRIES = 5;
-      let lastError: unknown;
-
-      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        try {
-          this.graphClient = await createGraphClient({
-            provider: 'postgresql_age',
-            connectionString,
-            autoMigrate: true,
-          });
-          logger.info(`Connected to PostgreSQL/AGE (attempt ${attempt}/${MAX_RETRIES})`);
-          lastError = undefined;
-          break;
-        } catch (err) {
-          lastError = err;
-          const message = err instanceof Error ? err.message : String(err);
-          if (attempt < MAX_RETRIES) {
-            const delay = Math.pow(2, attempt - 1) * 1000; // 1s, 2s, 4s, 8s, 16s
-            logger.warn(
-              `Database connection attempt ${attempt}/${MAX_RETRIES} failed: ${message}. ` +
-              `Retrying in ${delay / 1000}s…`,
-            );
-            await new Promise((resolve) => setTimeout(resolve, delay));
-          }
-        }
-      }
-
-      // A configured database that cannot be reached is an error, not a reason
-      // to silently keep the graph in memory.
-      if (lastError) {
-        const message = lastError instanceof Error ? lastError.message : String(lastError);
-        throw new Error(`Graph database unreachable after ${MAX_RETRIES} attempts: ${message}`);
-      }
-    } else {
-      if (provider === 'postgresql_age' && !connectionString) {
-        throw new Error('GRAPH_PROVIDER=postgresql_age requires DATABASE_URL');
-      }
-      this.graphClient = await createGraphClient({
-        provider: 'sqlite',
-        sqlitePath: graphDbPath(),
-        autoMigrate: true,
-      });
+    const provider = process.env['GRAPH_PROVIDER'] ?? 'sqlite';
+    if (provider !== 'sqlite') {
+      throw new Error(`GRAPH_PROVIDER=${provider} is not supported; the knowledge graph is stored in SQLite (GRAPH_DB_PATH)`);
     }
+    this.graphClient = await createGraphClient({
+      provider: 'sqlite',
+      sqlitePath: graphDbPath(),
+      autoMigrate: true,
+    });
 
     this.opportunityManager = new OpportunityManager();
 
@@ -471,6 +432,17 @@ export class ServerState {
       throw new Error('Analysis already in progress. Wait for the current run to complete.');
     }
     this._analysisLock = true;
+
+    // Request values win; otherwise the admin-configured defaults apply.
+    let defaults: AnalysisSettings;
+    try {
+      defaults = await getAnalysisSettings();
+    } catch (err) {
+      this._analysisLock = false;
+      throw err;
+    }
+    if (!analyzerIds || analyzerIds.length === 0) analyzerIds = defaults.enabled_analyzers;
+    includeReasoning = includeReasoning ?? defaults.enable_reasoning ?? false;
 
     const runId = generateId();
     const start = Date.now();

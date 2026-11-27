@@ -28,7 +28,6 @@ What actually happened.
 - **Node.js**: (e.g., 20.x)
 - **OS**: (e.g., macOS 14, Ubuntu 22.04)
 - **Recurrsive version**: (e.g., 0.5.4)
-- **Graph backend**: (sqlite / postgresql_age)
 
 ## Additional Context
 

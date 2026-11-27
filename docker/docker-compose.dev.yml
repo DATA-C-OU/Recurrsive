@@ -31,7 +31,7 @@ services:
     container_name: recurrsive-server-dev
     environment:
       DATABASE_URL: postgresql://recurrsive:recurrsive@postgres:5432/recurrsive
-      GRAPH_PROVIDER: postgresql_age
+      GRAPH_DB_PATH: /app/data/graph.db
       PORT: "3000"
       NODE_ENV: development
       # Enable Node.js inspector for remote debugging
@@ -49,7 +49,7 @@ services:
       - ../packages/core/src:/app/packages/core/src:ro
       - ../packages/graph/src:/app/packages/graph/src:ro
       - ../packages/collectors/src:/app/packages/collectors/src:ro
-      - ../packages/parsers/src:/app/packages/parsers/src:ro
+      - ../packages/engine/src:/app/packages/engine/src:ro
       - ../packages/analyzers/src:/app/packages/analyzers/src:ro
       - ../packages/reasoning/src:/app/packages/reasoning/src:ro
       - ../packages/opportunities/src:/app/packages/opportunities/src:ro

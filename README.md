@@ -525,8 +525,8 @@ project:
 
 # Knowledge graph backend
 graph:
-  provider: sqlite  # or 'postgresql_age'
-  connection_string: .recurrsive/graph.db  # only needed for custom path
+  provider: sqlite
+  connection_string: .recurrsive/graph.db  # graph file; only needed for a custom path
 
 # Analyzers
 analyzers:
