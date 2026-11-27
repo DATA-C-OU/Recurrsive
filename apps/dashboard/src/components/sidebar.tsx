@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActiveProject } from "./active-project-context";
 import clsx from "clsx";
+import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
   Lightbulb,
@@ -48,7 +49,7 @@ import {
 interface NavItem {
   readonly href: string;
   readonly label: string;
-  readonly icon: any;
+  readonly icon: LucideIcon;
   /** Show a small purple enterprise badge next to this item */
   readonly enterprise?: boolean;
 }

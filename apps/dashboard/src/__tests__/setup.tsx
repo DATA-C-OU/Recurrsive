@@ -5,6 +5,7 @@
  * browser APIs not available in the test environment.
  */
 
+import { vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 // ── Mock next/navigation ──────────────────────────────────────────────────────

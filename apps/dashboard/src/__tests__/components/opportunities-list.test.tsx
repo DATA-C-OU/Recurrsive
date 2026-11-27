@@ -34,9 +34,6 @@ const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     evidence: [],
     affectedComponents: ['utils.ts'],
     solution: [],
-    status: 'open',
-    source: 'analysis',
-    location: { file: 'utils.ts', line: 10 },
     createdAt: '2024-01-01',
   },
   {
@@ -55,9 +52,6 @@ const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     evidence: [],
     affectedComponents: ['App.tsx'],
     solution: [],
-    status: 'open',
-    source: 'analysis',
-    location: { file: 'App.tsx', line: 5 },
     createdAt: '2024-01-02',
   },
   {
@@ -76,9 +70,6 @@ const SAMPLE_OPPORTUNITIES: Opportunity[] = [
     evidence: [],
     affectedComponents: ['List.tsx'],
     solution: [],
-    status: 'open',
-    source: 'analysis',
-    location: { file: 'List.tsx', line: 20 },
     createdAt: '2024-01-03',
   },
 ];
