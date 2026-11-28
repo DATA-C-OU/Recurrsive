@@ -16,6 +16,7 @@ import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { authMiddleware, issueSessionToken } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import { store } from '../store.js';
+import * as S from '../schemas.js';
 import { createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
 
 const logger = createLogger({ context: { component: 'server:routes:invites' } });
@@ -82,6 +83,9 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
    */
   app.post<{ Body: CreateInviteBody }>('/api/v1/invites', {
     preHandler: [authMiddleware, requireRole('admin')],
+    schema: {
+      body: { type: 'object', required: ['email', 'role'], additionalProperties: false, properties: { email: S.email, role: S.role } },
+    },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: { id: string } }).user;
     const { email, role } = request.body ?? {};
@@ -251,7 +255,14 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
    * Body: `{ username, password, displayName }`.
    * Returns a JWT token for the newly created user.
    */
-  app.post<{ Params: { token: string }; Body: AcceptInviteBody }>('/api/v1/invites/:token/accept', async (request, reply) => {
+  app.post<{ Params: { token: string }; Body: AcceptInviteBody }>('/api/v1/invites/:token/accept', {
+    schema: {
+      body: {
+        type: 'object', required: ['username', 'password'], additionalProperties: false,
+        properties: { username: S.username, password: S.newPassword, displayName: S.displayName },
+      },
+    },
+  }, async (request, reply) => {
     const { token } = request.params;
     const { username, password, displayName } = request.body ?? {};
 
@@ -262,10 +273,10 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
       });
     }
 
-    if (password.length < 6) {
+    if (password.length < S.PASSWORD_MIN_LENGTH) {
       return reply.status(400).send({
         error: 'Bad Request',
-        message: 'Password must be at least 6 characters',
+        message: `Password must be at least ${S.PASSWORD_MIN_LENGTH} characters`,
       });
     }
 

@@ -27,9 +27,18 @@ export type WebhookEvent =
   | 'analysis.failed'
   | 'opportunity.created'
   | 'opportunity.updated'
-  | 'policy.violation'
-  | 'health.degraded'
-  | 'snapshot.created';
+  | 'outcome.validated'
+  | 'outcome.regressed';
+
+/** Every event the server emits (see events/dispatch.ts). */
+export const WEBHOOK_EVENTS: readonly WebhookEvent[] = [
+  'analysis.complete',
+  'analysis.failed',
+  'opportunity.created',
+  'opportunity.updated',
+  'outcome.validated',
+  'outcome.regressed',
+];
 
 /** A registered webhook configuration. */
 export interface WebhookRegistration {
@@ -73,10 +82,15 @@ export interface DeliveryResult {
   duration_ms: number;
   /** Error message when the delivery failed. */
   error?: string;
+  /** Seconds the receiver asked us to wait (Retry-After). */
+  retry_after_s?: number;
+  /** Attempts made (1 = no retry). */
+  attempts?: number;
 }
 
 /** A single webhook delivery log entry. */
 interface DeliveryLogEntry {
+  attempts?: number;
   webhook_id: string;
   event: WebhookEvent;
   timestamp: string;
@@ -95,6 +109,10 @@ interface DeliveryLogEntry {
 /** Delivery timeout in milliseconds (configurable via env). */
 const rawTimeout = Number(process.env['RECURRSIVE_WEBHOOK_TIMEOUT_MS']);
 const WEBHOOK_TIMEOUT_MS = Number.isNaN(rawTimeout) || rawTimeout <= 0 ? 5000 : rawTimeout;
+
+/** Extra attempts after a retryable failure (network, timeout, 408, 429, 5xx). */
+const rawRetries = Number(process.env['RECURRSIVE_WEBHOOK_MAX_RETRIES'] ?? 2);
+export const WEBHOOK_MAX_RETRIES = Number.isInteger(rawRetries) && rawRetries >= 0 ? Math.min(rawRetries, 10) : 2;
 
 // ---------------------------------------------------------------------------
 // ID generation
@@ -127,11 +145,14 @@ export async function deliverWebhook(
   secret: string | undefined,
   payload: WebhookPayload,
   timeoutMs: number = WEBHOOK_TIMEOUT_MS,
+  deliveryId?: string,
 ): Promise<DeliveryResult> {
   const body = JSON.stringify(payload);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': 'Recurrsive-Webhooks/1.0',
+    'X-Recurrsive-Event': payload.event,
+    ...(deliveryId ? { 'X-Recurrsive-Delivery': deliveryId } : {}),
   };
 
   // HMAC-SHA256 signature
@@ -154,12 +175,14 @@ export async function deliverWebhook(
 
     const duration_ms = Math.round(performance.now() - start);
     const success = response.status >= 200 && response.status < 300;
+    const retryAfter = Number(response.headers.get('retry-after'));
 
     return {
       success,
       status_code: response.status,
       duration_ms,
       ...(!success ? { error: `HTTP ${response.status} ${response.statusText}` } : {}),
+      ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retry_after_s: retryAfter } : {}),
     };
   } catch (err: unknown) {
     const duration_ms = Math.round(performance.now() - start);
@@ -174,6 +197,37 @@ export async function deliverWebhook(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Network errors, timeouts, 408, 429 and 5xx are worth retrying; other 4xx are not. */
+function retryable(result: DeliveryResult): boolean {
+  if (result.success) return false;
+  const code = result.status_code;
+  return code === undefined || code === 408 || code === 429 || code >= 500;
+}
+
+/**
+ * Deliver with retries: exponential backoff (1 s, 4 s, 16 s …, capped at
+ * 30 s), honouring Retry-After. The same delivery ID is sent on every
+ * attempt so receivers can de-duplicate.
+ */
+export async function deliverWithRetry(
+  url: string,
+  secret: string | undefined,
+  payload: WebhookPayload,
+  options: { maxRetries?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<DeliveryResult> {
+  const maxRetries = options.maxRetries ?? WEBHOOK_MAX_RETRIES;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const deliveryId = `whd_${randomBytes(8).toString('hex')}`;
+  let result: DeliveryResult = { success: false, duration_ms: 0 };
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    result = await deliverWebhook(url, secret, payload, WEBHOOK_TIMEOUT_MS, deliveryId);
+    if (!retryable(result) || attempt === maxRetries) return { ...result, attempts: attempt + 1 };
+    const backoff = Math.min(30_000, 1000 * 4 ** attempt);
+    await sleep(Math.min(30_000, Math.max(backoff, (result.retry_after_s ?? 0) * 1000)));
+  }
+  return { ...result, attempts: maxRetries + 1 };
 }
 
 /**
@@ -203,16 +257,16 @@ export async function dispatchWebhookEvent(
 
   await Promise.allSettled(
     active.map(async (hook) => {
-      const result = await deliverWebhook(hook.url, hook.secret, payload);
+      const result = await deliverWithRetry(hook.url, hook.secret, payload);
 
-      // Update counters
-      hook.delivery_count++;
-      if (result.success) {
-        hook.last_delivery_at = new Date().toISOString();
-      } else {
-        hook.failure_count++;
+      // Update counters on the current record (it may have changed meanwhile)
+      const current = await store.get<WebhookRegistration>('webhooks', hook.id);
+      if (current) {
+        current.delivery_count++;
+        if (result.success) current.last_delivery_at = new Date().toISOString();
+        else current.failure_count++;
+        await store.set('webhooks', current.id, current);
       }
-      await store.set('webhooks', hook.id, hook);
 
       // Record delivery log
       const logEntry: DeliveryLogEntry = {
@@ -223,8 +277,10 @@ export async function dispatchWebhookEvent(
         response_code: result.status_code,
         duration_ms: result.duration_ms,
         error: result.error,
+        attempts: result.attempts,
       };
       await store.append('webhook_deliveries', logEntry);
+      await store.trim('webhook_deliveries', 5_000);
     }),
   );
 }
@@ -296,15 +352,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       });
     }
 
-    const validEvents: WebhookEvent[] = [
-      'analysis.complete',
-      'analysis.failed',
-      'opportunity.created',
-      'opportunity.updated',
-      'policy.violation',
-      'health.degraded',
-      'snapshot.created',
-    ];
+    const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
 
     const invalidEvents = events.filter((e) => !validEvents.includes(e));
     if (invalidEvents.length > 0) {
@@ -389,7 +437,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     const { active, events, url } = request.body ?? {};
 
     if (events) {
-      const validEvents: WebhookEvent[] = ['analysis.complete', 'analysis.failed', 'opportunity.created', 'opportunity.updated', 'policy.violation', 'health.degraded', 'snapshot.created'];
+      const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
       const invalidEvents = events.filter((e: string) => !validEvents.includes(e as WebhookEvent));
       if (invalidEvents.length > 0) {
         return reply.status(400).send({
@@ -521,13 +569,12 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
   app.get('/api/v1/webhooks/events', { preHandler: [authMiddleware] }, async (_request, reply) => {
     return reply.status(200).send({
       data: [
-        { event: 'analysis.complete', description: 'Triggered when an analysis run completes successfully' },
-        { event: 'analysis.failed', description: 'Triggered when an analysis run fails' },
-        { event: 'opportunity.created', description: 'Triggered when a new opportunity is identified' },
-        { event: 'opportunity.updated', description: 'Triggered when an opportunity status changes' },
-        { event: 'policy.violation', description: 'Triggered when a policy check finds a violation' },
-        { event: 'health.degraded', description: 'Triggered when the project health score drops below threshold' },
-        { event: 'snapshot.created', description: 'Triggered when a new knowledge graph snapshot is saved' },
+        { event: 'analysis.complete', description: 'An analysis run completed (counts, duration)' },
+        { event: 'analysis.failed', description: 'An analysis run failed (error message)' },
+        { event: 'opportunity.created', description: 'An analysis found opportunities that were not there before (one event per run, listing them)' },
+        { event: 'opportunity.updated', description: 'Someone changed an opportunity\'s status (from, to, reason)' },
+        { event: 'outcome.validated', description: 'Re-analysis confirmed an opportunity is fixed' },
+        { event: 'outcome.regressed', description: 'A validated opportunity came back' },
       ],
     });
   });

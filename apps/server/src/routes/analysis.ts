@@ -153,7 +153,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
       .finally(() => {
         // Cleanup cloned repos after analysis
         if (clonedDir) {
-          state.cleanupClone(clonedDir).catch(() => {});
+          state.cleanupClone(clonedDir).catch((err: unknown) => logger.warn(`Clone cleanup failed: ${err instanceof Error ? err.message : String(err)}`));
         }
       });
 

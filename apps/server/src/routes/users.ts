@@ -11,6 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import * as S from '../schemas.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
@@ -114,6 +115,12 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post<{ Body: CreateUserBody }>('/api/v1/users', {
     preHandler: [authMiddleware, requireRole('admin')],
+    schema: {
+      body: {
+        type: 'object', required: ['username', 'email', 'password'], additionalProperties: false,
+        properties: { username: S.username, email: S.email, password: S.newPassword, role: S.role, displayName: S.displayName },
+      },
+    },
   }, async (request, reply) => {
     const { username, email, password, role, displayName } = request.body ?? {};
 
@@ -160,11 +167,11 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       body: {
         type: 'object',
         properties: {
-          username: { type: 'string' },
-          email: { type: 'string', format: 'email' },
-          password: { type: 'string', minLength: 8 },
-          role: { type: 'string', enum: ['admin', 'analyst', 'viewer'] },
-          displayName: { type: 'string' },
+          username: S.username,
+          email: S.email,
+          password: S.newPassword,
+          role: S.role,
+          displayName: S.displayName,
           status: { type: 'string', enum: ['active', 'disabled', 'pending'] },
         },
         additionalProperties: false,
@@ -232,14 +239,17 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
    */
   app.put<{ Params: { id: string }; Body: { password: string } }>('/api/v1/users/:id/reset-password', {
     preHandler: [authMiddleware, requireRole('admin')],
+    schema: {
+      body: { type: 'object', required: ['password'], additionalProperties: false, properties: { password: S.newPassword } },
+    },
   }, async (request, reply) => {
     const { id } = request.params;
     const { password } = request.body ?? {};
 
-    if (!password || typeof password !== 'string' || password.length < 8) {
+    if (!password || typeof password !== 'string' || password.length < S.PASSWORD_MIN_LENGTH) {
       return reply.status(400).send({
         error: 'Bad Request',
-        message: 'Password must be at least 8 characters',
+        message: `Password must be at least ${S.PASSWORD_MIN_LENGTH} characters`,
       });
     }
 

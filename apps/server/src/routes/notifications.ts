@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -54,8 +55,22 @@ export interface ChannelInfo {
 const MAX_HISTORY = 50;
 
 async function generateNotificationId(): Promise<string> {
-  const count = await store.count('notifications') + 1;
-  return `notif_${String(count).padStart(6, '0')}`;
+  return `notif_${randomBytes(8).toString('hex')}`;
+}
+
+/** Record a sent (or failed) notification in the history shown by the API. */
+export async function recordNotification(channel: NotificationChannel, message: string, delivery: { success: boolean; error?: string }): Promise<NotificationRecord> {
+  const record: NotificationRecord = {
+    id: await generateNotificationId(),
+    channel,
+    message,
+    sent_at: new Date().toISOString(),
+    status: delivery.success ? 'sent' : 'failed',
+    ...(delivery.error ? { error: delivery.error } : {}),
+  };
+  await store.append<NotificationRecord>('notifications', record);
+  await store.trim('notifications', MAX_HISTORY);
+  return record;
 }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +101,7 @@ interface DeliveryResult {
  * @param url     - The remote URL to POST to (ignored for console).
  * @returns A DeliveryResult indicating success or failure.
  */
-async function deliverNotification(
+export async function deliverNotification(
   channel: NotificationChannel,
   message: string,
   url?: string,

@@ -27,7 +27,6 @@ const ENV_VARS = [
   { name: 'RECURRSIVE_LLM_PROVIDER', required: false, desc: 'LLM provider for reasoning engine', example: 'openai' },
   { name: 'RECURRSIVE_LLM_MODEL', required: false, desc: 'LLM model name', example: 'gpt-4.1-mini' },
   { name: 'RECURRSIVE_LLM_API_KEY', required: false, desc: 'API key for the LLM provider', example: 'sk-...' },
-  { name: 'RECURRSIVE_WEBHOOK_SECRET', required: false, desc: 'HMAC secret for webhook signatures', example: 'openssl rand -hex 32' },
   { name: 'NEXT_PUBLIC_API_URL', required: false, desc: 'API server URL for the dashboard', example: 'http://server:3000' },
   { name: 'RECURRSIVE_LOG_LEVEL', required: false, desc: 'Logging verbosity', example: 'info | debug | warn | error' },
 ];

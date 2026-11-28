@@ -333,7 +333,7 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   });
 
   it('9. POST /api/v1/webhooks/:id/test triggers a test delivery', async () => {
-    safeFetchMock.mockResolvedValueOnce({ status: 200, statusText: 'OK' });
+    safeFetchMock.mockResolvedValueOnce(new Response('ok', { status: 200, statusText: 'OK' }));
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',

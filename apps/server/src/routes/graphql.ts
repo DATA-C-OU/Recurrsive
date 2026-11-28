@@ -667,7 +667,19 @@ export async function registerGraphQLRoutes(app: FastifyInstance): Promise<void>
    * Execute a GraphQL query. Accepts JSON body with `query` (required),
    * `variables` (optional), and `operationName` (optional).
    */
-  app.post<{ Body: GraphQLRequestBody }>('/api/v1/graphql', { preHandler: [authMiddleware] }, async (request, reply) => {
+  app.post<{ Body: GraphQLRequestBody }>('/api/v1/graphql', {
+    preHandler: [authMiddleware],
+    schema: {
+      body: {
+        type: 'object', required: ['query'], additionalProperties: false,
+        properties: {
+          query: { type: 'string', maxLength: 20_000 }, // emptiness is reported in GraphQL's error shape below
+          variables: { anyOf: [{ type: 'object' }, { type: 'null' }] },
+          operationName: { anyOf: [{ type: 'string', maxLength: 200 }, { type: 'null' }] },
+        },
+      },
+    },
+  }, async (request, reply) => {
     const startTime = Date.now();
 
     const body = request.body;

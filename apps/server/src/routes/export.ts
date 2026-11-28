@@ -183,6 +183,21 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
    */
   app.post<{ Body: ExportRequest }>(
     '/api/v1/export',
+    {
+      schema: {
+        body: {
+          type: 'object', required: ['format', 'scope'], additionalProperties: false,
+          properties: {
+            format: { type: 'string', enum: [...VALID_FORMATS] },
+            scope: { type: 'string', enum: [...VALID_SCOPES] },
+            filters: {
+              type: 'object', additionalProperties: false,
+              properties: { severity: { type: 'string', maxLength: 32 }, category: { type: 'string', maxLength: 64 }, status: { type: 'string', maxLength: 32 } },
+            },
+          },
+        },
+      },
+    },
     async (request, reply) => {
       const { format, scope, filters } = request.body ?? ({} as ExportRequest);
 

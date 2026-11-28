@@ -121,7 +121,20 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    */
   app.post<{ Body: { opportunity_ids?: string[] } }>(
     '/api/v1/policies/evaluate',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        body: {
+          anyOf: [
+            { type: 'null' },
+            {
+              type: 'object', additionalProperties: false,
+              properties: { opportunity_ids: { type: 'array', maxItems: 10_000, items: { type: 'string', maxLength: 128 } } },
+            },
+          ],
+        },
+      },
+    },
     async (request, reply) => {
       if (!state.isInitialized()) {
         return reply.status(503).send({

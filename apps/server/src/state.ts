@@ -145,7 +145,8 @@ export type WSEventType =
   | 'analysis:progress'
   | 'analysis:finding'
   | 'analysis:complete'
-  | 'analysis:error';
+  | 'analysis:error'
+  | 'opportunity:updated';
 
 /** Shape of a WebSocket event payload. */
 export interface WSEvent {
@@ -218,6 +219,21 @@ export class ServerState {
     if (this._wsBroadcast) {
       this._wsBroadcast(event);
     }
+    for (const listener of this._listeners) {
+      try {
+        listener(event);
+      } catch (err) {
+        logger.warn(`Event listener failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  private readonly _listeners = new Set<(event: WSEvent) => void>();
+
+  /** Subscribe to every event this state emits (webhooks, notifications). Returns an unsubscribe function. */
+  onEvent(listener: (event: WSEvent) => void): () => void {
+    this._listeners.add(listener);
+    return () => this._listeners.delete(listener);
   }
 
   /**
@@ -770,7 +786,13 @@ export class ServerState {
    */
   async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string): Promise<Opportunity> {
     this.assertInitialized();
+    const previousStatus = this.opportunityManager!.get(id)?.status;
     const updated = this.opportunityManager!.updateStatus(id, status, reason);
+    this.broadcast({
+      type: 'opportunity:updated',
+      timestamp: nowISO(),
+      data: { id, title: updated.title, severity: updated.severity, from: previousStatus, to: status, ...(reason ? { reason } : {}) },
+    });
     if (this.analysisCache) {
       this.analysisCache = {
         ...this.analysisCache,

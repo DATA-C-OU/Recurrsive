@@ -677,8 +677,19 @@ describe ('Snapshot endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad request');
+    expect(body.error).toBe('Bad Request');
     expect(body.message).toContain('entities');
+  });
+
+  it ('POST /api/v1/snapshots/import rejects records that do not match the graph schema', async () => {
+    const res = await app.inject({
+      headers: authHeaders,
+      method: 'POST',
+      url: '/api/v1/snapshots/import',
+      payload: { entities: [{ id: 'not-a-uuid', type: 'nonsense' }], relationships: [] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('entities[0]');
   });
 
   it ('GET /api/v1/analysis/compare returns 404 without analysis cache', async () => {
@@ -716,7 +727,7 @@ describe ('Webhook endpoints', () => {
       url: '/api/v1/webhooks',
       payload: {
         url: 'https://example.com/hook',
-        events: ['analysis.complete', 'policy.violation'],
+        events: ['analysis.complete', 'outcome.regressed'],
       },
     });
     expect(res.statusCode).toBe(201);
@@ -724,7 +735,7 @@ describe ('Webhook endpoints', () => {
     expect(body).toHaveProperty('data');
     expect(body.data).toHaveProperty('id');
     expect(body.data.url).toBe('https://example.com/hook');
-    expect(body.data.events).toEqual(['analysis.complete', 'policy.violation']);
+    expect(body.data.events).toEqual(['analysis.complete', 'outcome.regressed']);
     expect(body.data.active).toBe(true);
     expect(body.data.delivery_count).toBe(0);
   });
@@ -785,15 +796,14 @@ describe ('Webhook endpoints', () => {
     const body = JSON.parse(res.payload);
     expect(body).toHaveProperty('data');
     expect(Array.isArray(body.data)).toBe(true);
-    expect(body.data.length).toBe(7);
+    expect(body.data.length).toBe(6);
     const eventNames = body.data.map((e: { event: string }) => e.event);
     expect(eventNames).toContain('analysis.complete');
     expect(eventNames).toContain('analysis.failed');
     expect(eventNames).toContain('opportunity.created');
     expect(eventNames).toContain('opportunity.updated');
-    expect(eventNames).toContain('policy.violation');
-    expect(eventNames).toContain('health.degraded');
-    expect(eventNames).toContain('snapshot.created');
+    expect(eventNames).toContain('outcome.validated');
+    expect(eventNames).toContain('outcome.regressed');
   });
 
   it ('DELETE /api/v1/webhooks/:id returns 404 for unknown ID', async () => {
@@ -1236,7 +1246,8 @@ describe ('Export Routes', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid format');
+    expect(body.error).toBe('Bad Request');
+    expect(body.message).toContain('format');
   });
 
   it ('POST /api/v1/export validates scope', async () => {
@@ -1248,7 +1259,8 @@ describe ('Export Routes', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid scope');
+    expect(body.error).toBe('Bad Request');
+    expect(body.message).toContain('scope');
   });
 
   it ('GET /api/v1/export/:id/download returns content', async () => {

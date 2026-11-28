@@ -20,6 +20,7 @@ import type { Role } from '../middleware/rbac.js';
 import { authenticateUser, findUserById } from '../middleware/users.js';
 import { hashPassword, verifyPassword } from '../middleware/passwords.js';
 import { store } from '../store.js';
+import * as S from '../schemas.js';
 import type { User } from '../middleware/users.js';
 import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
 
@@ -91,7 +92,14 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    * Authenticates using built-in accounts (admin/admin, analyst/analyst, viewer/viewer).
    * Demo users are available only with ALLOW_DEMO_USERS=true outside production.
    */
-  app.post<{ Body: LoginBody }>('/api/v1/auth/login', async (request, reply) => {
+  app.post<{ Body: LoginBody }>('/api/v1/auth/login', {
+    schema: {
+      body: {
+        type: 'object', required: ['username', 'password'], additionalProperties: false,
+        properties: { username: { type: 'string', minLength: 1, maxLength: 254 }, password: S.existingPassword },
+      },
+    },
+  }, async (request, reply) => {
     const { username, password } = request.body ?? {};
 
     if (!username || !password) {
@@ -226,6 +234,12 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post<{ Body: CreateApiKeyBody }>('/api/v1/api-keys', {
     preHandler: [authMiddleware, requireRole('admin')],
+    schema: {
+      body: {
+        type: 'object', required: ['name'], additionalProperties: false,
+        properties: { name: S.shortText, expiresAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] } },
+      },
+    },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
     const { name, expiresAt } = request.body ?? {};
@@ -314,6 +328,12 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    */
   app.put<{ Body: { currentPassword: string; newPassword: string } }>('/api/v1/auth/change-password', {
     preHandler: authMiddleware,
+    schema: {
+      body: {
+        type: 'object', required: ['currentPassword', 'newPassword'], additionalProperties: false,
+        properties: { currentPassword: S.existingPassword, newPassword: S.newPassword },
+      },
+    },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
     const { currentPassword, newPassword } = request.body ?? {};
@@ -325,10 +345,10 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    if (typeof newPassword !== 'string' || newPassword.length < S.PASSWORD_MIN_LENGTH) {
       return reply.status(400).send({
         error: 'Bad Request',
-        message: 'New password must be at least 6 characters',
+        message: `New password must be at least ${S.PASSWORD_MIN_LENGTH} characters`,
       });
     }
 

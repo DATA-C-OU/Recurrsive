@@ -11,6 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import * as S from '../schemas.js';
 import { timingSafeEqual } from 'node:crypto';
 import { createLogger } from '@recurrsive/core';
 import { issueSessionToken } from '../middleware/auth.js';
@@ -80,7 +81,14 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
    * Only works when the system has zero users. After the first admin is
    * created, subsequent calls return 409 Conflict.
    */
-  app.post<{ Body: SetupBody }>('/api/v1/setup', async (request, reply) => {
+  app.post<{ Body: SetupBody }>('/api/v1/setup', {
+    schema: {
+      body: {
+        type: 'object', required: ['username', 'email', 'password'], additionalProperties: false,
+        properties: { username: S.username, email: S.email, password: S.newPassword, displayName: S.displayName, setupToken: { type: 'string', maxLength: 512 } },
+      },
+    },
+  }, async (request, reply) => {
     // Check if setup is already complete
     if ((await countUsers()) > 0) {
       return reply.status(409).send({
@@ -115,8 +123,8 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
         message: '"username", "email", and "password" are required for initial setup',
       });
     }
-    if (password.length < 12) {
-      return reply.status(400).send({ error: 'Bad Request', message: 'The admin password must be at least 12 characters' });
+    if (password.length < S.PASSWORD_MIN_LENGTH) {
+      return reply.status(400).send({ error: 'Bad Request', message: `The admin password must be at least ${S.PASSWORD_MIN_LENGTH} characters` });
     }
 
     // Atomic claim: of concurrent setup requests exactly one proceeds.

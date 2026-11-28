@@ -22,6 +22,7 @@ import { optionalAuth } from './middleware/auth.js';
 import { registerAccessControl } from './middleware/access.js';
 import { assertSecureConfig } from './config/security.js';
 import { store } from './store.js';
+import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
 
 // ---------------------------------------------------------------------------
 // Server options
@@ -143,8 +144,13 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Register WebSocket handler
   await registerWebSocket(app);
 
+  // Outbound events: webhooks and notifications for analyses, outcomes and decisions
+  const stopEventDispatch = registerEventDispatch();
+
   // Register close hook to cleanly shut down the store
   app.addHook('onClose', async () => {
+    stopEventDispatch();
+    await flushEventDispatch();
     await store.close();
   });
 

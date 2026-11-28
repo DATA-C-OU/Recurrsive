@@ -109,7 +109,31 @@ export class FactIndex {
     const server = ['fastify', 'express', 'hono', 'koa', '@nestjs/core', 'next', 'pg', 'postgres', '@prisma/client'].some((d) => d in deps);
     return ui && !server;
   }
+
+  private endpointDirs?: Set<string>;
+
+  /**
+   * The file's package handles concurrent requests: it registers HTTP
+   * endpoints, or depends on a server framework. Blocking calls only cost
+   * throughput there (a CLI or build script has no concurrent callers).
+   */
+  servesRequests(file: string): boolean {
+    const p = this.packageOf(file);
+    if (!p) return true; // no manifest: cannot tell, assume it may serve requests
+    this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
+    if (this.endpointDirs.has(p.dir)) return true;
+    const deps = Object.keys(p.dependencies).map((d) => d.toLowerCase());
+    return deps.some((d) => SERVER_FRAMEWORKS.has(d) || d.startsWith('@remix-run/'));
+  }
 }
+
+const SERVER_FRAMEWORKS = new Set([
+  // JavaScript / TypeScript
+  'fastify', 'express', 'hono', 'koa', '@hapi/hapi', '@nestjs/core', 'next', 'restify', 'polka', 'h3', 'nitropack',
+  '@sveltejs/kit', 'nuxt', '@apollo/server', 'graphql-yoga', 'ws', 'socket.io', '@trpc/server', 'elysia',
+  // Python
+  'fastapi', 'flask', 'django', 'starlette', 'aiohttp', 'sanic', 'tornado', 'quart', 'litestar', 'uvicorn', 'gunicorn',
+]);
 
 /** Group locations by file into one hit per file. */
 export function perFile<T extends { loc: FactLocation }>(

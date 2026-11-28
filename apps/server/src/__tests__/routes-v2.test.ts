@@ -935,7 +935,7 @@ describe ('Setup Wizard endpoints', () => {
         payload: {
           username: 'another-admin',
           email: 'another@test.com',
-          password: 'password',
+          password: 'password-1234',
         },
       });
       expect(res.statusCode).toBe(409);
@@ -967,7 +967,7 @@ describe ('Setup Wizard endpoints', () => {
       payload: {
         username: 'duplicate-admin',
         email: 'dup@test.com',
-        password: 'password',
+        password: 'password-1234',
       },
     });
     expect(res.statusCode).toBe(409);
@@ -1066,7 +1066,7 @@ describe ('User Management endpoints', () => {
       payload: {
         username: 'update-target-user',
         email: 'update-target@test.com',
-        password: 'password',
+        password: 'password-1234',
         role: 'viewer',
       },
     });
@@ -1093,7 +1093,7 @@ describe ('User Management endpoints', () => {
       payload: {
         username: 'delete-target-user',
         email: 'delete-target@test.com',
-        password: 'password',
+        password: 'password-1234',
       },
     });
     const userId = createRes.json().data.id;
@@ -1362,7 +1362,7 @@ describe ('Password change endpoint', () => {
     expect(res.statusCode).toBe(400);
     const body = res.json();
     expect(body.error).toBe('Bad Request');
-    expect(body.message).toContain('at least 6 characters');
+    expect(body.message).toMatch(/fewer than 12 characters|at least 12 characters/);
   });
 });
 
