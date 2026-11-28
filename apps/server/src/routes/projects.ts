@@ -11,11 +11,15 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { createLogger } from '@recurrsive/core';
 import { analysedPathOf, hasEmbeddedCredentials, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { projects, HttpError } from '../project-states.js';
+import type { AnalysisCache } from '../state.js';
+
+const logger = createLogger({ context: { component: 'server:routes:projects' } });
 
 // ---------------------------------------------------------------------------
 // Types
@@ -29,7 +33,7 @@ type Project = ProjectRecord;
 
 export async function registerProjectRoutes(app: FastifyInstance): Promise<void> {
   // List all projects
-  app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const list = (await store.all<Project>('projects'))
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -39,6 +43,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         total: list.length,
       });
     } catch (err) {
+      logger.error('Failed to list projects.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to list projects.' });
     }
   });
@@ -49,7 +54,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // `:id` is registered before the static path.
 
   // Get project health comparison (across all projects)
-  app.get('/api/v1/projects/compare/health', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/projects/compare/health', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const comparison = (await store.all<Project>('projects')).map(p => ({
         id: p.id,
@@ -69,6 +74,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         avgHealth: scored.length > 0 ? Math.round(scored.reduce((sum, p) => sum + p.healthScore, 0) / scored.length) : null,
       });
     } catch (err) {
+      logger.error('Failed to compare projects.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to compare projects.' });
     }
   });
@@ -82,6 +88,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       return reply.status(200).send({ data: project });
     } catch (err) {
+      logger.error('Failed to get project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project.' });
     }
   });
@@ -94,16 +101,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      let cache = await store.get<any>('analysis_cache', project.id);
-      if (!cache) {
-        cache = await store.get<any>('analysis_cache', project.repository);
-      }
+      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOf(project.repository)));
 
       return reply.status(200).send({
         data: cache?.findings ?? [],
         total: cache?.findings?.length ?? 0,
       });
     } catch (err) {
+      logger.error('Failed to get project findings.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project findings.' });
     }
   });
@@ -116,16 +122,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      let cache = await store.get<any>('analysis_cache', project.id);
-      if (!cache) {
-        cache = await store.get<any>('analysis_cache', project.repository);
-      }
+      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOf(project.repository)));
 
       return reply.status(200).send({
         data: cache?.opportunities ?? [],
         total: cache?.opportunities?.length ?? 0,
       });
     } catch (err) {
+      logger.error('Failed to get project opportunities.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project opportunities.' });
     }
   });
@@ -176,6 +181,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       await store.set('projects', project.id, project);
       return reply.status(201).send({ data: project });
     } catch (err) {
+      logger.error('Failed to create project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to create project.' });
     }
   });
@@ -225,6 +231,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       await store.set('projects', updated.id, updated);
       return reply.status(200).send({ data: updated });
     } catch (err) {
+      logger.error('Failed to update project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to update project.' });
     }
   });

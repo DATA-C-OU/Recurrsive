@@ -710,7 +710,7 @@ export class ServerState {
         try {
           await saveHistory(matchingProject.id, this._analysisHistory);
         } catch (err) {
-          // ignore if directory doesn't exist
+          logger.warn(`Could not save the history under the project id: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
 

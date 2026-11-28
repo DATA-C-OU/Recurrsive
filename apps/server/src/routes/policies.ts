@@ -10,10 +10,13 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { createLogger } from '@recurrsive/core';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { authMiddleware } from '../middleware/auth.js';
+
+const logger = createLogger({ context: { component: 'server:routes:policies' } });
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -40,7 +43,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    *
    * List all active policy sets and their rules.
    */
-  app.get('/api/v1/policies', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/policies', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const pe = getEngine();
       const policySets = pe.getPolicies();
@@ -65,6 +68,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         builtin_count: BUILTIN_POLICIES.length,
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });
@@ -106,6 +110,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });
@@ -193,6 +198,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
           },
         });
       } catch (err) {
+        logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
         return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
       }
     },
@@ -235,6 +241,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });
