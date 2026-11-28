@@ -53,6 +53,21 @@ class RecordingAdapter implements LLMAdapter {
   getProvider(): string { return 'test'; }
 }
 
+describe('explanations that are rejected once', () => {
+  it('get one more try, told why, and the second answer is kept when it is clean', async () => {
+    const invented = JSON.stringify({ summary: 'Fixing this saves $40,000 per year for this project and its users.', steps: ['Do it.'], caveats: [] });
+    const a = adapter([invented, good]);
+    const r = await explainOpportunities([opp('a')], a);
+    expect(a.calls).toBe(2);
+    expect(r.explained).toBe(1);
+  });
+
+  it('accept HTTP status codes named as such, which are protocol constants, not quantities', () => {
+    expect(ungroundedFigures('Return HTTP 400 for invalid bodies and 429 Too Many Requests when limited.', 'Validate request bodies.')).toEqual([]);
+    expect(ungroundedFigures('This affects 400 users.', 'Validate request bodies.')).toEqual(['400']);
+  });
+});
+
 describe('explanations with the code at hand', () => {
   it('sends excerpts of the code with the evidence and asks for the schema, with no sampling parameters', async () => {
     const answer = JSON.stringify({ summary: 'The call at src/ai.ts line 42 passes no timeout, so it can wait up to 600000 ms on a stalled response.', steps: ['Pass a timeout.'], caveats: [] });
