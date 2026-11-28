@@ -89,7 +89,7 @@ export default function ComparisonsPage() {
           <>
             <Comparison runs={list} />
             <Section title="Analysis runs" description="Newest first">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-white/10 text-xs text-text-secondary">
                     <tr>

@@ -40,7 +40,7 @@ export default function BatchRunPage() {
               Status <span className="font-medium text-text-primary">{b.status}</span> · started {formatDateTime(b.created_at)}
               {b.completed_at && ` · finished ${formatDateTime(b.completed_at)}`}
             </p>
-            <div className="glass-card overflow-x-auto p-0">
+            <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Batch projects table">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-white/10 text-xs text-text-secondary">
                   <tr>

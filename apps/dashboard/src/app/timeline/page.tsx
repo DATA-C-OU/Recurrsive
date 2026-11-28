@@ -23,6 +23,7 @@ export default function TimelinePage() {
 
   return (
     <Page title="Timeline" subtitle="Every analysis of this project, the scores it recorded and the outcomes it verified">
+      <Section title="Scores across analyses" description="Health and each dimension, as recorded when each analysis completed.">
       <DataView
         state={trends}
         loadingLabel="Loading trends…"
@@ -41,6 +42,7 @@ export default function TimelinePage() {
           </div>
         )}
       </DataView>
+      </Section>
 
       <Section title="Events" description="Newest first. A fix is verified when a tracked opportunity's findings are gone on re-analysis.">
         <DataView

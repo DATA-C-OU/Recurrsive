@@ -29,7 +29,7 @@ export default function SnapshotsPage() {
         empty={<EmptyState title="No snapshots yet" description="A snapshot is recorded each time an analysis completes." />}
       >
         {(list) => (
-          <div className="glass-card overflow-x-auto p-0">
+          <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">One row per completed analysis, newest first</caption>
               <thead className="border-b border-white/10 text-xs text-text-secondary">

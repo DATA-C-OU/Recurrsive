@@ -47,7 +47,7 @@ export default function AuditPage() {
 
       <DataView state={log} loadingLabel="Loading audit events…" isEmpty={(p) => p.data.length === 0} empty={<EmptyState title="No audit events" />}>
         {(page) => (
-          <div className="glass-card overflow-x-auto p-0">
+          <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Audit log table">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Audit events, newest first</caption>
               <thead className="border-b border-white/10 text-xs text-text-secondary">
