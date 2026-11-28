@@ -215,22 +215,15 @@ describe ('Flow: Analysis → Findings → Opportunities → Health → Reports'
     });
     expect(badRes.statusCode).toBe(400);
 
-    // With valid path in allowed directory → 202 or 500 (path may not exist)
+    // Local paths are refused unless RECURRSIVE_ALLOWED_PATHS names a root
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/analyze',
       payload: { path: '/tmp/recurrsive-repos/integration-test' },
     });
-    // Accept 202 (started) or 500 (path doesn't exist but passed validation)
-    expect([202, 500]).toContain(res.statusCode);
-    if (res.statusCode === 202) {
-      const body = res.json();
-      expect(body).toHaveProperty('message');
-      expect(body).toHaveProperty('status');
-      expect(body).toHaveProperty('project');
-      expect(body.project).toBe('/tmp/recurrsive-repos/integration-test');
-    }
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toMatch(/RECURRSIVE_ALLOWED_PATHS|not under an allowed directory/);
   });
 
   it ('2. GET /api/v1/analysis/status returns status shape', async () => {

@@ -7,7 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import path from 'node:path';
+import { checkLocalPath } from '../security/paths.js';
 import { state } from '../state.js';
 import { createLogger } from '@recurrsive/core';
 import { validateBody, ANALYZE_REQUEST_FIELDS } from '../middleware/validate.js';
@@ -102,19 +102,14 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
       });
     }
 
-    // Path traversal protection: only allow safe directories
-    const resolvedPath = path.resolve(effectivePath);
-    const envPrefixes = process.env['RECURRSIVE_ALLOWED_PATHS']?.split(',').map(p => p.trim()).filter(Boolean);
-    const ALLOWED_PREFIXES = envPrefixes ?? ['/app', '/tmp/recurrsive-repos/'];
-    const isSafePath = ALLOWED_PREFIXES.some((prefix) => resolvedPath.startsWith(prefix));
-    if (!isSafePath) {
-      state.markAnalysisError('Path not allowed');
-      if (clonedDir) await state.cleanupClone(clonedDir);
-      return reply.status(403).send({
-        error: 'Forbidden',
-        message: `Path "${resolvedPath}" is not in the allowed directories. ` +
-          `Allowed prefixes: ${ALLOWED_PREFIXES.join(', ')}`,
-      });
+    // Caller-supplied local paths must be under an allowed root; clones are the server's own.
+    if (!clonedDir) {
+      const check = await checkLocalPath(effectivePath);
+      if (!check.ok) {
+        state.markAnalysisError('Path not allowed');
+        return reply.status(403).send({ error: 'Forbidden', message: check.reason });
+      }
+      effectivePath = check.path;
     }
 
     // Initialize if needed or if the project path changed

@@ -18,6 +18,7 @@ import { analyzeProject } from '@recurrsive/engine';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './routes/rules.js';
+import { cloneRoot, isWithin } from './security/paths.js';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
@@ -342,7 +343,7 @@ export class ServerState {
 
     const crypto = await import('node:crypto');
     const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
-    const cloneDir = path.join('/tmp', 'recurrsive-repos', hash);
+    const cloneDir = path.join(cloneRoot(), hash);
 
     // If directory already exists from a previous clone, remove it
     if (existsSync(cloneDir)) {
@@ -382,7 +383,7 @@ export class ServerState {
    * Clean up a previously cloned repository.
    */
   async cleanupClone(cloneDir: string): Promise<void> {
-    if (cloneDir.startsWith('/tmp/recurrsive-repos/') && existsSync(cloneDir)) {
+    if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && existsSync(cloneDir)) {
       try {
         await rm(cloneDir, { recursive: true, force: true });
         logger.info(`Cleaned up clone at ${cloneDir}`);
@@ -611,7 +612,7 @@ export class ServerState {
           const isGitUrl = /^https?:\/\//i.test(p.repository) || p.repository.includes('github.com') || p.repository.startsWith('git@');
           if (isGitUrl) {
             const hash = crypto.createHash('sha256').update(p.repository).digest('hex').slice(0, 12);
-            const expectedCloneDir = path.join('/tmp/recurrsive-repos', hash);
+            const expectedCloneDir = path.join(cloneRoot(), hash);
             if (this.projectPath === expectedCloneDir || this.projectPath === p.repository) {
               matchingProject = p;
               break;

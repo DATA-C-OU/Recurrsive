@@ -54,8 +54,9 @@ Set them in the service environment:
 - TLS terminates at the reverse proxy, and `TRUST_PROXY` matches its hop count.
 - `CORS_ORIGIN` is the dashboard's URL only.
 - `/app/data` (or PostgreSQL) is on persistent storage and backed up.
-- `RECURRSIVE_ALLOWED_PATHS` limits which local paths the API may analyse.
-  Remote repositories are cloned to a temporary directory.
+- Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
+  none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
+  (default: a temporary directory) and removed after the analysis.
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for explanations, `SLACK_WEBHOOK_URL` for

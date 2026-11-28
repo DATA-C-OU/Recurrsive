@@ -8,7 +8,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import path from 'node:path';
+import { checkLocalPath } from '../security/paths.js';
 import { store } from '../store.js';
 import { state } from '../state.js';
 import { createLogger } from '@recurrsive/core';
@@ -67,15 +67,6 @@ async function generateBatchId(): Promise<string> {
 
 const batchLogger = createLogger({ context: { component: 'server:routes:batch' } });
 
-/**
- * Path traversal safety check — rejects paths outside allowed prefixes.
- */
-const envPrefixes = process.env['RECURRSIVE_ALLOWED_PATHS']?.split(',').map(p => p.trim()).filter(Boolean);
-const ALLOWED_PREFIXES = envPrefixes ?? ['/app', '/tmp/recurrsive-repos/'];
-function isSafePath(projectPath: string): boolean {
-  const resolved = path.resolve(projectPath);
-  return ALLOWED_PREFIXES.some((prefix) => resolved.startsWith(prefix));
-}
 
 /**
  * Run real sequential analysis on each project in a batch.
@@ -107,16 +98,15 @@ async function runBatchAnalysis(batchId: string): Promise<void> {
     await store.set<BatchRun>('batches', batchId, currentBatch);
 
     try {
-      // Validate path safety
-      if (!isSafePath(project.path)) {
-        throw new Error(`Path "${project.path}" is not in the allowed directories.`);
-      }
+      // Validate path safety (allowed roots, symlinks resolved)
+      const check = await checkLocalPath(project.path);
+      if (!check.ok) throw new Error(check.reason);
 
       // Initialize state for this project and run analysis
       if (state.isInitialized()) {
         await state.dispose();
       }
-      await state.initialize(project.path);
+      await state.initialize(check.path);
       await state.runAnalysis();
 
       // Mark success
