@@ -85,8 +85,9 @@ export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32) SETUP_TOKEN=$(openssl rand
 docker compose -f docker/docker-compose.yml up --build -d
 # open http://localhost:3100, enter SETUP_TOKEN, create the first admin`}</Code>
         <p>
-          Add a project with its git URL and click <em>Analyze</em>. Public repositories work by URL. For private code, run the CLI in your
-          CI, or mount the checkout on the server and allow its directory with <code>RECURRSIVE_ALLOWED_PATHS</code>. See{' '}
+          Add a project with its git URL and click <em>Analyze</em>. Public repositories work by URL. For private ones, an admin first adds a
+          read-only token for the host under <em>Settings → Repository access</em>. You can also run the CLI in your CI, or mount the
+          checkout on the server and allow its directory with <code>RECURRSIVE_ALLOWED_PATHS</code>. See{' '}
           <Link href="/docs/deployment">Deployment</Link>.
         </p>
       </Section>

@@ -19,6 +19,7 @@ import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurr
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './routes/rules.js';
 import { cloneRoot, isWithin } from './security/paths.js';
+import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { upsertProjectForAnalysis } from './project-records.js';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
@@ -356,7 +357,12 @@ export class ServerState {
     if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
       throw new Error('Git URL contains invalid control characters');
     }
-    await assertPublicUrl(gitUrl, { allowCredentials: true });
+    // Credentials never travel in the URL (it is logged and stored with the project);
+    // private repositories use a per-host token from Settings → Repository access.
+    if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
+      throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
+    }
+    await assertPublicUrl(gitUrl);
 
     const crypto = await import('node:crypto');
     const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
@@ -372,6 +378,7 @@ export class ServerState {
 
     logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
     const startTime = Date.now();
+    const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
 
     try {
       await execFileAsync(
@@ -383,14 +390,14 @@ export class ServerState {
           '-c', 'http.followRedirects=false',
           'clone', '--depth', '50', '--single-branch', '--no-tags', '--', gitUrl, cloneDir,
         ],
-        { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
+        { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
       );
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
       logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error(`Git clone failed: ${message}`);
-      throw new Error(`Failed to clone repository: ${message}`);
+      throw new Error(explainCloneFailure(gitUrl, message));
     }
 
     return cloneDir;

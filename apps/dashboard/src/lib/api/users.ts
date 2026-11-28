@@ -185,3 +185,30 @@ export function createApiKey(name: string): Promise<{ id: string; key: string; i
 export function revokeApiKey(id: string): Promise<void> {
   return apiSend(`/api/v1/api-keys/${seg(id)}`, { method: 'DELETE' });
 }
+
+// ─── Repository access (admin) ───────────────────────────────────────────────
+
+/** A stored read-only git token: the token itself is never returned. */
+export interface GitCredentialInfo {
+  host: string;
+  username: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  lastUsedAt: string | null;
+}
+
+/** `GET /api/v1/git-credentials` */
+export async function getGitCredentials(): Promise<GitCredentialInfo[]> {
+  return (await apiFetchPage<GitCredentialInfo>('/api/v1/git-credentials')).data;
+}
+
+/** `PUT /api/v1/git-credentials/:host` */
+export function setGitCredential(host: string, token: string, username?: string): Promise<GitCredentialInfo> {
+  return apiFetch(`/api/v1/git-credentials/${seg(host)}`, { method: 'PUT', body: username ? { token, username } : { token } });
+}
+
+/** `DELETE /api/v1/git-credentials/:host` */
+export function deleteGitCredential(host: string): Promise<void> {
+  return apiSend(`/api/v1/git-credentials/${seg(host)}`, { method: 'DELETE' });
+}

@@ -68,7 +68,7 @@ curl http://localhost:3000/health`}</Code>
           <li>After a restart the server reopens the project it analysed last; results, decisions and history are persisted.</li>
           <li><code>GET /health</code> is the unauthenticated liveness check used by the container health check.</li>
           <li>Back up <code>/app/data</code> (or the PostgreSQL database): it holds users, decisions, outcomes, settings and the graph.</li>
-          <li>Private repositories: mount the checkout and allow its directory with <code>RECURRSIVE_ALLOWED_PATHS</code>, or analyse in CI with the CLI.</li>
+          <li>Private repositories: an admin adds a read-only token for the git host under <em>Settings → Repository access</em> (for GitHub, a fine-grained token with Contents: read). Tokens are stored encrypted with <code>SECRETS_ENCRYPTION_KEY</code>, sent only to that host over HTTPS, and never shown again; if the key changes, save them again. Credentials in the URL itself are refused.</li>
         </ul>
       </Section>
     </DocPage>

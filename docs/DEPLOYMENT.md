@@ -57,6 +57,13 @@ Set them in the service environment:
 - Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
   none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
   (default: a temporary directory) and removed after the analysis.
+- Private repositories by URL: an admin stores a read-only token per git host
+  (`PUT /api/v1/git-credentials/:host`, or Settings → Repository access). It is
+  encrypted with `SECRETS_ENCRYPTION_KEY`, passed to git through environment
+  config scoped to `https://<host>/` (never in arguments, URLs, records or
+  logs), and never returned. Redirects are not followed, so the token reaches
+  only that host. Changing the key makes stored tokens unreadable: save them
+  again. URLs with embedded credentials are refused.
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for explanations, `SLACK_WEBHOOK_URL` for

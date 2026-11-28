@@ -38,7 +38,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 
 Ordered by how soon a real team would hit them, judged as the product and not only the code (see CLAUDE.md):
 
-1. **Private repositories by URL**: most code is private, and the server cannot clone it (no git credentials). Workarounds today: CLI in CI, or mount the checkout. Needed: encrypted per-host or per-project credentials (token or deploy key), never logged.
+1. ✅ **Private repositories by URL**: per-host read-only tokens (Settings → Repository access, `PUT /api/v1/git-credentials/:host`), encrypted with AES-256-GCM, handed to git through environment config scoped to the host (never in arguments, URLs, records or logs), redirects not followed, credentials in URLs refused, an unreadable token (key changed) explained. Verified against a real HTTPS git server with Basic auth (`git-credentials.test.ts`: refused without a token with an actionable message, cloned and analysed with one, token never returned or stored in clear). Production: see the Production row.
 2. **Re-analysis without a person**: the outcome loop only verifies fixes when someone re-analyses. Scheduled reports reuse the last analysis. Needed: scheduled re-analysis per project, and re-analysis on push (GitHub webhook).
 3. **Several repositories per team**: dashboard pages show the last analysed project; per-project views exist only on the project page. Needed: every view scoped to a chosen project (API `?project=`), with a switcher.
 4. **Installing**: the CLI is built from source. Needed: an npm package and a GitHub Action, so CI adoption is one line.

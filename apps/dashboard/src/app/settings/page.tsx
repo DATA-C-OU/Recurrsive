@@ -16,12 +16,15 @@ import { useApi } from '@/hooks/useApi';
 import {
   changePassword,
   createApiKey,
+  deleteGitCredential,
   getApiKeys,
   getConfig,
+  getGitCredentials,
   getSessions,
   revokeApiKey,
   revokeOtherSessions,
   revokeSession,
+  setGitCredential,
   updateConfig,
   type EffectiveConfig,
 } from '@/lib/api';
@@ -260,6 +263,87 @@ function ApiKeysPanel() {
   );
 }
 
+function RepositoryAccessPanel() {
+  const creds = useApi(() => getGitCredentials(), []);
+  const [host, setHost] = useState('github.com');
+  const [username, setUsername] = useState('');
+  const [token, setToken] = useState('');
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setResult(null);
+    try {
+      // Accept a pasted URL (https://github.com/org/repo): only its host is used
+      const h = host.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0] ?? '';
+      const saved = await setGitCredential(h, token, username.trim() || undefined);
+      setToken('');
+      setUsername('');
+      setResult({ ok: true, message: `Token saved for ${saved.host}. It is stored encrypted and cannot be shown again.` });
+      creds.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    }
+  }
+
+  async function remove(h: string) {
+    setResult(null);
+    try {
+      await deleteGitCredential(h);
+      creds.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    }
+  }
+
+  return (
+    <Section
+      title="Repository access"
+      description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyse (for GitHub: a fine-grained token with Contents: read)."
+    >
+      <form onSubmit={save} className="mb-4 grid gap-2 md:grid-cols-4 md:items-end" aria-label="Add a repository token">
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Host</span>
+          <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">User name (optional)</span>
+          <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="x-access-token" autoComplete="off" />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Token</span>
+          <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
+        </label>
+        <button type="submit" disabled={!host.trim() || token.length < 8} className={buttonClass('primary')}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Save token
+        </button>
+      </form>
+      <Feedback result={result} />
+      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No tokens: only public repositories can be analysed by URL.</p>}>
+        {(list) => (
+          <ul className="divide-y divide-white/5">
+            {list.map((c) => (
+              <li key={c.host} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-text-primary">
+                  <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+                  {c.host}{' '}
+                  <span className="text-xs text-text-secondary">
+                    as {c.username} · saved {formatDateTime(c.updatedAt)} by {c.createdBy} · last used {c.lastUsedAt ? formatDateTime(c.lastUsedAt) : 'never'}
+                  </span>
+                </span>
+                <button type="button" onClick={() => remove(c.host)} className={buttonClass('danger', 'sm')} aria-label={`Remove the token for ${c.host}`}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataView>
+    </Section>
+  );
+}
+
 // ─── Deployment configuration ────────────────────────────────────────────────
 
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
@@ -414,6 +498,7 @@ export default function SettingsPage() {
       </Section>
       <SessionsPanel />
       {isAdmin && <ApiKeysPanel />}
+      {isAdmin && <RepositoryAccessPanel />}
       <DataView state={config} loadingLabel="Loading configuration…">
         {(c) => (
           <>

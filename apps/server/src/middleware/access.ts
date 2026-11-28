@@ -52,6 +52,7 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/api-keys',
   '/api/v1/sso',
   '/api/v1/secrets',
+  '/api/v1/git-credentials',
   '/api/v1/audit',
 ];
 

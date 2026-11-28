@@ -40,7 +40,7 @@ function getEncryptionKey(): Buffer {
 }
 
 /** Encrypt a plaintext value using AES-256-GCM. Returns base64(iv + ciphertext + authTag). */
-function encryptSecret(plaintext: string): string {
+export function encryptSecret(plaintext: string): string {
   const key = getEncryptionKey();
   const iv = randomBytes(IV_LENGTH);
   const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });

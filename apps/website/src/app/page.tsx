@@ -105,7 +105,6 @@ const SURFACES = [
 const NOT_YET = [
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
   'Impact in money or time: it needs runtime data (LLM usage, traces). Runtime evidence sources are being built; until then impact is marked "not quantified".',
-  'Private repositories by URL on a hosted server: run the CLI in your CI, or mount the checkout on the server.',
 ];
 
 function SectionHeading({ badge, title, text }: { badge: string; title: React.ReactNode; text?: string }) {

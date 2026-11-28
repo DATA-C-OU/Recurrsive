@@ -12,6 +12,11 @@ token from `POST /api/v1/auth/login` (or SSO) or an API key created by an admin
 at `POST /api/v1/api-keys`. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
+Private repositories: `PUT /api/v1/git-credentials/:host` with
+`{ token, username? }` (admin) stores an encrypted read-only token used when
+cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
+names and dates, never tokens; `DELETE` removes one.
+
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.
 
