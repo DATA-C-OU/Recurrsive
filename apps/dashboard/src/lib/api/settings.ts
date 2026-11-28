@@ -1,131 +1,103 @@
 /**
- * @module Settings API
+ * @module Configuration & rules API
  *
- * Settings and data masking.
+ * `GET /api/v1/config` reports the deployment's effective configuration;
+ * every value is read-only except the two fields `PATCH /api/v1/config`
+ * accepts (`enabled_analyzers`, `enable_reasoning`), which apply to the
+ * next analysis. Individual rules are switched with `PUT /api/v1/rules/:id`.
  */
 
-import { apiFetch } from './client';
+import { apiFetch, apiFetchPage, query, seg } from './client';
 
-// ─── Settings Types ──────────────────────────────────────────────────────────
+// ─── Configuration ───────────────────────────────────────────────────────────
 
-export interface SettingsSection {
-  icon: string;
-  title: string;
-  description: string;
-  settings: SettingsField[];
-}
-
-export interface SettingsField {
-  label: string;
-  key: string;
-  type: 'toggle' | 'text' | 'password' | 'number';
-  defaultValue: string | boolean;
-}
-
-// ─── Data Masking Types ──────────────────────────────────────────────────────
-
-export interface DashboardMaskingPolicy {
+export interface AnalyzerConfig {
   id: string;
-  fieldPattern: string;
-  piiType: string;
-  strategy: 'redact' | 'hash' | 'tokenize' | 'mask' | 'encrypt';
-  status: 'active' | 'disabled' | 'testing';
-  matchCount: number;
-  lastTriggered: string;
-}
-
-export interface DashboardPiiDistribution {
-  type: string;
-  count: number;
-  percentage: number;
-  color: string;
-}
-
-export interface DashboardMaskingStrategy {
   name: string;
-  description: string;
-  reversible: boolean;
-  performanceImpact: 'low' | 'medium' | 'high';
-  example: { input: string; output: string };
+  enabled: boolean;
+  /** Number of rules the analyzer has, and how many of them are disabled. */
+  rules: number;
+  rules_disabled: number;
 }
 
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-const FALLBACK_SECTIONS: SettingsSection[] = [
-  {
-    icon: 'Globe',
-    title: 'General Settings',
-    description: 'Configure general dashboard parameters and analytical operations.',
-    settings: [
-      { label: 'Analytics Region', key: 'analytics_region', type: 'text', defaultValue: 'US-East' },
-      { label: 'Enable Telemetry Reporting', key: 'enable_telemetry', type: 'toggle', defaultValue: true },
-    ],
-  },
-  {
-    icon: 'Bell',
-    title: 'Notification Preferences',
-    description: 'Manage how and when you receive automated vulnerability alerts.',
-    settings: [
-      { label: 'Notify on Analysis Failures', key: 'notify_on_failures', type: 'toggle', defaultValue: true },
-      { label: 'Notify on Non-blocking Warnings', key: 'notify_on_warnings', type: 'toggle', defaultValue: false },
-      { label: 'Notification Alert Email', key: 'notification_email', type: 'text', defaultValue: 'admin@company.com' },
-    ],
-  },
-  {
-    icon: 'Shield',
-    title: 'Security & Masking Settings',
-    description: 'Configure multi-factor policies and data mask compliance.',
-    settings: [
-      { label: 'Enforce PII Data Masking', key: 'data_masking_active', type: 'toggle', defaultValue: true },
-      { label: 'Require MFA for Administrators', key: 'enforce_mfa', type: 'toggle', defaultValue: false },
-    ],
-  },
-  {
-    icon: 'Palette',
-    title: 'Aesthetics & Workspace Style',
-    description: 'Manage the look and feel of the Recurrsive administration client.',
-    settings: [
-      { label: 'Dark Theme Focus', key: 'dark_mode_theme', type: 'toggle', defaultValue: true },
-    ],
-  },
-];
-
-/**
- * Get settings sections. Falls back to default client settings when server
- * does not have a settings route.
- */
-export async function getSettingsSections(): Promise<SettingsSection[]> {
-  try {
-    const res = await apiFetch<SettingsSection[]>('/api/v1/settings/sections');
-    if (!res || res.length === 0) {
-      return FALLBACK_SECTIONS;
-    }
-    return res;
-  } catch {
-    return FALLBACK_SECTIONS;
-  }
+/** `GET /api/v1/config`: effective values; only analyzers and reasoning are editable. */
+export interface EffectiveConfig {
+  version: string;
+  project: { root: string; info?: { name?: string; languages?: string[]; frameworks?: string[] } } | null;
+  graph: { provider: string };
+  store: { backend: string };
+  analyzers: AnalyzerConfig[];
+  reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
+  security: {
+    session_max_age_minutes: number;
+    rate_limit: { max: number; window_seconds: number } | null;
+    sso_providers: number;
+    setup_token_required: boolean;
+  };
+  updated_at: string | null;
 }
 
-export async function getMaskingPolicies(): Promise<DashboardMaskingPolicy[]> {
-  try {
-    return await apiFetch<DashboardMaskingPolicy[]>('/api/v1/data-masking/policies');
-  } catch {
-    return [];
-  }
+export interface ConfigChanges {
+  /** At least one analyzer id. */
+  enabled_analyzers?: string[];
+  enable_reasoning?: boolean;
 }
 
-export async function getPiiDistribution(): Promise<DashboardPiiDistribution[]> {
-  try {
-    return await apiFetch<DashboardPiiDistribution[]>('/api/v1/data-masking/pii-distribution');
-  } catch {
-    return [];
-  }
+/** `GET /api/v1/config` */
+export function getConfig(): Promise<EffectiveConfig> {
+  return apiFetch<EffectiveConfig>('/api/v1/config');
 }
 
-export async function getMaskingStrategies(): Promise<DashboardMaskingStrategy[]> {
-  try {
-    return await apiFetch<DashboardMaskingStrategy[]>('/api/v1/data-masking/strategies');
-  } catch {
-    return [];
-  }
+/** `PATCH /api/v1/config` (admin) — returns the stored analysis settings. */
+export function updateConfig(changes: ConfigChanges): Promise<{ enabled_analyzers?: string[]; enable_reasoning?: boolean; updated_at?: string }> {
+  return apiFetch('/api/v1/config', { method: 'PATCH', body: changes });
+}
+
+// ─── Rules & outcomes ────────────────────────────────────────────────────────
+
+export interface Rule {
+  id: string;
+  analyzer: string;
+  analyzer_name: string;
+  title: string;
+  category: string;
+  severity: string;
+  /** Stated detection precision (0–1). */
+  precision: number;
+  /** How the rule detects the issue. */
+  basis: string;
+  rationale: string;
+  fix: string;
+  effort: { baseHours: number; perOccurrenceHours: number };
+  quantifiable_with: string[];
+  enabled: boolean;
+}
+
+export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
+
+/** A verified change between two analyses for one opportunity. */
+export interface Outcome {
+  opportunityId: string;
+  ruleId: string;
+  kind: OutcomeKind;
+  /** Occurrences before and after. */
+  before: number;
+  after: number;
+  at: string;
+  project?: string;
+}
+
+/** `GET /api/v1/rules` — the rule catalogue with enabled state. */
+export async function getRules(): Promise<Rule[]> {
+  return (await apiFetchPage<Rule>('/api/v1/rules')).data;
+}
+
+/** `PUT /api/v1/rules/:id` (admin) — enable or disable a rule for the next analysis. */
+export function setRuleEnabled(id: string, enabled: boolean): Promise<{ id: string; enabled: boolean; disabled: string[] }> {
+  return apiFetch(`/api/v1/rules/${seg(id)}`, { method: 'PUT', body: { enabled } });
+}
+
+/** `GET /api/v1/outcomes` — verified outcomes, newest first. */
+export async function getOutcomes(limit = 100): Promise<Outcome[]> {
+  return (await apiFetchPage<Outcome>(`/api/v1/outcomes${query({ limit })}`)).data;
 }

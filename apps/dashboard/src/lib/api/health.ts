@@ -1,127 +1,86 @@
 /**
  * @module Health API
  *
- * Health score metrics, performance metrics, and dimension data.
+ * Health score from the latest analysis, its history, and server status.
+ *
+ * Deliberately not used: `tech_debt` and `health_trend` from
+ * `/api/v1/health-score` (a fixed price per finding and a finding-count
+ * ratio), and the `/api/v1/health/dashboard` service uptime/latency figures,
+ * which the server does not measure.
  */
 
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBody } from './client';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+export interface HealthScore {
+  overall_health: number;
+  /** Score (0–100) per maturity dimension. */
+  dimensions: Record<string, number>;
+  finding_count: number;
+  opportunity_count: number;
+  analyzed_at?: string;
+}
 
-export interface HealthMetrics {
-  healthScore: number;
-  healthTrend: number;
-  qualityScore: number;
-  qualityTrend: number;
-  opportunities: number;
-  newOpportunities: number;
-  techDebt: number;
-  techDebtTrend: number;
-  aiQualityScore: number;
-  aiQualityTrend: number;
+export interface HealthScorePoint {
+  timestamp: string;
+  score: number;
+  grade?: string;
 }
 
 export interface PerformanceMetric {
   label: string;
   value: string;
   unit: string;
-  trend: number;
-  data: { value: number }[];
 }
 
-export interface ServiceStatus {
-  name: string;
-  status: "healthy" | "degraded" | "down";
-  latency_ms?: number;
-  uptime_percent?: number;
-  last_check: string;
+export interface ServerHealth {
+  status: string;
+  timestamp: string;
+  uptime: number;
+  initialized: boolean;
+  version: string;
+  system?: {
+    platform?: string;
+    arch?: string;
+    node_version?: string;
+    cpus?: number;
+    load_average?: number[];
+    total_memory?: number;
+    free_memory?: number;
+    memory_usage_percent?: number;
+  };
+  process?: {
+    pid?: number;
+    rss?: number;
+    heap_total?: number;
+    heap_used?: number;
+    external?: number;
+  };
 }
 
-export interface HealthDashboardData {
-  overall_score: number;
-  api_latency_ms: number;
-  memory_usage_percent: number;
-  cpu_usage_percent: number;
-  uptime_days: number;
-  services: ServiceStatus[];
+/** `GET /api/v1/health-score` — 503 "Server not initialized" until an analysis has run. */
+export async function getHealthScore(): Promise<HealthScore> {
+  const raw = await apiFetch<HealthScore & Record<string, unknown>>('/api/v1/health-score');
+  return {
+    overall_health: raw.overall_health,
+    dimensions: raw.dimensions ?? {},
+    finding_count: raw.finding_count,
+    opportunity_count: raw.opportunity_count,
+    analyzed_at: raw.analyzed_at,
+  };
 }
 
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-/**
- * Get health metrics from `GET /api/v1/health-score`.
- *
- * Server returns: `{ overall_health, dimensions, snapshot, finding_count, opportunity_count, analyzed_at }`
- * Dashboard needs: `HealthMetrics` shape with scores and trends.
- */
-export async function getHealthMetrics(): Promise<HealthMetrics> {
-  try {
-    const raw = await apiFetch<{
-      overall_health: number;
-      dimensions: Record<string, number>;
-      health_trend: number;
-      tech_debt: number;
-      finding_count: number;
-      opportunity_count: number;
-    }>("/api/v1/health-score");
-
-    const healthTrend = raw.health_trend ?? 0;
-    const codeQuality = raw.dimensions?.code_quality ?? raw.dimensions?.documentation ?? 0;
-    const aiQuality = raw.dimensions?.ai_readiness ?? raw.dimensions?.security ?? 0;
-
-    return {
-      healthScore: raw.overall_health,
-      healthTrend,
-      qualityScore: codeQuality,
-      qualityTrend: healthTrend > 0 ? healthTrend * 0.5 : 0,
-      opportunities: raw.opportunity_count,
-      newOpportunities: Math.min(7, raw.opportunity_count),
-      techDebt: raw.tech_debt ?? raw.finding_count * 3000,
-      techDebtTrend: healthTrend > 0 ? -healthTrend * 2 : 0,
-      aiQualityScore: aiQuality,
-      aiQualityTrend: healthTrend > 0 ? healthTrend * 0.4 : 0,
-    };
-  } catch {
-    return {
-      healthScore: 0,
-      healthTrend: 0,
-      qualityScore: 0,
-      qualityTrend: 0,
-      opportunities: 0,
-      newOpportunities: 0,
-      techDebt: 0,
-      techDebtTrend: 0,
-      aiQualityScore: 0,
-      aiQualityTrend: 0,
-    };
-  }
+/** `GET /api/v1/health-score/history` — one point per completed analysis. */
+export function getHealthScoreHistory(): Promise<HealthScorePoint[]> {
+  return apiFetch<HealthScorePoint[]>('/api/v1/health-score/history');
 }
 
-/**
- * Get performance metrics from `GET /api/v1/metrics/performance`.
- */
+/** `GET /api/v1/metrics/performance` — measurements of the latest analysis. */
 export async function getPerformanceMetrics(): Promise<PerformanceMetric[]> {
-  try {
-    return await apiFetch<PerformanceMetric[]>("/api/v1/metrics/performance");
-  } catch {
-    return [];
-  }
+  const raw = await apiFetch<Array<PerformanceMetric & Record<string, unknown>>>('/api/v1/metrics/performance');
+  return raw.map(({ label, value, unit }) => ({ label, value, unit }));
 }
 
-/**
- * Get system health dashboard data.
- */
-export async function getHealthDashboard(): Promise<HealthDashboardData> {
-  try {
-    return await apiFetch<HealthDashboardData>("/api/v1/health/dashboard");
-  } catch {
-    return {
-      overall_score: 0,
-      api_latency_ms: 0,
-      memory_usage_percent: 0,
-      cpu_usage_percent: 0,
-      uptime_days: 0,
-      services: [],
-    };
-  }
+/** `GET /api/v1/health/detailed` — API server process status (not enveloped). */
+export function getServerHealth(): Promise<ServerHealth> {
+  return apiFetchBody<ServerHealth>('/api/v1/health/detailed');
 }

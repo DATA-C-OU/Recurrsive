@@ -1,14 +1,16 @@
 /**
  * @module Analysis API
  *
- * Analysis runs, findings, and findings summary.
+ * Analysis runs, findings and run comparison.
  */
 
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBody, apiFetchPage, query, seg, type Page } from './client';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export interface FindingEvidence {
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+
+export interface Evidence {
   id: string;
   type: string;
   source: string;
@@ -16,10 +18,11 @@ export interface FindingEvidence {
   data?: Record<string, unknown>;
   entity_ids: string[];
   collected_at: string;
+  /** Detection confidence of this piece of evidence (0–1). */
   confidence: number;
 }
 
-export interface FindingLocation {
+export interface SourceLocation {
   file: string;
   start_line?: number;
   end_line?: number;
@@ -29,232 +32,148 @@ export interface FindingLocation {
   commit?: string;
 }
 
-export interface FindingImpact {
-  summary?: string;
-  metrics?: Array<{
-    name: string;
-    current_value?: string | number;
-    expected_value?: string | number;
-    change_percent?: number;
-    direction?: string;
-  }>;
-  affected_services?: string[];
-  affected_users?: string;
+/** Rule metadata the engine attaches to every finding. */
+export interface FindingMetadata {
+  rule_id?: string;
+  rule_key?: string;
+  occurrences?: number;
+  /** How the rule detects the issue; the basis for `confidence`. */
+  confidence_basis?: string;
+  effort?: { baseHours?: number; perOccurrenceHours?: number };
+  /** Data that would allow the impact to be quantified. */
+  quantifiable_with?: string[];
+  [key: string]: unknown;
 }
 
 export interface Finding {
   id: string;
+  analyzer_id: string;
   title: string;
   description: string;
-  severity: string;
+  severity: Severity;
   category: string;
-  analyzer_id: string;
-  evidence: FindingEvidence[];
-  locations: FindingLocation[];
+  evidence: Evidence[];
+  locations: SourceLocation[];
   suggested_fix?: string;
-  estimated_impact?: FindingImpact;
+  /** Rule precision (0–1); see `metadata.confidence_basis`. */
   confidence: number;
   tags: string[];
-  metadata?: Record<string, unknown>;
+  metadata?: FindingMetadata;
   created_at: string;
 }
 
 export interface FindingsSummary {
   total: number;
-  by_severity: Record<string, number>;
+  by_severity: Partial<Record<Severity, number>>;
   by_category: Record<string, number>;
   by_analyzer: Record<string, number>;
 }
 
-export interface FindingsPageItem {
-  id: string;
-  title: string;
-  severity: "critical" | "high" | "medium" | "low";
-  category: string;
-  status: "open" | "resolved" | "suppressed";
-  assignee: string;
-  created_at: string;
-}
-
-export interface FindingsPageData {
-  findings: FindingsPageItem[];
-  stats: {
-    total: number;
-    critical: number;
-    high: number;
-    medium: number;
-    low: number;
-  };
-}
-
-export interface AnalyticsCategory {
-  name: string;
-  count: number;
-  percentage: number;
-}
-
-export interface AnalyticsTrendPoint {
-  date: string;
-  findings: number;
-  resolved: number;
-  health: number;
-}
-
-export interface AnalyticsSummary {
-  analysis_runs: number;
-  total_findings: number;
-  findings_resolved: number;
-  resolution_rate: number;
-  avg_health_score: number;
-  trends: AnalyticsTrendPoint[];
-}
-
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-/**
- * Get analysis status from `GET /api/v1/analysis/status`.
- */
-export async function getAnalysisStatus(): Promise<{
+export interface AnalysisStatus {
   phase: string;
   progress: number;
   message: string;
   startedAt: string | null;
   completedAt: string | null;
   error: string | null;
-}> {
-  try {
-    return await apiFetch<{
-      phase: string;
-      progress: number;
-      message: string;
-      startedAt: string | null;
-      completedAt: string | null;
-      error: string | null;
-    }>("/api/v1/analysis/status");
-  } catch {
-    return {
-      phase: "idle",
-      progress: 0,
-      message: "No analysis running",
-      startedAt: null,
-      completedAt: null,
-      error: null,
-    };
-  }
+}
+
+export interface AnalysisRun {
+  id: string;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  findingCount: number;
+  opportunityCount: number;
+  includeReasoning: boolean;
+  status: 'success' | 'error';
+  error: string | null;
+}
+
+export interface RunComparison {
+  comparison: {
+    added_findings: number;
+    removed_findings: number;
+    changed_findings: number;
+    added_opportunities: number;
+    removed_opportunities: number;
+    severity_changes: unknown[];
+    summary: string;
+  };
+  is_first_run?: boolean;
+  /** `run` is the 1-based run number in chronological order. */
+  baseline?: { run?: number; finding_count: number; opportunity_count: number; analyzed_at?: string };
+  current?: { run?: number; finding_count: number; opportunity_count: number; analyzed_at?: string };
+}
+
+export interface CategoryCount {
+  name: string;
+  count: number;
+  percentage: number;
+}
+
+export interface AnalyzeStarted {
+  message: string;
+  status: AnalysisStatus;
+  project?: string;
+}
+
+// ─── Analysis runs ───────────────────────────────────────────────────────────
+
+/** `GET /api/v1/analysis/status` */
+export function getAnalysisStatus(): Promise<AnalysisStatus> {
+  return apiFetch<AnalysisStatus>('/api/v1/analysis/status');
+}
+
+/** `GET /api/v1/analysis/history` — newest run first. */
+export async function getAnalysisHistory(): Promise<AnalysisRun[]> {
+  return (await apiFetchPage<AnalysisRun>('/api/v1/analysis/history')).data;
 }
 
 /**
- * Get findings summary from `GET /api/v1/findings/summary`.
+ * `GET /api/v1/analysis/compare?baseline=<index>` — compares the latest run
+ * with an earlier one. `baselineIndex` is 0-based in chronological order
+ * (oldest run = 0); omitted, the server uses the previous run. The server
+ * compares finding/opportunity counts only.
  */
-export async function getFindingsSummary(): Promise<FindingsSummary> {
-  try {
-    return await apiFetch<FindingsSummary>("/api/v1/findings/summary");
-  } catch {
-    return { total: 0, by_severity: {}, by_category: {}, by_analyzer: {} };
-  }
+export function compareWithBaseline(baselineIndex?: number): Promise<RunComparison> {
+  return apiFetch<RunComparison>(`/api/v1/analysis/compare${query({ baseline: baselineIndex })}`);
 }
 
 /**
- * Get paginated findings from `GET /api/v1/findings`.
+ * `POST /api/v1/analyze` — start an analysis of a server-side path or a git URL.
+ * Answers 202 with a body that is not enveloped.
  */
-export async function getFindings(params?: {
+export function triggerAnalysis(target: { path: string } | { gitUrl: string }): Promise<AnalyzeStarted> {
+  return apiFetchBody<AnalyzeStarted>('/api/v1/analyze', { method: 'POST', body: target });
+}
+
+// ─── Findings ────────────────────────────────────────────────────────────────
+
+export interface FindingsQuery {
   severity?: string;
   category?: string;
+  analyzer?: string;
   limit?: number;
   offset?: number;
-}): Promise<{ findings: Finding[]; total: number }> {
-  const query = new URLSearchParams();
-  if (params?.severity) query.set("severity", params.severity);
-  if (params?.category) query.set("category", params.category);
-  if (params?.limit) query.set("limit", String(params.limit));
-  if (params?.offset) query.set("offset", String(params.offset));
-
-  const qs = query.toString();
-  const path = `/api/v1/findings${qs ? `?${qs}` : ""}`;
-
-  try {
-    const res = await apiFetch<{ data: Finding[]; total: number }>(path, { unwrap: false });
-    return { findings: res.data ?? [], total: res.total ?? 0 };
-  } catch {
-    return { findings: [], total: 0 };
-  }
 }
 
-/**
- * Get a single finding by ID from `GET /api/v1/findings/:id`.
- */
-export async function getFinding(id: string): Promise<Finding | null> {
-  try {
-    return await apiFetch<Finding>(
-      `/api/v1/findings/${encodeURIComponent(id)}`,
-    );
-  } catch {
-    return null;
-  }
+/** `GET /api/v1/findings` */
+export function getFindings(params: FindingsQuery = {}): Promise<Page<Finding>> {
+  return apiFetchPage<Finding>(`/api/v1/findings${query({ ...params })}`);
 }
 
-/**
- * Get findings page data with stats and filterable list.
- */
-export async function getFindingsPage(): Promise<FindingsPageData> {
-  try {
-    return await apiFetch<FindingsPageData>("/api/v1/findings/page");
-  } catch {
-    return {
-      findings: [],
-      stats: { total: 0, critical: 0, high: 0, medium: 0, low: 0 },
-    };
-  }
+/** `GET /api/v1/findings/:id` */
+export function getFinding(id: string): Promise<Finding> {
+  return apiFetch<Finding>(`/api/v1/findings/${seg(id)}`);
 }
 
-/**
- * Get analytics summary from `GET /api/v1/analytics/summary`.
- */
-export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
-  try {
-    return await apiFetch<AnalyticsSummary>("/api/v1/analytics/summary");
-  } catch {
-    return {
-      analysis_runs: 0,
-      total_findings: 0,
-      findings_resolved: 0,
-      resolution_rate: 0,
-      avg_health_score: 0,
-      trends: [],
-    };
-  }
+/** `GET /api/v1/findings/summary` */
+export function getFindingsSummary(): Promise<FindingsSummary> {
+  return apiFetch<FindingsSummary>('/api/v1/findings/summary');
 }
 
-/**
- * Get analytics categories from `GET /api/v1/analytics/top-categories`.
- */
-export async function getAnalyticsCategories(): Promise<AnalyticsCategory[]> {
-  try {
-    return await apiFetch<AnalyticsCategory[]>("/api/v1/analytics/top-categories");
-  } catch {
-    return [];
-  }
+/** `GET /api/v1/analytics/top-categories` — finding counts per category. */
+export function getTopCategories(): Promise<CategoryCount[]> {
+  return apiFetch<CategoryCount[]>('/api/v1/analytics/top-categories');
 }
-
-// ─── Analysis Triggers ──────────────────────────────────────────────────────
-
-export interface AnalysisResult {
-  status: string;
-  message: string;
-  analysisId?: string;
-}
-
-/**
- * Trigger a single-project analysis via `POST /api/v1/analyze`.
- *
- * @param gitUrl - The repository URL to analyze.
- */
-export async function triggerAnalysis(gitUrl: string): Promise<AnalysisResult> {
-  return await apiFetch<AnalysisResult>('/api/v1/analyze', {
-    method: 'POST',
-    body: JSON.stringify({ gitUrl }),
-    headers: { 'Content-Type': 'application/json' },
-    unwrap: false,
-  });
-}
-

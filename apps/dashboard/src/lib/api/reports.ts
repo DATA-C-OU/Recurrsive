@@ -1,350 +1,162 @@
 /**
  * @module Reports API
  *
- * Timeline, snapshots, search, export, scheduling, and reports.
+ * Timeline, search, scheduled reports and report downloads.
  */
 
-import { apiFetch, BASE_URL } from './client';
+import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client';
 
-// ─── Timeline Types ──────────────────────────────────────────────────────────
+// ─── Timeline ────────────────────────────────────────────────────────────────
 
-export interface TimelinePoint {
-  date: string;
-  healthScore: number;
-  quality: number;
-  reliability: number;
-  performance: number;
-}
-
-export interface AnalysisHistoryEntry {
-  id: string;
-  startedAt: string;
-  completedAt: string;
-  durationMs: number;
-  findingCount: number;
-  opportunityCount: number;
-  includeReasoning: boolean;
-  status: "success" | "error";
-  error: string | null;
-}
-
-export interface MaturityScoreEntry {
+export interface MaturityScore {
   dimension: string;
   level: string;
   score: number;
-  trend: "improving" | "stable" | "declining";
+  trend: 'improving' | 'stable' | 'declining';
   evidence: string[];
   recommendations: string[];
-}
-
-export interface SnapshotDelta {
-  new_opportunities: number;
-  resolved_opportunities: number;
-  new_risks: number;
-  resolved_risks: number;
-  maturity_changes: Array<{
-    dimension: string;
-    previous_score: number;
-    current_score: number;
-  }>;
 }
 
 export interface EvolutionSnapshot {
   id: string;
   timestamp: string;
-  maturity_scores: MaturityScoreEntry[];
+  maturity_scores: MaturityScore[];
   overall_health: number;
   opportunity_count: number;
   debt_count: number;
   risk_count: number;
   top_opportunities: string[];
-  changes_since_last: SnapshotDelta;
-}
-
-export interface TrendDataPoint {
-  timestamp: string;
-  value: number;
+  changes_since_last: {
+    new_opportunities: number;
+    resolved_opportunities: number;
+    new_risks: number;
+    resolved_risks: number;
+    maturity_changes: Array<{ dimension: string; previous_score: number; current_score: number }>;
+  };
 }
 
 export interface TrendSeries {
   dimension: string;
-  data_points: TrendDataPoint[];
+  data_points: Array<{ timestamp: string; value: number }>;
 }
 
-export interface TrendData {
-  series: TrendSeries[];
-  total: number;
-}
-
-export interface ProjectSnapshot {
+export interface TimelineEvent {
   id: string;
-  date: string;
-  health_score: number;
-  findings_count: number;
-  opportunities_count: number;
-  trigger: "manual" | "scheduled" | "ci";
-  summary: string;
-  dimensions: Record<string, number>;
+  type: string;
+  timestamp: string;
+  title: string;
+  description: string;
+  metadata?: Record<string, unknown>;
 }
 
-// ─── Search Types ────────────────────────────────────────────────────────────
+/** `GET /api/v1/timeline/snapshots` */
+export async function getTimelineSnapshots(): Promise<EvolutionSnapshot[]> {
+  return (await apiFetchPage<EvolutionSnapshot>('/api/v1/timeline/snapshots')).data;
+}
+
+/** `GET /api/v1/timeline/trends` */
+export async function getTimelineTrends(): Promise<TrendSeries[]> {
+  return (await apiFetchPage<TrendSeries>('/api/v1/timeline/trends')).data;
+}
+
+/** `GET /api/v1/timeline/events` */
+export async function getTimelineEvents(limit = 50): Promise<TimelineEvent[]> {
+  return (await apiFetchPage<TimelineEvent>(`/api/v1/timeline/events${query({ limit })}`)).data;
+}
+
+// ─── Search ──────────────────────────────────────────────────────────────────
 
 export interface SearchResult {
-  type: string;
+  type: 'finding' | 'opportunity' | 'entity' | string;
   id: string;
   name: string;
   match: string;
   score: number;
 }
 
-// ─── Scheduling Types ────────────────────────────────────────────────────────
+/** `GET /api/v1/search` — findings, opportunities and graph entities. */
+export async function searchAll(q: string, scope?: string): Promise<SearchResult[]> {
+  return (await apiFetchPage<SearchResult>(`/api/v1/search${query({ q, scope })}`)).data;
+}
+
+// ─── Report downloads ────────────────────────────────────────────────────────
+
+export const REPORT_FORMATS = ['markdown', 'html', 'sarif', 'json'] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+/** URL of `GET /api/v1/reports/:format` (opened as a download through the proxy). */
+export function reportUrl(format: ReportFormat): string {
+  return `/api/v1/reports/${seg(format)}`;
+}
+
+// ─── Scheduled reports ───────────────────────────────────────────────────────
 
 export interface ReportSchedule {
   id: string;
   name: string;
-  reportType: 'executive' | 'technical' | 'compliance' | 'custom';
-  cron: string;
-  cronHuman: string;
-  status: 'active' | 'paused';
-  nextRun: string;
+  description: string;
+  /** Cron expression. */
+  schedule: string;
+  timezone: string;
+  formats: string[];
+  analyzers: string[];
   recipients: string[];
-  format: 'pdf' | 'html' | 'csv';
-  createdBy: string;
+  sections: string[];
+  status: 'active' | 'paused';
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  totalRuns: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface ScheduleRunHistory {
+export interface ScheduleRun {
   id: string;
   scheduleId: string;
-  scheduleName: string;
-  status: 'success' | 'failed' | 'running';
+  status: 'completed' | 'failed' | 'running' | string;
+  format: string;
   startedAt: string;
   completedAt: string | null;
-  fileSize: string;
-  downloadUrl: string;
+  durationMs?: number;
+  sizeBytes?: number;
+  error: string | null;
 }
 
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-/**
- * Get timeline data from `GET /api/v1/timeline/trends`.
- *
- * Server returns trend series grouped by dimension. We transform this
- * into flat TimelinePoint objects for the dashboard charts.
- */
-export async function getTimeline(): Promise<TimelinePoint[]> {
-  try {
-    // Server shape: { dimension, data_points: [{ timestamp, value }] }[]
-    const trends = await apiFetch<
-      { dimension: string; data_points: { timestamp: string; value: number }[] }[]
-    >("/api/v1/timeline/trends");
-
-    if (!Array.isArray(trends) || trends.length === 0) return [];
-
-    // Build a lookup: dimension → { timestamp → value }
-    const dimMap = new Map<string, Map<string, number>>();
-    const allTimestamps = new Set<string>();
-
-    for (const trend of trends) {
-      const map = new Map<string, number>();
-      for (const pt of trend.data_points ?? []) {
-        map.set(pt.timestamp, pt.value);
-        allTimestamps.add(pt.timestamp);
-      }
-      dimMap.set(trend.dimension, map);
-    }
-
-    // Convert to flat TimelinePoint array sorted by date
-    const sorted = [...allTimestamps].sort();
-    return sorted.map((ts) => ({
-      date: ts,
-      healthScore: dimMap.get('overall_health')?.get(ts) ?? 0,
-      quality: dimMap.get('documentation')?.get(ts) ?? dimMap.get('code_quality')?.get(ts) ?? 0,
-      reliability: dimMap.get('reliability')?.get(ts) ?? 0,
-      performance: dimMap.get('architecture')?.get(ts) ?? 0,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Get analysis history from `GET /api/v1/analysis/history`.
- */
-export async function getTimelineHistory(): Promise<AnalysisHistoryEntry[]> {
-  try {
-    const result = await apiFetch<AnalysisHistoryEntry[]>("/api/v1/analysis/history");
-    return Array.isArray(result) ? result : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Get evolution snapshots from `GET /api/v1/timeline/snapshots`.
- */
-export async function getTimelineSnapshots(): Promise<EvolutionSnapshot[]> {
-  try {
-    const result = await apiFetch<EvolutionSnapshot[]>("/api/v1/timeline/snapshots");
-    return Array.isArray(result) ? result : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Get trend data from `GET /api/v1/timeline/trends`.
- */
-export async function getTimelineTrends(): Promise<TrendData> {
-  try {
-    // apiFetch unwraps { data: [...] } → returns the raw TrendSeries[]
-    const raw = await apiFetch<TrendSeries[] | TrendData>("/api/v1/timeline/trends");
-    if (Array.isArray(raw)) {
-      return { series: raw, total: raw.length };
-    }
-    // If the API ever returns { series, total } directly
-    return raw && 'series' in raw ? raw : { series: [], total: 0 };
-  } catch {
-    return { series: [], total: 0 };
-  }
-}
-
-/**
- * Get project snapshots for the timeline page.
- */
-export async function getSnapshots(): Promise<ProjectSnapshot[]> {
-  try {
-    // Server returns EvolutionSnapshot[], transform to ProjectSnapshot[]
-    const raw = await apiFetch<EvolutionSnapshot[]>("/api/v1/timeline/snapshots");
-    if (!Array.isArray(raw)) return [];
-    return raw.map(snap => ({
-      id: snap.id,
-      date: snap.timestamp,
-      health_score: snap.overall_health ?? 0,
-      findings_count: snap.risk_count ?? 0,
-      opportunities_count: snap.opportunity_count ?? 0,
-      trigger: 'scheduled' as const,
-      summary: snap.top_opportunities?.[0] ?? '',
-      dimensions: Object.fromEntries(
-        (snap.maturity_scores ?? []).map(s => [s.dimension, s.score])
-      ),
-    }));
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Trigger a report download from `GET /api/v1/reports/:format`.
- * Returns the download URL. Formats: markdown, html, sarif, json.
- */
-export function getReportUrl(format: string): string {
-  return `${BASE_URL}/api/v1/reports/${encodeURIComponent(format)}`;
-}
-
-/**
- * Full-text search across all resource types via `GET /api/v1/search`.
- */
-export async function searchAll(
-  query: string,
-  scope?: string,
-): Promise<SearchResult[]> {
-  try {
-    const params = new URLSearchParams();
-    params.set("q", query);
-    if (scope) params.set("scope", scope);
-
-    return await apiFetch<SearchResult[]>(
-      `/api/v1/search?${params.toString()}`,
-    );
-  } catch {
-    return [];
-  }
-}
-
-export async function getSchedules(): Promise<ReportSchedule[]> {
-  try {
-    return await apiFetch<ReportSchedule[]>('/api/v1/schedules');
-  } catch {
-    return [];
-  }
-}
-
-export async function getScheduleHistory(): Promise<ScheduleRunHistory[]> {
-  try {
-    return await apiFetch<ScheduleRunHistory[]>('/api/v1/schedules/history');
-  } catch {
-    return [];
-  }
-}
-
-// ─── Schedule Mutations ──────────────────────────────────────────────────────
-
-export interface CreateSchedulePayload {
+export interface ScheduleInput {
   name: string;
-  description?: string;
   schedule: string;
+  description?: string;
   timezone?: string;
-  format?: string;
+  formats?: string[];
   recipients?: string[];
-  scope?: string;
 }
 
-/**
- * Create a new scheduled report via `POST /api/v1/schedules`.
- */
-export async function createSchedule(data: CreateSchedulePayload): Promise<ReportSchedule> {
-  return await apiFetch<ReportSchedule>('/api/v1/schedules', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+/** `GET /api/v1/schedules` */
+export async function getSchedules(): Promise<ReportSchedule[]> {
+  return (await apiFetchPage<ReportSchedule>('/api/v1/schedules')).data;
 }
 
-/**
- * Toggle a schedule between active/paused via `POST /api/v1/schedules/:id/toggle`.
- */
-export async function toggleSchedule(id: string): Promise<ReportSchedule> {
-  return await apiFetch<ReportSchedule>(`/api/v1/schedules/${encodeURIComponent(id)}/toggle`, {
-    method: 'POST',
-  });
+/** `GET /api/v1/schedules/history` */
+export function getScheduleHistory(): Promise<Page<ScheduleRun>> {
+  return apiFetchPage<ScheduleRun>('/api/v1/schedules/history');
 }
 
-/**
- * Delete a schedule via `DELETE /api/v1/schedules/:id`.
- */
-export async function deleteSchedule(id: string): Promise<void> {
-  await apiFetch<void>(`/api/v1/schedules/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    unwrap: false,
-  });
+/** `POST /api/v1/schedules` */
+export function createSchedule(input: ScheduleInput): Promise<ReportSchedule> {
+  return apiFetch<ReportSchedule>('/api/v1/schedules', { method: 'POST', body: input });
 }
 
-/**
- * Trigger an immediate run for a schedule via `POST /api/v1/schedules/:id/run`.
- */
-export async function runScheduleNow(id: string): Promise<ScheduleRunHistory> {
-  return await apiFetch<ScheduleRunHistory>(`/api/v1/schedules/${encodeURIComponent(id)}/run`, {
-    method: 'POST',
-  });
+/** `POST /api/v1/schedules/:id/toggle` — active ⇄ paused. */
+export function toggleSchedule(id: string): Promise<ReportSchedule> {
+  return apiFetch<ReportSchedule>(`/api/v1/schedules/${seg(id)}/toggle`, { method: 'POST' });
 }
 
-// ─── Reports Page Analysis History ───────────────────────────────────────────
-
-export interface ReportsAnalysisHistoryEntry {
-  id: string;
-  startedAt: string;
-  completedAt: string;
-  findingCount: number;
-  opportunityCount: number;
-  status: string;
+/** `DELETE /api/v1/schedules/:id` */
+export function deleteSchedule(id: string): Promise<void> {
+  return apiSend(`/api/v1/schedules/${seg(id)}`, { method: 'DELETE' });
 }
 
-/**
- * Get analysis history for the reports page from `GET /api/v1/analysis/history`.
- */
-export async function getReportsAnalysisHistory(): Promise<ReportsAnalysisHistoryEntry[]> {
-  try {
-    return await apiFetch<ReportsAnalysisHistoryEntry[]>('/api/v1/analysis/history');
-  } catch {
-    return [];
-  }
+/** `POST /api/v1/schedules/:id/run` — generate the report now. */
+export function runScheduleNow(id: string): Promise<ScheduleRun> {
+  return apiFetch<ScheduleRun>(`/api/v1/schedules/${seg(id)}/run`, { method: 'POST' });
 }

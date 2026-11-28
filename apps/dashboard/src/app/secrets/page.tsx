@@ -1,248 +1,198 @@
-'use client';
-/**
- * Secret Management page.
- *
- * Lists secrets with masked values, rotation status, backend badges, and audit log.
- */
+"use client";
 
-import { useState, useEffect } from 'react';
-import { Key, Lock, RefreshCcw, Shield, AlertTriangle, Loader2, Trash2, Plus } from 'lucide-react';
-import Header from '@/components/header';
-import type { DashboardSecret, DashboardAuditEntry } from '@/lib/api';
-import { getSecrets, getSecretAuditLog, createSecret, deleteSecret, rotateSecret } from '@/lib/api';
+import { useState, type FormEvent } from "react";
+import { Plus, RotateCw, Trash2 } from "lucide-react";
+import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { useApi } from "@/hooks/useApi";
+import { createSecret, deleteSecret, getSecretAuditLog, getSecrets, rotateSecret, type Secret } from "@/lib/api";
+import { errorMessage } from "@/lib/api/client";
+import { formatDateTime } from "@/lib/format";
 
-function BackendBadge({ backend }: { backend: string }) {
-  const colors: Record<string, string> = {
-    vault: 'bg-purple-500/20 text-purple-400',
-    aws: 'bg-orange-500/20 text-orange-400',
-    azure: 'bg-blue-500/20 text-blue-400',
-    local: 'bg-gray-500/20 text-gray-400',
-  };
-  return <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[backend] ?? 'bg-gray-500/20 text-gray-400'}`}>{backend}</span>;
-}
-
-function RotationBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    current: 'bg-green-500/20 text-green-400 border-green-500/30',
-    expiring: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
-    needs_rotation: 'bg-red-500/20 text-red-400 border-red-500/30',
-  };
-  const labels: Record<string, string> = { current: 'Current', expiring: 'Expiring Soon', needs_rotation: 'Needs Rotation' };
-  return <span className={`px-2 py-0.5 rounded text-xs font-medium border ${styles[status]}`}>{labels[status]}</span>;
-}
-
-function ActionBadge({ action }: { action: string }) {
-  const colors: Record<string, string> = {
-    rotated: 'bg-green-500/20 text-green-400',
-    created: 'bg-blue-500/20 text-blue-400',
-    accessed: 'bg-gray-500/20 text-gray-400',
-    deleted: 'bg-red-500/20 text-red-400',
-  };
-  return <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[action]}`}>{action}</span>;
-}
-
-export default function SecretsPage() {
-  const [secrets, setSecrets] = useState<DashboardSecret[]>([]);
-  const [audit, setAudit] = useState<DashboardAuditEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+function NewSecretForm({ onDone }: { onDone: () => void }) {
+  const [key, setKey] = useState("");
+  const [value, setValue] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [newKey, setNewKey] = useState('');
-  const [newValue, setNewValue] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [newTags, setNewTags] = useState('');
 
-  const reloadData = async () => {
-    const [s, a] = await Promise.all([getSecrets(), getSecretAuditLog()]);
-    setSecrets(s);
-    setAudit(a);
-  };
-
-  useEffect(() => {
-    reloadData()
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load secrets.'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleCreate = async () => {
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
     try {
-      setError(null);
-      const tags = newTags.trim() ? newTags.split(',').map(t => t.trim()).filter(Boolean) : [];
-      await createSecret({ key: newKey, value: newValue, description: newDescription || undefined, tags: tags.length > 0 ? tags : undefined });
-      setShowCreate(false);
-      setNewKey('');
-      setNewValue('');
-      setNewDescription('');
-      setNewTags('');
-      await reloadData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create secret');
+      await createSecret({ key: key.trim(), value, description: description.trim() || undefined });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      setError(null);
-      await deleteSecret(id);
-      await reloadData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete secret');
-    }
-  };
-
-  const handleRotate = async (id: string) => {
-    try {
-      setError(null);
-      await rotateSecret(id);
-      await reloadData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to rotate secret');
-    }
-  };
-
-  const needsRotation = secrets.filter(s => s.status === 'needs_rotation').length;
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--color-accent)' }} />
-      </div>
-    );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <Header title="Secrets & Credentials" subtitle="Manage API keys, tokens, and sensitive configuration" />
-      <div className="flex items-center justify-end gap-3">
-        {needsRotation > 0 && (
-          <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30">
-            <AlertTriangle className="w-4 h-4 text-red-400" />
-            <span className="text-sm font-medium text-red-400">{needsRotation} secret{needsRotation > 1 ? 's' : ''} need rotation</span>
-          </div>
+    <Section title="New secret" description="Values are write-only: the API never returns them.">
+      <form onSubmit={submit} className="grid gap-3 md:grid-cols-3">
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Key</span>
+          <input required value={key} onChange={(e) => setKey(e.target.value)} className={inputClass} />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Value</span>
+          <input required type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Description (optional)</span>
+          <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
+        </label>
+        {error && (
+          <p role="alert" className="text-sm text-red-200 md:col-span-3">
+            {error}
+          </p>
         )}
-        <button onClick={() => setShowCreate(!showCreate)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all" style={{ background: 'var(--color-accent)' }}>
-          <Plus className="w-4 h-4" /> New Secret
-        </button>
-      </div>
+        <div className="flex gap-2 md:col-span-3">
+          <button type="submit" disabled={saving} className={buttonClass("primary")}>
+            {saving ? "Saving…" : "Save secret"}
+          </button>
+          <button type="button" onClick={onDone} className={buttonClass("secondary")}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}
 
-      {/* Error Banner */}
+function SecretRow({ secret: s, onChanged }: { secret: Secret; onChanged: () => void }) {
+  const [rotating, setRotating] = useState(false);
+  const [newValue, setNewValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      setRotating(false);
+      setNewValue("");
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-text-primary">
+            <code>{s.key}</code> <span className="text-xs font-normal text-text-secondary">v{s.version} · {s.backend}</span>
+          </p>
+          {s.description && <p className="text-sm text-text-secondary">{s.description}</p>}
+          <p className="mt-0.5 text-xs text-text-secondary">
+            Created {formatDateTime(s.createdAt)} by {s.createdBy} · last rotated {s.lastRotated ? formatDateTime(s.lastRotated) : "never"}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setRotating((r) => !r)} className={buttonClass("secondary", "sm")} aria-expanded={rotating}>
+            <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Rotate
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => act(() => deleteSecret(s.id))}
+            className={buttonClass("danger", "sm")}
+            aria-label={`Delete secret ${s.key}`}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {rotating && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() => rotateSecret(s.id, newValue));
+          }}
+        >
+          <label className="text-xs text-text-secondary">
+            <span className="mb-1 block">New value</span>
+            <input required type="password" autoComplete="off" value={newValue} onChange={(e) => setNewValue(e.target.value)} className={`${inputClass} w-64`} />
+          </label>
+          <button type="submit" disabled={busy || !newValue} className={buttonClass("primary", "sm")}>
+            Store version {s.version + 1}
+          </button>
+        </form>
+      )}
       {error && (
-        <div className="rounded-xl px-4 py-3 bg-red-500/10 border border-red-500/30 flex items-center justify-between">
-          <span className="text-sm text-red-400">{error}</span>
-          <button onClick={() => setError(null)} className="text-xs text-red-400 hover:text-red-300">Dismiss</button>
-        </div>
+        <p role="alert" className="mt-2 text-sm text-red-200">
+          {error}
+        </p>
       )}
+    </li>
+  );
+}
 
-      {/* Create Secret Form */}
-      {showCreate && (
-        <div className="glass-card rounded-2xl p-5">
-          <h2 className="text-base font-semibold text-text-primary mb-3">Create New Secret</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <input placeholder="Secret Key (e.g. API_KEY)" aria-label="Secret Key" value={newKey} onChange={e => setNewKey(e.target.value)} className="px-3 py-2 rounded-lg text-sm font-mono" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-            <input placeholder="Secret Value" aria-label="Secret Value" type="password" value={newValue} onChange={e => setNewValue(e.target.value)} className="px-3 py-2 rounded-lg text-sm font-mono" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-            <input placeholder="Description (optional)" aria-label="Description" value={newDescription} onChange={e => setNewDescription(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-            <input placeholder="Tags (comma-separated, optional)" aria-label="Tags" value={newTags} onChange={e => setNewTags(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-          </div>
-          <div className="flex justify-end gap-2 mt-3">
-            <button onClick={() => setShowCreate(false)} className="px-4 py-2 rounded-lg text-sm text-text-secondary">Cancel</button>
-            <button onClick={handleCreate} disabled={!newKey || !newValue} className="px-4 py-2 rounded-lg text-sm font-medium text-white transition-all" style={{ background: newKey && newValue ? 'var(--color-accent)' : 'var(--color-border)', opacity: newKey && newValue ? 1 : 0.5 }}>
-              Create
-            </button>
-          </div>
-        </div>
+export default function SecretsPage() {
+  const [creating, setCreating] = useState(false);
+  const secrets = useApi(() => getSecrets(), []);
+  const audit = useApi(() => getSecretAuditLog(), []);
+  const refresh = () => {
+    secrets.reload();
+    audit.reload();
+  };
+
+  return (
+    <Page
+      title="Secrets"
+      subtitle="Credentials stored by the server (values are never shown)"
+      actions={
+        !creating ? (
+          <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New secret
+          </button>
+        ) : undefined
+      }
+    >
+      {creating && (
+        <NewSecretForm
+          onDone={() => {
+            setCreating(false);
+            refresh();
+          }}
+        />
       )}
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {['vault', 'aws', 'azure', 'local'].map(backend => {
-          const count = secrets.filter(s => s.backend === backend).length;
-          return (
-            <div key={backend} className="glass-card rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <BackendBadge backend={backend} />
-                <Lock className="w-4 h-4 text-text-tertiary" />
-              </div>
-              <p className="text-2xl font-bold text-text-primary mt-2">{count}</p>
-              <p className="text-xs text-text-tertiary">{backend} secrets</p>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Secrets Table */}
-      <div className="glass-card rounded-2xl p-5">
-        <h2 className="text-base font-semibold text-text-primary mb-3 flex items-center gap-2">
-          <Shield className="w-4 h-4" style={{ color: 'var(--color-accent)' }} /> Secret Inventory
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-text-tertiary text-xs border-b" style={{ borderColor: 'var(--color-border)' }}>
-                <th scope="col" className="pb-2 font-medium">Key</th>
-                <th scope="col" className="pb-2 font-medium">Value</th>
-                <th scope="col" className="pb-2 font-medium">Backend</th>
-                <th scope="col" className="pb-2 font-medium">Version</th>
-                <th scope="col" className="pb-2 font-medium">Age (days)</th>
-                <th scope="col" className="pb-2 font-medium">Rotation Status</th>
-                <th scope="col" className="pb-2 font-medium">Used By</th>
-                <th scope="col" className="pb-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {secrets.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-sm text-text-secondary">
-                    No secrets stored yet. Add one using the form above.
-                  </td>
-                </tr>
-              )}
-              {secrets.map(secret => (
-                <tr key={secret.id} className="border-b" style={{ borderColor: 'var(--color-border)' }}>
-                  <td className="py-3 font-mono text-text-primary text-xs">{secret.key}</td>
-                  <td className="py-3 font-mono text-text-tertiary text-xs">••••••••••••</td>
-                  <td className="py-3"><BackendBadge backend={secret.backend} /></td>
-                  <td className="py-3 text-text-secondary">v{secret.version}</td>
-                  <td className="py-3 text-text-secondary">{secret.rotationDays}d</td>
-                  <td className="py-3"><RotationBadge status={secret.status} /></td>
-                  <td className="py-3 text-text-tertiary text-xs">{secret.usedBy.join(', ')}</td>
-                  <td className="py-3">
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => handleRotate(secret.id)} className="p-1.5 rounded-lg transition-all hover:opacity-80" style={{ background: 'var(--color-base)' }} title="Rotate secret">
-                        <RefreshCcw className="w-3.5 h-3.5 text-text-tertiary" />
-                      </button>
-                      <button onClick={() => handleDelete(secret.id)} className="p-1.5 rounded-lg transition-all hover:opacity-80 hover:bg-red-500/10" style={{ background: 'var(--color-base)' }} title="Delete secret">
-                        <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+      <DataView state={secrets} loadingLabel="Loading secrets…" isEmpty={isEmptyList} empty={<EmptyState title="No secrets stored" />}>
+        {(list) => (
+          <ul className="space-y-3">
+            {list.map((s) => (
+              <SecretRow key={s.id} secret={s} onChanged={refresh} />
+            ))}
+          </ul>
+        )}
+      </DataView>
+      <Section title="Access log">
+        <DataView state={audit} loadingLabel="Loading access log…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No entries.</p>}>
+          {(list) => (
+            <ul className="divide-y divide-white/5">
+              {list.map((a) => (
+                <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                  <span className="text-text-primary">
+                    <code>{a.secretKey}</code> {a.action} by {a.actor}
+                  </span>
+                  <span className="text-xs text-text-secondary">{formatDateTime(a.timestamp)}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Rotation Audit Log */}
-      <div className="glass-card rounded-2xl p-5">
-        <h2 className="text-base font-semibold text-text-primary mb-3 flex items-center gap-2">
-          <RefreshCcw className="w-4 h-4" style={{ color: 'var(--color-accent)' }} /> Rotation Audit Log
-        </h2>
-        <div className="space-y-2">
-          {audit.map(entry => (
-            <div key={entry.id} className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: 'var(--color-base)', border: '1px solid var(--color-border)' }}>
-              <div className="flex items-center gap-3">
-                <ActionBadge action={entry.action} />
-                <span className="text-sm font-mono text-text-primary">{entry.secretKey}</span>
-              </div>
-              <div className="flex items-center gap-4 text-xs text-text-tertiary">
-                <span>{entry.actor}</span>
-                <span>{new Date(entry.timestamp).toLocaleString()}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+            </ul>
+          )}
+        </DataView>
+      </Section>
+    </Page>
   );
 }

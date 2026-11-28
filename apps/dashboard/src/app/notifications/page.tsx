@@ -1,258 +1,119 @@
-import Header from "@/components/header";
-import { getNotificationChannels, getNotificationHistory } from "@/lib/api";
-import type { NotificationChannel, NotificationEntry } from "@/lib/api";
+"use client";
+
+import { useState } from "react";
+import { Send } from "lucide-react";
+import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { useApi } from "@/hooks/useApi";
 import {
-  Bell,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Inbox,
-} from "lucide-react";
-import { ChannelCard } from './ChannelCard';
+  getNotificationChannels,
+  getNotificationHistory,
+  testNotificationChannel,
+  type NotificationChannel,
+  type NotificationChannelName,
+} from "@/lib/api";
+import { errorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth-context";
+import { hasRole } from "@/lib/navigation";
+import { formatDateTime } from "@/lib/format";
 
-// ---------------------------------------------------------------------------
-// Severity badge styling
-// ---------------------------------------------------------------------------
+function ChannelRow({ channel, canTest, onSent }: { channel: NotificationChannel; canTest: boolean; onSent: () => void }) {
+  const [url, setUrl] = useState("");
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const needsUrl = channel.channel === "http";
 
-const SEVERITY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  critical: { bg: "bg-red-500/10", text: "text-red-400", border: "border-red-500/20" },
-  warning:  { bg: "bg-amber-500/10", text: "text-amber-400", border: "border-amber-500/20" },
-  info:     { bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/20" },
-  success:  { bg: "bg-green-500/10", text: "text-green-400", border: "border-green-500/20" },
-};
-
-function getSeverityColor(severity: string) {
-  return SEVERITY_COLORS[severity] ?? { bg: "bg-white/5", text: "text-text-secondary", border: "border-white/10" };
-}
-
-// ---------------------------------------------------------------------------
-// Channel badge styling
-// ---------------------------------------------------------------------------
-
-const CHANNEL_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  console: { bg: "bg-emerald-500/10", text: "text-emerald-400", border: "border-emerald-500/20" },
-  slack:   { bg: "bg-purple-500/10", text: "text-purple-400", border: "border-purple-500/20" },
-  http:    { bg: "bg-cyan-500/10", text: "text-cyan-400", border: "border-cyan-500/20" },
-};
-
-function getChannelColor(channel: string) {
-  return CHANNEL_COLORS[channel] ?? { bg: "bg-white/5", text: "text-text-secondary", border: "border-white/10" };
-}
-
-
-
-// ---------------------------------------------------------------------------
-// Page component (server component)
-// ---------------------------------------------------------------------------
-
-export default async function NotificationsPage() {
-  let channels: NotificationChannel[] = [];
-  let history: NotificationEntry[] = [];
-  let error: string | null = null;
-
-  try {
-    [channels, history] = await Promise.all([
-      getNotificationChannels(),
-      getNotificationHistory(),
-    ]);
-  } catch (err) {
-    error = err instanceof Error ? err.message : "Failed to load notifications";
+  async function send() {
+    setSending(true);
+    setResult(null);
+    try {
+      const r = await testNotificationChannel(channel.channel as NotificationChannelName, needsUrl ? { url } : undefined);
+      setResult({ ok: r.status === "sent", message: r.message });
+      onSent();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    } finally {
+      setSending(false);
+    }
   }
 
-  const enabledCount = channels.filter((c) => c.enabled).length;
-  const deliveredCount = history.filter((n) => n.status === "delivered").length;
-  const failedCount = history.filter((n) => n.status === "failed").length;
-
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <Header
-        title="Notification Center"
-        subtitle={`${channels.length} channels configured · ${enabledCount} active`}
-      />
-
-      {/* Error state */}
-      {error && (
-        <div className="rounded-2xl bg-red-500/10 border border-red-500/20 px-5 py-4 flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 text-red-400 flex-none" />
-          <div>
-            <p className="text-sm font-medium text-red-400">
-              Failed to load notifications
-            </p>
-            <p className="text-xs text-text-muted mt-0.5">{error}</p>
-          </div>
+    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-text-primary">
+            {channel.channel}{" "}
+            <span className={channel.configured ? "text-green-200" : "text-amber-200"}>
+              · {channel.configured ? "configured" : "not configured"}
+            </span>
+          </p>
+          <p className="text-sm text-text-secondary">{channel.description}</p>
+          <p className="mt-1 text-xs text-text-secondary">{channel.config_hint}</p>
         </div>
-      )}
-
-      {/* Stats bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Channels */}
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <Bell className="h-5 w-5 text-blue-400" />
-          <span className="text-2xl font-bold text-text-primary tabular-nums">
-            {enabledCount}/{channels.length}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">
-            Active Channels
-          </span>
-        </div>
-
-        {/* Delivered */}
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <CheckCircle2 className="h-5 w-5 text-green-400" />
-          <span className="text-2xl font-bold text-green-400 tabular-nums">
-            {deliveredCount}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">
-            Delivered
-          </span>
-        </div>
-
-        {/* Failed */}
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <XCircle className="h-5 w-5 text-red-400" />
-          <span
-            className={`text-2xl font-bold tabular-nums ${
-              failedCount > 0 ? "text-red-400" : "text-text-primary"
-            }`}
-          >
-            {failedCount}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">
-            Failed
-          </span>
-        </div>
-      </div>
-
-      {/* Available Channels Section */}
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="text-sm font-semibold text-text-primary">
-            Available Channels
-          </h2>
-          <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-text-muted font-medium">
-            {channels.length}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 stagger-children">
-          {channels.map((channel) => (
-            <ChannelCard key={channel.type} channel={channel} />
-          ))}
-        </div>
-      </div>
-
-      {/* History Section */}
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="text-sm font-semibold text-text-primary">
-            Notification History
-          </h2>
-          <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-text-muted font-medium">
-            {history.length}
-          </span>
-        </div>
-
-        {history.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="rounded-2xl bg-blue-500/10 p-4 mb-4">
-              <Inbox className="h-8 w-8 text-blue-400" />
-            </div>
-            <h3 className="text-sm font-medium text-text-primary mb-1">
-              No Notifications Yet
-            </h3>
-            <p className="text-xs text-text-muted max-w-xs">
-              Notifications will appear here once events are triggered. Send a test notification to get started.
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-white/10">
-                  <th className="text-left text-[11px] font-medium text-text-muted px-5 py-3">
-                    Status
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-text-muted px-5 py-3">
-                    Title
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-text-muted px-5 py-3 hidden sm:table-cell">
-                    Channel
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-text-muted px-5 py-3 hidden md:table-cell">
-                    Severity
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-text-muted px-5 py-3 hidden lg:table-cell">
-                    Sent
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((entry) => {
-                  const sevColor = getSeverityColor(entry.severity);
-                  const chColor = getChannelColor(entry.channel);
-                  const sentDate = new Date(entry.sent_at).toLocaleString(
-                    "en-US",
-                    {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    }
-                  );
-
-                  return (
-                    <tr
-                      key={entry.id}
-                      className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.02] transition-colors"
-                    >
-                      {/* Status icon */}
-                      <td className="px-5 py-3">
-                        {entry.status === "delivered" ? (
-                          <CheckCircle2 className="h-4 w-4 text-green-400" />
-                        ) : (
-                          <XCircle className="h-4 w-4 text-red-400" />
-                        )}
-                      </td>
-
-                      {/* Title */}
-                      <td className="px-5 py-3">
-                        <p className="text-xs font-medium text-text-primary truncate max-w-xs">
-                          {entry.title}
-                        </p>
-                      </td>
-
-                      {/* Channel badge */}
-                      <td className="px-5 py-3 hidden sm:table-cell">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${chColor.bg} ${chColor.text} ${chColor.border}`}
-                        >
-                          {entry.channel}
-                        </span>
-                      </td>
-
-                      {/* Severity */}
-                      <td className="px-5 py-3 hidden md:table-cell">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${sevColor.bg} ${sevColor.text} ${sevColor.border}`}
-                        >
-                          {entry.severity}
-                        </span>
-                      </td>
-
-                      {/* Sent timestamp */}
-                      <td className="px-5 py-3 hidden lg:table-cell">
-                        <span className="text-xs text-text-secondary">
-                          {sentDate}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {canTest && (
+          <div className="flex flex-wrap items-center gap-2">
+            {needsUrl && (
+              <label className="text-xs text-text-secondary">
+                <span className="sr-only">Endpoint URL</span>
+                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={`${inputClass} w-56`} />
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={send}
+              disabled={sending || (needsUrl && !url.trim())}
+              className={buttonClass("secondary", "sm")}
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {sending ? "Sending…" : "Send test"}
+            </button>
           </div>
         )}
       </div>
-    </div>
+      {result && (
+        <p role={result.ok ? "status" : "alert"} className={`mt-2 text-sm ${result.ok ? "text-green-200" : "text-red-200"}`}>
+          {result.message}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export default function NotificationsPage() {
+  const { user } = useAuth();
+  const channels = useApi(() => getNotificationChannels(), []);
+  const history = useApi(() => getNotificationHistory(), []);
+
+  return (
+    <Page title="Notifications" subtitle="Delivery channels and the server's delivery log">
+      <Section title="Channels">
+        <DataView state={channels} loadingLabel="Loading channels…" isEmpty={isEmptyList} empty={<EmptyState title="No channels available" />}>
+          {(list) => (
+            <ul className="space-y-3">
+              {list.map((c) => (
+                <ChannelRow key={c.channel} channel={c} canTest={hasRole(user?.role, "admin")} onSent={history.reload} />
+              ))}
+            </ul>
+          )}
+        </DataView>
+      </Section>
+
+      <Section title="Delivery log" description="The server keeps the most recent deliveries">
+        <DataView state={history} loadingLabel="Loading deliveries…" isEmpty={(p) => p.data.length === 0} empty={<EmptyState title="No notifications sent yet" />}>
+          {(page) => (
+            <ul className="divide-y divide-white/5">
+              {page.data.map((n) => (
+                <li key={n.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-sm">
+                  <span className="text-text-primary">{n.message}</span>
+                  <span className="text-xs text-text-secondary">
+                    {n.channel} · {n.status} · {formatDateTime(n.sent_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DataView>
+      </Section>
+    </Page>
   );
 }

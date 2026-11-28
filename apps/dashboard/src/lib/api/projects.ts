@@ -1,12 +1,12 @@
 /**
  * @module Projects API
  *
- * Project management and batch operations.
+ * Registered projects, their cached analysis results, and batch runs.
  */
 
-import { apiFetch } from './client';
-
-// ─── Types ───────────────────────────────────────────────────────────────────
+import { apiFetch, apiFetchBody, apiFetchPage, apiSend, seg } from './client';
+import type { Finding } from './analysis';
+import type { Opportunity } from './opportunities';
 
 export interface Project {
   id: string;
@@ -16,6 +16,7 @@ export interface Project {
   repository: string;
   language: string;
   framework: string;
+  /** Last analysed health score; 0 until the project has been analysed. */
   healthScore: number;
   lastAnalysis: string | null;
   createdAt: string;
@@ -28,119 +29,79 @@ export interface Project {
   };
 }
 
+export interface ProjectInput {
+  name: string;
+  repository?: string;
+  gitUrl?: string;
+  description?: string;
+  language?: string;
+  framework?: string;
+}
+
 export interface BatchProject {
   path: string;
-  status: "pending" | "running" | "completed" | "failed";
-  findings_count?: number;
-  opportunities_count?: number;
+  status: 'pending' | 'running' | 'completed' | 'failed';
   started_at?: string;
   completed_at?: string;
   error?: string;
+  findings_count?: number;
+  opportunities_count?: number;
 }
 
 export interface BatchRun {
   batch_id: string;
-  status: "pending" | "running" | "completed" | "partial" | "failed";
+  status: 'pending' | 'running' | 'completed' | 'partial' | 'failed';
   projects: BatchProject[];
+  options?: Record<string, unknown>;
   created_at: string;
   completed_at?: string;
 }
 
-export interface BatchJobTask {
-  id: string;
-  name: string;
-  status: "pending" | "running" | "completed" | "failed";
-  started_at?: string;
-  completed_at?: string;
-  error?: string;
-  findings_count?: number;
-}
+// ─── Projects ────────────────────────────────────────────────────────────────
 
-export interface BatchJobDetail {
-  batch_id: string;
-  name: string;
-  status: "queued" | "running" | "completed" | "failed";
-  progress_percent: number;
-  items_processed: number;
-  total_items: number;
-  duration_ms: number;
-  started_at: string;
-  completed_at?: string;
-  tasks: BatchJobTask[];
-  errors: string[];
-}
-
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-/**
- * Get all projects from `GET /api/v1/projects`.
- */
+/** `GET /api/v1/projects` */
 export async function getProjects(): Promise<Project[]> {
-  try {
-    return await apiFetch<Project[]>("/api/v1/projects");
-  } catch {
-    return [];
-  }
+  return (await apiFetchPage<Project>('/api/v1/projects')).data;
 }
 
-/**
- * Get a single project by ID from `GET /api/v1/projects/:id`.
- */
-export async function getProject(id: string): Promise<Project | null> {
-  try {
-    return await apiFetch<Project>(`/api/v1/projects/${encodeURIComponent(id)}`);
-  } catch {
-    return null;
-  }
+/** `GET /api/v1/projects/:id` */
+export function getProject(id: string): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`);
 }
 
-/**
- * Get batch analysis history from `GET /api/v1/batch/history`.
- */
+/** `POST /api/v1/projects` */
+export function createProject(input: ProjectInput): Promise<Project> {
+  return apiFetch<Project>('/api/v1/projects', { method: 'POST', body: input });
+}
+
+/** `DELETE /api/v1/projects/:id` */
+export function deleteProject(id: string): Promise<void> {
+  return apiSend(`/api/v1/projects/${seg(id)}`, { method: 'DELETE' });
+}
+
+/** `GET /api/v1/projects/:id/findings` — findings from the project's last analysis. */
+export async function getProjectFindings(id: string): Promise<Finding[]> {
+  return (await apiFetchPage<Finding>(`/api/v1/projects/${seg(id)}/findings`)).data;
+}
+
+/** `GET /api/v1/projects/:id/opportunities` — opportunities from the project's last analysis. */
+export async function getProjectOpportunities(id: string): Promise<Opportunity[]> {
+  return (await apiFetchPage<Opportunity>(`/api/v1/projects/${seg(id)}/opportunities`)).data;
+}
+
+// ─── Batch analysis ──────────────────────────────────────────────────────────
+
+/** `GET /api/v1/batch/history` */
 export async function getBatchHistory(): Promise<BatchRun[]> {
-  try {
-    return await apiFetch<BatchRun[]>("/api/v1/batch/history");
-  } catch {
-    return [];
-  }
+  return (await apiFetchPage<BatchRun>('/api/v1/batch/history')).data;
 }
 
-/**
- * Get status of a specific batch run from `GET /api/v1/batch/status/:id`.
- */
-export async function getBatchStatus(id: string): Promise<BatchRun | null> {
-  try {
-    return await apiFetch<BatchRun>(`/api/v1/batch/status/${encodeURIComponent(id)}`);
-  } catch {
-    return null;
-  }
+/** `GET /api/v1/batch/status/:id` */
+export function getBatchRun(id: string): Promise<BatchRun> {
+  return apiFetch<BatchRun>(`/api/v1/batch/status/${seg(id)}`);
 }
 
-/**
- * Get a single batch job detail by ID.
- */
-export async function getBatchJob(id: string): Promise<BatchJobDetail | null> {
-  try {
-    return await apiFetch<BatchJobDetail>(`/api/v1/batch/${encodeURIComponent(id)}`);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Submit a new batch analysis run via `POST /api/v1/batch/analyze`.
- */
-export async function createBatchRun(data: {
-  projects: string[];
-  options?: Record<string, unknown>;
-}): Promise<{ batch_id: string; status: string; projects: { path: string; status: string }[] }> {
-  return await apiFetch<{ batch_id: string; status: string; projects: { path: string; status: string }[] }>(
-    '/api/v1/batch/analyze',
-    {
-      method: 'POST',
-      body: JSON.stringify(data),
-      headers: { 'Content-Type': 'application/json' },
-      unwrap: false,
-    },
-  );
+/** `POST /api/v1/batch/analyze` — 1 to 10 server-side paths. Answers 202 without an envelope. */
+export function createBatchRun(projects: string[]): Promise<BatchRun> {
+  return apiFetchBody<BatchRun>('/api/v1/batch/analyze', { method: 'POST', body: { projects } });
 }

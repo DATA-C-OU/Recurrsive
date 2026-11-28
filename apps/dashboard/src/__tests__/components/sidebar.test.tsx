@@ -1,103 +1,95 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Sidebar from '../../components/sidebar';
+import type { Role } from '../../lib/auth-context';
+import { jsonResponse } from '../fixtures';
 
-// Mock useActiveProject
-vi.mock('../../components/active-project-context', () => ({
-  useActiveProject: () => ({
-    projects: [
-      { id: 'proj-1', name: 'Service A', slug: 'service-a', language: 'TypeScript' },
-      { id: 'proj-2', name: 'Service B', slug: 'service-b', language: 'Python' }
-    ],
-    activeProject: { id: 'proj-1', name: 'Service A', slug: 'service-a', language: 'TypeScript' },
-    loading: false,
-    switchProject: vi.fn(),
-  }),
-}));
+const auth: { user: { userId: string; username: string; role: Role } | null } = {
+  user: { userId: 'u1', username: 'admin', role: 'admin' },
+};
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
+
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 describe('Sidebar', () => {
   beforeEach(() => {
     localStorage.clear();
+    auth.user = { userId: 'u1', username: 'admin', role: 'admin' };
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], total: 7, limit: 1, offset: 0 })));
   });
 
-  it('renders the Recurrsive brand', () => {
+  it('renders the brand and the section headers as buttons', () => {
     render(<Sidebar />);
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
+    for (const label of ['Intelligence', 'Analysis', 'Operations', 'Administration']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
   });
 
-  it('renders consolidated section headers', () => {
+  it('shows the default expanded sections and links to real pages', () => {
     render(<Sidebar />);
-    expect(screen.getByText('Intelligence')).toBeInTheDocument();
-    expect(screen.getByText('Analysis')).toBeInTheDocument();
-    expect(screen.getByText('Operations')).toBeInTheDocument();
-    expect(screen.getByText('Administration')).toBeInTheDocument();
+    for (const label of ['Overview', 'Health', 'Timeline', 'Comparisons', 'Projects', 'Findings', 'Opportunities', 'Rules', 'System Map', 'Analytics']) {
+      expect(screen.getByRole('link', { name: new RegExp(`^${label}`) })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('renders navigation items within default expanded sections', () => {
+  it('expands a collapsed section from the keyboard-operable header button', () => {
     render(<Sidebar />);
-    // Intelligence section (expanded by default)
-    expect(screen.getByText('Overview')).toBeInTheDocument();
-    expect(screen.getByText('Health')).toBeInTheDocument();
-    expect(screen.getByText('Timeline')).toBeInTheDocument();
-    expect(screen.getByText('Comparisons')).toBeInTheDocument();
-
-    // Analysis section (expanded by default)
-    expect(screen.getByText('Projects')).toBeInTheDocument();
-    expect(screen.getByText('Opportunities')).toBeInTheDocument();
-    expect(screen.getByText('Findings')).toBeInTheDocument();
-    expect(screen.getByText('System Map')).toBeInTheDocument();
-    expect(screen.getByText('Analytics')).toBeInTheDocument();
+    const header = screen.getByRole('button', { name: 'Operations' });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Batch' })).toBeInTheDocument();
   });
 
-  it('renders operations and administration pages when expanded', () => {
+  it('does not link to removed surfaces', () => {
     render(<Sidebar />);
-
-    // Expand Operations
-    const operationsButton = screen.getByRole('button', { name: /Operations/i });
-    fireEvent.click(operationsButton);
-
-    expect(screen.getByText('Batch')).toBeInTheDocument();
-    expect(screen.getByText('Scheduling')).toBeInTheDocument();
-    expect(screen.getByText('Reports')).toBeInTheDocument();
-    expect(screen.getByText('Search')).toBeInTheDocument();
-    expect(screen.getByText('Snapshots')).toBeInTheDocument();
-
-    // Expand Administration
-    const adminButton = screen.getByRole('button', { name: /Administration/i });
-    fireEvent.click(adminButton);
-
-    expect(screen.getByText('Users')).toBeInTheDocument();
-    expect(screen.getByText('Policies')).toBeInTheDocument();
-    expect(screen.getByText('Audit Trail')).toBeInTheDocument();
-    expect(screen.getByText('Settings')).toBeInTheDocument();
-    expect(screen.getByText('Secrets')).toBeInTheDocument();
-    expect(screen.getByText('Data Masking')).toBeInTheDocument();
-    expect(screen.getByText('Webhooks')).toBeInTheDocument();
-    expect(screen.getByText('Notifications')).toBeInTheDocument();
-    expect(screen.getByText('SSO')).toBeInTheDocument();
-    expect(screen.getByText('Tenants')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Operations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    for (const removed of ['/tenants', '/data-masking', '/insights', '/executive', '/cloud', '/marketplace']) {
+      expect(hrefs).not.toContain(removed);
+    }
   });
 
-  it('renders navigation links as anchor elements', () => {
+  it('hides admin-only pages from viewers', () => {
+    auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<Sidebar />);
-    // By default, only expanded section links are visible (10 links)
-    const links = screen.getAllByRole('link');
-    expect(links.length).toBe(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Secrets' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('renders all links when all sections are expanded', () => {
+  it('shows the opportunity total reported by the server', async () => {
     render(<Sidebar />);
+    const link = screen.getByRole('link', { name: /^Opportunities/ });
+    await waitFor(() => expect(within(link).getByLabelText('7 opportunities')).toBeInTheDocument());
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/v1/opportunities?limit=1');
+  });
 
-    const operationsButton = screen.getByRole('button', { name: /Operations/i });
-    const adminButton = screen.getByRole('button', { name: /Administration/i });
+  it('shows no badge when the count cannot be loaded', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ error: 'Internal', message: 'boom' }, 500)));
+    render(<Sidebar />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByLabelText(/opportunities$/)).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(operationsButton);
-    fireEvent.click(adminButton);
+  it('renders nothing when signed out', () => {
+    auth.user = null;
+    const { container } = render(<Sidebar />);
+    expect(container).toBeEmptyDOMElement();
+  });
 
-    const links = screen.getAllByRole('link');
-    // 5 (Intelligence) + 5 (Analysis) + 7 (Operations) + 12 (Administration) = 29 items
-    expect(links.length).toBe(24);
+  it('has an operable close control for the mobile drawer', () => {
+    render(<Sidebar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    const closers = screen.getAllByRole('button', { name: 'Close navigation' });
+    expect(closers.length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
   });
 });
-
-

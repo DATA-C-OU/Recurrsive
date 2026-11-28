@@ -1,261 +1,209 @@
-'use client';
-/**
- * Report Scheduling page.
- *
- * Scheduled reports, cron display, run history, and create schedule form.
- */
+"use client";
 
-import { useState, useEffect } from 'react';
-import { Calendar, Clock, Play, Pause, Download, FileText, Trash2, Zap } from 'lucide-react';
-import Header from '@/components/header';
+import { useState, type FormEvent } from "react";
+import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
+import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { useApi } from "@/hooks/useApi";
 import {
-  getSchedules, getScheduleHistory,
-  createSchedule, toggleSchedule as toggleScheduleApi,
-  deleteSchedule, runScheduleNow,
-} from '@/lib/api';
-import type { ReportSchedule, ScheduleRunHistory } from '@/lib/api';
+  createSchedule,
+  deleteSchedule,
+  getScheduleHistory,
+  getSchedules,
+  runScheduleNow,
+  toggleSchedule,
+  REPORT_FORMATS,
+  type ReportSchedule,
+} from "@/lib/api";
+import { errorMessage } from "@/lib/api/client";
+import { useAuth } from "@/lib/auth-context";
+import { hasRole } from "@/lib/navigation";
+import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
 
-type Schedule = ReportSchedule;
-type RunHistory = ScheduleRunHistory;
-function ScheduleStatusBadge({ status }: { status: string }) {
-  return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
-      {status}
-    </span>
-  );
-}
-
-function RunStatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    success: 'bg-green-500/20 text-green-400',
-    failed: 'bg-red-500/20 text-red-400',
-    running: 'bg-blue-500/20 text-blue-400',
-  };
-  return <span className={`px-2 py-0.5 rounded text-xs font-medium ${styles[status]}`}>{status}</span>;
-}
-
-function ReportTypeBadge({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    executive: 'bg-purple-500/20 text-purple-400',
-    technical: 'bg-blue-500/20 text-blue-400',
-    compliance: 'bg-orange-500/20 text-orange-400',
-    custom: 'bg-gray-500/20 text-gray-400',
-  };
-  return <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[type]}`}>{type}</span>;
-}
-
-function getCountdown(target: string): string {
-  const diff = new Date(target).getTime() - Date.now();
-  if (diff <= 0) return 'Now';
-  const days = Math.floor(diff / 86400000);
-  const hours = Math.floor((diff % 86400000) / 3600000);
-  const mins = Math.floor((diff % 3600000) / 60000);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
-}
-
-export default function SchedulingPage() {
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [history, setHistory] = useState<RunHistory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newCron, setNewCron] = useState('');
-  const [newFormat, setNewFormat] = useState('pdf');
+function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [cron, setCron] = useState("0 6 * * 1");
+  const [format, setFormat] = useState<string>("html");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mutating, setMutating] = useState(false);
 
-  const refetchData = async () => {
-    const [sched, hist] = await Promise.all([getSchedules(), getScheduleHistory()]);
-    setSchedules(sched);
-    setHistory(hist);
-  };
-
-  useEffect(() => {
-    refetchData().finally(() => setLoading(false));
-  }, []);
-
-  const handleCreate = async () => {
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
     setError(null);
-    setMutating(true);
     try {
-      await createSchedule({ name: newName, schedule: newCron, format: newFormat });
-      setShowCreate(false);
-      setNewName('');
-      setNewCron('');
-      setNewFormat('pdf');
-      await refetchData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create schedule');
+      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format] });
+      onCreated();
+    } catch (err) {
+      setError(errorMessage(err));
     } finally {
-      setMutating(false);
+      setSaving(false);
     }
-  };
-
-  const handleToggle = async (id: string) => {
-    setError(null);
-    try {
-      await toggleScheduleApi(id);
-      await refetchData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to toggle schedule');
-    }
-  };
-
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Delete schedule "${name}"?`)) return;
-    setError(null);
-    try {
-      await deleteSchedule(id);
-      await refetchData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete schedule');
-    }
-  };
-
-  const handleRunNow = async (id: string) => {
-    setError(null);
-    try {
-      await runScheduleNow(id);
-      await refetchData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to trigger run');
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: 'var(--color-accent)' }} />
-      </div>
-    );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <Header title="Scheduling" subtitle="Manage recurring analysis schedules and view run history" />
-      <div className="flex items-center justify-end">
-        <button onClick={() => setShowCreate(!showCreate)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all" style={{ background: 'var(--color-accent)' }}>
-          <Calendar className="w-4 h-4" /> New Schedule
-        </button>
-      </div>
-
-      {/* Error Banner */}
-      {error && (
-        <div className="rounded-lg px-4 py-3 text-sm bg-red-500/20 text-red-400 flex items-center justify-between">
-          <span>{error}</span>
-          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-300 ml-4 font-bold">×</button>
+    <Section title="New schedule">
+      <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
+        <label className="text-xs text-text-secondary md:col-span-2">
+          <span className="mb-1 block">Name</span>
+          <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Cron expression (UTC)</span>
+          <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Format</span>
+          <select value={format} onChange={(e) => setFormat(e.target.value)} className={inputClass}>
+            {REPORT_FORMATS.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && (
+          <p role="alert" className="text-sm text-red-200 md:col-span-4">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2 md:col-span-4">
+          <button type="submit" disabled={saving} className={buttonClass("primary")}>
+            {saving ? "Creating…" : "Create schedule"}
+          </button>
+          <button type="button" onClick={onCancel} className={buttonClass("secondary")}>
+            Cancel
+          </button>
         </div>
-      )}
+      </form>
+    </Section>
+  );
+}
 
-      {/* Create Form */}
-      {showCreate && (
-        <div className="glass-card rounded-2xl p-5">
-          <h2 className="text-base font-semibold text-text-primary mb-3">Create New Schedule</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input placeholder="Schedule Name" aria-label="Schedule Name" value={newName} onChange={e => setNewName(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-            <input placeholder="Cron Expression (e.g. 0 9 * * 1)" aria-label="Cron Expression" value={newCron} onChange={e => setNewCron(e.target.value)} className="px-3 py-2 rounded-lg text-sm font-mono" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }} />
-            <select value={newFormat} onChange={e => setNewFormat(e.target.value)} aria-label="Report format" className="px-3 py-2 rounded-lg text-sm" style={{ background: 'var(--color-base)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }}>
-              <option value="pdf">PDF</option>
-              <option value="html">HTML</option>
-              <option value="csv">CSV</option>
-            </select>
-          </div>
-          <div className="flex justify-end gap-2 mt-3">
-            <button onClick={() => setShowCreate(false)} className="px-4 py-2 rounded-lg text-sm text-text-secondary">Cancel</button>
-            <button disabled={!newName || !newCron || mutating} onClick={handleCreate} className="px-4 py-2 rounded-lg text-sm font-medium text-white transition-all" style={{ background: newName && newCron ? 'var(--color-accent)' : 'var(--color-border)', opacity: newName && newCron ? 1 : 0.5 }}>
-              {mutating ? 'Creating…' : 'Create'}
+function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSchedule; canEdit: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-text-primary">
+            {s.name} <span className={s.status === "active" ? "text-green-200" : "text-amber-200"}>· {s.status}</span>
+          </p>
+          <p className="text-xs text-text-secondary">
+            <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
+          </p>
+        </div>
+        {canEdit && (
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => act(() => runScheduleNow(s.id))} className={buttonClass("secondary", "sm")}>
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              Run now
+            </button>
+            <button type="button" disabled={busy} onClick={() => act(() => toggleSchedule(s.id))} className={buttonClass("secondary", "sm")}>
+              {s.status === "active" ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+              {s.status === "active" ? "Pause" : "Resume"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act(() => deleteSchedule(s.id))}
+              className={buttonClass("danger", "sm")}
+              aria-label={`Delete schedule ${s.name}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-        </div>
-      )}
-
-      {/* Schedules */}
-      <div className="space-y-3">
-        {schedules.length === 0 && (
-          <div className="glass-card rounded-2xl p-8 text-center">
-            <Calendar className="w-10 h-10 mx-auto mb-3 text-text-tertiary" />
-            <p className="text-sm text-text-secondary">No schedules yet. Create one to automate report generation.</p>
-          </div>
         )}
-        {schedules.map(schedule => (
-          <div key={schedule.id} className="glass-card rounded-2xl p-5 transition-all hover:scale-[1.005]">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-text-tertiary" />
-                  <h2 className="text-sm font-semibold text-text-primary">{schedule.name}</h2>
-                  <ReportTypeBadge type={schedule.reportType} />
-                  <ScheduleStatusBadge status={schedule.status} />
-                  <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-500/20 text-gray-400 uppercase">{schedule.format}</span>
-                </div>
-                <div className="flex items-center gap-4 mt-2 text-xs text-text-tertiary">
-                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {schedule.cronHuman}</span>
-                  <span className="font-mono" style={{ color: 'var(--color-accent)' }}>{schedule.cron}</span>
-                  <span>•</span>
-                  <span>{schedule.recipients.length} recipient{schedule.recipients.length !== 1 ? 's' : ''}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-right mr-1">
-                  <p className="text-xs text-text-tertiary">Next run</p>
-                  <p className="text-sm font-semibold text-text-primary">{getCountdown(schedule.nextRun)}</p>
-                </div>
-                <button onClick={() => handleRunNow(schedule.id)} title="Run Now" className="p-2 rounded-lg transition-all hover:opacity-80" style={{ background: 'var(--color-base)' }}>
-                  <Zap className="w-4 h-4 text-blue-400" />
-                </button>
-                <button onClick={() => handleToggle(schedule.id)} title={schedule.status === 'active' ? 'Pause' : 'Resume'} className="p-2 rounded-lg transition-all hover:opacity-80" style={{ background: 'var(--color-base)' }}>
-                  {schedule.status === 'active' ? <Pause className="w-4 h-4 text-yellow-400" /> : <Play className="w-4 h-4 text-green-400" />}
-                </button>
-                <button onClick={() => handleDelete(schedule.id, schedule.name)} title="Delete" className="p-2 rounded-lg transition-all hover:opacity-80" style={{ background: 'var(--color-base)' }}>
-                  <Trash2 className="w-4 h-4 text-red-400" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
       </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
 
-      {/* Run History */}
-      <div className="glass-card rounded-2xl p-5">
-        <h2 className="text-base font-semibold text-text-primary mb-3 flex items-center gap-2">
-          <Clock className="w-4 h-4" style={{ color: 'var(--color-accent)' }} /> Run History
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-text-tertiary text-xs border-b" style={{ borderColor: 'var(--color-border)' }}>
-                <th scope="col" className="pb-2 font-medium">Report</th>
-                <th scope="col" className="pb-2 font-medium">Status</th>
-                <th scope="col" className="pb-2 font-medium">Started</th>
-                <th scope="col" className="pb-2 font-medium">Completed</th>
-                <th scope="col" className="pb-2 font-medium">Size</th>
-                <th scope="col" className="pb-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map(run => (
-                <tr key={run.id} className="border-b" style={{ borderColor: 'var(--color-border)' }}>
-                  <td className="py-3 text-text-primary">{run.scheduleName}</td>
-                  <td className="py-3"><RunStatusBadge status={run.status} /></td>
-                  <td className="py-3 text-text-tertiary text-xs">{new Date(run.startedAt).toLocaleString()}</td>
-                  <td className="py-3 text-text-tertiary text-xs">{run.completedAt ? new Date(run.completedAt).toLocaleString() : '—'}</td>
-                  <td className="py-3 text-text-secondary text-xs">{run.fileSize}</td>
-                  <td className="py-3">
-                    {run.status === 'success' && (
-                      <button className="p-1.5 rounded-lg transition-all hover:opacity-80" style={{ background: 'var(--color-base)' }}>
-                        <Download className="w-3.5 h-3.5 text-text-tertiary" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+export default function SchedulingPage() {
+  const { user } = useAuth();
+  const canEdit = hasRole(user?.role, "analyst");
+  const [creating, setCreating] = useState(false);
+  const schedules = useApi(() => getSchedules(), []);
+  const history = useApi(() => getScheduleHistory(), []);
+  const refresh = () => {
+    schedules.reload();
+    history.reload();
+  };
+
+  return (
+    <Page
+      title="Scheduling"
+      subtitle="Reports generated on a cron schedule"
+      actions={
+        canEdit && !creating ? (
+          <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New schedule
+          </button>
+        ) : undefined
+      }
+    >
+      {creating && (
+        <NewScheduleForm
+          onCreated={() => {
+            setCreating(false);
+            refresh();
+          }}
+          onCancel={() => setCreating(false)}
+        />
+      )}
+      <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState title="No schedules" />}>
+        {(list) => (
+          <ul className="space-y-3">
+            {list.map((s) => (
+              <ScheduleRow key={s.id} schedule={s} canEdit={canEdit} onChanged={refresh} />
+            ))}
+          </ul>
+        )}
+      </DataView>
+
+      <Section title="Run history">
+        <DataView state={history} loadingLabel="Loading runs…" isEmpty={(p) => p.data.length === 0} empty={<p className="text-sm text-text-secondary">No runs yet.</p>}>
+          {(page) => {
+            const names = new Map((schedules.data ?? []).map((s) => [s.id, s.name]));
+            return (
+              <ul className="divide-y divide-white/5">
+                {page.data.map((r) => (
+                  <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
+                    <span className="text-text-primary">
+                      {names.get(r.scheduleId) ?? r.scheduleId} · {r.format} · {r.status}
+                      {r.error && <span className="text-red-200"> · {r.error}</span>}
+                    </span>
+                    <span className="text-xs text-text-secondary">
+                      {formatDateTime(r.startedAt)} · {formatDuration(r.durationMs)} · {formatBytes(r.sizeBytes)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            );
+          }}
+        </DataView>
+      </Section>
+    </Page>
   );
 }

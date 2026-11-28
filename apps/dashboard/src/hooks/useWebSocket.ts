@@ -1,22 +1,22 @@
 /**
  * @module useWebSocket
  *
- * React hook for consuming real-time WebSocket events from the
- * Recurrsive analysis server.
+ * React hook for real-time events from the Recurrsive API server (`/ws`),
+ * with reconnection (exponential backoff) and connection status.
  *
- * Provides automatic reconnection with exponential backoff,
- * connection status tracking, and typed event handling.
+ * Authentication: the server accepts the session JWT only as a `?token=`
+ * query parameter, and a Next.js route handler cannot proxy a WebSocket
+ * upgrade. The session cookie is HttpOnly, so before each connection the
+ * hook asks the dashboard for the token via `GET /api/auth/ws-token`, a
+ * route that answers same-origin requests only (see
+ * `lib/server/auth-handlers.ts#websocketToken`).
  *
  * @packageDocumentation
  */
 
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useState, useEffect, useRef, useCallback, type RefObject } from 'react';
 
 /** WebSocket connection status. */
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
@@ -30,11 +30,14 @@ export interface WSEvent {
 
 /** Options for the useWebSocket hook. */
 export interface UseWebSocketOptions {
-  /** WebSocket URL. Defaults to ws://localhost:3000/ws */
+  /**
+   * WebSocket URL. Defaults to RECURRSIVE_WS_URL (from the dashboard at
+   * runtime), else NEXT_PUBLIC_API_URL with ws(s):// and `/ws`.
+   */
   url?: string;
-  /** Event types to filter for. If empty, receives all events. */
+  /** Event types to keep. If empty, all events are kept. */
   eventTypes?: string[];
-  /** Whether to auto-connect on mount. Defaults to true. */
+  /** Whether to connect on mount. Defaults to true. */
   autoConnect?: boolean;
   /** Maximum reconnection attempts. Defaults to 10. */
   maxReconnectAttempts?: number;
@@ -44,76 +47,133 @@ export interface UseWebSocketOptions {
 
 /** Return value from the useWebSocket hook. */
 export interface UseWebSocketReturn {
-  /** Current connection status. */
   status: ConnectionStatus;
-  /** Most recent event received (matching filter if set). */
+  /** Most recent event received (matching the filter if set). */
   lastEvent: WSEvent | null;
-  /** All events received during this session (capped at 100). */
+  /** Events received during this session (newest first, capped at 100). */
   events: WSEvent[];
-  /** Number of connected clients (from server). */
+  /** Number of connected clients, when the server reports it. */
   clientCount: number;
-  /** Manually connect to the WebSocket server. */
   connect: () => void;
-  /** Manually disconnect from the WebSocket server. */
   disconnect: () => void;
-  /** Send a message to the server. */
   send: (data: Record<string, unknown>) => void;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/**
- * Derive the WebSocket URL from the API URL. Converts http(s) to ws(s)
- * and appends /ws. Falls back to ws://localhost:3000/ws for local dev.
- *
- * In production with a reverse proxy (EasyPanel), derive the WS URL
- * from the API server's URL since WebSockets can't go through Next.js rewrites.
- */
+/** ws(s)://<api host>/ws derived from NEXT_PUBLIC_API_URL (or same host in the browser). */
 function getDefaultWsUrl(): string {
-  // Server-side or build-time: use env var
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
-  const wsUrl = apiUrl
-    .replace(/^https:/, 'wss:')
-    .replace(/^http:/, 'ws:');
-  return `${wsUrl.replace(/\/$/, '')}/ws`;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (apiUrl) {
+    return `${apiUrl.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:').replace(/\/$/, '')}/ws`;
+  }
+  return 'ws://localhost:3000/ws';
 }
 
-const DEFAULT_URL = getDefaultWsUrl();
+/**
+ * Ask the dashboard for the session token (same-origin route) and, when the
+ * deployment sets RECURRSIVE_WS_URL, the socket URL; null when signed out.
+ */
+async function fetchSocketToken(): Promise<{ token: string; url: string | null } | null> {
+  try {
+    const res = await fetch('/api/auth/ws-token', { cache: 'no-store', credentials: 'same-origin' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: { token?: unknown; url?: unknown } };
+    if (typeof body.data?.token !== 'string') return null;
+    return { token: body.data.token, url: typeof body.data.url === 'string' && body.data.url ? body.data.url : null };
+  } catch {
+    return null;
+  }
+}
+
 const MAX_EVENT_BUFFER = 100;
 const DEFAULT_MAX_RECONNECT = 10;
 const DEFAULT_RECONNECT_DELAY = 1000;
+/** Close codes after which reconnecting cannot help (normal close, auth rejected). */
+const FINAL_CLOSE_CODES = new Set([1000, 4001]);
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
+interface SocketContext {
+  refs: {
+    ws: RefObject<WebSocket | null>;
+    attempts: RefObject<number>;
+    timer: RefObject<ReturnType<typeof setTimeout> | null>;
+    generation: RefObject<number>;
+    mounted: RefObject<boolean>;
+    eventTypes: RefObject<string[]>;
+    config: RefObject<{ url: string; maxReconnectAttempts: number; reconnectBaseDelay: number }>;
+  };
+  setStatus: (s: ConnectionStatus) => void;
+  setClientCount: (n: number) => void;
+  setLastEvent: (e: WSEvent) => void;
+  setEvents: (update: (prev: WSEvent[]) => WSEvent[]) => void;
+}
 
 /**
- * React hook for consuming real-time WebSocket events.
- *
- * @param options - Configuration options.
- * @returns WebSocket state and control functions.
- *
- * @example
- * ```tsx
- * function AnalysisProgress() {
- *   const { status, lastEvent, events } = useWebSocket({
- *     eventTypes: ['analysis:progress', 'analysis:complete'],
- *   });
- *
- *   return (
- *     <div>
- *       <p>Status: {status}</p>
- *       {lastEvent && <p>Last: {lastEvent.type}</p>}
- *     </div>
- *   );
- * }
- * ```
+ * Fetch a token, then open the socket; on an unexpected close, schedule a
+ * reconnect with exponential backoff. `generation` invalidates attempts
+ * started before a disconnect or unmount.
  */
+async function openSocket(ctx: SocketContext, generation: number): Promise<void> {
+  const { refs } = ctx;
+  const stale = () => !refs.mounted.current || generation !== refs.generation.current;
+  const grant = await fetchSocketToken();
+  if (stale()) return;
+  if (!grant) {
+    ctx.setStatus('disconnected');
+    return;
+  }
+
+  const { token } = grant;
+  const url = grant.url ?? refs.config.current.url;
+  let ws: WebSocket;
+  try {
+    ws = new WebSocket(`${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`);
+  } catch {
+    ctx.setStatus('disconnected');
+    return;
+  }
+  refs.ws.current = ws;
+
+  ws.onopen = () => {
+    if (stale()) return;
+    refs.attempts.current = 0;
+    ctx.setStatus('connected');
+    ws.send(JSON.stringify({ type: 'subscribe' }));
+  };
+
+  ws.onmessage = (message: MessageEvent) => {
+    if (!refs.mounted.current) return;
+    let event: WSEvent;
+    try {
+      event = JSON.parse(String(message.data)) as WSEvent;
+    } catch {
+      return; // ignore malformed messages
+    }
+    if (typeof event.data?.['clients'] === 'number') ctx.setClientCount(event.data['clients'] as number);
+    const filter = refs.eventTypes.current;
+    if (filter.length > 0 && !filter.includes(event.type)) return;
+    ctx.setLastEvent(event);
+    ctx.setEvents((prev) => [event, ...prev].slice(0, MAX_EVENT_BUFFER));
+  };
+
+  ws.onclose = (close: CloseEvent) => {
+    if (refs.ws.current === ws) refs.ws.current = null;
+    if (stale()) return;
+    const { maxReconnectAttempts, reconnectBaseDelay } = refs.config.current;
+    if (FINAL_CLOSE_CODES.has(close.code) || refs.attempts.current >= maxReconnectAttempts) {
+      ctx.setStatus('disconnected');
+      return;
+    }
+    ctx.setStatus('reconnecting');
+    const delay = Math.min(reconnectBaseDelay * 2 ** refs.attempts.current, 30_000);
+    refs.attempts.current += 1;
+    refs.timer.current = setTimeout(() => {
+      void openSocket(ctx, generation);
+    }, delay);
+  };
+}
+
 export function useWebSocket(options: UseWebSocketOptions = {}): UseWebSocketReturn {
   const {
-    url = DEFAULT_URL,
+    url = getDefaultWsUrl(),
     eventTypes = [],
     autoConnect = true,
     maxReconnectAttempts = DEFAULT_MAX_RECONNECT,
@@ -126,169 +186,82 @@ export function useWebSocket(options: UseWebSocketOptions = {}): UseWebSocketRet
   const [clientCount, setClientCount] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectAttemptsRef = useRef(0);
-  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attemptsRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const generationRef = useRef(0);
   const mountedRef = useRef(true);
-  // Stabilize eventTypes reference to prevent infinite reconnection loop
-  // when callers pass a new array literal on each render
   const eventTypesRef = useRef(eventTypes);
-  eventTypesRef.current = eventTypes;
+  const configRef = useRef({ url, maxReconnectAttempts, reconnectBaseDelay });
 
-  /** Clear any pending reconnect timer. */
-  const clearReconnectTimer = useCallback(() => {
-    if (reconnectTimerRef.current) {
-      clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+  useEffect(() => {
+    eventTypesRef.current = eventTypes;
+    configRef.current = { url, maxReconnectAttempts, reconnectBaseDelay };
+  });
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
   }, []);
 
-  /** Disconnect from the WebSocket server. */
-  const disconnect = useCallback(() => {
-    clearReconnectTimer();
-    reconnectAttemptsRef.current = maxReconnectAttempts; // Prevent auto-reconnect
-    if (wsRef.current) {
-      wsRef.current.close(1000, 'Client disconnect');
-      wsRef.current = null;
-    }
-    if (mountedRef.current) {
-      setStatus('disconnected');
-    }
-  }, [clearReconnectTimer, maxReconnectAttempts]);
-
-  /** Send a message to the server. */
-  const send = useCallback((data: Record<string, unknown>) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(data));
-    }
-  }, []);
-
-  /** Connect to the WebSocket server. */
   const connect = useCallback(() => {
-    // Don't connect if already connected or connecting
-    if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) {
-      return;
-    }
+    const ws = wsRef.current;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    clearTimer();
+    attemptsRef.current = 0;
+    const generation = ++generationRef.current;
+    setStatus('connecting');
+    void openSocket(
+      {
+        refs: { ws: wsRef, attempts: attemptsRef, timer: timerRef, generation: generationRef, mounted: mountedRef, eventTypes: eventTypesRef, config: configRef },
+        setStatus,
+        setClientCount,
+        setLastEvent,
+        setEvents,
+      },
+      generation,
+    );
+  }, [clearTimer]);
 
-    clearReconnectTimer();
-    reconnectAttemptsRef.current = 0;
+  const disconnect = useCallback(() => {
+    clearTimer();
+    generationRef.current += 1;
+    wsRef.current?.close(1000, 'Client disconnect');
+    wsRef.current = null;
+    if (mountedRef.current) setStatus('disconnected');
+  }, [clearTimer]);
 
-    if (mountedRef.current) {
-      setStatus('connecting');
-    }
+  const send = useCallback((data: Record<string, unknown>) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(data));
+  }, []);
 
-    try {
-      // Attach JWT token for server-side WebSocket authentication
-      let wsUrl = url;
-      if (typeof window !== 'undefined') {
-        const token = localStorage.getItem('recurrsive_token');
-        if (token) {
-          const separator = wsUrl.includes('?') ? '&' : '?';
-          wsUrl = `${wsUrl}${separator}token=${encodeURIComponent(token)}`;
-        }
-      }
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (mountedRef.current) {
-          setStatus('connected');
-          reconnectAttemptsRef.current = 0;
-        }
-
-        // Subscribe to events
-        ws.send(JSON.stringify({ type: 'subscribe' }));
-      };
-
-      ws.onmessage = (messageEvent: MessageEvent) => {
-        try {
-          const event = JSON.parse(messageEvent.data as string) as WSEvent;
-
-          // Update client count if present
-          if (typeof event.data?.['clients'] === 'number') {
-            if (mountedRef.current) {
-              setClientCount(event.data['clients'] as number);
-            }
-          }
-
-          // Apply event type filter
-          if (eventTypesRef.current.length > 0 && !eventTypesRef.current.includes(event.type)) {
-            return;
-          }
-
-          if (mountedRef.current) {
-            setLastEvent(event);
-            setEvents((prev) => {
-              const updated = [event, ...prev];
-              return updated.slice(0, MAX_EVENT_BUFFER);
-            });
-          }
-        } catch {
-          // Ignore malformed messages
-        }
-      };
-
-      ws.onclose = (closeEvent: CloseEvent) => {
-        wsRef.current = null;
-
-        if (!mountedRef.current) return;
-
-        // Don't reconnect on intentional close
-        if (closeEvent.code === 1000) {
-          setStatus('disconnected');
-          return;
-        }
-
-        // Attempt reconnection with exponential backoff
-        if (reconnectAttemptsRef.current < maxReconnectAttempts) {
-          setStatus('reconnecting');
-          const delay = reconnectBaseDelay * Math.pow(2, reconnectAttemptsRef.current);
-          reconnectAttemptsRef.current++;
-
-          reconnectTimerRef.current = setTimeout(() => {
-            if (mountedRef.current) {
-              connect();
-            }
-          }, Math.min(delay, 30000)); // Cap at 30 seconds
-        } else {
-          setStatus('disconnected');
-        }
-      };
-
-      ws.onerror = () => {
-        // onclose will fire after onerror, handle reconnect there
-      };
-    } catch {
-      if (mountedRef.current) {
-        setStatus('disconnected');
-      }
-    }
-  }, [url, clearReconnectTimer, maxReconnectAttempts, reconnectBaseDelay]);
-
-  // Auto-connect on mount
   useEffect(() => {
     mountedRef.current = true;
-
+    let started = false;
     if (autoConnect) {
-      connect();
+      // Deferred so the 'connecting' state update happens outside the effect body.
+      const t = setTimeout(() => {
+        started = true;
+        connect();
+      }, 0);
+      return () => {
+        clearTimeout(t);
+        mountedRef.current = false;
+        generationRef.current += 1;
+        clearTimer();
+        if (started) wsRef.current?.close(1000, 'Component unmount');
+        wsRef.current = null;
+      };
     }
-
     return () => {
       mountedRef.current = false;
-      clearReconnectTimer();
-      if (wsRef.current) {
-        wsRef.current.close(1000, 'Component unmount');
-        wsRef.current = null;
-      }
+      generationRef.current += 1;
+      clearTimer();
+      wsRef.current?.close(1000, 'Component unmount');
+      wsRef.current = null;
     };
-  }, [autoConnect, connect, clearReconnectTimer]);
+  }, [autoConnect, connect, clearTimer]);
 
-  return {
-    status,
-    lastEvent,
-    events,
-    clientCount,
-    connect,
-    disconnect,
-    send,
-  };
+  return { status, lastEvent, events, clientCount, connect, disconnect, send };
 }

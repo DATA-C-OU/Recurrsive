@@ -1,228 +1,427 @@
 'use client';
-import { useState, useCallback, useId, useEffect } from 'react';
-import Header from "@/components/header";
-import { Globe, Bell, Shield, Palette, Loader2 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { getSettingsSections } from '@/lib/api';
-import type { SettingsSection, SettingsField } from '@/lib/api';
-import { apiFetch } from '@/lib/api/client';
 
-// ---------------------------------------------------------------------------
-// Icon map — resolve icon name strings from the API to Lucide components
-// ---------------------------------------------------------------------------
+/**
+ * Settings: the signed-in account (password, sessions, API keys) and the
+ * deployment's configuration. Deployment values are shown read-only; only
+ * the analyzers and the reasoning default are editable (admin), and every
+ * change is saved to the server or reported as failed with its message.
+ */
 
-const ICON_MAP: Record<string, LucideIcon> = { Globe, Bell, Shield, Palette };
+import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Copy, KeyRound, LogOut, Plus, Trash2 } from 'lucide-react';
+import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { DataView, isEmptyList } from '@/components/data-state';
+import { useApi } from '@/hooks/useApi';
+import {
+  changePassword,
+  createApiKey,
+  getApiKeys,
+  getConfig,
+  getSessions,
+  revokeApiKey,
+  revokeOtherSessions,
+  revokeSession,
+  updateConfig,
+  type EffectiveConfig,
+} from '@/lib/api';
+import { errorMessage } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole } from '@/lib/navigation';
+import { formatDateTime } from '@/lib/format';
+import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
 
-// ---------------------------------------------------------------------------
-// Defaults map
-// ---------------------------------------------------------------------------
-
-function buildDefaults(sections: SettingsSection[]): Record<string, string | boolean> {
-  const defaults: Record<string, string | boolean> = {};
-  for (const section of sections) {
-    for (const setting of section.settings) {
-      defaults[setting.key] = setting.defaultValue;
-    }
-  }
-  return defaults;
-}
-
-// ---------------------------------------------------------------------------
-// Toggle component (accessible)
-// ---------------------------------------------------------------------------
-
-function Toggle({
-  id,
-  checked,
-  onChange,
-  label,
-}: {
-  id: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-}) {
+function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
+  if (!result) return null;
   return (
-    <button
-      id={id}
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue ${
-        checked ? 'bg-accent-blue' : 'bg-white/10'
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? 'left-[1.375rem]' : 'left-0.5'
-        }`}
-      />
-    </button>
+    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+      {result.message}
+    </p>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page component
-// ---------------------------------------------------------------------------
+// ─── Account ─────────────────────────────────────────────────────────────────
 
-export default function SettingsPage() {
-  const baseId = useId();
-  const [sections, setSections] = useState<SettingsSection[]>([]);
-  const [values, setValues] = useState<Record<string, string | boolean>>({});
-  const [saved, setSaved] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+function ChangePasswordForm() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  // Load settings sections from API (pure mock fallback) and hydrate from localStorage
-  useEffect(() => {
-    getSettingsSections()
-      .then((s) => {
-        setSections(s);
-        const defaults = buildDefaults(s);
-        try {
-          const stored = localStorage.getItem('recurrsive-settings');
-          if (stored) {
-            const parsed = JSON.parse(stored) as Record<string, string | boolean>;
-            setValues({ ...defaults, ...parsed });
-          } else {
-            setValues(defaults);
-          }
-        } catch {
-          // localStorage unavailable or corrupt — use defaults
-          setValues(defaults);
-        }
-      })
-      .catch(() => setError('Failed to load settings.'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleChange = useCallback((key: string, value: string | boolean) => {
-    setValues((prev) => ({ ...prev, [key]: value }));
-    setSaved(false);
-  }, []);
-
-  const handleSave = useCallback(async () => {
-    try {
-      // Persist to server
-      await apiFetch('/api/v1/config', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-        unwrap: false,
-      });
-      // Also persist to localStorage as fallback
-      localStorage.setItem('recurrsive-settings', JSON.stringify(values));
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch {
-      // Fall back to localStorage-only persistence
-      try {
-        localStorage.setItem('recurrsive-settings', JSON.stringify(values));
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      } catch {
-        // localStorage unavailable — no-op
-      }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const invalid = validatePassword(next) ?? (next !== confirm ? 'The new passwords do not match.' : null);
+    if (invalid) {
+      setResult({ ok: false, message: invalid });
+      return;
     }
-  }, [values]);
-
-  const handleReset = useCallback(() => {
-    setValues(buildDefaults(sections));
-    setSaved(false);
+    setSaving(true);
+    setResult(null);
     try {
-      localStorage.removeItem('recurrsive-settings');
-    } catch {
-      // no-op
+      await changePassword(current, next);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      setResult({ ok: true, message: 'Password changed.' });
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    } finally {
+      setSaving(false);
     }
-  }, [sections]);
-
-  if (loading) {
-    return (
-      <div className="flex flex-col min-h-screen">
-        <Header title="Settings" subtitle="Configure your Recurrsive dashboard" />
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--color-accent)' }} />
-        </div>
-      </div>
-    );
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <Header title="Settings" subtitle="Configure your Recurrsive dashboard" />
-      <div className="flex-1 p-6 space-y-6 max-w-3xl">
-        {error && (
-          <div className="rounded-xl px-4 py-3 bg-red-500/10 border border-red-500/30 flex items-center justify-between">
-            <span className="text-sm text-red-400">{error}</span>
-            <button onClick={() => setError(null)} className="text-xs text-red-400 hover:text-red-300">Dismiss</button>
-          </div>
-        )}
-        {sections.map((section, i) => {
-          const Icon = ICON_MAP[section.icon] ?? Globe;
-          return (
-            <fieldset
-              key={section.title}
-              className="glass-card p-5 space-y-4 border-0"
-              style={{ animationDelay: `${i * 60}ms` }}
-            >
-              <legend className="sr-only">{section.title}</legend>
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5">
-                  <Icon className="h-4.5 w-4.5 text-text-secondary" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-text-primary">{section.title}</h3>
-                  <p className="text-xs text-text-muted">{section.description}</p>
-                </div>
-              </div>
-              <div className="space-y-3 pl-12">
-                {section.settings.map((setting: SettingsField) => {
-                  const inputId = `${baseId}-${setting.key}`;
-                  return (
-                    <div key={setting.key} className="flex items-center justify-between gap-4">
-                      <label htmlFor={inputId} className="text-sm text-text-secondary">
-                        {setting.label}
-                      </label>
-                      {setting.type === 'toggle' ? (
-                        <Toggle
-                          id={inputId}
-                          checked={values[setting.key] as boolean}
-                          onChange={(v) => handleChange(setting.key, v)}
-                          label={setting.label}
-                        />
-                      ) : (
-                        <input
-                          id={inputId}
-                          type={setting.type}
-                          value={values[setting.key] as string}
-                          onChange={(e) => handleChange(setting.key, e.target.value)}
-                          className="rounded-lg bg-white/5 border border-white/5 px-3 py-1.5 text-sm text-text-primary outline-none focus:border-accent-blue/40 transition-colors w-64 text-right"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </fieldset>
-          );
-        })}
-
-        <div className="flex justify-end gap-3">
-          <button
-            onClick={handleReset}
-            className="rounded-xl bg-white/5 border border-white/5 px-5 py-2.5 text-sm font-medium text-text-secondary hover:bg-white/8 transition-colors"
-          >
-            Reset to Defaults
-          </button>
-          <button
-            onClick={handleSave}
-            className="rounded-xl bg-accent-blue px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-600 transition-colors"
-          >
-            {saved ? '✓ Saved' : 'Save Changes'}
-          </button>
-        </div>
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-3" noValidate aria-label="Change password">
+      <label className="text-xs text-text-secondary">
+        <span className="mb-1 block">Current password</span>
+        <input required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+      </label>
+      <label className="text-xs text-text-secondary">
+        <span className="mb-1 block">New password ({PASSWORD_MIN}+ characters)</span>
+        <input
+          required
+          type="password"
+          autoComplete="new-password"
+          minLength={PASSWORD_MIN}
+          maxLength={PASSWORD_MAX}
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          className={inputClass}
+        />
+      </label>
+      <label className="text-xs text-text-secondary">
+        <span className="mb-1 block">Confirm new password</span>
+        <input required type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3 md:col-span-3">
+        <button type="submit" disabled={saving || !current || !next} className={buttonClass('primary')}>
+          {saving ? 'Saving…' : 'Change password'}
+        </button>
+        <Feedback result={result} />
       </div>
-    </div>
+    </form>
+  );
+}
+
+function SessionsPanel() {
+  const sessions = useApi(() => getSessions(), []);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  async function act(fn: () => Promise<string>) {
+    setResult(null);
+    try {
+      setResult({ ok: true, message: await fn() });
+      sessions.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    }
+  }
+
+  return (
+    <Section
+      title="Active sessions"
+      description="Where your account is signed in. Signing out of this browser uses Sign out in the account menu."
+      actions={
+        <button
+          type="button"
+          onClick={() =>
+            act(async () => {
+              const r = await revokeOtherSessions();
+              return `Signed out ${r.revoked} other session${r.revoked === 1 ? '' : 's'}.`;
+            })
+          }
+          className={buttonClass('secondary', 'sm')}
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          Sign out everywhere else
+        </button>
+      }
+    >
+      <Feedback result={result} />
+      <DataView state={sessions} loadingLabel="Loading sessions…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No sessions.</p>}>
+        {(list) => (
+          <ul className="divide-y divide-white/5">
+            {list.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="text-text-primary">
+                    {s.user_agent ?? 'Unknown client'}
+                    {s.current && <span className="ml-2 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs text-blue-100">this browser</span>}
+                  </p>
+                  <p className="text-xs text-text-secondary">
+                    {s.ip_address ?? 'unknown address'} · signed in {formatDateTime(s.created_at)} via {s.method ?? 'password'} · last seen{' '}
+                    {formatDateTime(s.last_seen_at)} · expires {formatDateTime(s.expires_at)}
+                  </p>
+                </div>
+                {!s.current && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      act(async () => {
+                        await revokeSession(s.id);
+                        return 'Session signed out.';
+                      })
+                    }
+                    className={buttonClass('secondary', 'sm')}
+                  >
+                    Sign out
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataView>
+    </Section>
+  );
+}
+
+function ApiKeysPanel() {
+  const keys = useApi(() => getApiKeys(), []);
+  const [name, setName] = useState('');
+  const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setResult(null);
+    try {
+      const r = await createApiKey(name.trim());
+      setCreated({ name: r.info.name, key: r.key });
+      setName('');
+      keys.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    }
+  }
+
+  async function revoke(id: string) {
+    setResult(null);
+    try {
+      await revokeApiKey(id);
+      keys.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    }
+  }
+
+  return (
+    <Section title="API keys" description="For CI and scripts. A key carries the role of the admin who created it.">
+      <form onSubmit={create} className="mb-4 flex flex-wrap items-end gap-2">
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Name</span>
+          <input required value={name} onChange={(e) => setName(e.target.value)} className={`${inputClass} w-56`} />
+        </label>
+        <button type="submit" disabled={!name.trim()} className={buttonClass('primary')}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Create key
+        </button>
+      </form>
+      {created && (
+        <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+          <p className="font-medium">Key “{created.name}” created. Copy it now: it will not be shown again.</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="break-all text-text-primary">{created.key}</code>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(created.key)}
+              className={buttonClass('secondary', 'sm')}
+              aria-label="Copy API key"
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+      <Feedback result={result} />
+      <DataView state={keys} loadingLabel="Loading API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No API keys.</p>}>
+        {(list) => (
+          <ul className="divide-y divide-white/5">
+            {list.map((k) => (
+              <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-text-primary">
+                  <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+                  {k.name}{' '}
+                  <span className="text-xs text-text-secondary">
+                    {k.role} · created {formatDateTime(k.createdAt)} · last used {k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'never'}
+                    {k.expiresAt ? ` · expires ${formatDateTime(k.expiresAt)}` : ''}
+                  </span>
+                </span>
+                <button type="button" onClick={() => revoke(k.id)} className={buttonClass('danger', 'sm')} aria-label={`Revoke API key ${k.name}`}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataView>
+    </Section>
+  );
+}
+
+// ─── Deployment configuration ────────────────────────────────────────────────
+
+function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState<Set<string>>(() => new Set(config.analyzers.filter((a) => a.enabled).map((a) => a.id)));
+  const [reasoning, setReasoning] = useState(config.reasoning.enabled_by_default);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const initialEnabled = config.analyzers.filter((a) => a.enabled).map((a) => a.id).sort().join(',');
+  const analyzersChanged = [...enabled].sort().join(',') !== initialEnabled;
+  const reasoningChanged = reasoning !== config.reasoning.enabled_by_default;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (enabled.size === 0) {
+      setResult({ ok: false, message: 'Enable at least one analyzer.' });
+      return;
+    }
+    setSaving(true);
+    setResult(null);
+    try {
+      await updateConfig({
+        ...(analyzersChanged ? { enabled_analyzers: [...enabled] } : {}),
+        ...(reasoningChanged ? { enable_reasoning: reasoning } : {}),
+      });
+      setResult({ ok: true, message: 'Saved. The next analysis uses these settings.' });
+      onSaved();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Section
+      title="Analysis"
+      description={
+        <>
+          Applies to the next analysis{config.updated_at ? ` · last changed ${formatDateTime(config.updated_at)}` : ''}. Individual rules are
+          switched on the{' '}
+          <Link href="/rules" className="text-blue-300 hover:underline">
+            Rules
+          </Link>{' '}
+          page.
+        </>
+      }
+    >
+      <form onSubmit={save} className="space-y-4">
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-text-primary">Analyzers</legend>
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {config.analyzers.map((a) => (
+              <label key={a.id} className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={!canEdit}
+                  checked={enabled.has(a.id)}
+                  onChange={(e) =>
+                    setEnabled((prev) => {
+                      const next = new Set(prev);
+                      if (e.target.checked) next.add(a.id);
+                      else next.delete(a.id);
+                      return next;
+                    })
+                  }
+                />
+                <span className="text-text-primary">
+                  {a.name}
+                  <span className="block text-xs text-text-secondary">
+                    {a.rules} rules{a.rules_disabled > 0 ? `, ${a.rules_disabled} disabled` : ''}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-text-primary">Language-model explanations</legend>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              disabled={!canEdit}
+              checked={reasoning}
+              onChange={(e) => setReasoning(e.target.checked)}
+            />
+            <span className="text-text-primary">
+              Ask the model to explain the top opportunities after each analysis
+              <span className="block text-xs text-text-secondary">
+                {config.reasoning.configured
+                  ? `Provider ${config.reasoning.provider} is configured on the server.`
+                  : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
+                Explanations never change scores, impact or effort.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={saving || (!analyzersChanged && !reasoningChanged)} className={buttonClass('primary')}>
+              {saving ? 'Saving…' : 'Save analysis settings'}
+            </button>
+            <Feedback result={result} />
+          </div>
+        ) : (
+          <p className="text-xs text-text-secondary">Only an admin can change these settings.</p>
+        )}
+      </form>
+    </Section>
+  );
+}
+
+function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
+  const rows: Array<[string, string]> = [
+    ['Server version', c.version],
+    ['Current project', c.project ? c.project.info?.name ?? c.project.root : 'None analysed yet'],
+    ['Project root', c.project?.root ?? '—'],
+    ['Knowledge graph', c.graph.provider],
+    ['Record store', c.store.backend],
+    ['Session lifetime', `${c.security.session_max_age_minutes} minutes`],
+    ['API rate limit', c.security.rate_limit ? `${c.security.rate_limit.max} requests per ${c.security.rate_limit.window_seconds} s` : 'Off'],
+    ['SAML providers', String(c.security.sso_providers)],
+    ['Setup token required', c.security.setup_token_required ? 'Yes' : 'No'],
+  ];
+  return (
+    <Section title="Deployment" description="Set through the server's environment; read-only here.">
+      <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
+            <dt className="text-text-secondary">{k}</dt>
+            <dd className="break-all text-right text-text-primary">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+}
+
+export default function SettingsPage() {
+  const { user } = useAuth();
+  const isAdmin = hasRole(user?.role, 'admin');
+  const config = useApi(() => getConfig(), []);
+
+  return (
+    <Page title="Settings" subtitle="Your account and this deployment's configuration">
+      <Section title="Account" description={user ? `${user.displayName || user.username} · ${user.role}` : undefined}>
+        <ChangePasswordForm />
+      </Section>
+      <SessionsPanel />
+      {isAdmin && <ApiKeysPanel />}
+      <DataView state={config} loadingLabel="Loading configuration…">
+        {(c) => (
+          <>
+            <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />
+            <DeploymentValues config={c} />
+          </>
+        )}
+      </DataView>
+    </Page>
   );
 }

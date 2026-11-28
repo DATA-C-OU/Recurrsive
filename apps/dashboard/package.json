@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/dashboard",
   "version": "0.5.7",
-  "description": "Engineering Intelligence Dashboard — 45+ pages with real-time WebSocket updates",
+  "description": "Recurrsive web dashboard: findings, opportunities and administration for the Recurrsive API server",
   "license": "Apache-2.0",
   "private": true,
   "repository": {
@@ -15,7 +15,8 @@
     "start": "next start --port 3100",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:api": "node scripts/check-api-contract.mjs"
   },
   "dependencies": {
     "next": "16.2.9",

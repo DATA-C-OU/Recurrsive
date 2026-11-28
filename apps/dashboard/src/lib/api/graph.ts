@@ -1,12 +1,10 @@
 /**
  * @module Graph API
  *
- * Knowledge graph queries and entity operations.
+ * Knowledge graph built by the analysis engine.
  */
 
-import { apiFetch } from './client';
-
-// ─── Types ───────────────────────────────────────────────────────────────────
+import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
 
 export interface GraphStats {
   total_entities: number;
@@ -20,91 +18,45 @@ export interface GraphEntity {
   name: string;
   type: string;
   qualified_name?: string;
-  description?: string;
+  source?: string;
+  source_location?: { file?: string; start_line?: number; end_line?: number };
   properties?: Record<string, unknown>;
+  tags?: string[];
+  created_at?: string;
+  updated_at?: string;
 }
 
-export interface SystemNode {
+export interface GraphRelationship {
   id: string;
-  name: string;
   type: string;
-  health: number;
-  connections: string[];
+  source_id: string;
+  target_id: string;
+  properties?: Record<string, unknown>;
+  confidence?: number;
+  source?: string;
 }
 
-// ─── API ─────────────────────────────────────────────────────────────────────
-
-/**
- * Get graph statistics from `GET /api/v1/graph/stats`.
- */
-export async function getGraphStats(): Promise<GraphStats> {
-  try {
-    return await apiFetch<GraphStats>("/api/v1/graph/stats");
-  } catch {
-    return {
-      total_entities: 0,
-      total_relationships: 0,
-      entities_by_type: {},
-      relationships_by_type: {},
-    };
-  }
+/** `GET /api/v1/graph/stats` */
+export function getGraphStats(): Promise<GraphStats> {
+  return apiFetch<GraphStats>('/api/v1/graph/stats');
 }
 
-/**
- * Get entities by type from `GET /api/v1/graph/entities`.
- */
-export async function getGraphEntities(type?: string, search?: string, limit = 50): Promise<GraphEntity[]> {
-  const query = new URLSearchParams();
-  if (type) query.set("type", type);
-  if (search) query.set("search", search);
-  query.set("limit", String(limit));
-
-  try {
-    return await apiFetch<GraphEntity[]>(
-      `/api/v1/graph/entities?${query.toString()}`,
-    );
-  } catch {
-    return [];
-  }
+/** `GET /api/v1/graph/entities` */
+export function getGraphEntities(params: { type?: string; search?: string; limit?: number } = {}): Promise<Page<GraphEntity>> {
+  return apiFetchPage<GraphEntity>(`/api/v1/graph/entities${query({ ...params })}`);
 }
 
-/**
- * Full-text search for entities via `GET /api/v1/graph/search`.
- *
- * Uses FTS5 with BM25 ranking for fast, relevant results.
- */
-export async function searchGraphEntities(
-  q: string,
-  type?: string,
-  limit = 50,
-): Promise<GraphEntity[]> {
-  const query = new URLSearchParams();
-  query.set("q", q);
-  if (type) query.set("type", type);
-  query.set("limit", String(limit));
-
-  try {
-    return await apiFetch<GraphEntity[]>(
-      `/api/v1/graph/search?${query.toString()}`,
-    );
-  } catch {
-    return [];
-  }
+/** `GET /api/v1/graph/search` — full-text entity search. */
+export async function searchGraphEntities(q: string, params: { type?: string; limit?: number } = {}): Promise<GraphEntity[]> {
+  return (await apiFetchPage<GraphEntity>(`/api/v1/graph/search${query({ q, ...params })}`)).data;
 }
 
-/**
- * Get entity with relationships from `GET /api/v1/graph/entities/:id`.
- */
-export async function getEntityWithRelationships(id: string): Promise<{
-  entity: GraphEntity;
-  relationships: Array<{ type: string; source_id: string; target_id: string }>;
-} | null> {
-  try {
-    return await apiFetch<{
-      entity: GraphEntity;
-      relationships: Array<{ type: string; source_id: string; target_id: string }>;
-    }>(`/api/v1/graph/entities/${encodeURIComponent(id)}`);
-  } catch {
-    return null;
-  }
+/** `GET /api/v1/graph/entities/:id` — the entity and its relationships. */
+export function getEntityWithRelationships(id: string): Promise<{ entity: GraphEntity; relationships: GraphRelationship[] }> {
+  return apiFetch(`/api/v1/graph/entities/${seg(id)}`);
+}
+
+/** `GET /api/v1/graph/entities/:id/neighbors` — the entity and the entities it is connected to. */
+export function getEntityNeighbors(id: string): Promise<{ center: GraphEntity; entities: GraphEntity[]; relationships?: GraphRelationship[] }> {
+  return apiFetch(`/api/v1/graph/entities/${seg(id)}/neighbors`);
 }

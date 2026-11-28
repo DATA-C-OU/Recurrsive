@@ -1,127 +1,44 @@
 /**
- * Tests for the OpportunitiesList component.
+ * Tests for the OpportunitiesList component (overview's top opportunities).
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import OpportunitiesList from '../../components/opportunities-list';
-import type { Opportunity } from '../../lib/api';
+import { makeOpportunity } from '../fixtures';
 
-// Mock CategoryBadge and SeverityBadge
-vi.mock('@/components/category-badge', () => ({
-  default: ({ category }: { category: string }) => (
-    <span data-testid="category-badge">{category}</span>
-  ),
-  SeverityBadge: ({ severity }: { severity: string }) => (
-    <span data-testid="severity-badge">{severity}</span>
-  ),
-}));
-
-const SAMPLE_OPPORTUNITIES: Opportunity[] = [
-  {
-    id: 'opp-1',
-    title: 'Extract shared utilities',
-    description: 'Move common helpers to a shared module',
-    categories: ['refactoring'],
-    severity: 'high',
-    score: 85,
-    impact: 80,
-    confidence: 90,
-    effort: 30,
-    risk: 20,
-    roi: 70,
-    rootCauses: ['Code duplication'],
-    evidence: [],
-    affectedComponents: ['utils.ts'],
-    solution: [],
-    createdAt: '2024-01-01',
-  },
-  {
-    id: 'opp-2',
-    title: 'Add error boundaries',
-    description: 'Components lack error boundaries',
-    categories: ['reliability'],
-    severity: 'medium',
-    score: 65,
-    impact: 60,
-    confidence: 85,
-    effort: 20,
-    risk: 10,
-    roi: 50,
-    rootCauses: ['Missing error handling'],
-    evidence: [],
-    affectedComponents: ['App.tsx'],
-    solution: [],
-    createdAt: '2024-01-02',
-  },
-  {
-    id: 'opp-3',
-    title: 'Optimize re-renders',
-    description: 'Unnecessary re-renders in list components',
-    categories: ['performance'],
-    severity: 'low',
-    score: 45,
-    impact: 40,
-    confidence: 75,
-    effort: 15,
-    risk: 5,
-    roi: 30,
-    rootCauses: ['Missing memoization'],
-    evidence: [],
-    affectedComponents: ['List.tsx'],
-    solution: [],
-    createdAt: '2024-01-03',
-  },
-];
+const LIST = Array.from({ length: 7 }, (_, i) => makeOpportunity({ id: `opp-${i}`, title: `Opportunity ${i}` }));
 
 describe('OpportunitiesList', () => {
-  it('renders section title', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    expect(screen.getByText('Top Opportunities')).toBeInTheDocument();
+  it('renders the section title and a link to all opportunities', () => {
+    render(<OpportunitiesList opportunities={LIST} />);
+    expect(screen.getByRole('heading', { name: 'Top opportunities' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /All opportunities/ })).toHaveAttribute('href', '/opportunities');
   });
 
-  it('renders opportunity titles', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    expect(screen.getByText('Extract shared utilities')).toBeInTheDocument();
-    expect(screen.getByText('Add error boundaries')).toBeInTheDocument();
-    expect(screen.getByText('Optimize re-renders')).toBeInTheDocument();
+  it('keeps the server order and shows five', () => {
+    render(<OpportunitiesList opportunities={LIST} />);
+    const items = within(screen.getByRole('list', { name: 'Top opportunities' })).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items[0]).toHaveTextContent('Opportunity 0');
   });
 
-  it('renders scores', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    expect(screen.getByText('85')).toBeInTheDocument();
-    expect(screen.getByText('65')).toBeInTheDocument();
-    expect(screen.getByText('45')).toBeInTheDocument();
+  it('shows effort, confidence and impact as the server states them', () => {
+    render(<OpportunitiesList opportunities={LIST.slice(0, 1)} />);
+    const item = screen.getByRole('listitem');
+    expect(item).toHaveTextContent('effort 0.6 h');
+    expect(item).toHaveTextContent('confidence 95%');
+    expect(item).toHaveTextContent('Impact not quantified');
+    expect(item).not.toHaveTextContent(/score|ROI/i);
   });
 
-  it('renders category badges', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    const badges = screen.getAllByTestId('category-badge');
-    expect(badges.length).toBeGreaterThanOrEqual(3);
+  it('links each opportunity to its page', () => {
+    render(<OpportunitiesList opportunities={LIST.slice(0, 1)} />);
+    expect(screen.getByRole('link', { name: /Opportunity 0/ })).toHaveAttribute('href', '/opportunities/opp-0');
   });
 
-  it('renders severity badges', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    const badges = screen.getAllByTestId('severity-badge');
-    expect(badges.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it('limits display to 5 opportunities', () => {
-    const many = Array.from({ length: 10 }, (_, i) => ({
-      ...SAMPLE_OPPORTUNITIES[0],
-      id: `opp-${i}`,
-      title: `Opportunity ${i}`,
-    }));
-    render(<OpportunitiesList opportunities={many} />);
-    // Should show max 5
-    expect(screen.getByText('Opportunity 0')).toBeInTheDocument();
-    expect(screen.getByText('Opportunity 4')).toBeInTheDocument();
-    expect(screen.queryByText('Opportunity 5')).not.toBeInTheDocument();
-  });
-
-  it('renders view all link', () => {
-    render(<OpportunitiesList opportunities={SAMPLE_OPPORTUNITIES} />);
-    const viewAll = screen.getByText('Explore All Opportunities');
-    expect(viewAll.closest('a')).toHaveAttribute('href', '/opportunities');
+  it('shows an empty state', () => {
+    render(<OpportunitiesList opportunities={[]} />);
+    expect(screen.getByText('No opportunities found yet.')).toBeInTheDocument();
   });
 });

@@ -1,228 +1,74 @@
-import Header from "@/components/header";
-import { getSnapshots } from "@/lib/api";
-import {
-  Camera,
-  ChevronDown,
-  Clock,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  ShieldAlert,
-  Lightbulb,
-  Play,
-  CalendarClock,
-  GitBranch,
-} from "lucide-react";
+"use client";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+import { Download } from "lucide-react";
+import { Page } from "@/components/page";
+import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { buttonClass } from "@/components/page";
+import { useApi } from "@/hooks/useApi";
+import { getTimelineSnapshots } from "@/lib/api";
+import { formatDateTime, humanize } from "@/lib/format";
 
-function getScoreColor(score: number): string {
-  if (score >= 85) return "text-green-400";
-  if (score >= 70) return "text-blue-400";
-  if (score >= 55) return "text-amber-400";
-  return "text-red-400";
-}
-
-function getScoreBg(score: number): string {
-  if (score >= 85) return "bg-green-500";
-  if (score >= 70) return "bg-blue-500";
-  if (score >= 55) return "bg-amber-500";
-  return "bg-red-500";
-}
-
-const TRIGGER_STYLES: Record<string, { bg: string; text: string; border: string; icon: typeof Clock }> = {
-  scheduled: { bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/20", icon: CalendarClock },
-  manual: { bg: "bg-purple-500/10", text: "text-purple-400", border: "border-purple-500/20", icon: Play },
-  ci: { bg: "bg-cyan-500/10", text: "text-cyan-400", border: "border-cyan-500/20", icon: GitBranch },
-};
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Page component (server component)
-// ---------------------------------------------------------------------------
-
-export default async function SnapshotsPage() {
-  let snapshots: Awaited<ReturnType<typeof getSnapshots>> = [];
-  try {
-    snapshots = await getSnapshots();
-  } catch {
-    // Will use fallback
-  }
+export default function SnapshotsPage() {
+  const snapshots = useApi(() => getTimelineSnapshots(), []);
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <Header
-        title="Project Snapshots"
-        subtitle={`${snapshots.length} snapshots captured over time`}
-      />
-
-      {/* Stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <Camera className="h-5 w-5 text-blue-400" />
-          <span className="text-2xl font-bold text-text-primary tabular-nums">
-            {snapshots.length}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">Total Snapshots</span>
-        </div>
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <TrendingUp className="h-5 w-5 text-green-400" />
-          <span className={`text-2xl font-bold tabular-nums ${getScoreColor(snapshots[0]?.health_score ?? 0)}`}>
-            {snapshots[0]?.health_score ?? "—"}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">Latest Health</span>
-        </div>
-        <div className="glass-card flex flex-col items-center justify-center p-5 gap-2">
-          <ShieldAlert className="h-5 w-5 text-amber-400" />
-          <span className="text-2xl font-bold text-amber-400 tabular-nums">
-            {snapshots[0]?.findings_count ?? "—"}
-          </span>
-          <span className="text-[11px] text-text-muted font-medium">Latest Findings</span>
-        </div>
-      </div>
-
-      {/* Timeline */}
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <h2 className="text-sm font-semibold text-text-primary">Snapshot Timeline</h2>
-          <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[10px] text-text-muted font-medium">
-            {snapshots.length}
-          </span>
-        </div>
-
-        {snapshots.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="rounded-2xl bg-blue-500/10 p-4 mb-4">
-              <Camera className="h-8 w-8 text-blue-400" />
-            </div>
-            <h3 className="text-sm font-medium text-text-primary mb-1">No Snapshots Yet</h3>
-            <p className="text-xs text-text-muted max-w-xs">
-              Run an analysis to capture your first project snapshot.
-            </p>
-          </div>
-        ) : (
-          <div className="relative pl-6 space-y-4">
-            {/* Vertical timeline line */}
-            <div className="absolute left-[11px] top-4 bottom-4 w-px bg-white/10" aria-hidden="true" />
-
-            {snapshots.map((snapshot, idx) => {
-              const triggerStyle = TRIGGER_STYLES[snapshot.trigger] ?? TRIGGER_STYLES.scheduled!;
-              const TriggerIcon = triggerStyle.icon;
-              const prevScore = snapshots[idx + 1]?.health_score ?? snapshot.health_score;
-              const delta = snapshot.health_score - prevScore;
-
-              return (
-                <details
-                  key={snapshot.id}
-                  className="group relative rounded-2xl border border-white/10 bg-white/[0.02] overflow-hidden transition-all hover:border-white/15"
-                >
-                  {/* Timeline dot */}
-                  <span
-                    className={`absolute -left-6 top-5 h-3 w-3 rounded-full ring-2 ring-surface z-10 ${getScoreBg(snapshot.health_score)}`}
-                    aria-hidden="true"
-                  />
-
-                  <summary className="flex items-center gap-4 px-5 py-4 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
-                    {/* Date */}
-                    <div className="flex-none min-w-[140px]">
-                      <p className="text-xs font-medium text-text-primary">
-                        {formatDate(snapshot.date)}
-                      </p>
-                    </div>
-
-                    {/* Health Score */}
-                    <div className="flex items-center gap-2 min-w-[80px]">
-                      <span className={`text-lg font-bold tabular-nums ${getScoreColor(snapshot.health_score)}`}>
-                        {snapshot.health_score}
-                      </span>
-                      {delta !== 0 && idx < snapshots.length - 1 && (
-                        <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium ${delta > 0 ? "text-green-400" : "text-red-400"}`}>
-                          {delta > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                          {delta > 0 ? "+" : ""}{delta}
-                        </span>
-                      )}
-                      {delta === 0 && idx < snapshots.length - 1 && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-text-muted">
-                          <Minus className="h-3 w-3" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Findings count */}
-                    <span className="text-xs text-text-secondary hidden sm:block">
-                      {snapshot.findings_count} findings
-                    </span>
-
-                    {/* Opportunities */}
-                    <span className="text-xs text-text-secondary hidden md:block">
-                      {snapshot.opportunities_count} opps
-                    </span>
-
-                    {/* Trigger badge */}
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium border ${triggerStyle.bg} ${triggerStyle.text} ${triggerStyle.border} inline-flex items-center gap-1 hidden lg:inline-flex`}>
-                      <TriggerIcon className="h-3 w-3" />
-                      {snapshot.trigger}
-                    </span>
-
-                    <ChevronDown className="h-4 w-4 text-text-muted ml-auto transition-transform group-open:rotate-180" />
-                  </summary>
-
-                  {/* Expanded detail */}
-                  <div className="border-t border-white/5 px-5 py-4 space-y-3 animate-fade-in-up">
-                    <p className="text-sm text-text-secondary leading-relaxed">
-                      {snapshot.summary}
-                    </p>
-
-                    {/* Dimension scores */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {Object.entries(snapshot.dimensions).map(([dim, score]) => (
-                        <div key={dim} className="rounded-xl bg-white/[0.03] border border-white/5 p-3 flex flex-col items-center gap-1.5">
-                          <span className="text-[10px] text-text-muted font-medium uppercase tracking-wider">
-                            {dim}
-                          </span>
-                          <span className={`text-lg font-bold tabular-nums ${getScoreColor(score)}`}>
-                            {score}
-                          </span>
-                          <div className="h-1 w-full rounded-full bg-white/5 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${getScoreBg(score)}`}
-                              style={{ width: `${score}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Metadata row */}
-                    <div className="flex items-center gap-4 text-xs text-text-muted pt-2 border-t border-white/5">
-                      <span className="inline-flex items-center gap-1">
-                        <ShieldAlert className="h-3 w-3" />
-                        {snapshot.findings_count} findings
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Lightbulb className="h-3 w-3" />
-                        {snapshot.opportunities_count} opportunities
-                      </span>
-                      <span className="font-mono">{snapshot.id}</span>
-                    </div>
-                  </div>
-                </details>
-              );
-            })}
+    <Page
+      title="Snapshots"
+      subtitle="Evolution snapshots recorded after each analysis"
+      actions={
+        <a href="/api/v1/snapshots/export" download className={buttonClass("secondary", "sm")}>
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          Export current analysis (JSON)
+        </a>
+      }
+    >
+      <DataView
+        state={snapshots}
+        loadingLabel="Loading snapshots…"
+        isEmpty={isEmptyList}
+        empty={<EmptyState title="No snapshots yet" description="A snapshot is recorded each time an analysis completes." />}
+      >
+        {(list) => (
+          <div className="glass-card overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Evolution snapshots, newest first</caption>
+              <thead className="border-b border-white/10 text-xs text-text-secondary">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-medium">Recorded</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Health</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Opportunities</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Debt</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Risks</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Since previous</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Maturity scores</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {[...list].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).map((s) => {
+                  const c = s.changes_since_last;
+                  return (
+                    <tr key={s.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-text-primary">{formatDateTime(s.timestamp)}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.debt_count}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.risk_count}</td>
+                      <td className="px-4 py-3 text-text-secondary">
+                        +{c.new_opportunities} / −{c.resolved_opportunities} opportunities, +{c.new_risks} / −{c.resolved_risks} risks
+                      </td>
+                      <td className="px-4 py-3 text-text-secondary">
+                        {s.maturity_scores.length === 0
+                          ? "None recorded"
+                          : s.maturity_scores.map((m) => `${humanize(m.dimension)} ${m.score}`).join(", ")}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
-    </div>
+      </DataView>
+    </Page>
   );
 }

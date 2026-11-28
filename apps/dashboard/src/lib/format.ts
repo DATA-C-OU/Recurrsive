@@ -1,0 +1,78 @@
+/**
+ * @module Formatting helpers
+ *
+ * Shared, locale-stable formatting. Missing values render as an em dash,
+ * never as a made-up number.
+ */
+
+export const DASH = '—';
+
+/** `27 Nov 2026, 20:25` (local time), or — for missing/invalid input. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return DASH;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return DASH;
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** `27 Nov 2026`, or —. */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return DASH;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return DASH;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** `3m ago` style relative time, or —. */
+export function timeAgo(value: string | null | undefined, now = Date.now()): string {
+  if (!value) return DASH;
+  const t = new Date(value).getTime();
+  if (Number.isNaN(t)) return DASH;
+  const s = Math.round((now - t) / 1000);
+  if (s < 0) return formatDateTime(value);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+/** Milliseconds as `850 ms` / `1.2 s` / `3m 4s`. */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return DASH;
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const m = Math.floor(ms / 60_000);
+  return `${m}m ${Math.round((ms % 60_000) / 1000)}s`;
+}
+
+/** Bytes as `5.4 KB` etc. */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return DASH;
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toFixed(1)} ${units[i]}`;
+}
+
+/** 0–1 ratio as a whole percentage. */
+export function formatPercent(ratio: number | null | undefined): string {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return DASH;
+  return `${Math.round(ratio * 100)}%`;
+}
+
+/** Hours with one decimal: `0.6 h`. */
+export function formatHours(hours: number | null | undefined): string {
+  if (hours === null || hours === undefined || !Number.isFinite(hours)) return DASH;
+  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+}
+
+/** snake_case / kebab-case → `Sentence case`. */
+export function humanize(value: string): string {
+  const s = value.replace(/[_-]+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
