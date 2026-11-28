@@ -9,7 +9,7 @@ export function DocPage({ badge, title, intro, children }: { badge: string; titl
         <div className="glow-orb glow-blue" style={{ width: 500, height: 500, top: -200, right: '10%' }} />
         <div className="container" style={{ position: 'relative', zIndex: 1, maxWidth: 860 }}>
           <p style={{ marginBottom: 'var(--space-md)' }}>
-            <Link href="/docs" style={{ color: 'var(--text-secondary)' }}>Docs</Link>
+            <Link href="/docs" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Docs</Link>
             <span style={{ color: 'var(--text-tertiary)' }}> / </span>
             <span className="badge badge-accent">{badge}</span>
           </p>
@@ -39,7 +39,8 @@ export function Section({ id, title, children }: { id?: string; title: string; c
 
 export function Code({ children, label }: { children: string; label?: string }) {
   return (
-    <pre className="code-block" aria-label={label} style={{ overflowX: 'auto', maxWidth: '100%' }}>
+    // tabIndex: keyboard users can scroll wide code blocks
+    <pre className="code-block" aria-label={label ?? 'Code example'} tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%' }}>
       <code>{children}</code>
     </pre>
   );

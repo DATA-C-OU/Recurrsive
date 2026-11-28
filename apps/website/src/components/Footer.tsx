@@ -12,7 +12,7 @@ const FOOTER_LINKS = {
     { label: 'API Reference', href: '/docs/api-reference' },
     { label: 'CLI Reference', href: '/docs/cli-reference' },
     { label: 'Deployment', href: '/docs/deployment' },
-    { label: 'Architecture', href: '/docs/architecture' },
+    { label: 'How it works', href: '/docs/architecture' },
   ],
   Company: [
     { label: 'Contact', href: '/contact' },

@@ -446,3 +446,9 @@ a:focus-visible {
   box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.25) !important;
 }
 
+
+/* Links inside documentation text are underlined so they are distinguishable without colour (WCAG 1.4.1). */
+.doc-body a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

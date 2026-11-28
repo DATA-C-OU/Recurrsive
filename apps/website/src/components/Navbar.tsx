@@ -21,17 +21,17 @@ const NAV_ITEMS = [
     label: 'Product',
     href: '/product',
     items: [
-      { label: 'Features', href: '/product', icon: Sparkles, desc: 'Full-system engineering intelligence' },
+      { label: 'Features', href: '/product', icon: Sparkles, desc: 'What you get, and how the outcome loop works' },
     ],
   },
   {
     label: 'Docs',
     href: '/docs',
     items: [
-      { label: 'Getting Started', href: '/docs/getting-started', icon: Rocket, desc: '5-minute quickstart guide' },
+      { label: 'Getting Started', href: '/docs/getting-started', icon: Rocket, desc: 'Your first analysis, CI and the server' },
       { label: 'API Reference', href: '/docs/api-reference', icon: Code, desc: 'REST API for self-hosted servers' },
       { label: 'CLI Reference', href: '/docs/cli-reference', icon: Terminal, desc: 'Command-line usage' },
-      { label: 'All Documentation', href: '/docs', icon: BookOpen, desc: 'Guides, API & architecture' },
+      { label: 'All Documentation', href: '/docs', icon: BookOpen, desc: 'Guides, references and how it works' },
     ],
   },
   {
