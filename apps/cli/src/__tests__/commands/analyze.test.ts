@@ -8,6 +8,8 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Command } from 'commander';
 import type { Finding, Opportunity } from '@recurrsive/core';
 import { registerAnalyzeCommand } from '../../commands/analyze.js';
@@ -111,5 +113,41 @@ describe('recurrsive analyze', () => {
     const sarif = JSON.parse(await readFile(target, 'utf8')) as { version: string; runs: unknown[] };
     expect(sarif.version).toBe('2.1.0');
     expect(sarif.runs.length).toBe(1);
+  });
+
+  it('reads production metrics with the token from the environment, reports them and quantifies what they bound', async () => {
+    const seen: Array<string | undefined> = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers.authorization);
+      if (req.headers.authorization !== 'Bearer cli-metrics-token') return void res.writeHead(401).end();
+      res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' }).end('app_ai_cost_usd_24h{label="all"} 7.5\napp_alert{label="jobs_dead"} 1\n');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`;
+    try {
+      process.env['RECURRSIVE_METRICS_TOKEN'] = 'cli-metrics-token';
+      const { output } = await runAnalyze(dir, '--metrics-url', url, '--no-graph', '--format', 'json');
+      expect(seen.at(-1)).toBe('Bearer cli-metrics-token');
+      expect(output).toMatch(/Alerts firing:\s+jobs_dead/);
+      expect(output).toMatch(/AI spend \(24 h\): \$7\.50/);
+      expect(output).not.toContain('cli-metrics-token');
+      const summary = JSON.parse(await readFile(join(dir, '.recurrsive', 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
+      expect(summary.production).toMatchObject({ ok: true, series_count: 2, alerts_firing: ['jobs_dead'], ai_spend_usd_24h: 7.5 });
+      const opportunities = JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf8')) as Opportunity[];
+      const uncapped = opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'));
+      expect(uncapped?.expected_impact.quantification).toMatchObject({ status: 'quantified', low: 0, high: 7.5, unit: 'USD', period: 'day' });
+
+      // without the token the read fails, says why, and the analysis still completes
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      const failed = await runAnalyze(dir, '--metrics-url', url, '--no-graph', '--format', 'json');
+      expect(failed.exitCode).toBeUndefined();
+      const after = JSON.parse(await readFile(join(dir, '.recurrsive', 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
+      expect(after.production).toMatchObject({ ok: false, error: expect.stringMatching(/it needs a token/) });
+      expect((await runAnalyze(dir, '--metrics-url', 'file:///etc/passwd')).exitCode).toBe(1);
+    } finally {
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      server.closeAllConnections();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 });

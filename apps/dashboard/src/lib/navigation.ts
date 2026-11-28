@@ -8,6 +8,7 @@
 
 import type { LucideIcon } from 'lucide-react';
 import {
+  Activity,
   BarChart3,
   Bell,
   BookCheck,
@@ -63,6 +64,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: 'Analysis',
     items: [
       { href: '/projects', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze'] },
+      { href: '/production', label: 'Production', icon: Activity, keywords: ['metrics', 'prometheus', 'runtime', 'alerts', 'ai spend'] },
       { href: '/findings', label: 'Findings', icon: ShieldAlert, keywords: ['issues'] },
       { href: '/opportunities', label: 'Opportunities', icon: Lightbulb, keywords: ['recommendations'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalogue', 'precision', 'outcomes'] },

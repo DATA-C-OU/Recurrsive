@@ -43,6 +43,7 @@ import { registerOpenAPIRoutes } from './openapi.js';
 import { registerOpportunityRoutes } from './opportunities.js';
 import { registerActivityRoutes } from './activity.js';
 import { registerRuleRoutes } from './rules.js';
+import { registerProductionRoutes } from './production.js';
 
 // ---------------------------------------------------------------------------
 // Tier 2 — Enterprise
@@ -116,6 +117,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerOpenAPIRoutes(app);
   await registerActivityRoutes(app);
   await registerRuleRoutes(app);
+  await registerProductionRoutes(app);
 
   // ── Tier 2 — Enterprise ─────────────────────────────────────────────────
   if (enableEnterprise) {

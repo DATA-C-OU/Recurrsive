@@ -77,6 +77,16 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
   `quantified` (metric, range, formula, assumptions, evidence IDs) when an
   estimator has evidence. Otherwise it is `not_quantified`, naming the missing
   data.
+- Runtime evidence (`engine/src/runtime.ts`): a project's production metrics
+  in the Prometheus text format, read before the analysis (the server through
+  its outbound guard, the CLI with `--metrics-url`, MCP with `metrics_url`; the
+  token from the server's encrypted store or `RECURRSIVE_METRICS_TOKEN`). The
+  read yields the alerts that fire and the AI spend the service measured over
+  24 h. `productionEstimators` quantifies only what a measured series bounds:
+  today, model calls without an output cap get "AI spend these calls are part
+  of: 0 to the measured daily spend", with the series and the read named. Other
+  impacts stay `not_quantified`, because aggregate metrics cannot be attributed
+  to the code locations a finding names.
 - `ranking.ts`: priority = `weight(severity) × confidence × (1 + log2(occurrences)) / √max(1, hours)`,
   with weights critical 40, high 10, medium 3, low 1 and info 0.3. Ties break by ID.
 - `outcomes.ts`: `reconcileOpportunities(previous, current)` carries decisions
@@ -118,7 +128,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
   claim.
 - **Validation**: JSON schemas on write endpoints (`schemas.ts` holds the shared
   fragments and password policy). Unknown fields are rejected, not stripped.
-- **Outbound**: every user-supplied URL (webhooks, notifications, git clones)
+- **Outbound**: every user-supplied URL (webhooks, notifications, git clones, production metrics)
   goes through `security/outbound.ts`. It allows only public addresses, checks
   them at connect time, and follows no redirects.
 - **State** (`state.ts`): runs analyses and applies the stored analysis

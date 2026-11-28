@@ -37,6 +37,10 @@
     "Do not persist the knowledge graph"
    ],
    [
+    "--metrics-url <url>",
+    "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)"
+   ],
+   [
     "--verbose",
     "Show parse errors and every opportunity"
    ]

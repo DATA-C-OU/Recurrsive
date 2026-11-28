@@ -14,7 +14,8 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
-import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, scoreFindings } from '@recurrsive/engine';
+import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings } from '@recurrsive/engine';
+import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
@@ -122,6 +123,8 @@ export interface AnalysisHistoryEntry {
   dimensionCounts?: Record<string, number>;
   /** Project analysed. */
   project?: string;
+  /** The production metrics read for this run, when the project has a source. */
+  production?: ProductionRunSummary;
   /** Final status. */
   status: 'success' | 'error';
   /** Error message if status is 'error'. */
@@ -143,6 +146,8 @@ export interface AnalysisCache {
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
   /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
+  /** The production metrics read this result used (projects with a source). */
+  production?: ProductionRunSummary;
   stats?: ProjectFacts['stats'];
 }
 
@@ -572,7 +577,19 @@ export class ServerState {
         ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!))?.opportunities
         ?? [];
       const ruleConfig = await getRuleConfig();
+      // Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal)
+      let production: ProductionRunSummary | undefined;
+      let estimators: ReturnType<typeof productionEstimators> = [];
+      if (this.projectId) {
+        this.updateStatus('collecting', 5, 'Reading production metrics…');
+        const signals = await readProduction(this.projectId);
+        if (signals) {
+          production = summarizeRun(signals);
+          estimators = productionEstimators(signals);
+        }
+      }
       const run = await analyzeProject(this.projectPath!, {
+        estimators,
         ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
         disabledRules: ruleConfig.disabled,
         ruleFeedback: ruleFeedback(previous),
@@ -643,6 +660,7 @@ export class ServerState {
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
         stats: run.facts.stats,
+        ...(production ? { production } : {}),
       };
       this.analysisCache = cache;
 
@@ -679,6 +697,7 @@ export class ServerState {
         healthScore: health.overall,
         dimensionCounts: health.counts,
         project: this.projectPath!,
+        ...(production ? { production } : {}),
         includeReasoning: includeReasoning ?? false,
         status: 'success',
         error: null,

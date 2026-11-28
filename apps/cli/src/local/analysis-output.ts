@@ -43,6 +43,16 @@ export interface AnalysisSummaryFile {
   graph: { entities: number; relationships: number };
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
   counts: { findings: number; opportunities: number };
+  /** The production metrics read for this run (`--metrics-url`), never the token. */
+  production?: {
+    ok: boolean;
+    read_at: string;
+    source: string;
+    error?: string;
+    series_count: number;
+    alerts_firing: string[];
+    ai_spend_usd_24h?: number;
+  };
 }
 
 /** One line of `history.jsonl`. */

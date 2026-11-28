@@ -67,6 +67,8 @@ function extractCalls(file) {
   const re = /(['"`])(\/api\/v1\/(?:(?!\1)[^\n])*)\1/g;
   for (let m; (m = re.exec(text)); ) {
     const literal = m[2];
+    // The bare prefix (a test such as path.startsWith('/api/v1/')) is not a call
+    if (literal === '/api/v1/') continue;
     // Skip prose in comments: a literal inside a // or /** line.
     const lineStart = text.lastIndexOf('\n', m.index) + 1;
     const linePrefix = text.slice(lineStart, m.index).trim();

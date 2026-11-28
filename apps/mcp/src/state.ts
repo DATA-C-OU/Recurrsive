@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
-import { analyzeProject } from '@recurrsive/engine';
+import { analyzeProject, productionEstimators, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
@@ -41,6 +41,8 @@ export interface AnalysisCache {
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
+  /** The production metrics read for this run (metrics_url), when asked. */
+  production?: ProductionSignals;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,20 +104,26 @@ export class ServerState {
    *
    * @param analyzerIds - Optional list of analyzer IDs to run (defaults to all).
    * @param includeReasoning - Whether to run the reasoning engine after analysis.
+   * @param metricsUrl - The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN).
    * @returns The analysis cache with findings and opportunities.
    * @throws {Error} If the server is not initialized.
    */
   async runAnalysis(
     analyzerIds?: string[],
     includeReasoning?: boolean,
+    metricsUrl?: string,
   ): Promise<AnalysisCache> {
     this.assertInitialized();
 
     const start = Date.now();
     logger.info('Starting analysis pipeline');
 
+    const production = metricsUrl
+      ? await readProductionMetrics(metricsUrl, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null })
+      : undefined;
     const run = await analyzeProject(this.projectPath!, {
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+      estimators: productionEstimators(production),
     });
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
 
@@ -161,6 +169,7 @@ export class ServerState {
       consensus,
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
+      ...(production ? { production } : {}),
     };
     this.analysisCache = cache;
 

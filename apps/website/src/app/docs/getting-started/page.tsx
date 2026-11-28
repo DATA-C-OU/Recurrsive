@@ -90,9 +90,16 @@ docker compose -f docker/docker-compose.yml up --build -d
           deploy, to analyse that branch; each branch is its own project); the project picker in the sidebar chooses
           which one every page shows (by default the one analysed most recently). To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyse on push</em> and add the GitHub webhook it describes (a push to
-          the default branch re-analyses the project), or create a schedule under <em>Scheduling</em>: it re-analyses the project
+          the branch a project tracks re-analyses it), or create a schedule under <em>Scheduling</em>: it re-analyses the project
           before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
+        </p>
+        <p>
+          To bring production into the analysis, an admin connects the project&apos;s metrics under <em>Production</em>: the URL
+          where its deployment exposes Prometheus metrics (often <code>/metrics</code>) and, if needed, a read-only token. Every
+          analysis reads them first; the page shows the alerts that fire and the AI spend the service measured, and an
+          opportunity&apos;s impact is quantified only where a measured series bounds it. Locally:{' '}
+          <code>RECURRSIVE_METRICS_TOKEN=… recurrsive analyze . --metrics-url https://app.example.com/metrics</code>.
         </p>
       </Section>
 

@@ -17,3 +17,4 @@ export * from './reports';
 export * from './settings';
 export * from './platform';
 export * from './users';
+export * from './production';

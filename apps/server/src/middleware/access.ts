@@ -63,6 +63,7 @@ export const ADMIN_WRITE_PREFIXES: readonly string[] = [
   '/api/v1/rules',
   '/api/v1/webhooks',
   '/api/v1/notifications',
+  '/api/v1/production/source',
 ];
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

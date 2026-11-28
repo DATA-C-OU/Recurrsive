@@ -29,7 +29,7 @@ import {
 } from '@recurrsive/core';
 import { state } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { CATEGORY_DIMENSION } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -97,6 +97,19 @@ function computeMaturityScores(
  * @param server - The MCP server instance to register tools on.
  */
 export function registerAnalyzeTools(server: McpServer): void {
+  /** What the production read found, or why it failed. */
+  function productionLines(p: ProductionSignals): string[] {
+    if (!p.ok) return ['## Production', '', `Not read: ${p.error} The analysis ran without production evidence.`];
+    const firing = p.alerts.filter((a) => a.firing).map((a) => a.name);
+    return [
+      '## Production',
+      '',
+      `${p.series_count} series read from ${p.source} at ${p.read_at}.`,
+      `- **Alerts firing:** ${p.alerts.length === 0 ? 'no alert series' : firing.length > 0 ? firing.join(', ') : `none of ${p.alerts.length}`}`,
+      `- **AI spend, last 24 h:** ${p.ai_spend ? `$${p.ai_spend.usd.toFixed(2)} (measured by the service: ${p.ai_spend.series.join(' + ')})` : 'no AI cost series'}`,
+    ];
+  }
+
   // ── analyze_project ────────────────────────────────────────────────────
 
   server.tool(
@@ -118,8 +131,17 @@ export function registerAnalyzeTools(server: McpServer): void {
           'Whether to add LLM-written explanations to the top 10 opportunities (the findings and ranking ' +
           'do not change). Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
         ),
+      metrics_url: z
+        .string()
+        .url()
+        .optional()
+        .describe(
+          "URL of the deployment's Prometheus metrics (often /metrics), read before the analysis as runtime evidence: " +
+          'firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. ' +
+          'A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var.',
+        ),
     },
-    async ({ path, analyzers, include_reasoning }) => {
+    async ({ path, analyzers, include_reasoning, metrics_url }) => {
       try {
         // Initialize if needed or if project changed
         if (!state.isInitialized() || state.getProjectPath() !== path) {
@@ -127,7 +149,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           await state.initialize(path);
         }
 
-        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false);
+        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url);
 
         const summary = [
           `# Analysis Complete`,
@@ -137,6 +159,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Findings:** ${cache.findings.length}`,
           `**Opportunities:** ${cache.opportunities.length}`,
           `**Analyzed at:** ${cache.analyzedAt}`,
+          ...(cache.production ? ['', ...productionLines(cache.production)] : []),
           '',
           '## Finding Summary by Category',
           '',

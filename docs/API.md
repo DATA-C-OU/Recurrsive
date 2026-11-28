@@ -27,7 +27,7 @@ Re-analysis on push: an admin generates a secret with
 (content type `application/json`, the push event) pointing at
 `POST /api/v1/hooks/github`. Deliveries are verified with HMAC-SHA256 over the
 raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
-default branch of a repository that is a project queues its analysis (`202`),
+branch a project tracks (its own, or the repository's default) queues its analysis (`202`),
 anything else is answered with why it was ignored. A delivery ID is handled
 once. `GET /api/v1/push-hook/deliveries` lists what was done;
 `DELETE /api/v1/push-hook` turns it off.
@@ -36,6 +36,22 @@ Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
 names and dates, never tokens; `DELETE` removes one.
+
+Production metrics (runtime evidence), per `?project=`:
+`PUT /api/v1/production/source` with `{ url, token? }` (admin) connects the
+endpoint where the project's deployment exposes Prometheus metrics and reads it
+at once; the token is sent as a bearer, stored encrypted and never returned
+(omitted, it is kept while the URL stays on the same origin; `null` removes
+it). `GET /api/v1/production` returns the source and the latest read: whether
+it worked and why not, the series read, the alerts that fire (`ALERTS` or
+gauges named `*_alert`) and the AI spend the service measured over 24 h (a
+gauge named like `*_ai_cost_usd_24h`). Every analysis of the project reads it
+first and records the read with the run (`production` in
+`/api/v1/analysis/history`); a failed read never fails the analysis.
+`POST /api/v1/production/read` (analyst) reads now;
+`DELETE /api/v1/production/source` (admin) removes the source and its reads.
+Reads go through the outbound guard: public addresses only, no redirects, at
+most 4 MB, 10 s.
 
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.

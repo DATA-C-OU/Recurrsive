@@ -9,6 +9,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
@@ -104,4 +106,33 @@ describe('local tools on a real analysis', () => {
     expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
     expect(await read('recurrsive://policies/active')).toContain('## Compliance Summary');
   });
+
+  it('analyze_project reads production metrics with the token from the environment and quantifies what they bound', async () => {
+    const metrics = createHttpServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer mcp-metrics-token') return void res.writeHead(401).end();
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('svc_llm_cost_usd_24h 2.5\nsvc_alert{label="mail_failing"} 1\n');
+    });
+    await new Promise<void>((r) => metrics.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(metrics.address() as AddressInfo).port}/metrics`;
+    try {
+      process.env['RECURRSIVE_METRICS_TOKEN'] = 'mcp-metrics-token';
+      const { text, isError } = await callTool('analyze_project', { path: dir, metrics_url: url });
+      expect(isError, text).toBe(false);
+      expect(text).toContain('## Production');
+      expect(text).toContain('- **Alerts firing:** mail_failing');
+      expect(text).toContain('$2.50 (measured by the service: svc_llm_cost_usd_24h)');
+      expect(text).not.toContain('mcp-metrics-token');
+      const uncapped = state.getAnalysisCache()!.opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'));
+      expect(uncapped?.expected_impact.quantification).toMatchObject({ status: 'quantified', low: 0, high: 2.5, unit: 'USD' });
+
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      const failed = await callTool('analyze_project', { path: dir, metrics_url: url });
+      expect(failed.isError).toBe(false);
+      expect(failed.text).toMatch(/Not read: The endpoint refused the request \(HTTP 401\): it needs a token\. The analysis ran without production evidence\./);
+    } finally {
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      metrics.closeAllConnections();
+      await new Promise<void>((r) => metrics.close(() => r()));
+    }
+  }, 60_000);
 });

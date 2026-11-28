@@ -11,6 +11,11 @@
  *
  * `--fail-on <severity>` exits with code 2 when any finding is at or above
  * that severity, for use as a CI gate.
+ *
+ * `--metrics-url <url>` reads the deployment's Prometheus metrics first
+ * (runtime evidence; the token comes from RECURRSIVE_METRICS_TOKEN, never an
+ * argument): firing alerts and the measured AI spend are reported, and the
+ * impact a measured series bounds is quantified.
  */
 
 import { existsSync } from 'node:fs';
@@ -19,8 +24,8 @@ import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
 import { formatDuration } from '@recurrsive/core';
-import { analyzeProject } from '@recurrsive/engine';
-import type { PipelineStage } from '@recurrsive/engine';
+import { analyzeProject, productionEstimators, readProductionMetrics } from '@recurrsive/engine';
+import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { OpportunityManager, computeScore } from '@recurrsive/opportunities';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
@@ -47,9 +52,10 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
     .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity')
     .option('--no-graph', 'Do not persist the knowledge graph')
+    .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: {
-      format: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean;
+      format: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string;
     }) => {
       const projectPath = resolve(pathArg);
       banner();
@@ -68,11 +74,23 @@ export function registerAnalyzeCommand(program: Command): void {
       }
 
       const { config, projectRoot } = await loadConfig({ cwd: projectPath });
+      let production: ProductionSignals | null = null;
+      if (opts.metricsUrl) {
+        if (!/^https?:\/\//i.test(opts.metricsUrl)) {
+          error('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
+          process.exit(1);
+        }
+        const reading = new Spinner('Reading production metrics...').start();
+        production = await readProductionMetrics(opts.metricsUrl, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null });
+        if (production.ok) reading.succeed(`Read ${production.series_count} series from ${production.source}`);
+        else reading.fail(`Production metrics not read: ${production.error} The analysis continues without them.`);
+      }
       const spinner = new Spinner('Extracting facts...').start();
       let run;
       try {
         run = await analyzeProject(projectPath, {
           name: config.project.name,
+          estimators: productionEstimators(production),
           ...(opts.analyzers ? { analyzerIds: opts.analyzers.split(',').map((s) => s.trim()).filter(Boolean) } : {}),
           onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
         });
@@ -130,6 +148,15 @@ export function registerAnalyzeCommand(program: Command): void {
         graph: { entities: run.entities.length, relationships: run.relationships.length },
         analyzers: run.analyzers,
         counts: { findings: findings.length, opportunities: opportunities.length },
+        ...(production ? {
+          production: {
+            ok: production.ok, read_at: production.read_at, source: production.source,
+            ...(production.error ? { error: production.error } : {}),
+            series_count: production.series_count,
+            alerts_firing: production.alerts.filter((a) => a.firing).map((a) => a.name),
+            ...(production.ai_spend ? { ai_spend_usd_24h: production.ai_spend.usd } : {}),
+          },
+        } : {}),
       };
       await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
       // One line per run, read by `recurrsive timeline`.
@@ -149,6 +176,12 @@ export function registerAnalyzeCommand(program: Command): void {
       console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${opportunities.length}`);
+      if (production?.ok) {
+        const firing = production.alerts.filter((a) => a.firing).map((a) => a.name);
+        console.log(`  ${bold('Production:')}     ${production.series_count} series from ${production.source}`);
+        console.log(`  ${bold('Alerts firing:')}  ${production.alerts.length === 0 ? dim('no alert series') : firing.length > 0 ? firing.join(', ') : `none of ${production.alerts.length}`}`);
+        if (production.ai_spend) console.log(`  ${bold('AI spend (24 h):')} $${production.ai_spend.usd.toFixed(2)} ${dim('(measured by the service)')}`);
+      }
       console.log('');
 
       const bySeverity = SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length] as const).filter(([, n]) => n > 0);
@@ -161,7 +194,7 @@ export function registerAnalyzeCommand(program: Command): void {
         header('Top Opportunities');
         for (const o of opportunities.slice(0, opts.verbose ? opportunities.length : 10)) {
           const q = o.expected_impact.quantification;
-          const impact = q?.status === 'quantified' ? `${q.low}–${q.high} ${q.unit}` : 'impact not quantified';
+          const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : 'impact not quantified';
           console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
           console.log(dim(`     priority ${computeScore(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt}) · ${impact}`));
         }

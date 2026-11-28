@@ -17,6 +17,7 @@ import { createLogger } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
 import { adoptLegacyGraph, cloneRepository, projectGraphPath, removeClone, ServerState, type CurrentProject } from './state.js';
+import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 
@@ -206,6 +207,7 @@ export class ProjectStates {
     if (last?.projectPath === analysedPath) await store.delete('server_state', 'current');
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
+    await deleteProductionSource(record.id);
     await store.delete('projects', record.id);
     logger.info(`Deleted project ${record.name} and its recorded data`);
   }
