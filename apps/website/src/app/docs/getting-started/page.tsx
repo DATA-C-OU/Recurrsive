@@ -93,7 +93,9 @@ docker compose -f docker/docker-compose.yml up --build -d
         <p>
           Each repository is its own project with its own results, decisions and history; the project picker in the sidebar chooses
           which one every page shows (by default the one analysed most recently). To verify fixes without anyone clicking
-          <em> Analyze</em>, create a schedule under <em>Scheduling</em>: it re-analyses the project before writing its report. CLI
+          <em> Analyze</em>, turn on <em>Settings → Re-analyse on push</em> and add the GitHub webhook it describes (a push to
+          the default branch re-analyses the project), or create a schedule under <em>Scheduling</em>: it re-analyses the project
+          before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
       </Section>

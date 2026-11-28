@@ -51,6 +51,7 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # keys are creat
             [<code key="f">GET /api/v1/rules</code>, 'Rule catalogue with precision, basis, rationale, fix; PUT /api/v1/rules/:id enables or disables'],
             [<code key="g">GET /api/v1/outcomes</code>, 'Verified fixes, progress, regressions and no-longer-detected, newest first'],
             [<code key="h">GET /api/v1/reports/:format</code>, 'Report of the latest analysis: markdown, html, json or sarif'],
+            [<code key="j">POST /api/v1/hooks/github</code>, <>GitHub push deliveries, verified by <code>X-Hub-Signature-256</code> with the secret an admin generates (<code>POST /api/v1/push-hook/secret</code>); a push to the default branch of a project&apos;s repository re-analyses it</>],
             [<code key="i">PUT /api/v1/git-credentials/:host</code>, <>Admin: store a read-only token <code>{'{ token, username? }'}</code> for cloning private repositories from that host; GET lists hosts (never tokens), DELETE removes</>],
           ]}
         />

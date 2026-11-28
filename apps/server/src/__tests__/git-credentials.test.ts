@@ -5,12 +5,6 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
-import { createServer as createHttpsServer, type Server } from 'node:https';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 
 vi.hoisted(() => {
@@ -20,10 +14,10 @@ vi.hoisted(() => {
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { startGitServer, type GitServer } from './helpers/git-server.js';
 
 const TOKEN = 'ghp_test_token_0123456789';
-let dir = '';
-let gitServer: Server;
+let gitServer: GitServer;
 let host = '';
 let app: FastifyInstance;
 const auth = { authorization: `Bearer ${createToken('git-admin', 'admin')}` };
@@ -41,66 +35,18 @@ async function analyze(gitUrl: string): Promise<{ status: number; message?: stri
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-git-'));
-  // A private repository with a little TypeScript in it
-  const work = join(dir, 'work');
-  await mkdir(join(work, 'src'), { recursive: true });
-  await writeFile(join(work, 'src', 'index.ts'), 'export const token = Math.random().toString(36);\n');
-  await writeFile(join(work, 'package.json'), JSON.stringify({ name: 'private-app', private: true, dependencies: {} }));
-  const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
-  git(['init', '-q', '-b', 'main'], work);
-  git(['add', '.'], work);
-  git(['commit', '-q', '-m', 'init'], work);
-  git(['clone', '-q', '--bare', work, join(dir, 'repos', 'app.git')], dir);
-
-  // Throwaway TLS certificate for 127.0.0.1
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'pipe' });
-  process.env['GIT_SSL_CAINFO'] = join(dir, 'cert.pem');
-
-  const expected = `Basic ${Buffer.from(`x-access-token:${TOKEN}`).toString('base64')}`;
-  gitServer = createHttpsServer({ key: await readFile(join(dir, 'key.pem')), cert: await readFile(join(dir, 'cert.pem')) }, (req, res) => {
-    if (req.headers.authorization !== expected) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="git"' }).end('authentication required');
-      return;
-    }
-    const url = new URL(req.url ?? '/', 'https://x');
-    const cgi = spawn('git', ['http-backend'], {
-      env: {
-        ...process.env, GIT_PROJECT_ROOT: join(dir, 'repos'), GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: url.pathname,
-        QUERY_STRING: url.search.slice(1), REQUEST_METHOD: req.method ?? 'GET', CONTENT_TYPE: req.headers['content-type'] ?? '',
-        REMOTE_USER: 'x-access-token', REMOTE_ADDR: '127.0.0.1',
-      },
-    });
-    req.pipe(cgi.stdin);
-    const chunks: Buffer[] = [];
-    cgi.stdout.on('data', (c: Buffer) => chunks.push(c));
-    cgi.on('close', () => {
-      const out = Buffer.concat(chunks);
-      const split = out.indexOf('\r\n\r\n');
-      const head = out.subarray(0, split).toString().split('\r\n');
-      const headers: Record<string, string> = {};
-      let status = 200;
-      for (const line of head) {
-        const [k, ...v] = line.split(':');
-        if (k!.toLowerCase() === 'status') status = parseInt(v.join(':').trim(), 10);
-        else headers[k!] = v.join(':').trim();
-      }
-      res.writeHead(status, headers).end(out.subarray(split + 4));
-    });
-  });
-  await new Promise<void>((r) => gitServer.listen(0, '127.0.0.1', r));
-  host = `127.0.0.1:${(gitServer.address() as AddressInfo).port}`;
-
+  gitServer = await startGitServer({
+    'src/index.ts': 'export const token = Math.random().toString(36);\n',
+    'package.json': JSON.stringify({ name: 'private-app', private: true, dependencies: {} }),
+  }, { username: 'x-access-token', token: TOKEN });
+  host = gitServer.host;
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
 
 afterAll(async () => {
   await app.close();
-  gitServer.close();
-  delete process.env['GIT_SSL_CAINFO'];
-  await rm(dir, { recursive: true, force: true });
+  await gitServer.close();
 });
 
 describe('private repositories', () => {

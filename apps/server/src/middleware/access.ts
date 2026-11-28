@@ -43,6 +43,7 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/v1/openapi.json'],
   ['GET', '/api/docs'],
   ['GET', '/ws'], // the WebSocket handler verifies ?token= itself
+  ['POST', '/api/v1/hooks/github'], // verified by the HMAC signature of the configured secret
 ];
 
 /** Every method under these prefixes requires admin. */
@@ -53,6 +54,7 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/sso',
   '/api/v1/secrets',
   '/api/v1/git-credentials',
+  '/api/v1/push-hook',
   '/api/v1/audit',
 ];
 

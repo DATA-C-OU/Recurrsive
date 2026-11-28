@@ -212,3 +212,45 @@ export function setGitCredential(host: string, token: string, username?: string)
 export function deleteGitCredential(host: string): Promise<void> {
   return apiSend(`/api/v1/git-credentials/${seg(host)}`, { method: 'DELETE' });
 }
+
+// ─── Re-analysis on push (admin) ─────────────────────────────────────────────
+
+export interface PushHookInfo {
+  configured: boolean;
+  createdAt: string | null;
+  createdBy: string | null;
+  /** Where GitHub sends deliveries (null when the server's PUBLIC_URL is not set). */
+  url: string | null;
+  path: string;
+}
+
+export interface PushDelivery {
+  id: string;
+  at: string;
+  event: string;
+  repository: string | null;
+  ref: string | null;
+  result: 'queued' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
+  message: string;
+  project: { id: string; name: string } | null;
+}
+
+/** `GET /api/v1/push-hook` */
+export function getPushHook(): Promise<PushHookInfo> {
+  return apiFetch<PushHookInfo>('/api/v1/push-hook');
+}
+
+/** `POST /api/v1/push-hook/secret`: the secret is returned once. */
+export function rotatePushSecret(): Promise<PushHookInfo & { secret: string }> {
+  return apiFetch('/api/v1/push-hook/secret', { method: 'POST' });
+}
+
+/** `DELETE /api/v1/push-hook` */
+export function disablePushHook(): Promise<void> {
+  return apiSend('/api/v1/push-hook', { method: 'DELETE' });
+}
+
+/** `GET /api/v1/push-hook/deliveries` */
+export async function getPushDeliveries(): Promise<PushDelivery[]> {
+  return (await apiFetchPage<PushDelivery>('/api/v1/push-hook/deliveries')).data;
+}

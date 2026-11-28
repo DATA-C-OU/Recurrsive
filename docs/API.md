@@ -22,6 +22,16 @@ gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` removes a project and everything
 recorded about it.
 
+Re-analysis on push: an admin generates a secret with
+`POST /api/v1/push-hook/secret` (returned once) and adds a GitHub webhook
+(content type `application/json`, the push event) pointing at
+`POST /api/v1/hooks/github`. Deliveries are verified with HMAC-SHA256 over the
+raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
+default branch of a repository that is a project queues its analysis (`202`),
+anything else is answered with why it was ignored. A delivery ID is handled
+once. `GET /api/v1/push-hook/deliveries` lists what was done;
+`DELETE /api/v1/push-hook` turns it off.
+
 Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user

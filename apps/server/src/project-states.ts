@@ -64,6 +64,8 @@ export class ProjectStates {
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
   private waiting = 0;
+  /** Analysed paths of the analyses waiting for their turn. */
+  private readonly waitingPaths = new Set<string>();
   private tail: Promise<void> = Promise.resolve();
 
   /** The project analysed most recently (the default when a request names none). */
@@ -74,6 +76,11 @@ export class ProjectStates {
   /** The analysis running now, if any. */
   runningAnalysis(): { projectId: string; name: string; trigger: AnalysisTrigger } | null {
     return this.running ? { ...this.running } : null;
+  }
+
+  /** Whether an analysis of this repository is waiting for its turn (so a push need not queue another). */
+  isWaiting(repository: string): boolean {
+    return this.waitingPaths.has(analysedPathOf(repository));
   }
 
   /** Analyses queued behind the running one. */
@@ -128,11 +135,13 @@ export class ProjectStates {
     const name = projectNameOf(request.gitUrl ?? localPath!);
 
     this.waiting++;
+    this.waitingPaths.add(analysedPath);
     let release!: () => void;
     const turn = this.tail;
     this.tail = new Promise<void>((r) => { release = r; });
     await turn;
     this.waiting--;
+    this.waitingPaths.delete(analysedPath);
 
     let cloned: string | null = null;
     try {
