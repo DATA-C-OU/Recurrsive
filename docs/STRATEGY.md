@@ -1,5 +1,10 @@
 # Recurrsive — Product Strategy
 
+> **A draft, not decided.** Positioning, the open-core boundary and pricing
+> are open decisions for the owner (`docs/ROADMAP.md`, "Open decisions"). The
+> marketplace and cloud sections below are ideas, not products. What exists
+> today: `README.md`.
+
 ## Positioning
 
 **Recurrsive** is an **Engineering Intelligence Platform**.
@@ -147,8 +152,7 @@ The 3-tier model is enforced at runtime through environment variables and codeba
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to disable SSO, multi-tenant, secrets, and data masking routes |
-| `ENABLE_ECOSYSTEM` | `true` (enabled) | Set to `false` to disable cloud, marketplace, and partner routes |
+| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to disable the SSO and secrets routes |
 
 ### Codebase Boundary Map
 

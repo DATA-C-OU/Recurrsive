@@ -1,12 +1,18 @@
 # Recurrsive — Product Requirements Document
 
+> **Historical, not current.** This document was written for an earlier
+> prototype and describes plans and features (simulations, forecasting,
+> multi-tenancy, a marketplace) that were removed in the rebuild. What the
+> product does today: `README.md`, `docs/ARCHITECTURE.md`; what is planned and
+> what is open: `docs/ROADMAP.md`.
+
 > **Engineering Intelligence Platform**
 
 | Field | Value |
 |---|---|
 | **Document Version** | 1.2.0 |
 | **Product Version** | 0.5.7 |
-| **Status** | APPROVED — Single Source of Truth |
+| **Status** | Superseded (see the note above) |
 | **Created** | 2026-06-29 |
 | **Last Updated** | 2026-07-05 |
 | **Classification** | Internal / Confidential |
