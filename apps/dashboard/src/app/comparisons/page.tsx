@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from '@/lib/format';
 import { useState } from "react";
 import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
@@ -44,7 +45,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
           >
             {runs.slice(1).map((r, i) => (
               <option key={r.id} value={i + 1}>
-                {formatDateTime(r.startedAt)} ({r.findingCount} findings)
+                {formatDateTime(r.startedAt)} ({plural(r.findingCount, 'finding')})
               </option>
             ))}
           </select>

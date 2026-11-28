@@ -137,7 +137,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         change: previousScore === null ? null : overall - previousScore,
         snapshot: latestSnapshot ?? null,
         finding_count: cache.findings.length,
-        opportunity_count: cache.opportunities.length,
+        /** Open opportunities (closed ones stay in the cache for history). */
+        opportunity_count: cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length,
         analyzed_at: cache.analyzedAt,
       },
     });

@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from '@/lib/format';
 import { Page, Section, Stat } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
@@ -29,7 +30,7 @@ export default function HealthPage() {
               <div className="flex flex-col items-center gap-4">
                 <ScoreGauge value={h.overall_health} size={150} label="Health" />
                 <p className="text-sm text-text-secondary">
-                  {h.finding_count} findings · {h.opportunity_count} opportunities
+                  {plural(h.finding_count, 'finding')} · {plural(h.opportunity_count, 'open opportunity', 'open opportunities')}
                 </p>
               </div>
             </Section>

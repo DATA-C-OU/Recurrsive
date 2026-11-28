@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from '@/lib/format';
 import { Download } from "lucide-react";
 import { Page, Section, buttonClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
@@ -28,7 +29,7 @@ export default function ReportsPage() {
         {(list) => (
           <Section
             title="Latest analysis"
-            description={`Started ${formatDateTime(list[0]!.startedAt)} · ${list[0]!.findingCount} findings · ${list[0]!.opportunityCount} opportunities`}
+            description={`Started ${formatDateTime(list[0]!.startedAt)} · ${plural(list[0]!.findingCount, 'finding')} · ${plural(list[0]!.opportunityCount, 'open opportunity', 'open opportunities')}`}
           >
             <ul className="flex flex-wrap gap-3">
               {REPORT_FORMATS.map((f) => (
