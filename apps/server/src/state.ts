@@ -141,6 +141,16 @@ export interface AnalysisCache {
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
+  /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
+  stats?: ProjectFacts['stats'];
+}
+
+/** Which project the server last analysed, so a restart can restore it. */
+interface CurrentProject {
+  projectPath: string;
+  projectName: string;
+  repository: string;
+  analyzedAt: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -607,6 +617,7 @@ export class ServerState {
         explanations: this.lastExplanation,
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
+        stats: run.facts.stats,
       };
       this.analysisCache = cache;
 
@@ -674,6 +685,13 @@ export class ServerState {
           findingCount: cache.findings.length,
           opportunityCount: openOpportunities,
         },
+      });
+
+      await store.set<CurrentProject>('server_state', 'current', {
+        projectPath: this.projectPath!,
+        projectName: this.projectInfo?.name ?? path.basename(this.projectPath!),
+        repository: this.repositoryRef ?? this.projectPath!,
+        analyzedAt: completedAt,
       });
 
       // Record the result on the project
@@ -888,6 +906,19 @@ export class ServerState {
    *
    * @returns Health score (0–100) and maturity dimension scores.
    */
+  /**
+   * After a restart, reopen the project analysed last (its cached results,
+   * decisions and history are in the store). Returns false when there is
+   * nothing to restore.
+   */
+  async restoreLastProject(): Promise<boolean> {
+    const current = await store.get<CurrentProject>('server_state', 'current');
+    if (!current || !(await store.has('analysis_cache', current.projectPath))) return false;
+    await this.initialize(current.projectPath, current.projectName, current.repository);
+    logger.info(`Restored the last analysed project: ${current.projectName} (${current.analyzedAt})`);
+    return this.analysisCache !== null;
+  }
+
   /**
    * Health of the latest analysis, or null before the first one.
    *

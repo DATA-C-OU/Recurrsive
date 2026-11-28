@@ -12,6 +12,7 @@
  */
 
 import { createServer } from './index.js';
+import { state } from './state.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
@@ -22,6 +23,13 @@ async function main(): Promise<void> {
     host: HOST,
     logger: true,
   });
+
+  // Reopen the project analysed before the restart (results are persisted)
+  try {
+    await state.restoreLastProject();
+  } catch (err) {
+    app.log.warn(`Could not restore the last analysed project: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   // Handle graceful shutdown
   const shutdown = async (signal: string): Promise<void> => {

@@ -89,6 +89,23 @@ describe('outcome verification loop', () => {
     expect(mine[0]!.lastAnalysis).not.toBeNull();
   });
 
+  it('restores the last analysed project after a restart, with its decisions', async () => {
+    const before = await opportunities();
+    const decided = before.find((o) => o.status === 'validated');
+    const { state } = await import('../state.js');
+    await state.dispose(); // what a restart loses: everything in memory
+    expect(state.isInitialized()).toBe(false);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).statusCode).toBe(404);
+
+    expect(await state.restoreLastProject()).toBe(true);
+    const after = await opportunities();
+    expect(after.map((o) => o.id).sort()).toEqual(before.map((o) => o.id).sort());
+    if (decided) expect(after.find((o) => o.id === decided.id)?.status).toBe('validated');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).statusCode).toBe(200);
+    const metrics = (await app.inject({ method: 'GET', url: '/api/v1/metrics/performance', headers: auth })).json().data as Array<{ label: string; value: string }>;
+    expect(metrics.find((m) => m.label === 'Source lines')?.value).not.toBe('0');
+  });
+
   it('exposes the rule catalogue and honours disabled rules', async () => {
     const rules = (await app.inject({ method: 'GET', url: '/api/v1/rules', headers: auth })).json().data as Array<{ id: string; precision: number; basis: string; enabled: boolean }>;
     expect(rules.length).toBeGreaterThan(30);

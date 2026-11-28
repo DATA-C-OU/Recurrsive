@@ -163,7 +163,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       const graph = state.getGraph();
       const stats = await graph.getStats();
       const totalEntities = stats.totalEntities;
-      const sourceLines = state.getFacts()?.stats.sourceLines ?? 0;
+      const sourceLines = (state.getFacts()?.stats ?? cache.stats)?.sourceLines ?? 0;
       const metrics = [
         { label: 'Analysis time', value: (cache.durationMs / 1000).toFixed(1), unit: 's' },
         { label: 'Source lines', value: sourceLines.toLocaleString('en-US'), unit: 'lines' },
