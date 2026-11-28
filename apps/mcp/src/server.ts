@@ -27,12 +27,17 @@ import { state } from './state.js';
  * registered.
  *
  * The server exposes:
- * - **42 tools** for analysis, inspection, governance, batch operations,
- *   webhooks, forecasting, simulation, and platform management
- * - **6 resource modules** for read-only access to health, opportunities,
- *   graph statistics, timeline, analytics, and configuration
- * - **7 prompt modules** for guided report interpretation, improvement
- *   planning, and opportunity explanation
+ * - **Local tools** that run the analysis engine in this process on a
+ *   directory of this machine (`analyze_project` first), and the graph,
+ *   findings, opportunities, health and policy tools that read that run
+ * - **Server-backed tools** that read or change a Recurrsive server's data
+ *   through its API (projects, timeline, search, reports, batches, webhooks,
+ *   audit log, secret metadata), configured with `RECURRSIVE_API_URL` and
+ *   `RECURRSIVE_API_KEY`
+ * - **Resources** for the local analysis (health, top opportunities, graph,
+ *   policies) and the server (projects, timeline, analytics, webhooks, status)
+ * - **Prompts** that guide report interpretation, assessments, planning and
+ *   reviews with those tools
  *
  * @returns A fully configured MCP server instance.
  *
@@ -51,9 +56,8 @@ export function createServer(): McpServer {
     name: 'recurrsive',
     version: VERSION,
     description:
-      'Engineering Intelligence Platform — continuously analyze ' +
-      'and improve software systems through knowledge graph construction, ' +
-      'multi-analyzer inspection, and multi-agent reasoning.',
+      'Recurrsive: analyse a repository into a knowledge graph, evidence-backed ' +
+      'findings and ranked improvement opportunities, locally or on a Recurrsive server.',
   });
 
   registerTools(server);

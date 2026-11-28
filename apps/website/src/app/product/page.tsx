@@ -27,7 +27,7 @@ const LOOP = [
 const SURFACES = [
   { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. --fail-on gates CI.' },
   { icon: Layers, title: 'Dashboard', text: 'Overview, opportunities with full detail and decisions, findings, rules, health, timeline, projects, scheduled reports, webhooks, users, SSO, audit.' },
-  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio.' },
+  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; with an API key, the server’s projects, timeline, reports and webhooks too.' },
   { icon: Server, title: 'API', text: 'REST and WebSocket; the OpenAPI description is generated from the routes the server registers, with each operation’s required role.' },
 ];
 

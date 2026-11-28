@@ -1,118 +1,83 @@
 /**
  * @module @recurrsive/mcp/tools/webhooks
  *
- * MCP tool definitions for webhook management.
+ * Webhooks on the Recurrsive server. Server-backed: needs RECURRSIVE_API_URL
+ * and credentials; registering and managing need an admin's.
  *
- * Provides three tools:
- * - `list_webhooks` — List all registered webhook integrations
- * - `register_webhook` — Register a new webhook for event notifications
- * - `manage_webhook` — Update, test, or delete a webhook
+ * - `list_webhooks` — registered webhooks with their delivery counts
+ * - `register_webhook` — register a URL for some of the server's events
+ * - `manage_webhook` — send a test event to, enable, disable or delete a webhook
  *
  * @packageDocumentation
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { apiGet, apiRequest, apiErrorResult } from '../api.js';
-
-// ---------------------------------------------------------------------------
-// Tool registration
-// ---------------------------------------------------------------------------
+import { apiDelete, apiGetList, apiPatch, apiPost, apiErrorResult } from '../api.js';
+import { WEBHOOK_EVENTS, type Webhook } from '../server-types.js';
+import { jsonResult } from './result.js';
 
 /**
- * Register webhook management tools on the MCP server.
+ * Register the webhook tools on the MCP server.
  *
  * @param server - The MCP server instance.
  */
 export function registerWebhookTools(server: McpServer): void {
-  // ── list_webhooks ─────────────────────────────────────────────────
   server.tool(
     'list_webhooks',
-    'List all registered webhook integrations and their delivery stats',
+    'List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, deliveries, ' +
+    'failures and last successful delivery. Signing secrets are shown masked.',
     {},
     async () => {
       try {
-        const result = await apiGet<unknown>('/api/v1/webhooks');
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(result, null, 2),
-          }],
-        };
+        const { items, total } = await apiGetList<Webhook>('/api/v1/webhooks');
+        return jsonResult({ webhooks: items, total });
       } catch (error) {
         return apiErrorResult(error, 'list webhooks');
       }
     },
   );
 
-  // ── register_webhook ──────────────────────────────────────────────
   server.tool(
     'register_webhook',
-    'Register a new webhook to receive event notifications via HTTP POST',
+    'Register a webhook on the Recurrsive server: it POSTs a JSON payload to the URL when a subscribed event happens ' +
+    '(signed with HMAC-SHA256 when a secret is given). The URL must resolve to a public address. Requires an admin\'s ' +
+    'credentials.',
     {
-      url: z.string().url().describe('Target URL that will receive POST requests with event payloads'),
-      events: z
-        .array(
-          z.enum([
-            'analysis.complete',
-            'analysis.failed',
-            'opportunity.created',
-            'opportunity.updated',
-            'policy.violation',
-            'health.degraded',
-            'snapshot.created',
-          ]),
-        )
-        .min(1)
-        .describe('Event types to subscribe to'),
-      secret: z
-        .string()
-        .optional()
-        .describe('Optional HMAC secret for payload signature verification'),
+      url: z.string().url().describe('URL that receives the POST requests'),
+      events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).describe('Events to subscribe to'),
+      secret: z.string().min(1).optional().describe('Secret for the HMAC-SHA256 payload signature'),
     },
     async ({ url, events, secret }) => {
       try {
-        const result = await apiRequest<unknown>('/api/v1/webhooks', {
-          method: 'POST',
-          body: JSON.stringify({ url, events, secret }),
-        });
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(result, null, 2),
-          }],
-        };
+        const hook = await apiPost<Webhook>('/api/v1/webhooks', { url, events, ...(secret ? { secret } : {}) });
+        return jsonResult(hook);
       } catch (error) {
-        return apiErrorResult(error, 'register webhook');
+        return apiErrorResult(error, 'register the webhook');
       }
     },
   );
 
-  // ── manage_webhook ────────────────────────────────────────────────
   server.tool(
     'manage_webhook',
-    'Update, test, or delete a webhook by ID',
+    'Act on a webhook registered on the Recurrsive server: "test" sends it a test event now and reports the ' +
+    'delivery; "enable" and "disable" switch it on or off; "delete" removes it. Requires an admin\'s credentials.',
     {
-      webhook_id: z.string().describe('The webhook ID (e.g., wh_000001)'),
-      action: z
-        .enum(['test', 'delete', 'enable', 'disable'])
-        .describe('Action to perform: test sends a test event, delete removes the webhook, enable/disable toggles it'),
+      webhook_id: z.string().min(1).describe('Webhook ID from list_webhooks, e.g. wh_000001'),
+      action: z.enum(['test', 'enable', 'disable', 'delete']).describe('What to do'),
     },
     async ({ webhook_id, action }) => {
+      const path = `/api/v1/webhooks/${encodeURIComponent(webhook_id)}`;
       try {
-        const result = await apiRequest<unknown>(
-          `/api/v1/webhooks/${encodeURIComponent(webhook_id)}/${encodeURIComponent(action)}`,
-          { method: 'POST' },
-        );
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(result, null, 2),
-          }],
-        };
+        switch (action) {
+          case 'test':
+            return jsonResult(await apiPost<unknown>(`${path}/test`));
+          case 'enable':
+          case 'disable':
+            return jsonResult(await apiPatch<Webhook>(path, { active: action === 'enable' }));
+          case 'delete':
+            return jsonResult(await apiDelete<unknown>(path));
+        }
       } catch (error) {
         return apiErrorResult(error, `${action} webhook ${webhook_id}`);
       }

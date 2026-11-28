@@ -1655,7 +1655,7 @@ As of v0.5.7, the following deployment surface is implemented:
 | **Built-in Collectors** | 14 | Including enterprise integrations (GitHub, GitLab, OpenTelemetry, Langfuse, Arize, Helicone, Cloud Cost, Error Tracking, APM) |
 | **Specialist Agents** | 19 | With Custom Specialist Agent SDK |
 | **CLI Commands** | 25 | Full management and analysis |
-| **MCP Tools** | 42 | Plus 21 prompts and 16 resources |
+| **MCP Tools** | 28 | 14 local (engine in the MCP process), 14 server-backed (server API with an API key); plus 14 prompts and 11 resources (as of 2026-11-28) |
 | **Dashboard Pages** | 40 | Including multi-tenant management, plugins, secrets, SSO, scheduling, simulation, confidence calibration |
 | **Website Pages** | 23 | Marketing site with docs hub, marketplace, cloud, and partner portal |
 | **Entity Types** | 43 | With 43 relationship types in the knowledge graph |

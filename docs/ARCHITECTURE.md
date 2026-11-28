@@ -132,8 +132,11 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - `apps/cli`: commander. `analyze` runs the engine locally and writes
   `.recurrsive/`. Local commands read those outputs, and server commands use
   `RECURRSIVE_API_URL` and a token.
-- `apps/mcp`: the MCP SDK over stdio. Tools run the same engine and read the
-  same graph.
+- `apps/mcp`: the MCP SDK over stdio. Local tools run the same engine in the
+  MCP process and read its graph; server-backed tools call the server's API
+  with `RECURRSIVE_API_URL` and an API key (`X-API-Key`), and turn an
+  unreachable server, 401, 403 or `NO_ANALYSIS` into a message saying what to
+  do. They are tested against the real server started in the test process.
 - `apps/website`: the public site and docs.
 
 ## Deployment

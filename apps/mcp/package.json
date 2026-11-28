@@ -2,7 +2,7 @@
   "name": "@recurrsive/mcp",
   "version": "0.5.7",
   "private": true,
-  "description": "MCP server for Recurrsive - exposes analysis to AI assistants",
+  "description": "MCP server for Recurrsive - exposes local and server analysis to AI assistants",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -37,6 +37,7 @@
     "@recurrsive/engine": "workspace:*"
   },
   "devDependencies": {
+    "@recurrsive/server": "workspace:*",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.2.6"

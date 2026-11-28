@@ -92,7 +92,7 @@ The foundation. Free forever.
 - Opportunity management + SARIF export
 - Policy engine
 - CLI (28 commands)
-- MCP Server (42 tools, 21 prompts, 16 resources)
+- MCP Server (28 tools, 14 prompts, 11 resources; as of 2026-11-28)
 - REST + WebSocket API
 - Plugin SDK for custom analyzers/collectors
 

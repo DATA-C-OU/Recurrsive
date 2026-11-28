@@ -105,7 +105,11 @@ admin can only be created with the operator's `SETUP_TOKEN`. See
 ### MCP server
 
 `apps/mcp` exposes analysis, the graph, findings and opportunities to MCP clients
-(Claude Code, Claude Desktop, IDEs) over stdio.
+(Claude Code, Claude Desktop, IDEs) over stdio. Its local tools run the engine
+on a directory of your machine; with `RECURRSIVE_API_URL` and an API key
+(`RECURRSIVE_API_KEY`), its server-backed tools read a Recurrsive server's
+projects, timeline, reports, webhooks and audit log. See
+[apps/mcp/README.md](apps/mcp/README.md).
 
 ## Repository
 

@@ -5,6 +5,8 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["src/**/__tests__/**/*.test.ts"],
+    // The in-process Recurrsive server and engine log every step at info level; keep warnings and errors.
+    onConsoleLog: (log) => !log.includes('"level":"info"'),
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
@@ -12,4 +14,3 @@ export default defineConfig({
     },
   },
 });
-

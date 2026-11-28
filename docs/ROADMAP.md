@@ -10,7 +10,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 |---|---|---|
 | Build + typecheck | ✅ | `pnpm build && pnpm typecheck` pass |
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
-| Unit tests | ✅ | `turbo run test --force`: 2,422 passed, 0 failed, hermetic |
+| Unit tests | ✅ | `turbo run build typecheck lint test --force` on 2026-11-28: 56 of 56 tasks, 2,287 tests passed, 0 failed, hermetic (MCP 140, of which 24 drive the server-backed tools against the real server in-process) |
 | Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
 | CI | ✅ | GitHub Actions (build, typecheck, lint, hermetic tests, PostgreSQL 17 service for the store contract) on `claude/validation-baseline` |
 | Production | ✅ | EasyPanel, validated end to end on 2026-11-28 as admin: git-URL analysis of chatbot-ui (75 findings → 16 opportunities, 1,022-entity graph, 4.7 s) and Express (5 → 4, 4.6 s); identical results on re-analysis; decision → reopen → 409 on an invalid transition; scheduled report generated and downloaded; logout revokes the token. Validation fixed three production bugs (git URLs refused when `RECURRSIVE_ALLOWED_PATHS` is set, 404 for invalid transitions, 400 for empty JSON bodies). Private repositories: Settings → Repository access validated in production on 2026-11-28 (a pasted URL saves a token for its host, the token appears nowhere in the page or the API, an invalid host is refused with a message, axe clean, fits at 390 px; the dummy token removed afterwards). Cloning a real private repository needs a read-only token from the owner (e.g. for WeRhythm) |
@@ -32,7 +32,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Events | ✅ | webhooks fire for analysis, new opportunities, decisions and verified/regressed outcomes, with retries and stable delivery IDs; Slack for what needs a person (end-to-end test) |
 | Dashboard | ✅ | rewritten on the real API (90 calls checked against the server's generated OpenAPI: 0 mismatches); HttpOnly session cookie with same-origin write checks; loading / error / empty states instead of zeros; fabricated AI panels, insights and trends removed; WCAG AA contrast; deployed 2026-11-28 |
 | CLI | ✅ | server commands against the real API (smoke-tested against a running server 2026-11-28); local commands read `analyze` output |
-| MCP | 🟡 | 33 tools; the server-backed ones being fixed (agent paused) |
+| MCP | 🟡 | 28 tools (14 local on the engine, 14 server-backed), 11 resources, 14 prompts (2026-11-28). Server-backed tools and resources authenticate (`RECURRSIVE_API_KEY` → `X-API-Key`, or `RECURRSIVE_API_TOKEN` as a bearer token), send `User-Agent: recurrsive-mcp/<version>`, read the server's real response shapes and turn an unreachable server, 401, 403 and `NO_ANALYSIS` into what to do; verified against the real server started in the test process, which analyses the sample app twice through its API and verifies a fix (`apps/mcp/src/__tests__/server-backed.test.ts`, 24 tests), with the local tools on the real engine and the built binary over stdio. Removed because the server had no such data or they did nothing real: `list_plugins`, `list_tenants`, `get_benchmarks`, `take_snapshot`, `compare_analyses`, the tenants resource and seven prompts (forecasting, simulation, confidence, plugins, tenants, notification options, graph-snapshot diff). Still 🟡: the local `get_health_score` uses a different formula from the server's; not yet run against the production server |
 | Website | ✅ | rewritten on 2026-11-28 to describe the product as it is: landing, product, docs (getting started with a CI workflow, CLI reference generated from --help and kept in sync by a test, API with webhook verification, deployment, how it works) and an honest changelog; a test fails if a removed feature is claimed again or the rule counts drift from the catalogue. Positioning beyond that waits for the owner's decisions |
 
 ## Product gaps: what a customer hits first (2026-11-28)
@@ -44,7 +44,7 @@ Ordered by how soon a real team would hit them, judged as the product and not on
 3. **Several repositories per team**: dashboard pages show the last analysed project; per-project views exist only on the project page. Needed: every view scoped to a chosen project (API `?project=`), with a switcher.
 4. **Installing**: the CLI is built from source. Needed: an npm package and a GitHub Action, so CI adoption is one line.
 5. **Impact in money and time**: runtime evidence (Langfuse, Helicone, git churn) feeding impact estimators; in progress.
-6. **MCP against a server**: authenticated server-backed tools; in progress.
+6. ✅ **MCP against a server** (verified against the real server in tests, 2026-11-28; not yet against production): the server-backed tools and resources authenticate with an API key or a bearer token and use the server's real responses: projects, health comparison, the timeline of recorded runs and a comparison of two runs, search, reports (Markdown, JSON, SARIF), batches, webhooks (register, test delivery, enable/disable, delete), audit log and secret metadata. Errors say what to do (unreachable server → `RECURRSIVE_API_URL`; 401 → `RECURRSIVE_API_KEY`; 403 → the server's role message; `NO_ANALYSIS` → analyse on the server first). Evidence: `server-backed.test.ts` runs the real server in-process on an ephemeral port, creates the API key through the API, analyses the sample app twice with a verified fix in between and drives every server-backed tool and resource through a real MCP client (24 tests, no mocks).
 7. **First run**: after setup, guide the admin to add the first project and read the first opportunity.
 
 ## Open decisions (owner)
@@ -80,7 +80,7 @@ connect → digital twin → evidence-backed findings → ranked opportunities w
 - [x] Confidence calibration from the project's decisions (Beta-binomial on confirmations vs. false-positive rejections)
 - [x] Rules catalogue with per-deployment enable/disable (`GET/PUT /api/v1/rules`)
 - [x] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
-- [ ] CLI ✅ / dashboard ✅ / MCP authenticated end to end against the server
+- [x] CLI ✅ / dashboard ✅ / MCP authenticated end to end against the server (MCP: against the real server in-process, `server-backed.test.ts`; not yet run against production)
 - [x] Webhooks and notifications driven by real events
 
 ## Removed (fabricated or hollow) — 2026-11-27
@@ -93,6 +93,8 @@ experiments. Real replacements planned: a rules catalogue with per-project rule 
 plugins/packs) and an outcome-verification loop (instead of confidence predictions).
 
 Also removed 2026-11-28: multi-tenant routes and data masking (stored settings nothing enforced), the Apache AGE graph backend, fake config settings (`/config/features`, toggles nothing read), webhook events nothing emitted, the plugin SDK and aspirational architecture docs.
+
+Also removed 2026-11-28 from MCP: tools that called server routes that do not exist (`list_plugins`, `list_tenants`, `get_benchmarks`, `take_snapshot`) or claimed a comparison they did not make (`compare_analyses`), the tenants resource, and prompts for removed features or invented options (`forecast_health`, `simulation_review`, `confidence_analysis`, `plugin_evaluation`, `tenant_optimization`, `configure_notifications`, `snapshot_comparison`). The server-backed resources no longer show an empty list or invented text ("All projects show positive health trends") when the server fails; their tests no longer mock the HTTP client with invented data.
 
 The hand-written OpenAPI files (28 of ~200 operations) were replaced by a document generated from the
 registered routes (`GET /api/v1/openapi.json`), including each operation's required role.

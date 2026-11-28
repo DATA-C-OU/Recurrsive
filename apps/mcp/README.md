@@ -1,75 +1,172 @@
 # Recurrsive MCP Server
 
-**Model Context Protocol Server** — 42 tools, 21 prompts, and 16 resources that expose the Engineering Intelligence Platform to AI coding assistants.
+A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 28 tools, 11 resources and 14 prompts.
 
-## Overview
+It works in two ways, and each tool says which one it uses:
 
-The Recurrsive MCP server implements the [Model Context Protocol](https://modelcontextprotocol.io) to let AI assistants (Cursor, Windsurf, Claude Code, etc.) access analysis results, query the knowledge graph, run governance checks, and manage projects — all through a standardized stdio transport.
+- **Local**: `analyze_project` runs the analysis engine (the same `analyzeProject()` as the CLI and the
+  server) in the MCP process on a directory of your machine. The other local tools read that run. Nothing
+  leaves your machine, except the top opportunities sent to an LLM when you ask for explanations
+  (`include_reasoning`, `explain_entity` with `RECURRSIVE_LLM_API_KEY`).
+- **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
+  server's data through its API: projects, the timeline of recorded analyses, search, reports, batches,
+  webhooks, the audit log and secret metadata. They need the server's address and an API key.
 
-### Key Features
-
-| Feature | Description |
-|---------|-------------|
-| 🔍 **Analysis Tools** | Run analyses, inspect findings, search across entities |
-| 📊 **Intelligence Tools** | Forecasting, what-if simulations, trend intelligence |
-| 🛡️ **Governance Tools** | Policy checks, compliance validation, audit queries |
-| 📦 **Batch & Snapshot Tools** | Multi-project batch runs, snapshot export/import |
-| 🧪 **Experiment Tools** | A/B experiment management and result tracking |
-| 🔌 **Platform Tools** | Project management, webhooks, export, cloud operations |
-| 💬 **Prompts** | 21 pre-built prompt templates for analysis, assessments, governance, intelligence, and operations |
-| 📚 **Resources** | 16 resources exposing reports, analytics, governance data, experiments, and project metadata |
-
-### Tech Stack
-
-- **@modelcontextprotocol/sdk** for MCP protocol implementation
-- **Zod** for tool input schema validation
-- **TypeScript 5.7+**
-- **stdio transport** for AI assistant communication
-- Consumes `@recurrsive/core`, `analyzers`, `graph`, `reasoning`, and more
-
-## Getting Started
+## Setup
 
 ```bash
 # From the monorepo root
 pnpm install
 pnpm build
-
-# Start the MCP server
-pnpm --filter @recurrsive/mcp start
 ```
 
-### Configure in your AI assistant
+Claude Code, local tools only:
+
+```bash
+claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js
+```
+
+With a Recurrsive server as well:
+
+```bash
+claude mcp add recurrsive \
+  -e RECURRSIVE_API_URL=https://recurrsive.example.com \
+  -e RECURRSIVE_API_KEY=<api key> \
+  -- node /path/to/Recurrsive/apps/mcp/dist/bin.js
+```
+
+Other clients take the same command in their configuration:
 
 ```json
 {
   "mcpServers": {
     "recurrsive": {
       "command": "node",
-      "args": ["apps/mcp/dist/bin.js"]
+      "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"],
+      "env": { "RECURRSIVE_API_URL": "https://recurrsive.example.com", "RECURRSIVE_API_KEY": "<api key>" }
     }
   }
 }
 ```
 
-## Capabilities
+### Environment
 
-| Type | Modules | Total |
-|------|---------|-------|
-| **Tools** | analyze, inspect, governance, webhooks, batch, experiments, search, snapshots, export, projects, forecasting, intelligence, platform | 42 |
-| **Prompts** | templates, assessments, governance, operations, analysis, intelligence, platform | 21 |
-| **Resources** | reports, governance, analytics, experiments, projects, platform | 16 |
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `RECURRSIVE_API_URL` | server-backed tools | The server's address (default `http://localhost:3000`) |
+| `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`. Create one in the dashboard under Settings → API keys (admins only). A key carries the role of the admin who created it. |
+| `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
+| `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
+
+Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log
+records.
+
+### When a server-backed tool fails
+
+The tool returns an error that says what to do (a resource read fails with the same message):
+
+| Situation | Message |
+| --- | --- |
+| Server not reachable | The server at `<url>` could not be reached: start it or set `RECURRSIVE_API_URL` |
+| HTTP 401 | No credentials are configured (set `RECURRSIVE_API_KEY`), or the server rejected the ones in the named variable |
+| HTTP 403 | Permission denied, with the server's reason (e.g. "This action requires the admin role") |
+| HTTP 404 `NO_ANALYSIS` | The server has no analysis yet: analyse a project on the server first (dashboard: Analyze) |
+| Other errors | The HTTP status and the server's message |
+
+## Tools
+
+Local (run `analyze_project` first):
+
+| Tool | What it does |
+| --- | --- |
+| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to the top 10 opportunities |
+| `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
+| `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
+| `list_findings` | Findings, filtered by severity or category |
+| `query_graph` | Knowledge-graph entities by type or name |
+| `search_graph` | Full-text search over entity names, qualified names and descriptions |
+| `get_entity` | One entity with its relationships |
+| `trace_dependency` | Dependency chain from an entity |
+| `analyze_impact` | Dependents of an entity (what a change could affect) |
+| `explain_entity` | LLM explanation grounded in the entity's graph context |
+| `get_health_score` | Health score and per-dimension maturity of the local run |
+| `evaluate_policies` | Built-in policy checks over the opportunities |
+| `export_snapshot` / `import_snapshot` | Export the graph as JSON; import a snapshot (validated against the schema) |
+
+Server-backed (role needed on the server):
+
+| Tool | What it does | Role |
+| --- | --- | --- |
+| `list_projects` | Projects with repository, language, frameworks, latest health score and last analysis | viewer |
+| `get_project` | One project by ID | viewer |
+| `compare_project_health` | Projects ranked by latest health score, with the average of the analysed ones | viewer |
+| `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
+| `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
+| `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
+| `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
+| `start_batch_analysis` | Analyse up to 10 directories on the server, one after another | analyst |
+| `get_batch_status` | A batch's status and each project's result | viewer |
+| `list_webhooks` | Webhooks with events, state and delivery counts (secrets masked) | viewer |
+| `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
+| `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
+| `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
+| `list_secrets` | Secret metadata (never values); needs the enterprise routes | admin |
+
+The timeline, search, report and analytics read the server's **current project**: the one it analysed
+most recently. Choosing another project per request is not available yet (docs/ROADMAP.md, product gap 3).
+
+## Resources
+
+| URI | Source | Content |
+| --- | --- | --- |
+| `recurrsive://health/latest` | local | Health score and issues per dimension |
+| `recurrsive://opportunities/top` | local | Top 10 opportunities |
+| `recurrsive://graph/summary` | local | Entity and relationship counts by type |
+| `recurrsive://timeline/latest` | local | The local run: counts, severities, graph size |
+| `recurrsive://policies/active` | local | Built-in policy sets and the compliance of the local run |
+| `recurrsive://projects/list` | server | Projects with their latest health |
+| `recurrsive://projects/comparison` | server | Projects ranked by health |
+| `recurrsive://projects/timeline` | server | Recorded runs of the current project and the newest events |
+| `recurrsive://analytics/summary` | server | Runs, health score and dimensions, outcomes, per-run trend |
+| `recurrsive://webhooks/status` | server | Webhooks and the events the server sends |
+| `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size |
+
+## Prompts
+
+`interpret_health_report`, `plan_improvement_cycle`, `explain_opportunity`, `architecture_review`,
+`security_assessment`, `cost_analysis`, `policy_compliance_report`, `risk_assessment`,
+`batch_analysis_plan`, `audit_review`, `deep_dive_finding`, `compare_snapshots`,
+`generate_action_items`, `security_review`. Each guides the assistant through a review using the tools
+above; a test checks that every tool a prompt names exists.
+
+## Known difference
+
+The local health score (`analyze_project`, `get_health_score`, `recurrsive://health/latest` and
+`recurrsive://timeline/latest`) is computed from the local run's opportunities; the server scores each
+run from its findings (the score the dashboard and the server-backed tools show). The two numbers differ
+for the same repository until the local tools use the server's formula.
+
+## Tests
+
+`pnpm --filter @recurrsive/mcp test`. The server-backed tools and resources are tested against the real
+Recurrsive server started in the test process (no mocks): it analyses a copy of the engine's sample app
+twice through its API, verifying a fix in between, and the MCP server, driven by a real MCP client,
+authenticates with an API key created through the API (`src/__tests__/server-backed.test.ts`). The local
+tools run the real engine on the same sample app (`local-tools.test.ts`), and the built binary is started
+over stdio (`server.test.ts`).
 
 ## Scripts
 
 | Script | Description |
-|--------|-------------|
+| --- | --- |
 | `build` | Compile TypeScript with `tsc` |
 | `dev` | Watch-mode compilation |
-| `start` | Start the MCP server (`dist/bin.js`) |
-| `test` | Run tests with Vitest |
-| `clean` | Remove the `dist/` directory |
+| `start` | Start the MCP server (`dist/bin.js`) on stdio |
+| `test` | Run the tests with Vitest |
+| `clean` | Remove `dist/` |
 | `typecheck` | Type-check without emitting |
-| `lint` | Lint source with ESLint |
+| `lint` | Lint with ESLint |
 
 ## License
 
