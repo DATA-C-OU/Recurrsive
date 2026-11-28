@@ -71,7 +71,7 @@ describe('Production page', () => {
     expect(within(alerts).getByText('breaks_unanswered')).toBeInTheDocument();
     expect(within(alerts).getByText('1 alert not firing')).toBeInTheDocument();
     expect(screen.getAllByText('$4.98').length).toBeGreaterThan(0);
-    expect(screen.getByText(/bounds the impact of model calls without an output cap/)).toBeInTheDocument();
+    expect(screen.getByText(/bounds the impact of any model calls without an output cap that the analysis finds/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'jobs' } });
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(2); // header + app_jobs
