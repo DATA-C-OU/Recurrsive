@@ -32,6 +32,12 @@ export default function HealthPage() {
                 <p className="text-sm text-text-secondary">
                   {plural(h.finding_count, 'finding')} · {plural(h.opportunity_count, 'open opportunity', 'open opportunities')}
                 </p>
+                {h.formula && (
+                  <details className="w-full text-xs text-text-secondary">
+                    <summary className="cursor-pointer text-text-primary">How is this computed?</summary>
+                    <p className="mt-1">{h.formula} Each dimension: 100 × e^(−findings/10).</p>
+                  </details>
+                )}
               </div>
             </Section>
           )}

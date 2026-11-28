@@ -7,9 +7,10 @@
  * output directory and shows counts by severity and category, the run's
  * coverage (files, analyzers) and the highest-priority open items.
  *
- * Recurrsive does not compute a single health percentage: a number like that
- * would need weights nobody has measured, so the command shows the counts
- * that such a score would be built from.
+ * It also shows the health index, the same number the server and dashboard
+ * show for these findings (one formula, in @recurrsive/engine). Its weights
+ * are a choice, not a measurement, and the command says so: the index is for
+ * comparing a project with itself over time.
  *
  * @packageDocumentation
  */
@@ -17,6 +18,7 @@
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { computeScore } from '@recurrsive/opportunities';
+import { healthIndex, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
   outputDirOf,
@@ -83,6 +85,7 @@ export function registerHealthCommand(program: Command): void {
       const bySeverity = countBySeverity(findings);
       const byCategory = countByCategory(findings);
       const byType = { risk: 0, debt: 0, opportunity: 0 } as Record<string, number>;
+      const index = healthIndex(findings);
       for (const o of open) byType[o.type] = (byType[o.type] ?? 0) + 1;
 
       if (opts.json) {
@@ -93,6 +96,7 @@ export function registerHealthCommand(program: Command): void {
           files: summary.stats.files,
           parse_errors: summary.stats.parseErrors.length,
           analyzers: summary.analyzers,
+          health_index: { overall: index.overall, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
           findings: { total: findings.length, by_severity: bySeverity, by_category: Object.fromEntries(byCategory.map(([c, , n]) => [c, n])) },
           opportunities: { total: opportunities.length, open: open.length, open_by_type: byType },
           top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
@@ -108,6 +112,7 @@ export function registerHealthCommand(program: Command): void {
         (summary.stats.parseErrors.length ? red(` · ${summary.stats.parseErrors.length} could not be parsed`) : ''));
       console.log(`  ${bold('Analyzers:')}  ${summary.analyzers.run.length} run` +
         (summary.analyzers.failed.length ? red(` · ${summary.analyzers.failed.length} failed (${summary.analyzers.failed.map((f) => f.id).join(', ')})`) : ''));
+      console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}`);
       console.log('');
 
       header('Findings by Severity');
@@ -140,7 +145,7 @@ export function registerHealthCommand(program: Command): void {
         }
         console.log('');
       }
-      console.log(dim('  No overall health percentage is computed; the counts above are the measured result.'));
+      console.log(dim(`  ${HEALTH_INDEX_EXPLANATION}`));
       console.log(dim(`  Details: ${cyan('recurrsive opportunities')} · history: ${cyan('recurrsive timeline')}`));
       console.log('');
     });

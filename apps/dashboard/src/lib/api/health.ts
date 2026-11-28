@@ -19,6 +19,8 @@ export interface HealthScore {
   analyzed_at?: string;
   /** Score of the previous successful run, when recorded. */
   previous_score: number | null;
+  /** What the number is and how it is computed. */
+  formula: string;
 }
 
 export interface HealthScorePoint {
@@ -68,6 +70,7 @@ export async function getHealthScore(): Promise<HealthScore> {
     opportunity_count: raw.opportunity_count,
     analyzed_at: raw.analyzed_at,
     previous_score: typeof raw['previous_score'] === 'number' ? raw['previous_score'] : null,
+    formula: typeof raw['formula'] === 'string' ? raw['formula'] : '',
   };
 }
 

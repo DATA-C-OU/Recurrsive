@@ -7,7 +7,8 @@
  * stored has no score rather than an invented one.
  */
 
-import { dimensionScore, HEALTH_DIMENSIONS, type AnalysisHistoryEntry } from './state.js';
+import { dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import type { AnalysisHistoryEntry } from './state.js';
 
 /** An outcome as stored in the ledger. */
 export interface StoredOutcome {

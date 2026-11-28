@@ -19,17 +19,17 @@ import type {
   Opportunity,
   Entity,
   Relationship,
-  MaturityDimension,
+  Finding,
 } from '@recurrsive/core';
 import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
   EntityTypeSchema,
-  SEVERITY_WEIGHTS,
 } from '@recurrsive/core';
 import { state } from '../state.js';
-import { computeHealthScore } from '../health.js';
+import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
+import { CATEGORY_DIMENSION } from '@recurrsive/engine';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -75,74 +75,15 @@ function formatOpportunitySummary(opp: Opportunity): string {
  */
 // computeHealthScore is imported from ../health.js
 
-/**
- * Compute per-dimension maturity scores from opportunities.
- *
- * @param opportunities - All opportunities.
- * @returns Array of maturity score summaries per dimension.
- */
+/** Each dimension of the health index, with the open opportunities behind it. */
 function computeMaturityScores(
+  findings: readonly Finding[],
   opportunities: Opportunity[],
 ): Array<{ dimension: string; score: number; level: string; issueCount: number; topRisks: string[] }> {
-  const dimensions: MaturityDimension[] = [
-    'architecture',
-    'ai',
-    'security',
-    'operational',
-    'product',
-    'developer_experience',
-    'reliability',
-    'data',
-    'documentation',
-    'testing',
-  ];
-
-  const categoryToDimension: Record<string, MaturityDimension> = {
-    architecture: 'architecture',
-    ai_quality: 'ai',
-    security: 'security',
-    infrastructure: 'operational',
-    product: 'product',
-    developer_experience: 'developer_experience',
-    reliability: 'reliability',
-    data: 'data',
-    documentation: 'documentation',
-    performance: 'operational',
-    cost: 'operational',
-    ux: 'product',
-    accessibility: 'product',
-    privacy: 'security',
-    compliance: 'security',
-  };
-
-  return dimensions.map((dim) => {
-    const dimOpps = opportunities.filter((opp) => {
-      const mapped = categoryToDimension[opp.category];
-      return mapped === dim && opp.status !== 'archived' && opp.status !== 'validated';
-    });
-
-    // Score: 100 minus weighted penalties
-    let dimScore = 100;
-    for (const opp of dimOpps) {
-      const weight = SEVERITY_WEIGHTS[opp.severity] ?? 1;
-      dimScore -= weight * 5;
-    }
-    dimScore = Math.max(0, Math.min(100, dimScore));
-
-    // Map score to maturity level
-    let level: string;
-    if (dimScore >= 90) level = 'optimizing';
-    else if (dimScore >= 70) level = 'managed';
-    else if (dimScore >= 50) level = 'defined';
-    else if (dimScore >= 30) level = 'developing';
-    else level = 'initial';
-
-    const topRisks = dimOpps
-      .filter((o) => o.type === 'risk' || o.severity === 'critical' || o.severity === 'high')
-      .slice(0, 3)
-      .map((o) => o.title);
-
-    return { dimension: dim, score: dimScore, level, issueCount: dimOpps.length, topRisks };
+  return computeHealthIndex(findings).dimensions.map((d) => {
+    const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && o.status !== 'archived' && o.status !== 'validated' && o.status !== 'rejected');
+    const topRisks = open.filter((o) => o.severity === 'critical' || o.severity === 'high').slice(0, 3).map((o) => o.title);
+    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, topRisks };
   });
 }
 
@@ -219,9 +160,8 @@ export function registerAnalyzeTools(server: McpServer): void {
         }
 
         // Compute health score
-        const stats = await state.getGraph().getStats();
-        const health = computeHealthScore(cache.opportunities, stats);
-        summary.push('', `## Health Score: ${health}/100`, '');
+        const health = computeHealthScore(cache.findings);
+        summary.push('', `## Health index: ${health}/100`, '', HEALTH_INDEX_EXPLANATION, '');
 
         return {
           content: [{ type: 'text' as const, text: summary.join('\n') }],
@@ -721,11 +661,14 @@ export function registerAnalyzeTools(server: McpServer): void {
 
         const opportunities = state.getOpportunities().list();
         const stats = await state.getGraph().getStats();
-        const health = computeHealthScore(opportunities, stats);
-        const maturity = computeMaturityScores(opportunities);
+        const findings = state.getAnalysisCache()?.findings ?? [];
+        const health = computeHealthScore(findings);
+        const maturity = computeMaturityScores(findings, opportunities);
 
         const output = [
-          `# Health Score: ${health}/100`,
+          `# Health index: ${health}/100`,
+          '',
+          HEALTH_INDEX_EXPLANATION,
           '',
           `**Project:** ${state.getProjectInfo().name}`,
           `**Total Entities:** ${stats.totalEntities}`,
@@ -735,7 +678,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
           '## Maturity by Dimension',
           '',
-          '| Dimension | Score | Level | Issues | Top Risks |',
+          '| Dimension | Score | Level | Findings | Top open risks |',
           '| --- | --- | --- | --- | --- |',
         ];
 

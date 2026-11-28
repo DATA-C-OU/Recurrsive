@@ -1,56 +1,23 @@
 /**
  * @module @recurrsive/mcp/health
  *
- * Shared health score computation utility.
- *
- * Computes a 0-100 health score from active opportunities,
- * penalizing by severity. Used across analyze tools and reports.
+ * The health index of the analysis in this process: the engine's formula,
+ * the same one the server and dashboard use (see @recurrsive/engine health).
  *
  * @packageDocumentation
  */
 
-import type { Opportunity } from '@recurrsive/core';
-import type { GraphStats } from '@recurrsive/graph';
+import type { Finding } from '@recurrsive/core';
+import { healthIndex, HEALTH_INDEX_EXPLANATION, type HealthIndex } from '@recurrsive/engine';
 
-/**
- * Compute a health score (0-100) based on active opportunities.
- *
- * Scoring:
- * - Start at 100
- * - Deduct 15 per critical opportunity
- * - Deduct 8 per high severity
- * - Deduct 3 per medium severity
- * - Deduct 1 per low severity
- * - Info and archived/validated opportunities are ignored
- *
- * @param opportunities - Current opportunities.
- * @param _stats - Graph statistics (reserved for future graph-size bonus).
- * @returns A health score between 0 and 100.
- */
-export function computeHealthScore(opportunities: Opportunity[], _stats: GraphStats): number {
-  let score = 100;
+export { HEALTH_INDEX_EXPLANATION };
 
-  // Penalize by severity
-  for (const opp of opportunities) {
-    if (opp.status === 'archived' || opp.status === 'validated') continue;
-    switch (opp.severity) {
-      case 'critical':
-        score -= 15;
-        break;
-      case 'high':
-        score -= 8;
-        break;
-      case 'medium':
-        score -= 3;
-        break;
-      case 'low':
-        score -= 1;
-        break;
-      case 'info':
-        break;
-    }
-  }
+/** Overall health index (0-100) of a set of findings. */
+export function computeHealthScore(findings: readonly Finding[]): number {
+  return healthIndex(findings).overall;
+}
 
-  // Clamp to [0, 100]
-  return Math.max(0, Math.min(100, score));
+/** The full index: overall and each dimension with its score, level and finding count. */
+export function computeHealthIndex(findings: readonly Finding[]): HealthIndex {
+  return healthIndex(findings);
 }

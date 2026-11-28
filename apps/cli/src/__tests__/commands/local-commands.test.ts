@@ -4,6 +4,7 @@
  * removed in between), and each local command runs on the real files.
  */
 
+import { scoreFindings } from '@recurrsive/engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -34,7 +35,7 @@ afterAll(async () => {
 });
 
 describe('commands on real analyze output', () => {
-  it('health reports measured counts from findings.json and no invented score', async () => {
+  it('health reports measured counts from findings.json and the documented health index', async () => {
     const findings = await readJson<Finding[]>(join(dir, '.recurrsive', 'findings.json'));
     const { output, exitCode } = await run(dir, 'health', '--json');
     expect(exitCode).toBe(0);
@@ -45,7 +46,10 @@ describe('commands on real analyze output', () => {
 
     const text = (await run(dir, 'health')).output;
     expect(text).toContain('Findings by Severity');
-    expect(text).toContain('No overall health percentage is computed');
+    // the index is the one the server shows for the same findings, with its formula stated
+    expect(data.health_index.overall).toBe(scoreFindings(findings).overall);
+    expect(text).toContain(`Health index: ${scoreFindings(findings).overall}/100`);
+    expect(text).toContain('The weights are a choice, not a measurement');
     expect(text).not.toMatch(/Health Score/i);
   });
 

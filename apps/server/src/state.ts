@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
-import { analyzeProject } from '@recurrsive/engine';
+import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, scoreFindings } from '@recurrsive/engine';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
@@ -255,43 +255,8 @@ export async function adoptLegacyGraph(projectPath: string): Promise<void> {
 /** Statuses that close an opportunity (kept for history, not counted as open). */
 const CLOSED_STATUSES = new Set(['validated', 'rejected', 'archived']);
 
-/** Rule category → maturity dimension. */
-const CATEGORY_DIMENSION: Record<string, MaturityScore['dimension']> = {
-  architecture: 'architecture',
-  ai_quality: 'ai',
-  security: 'security',
-  reliability: 'reliability',
-  performance: 'operational',
-  cost: 'operational',
-  data: 'data',
-  documentation: 'documentation',
-  developer_experience: 'developer_experience',
-  accessibility: 'product',
-  ux: 'product',
-};
-
-export const HEALTH_DIMENSIONS: Array<MaturityScore['dimension']> = [
-  'security', 'reliability', 'architecture', 'ai', 'operational', 'data', 'documentation', 'developer_experience', 'product',
-];
-
-/** Score of one maturity dimension from its finding count (100 with none, ~37 with 10). */
-export function dimensionScore(count: number): number {
-  return Math.round(100 * Math.exp(-count / 10));
-}
-
-const SEVERITY_HEALTH_WEIGHT: Record<string, number> = { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 };
-
-/** Deterministic health score of a set of findings (see ServerState.getHealthScore). */
-export function scoreFindings(findings: readonly Finding[]): { overall: number; counts: Record<string, number> } {
-  let weighted = 0;
-  const counts: Record<string, number> = {};
-  for (const f of findings) {
-    weighted += SEVERITY_HEALTH_WEIGHT[f.severity] ?? 0;
-    const dim = CATEGORY_DIMENSION[f.category];
-    if (dim) counts[dim] = (counts[dim] ?? 0) + 1;
-  }
-  return { overall: Math.round(100 * Math.exp(-weighted / 200)), counts };
-}
+/** The health index is the engine's (one formula for every surface). */
+export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 
 // ---------------------------------------------------------------------------
 // Cloning
@@ -937,7 +902,7 @@ export class ServerState {
       const trend = before === undefined || before === count ? 'stable' : count < before ? 'improving' : 'declining';
       return {
         dimension: dim,
-        level: score >= 80 ? 'optimizing' : score >= 60 ? 'managed' : score >= 40 ? 'defined' : score >= 20 ? 'developing' : 'initial',
+        level: maturityLevel(score),
         score,
         trend,
         evidence: [

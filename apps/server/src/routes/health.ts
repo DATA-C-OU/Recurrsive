@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
@@ -135,6 +136,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         dimensions: dimScores,
         dimension_details: dimensions,
         previous_score: previousScore,
+        /** What the number is and how it is computed (the engine's one formula). */
+        formula: HEALTH_INDEX_EXPLANATION,
         change: previousScore === null ? null : overall - previousScore,
         finding_count: cache.findings.length,
         /** Open opportunities (closed ones stay in the cache for history). */

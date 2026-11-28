@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
-import { analyzeProject } from '@recurrsive/engine';
+import { analyzeProject, scoreFindings } from '@recurrsive/engine';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
 
@@ -72,7 +72,9 @@ describe('local tools on a real analysis', () => {
   });
 
   it('get_health_score and evaluate_policies answer from the run', async () => {
-    expect((await callTool('get_health_score')).text).toMatch(/^# Health Score: \d+\/100/);
+    // The same index the server and dashboard show for these findings (one formula, in the engine)
+    const expected = scoreFindings(state.getAnalysisCache()!.findings).overall;
+    expect((await callTool('get_health_score')).text).toMatch(new RegExp(`^# Health index: ${expected}/100`));
     const policies = JSON.parse((await callTool('evaluate_policies')).text);
     expect(policies.summary.total).toBeGreaterThan(0);
   });
@@ -97,7 +99,7 @@ describe('local tools on a real analysis', () => {
 
   it('the local resources render the run', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
-    expect(await read('recurrsive://health/latest')).toMatch(/\*\*Overall Health Score:\*\* \d+\/100/);
+    expect(await read('recurrsive://health/latest')).toMatch(new RegExp(`\\*\\*Health index:\\*\\* ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`));
     expect(await read('recurrsive://opportunities/top')).toMatch(/^# Top \d+ Opportunities/);
     expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
     expect(await read('recurrsive://policies/active')).toContain('## Compliance Summary');
