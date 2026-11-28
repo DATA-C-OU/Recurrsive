@@ -47,7 +47,7 @@ Ordered by how soon a real team would hit them, judged as the product and not on
 4. **Installing**: the CLI is built from source. Needed: an npm package and a GitHub Action, so CI adoption is one line.
 5. **Impact in money and time**: runtime evidence (Langfuse, Helicone, git churn) feeding impact estimators; in progress.
 6. ✅ **MCP against a server** (verified against the real server in tests, 2026-11-28; not yet against production): the server-backed tools and resources authenticate with an API key or a bearer token and use the server's real responses: projects, health comparison, the timeline of recorded runs and a comparison of two runs, search, reports (Markdown, JSON, SARIF), batches, webhooks (register, test delivery, enable/disable, delete), audit log and secret metadata. Errors say what to do (unreachable server → `RECURRSIVE_API_URL`; 401 → `RECURRSIVE_API_KEY`; 403 → the server's role message; `NO_ANALYSIS` → analyse on the server first). Evidence: `server-backed.test.ts` runs the real server in-process on an ephemeral port, creates the API key through the API, analyses the sample app twice with a verified fix in between and drives every server-backed tool and resource through a real MCP client (24 tests, no mocks).
-7. **First run**: after setup, guide the admin to add the first project and read the first opportunity.
+7. ✅ **First run**: before any analysis the Overview offers the analysis itself: paste a git URL, follow the progress, and the overview appears when the run completes (private repositories and several repositories point to Settings → Repository access and Projects; viewers are told who runs it). Tested in `overview-first-run.test.tsx`.
 
 ## Open decisions (owner)
 

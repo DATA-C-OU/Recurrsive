@@ -6,8 +6,14 @@
  */
 
 import Link from 'next/link';
-import { ArrowRight, FolderGit2, Play, Rocket } from 'lucide-react';
-import { Page, Section, Stat } from '@/components/page';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Play, Rocket } from 'lucide-react';
+import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { AnalysisStatusBar, useAnalysisStatus } from '@/components/analysis-control';
+import { errorMessage } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole } from '@/lib/navigation';
+import { useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
 import HealthChart from '@/components/health-chart';
@@ -21,39 +27,87 @@ import {
   getOpportunities,
   getPerformanceMetrics,
   getProjects,
+  triggerAnalysis,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
-function Welcome() {
+/** First run: analyse a repository right here, follow its progress, then show the overview. */
+function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
+  const { user } = useAuth();
+  const canAnalyze = hasRole(user?.role, 'analyst');
+  const isAdmin = hasRole(user?.role, 'admin');
   const projects = useApi(() => getProjects(), []);
+  const status = useAnalysisStatus();
+  const { reload: reloadProjects, selected, select } = useProjects();
+  const [url, setUrl] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
+
+  // When the run this page started finishes, show the overview
+  const done = started && !status.running && status.data?.phase === 'complete';
+  useEffect(() => {
+    if (!done) return;
+    reloadProjects();
+    // Show the new analysis: a pinned project would hide it
+    if (selected) select(null);
+    else onAnalysed();
+  }, [done, onAnalysed, reloadProjects, selected, select]);
+
+  async function analyze(e: FormEvent) {
+    e.preventDefault();
+    setStarting(true);
+    setError(null);
+    try {
+      await triggerAnalysis({ gitUrl: url.trim() });
+      setStarted(true);
+      status.reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const registered = projects.data?.length ?? 0;
   return (
     <EmptyState
       icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
       title="No analysis has run yet"
       description={
-        <DataView state={projects} loadingLabel="Checking projects…">
-          {(list) =>
-            list.length > 0
-              ? `${list.length} project${list.length === 1 ? ' is' : 's are'} registered. Run an analysis from the Projects page to populate this overview.`
-              : 'Register a project (a repository path on the server or a git URL), then run an analysis.'
-          }
-        </DataView>
-      }
-      action={
-        <Link
-          href="/projects"
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          {projects.data && projects.data.length > 0 ? (
-            <Play className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <FolderGit2 className="h-4 w-4" aria-hidden="true" />
-          )}
-          Go to Projects
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        canAnalyze ? (
+          <div className="space-y-3 text-left">
+            <p>Paste a repository&apos;s git URL: Recurrsive clones it, analyses it (usually under a minute) and shows what it found here.</p>
+            <form onSubmit={analyze} className="flex flex-col gap-2 sm:flex-row" aria-label="Analyze a repository">
+              <label className="sr-only" htmlFor="first-repo">Git URL</label>
+              <input
+                id="first-repo"
+                required
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://github.com/org/repo"
+                className={`${inputClass} min-w-0 flex-1`}
+                disabled={starting || status.running}
+              />
+              <button type="submit" disabled={starting || status.running || !url.trim()} className={buttonClass('primary')}>
+                <Play className="h-4 w-4" aria-hidden="true" />
+                {starting ? 'Cloning…' : 'Analyze'}
+              </button>
+            </form>
+            {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+            {started && <AnalysisStatusBar status={status.data} />}
+            <p className="text-xs">
+              Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
+              {' '}A directory on the server, or several repositories: <Link href="/projects" className="underline">Projects</Link>
+              {registered > 0 ? ` (${registered} registered).` : '.'}
+            </p>
+          </div>
+        ) : (
+          'An analyst or admin runs the first analysis; this page then shows what it found.'
+        )
       }
     />
   );
@@ -140,7 +194,7 @@ export default function OverviewPage() {
 
   return (
     <Page title="Overview" subtitle="Findings, opportunities and health from the latest analysis">
-      <DataView state={runs} loadingLabel="Loading analysis history…" isEmpty={(r) => r.length === 0} empty={<Welcome />}>
+      <DataView state={runs} loadingLabel="Loading analysis history…" isEmpty={(r) => r.length === 0} empty={<Welcome onAnalysed={runs.reload} />}>
         {(r) => <AnalysisOverview lastRun={r[0]!} />}
       </DataView>
     </Page>
