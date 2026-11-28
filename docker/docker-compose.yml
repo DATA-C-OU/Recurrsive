@@ -44,8 +44,8 @@ services:
       PORT: "3000"
       NODE_ENV: production
       # LLM configuration (optional — set in .env or override)
-      RECURRSIVE_LLM_PROVIDER: ${RECURRSIVE_LLM_PROVIDER:-openai}
-      RECURRSIVE_LLM_MODEL: ${RECURRSIVE_LLM_MODEL:-gpt-4.1-mini}
+      RECURRSIVE_LLM_PROVIDER: ${RECURRSIVE_LLM_PROVIDER:-anthropic}
+      RECURRSIVE_LLM_MODEL: ${RECURRSIVE_LLM_MODEL:-}   # empty: the provider's default (claude-opus-5-5 for anthropic)
       RECURRSIVE_LLM_API_KEY: ${RECURRSIVE_LLM_API_KEY:-}
       # Webhook configuration
       RECURRSIVE_WEBHOOK_TIMEOUT_MS: ${RECURRSIVE_WEBHOOK_TIMEOUT_MS:-5000}

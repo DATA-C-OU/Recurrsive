@@ -13,7 +13,7 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
 import { analyzeProject } from '@recurrsive/engine';
 import type {
   Finding,
@@ -142,7 +142,7 @@ export class ServerState {
         throw new Error('include_reasoning requires RECURRSIVE_LLM_API_KEY (explanations are written by an LLM)');
       }
       const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-      const model = process.env['RECURRSIVE_LLM_MODEL'] ?? (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini');
+      const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
       const result = await explainOpportunities(opportunities, createLLMAdapter({
         llm_provider: provider, llm_model: model, llm_api_key: apiKey,
         ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),

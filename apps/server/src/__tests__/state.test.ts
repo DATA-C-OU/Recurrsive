@@ -337,3 +337,20 @@ describe('ServerState', () => {
   });
 });
 
+
+describe('readExcerpt', () => {
+  it('returns numbered lines around a location, only inside the analysed checkout', async () => {
+    const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { readExcerpt } = await import('../state.js');
+    const dir = await mkdtemp(join(tmpdir(), 'excerpt-'));
+    await writeFile(join(dir, 'a.ts'), Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n'));
+    const text = readExcerpt(dir, 'a.ts', 10, 2)!;
+    expect(text.split('\n')).toEqual(['    8 | line 8', '    9 | line 9', '   10 | line 10', '   11 | line 11', '   12 | line 12']);
+    expect(readExcerpt(dir, '../../etc/passwd', 1)).toBeNull();
+    expect(readExcerpt(dir, 'a.ts', 99)).toBeNull();
+    expect(readExcerpt(dir, 'missing.ts', 1)).toBeNull();
+    await rm(dir, { recursive: true, force: true });
+  });
+});

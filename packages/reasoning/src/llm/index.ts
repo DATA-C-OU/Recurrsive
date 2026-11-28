@@ -7,12 +7,17 @@
 import type { ReasoningConfig } from '@recurrsive/core';
 import type { LLMAdapter } from './adapter.js';
 import { OpenAIAdapter } from './openai-adapter.js';
-import { AnthropicAdapter } from './anthropic-adapter.js';
+import { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.js';
 
 export type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from './adapter.js';
 export { OpenAIAdapter } from './openai-adapter.js';
 export type { OpenAIAdapterConfig } from './openai-adapter.js';
-export { AnthropicAdapter } from './anthropic-adapter.js';
+export { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.js';
+
+/** The model used for a provider when RECURRSIVE_LLM_MODEL names none. */
+export function defaultLLMModel(provider: string): string {
+  return provider === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : 'gpt-4.1-mini';
+}
 export type { AnthropicAdapterConfig } from './anthropic-adapter.js';
 
 /**
@@ -32,8 +37,7 @@ export function createLLMAdapter(config: ReasoningConfig): LLMAdapter {
     return new AnthropicAdapter({
       apiKey: config.llm_api_key ?? '',
       model: config.llm_model,
-      baseUrl: config.llm_base_url,
-      defaultTemperature: config.temperature,
+      ...(config.llm_base_url ? { baseUrl: config.llm_base_url } : {}),
     });
   }
 

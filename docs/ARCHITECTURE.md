@@ -89,9 +89,15 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 ### Explanations (`packages/reasoning`)
 
 Optional. `explainOpportunities` asks an LLM for a plain-language explanation of
-each opportunity and validates it with zod. `ungroundedFigures` rejects any
-explanation that contains a number not present in the evidence. Nothing else
-depends on it.
+the ten highest-ranked opportunities (four at a time). The model sees the
+rule's evidence, the locations and a few lines of code around up to four of
+them, so this text and these excerpts are sent to the provider. Claude is called
+through the official SDK (`claude-opus-5-5` by default, explicit effort, no
+sampling parameters), with structured outputs for the answer's shape and
+server-side refusal fallbacks; a declined or cut-off answer is a failure, never
+a partial explanation. The answer is validated with zod, and
+`ungroundedFigures` rejects any explanation that contains a number not present
+in the evidence or the excerpts. Nothing else depends on it.
 
 ## Server (`apps/server`)
 

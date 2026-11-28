@@ -522,9 +522,9 @@ export function registerInspectTools(server: McpServer): void {
         }
 
         // LLM explanation, validated and grounded in the graph context
-        const { createLLMAdapter, explainEntity } = await import('@recurrsive/reasoning');
+        const { createLLMAdapter, defaultLLMModel, explainEntity } = await import('@recurrsive/reasoning');
         const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-        const model = process.env['RECURRSIVE_LLM_MODEL'] ?? (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini');
+        const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
         const adapter = createLLMAdapter({
           llm_provider: provider,
           llm_model: model,

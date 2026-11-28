@@ -54,12 +54,12 @@ pnpm typecheck
 # Graph backend (default: sqlite)
 GRAPH_PROVIDER=sqlite
 
-# LLM for the reasoning engine
-RECURRSIVE_LLM_PROVIDER=openai
-RECURRSIVE_LLM_MODEL=gpt-4.1-mini
-RECURRSIVE_LLM_API_KEY=sk-...
+# Optional plain-language explanations of opportunities (never used for findings or ranking)
+RECURRSIVE_LLM_PROVIDER=anthropic        # or an OpenAI-compatible provider
+RECURRSIVE_LLM_MODEL=                    # empty: the provider's default (claude-opus-5-5)
+RECURRSIVE_LLM_API_KEY=
 
-# PostgreSQL (if using Apache AGE)
+# PostgreSQL store for the server (default: SQLite at DATABASE_PATH)
 DATABASE_URL=postgresql://user:pass@localhost:5432/recurrsive
 ```
 

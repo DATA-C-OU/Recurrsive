@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import type { LLMAdapter, LLMResponse } from '../llm/adapter.js';
+import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { explainOpportunities, explainEntity, ungroundedFigures } from '../explain.js';
 
 function adapter(replies: string[]): LLMAdapter & { calls: number } {
@@ -36,6 +36,34 @@ const good = JSON.stringify({
   summary: 'The calls in src/ai.ts wait up to the SDK default of 10 minutes, so a stalled response blocks the request.',
   steps: ['Construct the client with a timeout.', 'Handle the timeout error in src/ai.ts line 42.'],
   caveats: [],
+});
+
+/** Records what the explanation step sends (the model's side is a fixed answer). */
+class RecordingAdapter implements LLMAdapter {
+  readonly sent: Array<{ messages: LLMMessage[]; options: LLMOptions | undefined }> = [];
+  constructor(private readonly answer: string) {}
+  async chat(messages: LLMMessage[], options?: LLMOptions): Promise<LLMResponse> {
+    this.sent.push({ messages, options });
+    return { content: this.answer, model: 'recorded', finish_reason: 'end_turn', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
+  }
+  async chatJSON<T>(): Promise<T> {
+    throw new Error('explanations use chat with a JSON schema');
+  }
+  getModel(): string { return 'recorded'; }
+  getProvider(): string { return 'test'; }
+}
+
+describe('explanations with the code at hand', () => {
+  it('sends excerpts of the code with the evidence and asks for the schema, with no sampling parameters', async () => {
+    const answer = JSON.stringify({ summary: 'The call at src/ai.ts line 42 passes no timeout, so it can wait up to 600000 ms on a stalled response.', steps: ['Pass a timeout.'], caveats: [] });
+    const recording = new RecordingAdapter(answer);
+    const r = await explainOpportunities([opp('a')], recording, { excerpt: (file, line) => `   42 | await client.messages.create({ timeout: 600000 }) // ${file}:${line}` });
+    expect(r.explained).toBe(1); // 600000 is grounded: it is in the excerpt
+    const { messages, options } = recording.sent[0]!;
+    expect(messages[1]!.content).toContain('Code at src/ai.ts:42:');
+    expect(options).toMatchObject({ response_format: 'json', json_schema: { type: 'object', required: ['summary', 'steps', 'caveats'] } });
+    expect(options).not.toHaveProperty('temperature');
+  });
 });
 
 describe('explainOpportunities', () => {

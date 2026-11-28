@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-export { createLLMAdapter, OpenAIAdapter, AnthropicAdapter } from './llm/index.js';
+export { createLLMAdapter, defaultLLMModel, OpenAIAdapter, AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './llm/index.js';
 export type {
   LLMAdapter,
   LLMMessage,

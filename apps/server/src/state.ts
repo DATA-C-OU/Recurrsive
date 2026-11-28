@@ -13,7 +13,7 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
 import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, scoreFindings } from '@recurrsive/engine';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -38,7 +38,7 @@ import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { store } from './store.js';
 import { assertPublicUrl } from './security/outbound.js';
@@ -333,6 +333,26 @@ export async function removeClone(cloneDir: string): Promise<void> {
   }
 }
 
+/**
+ * A few lines of source around a location (sent to the explanation model with
+ * the evidence). Only files inside the analysed checkout; null when unreadable.
+ */
+export function readExcerpt(root: string, file: string, line: number, context = 4): string | null {
+  const full = path.resolve(root, file);
+  if (!isWithin(root, full)) return null;
+  let text: string;
+  try {
+    text = readFileSync(full, 'utf8');
+  } catch {
+    return null;
+  }
+  const lines = text.split('\n');
+  if (line < 1 || line > lines.length) return null;
+  const from = Math.max(1, line - context);
+  const to = Math.min(lines.length, line + context);
+  return lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(5)} | ${l.slice(0, 200)}`).join('\n');
+}
+
 export class ServerState {
   /** What the caller asked to analyse: the git URL, or the local path. */
   private repositoryRef: string | null = null;
@@ -467,7 +487,7 @@ export class ServerState {
     }
     this.updateStatus('reasoning', 80, 'Writing explanations for the top opportunities…');
     const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-    const model = process.env['RECURRSIVE_LLM_MODEL'] ?? (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini');
+    const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
     const adapter = createLLMAdapter({
       llm_provider: provider,
       llm_model: model,
@@ -478,7 +498,8 @@ export class ServerState {
       specialists: [],
       temperature: 0.2,
     });
-    const result = await explainOpportunities(opportunities, adapter, { limit: 10, model });
+    const root = this.projectPath!;
+    const result = await explainOpportunities(opportunities, adapter, { limit: 10, model, excerpt: (file, line) => readExcerpt(root, file, line) });
     this.lastExplanation = {
       requested: true,
       explained: result.explained,

@@ -22,11 +22,28 @@ export const ExplanationSchema = z.object({
   caveats: z.array(z.string().max(500)).max(5).default([]),
 });
 
+/** What the model must return (structured outputs); lengths are checked by the zod schema after. */
+const EXPLANATION_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'steps', 'caveats'],
+  properties: {
+    summary: { type: 'string', description: '2-4 sentences: what is wrong here and why it matters for this project' },
+    steps: { type: 'array', items: { type: 'string' }, description: 'An ordered fix plan referring to the given locations (1-8 steps)' },
+    caveats: { type: 'array', items: { type: 'string' }, description: 'What is uncertain (at most 5)' },
+  },
+};
+
+/** Explanations run a few at a time: faster than one by one, gentle on rate limits. */
+const CONCURRENCY = 4;
+
+/** Thinking counts toward the cap, so it leaves room for it; the answer itself is short. */
+const DEFAULT_MAX_TOKENS = 16_000;
+
 const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
-  'Respond with JSON only: {"summary": string, "steps": string[], "caveats": string[]}.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
   '"steps": an ordered fix plan referring to the given locations.',
 ].join('\n');
@@ -45,8 +62,17 @@ export function ungroundedFigures(output: string, input: string): string[] {
   });
 }
 
-function promptFor(o: Opportunity): string {
+/** Code excerpts sent per opportunity, at most. */
+const MAX_EXCERPTS = 4;
+
+function promptFor(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string {
   const locations = o.locations.slice(0, 12).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
+  const code = excerpt
+    ? o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
+      const text = l.start_line ? excerpt(l.file, l.start_line) : null;
+      return text ? [`Code at ${l.file}:${l.start_line}:\n\`\`\`\n${text}\n\`\`\``] : [];
+    }).slice(0, MAX_EXCERPTS)
+    : [];
   return [
     `Title: ${o.title}`,
     `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%`,
@@ -54,12 +80,19 @@ function promptFor(o: Opportunity): string {
     `Why it matters (rule rationale): ${o.expected_impact.summary}`,
     `Recommended fix (rule guidance): ${o.recommendation}`,
     `Locations (${o.locations.length} total, first ${locations.length}):\n${locations.join('\n')}`,
+    ...code,
   ].join('\n\n');
 }
 
 export interface ExplainOptions {
   /** Explain at most this many opportunities (highest ranked first). */
   limit?: number;
+  /**
+   * The source around a location (a few lines either side), when the analysed
+   * code is at hand. Excerpts make the explanation specific; they are sent to
+   * the model provider with the rest of the evidence.
+   */
+  excerpt?: (file: string, line: number) => string | null;
   maxTokens?: number;
   timeoutMs?: number;
   model?: string;
@@ -81,37 +114,39 @@ export async function explainOpportunities(
   const limit = options.limit ?? 10;
   const failed: ExplainResult['failed'] = [];
   const usage = { prompt_tokens: 0, completion_tokens: 0 };
+  const out: Opportunity[] = [...opportunities];
+  const queue = opportunities.slice(0, limit).map((o, i) => ({ o, i }));
   let explained = 0;
-  const out: Opportunity[] = [];
 
-  for (const [i, o] of opportunities.entries()) {
-    if (i >= limit) {
-      out.push(o);
-      continue;
+  const explainOne = async (o: Opportunity): Promise<OpportunityExplanation> => {
+    const input = promptFor(o, options.excerpt);
+    const res = await adapter.chat(
+      [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }],
+      { max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: EXPLANATION_JSON_SCHEMA, effort: 'medium', timeout_ms: options.timeoutMs ?? 120_000 },
+    );
+    usage.prompt_tokens += res.usage.prompt_tokens;
+    usage.completion_tokens += res.usage.completion_tokens;
+    const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
+    if (!json) throw new Error('response contained no JSON object');
+    const parsed = ExplanationSchema.safeParse(JSON.parse(json));
+    if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
+    const text = [parsed.data.summary, ...parsed.data.steps, ...parsed.data.caveats].join('\n');
+    const invented = ungroundedFigures(text, input);
+    if (invented.length > 0) throw new Error(`response introduced figures not present in the evidence: ${invented.join(', ')}`);
+    return { ...parsed.data, model: res.model || options.model || 'unknown', generated_at: nowISO() };
+  };
+
+  const worker = async (): Promise<void> => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        out[next.i] = { ...next.o, explanation: await explainOne(next.o) };
+        explained++;
+      } catch (err) {
+        failed.push({ opportunityId: next.o.id, error: err instanceof Error ? err.message : String(err) });
+      }
     }
-    const input = promptFor(o);
-    try {
-      const res = await adapter.chat(
-        [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }],
-        { temperature: 0.2, max_tokens: options.maxTokens ?? 700, response_format: 'json', timeout_ms: options.timeoutMs ?? 60_000 },
-      );
-      usage.prompt_tokens += res.usage.prompt_tokens;
-      usage.completion_tokens += res.usage.completion_tokens;
-      const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
-      if (!json) throw new Error('response contained no JSON object');
-      const parsed = ExplanationSchema.safeParse(JSON.parse(json));
-      if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
-      const text = [parsed.data.summary, ...parsed.data.steps, ...parsed.data.caveats].join('\n');
-      const invented = ungroundedFigures(text, input);
-      if (invented.length > 0) throw new Error(`response introduced figures not present in the evidence: ${invented.join(', ')}`);
-      const explanation: OpportunityExplanation = { ...parsed.data, model: res.model || options.model || 'unknown', generated_at: nowISO() };
-      out.push({ ...o, explanation });
-      explained++;
-    } catch (err) {
-      failed.push({ opportunityId: o.id, error: err instanceof Error ? err.message : String(err) });
-      out.push(o);
-    }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
   return { opportunities: out, explained, failed, usage };
 }
 
@@ -122,17 +157,27 @@ export const EntityExplanationSchema = z.object({
 });
 export type EntityExplanation = z.infer<typeof EntityExplanationSchema> & { model: string };
 
+const ENTITY_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'responsibilities', 'risks'],
+  properties: {
+    summary: { type: 'string' },
+    responsibilities: { type: 'array', items: { type: 'string' } },
+    risks: { type: 'array', items: { type: 'string' } },
+  },
+};
+
 const ENTITY_PROMPT = [
   'You explain one element of a software system (a file, function, endpoint, dependency, model…) from its knowledge-graph context.',
   'Use only the context given. Do not invent numbers, names or behaviour that the context does not show; say what is unknown.',
-  'Respond with JSON only: {"summary": string, "responsibilities": string[], "risks": string[]}.',
 ].join('\n');
 
 /** Explain a knowledge-graph entity from its context; validated and grounded like opportunity explanations. */
 export async function explainEntity(context: string, adapter: LLMAdapter, options: ExplainOptions = {}): Promise<EntityExplanation> {
   const res = await adapter.chat(
     [{ role: 'system', content: ENTITY_PROMPT }, { role: 'user', content: context }],
-    { temperature: 0.2, max_tokens: options.maxTokens ?? 700, response_format: 'json', timeout_ms: options.timeoutMs ?? 60_000 },
+    { max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: ENTITY_JSON_SCHEMA, effort: 'medium', timeout_ms: options.timeoutMs ?? 120_000 },
   );
   const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
   if (!json) throw new Error('response contained no JSON object');

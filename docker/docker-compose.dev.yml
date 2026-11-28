@@ -37,8 +37,8 @@ services:
       # Enable Node.js inspector for remote debugging
       NODE_OPTIONS: "--inspect=0.0.0.0:9229"
       # LLM configuration
-      RECURRSIVE_LLM_PROVIDER: ${RECURRSIVE_LLM_PROVIDER:-openai}
-      RECURRSIVE_LLM_MODEL: ${RECURRSIVE_LLM_MODEL:-gpt-4.1-mini}
+      RECURRSIVE_LLM_PROVIDER: ${RECURRSIVE_LLM_PROVIDER:-anthropic}
+      RECURRSIVE_LLM_MODEL: ${RECURRSIVE_LLM_MODEL:-}   # empty: the provider's default (claude-opus-5-5 for anthropic)
       RECURRSIVE_LLM_API_KEY: ${RECURRSIVE_LLM_API_KEY:-}
       # Webhook configuration (dev defaults)
       RECURRSIVE_WEBHOOK_TIMEOUT_MS: ${RECURRSIVE_WEBHOOK_TIMEOUT_MS:-10000}
