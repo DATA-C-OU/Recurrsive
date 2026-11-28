@@ -17,14 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Build Recurrsive
-        run: |
-          git clone --depth 1 https://github.com/Talomia/Recurrsive.git /tmp/recurrsive
-          cd /tmp/recurrsive && corepack enable && pnpm install --frozen-lockfile && pnpm build
-      - name: Analyse (fails on high or critical)
-        run: node /tmp/recurrsive/apps/cli/dist/bin.js analyze . --format sarif --output recurrsive.sarif --fail-on high
+      - uses: Talomia/Recurrsive@<commit or tag>   # builds the CLI, analyses, writes recurrsive.sarif
+        with: { fail-on: high }                     # optional: fail on high or critical findings
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with: { sarif_file: recurrsive.sarif }`;
@@ -69,8 +63,9 @@ recurrsive report --format html                 # shareable report of the latest
 
       <Section title="4. Gate pull requests in CI">
         <p>
-          <code>--fail-on &lt;severity&gt;</code> exits with code 2 when any finding is at or above that severity. SARIF output shows
-          findings inline in GitHub code scanning.
+          The repository is also a GitHub Action: it builds the CLI, analyses the checkout and writes <code>recurrsive.sarif</code>,
+          which code scanning shows inline on pull requests. <code>fail-on</code> fails the job when a finding is at or above that
+          severity (the CLI&apos;s <code>--fail-on</code>, exit code 2). Pin a commit or tag you have reviewed.
         </p>
         <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
       </Section>

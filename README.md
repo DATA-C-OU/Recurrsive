@@ -85,6 +85,20 @@ a report in Markdown, JSON or SARIF 2.1.0 (validated against the OASIS schema).
 `recurrsive report --format html` renders the latest results as HTML. Commands that need the server (`projects`, `webhooks`, `audit`, …) use
 `recurrsive login --server <url>` or `RECURRSIVE_API_URL` and `RECURRSIVE_TOKEN`.
 
+### GitHub Action
+
+This repository is a GitHub Action: it builds the CLI, analyses the checkout
+and writes `recurrsive.sarif` (CI runs it on this repository).
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Talomia/Recurrsive@<commit or tag>
+  with: { fail-on: high }        # optional: fail on high or critical findings
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with: { sarif_file: recurrsive.sarif }
+```
+
 ### Server and dashboard
 
 A Fastify API (REST and WebSocket) with a Next.js dashboard. It analyses local

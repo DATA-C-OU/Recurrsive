@@ -48,3 +48,24 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+
+  # The GitHub Action (action.yml) on this repository itself: it builds the CLI,
+  # analyses, and writes a SARIF report other workflows can upload.
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        id: recurrsive
+        with:
+          path: .
+      - name: The report is SARIF 2.1.0
+        env:
+          SARIF: ${{ steps.recurrsive.outputs.sarif }}
+        run: |
+          node -e "const d = JSON.parse(require('fs').readFileSync(process.env.SARIF, 'utf8')); if (d.version !== '2.1.0' || !Array.isArray(d.runs)) process.exit(1); console.log(d.runs[0].results.length + ' results')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recurrsive-sarif
+          path: recurrsive.sarif
