@@ -191,8 +191,18 @@ export default function SchedulingPage() {
                 {page.data.map((r) => (
                   <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
                     <span className="text-text-primary">
-                      {names.get(r.scheduleId) ?? r.scheduleId} · {r.format} · {r.status}
+                      {names.get(r.scheduleId) ?? r.scheduleId} · {r.status}
                       {r.error && <span className="text-red-200"> · {r.error}</span>}
+                      {(r.files ?? []).map((f) => (
+                        <a
+                          key={f.format}
+                          href={f.downloadUrl}
+                          className="ml-2 text-blue-200 underline underline-offset-2 hover:text-blue-100"
+                          download
+                        >
+                          {f.format}
+                        </a>
+                      ))}
                     </span>
                     <span className="text-xs text-text-secondary">
                       {formatDateTime(r.startedAt)} · {formatDuration(r.durationMs)} · {formatBytes(r.sizeBytes)}

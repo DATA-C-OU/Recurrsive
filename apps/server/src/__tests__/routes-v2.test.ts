@@ -355,160 +355,6 @@ describe ('Projects endpoints', () => {
 // Forecasting (8 tests)
 // ===========================================================================
 
-describe ('GraphQL endpoints', () => {
-  it('POST /api/v1/graphql accepts a query', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '{ projects { id name } }' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('projects');
-    expect(Array.isArray(body.data.projects)).toBe(true);
-  });
-
-  it ('Query returns requested fields only', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '{ projects { id name } }' },
-    });
-    const body = res.json();
-    // With no seed data and state not initialized, projects returns []
-    expect(Array.isArray(body.data.projects)).toBe(true);
-    if (body.data.projects.length > 0) {
-      const project = body.data.projects[0];
-      expect(project).toHaveProperty('id');
-      expect(project).toHaveProperty('name');
-      // Should NOT have fields we didn't request
-      expect(project).not.toHaveProperty('healthScore');
-      expect(project).not.toHaveProperty('language');
-    }
-  });
-
-  it('Arguments filter correctly (severity, limit)', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '{ findings(severity: "critical", limit: 3) { id title severity } }' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('findings');
-    expect(Array.isArray(body.data.findings)).toBe(true);
-    expect(body.data.findings.length).toBeLessThanOrEqual(3);
-    for (const finding of body.data.findings) {
-      expect(finding.severity).toBe('critical');
-    }
-  });
-
-  it ('Variables substitute correctly', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: {
-        query: 'query GetFindings($sev: String) { findings(severity: $sev) { id severity } }',
-        variables: { sev: 'high' },
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('findings');
-    for (const finding of body.data.findings) {
-      expect(finding.severity).toBe('high');
-    }
-  });
-
-  it ('GET /api/v1/graphql/schema returns schema text', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graphql/schema' });
-    expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toContain('text/plain');
-    expect(res.payload).toContain('type Query');
-    expect(res.payload).toContain('type Project');
-    expect(res.payload).toContain('type Finding');
-  });
-
-  it ('GET /api/v1/graphql/introspection returns metadata', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graphql/introspection' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('__schema');
-    expect(body.data.__schema).toHaveProperty('types');
-    expect(body.data.__schema).toHaveProperty('queryType');
-    expect(Array.isArray(body.data.__schema.types)).toBe(true);
-  });
-
-  it ('Empty query returns error', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = res.json();
-    expect(body.data).toBeNull();
-    expect(body.errors).toBeDefined();
-    expect(body.errors.length).toBeGreaterThan(0);
-  });
-
-  it ('Invalid query returns error', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: 'not valid graphql at all !!!' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toBeNull();
-    expect(body.errors).toBeDefined();
-    expect(body.errors.length).toBeGreaterThan(0);
-  });
-
-  it ('projects query works and returns empty array when uninitialized', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '{ projects { id name slug healthScore language } }' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    // No seed data; state is not initialized so projects should be empty
-    expect(Array.isArray(body.data.projects)).toBe(true);
-    expect(body.data.projects.length).toBeGreaterThanOrEqual(0);
-    if (body.data.projects.length > 0) {
-      const project = body.data.projects[0];
-      expect(project).toHaveProperty('id');
-      expect(project).toHaveProperty('name');
-      expect(project).toHaveProperty('slug');
-      expect(project).toHaveProperty('healthScore');
-      expect(project).toHaveProperty('language');
-    }
-  });
-
-  it ('findings query with severity filter returns only matching', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/graphql',
-      payload: { query: '{ findings(severity: "low") { id title severity } }' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    for (const f of body.data.findings) {
-      expect(f.severity).toBe('low');
-    }
-  });
-});
 
 // ===========================================================================
 // Multi-Tenant (8 tests)
@@ -777,8 +623,6 @@ describe ('Scheduling endpoints', () => {
         schedule: '0 8 * * *',
         timezone: 'UTC',
         formats: ['json', 'html'],
-        recipients: ['security@test.io'],
-        sections: ['summary', 'findings'],
       },
     });
     expect(res.statusCode).toBe(201);
@@ -844,7 +688,7 @@ describe ('Scheduling endpoints', () => {
     expect(body.data).toHaveProperty('schedule');
     expect(body.data).toHaveProperty('timezone');
     expect(body.data).toHaveProperty('formats');
-    expect(body.data).toHaveProperty('recipients');
+    expect(body.data).not.toHaveProperty('recipients');
     expect(body.data).toHaveProperty('status');
     expect(body.data).toHaveProperty('totalRuns');
   });

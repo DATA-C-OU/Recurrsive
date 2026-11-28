@@ -8,6 +8,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import type { EntityType } from '@recurrsive/core';
 import { state } from '../state.js';
@@ -73,16 +74,16 @@ function generateContent(format: ExportFormat, scope: ExportScope): string {
     status: o.status,
   })) ?? [];
 
-  let healthData = { overall_score: 0, dimensions: {} as Record<string, number> };
+  let healthData: { overall_score: number | null; dimensions: Record<string, number> } = { overall_score: null, dimensions: {} };
   if (state.isInitialized() && cache) {
     try {
       const hs = state.getHealthScore();
-      healthData = {
-        overall_score: hs.overall,
-        dimensions: Object.fromEntries(
-          hs.dimensions.map((d) => [d.dimension, d.score]),
-        ),
-      };
+      if (hs) {
+        healthData = {
+          overall_score: hs.overall,
+          dimensions: Object.fromEntries(hs.dimensions.map((d) => [d.dimension, d.score])),
+        };
+      }
     } catch (err: unknown) {
       // Health score unavailable; continue with defaults
       logger.warn(`Could not fetch health score for export: ${err instanceof Error ? err.message : String(err)}`);
@@ -362,10 +363,7 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
       }
 
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       try {

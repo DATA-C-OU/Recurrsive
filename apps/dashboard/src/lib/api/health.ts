@@ -3,10 +3,9 @@
  *
  * Health score from the latest analysis, its history, and server status.
  *
- * Deliberately not used: `tech_debt` and `health_trend` from
- * `/api/v1/health-score` (a fixed price per finding and a finding-count
- * ratio), and the `/api/v1/health/dashboard` service uptime/latency figures,
- * which the server does not measure.
+ * The health score is the deterministic formula documented on the server
+ * (severity-weighted findings); each run's score is recorded when it
+ * completes, so history and the current score agree.
  */
 
 import { apiFetch, apiFetchBody } from './client';
@@ -18,6 +17,8 @@ export interface HealthScore {
   finding_count: number;
   opportunity_count: number;
   analyzed_at?: string;
+  /** Score of the previous successful run, when recorded. */
+  previous_score: number | null;
 }
 
 export interface HealthScorePoint {
@@ -57,7 +58,7 @@ export interface ServerHealth {
   };
 }
 
-/** `GET /api/v1/health-score` — 503 "Server not initialized" until an analysis has run. */
+/** `GET /api/v1/health-score` — 404 `NO_ANALYSIS` until an analysis has run. */
 export async function getHealthScore(): Promise<HealthScore> {
   const raw = await apiFetch<HealthScore & Record<string, unknown>>('/api/v1/health-score');
   return {
@@ -66,6 +67,7 @@ export async function getHealthScore(): Promise<HealthScore> {
     finding_count: raw.finding_count,
     opportunity_count: raw.opportunity_count,
     analyzed_at: raw.analyzed_at,
+    previous_score: typeof raw['previous_score'] === 'number' ? raw['previous_score'] : null,
   };
 }
 

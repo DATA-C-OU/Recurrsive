@@ -7,16 +7,14 @@
  * - `GET /api/v1/analytics/summary`        — run count, findings, per-run trend
  * - `GET /api/v1/analytics/top-categories` — finding counts by category
  *
- * The human-readable summary shows only fields that are measured: the server's
- * `findings_resolved` / `resolution_rate` / per-point `resolved` currently hold
- * opportunity counts rather than resolved findings, so they are not presented
- * as resolutions (`--json` passes the server payload through unchanged).
+ * Every value is measured: validated outcomes come from re-analysis, and each
+ * run's health score is the one recorded when it completed.
  *
  * @packageDocumentation
  */
 
 import type { Command } from 'commander';
-import { apiGet } from '../config.js';
+import { apiGet, ApiError } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, dim, table, bold, cyan } from '../output/terminal.js';
 
@@ -24,17 +22,19 @@ import { header, info, dim, table, bold, cyan } from '../output/terminal.js';
 interface TrendPoint {
   date: string;
   findings: number;
-  resolved: number;
-  health: number;
+  opportunities: number;
+  health: number | null;
 }
 
 /** `GET /api/v1/analytics/summary` data. */
 interface AnalyticsSummary {
   analysis_runs: number;
+  successful_runs: number;
   total_findings: number;
-  findings_resolved: number;
-  resolution_rate: number;
-  avg_health_score: number;
+  open_opportunities: number;
+  opportunities_validated: number;
+  regressions: number;
+  health_score: number | null;
   trends: TrendPoint[];
 }
 
@@ -61,6 +61,10 @@ export function registerAnalyticsCommand(program: Command): void {
       try {
         summary = await apiGet<AnalyticsSummary>('/api/v1/analytics/summary');
       } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          info('The server has not run an analysis yet (POST /api/v1/analyze).');
+          return;
+        }
         reportApiError('Could not load the analytics summary', err);
         return;
       }
@@ -70,15 +74,17 @@ export function registerAnalyticsCommand(program: Command): void {
       }
 
       header('Analytics Summary');
-      if (summary.analysis_runs === 0) {
-        info('The server has not run an analysis yet (POST /api/v1/analyze).');
-        return;
-      }
-      info(`${bold('Analysis runs:')}            ${cyan(String(summary.analysis_runs))}`);
+      info(`${bold('Analysis runs:')}            ${cyan(String(summary.analysis_runs))} (${summary.successful_runs} successful)`);
       info(`${bold('Findings (latest run):')}    ${cyan(String(summary.total_findings))}`);
+      info(`${bold('Open opportunities:')}       ${cyan(String(summary.open_opportunities))}`);
+      info(`${bold('Validated by re-analysis:')} ${cyan(String(summary.opportunities_validated))}`);
+      info(`${bold('Regressions:')}              ${cyan(String(summary.regressions))}`);
+      info(`${bold('Health score:')}             ${cyan(summary.health_score === null ? 'n/a' : `${summary.health_score}/100`)}`);
       if (summary.trends.length > 0) {
         console.log('');
-        console.log(table(['Run date', 'Findings'], summary.trends.map((t) => [t.date, String(t.findings)])));
+        console.log(table(['Run date', 'Findings', 'Opportunities', 'Health'], summary.trends.map((t) => [
+          t.date, String(t.findings), String(t.opportunities), t.health === null ? '–' : String(t.health),
+        ])));
         console.log('');
         info(dim(`${summary.trends.length} successful run(s)`));
       }

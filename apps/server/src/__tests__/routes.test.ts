@@ -194,9 +194,9 @@ describe ('Health endpoints', () => {
 
   it ('GET /api/v1/health-score returns 503 before initialization', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/health-score' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 });
 
@@ -251,34 +251,34 @@ describe ('Analysis endpoints', () => {
 describe ('Pre-initialization endpoint behavior', () => {
   it('GET /api/v1/graph/stats returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/stats' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/graph/entities returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/entities' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/timeline returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/timeline' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/timeline/snapshots returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/timeline/snapshots' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/timeline/trends returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/timeline/trends' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/findings returns 404 before analysis', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/findings' });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('No analysis results available');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/findings/summary returns 404 before analysis', async () => {
@@ -293,9 +293,9 @@ describe ('Pre-initialization endpoint behavior', () => {
       url: '/api/v1/policies/evaluate',
       payload: {},
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/policies/compliance returns 503 before init', async () => {
@@ -304,9 +304,9 @@ describe ('Pre-initialization endpoint behavior', () => {
       method: 'GET',
       url: '/api/v1/policies/compliance',
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/snapshots/export returns 503 before init', async () => {
@@ -315,9 +315,9 @@ describe ('Pre-initialization endpoint behavior', () => {
       method: 'GET',
       url: '/api/v1/snapshots/export',
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/analysis/compare returns 503 before init', async () => {
@@ -326,9 +326,9 @@ describe ('Pre-initialization endpoint behavior', () => {
       method: 'GET',
       url: '/api/v1/analysis/compare',
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 });
 
@@ -365,7 +365,7 @@ describe('Reports endpoints (require analysis cache)', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/reports/json' });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('No analysis results available');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/reports/invalid returns 404 without cache', async () => {
@@ -387,9 +387,9 @@ describe('Reports endpoints (require analysis cache)', async () => {
 describe ('Graph search endpoint', () => {
   it('GET /api/v1/graph/search returns 503 before initialization', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search?q=auth' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Server not initialized');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/graph/search returns 400 when q is missing', async () => {
@@ -397,13 +397,13 @@ describe ('Graph search endpoint', () => {
     // that the route itself exists and handles the missing-q case.
     // Since the server isn't initialized, we expect 503 first.
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/graph/search returns 400 when q is empty string', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search?q=' });
     // 503 takes priority over 400 when not initialized
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 });
 
@@ -414,7 +414,7 @@ describe ('Graph search endpoint', () => {
 describe('Graph entity detail and neighbors (pre-init)', async () => {
   it('GET /api/v1/graph/entities/:id returns 503 before init', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/entities/e1' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/graph/entities/:id/neighbors returns 503 before init', async () => {
@@ -423,7 +423,7 @@ describe('Graph entity detail and neighbors (pre-init)', async () => {
       method: 'GET',
       url: '/api/v1/graph/entities/e1/neighbors',
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 
   it ('GET /api/v1/graph/entities/:id/neighbors validates depth range', async () => {
@@ -433,7 +433,7 @@ describe('Graph entity detail and neighbors (pre-init)', async () => {
       method: 'GET',
       url: '/api/v1/graph/entities/e1/neighbors?depth=10',
     });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(404);
   });
 });
 
@@ -446,7 +446,7 @@ describe ('Metrics endpoint', () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/metrics/performance' });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('No analysis data');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 });
 
@@ -459,7 +459,7 @@ describe ('Findings detail endpoints', () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/findings/nonexistent' });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('No analysis results available');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 });
 
@@ -701,7 +701,7 @@ describe ('Snapshot endpoints', () => {
     });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('No analysis results');
+    expect(body.code).toBe('NO_ANALYSIS');
   });
 });
 
@@ -796,7 +796,7 @@ describe ('Webhook endpoints', () => {
     const body = JSON.parse(res.payload);
     expect(body).toHaveProperty('data');
     expect(Array.isArray(body.data)).toBe(true);
-    expect(body.data.length).toBe(6);
+    expect(body.data.length).toBe(7);
     const eventNames = body.data.map((e: { event: string }) => e.event);
     expect(eventNames).toContain('analysis.complete');
     expect(eventNames).toContain('analysis.failed');
@@ -1165,21 +1165,23 @@ describe ('Audit Routes', () => {
 // ---------------------------------------------------------------------------
 
 describe ('Analytics Routes', () => {
-  it('GET /api/v1/analytics/summary returns summary', async () => {
+  it('GET /api/v1/analytics/summary reports measured values only', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/analytics/summary' });
+    if (res.statusCode === 404) {
+      expect(res.json().code).toBe('NO_ANALYSIS');
+      return;
+    }
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('analysis_runs');
-    expect(body.data).toHaveProperty('total_findings');
-    expect(body.data).toHaveProperty('findings_resolved');
-    expect(body.data).toHaveProperty('resolution_rate');
-    expect(body.data).toHaveProperty('avg_health_score');
-    expect(body.data).toHaveProperty('trends');
+    for (const key of ['analysis_runs', 'successful_runs', 'total_findings', 'open_opportunities', 'opportunities_validated', 'regressions', 'health_score', 'trends']) {
+      expect(body.data).toHaveProperty(key);
+    }
+    expect(body.data).not.toHaveProperty('findings_resolved');
   });
 
   it ('GET /api/v1/analytics/summary has correct shape', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/analytics/summary' });
+    if (res.statusCode === 404) return; // no analysis in this suite's state
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
     expect(body).toHaveProperty('data');

@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import { state } from '../state.js';
 import { createLogger } from '@recurrsive/core';
 import { generateReport } from '@recurrsive/presentation';
@@ -44,10 +45,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
     async (request, reply) => {
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(404).send({
-          error: 'No analysis results available',
-          message: 'Run an analysis first via POST /api/v1/analyze',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const format = request.params.format.toLowerCase();

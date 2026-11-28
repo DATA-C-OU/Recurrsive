@@ -99,10 +99,10 @@ export interface ReportSchedule {
   schedule: string;
   timezone: string;
   formats: string[];
+  /** Analyzer IDs whose opportunities the report includes (empty = all). */
   analyzers: string[];
-  recipients: string[];
-  sections: string[];
-  status: 'active' | 'paused';
+  includeExecutiveSummary: boolean;
+  status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
   nextRunAt: string | null;
   totalRuns: number;
@@ -119,6 +119,8 @@ export interface ScheduleRun {
   completedAt: string | null;
   durationMs?: number;
   sizeBytes?: number;
+  /** Generated files, downloadable through the API proxy. */
+  files?: Array<{ format: string; sizeBytes: number; downloadUrl: string }>;
   error: string | null;
 }
 
@@ -128,7 +130,8 @@ export interface ScheduleInput {
   description?: string;
   timezone?: string;
   formats?: string[];
-  recipients?: string[];
+  analyzers?: string[];
+  includeExecutiveSummary?: boolean;
 }
 
 /** `GET /api/v1/schedules` */

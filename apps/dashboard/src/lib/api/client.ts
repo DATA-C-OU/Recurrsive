@@ -73,8 +73,9 @@ async function parseError(res: Response, path: string): Promise<ApiError> {
     const text = await res.text();
     if (text) {
       try {
-        const body = JSON.parse(text) as { message?: unknown; error?: unknown };
-        if (typeof body.error === 'string') code = body.error;
+        const body = JSON.parse(text) as { message?: unknown; error?: unknown; code?: unknown };
+        if (typeof body.code === 'string') code = body.code;
+        else if (typeof body.error === 'string') code = body.error;
         if (typeof body.message === 'string' && body.message) message = body.message;
         else if (typeof body.error === 'string' && body.error) message = body.error;
       } catch {

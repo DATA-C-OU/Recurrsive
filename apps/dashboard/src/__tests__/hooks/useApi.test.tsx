@@ -126,14 +126,15 @@ describe('DataView', () => {
     expect(await screen.findByText('ok')).toBeInTheDocument();
   });
 
-  it.each([
-    [503, 'Server not initialized'],
-    [404, 'No analysis results available'],
-    [404, 'No analysis data'],
-  ])('treats %i "%s" as no analysis yet', async (status, code) => {
-    const err = new ApiError(status, 'Run POST /api/v1/analyze first.', '/x', code);
+  it('treats 404 NO_ANALYSIS as no analysis yet', async () => {
+    const err = new ApiError(404, 'No analysis yet. Run POST /api/v1/analyze first.', '/x', 'NO_ANALYSIS');
     render(<View fn={() => Promise.reject(err)} />);
     expect(await screen.findByText('No analysis has run yet')).toBeInTheDocument();
+  });
+
+  it('shows a 503 as an error, not as an empty state', async () => {
+    render(<View fn={() => Promise.reject(new ApiError(503, 'Service unavailable', '/x', 'Service Unavailable'))} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable');
   });
 
   it('shows other 404s as errors', async () => {

@@ -10,6 +10,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import { state } from '../state.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { authMiddleware } from '../middleware/auth.js';
@@ -137,10 +138,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
     },
     async (request, reply) => {
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       try {
@@ -207,10 +205,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    */
   app.get('/api/v1/policies/compliance', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {

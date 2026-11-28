@@ -113,6 +113,12 @@ export interface AnalysisHistoryEntry {
   opportunityCount: number;
   /** Whether reasoning was included. */
   includeReasoning: boolean;
+  /** Health score of this run (successful runs recorded since the score was stored). */
+  healthScore?: number;
+  /** Findings per maturity dimension in this run (for trends). */
+  dimensionCounts?: Record<string, number>;
+  /** Project analysed. */
+  project?: string;
   /** Final status. */
   status: 'success' | 'error';
   /** Error message if status is 'error'. */
@@ -177,6 +183,39 @@ export function graphDbPath(): string {
   if (process.env['NODE_ENV'] === 'test') return ':memory:';
   const storePath = process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
   return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
+}
+
+/** Rule category → maturity dimension. */
+const CATEGORY_DIMENSION: Record<string, MaturityScore['dimension']> = {
+  architecture: 'architecture',
+  ai_quality: 'ai',
+  security: 'security',
+  reliability: 'reliability',
+  performance: 'operational',
+  cost: 'operational',
+  data: 'data',
+  documentation: 'documentation',
+  developer_experience: 'developer_experience',
+  accessibility: 'product',
+  ux: 'product',
+};
+
+const HEALTH_DIMENSIONS: Array<MaturityScore['dimension']> = [
+  'security', 'reliability', 'architecture', 'ai', 'operational', 'data', 'documentation', 'developer_experience', 'product',
+];
+
+const SEVERITY_HEALTH_WEIGHT: Record<string, number> = { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 };
+
+/** Deterministic health score of a set of findings (see ServerState.getHealthScore). */
+export function scoreFindings(findings: readonly Finding[]): { overall: number; counts: Record<string, number> } {
+  let weighted = 0;
+  const counts: Record<string, number> = {};
+  for (const f of findings) {
+    weighted += SEVERITY_HEALTH_WEIGHT[f.severity] ?? 0;
+    const dim = CATEGORY_DIMENSION[f.category];
+    if (dim) counts[dim] = (counts[dim] ?? 0) + 1;
+  }
+  return { overall: Math.round(100 * Math.exp(-weighted / 200)), counts };
 }
 
 export class ServerState {
@@ -600,6 +639,7 @@ export class ServerState {
       const completedAt = nowISO();
       this._analysisStatus.completedAt = completedAt;
 
+      const health = scoreFindings(cache.findings);
       this._analysisHistory.push({
         id: runId,
         startedAt,
@@ -607,6 +647,9 @@ export class ServerState {
         durationMs: cache.durationMs,
         findingCount: cache.findings.length,
         opportunityCount: cache.opportunities.length,
+        healthScore: health.overall,
+        dimensionCounts: health.counts,
+        project: this.projectPath!,
         includeReasoning: includeReasoning ?? false,
         status: 'success',
         error: null,
@@ -641,7 +684,7 @@ export class ServerState {
       // Update project record(s) in the store with the new health score
       // so the projects list reflects "Analyzed" status with the real score.
       try {
-        const { overall } = this.getHealthScore();
+        const overall = health.overall;
         if (matchingProject) {
           await store.set('projects', matchingProject.id, {
             ...matchingProject,
@@ -869,61 +912,37 @@ export class ServerState {
    *
    * @returns Health score (0–100) and maturity dimension scores.
    */
-  getHealthScore(): { overall: number; dimensions: MaturityScore[] } {
+  /**
+   * Health of the latest analysis, or null before the first one.
+   *
+   * overall = round(100 · e^(−w/200)), w = Σ severity weights of the findings
+   * (critical 10, high 5, medium 2, low 0.5, info 0). Each dimension scores
+   * round(100 · e^(−n/10)) for its n findings, and its trend compares n with
+   * the previous successful run of the same project.
+   */
+  getHealthScore(): { overall: number; dimensions: MaturityScore[] } | null {
     const cache = this.analysisCache;
-    if (!cache) {
-      return { overall: 50, dimensions: [] };
-    }
-
-    // Derive a health score from findings using weighted severity.
-    // Uses diminishing-returns formula so many low-severity findings
-    // don't immediately zero out the score.
-    const severityWeight: Record<string, number> = {
-      critical: 10,
-      high: 5,
-      medium: 2,
-      low: 0.5,
-      info: 0,
-    };
-
-    let weightedCount = 0;
-    for (const finding of cache.findings) {
-      weightedCount += severityWeight[finding.severity] ?? 0;
-    }
-
-    // Exponential decay: score = 100 * e^(-weightedCount / 200)
-    // This gives graceful degradation:
-    //   0 findings → 100, 50 low → ~88, 140 low → ~70,
-    //   10 critical → ~61, 20 critical → ~37
-    const overall = Math.round(100 * Math.exp(-weightedCount / 200));
-
-    // Group findings by category to derive dimension scores
-    const categoryFindings = new Map<string, number>();
-    for (const finding of cache.findings) {
-      const count = categoryFindings.get(finding.category) ?? 0;
-      categoryFindings.set(finding.category, count + 1);
-    }
-
-    const dimensions: MaturityScore[] = [
-      'architecture',
-      'security',
-      'reliability',
-      'data',
-      'documentation',
-      'testing',
-    ].map((dim) => {
-      const count = categoryFindings.get(dim) ?? 0;
+    if (!cache) return null;
+    const { overall, counts } = scoreFindings(cache.findings);
+    const runs = this._analysisHistory.filter((h) => h.status === 'success' && h.dimensionCounts);
+    const previous = runs.length >= 2 ? runs[runs.length - 2]!.dimensionCounts : undefined;
+    const dimensions: MaturityScore[] = HEALTH_DIMENSIONS.map((dim) => {
+      const count = counts[dim] ?? 0;
       const score = Math.round(100 * Math.exp(-count / 10));
+      const before = previous?.[dim];
+      const trend = before === undefined || before === count ? 'stable' : count < before ? 'improving' : 'declining';
       return {
-        dimension: dim as MaturityScore['dimension'],
+        dimension: dim,
         level: score >= 80 ? 'optimizing' : score >= 60 ? 'managed' : score >= 40 ? 'defined' : score >= 20 ? 'developing' : 'initial',
         score,
-        trend: 'stable' as const,
-        evidence: [`${count} findings in ${dim} category`],
-        recommendations: count > 0 ? [`Address ${count} ${dim} findings`] : [],
+        trend,
+        evidence: [
+          `${count} finding(s) in ${dim}`,
+          before === undefined ? 'no earlier run to compare with' : `${before} in the previous run`,
+        ],
+        recommendations: count > 0 ? [`Address the ${count} ${dim} finding(s)`] : [],
       };
     });
-
     return { overall, dimensions };
   }
 

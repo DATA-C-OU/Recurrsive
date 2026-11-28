@@ -7,10 +7,12 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
 import { VERSION, createLogger } from '@recurrsive/core';
 import { state } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { store } from '../store.js';
 
 const logger = createLogger({ context: { component: 'server:routes:health' } });
 
@@ -101,44 +103,22 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    */
   app.get('/api/v1/health-score', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze with a project path first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const cache = state.getAnalysisCache();
-    if (!cache) {
-      return reply.status(200).send({
-        data: {
-          overall: 0,
-          score: 0,
-          overall_health: 0,
-          dimensions: {},
-          health_trend: 0,
-          tech_debt: 0,
-          snapshot: null,
-          finding_count: 0,
-          opportunity_count: 0,
-          analyzed_at: null,
-        },
-      });
+    const health = state.getHealthScore();
+    if (!cache || !health) {
+      return sendNoAnalysis(reply);
     }
 
-    const { overall, dimensions } = state.getHealthScore();
+    const { overall, dimensions } = health;
     const timeline = state.getEvolutionTimeline();
     const latestSnapshot = timeline.snapshots[timeline.snapshots.length - 1];
 
-    // Compute trends from analysis history
-    const history = state.getAnalysisHistory();
-    let healthTrend = 0;
-    if (history.length >= 2) {
-      const prev = history[history.length - 2]!;
-      const current = history[history.length - 1]!;
-      healthTrend = current.findingCount < prev.findingCount
-        ? Math.round((1 - current.findingCount / Math.max(1, prev.findingCount)) * 100) / 10
-        : -Math.round((current.findingCount / Math.max(1, prev.findingCount) - 1) * 100) / 10;
-    }
+    // Score of the previous successful run of this project, when it was recorded
+    const scored = state.getAnalysisHistory().filter((r) => r.status === 'success' && typeof r.healthScore === 'number');
+    const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore! : null;
 
     // Compute dimension-specific scores
     const dimScores: Record<string, number> = {};
@@ -146,20 +126,15 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       dimScores[d.dimension] = d.score;
     }
 
-    // Estimate tech debt: ~3K per finding, weighted by severity
-    const techDebt = cache.findings.reduce((sum, f) => {
-      const cost: Record<string, number> = { critical: 12000, high: 6000, medium: 3000, low: 1000, info: 0 };
-      return sum + (cost[f.severity] ?? 3000);
-    }, 0);
-
     return reply.status(200).send({
       data: {
         overall: overall,
         score: overall,
         overall_health: overall,
         dimensions: dimScores,
-        health_trend: healthTrend,
-        tech_debt: techDebt,
+        dimension_details: dimensions,
+        previous_score: previousScore,
+        change: previousScore === null ? null : overall - previousScore,
         snapshot: latestSnapshot ?? null,
         finding_count: cache.findings.length,
         opportunity_count: cache.opportunities.length,
@@ -180,10 +155,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   app.get('/api/v1/metrics/performance', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const cache = state.getAnalysisCache();
     if (!cache) {
-      return reply.status(404).send({
-        error: 'No analysis data',
-        message: 'Run POST /api/v1/analyze first to generate performance metrics.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {
@@ -249,56 +221,30 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   // process metrics and service statuses.
 
   app.get('/api/v1/health/dashboard', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    // Process metrics (always available)
     const memUsage = process.memoryUsage();
     const totalMem = os.totalmem();
-    const memPercent = Math.round((memUsage.rss / totalMem) * 100);
-    const uptimeDays = Math.round((process.uptime() / 86400) * 10) / 10;
-
-    // Health score (requires analysis)
-    let overallScore = 0;
-    if (state.isInitialized() && state.getAnalysisCache()) {
+    const health = state.isInitialized() ? state.getHealthScore() : null;
+    let graph: { entities: number; relationships: number } | null = null;
+    if (state.isInitialized()) {
       try {
-        const health = state.getHealthScore();
-        overallScore = health.overall;
-      } catch {
-        overallScore = 0;
+        const stats = await state.getGraph().getStats();
+        graph = { entities: stats.totalEntities, relationships: stats.totalRelationships };
+      } catch (err) {
+        logger.warn(`Graph stats unavailable: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-
-    // Service statuses
-    const now = new Date().toISOString();
-    const services = [
-      {
-        name: 'Analysis Engine',
-        status: state.isInitialized() ? ('healthy' as const) : ('idle' as const),
-        uptime_percent: state.isInitialized() ? 99.9 : 0,
-        last_check: now,
-      },
-      {
-        name: 'Knowledge Graph',
-        status: state.isInitialized() ? ('healthy' as const) : ('idle' as const),
-        latency_ms: state.isInitialized() ? Math.round(process.uptime() > 60 ? 3 : 8) : 0,
-        uptime_percent: state.isInitialized() ? 99.9 : 0,
-        last_check: now,
-      },
-      {
-        name: 'API Server',
-        status: 'healthy' as const,
-        latency_ms: Math.round(Number(process.hrtime.bigint() % 10n)),
-        uptime_percent: 99.99,
-        last_check: now,
-      },
-    ];
+    const status = state.getAnalysisStatus();
 
     return reply.send({
       data: {
-        overall_score: overallScore,
-        api_latency_ms: Math.round(Number(process.hrtime.bigint() % 10n)),
-        memory_usage_percent: memPercent,
-        cpu_usage_percent: 0, // CPU usage requires sampling over time
-        uptime_days: uptimeDays,
-        services,
+        overall_score: health?.overall ?? null,
+        analysis: { phase: status.phase, completed_at: status.completedAt, error: status.error },
+        graph,
+        store: store.backend,
+        memory_usage_percent: Math.round((memUsage.rss / totalMem) * 100),
+        load_average: os.loadavg(),
+        uptime_seconds: Math.round(process.uptime()),
+        version: VERSION,
       },
     });
   });
@@ -306,23 +252,21 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   /**
    * GET /api/v1/health-score/history
    *
-   * Return historical health scores derived from analysis history.
-   * Each entry maps to a score based on finding count and a letter grade.
+   * Health scores recorded at the end of each successful analysis run (the
+   * same formula as /health-score), with a letter grade.
    */
   app.get('/api/v1/health-score/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze with a project path first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const history = state.getAnalysisHistory();
     const successfulRuns = history.filter(h => h.status === 'success');
 
     const scoreHistory = successfulRuns.map(entry => {
-      // Derive health score: base 100, subtract 2 per finding, cap at 0
-      const score = Math.max(0, Math.min(100, 100 - entry.findingCount * 2));
+      // The score recorded when the run completed (runs before scores were stored have none)
+      const score = entry.healthScore ?? null;
+      if (score === null) return null;
 
       // Assign letter grade
       const grade = score >= 90 ? 'A' :
@@ -337,6 +281,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       };
     });
 
-    return reply.status(200).send({ data: scoreHistory });
+    return reply.status(200).send({ data: scoreHistory.filter((e) => e !== null) });
   });
 }

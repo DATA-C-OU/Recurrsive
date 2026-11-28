@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import { state } from '../state.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
@@ -52,10 +53,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {
-          return reply.status(404).send({
-            error: 'No analysis results available',
-            message: 'Run an analysis first via POST /api/v1/analyze',
-          });
+          return sendNoAnalysis(reply);
         }
 
         let findings = [...cache.findings];
@@ -109,9 +107,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(404).send({
-          error: 'No analysis results available',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { findings } = cache;
@@ -159,10 +155,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(503).send({
-          error: 'Not ready',
-          message: 'No analysis has been run yet. Use POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { findings } = cache;
@@ -258,9 +251,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {
-          return reply.status(404).send({
-            error: 'No analysis results available',
-          });
+          return sendNoAnalysis(reply);
         }
 
         const finding = cache.findings.find((f) => f.id === request.params.id);

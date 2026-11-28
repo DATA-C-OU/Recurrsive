@@ -142,14 +142,21 @@ describe('secrets', () => {
 // ── analytics ──────────────────────────────────────────────────────────────
 
 describe('analytics', () => {
-  it('summary unwraps the envelope and shows runs and findings only', async () => {
+  it('summary shows measured values: runs, findings, validated outcomes, recorded health', async () => {
     api.on('GET /api/v1/analytics/summary', {
-      body: { data: { analysis_runs: 2, total_findings: 31, findings_resolved: 28, resolution_rate: 90.3, avg_health_score: 66, trends: [{ date: '2026-11-27', findings: 31, resolved: 28, health: 66 }] } },
+      body: { data: { analysis_runs: 2, successful_runs: 2, total_findings: 31, open_opportunities: 27, opportunities_validated: 1, regressions: 0, health_score: 66, trends: [{ date: '2026-11-27', findings: 31, opportunities: 28, health: 66 }] } },
     });
     const { output } = await run('analytics', 'summary');
-    expect(output).toContain('Analysis runs:            2');
+    expect(output).toContain('Analysis runs:            2 (2 successful)');
     expect(output).toContain('Findings (latest run):    31');
-    expect(output).not.toMatch(/resol/i);
+    expect(output).toContain('Validated by re-analysis: 1');
+    expect(output).toContain('Health score:             66/100');
+  });
+
+  it('summary reports "no analysis yet" as information, not an error', async () => {
+    api.on('GET /api/v1/analytics/summary', { status: 404, body: { error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet. Run POST /api/v1/analyze first.' } });
+    const { output } = await run('analytics', 'summary');
+    expect(output).toContain('has not run an analysis yet');
   });
 
   it('categories reads the array in data', async () => {

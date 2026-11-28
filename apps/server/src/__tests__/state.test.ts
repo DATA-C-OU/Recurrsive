@@ -266,10 +266,8 @@ describe('ServerState', () => {
   // ── Health Score ─────────────────────────────────────────────────────
 
   describe('health score', () => {
-    it('returns default health score without analysis cache', async () => {
-      const score = state.getHealthScore();
-      expect(score.overall).toBe(50);
-      expect(score.dimensions).toEqual([]);
+    it('has no health score before the first analysis', async () => {
+      expect(state.getHealthScore()).toBeNull();
     });
   });
 

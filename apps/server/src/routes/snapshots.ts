@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import type { Entity, Relationship, EntityType } from '@recurrsive/core';
 import { nowISO, createLogger, EntitySchema, RelationshipSchema } from '@recurrsive/core';
 import { state } from '../state.js';
@@ -72,10 +73,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    */
   app.get('/api/v1/snapshots/export', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {
@@ -153,10 +151,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     },
   }, async (request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first to initialize the graph.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const body = request.body;
@@ -231,18 +226,12 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     { preHandler: [authMiddleware] },
     async (request, reply) => {
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(404).send({
-          error: 'No analysis results',
-          message: 'No cached analysis results available for comparison.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const history = state.getAnalysisHistory();

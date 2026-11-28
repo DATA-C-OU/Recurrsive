@@ -28,7 +28,8 @@ export type WebhookEvent =
   | 'opportunity.created'
   | 'opportunity.updated'
   | 'outcome.validated'
-  | 'outcome.regressed';
+  | 'outcome.regressed'
+  | 'report.generated';
 
 /** Every event the server emits (see events/dispatch.ts). */
 export const WEBHOOK_EVENTS: readonly WebhookEvent[] = [
@@ -38,6 +39,7 @@ export const WEBHOOK_EVENTS: readonly WebhookEvent[] = [
   'opportunity.updated',
   'outcome.validated',
   'outcome.regressed',
+  'report.generated',
 ];
 
 /** A registered webhook configuration. */
@@ -575,6 +577,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         { event: 'opportunity.updated', description: 'Someone changed an opportunity\'s status (from, to, reason)' },
         { event: 'outcome.validated', description: 'Re-analysis confirmed an opportunity is fixed' },
         { event: 'outcome.regressed', description: 'A validated opportunity came back' },
+        { event: 'report.generated', description: 'A scheduled report run produced its files (download URLs)' },
       ],
     });
   });

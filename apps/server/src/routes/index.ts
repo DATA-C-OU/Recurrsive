@@ -37,7 +37,6 @@ import { registerSearchRoutes } from './search.js';
 import { registerExportRoutes } from './export.js';
 import { registerProjectRoutes } from './projects.js';
 import { registerSchedulingRoutes } from './scheduling.js';
-import { registerGraphQLRoutes } from './graphql.js';
 import { registerOpenAPIRoutes } from './openapi.js';
 import { registerOpportunityRoutes } from './opportunities.js';
 import { registerActivityRoutes } from './activity.js';
@@ -74,7 +73,6 @@ import { registerSecretRoutes } from './secrets.js';
  * - `/api/v1/export/*` — Data export in JSON, CSV, Markdown
  * - `/api/v1/projects/*` — Project management
  * - `/api/v1/scheduling/*` — Scheduled analysis and cron jobs
- * - `/api/v1/graphql` — GraphQL query endpoint
  * - `/api/v1/openapi` — OpenAPI specification and docs
  * - `/api/v1/rules`, `/api/v1/outcomes` — Rule catalogue/configuration and verified outcomes
  *
@@ -113,7 +111,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerExportRoutes(app);
   await registerProjectRoutes(app);
   await registerSchedulingRoutes(app);
-  await registerGraphQLRoutes(app);
   await registerOpenAPIRoutes(app);
   await registerActivityRoutes(app);
   await registerRuleRoutes(app);

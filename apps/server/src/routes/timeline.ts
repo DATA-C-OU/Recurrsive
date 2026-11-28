@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import { state } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -28,10 +29,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
    */
   app.get('/api/v1/timeline', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const timeline = state.getEvolutionTimeline();
@@ -76,10 +74,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
    */
   app.get('/api/v1/timeline/snapshots', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const timeline = state.getEvolutionTimeline();
@@ -100,10 +95,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
    */
   app.get('/api/v1/timeline/trends', { preHandler: [authMiddleware] }, async (_request, reply) => {
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const timeline = state.getEvolutionTimeline();
@@ -166,10 +158,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
     { preHandler: [authMiddleware] },
     async (request, reply) => {
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const limit = Math.min(100, Math.max(1, parseInt(request.query.limit ?? '50', 10) || 50));
