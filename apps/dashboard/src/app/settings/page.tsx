@@ -31,7 +31,7 @@ import {
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime, formatMinutes, plural } from '@/lib/format';
+import { formatDateTime, formatMinutes, plural, describeClient } from '@/lib/format';
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
@@ -148,8 +148,8 @@ function SessionsPanel() {
             {list.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="text-text-primary">
-                    {s.user_agent ?? 'Unknown client'}
+                  <p className="text-text-primary" title={s.user_agent ?? undefined}>
+                    {describeClient(s.user_agent)}
                     {s.current && <span className="ml-2 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs text-blue-100">this browser</span>}
                   </p>
                   <p className="text-xs text-text-secondary">
@@ -167,6 +167,7 @@ function SessionsPanel() {
                       })
                     }
                     className={buttonClass('secondary', 'sm')}
+                    aria-label={`Sign out ${describeClient(s.user_agent)} from ${s.ip_address ?? 'an unknown address'}`}
                   >
                     Sign out
                   </button>

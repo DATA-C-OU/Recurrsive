@@ -231,38 +231,6 @@ describe('ServerState', () => {
 
   // ── Evolution Timeline ───────────────────────────────────────────────
 
-  describe('evolution timeline', () => {
-    it('returns a default timeline when not initialized and no cache', async () => {
-      const timeline = state.getEvolutionTimeline();
-      expect(timeline).toHaveProperty('snapshots');
-      expect(timeline).toHaveProperty('trends');
-      expect(Array.isArray(timeline.snapshots)).toBe(true);
-      expect(timeline.snapshots.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('default timeline has overall_health of 50 without cache', async () => {
-      const timeline = state.getEvolutionTimeline();
-      const snapshot = timeline.snapshots[0]!;
-      expect(snapshot.overall_health).toBe(50);
-    });
-
-    it('default timeline snapshot has expected properties', async () => {
-      const timeline = state.getEvolutionTimeline();
-      const snapshot = timeline.snapshots[0]!;
-      expect(snapshot).toHaveProperty('id');
-      expect(snapshot).toHaveProperty('timestamp');
-      expect(snapshot).toHaveProperty('maturity_scores');
-      expect(snapshot).toHaveProperty('opportunity_count');
-      expect(snapshot).toHaveProperty('debt_count');
-      expect(snapshot).toHaveProperty('risk_count');
-    });
-
-    it('default timeline has empty trends array', async () => {
-      const timeline = state.getEvolutionTimeline();
-      expect(timeline.trends).toEqual([]);
-    });
-  });
-
   // ── Health Score ─────────────────────────────────────────────────────
 
   describe('health score', () => {

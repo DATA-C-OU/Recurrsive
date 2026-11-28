@@ -80,6 +80,28 @@ describe('outcome verification loop', () => {
     expect(after.filter((o) => o.id !== target!.id).every((o) => o.status === 'proposed')).toBe(true);
   });
 
+  it('records both analyses and the verified fix on the timeline, from history only', async () => {
+    const timeline = (await app.inject({ method: 'GET', url: '/api/v1/timeline', headers: auth })).json().data as {
+      snapshots: Array<{ overall_health: number | null; finding_count: number; maturity_scores: unknown[]; changes: { validated: number } }>;
+      trends: Array<{ dimension: string; data_points: unknown[] }>;
+      events: Array<{ type: string; title: string }>;
+    };
+    expect(timeline.snapshots).toHaveLength(2);
+    const [first, second] = timeline.snapshots;
+    expect(second!.finding_count).toBe(first!.finding_count - 1);
+    expect(second!.overall_health).toBeGreaterThan(first!.overall_health!);
+    expect(second!.changes.validated).toBe(1);
+    expect(first!.maturity_scores).toHaveLength(9);
+    expect(timeline.trends.find((t) => t.dimension === 'overall_health')?.data_points).toHaveLength(2);
+    expect(timeline.events.filter((e) => e.type === 'analysis')).toHaveLength(2);
+    expect(timeline.events.filter((e) => e.type === 'fix_verified')).toEqual([expect.objectContaining({ title: expect.stringMatching(/^Fix verified: /) })]);
+
+    // The health score reported for the latest run is the one on the timeline
+    const health = (await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).json().data;
+    expect(health.overall).toBe(second!.overall_health);
+    expect(health.previous_score).toBe(first!.overall_health);
+  });
+
   it('registers the analysed repository as a project with detected language and score', async () => {
     const list = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data as Array<{ repository: string; language: string | null; healthScore: number | null; lastAnalysis: string | null; frameworks: string[] }>;
     const mine = list.filter((p) => p.repository === ctx.dir);

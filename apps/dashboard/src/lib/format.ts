@@ -94,3 +94,43 @@ export function formatMinutes(minutes: number): string {
   if (minutes >= 60 && minutes % 60 === 0) return plural(minutes / 60, 'hour');
   return plural(minutes, 'minute');
 }
+
+/**
+ * A person-readable name for the client of a session ("Chrome 142 on macOS",
+ * "Recurrsive CLI", "curl 8.5"). The full user-agent string stays available
+ * to show on hover; anything unrecognised is returned as it is.
+ */
+export function describeClient(userAgent: string | null | undefined): string {
+  if (!userAgent) return 'Unknown client';
+  const ua = userAgent;
+  const version = (re: RegExp) => ua.match(re)?.[1]?.split('.')[0];
+  const tool: Array<[RegExp, string]> = [
+    [/recurrsive-cli\/([\d.]+)/i, 'Recurrsive CLI'],
+    [/recurrsive-mcp\/([\d.]+)/i, 'Recurrsive MCP'],
+    [/^curl\/([\d.]+)/i, 'curl'],
+    [/^node(?:-fetch)?\b|undici/i, 'Node.js script'],
+    [/^python-requests\/([\d.]+)/i, 'Python requests'],
+  ];
+  for (const [re, name] of tool) {
+    if (re.test(ua)) {
+      const v = ua.match(re)?.[1];
+      return v ? `${name} ${v}` : name;
+    }
+  }
+  const os = /Windows/.test(ua) ? 'Windows'
+    : /iPhone|iPad|iOS/.test(ua) ? 'iOS'
+    : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /Android/.test(ua) ? 'Android'
+    : /CrOS/.test(ua) ? 'ChromeOS'
+    : /Linux/.test(ua) ? 'Linux'
+    : null;
+  const browser = /Edg\//.test(ua) ? `Edge ${version(/Edg\/([\d.]+)/)}`
+    : /OPR\//.test(ua) ? `Opera ${version(/OPR\/([\d.]+)/)}`
+    : /HeadlessChrome\//.test(ua) ? `Headless Chrome ${version(/HeadlessChrome\/([\d.]+)/)}`
+    : /Firefox\//.test(ua) ? `Firefox ${version(/Firefox\/([\d.]+)/)}`
+    : /Chrome\//.test(ua) ? `Chrome ${version(/Chrome\/([\d.]+)/)}`
+    : /Safari\//.test(ua) && /Version\//.test(ua) ? `Safari ${version(/Version\/([\d.]+)/)}`
+    : null;
+  if (browser && os) return `${browser} on ${os}`;
+  return browser ?? ua;
+}

@@ -113,9 +113,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const { overall, dimensions } = health;
-    const timeline = state.getEvolutionTimeline();
-    const latestSnapshot = timeline.snapshots[timeline.snapshots.length - 1];
-
     // Score of the previous successful run of this project, when it was recorded
     const scored = state.getAnalysisHistory().filter((r) => r.status === 'success' && typeof r.healthScore === 'number');
     const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore! : null;
@@ -135,7 +132,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         dimension_details: dimensions,
         previous_score: previousScore,
         change: previousScore === null ? null : overall - previousScore,
-        snapshot: latestSnapshot ?? null,
         finding_count: cache.findings.length,
         /** Open opportunities (closed ones stay in the cache for history). */
         opportunity_count: cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length,

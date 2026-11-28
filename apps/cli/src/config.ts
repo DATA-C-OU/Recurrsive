@@ -23,6 +23,7 @@
  * @packageDocumentation
  */
 
+import { VERSION } from '@recurrsive/core';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -220,7 +221,8 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
   const url = `${base}${path}`;
   const method = (options.method ?? 'GET').toUpperCase();
 
-  const headers: Record<string, string> = { Accept: 'application/json', ...(options.headers ?? {}) };
+  // Named so sessions and audit entries say which client made them
+  const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': `recurrsive-cli/${VERSION}`, ...(options.headers ?? {}) };
   if (options.token) {
     headers['Authorization'] = `Bearer ${options.token}`;
   } else if (options.auth !== false) {

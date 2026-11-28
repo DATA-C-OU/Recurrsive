@@ -8,31 +8,21 @@ import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client
 
 // ─── Timeline ────────────────────────────────────────────────────────────────
 
-export interface MaturityScore {
-  dimension: string;
-  level: string;
-  score: number;
-  trend: 'improving' | 'stable' | 'declining';
-  evidence: string[];
-  recommendations: string[];
-}
-
+/** One completed analysis, as recorded when it finished. */
 export interface EvolutionSnapshot {
+  /** The analysis run. */
   id: string;
   timestamp: string;
-  maturity_scores: MaturityScore[];
-  overall_health: number;
+  duration_ms: number;
+  /** Null for runs recorded before the score was stored. */
+  overall_health: number | null;
+  finding_count: number;
+  /** Open opportunities after the run. */
   opportunity_count: number;
-  debt_count: number;
-  risk_count: number;
-  top_opportunities: string[];
-  changes_since_last: {
-    new_opportunities: number;
-    resolved_opportunities: number;
-    new_risks: number;
-    resolved_risks: number;
-    maturity_changes: Array<{ dimension: string; previous_score: number; current_score: number }>;
-  };
+  /** Empty when the run did not record findings per dimension. */
+  maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
+  /** Outcomes this run observed. */
+  changes: { validated: number; progress: number; regressed: number; no_longer_detected: number };
 }
 
 export interface TrendSeries {
@@ -40,9 +30,11 @@ export interface TrendSeries {
   data_points: Array<{ timestamp: string; value: number }>;
 }
 
+export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';
+
 export interface TimelineEvent {
   id: string;
-  type: string;
+  type: TimelineEventType;
   timestamp: string;
   title: string;
   description: string;

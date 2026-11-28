@@ -1,0 +1,21 @@
+import { describe, it, expect } from 'vitest';
+import { describeClient } from '@/lib/format';
+
+describe('describeClient', () => {
+  it.each([
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36', 'Chrome 142 on macOS'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0', 'Edge 142 on Windows'],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'Firefox 140 on Linux'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'Safari 18 on iOS'],
+    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36', 'Headless Chrome 158 on Linux'],
+    ['curl/8.5.0', 'curl 8.5.0'],
+    ['recurrsive-cli/0.5.7', 'Recurrsive CLI 0.5.7'],
+    ['something-else/1.0', 'something-else/1.0'],
+  ])('%s → %s', (ua, expected) => {
+    expect(describeClient(ua)).toBe(expected);
+  });
+
+  it('says when there is no user agent', () => {
+    expect(describeClient(null)).toBe('Unknown client');
+  });
+});

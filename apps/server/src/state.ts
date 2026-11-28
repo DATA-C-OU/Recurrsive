@@ -26,8 +26,6 @@ import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
-  EvolutionSnapshot,
-  EvolutionTimeline,
   MaturityScore,
   ProjectInfo,
   ProjectFacts,
@@ -216,9 +214,14 @@ const CATEGORY_DIMENSION: Record<string, MaturityScore['dimension']> = {
   ux: 'product',
 };
 
-const HEALTH_DIMENSIONS: Array<MaturityScore['dimension']> = [
+export const HEALTH_DIMENSIONS: Array<MaturityScore['dimension']> = [
   'security', 'reliability', 'architecture', 'ai', 'operational', 'data', 'documentation', 'developer_experience', 'product',
 ];
+
+/** Score of one maturity dimension from its finding count (100 with none, ~37 with 10). */
+export function dimensionScore(count: number): number {
+  return Math.round(100 * Math.exp(-count / 10));
+}
 
 const SEVERITY_HEALTH_WEIGHT: Record<string, number> = { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 };
 
@@ -255,7 +258,6 @@ export class ServerState {
   };
   private _analysisHistory: AnalysisHistoryEntry[] = [];
   private _analysisLock = false;
-  private _evolutionTimeline: EvolutionTimeline | null = null;
   private _wsBroadcast: WSBroadcast | null = null;
 
   /**
@@ -870,50 +872,6 @@ export class ServerState {
   }
 
   /**
-   * Return the evolution timeline.
-   *
-   * @returns Evolution timeline or a default empty timeline.
-   */
-  getEvolutionTimeline(): EvolutionTimeline {
-    if (this._evolutionTimeline) {
-      return this._evolutionTimeline;
-    }
-
-    // Build a basic timeline from analysis cache
-    const cache = this.analysisCache;
-    const now = nowISO();
-
-    const snapshot: EvolutionSnapshot = {
-      id: generateId(),
-      timestamp: now,
-      maturity_scores: [],
-      overall_health: cache ? Math.max(0, 100 - cache.findings.length * 2) : 50,
-      opportunity_count: cache?.opportunities.length ?? 0,
-      debt_count: cache?.opportunities.filter((o) => o.type === 'debt').length ?? 0,
-      risk_count: cache?.opportunities.filter((o) => o.type === 'risk').length ?? 0,
-      top_opportunities: cache?.opportunities.slice(0, 5).map((o) => o.id) ?? [],
-      changes_since_last: {
-        new_opportunities: cache?.opportunities.length ?? 0,
-        resolved_opportunities: 0,
-        new_risks: cache?.opportunities.filter((o) => o.type === 'risk').length ?? 0,
-        resolved_risks: 0,
-        maturity_changes: [],
-      },
-    };
-
-    return {
-      project_id: this.projectPath ?? 'unknown',
-      snapshots: [snapshot],
-      trends: [],
-    };
-  }
-
-  /**
-   * Compute the project health score from analysis data.
-   *
-   * @returns Health score (0–100) and maturity dimension scores.
-   */
-  /**
    * After a restart, reopen the project analysed last (its cached results,
    * decisions and history are in the store). Returns false when there is
    * nothing to restore.
@@ -942,7 +900,7 @@ export class ServerState {
     const previous = runs.length >= 2 ? runs[runs.length - 2]!.dimensionCounts : undefined;
     const dimensions: MaturityScore[] = HEALTH_DIMENSIONS.map((dim) => {
       const count = counts[dim] ?? 0;
-      const score = Math.round(100 * Math.exp(-count / 10));
+      const score = dimensionScore(count);
       const before = previous?.[dim];
       const trend = before === undefined || before === count ? 'stable' : count < before ? 'improving' : 'declining';
       return {
@@ -991,7 +949,6 @@ export class ServerState {
     };
     this._analysisHistory = [];
     this._analysisLock = false;
-    this._evolutionTimeline = null;
     logger.info('Server state disposed');
   }
 
