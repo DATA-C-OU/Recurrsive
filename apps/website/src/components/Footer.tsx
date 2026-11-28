@@ -11,7 +11,6 @@ const FOOTER_LINKS = {
     { label: 'Getting Started', href: '/docs/getting-started' },
     { label: 'API Reference', href: '/docs/api-reference' },
     { label: 'CLI Reference', href: '/docs/cli-reference' },
-    { label: 'Plugin SDK', href: '/docs/plugin-sdk' },
     { label: 'Deployment', href: '/docs/deployment' },
     { label: 'Architecture', href: '/docs/architecture' },
   ],

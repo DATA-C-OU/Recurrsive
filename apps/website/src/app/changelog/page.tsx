@@ -13,104 +13,26 @@ import {
 export const metadata: Metadata = {
   title: 'Changelog',
   description:
-    'Track every release of Recurrsive — new features, improvements, and fixes across the Engineering Intelligence Platform.',
+    'What changed in Recurrsive, release by release.',
 };
 
 const releases = [
   {
-    version: 'v0.5.0',
-    date: 'July 2026',
-    title: 'Marketing, Marketplace & Cloud',
-    icon: Globe,
-    color: 'var(--purple)',
-    latest: true,
-    changes: [
-      'Marketing website with dark-mode glassmorphism design system',
-      'Marketplace for community collectors, analyzers, and integrations',
-      'Cloud platform with team management, billing, and usage dashboards',
-      'Partner portal for SI and consulting integrations',
-      'Automated onboarding flow with guided setup wizard',
-      'Public API documentation site with interactive playground',
-    ],
-  },
-  {
-    version: 'v0.4.1',
-    date: 'July 2026',
-    title: 'Stability & Testing',
-    icon: Code,
-    color: 'var(--blue)',
-    latest: false,
-    changes: [
-      'API modularization — split monolithic router into domain modules',
-      '100% component test coverage across all UI components',
-      'Docker Compose fixes for ARM64 and rootless container runtimes',
-      'Reduced API response times by 40% via query optimization',
-      'Fixed knowledge graph edge deduplication in concurrent collection runs',
-      'Improved error messages and validation across all API endpoints',
-    ],
-  },
-  {
-    version: 'v0.4.0',
-    date: 'June 2026',
-    title: 'Enterprise Dashboard',
-    icon: Rocket,
-    color: 'var(--cyan)',
-    latest: false,
-    changes: [
-      'Enterprise landing and pricing pages',
-      '45+ dashboard pages covering all analysis domains',
-      '160+ fully-typed REST API endpoints',
-      'Real-time analysis progress with WebSocket streaming',
-      'Custom dashboard builder with drag-and-drop widgets',
-      'Executive summary PDF export with trend analysis',
-    ],
-  },
-  {
-    version: 'v0.3.0',
-    date: 'June 2026',
-    title: 'Enterprise Features',
+    version: 'Unreleased',
+    date: 'November 2026',
+    title: 'Rebuilt on evidence',
     icon: Shield,
     color: 'var(--green)',
-    latest: false,
+    latest: true,
     changes: [
-      'SSO via SAML 2.0 and OIDC with auto-provisioning',
-      'Role-based access control (RBAC) with custom roles and policies',
-      'Audit logging for all data access and configuration changes',
-      'Workspace isolation for multi-tenant deployments',
-      'Scheduled analysis runs with cron-based configuration',
-      'Webhook integrations for Slack, Teams, PagerDuty, and Jira',
-    ],
-  },
-  {
-    version: 'v0.2.0',
-    date: 'June 2026',
-    title: 'Foundation',
-    icon: Database,
-    color: 'var(--amber)',
-    latest: false,
-    changes: [
-      '14 data collectors — Git, GitHub, npm, Docker, Kubernetes, Terraform, and more',
-      '13 analyzers — code quality, dependency risk, architecture, AI pipeline, cost',
-      'Knowledge graph with 30+ entity types and relationship mapping',
-      'Multi-agent reasoning engine with specialist debate protocol',
-      'Evidence-based recommendation system with business-impact scoring',
-      'CLI tool for local analysis and CI/CD integration',
-    ],
-  },
-  {
-    version: 'v0.1.0',
-    date: 'June 2026',
-    title: 'Initial Release',
-    icon: Server,
-    color: 'var(--red)',
-    latest: false,
-    changes: [
-      'Core TypeScript type system with strict domain modeling',
-      'Basic static analysis for TypeScript and JavaScript projects',
-      'Git history collector with commit, branch, and contributor analysis',
-      'Dependency graph builder with vulnerability scanning',
-      'PostgreSQL-backed storage with migration framework',
-      'Docker Compose development environment',
+      'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
+      '41 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
+      'Opportunities with effort formulas and impact quantified only from evidence ("not quantified" otherwise)',
+      'Outcome loop: decisions carry over; tracked fixes verified by re-analysis; regressions reopened; disappearances not counted as fixes',
+      'SARIF 2.1.0 validated against the OASIS schema; --fail-on for CI gating',
+      'Server: deny-by-default roles, SAML SSO, revocable sessions, setup token, SSRF protection, signed and retried webhooks, scheduled reports',
+      'Dashboard rewritten on the real API: no invented numbers, accessible (WCAG 2.1 AA checks), works on phones',
+      'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],
   },
 ];
@@ -148,8 +70,8 @@ export default function ChangelogPage() {
               marginTop: 'var(--space-lg)',
             }}
           >
-            Every feature, fix, and improvement — tracked and documented. See how Recurrsive
-            evolves sprint by sprint.
+            What changed, release by release. Earlier entries described features that were never
+            implemented and have been removed; the repository history is the full record.
           </p>
         </div>
       </section>

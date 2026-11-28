@@ -1,331 +1,51 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import {
-  Terminal,
-  ArrowRight,
-  BarChart3,
-  FileText,
-  Network,
-  Brain,
-  Shield,
-  Wrench,
-  Settings,
-  Zap,
-  CheckCircle2,
-} from 'lucide-react';
+import { Code, DocPage, Section, Table } from '@/components/DocPage';
+import commands from './commands.json';
 
 export const metadata: Metadata = {
-  title: 'CLI Reference — Recurrsive Docs',
-  description:
-    'Complete command-line interface reference for Recurrsive. 28 commands across 7 groups for analysis, reporting, and automation.',
+  title: 'CLI reference: Recurrsive Docs',
+  description: 'Every recurrsive command, option and subcommand, generated from the CLI itself.',
 };
 
-const COMMAND_GROUPS = [
-  {
-    name: 'Analysis',
-    icon: BarChart3,
-    color: 'var(--blue)',
-    commands: [
-      { cmd: 'init', desc: 'Initialize Recurrsive in a project', example: 'recurrsive init' },
-      { cmd: 'analyze <path>', desc: 'Run the full Recurrsive analysis pipeline', example: 'recurrsive analyze .' },
-      { cmd: 'health', desc: 'Show project health score and maturity breakdown', example: 'recurrsive health' },
-      { cmd: 'search <query>', desc: 'Full-text search across the knowledge graph (FTS5)', example: 'recurrsive search "authentication"' },
-    ],
-  },
-  {
-    name: 'Data & Reporting',
-    icon: FileText,
-    color: 'var(--green)',
-    commands: [
-      { cmd: 'report', desc: 'Generate a report from the latest analysis results', example: 'recurrsive report --format html' },
-      { cmd: 'export', desc: 'Export analysis data in various formats', example: 'recurrsive export --format json' },
-      { cmd: 'snapshot', desc: 'Export or import knowledge graph snapshots', example: 'recurrsive snapshot --export' },
-      { cmd: 'comparisons', desc: 'Compare analysis runs side-by-side', example: 'recurrsive comparisons' },
-      { cmd: 'analytics', desc: 'View analytics summaries and categories', example: 'recurrsive analytics' },
-    ],
-  },
-  {
-    name: 'Knowledge Graph',
-    icon: Network,
-    color: 'var(--purple)',
-    commands: [
-      { cmd: 'graph', desc: 'Explore the knowledge graph', example: 'recurrsive graph' },
-      { cmd: 'timeline', desc: 'Show intelligence timeline', example: 'recurrsive timeline' },
-      { cmd: 'opportunities', desc: 'View and manage opportunities', example: 'recurrsive opportunities' },
-    ],
-  },
-  {
-    name: 'Intelligence',
-    icon: Brain,
-    color: 'var(--cyan)',
-    commands: [
-      { cmd: 'experiments', desc: 'Manage analysis experiments', example: 'recurrsive experiments' },
-      { cmd: 'simulation', desc: 'Run and view simulations', example: 'recurrsive simulation' },
-      { cmd: 'forecast', desc: 'View trend forecasts', example: 'recurrsive forecast' },
-    ],
-  },
-  {
-    name: 'Governance',
-    icon: Shield,
-    color: 'var(--amber)',
-    commands: [
-      { cmd: 'policy', desc: 'Evaluate policy compliance for opportunities', example: 'recurrsive policy' },
-      { cmd: 'audit', desc: 'View and search the audit trail', example: 'recurrsive audit' },
-      { cmd: 'secrets', desc: 'Manage secrets and view audit logs', example: 'recurrsive secrets' },
-      { cmd: 'batch', desc: 'Run batch analysis on multiple projects', example: 'recurrsive batch' },
-    ],
-  },
-  {
-    name: 'Platform',
-    icon: Wrench,
-    color: 'var(--text-accent)',
-    commands: [
-      { cmd: 'config', desc: 'View, validate, and inspect Recurrsive configuration', example: 'recurrsive config' },
-      { cmd: 'webhooks', desc: 'Manage webhook integrations', example: 'recurrsive webhooks' },
-      { cmd: 'notifications', desc: 'Manage notification channels (Slack, HTTP, console)', example: 'recurrsive notifications' },
-      { cmd: 'plugins', desc: 'Manage and discover plugins', example: 'recurrsive plugins' },
-      { cmd: 'projects', desc: 'Manage and compare projects', example: 'recurrsive projects' },
-      { cmd: 'cloud', desc: 'Cloud platform insights and status', example: 'recurrsive cloud' },
-    ],
-  },
-  {
-    name: 'Auth',
-    icon: Shield,
-    color: 'var(--green)',
-    commands: [
-      { cmd: 'login', desc: 'Authenticate with Recurrsive Cloud', example: 'recurrsive login' },
-      { cmd: 'logout', desc: 'Log out and clear stored credentials', example: 'recurrsive logout' },
-      { cmd: 'whoami', desc: 'Display the currently authenticated user', example: 'recurrsive whoami' },
-    ],
-  },
-];
+interface CommandDoc {
+  name: string;
+  usage: string;
+  description: string;
+  options: string[][];
+  subcommands: string[][];
+}
 
-const GLOBAL_FLAGS = [
-  { flag: '--format <fmt>', desc: 'Output format: json, table, yaml, html, csv', default: 'table' },
-  { flag: '--output <path>', desc: 'Write output to a file instead of stdout', default: 'stdout' },
-  { flag: '--verbose', desc: 'Enable verbose logging for debugging', default: 'false' },
-  { flag: '--json', desc: 'Shorthand for --format json', default: '-' },
-  { flag: '--quiet', desc: 'Suppress all output except errors', default: 'false' },
-  { flag: '--config <path>', desc: 'Path to recurrsive.config.yaml', default: 'auto-detect' },
-  { flag: '--no-color', desc: 'Disable colored output', default: 'false' },
-];
+const LOCAL = new Set(['init', 'analyze', 'opportunities', 'graph', 'timeline', 'health', 'report', 'config', 'search', 'snapshot', 'policy']);
 
 export default function CliReferencePage() {
+  const all = commands as CommandDoc[];
+  const local = all.filter((c) => LOCAL.has(c.name.split('|')[0]!));
+  const server = all.filter((c) => !LOCAL.has(c.name.split('|')[0]!));
+  const render = (c: CommandDoc) => (
+    <Section key={c.name} id={c.name.split('|')[0]} title={c.name.replace('|', ' · ')}>
+      <p>{c.description}</p>
+      <Code>{`recurrsive ${c.usage}`}</Code>
+      {c.options.length > 0 && <Table head={['Option', 'Meaning']} rows={c.options.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />}
+      {c.subcommands.length > 0 && <Table head={['Subcommand', 'Meaning']} rows={c.subcommands.map(([usage, desc]) => [<code key="u">{usage}</code>, desc])} />}
+    </Section>
+  );
   return (
-    <div style={{ paddingTop: 'var(--nav-height)' }}>
-      {/* Hero */}
-      <section
-        className="section"
-        style={{ position: 'relative', overflow: 'hidden', paddingBottom: 'var(--space-2xl)' }}
-      >
-        <div className="glow-orb glow-cyan" style={{ width: 500, height: 500, top: -200, left: '50%' }} />
-        <div className="container" style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
-          <div className="badge badge-accent" style={{ marginBottom: 'var(--space-lg)' }}>
-            <Terminal size={14} /> 28 commands
-          </div>
-          <h1 style={{ marginBottom: 'var(--space-md)' }}>
-            <span className="text-gradient">CLI Reference</span>
-          </h1>
-          <p
-            style={{
-              fontSize: 'clamp(1rem, 2vw, 1.2rem)',
-              color: 'var(--text-secondary)',
-              maxWidth: 600,
-              margin: '0 auto',
-              lineHeight: 1.7,
-            }}
-          >
-            Automate analysis, query the knowledge graph, generate reports, and manage policies — all from the command line.
-          </p>
-        </div>
-      </section>
-
-      {/* Installation */}
-      <section className="section-sm" style={{ background: 'var(--bg-secondary)' }}>
-        <div className="container" style={{ maxWidth: 800 }}>
-          <h2 style={{ marginBottom: 'var(--space-lg)' }}>Installation</h2>
-          <div className="code-block" style={{ marginBottom: 'var(--space-lg)' }}>
-            <div style={{ marginBottom: 4 }}>
-              <span className="comment"># Install globally</span>
-            </div>
-            <div style={{ marginBottom: 16 }}>
-              <span className="function">$</span> <span className="keyword">npm</span> install -g <span className="string">@recurrsive/cli</span>
-            </div>
-            <div style={{ marginBottom: 4 }}>
-              <span className="comment"># Or run via npx</span>
-            </div>
-            <div style={{ marginBottom: 16 }}>
-              <span className="function">$</span> <span className="keyword">npx</span> recurrsive <span className="keyword">--help</span>
-            </div>
-            <div style={{ marginBottom: 4 }}>
-              <span className="comment"># Verify installation</span>
-            </div>
-            <div>
-              <span className="function">$</span> <span className="keyword">recurrsive</span> version
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Command Groups */}
-      {COMMAND_GROUPS.map((group) => (
-        <section
-          key={group.name}
-          className="section-sm"
-          style={{
-            background: COMMAND_GROUPS.indexOf(group) % 2 === 0 ? 'transparent' : 'var(--bg-secondary)',
-          }}
-        >
-          <div className="container" style={{ maxWidth: 900 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: 'var(--space-xl)' }}>
-              <div
-                style={{
-                  width: 44, height: 44, borderRadius: 'var(--radius-md)', flexShrink: 0,
-                  background: `color-mix(in srgb, ${group.color} 15%, transparent)`,
-                  border: `1px solid color-mix(in srgb, ${group.color} 25%, transparent)`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <group.icon size={22} style={{ color: group.color }} />
-              </div>
-              <div>
-                <h2 style={{ fontSize: '1.4rem' }}>{group.name}</h2>
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)' }}>
-                  {group.commands.length} commands
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
-              {group.commands.map((c) => (
-                <div key={c.cmd} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                  <div
-                    style={{
-                      fontFamily: 'var(--font-mono)', fontSize: '0.9rem',
-                      color: 'var(--text-accent)', marginBottom: 'var(--space-sm)', fontWeight: 600,
-                    }}
-                  >
-                    recurrsive {c.cmd}
-                  </div>
-                  <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: 'var(--space-md)', lineHeight: 1.6 }}>
-                    {c.desc}
-                  </p>
-                  <div
-                    className="code-block"
-                    style={{ padding: 'var(--space-sm) var(--space-md)', fontSize: '0.82rem' }}
-                  >
-                    <span className="function">$</span> {c.example}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      ))}
-
-      {/* Global Flags */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
-        <div className="container" style={{ maxWidth: 900 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: 'var(--space-xl)' }}>
-            <Settings size={28} style={{ color: 'var(--text-accent)' }} />
-            <h2 style={{ fontSize: '1.5rem' }}>Global Flags</h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-xl)', lineHeight: 1.7 }}>
-            These flags can be passed to any command.
-          </p>
-          <div
-            style={{
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-subtle)',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Header */}
-            <div
-              style={{
-                display: 'grid', gridTemplateColumns: '1fr 2fr 100px',
-                gap: 'var(--space-md)', padding: 'var(--space-md) var(--space-lg)',
-                background: 'var(--bg-tertiary)', fontWeight: 700, fontSize: '0.82rem',
-                color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em',
-              }}
-            >
-              <div>Flag</div>
-              <div>Description</div>
-              <div>Default</div>
-            </div>
-            {/* Rows */}
-            {GLOBAL_FLAGS.map((f, i) => (
-              <div
-                key={f.flag}
-                style={{
-                  display: 'grid', gridTemplateColumns: '1fr 2fr 100px',
-                  gap: 'var(--space-md)', padding: 'var(--space-md) var(--space-lg)',
-                  borderTop: '1px solid var(--border-subtle)',
-                  background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)',
-                }}
-              >
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--cyan)' }}>
-                  {f.flag}
-                </div>
-                <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{f.desc}</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
-                  {f.default}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Configuration */}
-      <section className="section-sm">
-        <div className="container" style={{ maxWidth: 900 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: 'var(--space-xl)' }}>
-            <Zap size={28} style={{ color: 'var(--amber)' }} />
-            <h2 style={{ fontSize: '1.5rem' }}>
-              Configuration File
-            </h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-lg)', lineHeight: 1.7 }}>
-            Create a <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--cyan)' }}>recurrsive.config.yaml</span> in
-            your project root. The CLI auto-detects it, or use <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--cyan)' }}>--config</span> to point elsewhere.
-          </p>
-          <div className="code-block">
-            <div><span className="comment">{'# recurrsive.config.yaml'}</span></div>
-            <div style={{ marginTop: 8 }}><span className="keyword">version</span>: <span className="string">&apos;1&apos;</span></div>
-            <div style={{ marginTop: 8 }}><span className="keyword">graph</span>:</div>
-            <div>{'  '}<span className="keyword">provider</span>: <span className="string">sqlite</span></div>
-            <div>{'  '}<span className="keyword">sqlite</span>:</div>
-            <div>{'    '}<span className="keyword">path</span>: <span className="string">.recurrsive/graph.db</span></div>
-            <div style={{ marginTop: 8 }}><span className="keyword">analyzers</span>:</div>
-            <div>{'  '}<span className="keyword">enabled</span>: <span className="string">[all]</span></div>
-            <div style={{ marginTop: 8 }}><span className="keyword">output</span>:</div>
-            <div>{'  '}<span className="keyword">format</span>: <span className="string">html</span></div>
-            <div>{'  '}<span className="keyword">directory</span>: <span className="string">.recurrsive/output</span></div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="section" style={{ background: 'var(--bg-secondary)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-        <div className="glow-orb glow-cyan" style={{ width: 400, height: 400, bottom: -150, left: '50%', transform: 'translateX(-50%)' }} />
-        <div className="container" style={{ position: 'relative', zIndex: 1 }}>
-          <h2 style={{ marginBottom: 'var(--space-md)' }}>
-            Ready to <span className="text-gradient">Automate?</span>
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: 500, margin: '0 auto var(--space-xl)', lineHeight: 1.7 }}>
-            Install the CLI and start analyzing your codebase in under a minute.
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
-            <Link href="/docs/getting-started" className="btn btn-primary btn-lg">
-              Getting Started <ArrowRight size={18} />
-            </Link>
-            <Link href="/docs/api-reference" className="btn btn-secondary btn-lg">
-              API Reference
-            </Link>
-          </div>
-        </div>
-      </section>
-    </div>
+    <DocPage
+      badge="CLI reference"
+      title="recurrsive"
+      intro={
+        <p>
+          Generated from the CLI&apos;s own <code>--help</code>, so it lists exactly what exists. Local commands work on the results{' '}
+          <code>analyze</code> writes to <code>.recurrsive/</code>. Server commands talk to a Recurrsive server: sign in with{' '}
+          <code>recurrsive login --server &lt;url&gt;</code>, or set <code>RECURRSIVE_API_URL</code> and <code>RECURRSIVE_TOKEN</code>{' '}
+          (or <code>RECURRSIVE_API_KEY</code>) in CI.
+        </p>
+      }
+    >
+      <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Local</h2>
+      {local.map(render)}
+      <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Server</h2>
+      {server.map(render)}
+    </DocPage>
   );
 }

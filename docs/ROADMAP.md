@@ -32,7 +32,23 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Dashboard | ✅ | rewritten on the real API (90 calls checked against the server's generated OpenAPI: 0 mismatches); HttpOnly session cookie with same-origin write checks; loading / error / empty states instead of zeros; fabricated AI panels, insights and trends removed; WCAG AA contrast; deployed 2026-11-28 |
 | CLI | ✅ | server commands against the real API (smoke-tested against a running server 2026-11-28); local commands read `analyze` output |
 | MCP | 🟡 | 33 tools; the server-backed ones being fixed (agent paused) |
-| Website | 🟡 | fictional pages removed (cloud, billing, partners, marketplace, pricing, about, blog); contact routes to GitHub; API example matches the real endpoint. Landing/product copy still to be rewritten for the chosen positioning |
+| Website | ✅ | rewritten on 2026-11-28 to describe the product as it is: landing, product, docs (getting started with a CI workflow, CLI reference generated from --help and kept in sync by a test, API with webhook verification, deployment, how it works) and an honest changelog; a test fails if a removed feature is claimed again or the rule counts drift from the catalogue. Positioning beyond that waits for the owner's decisions |
+
+## Product gaps: what a customer hits first (2026-11-28)
+
+Ordered by how soon a real team would hit them, judged as the product and not only the code (see CLAUDE.md):
+
+1. **Private repositories by URL**: most code is private, and the server cannot clone it (no git credentials). Workarounds today: CLI in CI, or mount the checkout. Needed: encrypted per-host or per-project credentials (token or deploy key), never logged.
+2. **Re-analysis without a person**: the outcome loop only verifies fixes when someone re-analyses. Scheduled reports reuse the last analysis. Needed: scheduled re-analysis per project, and re-analysis on push (GitHub webhook).
+3. **Several repositories per team**: dashboard pages show the last analysed project; per-project views exist only on the project page. Needed: every view scoped to a chosen project (API `?project=`), with a switcher.
+4. **Installing**: the CLI is built from source. Needed: an npm package and a GitHub Action, so CI adoption is one line.
+5. **Impact in money and time**: runtime evidence (Langfuse, Helicone, git churn) feeding impact estimators; in progress.
+6. **MCP against a server**: authenticated server-backed tools; in progress.
+7. **First run**: after setup, guide the admin to add the first project and read the first opportunity.
+
+## Open decisions (owner)
+
+Positioning and wedge, name and category, the open-core boundary (what is free and what is paid), pricing. The website describes the product as it is and makes no claims that depend on these.
 
 ## Phase 0 — Stop the bleeding (now)
 

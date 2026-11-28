@@ -34,7 +34,7 @@ describe('Sitemap', () => {
     expect(urls).toContain('https://recurrsive.dev/docs/getting-started');
     expect(urls).toContain('https://recurrsive.dev/docs/api-reference');
     expect(urls).toContain('https://recurrsive.dev/docs/cli-reference');
-    expect(urls).toContain('https://recurrsive.dev/docs/plugin-sdk');
+    expect(urls).not.toContain('https://recurrsive.dev/docs/plugin-sdk');
   });
 
   it('includes /contact and /changelog', () => {

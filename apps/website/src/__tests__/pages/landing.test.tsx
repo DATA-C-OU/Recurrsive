@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, within } from '@testing-library/react';
+import { afterEach } from 'vitest';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 
-// Mock next/link to render as a plain anchor
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode; [key: string]: unknown }) => (
     <a href={href} {...props}>{children}</a>
@@ -10,68 +11,41 @@ vi.mock('next/link', () => ({
 
 import HomePage from '@/app/page';
 
-describe('Landing Page', () => {
-  it('renders without crashing', () => {
-    render(<HomePage />);
-    const headings = screen.getAllByRole('heading', { level: 1 });
-    expect(headings.length).toBeGreaterThanOrEqual(1);
+afterEach(cleanup);
+
+describe('Landing page', () => {
+  it('states the product promise in the hero', () => {
+    const { container } = render(<HomePage />);
+    const h1 = within(container).getAllByRole('heading', { level: 1 })[0]!;
+    expect(h1.textContent).toMatch(/Know what to fix next/);
+    expect(h1.textContent).toMatch(/prove it got fixed/);
   });
 
-  it('renders the hero heading with key text', () => {
-    render(<HomePage />);
-    const h1Elements = screen.getAllByRole('heading', { level: 1 });
-    const heroH1 = h1Elements[0];
-    expect(heroH1.textContent).toMatch(/Understand Your/i);
-    expect(heroH1.textContent).toMatch(/Entire System/i);
+  it('links to getting started and the source', () => {
+    const { container } = render(<HomePage />);
+    const hrefs = within(container).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/docs/getting-started');
+    expect(hrefs).toContain('https://github.com/Talomia/Recurrsive');
   });
 
-  it('renders the Engineering Intelligence Platform badge', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/Engineering Intelligence Platform/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
+  it('quotes the real rule and analyzer counts, and each analyzer’s real rule count', () => {
+    const { container } = render(<HomePage />);
+    const text = container.textContent ?? '';
+    const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
+    expect(text).toMatch(new RegExp(`(?<![0-9])${rules}\\s*evidence-based rules in ${ANALYZER_DEFINITIONS.length} analyzers`));
+    expect(text).toContain(`${rules} rules, each with its precision and basis`);
+    const view = within(container);
+    const cards = view.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    for (const a of ANALYZER_DEFINITIONS) {
+      const label = a.name === 'AI Systems' ? 'AI systems' : a.name === 'API Contracts' ? 'API contracts' : a.name;
+      expect(cards, a.name).toContain(label);
+      const card = view.getByRole('heading', { level: 3, name: label }).parentElement!;
+      expect(card.textContent, a.name).toContain(`${a.rules.length} ${a.rules.length === 1 ? 'rule' : 'rules'}`);
+    }
   });
 
-  it('renders the hero description text', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/evidence-backed recommendations/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the Get Started Free CTA button', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText('Get Started Free');
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-    const ctaLink = matches[0].closest('a');
-    expect(ctaLink).toHaveAttribute('href', '/docs/getting-started');
-  });
-
-  it('renders the View on GitHub CTA button', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText('View on GitHub');
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the Problem section', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/not the full picture/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the How It Works section', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/actionable intelligence/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the Capabilities section', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/serious engineering/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the Sample Output section', () => {
-    render(<HomePage />);
-    const matches = screen.getAllByText(/looks like/i);
-    expect(matches.length).toBeGreaterThanOrEqual(1);
+  it('says what it does not do yet', () => {
+    const { container } = render(<HomePage />);
+    expect(within(container).getByRole('heading', { name: 'What it does not do yet' })).toBeInTheDocument();
   });
 });

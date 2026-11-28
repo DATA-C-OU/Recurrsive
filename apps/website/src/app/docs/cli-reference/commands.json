@@ -1,0 +1,486 @@
+[
+ {
+  "name": "init",
+  "usage": "init [options] [path]",
+  "description": "Initialize Recurrsive in a project",
+  "options": [
+   [
+    "-f, --force",
+    "Overwrite existing configuration"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "analyze",
+  "usage": "analyze [options] [path]",
+  "description": "Analyze a project: facts → knowledge graph → findings → ranked opportunities",
+  "options": [
+   [
+    "--format <format>",
+    "Report format: markdown, json, sarif (default: \"markdown\")"
+   ],
+   [
+    "--analyzers <list>",
+    "Comma-separated analyzer IDs to run (default: all)"
+   ],
+   [
+    "--output <path>",
+    "Report file path (default: <output dir>/reports/analysis-report.<ext>)"
+   ],
+   [
+    "--fail-on <severity>",
+    "Exit with code 2 if any finding is at or above this severity"
+   ],
+   [
+    "--no-graph",
+    "Do not persist the knowledge graph"
+   ],
+   [
+    "--verbose",
+    "Show parse errors and every opportunity"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "opportunities|opps",
+  "usage": "opportunities [options]",
+  "description": "View and manage opportunities",
+  "options": [
+   [
+    "--filter <category>",
+    "Filter by category"
+   ],
+   [
+    "--status <status>",
+    "Filter by status"
+   ],
+   [
+    "--top <n>",
+    "Show top N opportunities"
+   ],
+   [
+    "--detail <id>",
+    "Show full detail for an opportunity"
+   ],
+   [
+    "--accept <id>",
+    "Accept an opportunity"
+   ],
+   [
+    "--reject <id>",
+    "Reject an opportunity"
+   ],
+   [
+    "--reason <reason>",
+    "Reason for accept/reject"
+   ],
+   [
+    "--export <format>",
+    "Export to json/markdown/sarif"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "graph",
+  "usage": "graph [options]",
+  "description": "Explore the knowledge graph",
+  "options": [
+   [
+    "--stats",
+    "Show entity/relationship counts by type"
+   ],
+   [
+    "--type <entityType>",
+    "List entities of a specific type"
+   ],
+   [
+    "--search <pattern>",
+    "Search entities by name"
+   ],
+   [
+    "--neighbors <id>",
+    "Show neighbors of an entity"
+   ],
+   [
+    "--depth <n>",
+    "Neighbor traversal depth"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "timeline",
+  "usage": "timeline [options]",
+  "description": "Show how findings changed across analyze runs",
+  "options": [
+   [
+    "--limit <n>",
+    "Number of most recent runs to show (default: \"10\")"
+   ],
+   [
+    "--compare <runs>",
+    "Compare two run numbers, e.g. \"1,3\" (per-rule changes)"
+   ],
+   [
+    "--json",
+    "Output as JSON"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "health",
+  "usage": "health [options]",
+  "description": "Summarise the latest analysis: findings by severity and category, top open items",
+  "options": [
+   [
+    "--json",
+    "Output as JSON"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "report",
+  "usage": "report [options]",
+  "description": "Generate a report from the latest analysis results",
+  "options": [
+   [
+    "--format <format>",
+    "Report format: markdown, html, sarif, json (default: \"markdown\")"
+   ],
+   [
+    "--output <path>",
+    "Output file path (default: stdout for markdown)"
+   ],
+   [
+    "--title <title>",
+    "Report title"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "config",
+  "usage": "config",
+  "description": "View, validate, and inspect Recurrsive configuration",
+  "options": [],
+  "subcommands": [
+   [
+    "view",
+    "Load and display the resolved configuration"
+   ],
+   [
+    "validate",
+    "Validate the configuration file and report errors"
+   ],
+   [
+    "path",
+    "Print the path to the active config file"
+   ],
+   [
+    "get <key>",
+    "Read a specific config value by dot-notation key"
+   ],
+   [
+    "set <key> <value>",
+    "Set a config value by dot-notation key"
+   ],
+   [
+    "reset",
+    "Reset configuration to defaults"
+   ]
+  ]
+ },
+ {
+  "name": "search",
+  "usage": "search [options] <query>",
+  "description": "Full-text search across the knowledge graph (FTS5)",
+  "options": [
+   [
+    "--type <entityType>",
+    "Filter results by entity type"
+   ],
+   [
+    "--limit <number>",
+    "Maximum number of results"
+   ],
+   [
+    "--json",
+    "Output results as JSON"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "snapshot",
+  "usage": "snapshot",
+  "description": "Export or import knowledge graph snapshots",
+  "options": [],
+  "subcommands": [
+   [
+    "export",
+    "Export the knowledge graph to a JSON snapshot file"
+   ],
+   [
+    "import <file>",
+    "Import a JSON snapshot file into the knowledge graph"
+   ]
+  ]
+ },
+ {
+  "name": "policy",
+  "usage": "policy",
+  "description": "Evaluate policy compliance for opportunities",
+  "options": [],
+  "subcommands": [
+   [
+    "check",
+    "Run policy checks against all opportunities"
+   ],
+   [
+    "list",
+    "List all active policy sets and their rules"
+   ]
+  ]
+ },
+ {
+  "name": "webhooks",
+  "usage": "webhooks",
+  "description": "Webhook integrations on the Recurrsive server",
+  "options": [],
+  "subcommands": [
+   [
+    "list",
+    "List registered webhooks"
+   ],
+   [
+    "add",
+    "Register a webhook (admin role)"
+   ],
+   [
+    "remove <id>",
+    "Remove a webhook (admin role)"
+   ],
+   [
+    "enable <id>",
+    "Enable a webhook (admin role)"
+   ],
+   [
+    "disable <id>",
+    "Disable a webhook (admin role)"
+   ],
+   [
+    "test <id>",
+    "Send a test delivery to a webhook (admin role)"
+   ],
+   [
+    "deliveries <id>",
+    "Show the delivery log of a webhook"
+   ],
+   [
+    "events",
+    "List supported webhook event types"
+   ]
+  ]
+ },
+ {
+  "name": "notifications|notify",
+  "usage": "notifications",
+  "description": "Notification channels (console, Slack, HTTP)",
+  "options": [],
+  "subcommands": [
+   [
+    "channels",
+    "List notification channels and whether they are configured"
+   ],
+   [
+    "test <channel>",
+    "Send a test notification (admin role)"
+   ],
+   [
+    "history",
+    "Show recent notifications"
+   ]
+  ]
+ },
+ {
+  "name": "batch",
+  "usage": "batch",
+  "description": "Server-side analysis of several projects",
+  "options": [],
+  "subcommands": [
+   [
+    "run <paths...>",
+    "Submit projects (paths on the server) for sequential analysis"
+   ],
+   [
+    "status <batchId>",
+    "Show the status of a batch"
+   ],
+   [
+    "history",
+    "List recent batches"
+   ]
+  ]
+ },
+ {
+  "name": "audit",
+  "usage": "audit",
+  "description": "View the server audit trail (admin role)",
+  "options": [],
+  "subcommands": [
+   [
+    "list",
+    "List audit events, newest first"
+   ],
+   [
+    "export",
+    "Print matching audit events (up to 1000) as JSON"
+   ]
+  ]
+ },
+ {
+  "name": "analytics",
+  "usage": "analytics",
+  "description": "Server-side analysis statistics",
+  "options": [],
+  "subcommands": [
+   [
+    "summary",
+    "Analysis runs and finding counts recorded by the server"
+   ],
+   [
+    "categories",
+    "Finding counts by category (latest server analysis)"
+   ]
+  ]
+ },
+ {
+  "name": "comparisons",
+  "usage": "comparisons",
+  "description": "Compare the server's analysis runs",
+  "options": [],
+  "subcommands": [
+   [
+    "list",
+    "List the server's analysis runs (run 1 is the oldest)"
+   ],
+   [
+    "diff",
+    "Compare the latest run with a baseline run (default: the previous run)"
+   ]
+  ]
+ },
+ {
+  "name": "export",
+  "usage": "export",
+  "description": "Exports of the server's latest analysis",
+  "options": [],
+  "subcommands": [
+   [
+    "create <scope>",
+    "Create an export (scope: findings, opportunities, health, all)"
+   ],
+   [
+    "download <exportId>",
+    "Download an export (to stdout, or --output <file>)"
+   ],
+   [
+    "history",
+    "List previous exports"
+   ]
+  ]
+ },
+ {
+  "name": "projects",
+  "usage": "projects",
+  "description": "Projects registered on the Recurrsive server",
+  "options": [],
+  "subcommands": [
+   [
+    "list",
+    "List projects"
+   ],
+   [
+    "show <id>",
+    "Show project details"
+   ],
+   [
+    "health-compare",
+    "Compare health scores across projects"
+   ]
+  ]
+ },
+ {
+  "name": "secrets",
+  "usage": "secrets",
+  "description": "Secret metadata, rotation and audit log (admin role)",
+  "options": [],
+  "subcommands": [
+   [
+    "list",
+    "List secrets (metadata only — values are never returned)"
+   ],
+   [
+    "rotate <idOrKey>",
+    "Rotate a secret (by ID, ID prefix or key name)"
+   ],
+   [
+    "audit-log",
+    "Show recent secret access and rotation events"
+   ]
+  ]
+ },
+ {
+  "name": "login",
+  "usage": "login [options]",
+  "description": "Sign in to a Recurrsive server and save the session token",
+  "options": [
+   [
+    "-u, --username <username>",
+    "Username"
+   ],
+   [
+    "--password-stdin",
+    "Read the password from stdin (for scripts)"
+   ],
+   [
+    "-s, --server <url>",
+    "Server URL (default: RECURRSIVE_API_URL, the saved server, or http://localhost:3000)"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "logout",
+  "usage": "logout [options]",
+  "description": "Revoke the saved session on the server and delete the token",
+  "options": [
+   [
+    "--force",
+    "Delete the saved token even if the server cannot be reached to revoke it"
+   ]
+  ],
+  "subcommands": []
+ },
+ {
+  "name": "whoami",
+  "usage": "whoami [options]",
+  "description": "Show the user the server authenticates you as",
+  "options": [
+   [
+    "-s, --server <url>",
+    "Server URL"
+   ],
+   [
+    "--json",
+    "Output as JSON"
+   ]
+  ],
+  "subcommands": []
+ }
+]

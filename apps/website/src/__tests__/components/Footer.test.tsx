@@ -56,7 +56,7 @@ describe('Footer', () => {
     expect(hrefs).toContain('/docs/getting-started');
     expect(hrefs).toContain('/docs/api-reference');
     expect(hrefs).toContain('/docs/cli-reference');
-    expect(hrefs).toContain('/docs/plugin-sdk');
+    expect(hrefs).not.toContain('/docs/plugin-sdk');
   });
 
   it('does not link to removed pages', () => {
