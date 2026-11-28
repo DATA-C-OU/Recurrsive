@@ -15,7 +15,7 @@ import { useRouteParam } from '@/hooks/useRouteParam';
 import { getProject, getProjectFindings, getProjectOpportunities } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime, formatHours, formatPercent } from '@/lib/format';
+import { formatDateTime, formatHours, formatPercent, humanize } from '@/lib/format';
 
 const TABS = ['Findings', 'Opportunities'] as const;
 type Tab = (typeof TABS)[number];
@@ -55,9 +55,9 @@ export default function ProjectDetailPage() {
             >
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Last analysed" value={p.lastAnalysis ? formatDateTime(p.lastAnalysis) : 'Never'} />
-                <Stat label="Health" value={p.lastAnalysis ? p.healthScore : '—'} />
-                <Stat label="Language" value={p.language || '—'} />
-                <Stat label="Framework" value={p.framework || '—'} />
+                <Stat label="Health" value={p.healthScore ?? '—'} />
+                <Stat label="Language" value={p.language ? humanize(p.language) : '—'} />
+                <Stat label="Frameworks" value={p.frameworks?.length ? p.frameworks.join(', ') : '—'} />
               </div>
             </Section>
             <AnalysisStatusBar status={status.data} />

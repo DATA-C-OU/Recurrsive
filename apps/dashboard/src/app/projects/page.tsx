@@ -11,7 +11,7 @@ import { createProject, deleteProject, getProjects, type Project } from '@/lib/a
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, humanize } from '@/lib/format';
 
 function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [name, setName] = useState('');
@@ -112,7 +112,7 @@ function ProjectRow({
         </p>
         <p className="mt-0.5 text-xs text-text-secondary">
           {project.lastAnalysis ? `Last analysed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analysed yet'}
-          {project.language && project.language !== 'Unknown' ? ` · ${project.language}` : ''}
+          {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
         {error && (
           <p role="alert" className="mt-1 text-xs text-red-200">

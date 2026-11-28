@@ -69,9 +69,15 @@ export function tShirt(hours: number): EffortEstimate['t_shirt'] {
   return 'xl';
 }
 
-const RISK_LEVEL: Record<Severity, RiskAssessment['level']> = {
-  critical: 'critical', high: 'high', medium: 'medium', low: 'low', info: 'negligible',
-};
+/**
+ * Risk of making the change (not the severity of the problem): how much
+ * code the fix touches. One or two files is low, up to ten medium, more high.
+ */
+function changeRisk(occurrences: number, files: number): Pick<RiskAssessment, 'level' | 'description'> {
+  const level: RiskAssessment['level'] = files === 0 ? 'low' : files <= 2 ? 'low' : files <= 10 ? 'medium' : 'high';
+  const where = files === 0 ? 'repository-level files (configuration or documentation)' : `${occurrences} location(s) in ${files} file(s)`;
+  return { level, description: `The fix touches ${where}; ${level === 'low' ? 'a small, reviewable change' : level === 'medium' ? 'review each file and keep the change behind tests' : 'split the change and land it in steps'}.` };
+}
 
 function firstParagraph(text: string): string {
   return text.split('\n\n')[0] ?? text;
@@ -153,8 +159,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
         dependencies: [],
       },
       risk: {
-        level: RISK_LEVEL[severity],
-        description: rationale || lead.title,
+        ...changeRisk(occurrences, files.size),
         mitigations: ['Fix behind tests; re-run the analysis to confirm the occurrences are gone.'],
         cost_of_inaction: rationale || undefined,
       },

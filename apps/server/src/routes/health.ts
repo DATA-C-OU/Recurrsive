@@ -162,46 +162,19 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       const graph = state.getGraph();
       const stats = await graph.getStats();
       const totalEntities = stats.totalEntities;
-      const totalRelationships = stats.totalRelationships;
-      const fileCount = stats.entityCountsByType['file'] ?? 1;
-
-      const analysisTimeSec = (cache.durationMs / 1000).toFixed(1);
-      const entityDensity = fileCount > 0 ? (totalEntities / fileCount).toFixed(1) : '0';
-      const issueDensity = totalEntities > 0
-        ? ((cache.findings.length / totalEntities) * 1000).toFixed(1)
-        : '0';
-      const coverageRatio = totalEntities > 0
-        ? (totalRelationships / totalEntities).toFixed(2)
-        : '0';
-
+      const sourceLines = state.getFacts()?.stats.sourceLines ?? 0;
       const metrics = [
+        { label: 'Analysis time', value: (cache.durationMs / 1000).toFixed(1), unit: 's' },
+        { label: 'Source lines', value: sourceLines.toLocaleString('en-US'), unit: 'lines' },
         {
-          label: 'Analysis Time',
-          value: analysisTimeSec,
-          unit: 's',
-          trend: 0,
-          data: [{ value: parseFloat(analysisTimeSec) }],
+          label: 'Finding density',
+          value: sourceLines > 0 ? ((cache.findings.length / sourceLines) * 1000).toFixed(1) : '0',
+          unit: 'per 1K lines',
         },
         {
-          label: 'Entity Density',
-          value: entityDensity,
-          unit: 'per file',
-          trend: 0,
-          data: [{ value: parseFloat(entityDensity) }],
-        },
-        {
-          label: 'Issue Density',
-          value: issueDensity,
-          unit: 'per 1K',
-          trend: 0,
-          data: [{ value: parseFloat(issueDensity) }],
-        },
-        {
-          label: 'Graph Coverage',
-          value: coverageRatio,
-          unit: 'ratio',
-          trend: 0,
-          data: [{ value: parseFloat(coverageRatio) }],
+          label: 'Graph connectivity',
+          value: totalEntities > 0 ? (stats.totalRelationships / totalEntities).toFixed(2) : '0',
+          unit: 'relationships per entity',
         },
       ];
 

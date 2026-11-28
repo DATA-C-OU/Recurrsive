@@ -49,11 +49,10 @@ afterEach(async () => {
 
 const project = {
   id: '6693f355-3e98-4c5d-a5c7-ca22e608917e', name: 'sample', slug: 'sample', description: '',
-  repository: 'https://example.com/r.git', language: 'TypeScript', framework: 'fastify',
+  repository: 'https://example.com/r.git', language: 'typescript', frameworks: ['fastify'],
   healthScore: 66, lastAnalysis: '2026-11-27T20:32:31.864Z', createdAt: '2026-11-27T20:32:26.494Z', updatedAt: '2026-11-27T20:32:31.864Z',
-  settings: { analyzers: ['security'], collectors: ['git'], autoAnalyze: false, notifyOnCritical: true },
 };
-const neverAnalysed = { ...project, id: 'b1', name: 'fresh', healthScore: 0, lastAnalysis: null };
+const neverAnalysed = { ...project, id: 'b1', name: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null };
 const secret = {
   id: 'ae052eaa-f5a7-4b85-9549-3ce10b6d4468', key: 'DB_PASSWORD', description: '', backend: 'local', version: 1, tags: [],
   createdBy: 'api-user', lastRotated: null, rotationIntervalDays: 0, expiresAt: null,

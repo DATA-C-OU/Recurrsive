@@ -86,7 +86,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
   for (const f of files) {
     const base = posix.basename(f.path);
     const dir = dirOf(f.path);
-    if (f.role === 'fixture' || f.role === 'vendored' || f.content === undefined) continue;
+    if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined) continue;
     if (base === 'package.json') {
       let json: Record<string, unknown>;
       try {
@@ -233,7 +233,7 @@ export function extractCi(files: InventoryEntry[], rootScripts: Record<string, s
 export function extractContainers(files: InventoryEntry[]): ContainerFact[] {
   const out: ContainerFact[] = [];
   for (const f of files) {
-    if (f.language !== 'dockerfile' || f.content === undefined || f.role === 'fixture') continue;
+    if (f.language !== 'dockerfile' || f.content === undefined || f.role === 'fixture' || f.role === 'example') continue;
     const lines = f.content.split('\n');
     const baseImages: ContainerFact['baseImages'] = [];
     let lastStageStart = 0;

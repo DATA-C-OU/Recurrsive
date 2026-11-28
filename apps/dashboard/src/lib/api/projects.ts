@@ -14,19 +14,15 @@ export interface Project {
   slug: string;
   description: string;
   repository: string;
-  language: string;
-  framework: string;
-  /** Last analysed health score; 0 until the project has been analysed. */
-  healthScore: number;
+  /** Dominant source language detected by the latest analysis. */
+  language: string | null;
+  /** Frameworks detected by the latest analysis. */
+  frameworks?: string[];
+  /** Health score of the latest analysis; null until the project has been analysed. */
+  healthScore: number | null;
   lastAnalysis: string | null;
   createdAt: string;
   updatedAt: string;
-  settings: {
-    analyzers: string[];
-    collectors: string[];
-    autoAnalyze: boolean;
-    notifyOnCritical: boolean;
-  };
 }
 
 export interface ProjectInput {
@@ -34,8 +30,6 @@ export interface ProjectInput {
   repository?: string;
   gitUrl?: string;
   description?: string;
-  language?: string;
-  framework?: string;
 }
 
 export interface BatchProject {

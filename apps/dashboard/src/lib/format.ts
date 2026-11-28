@@ -72,7 +72,22 @@ export function formatHours(hours: number | null | undefined): string {
 }
 
 /** snake_case / kebab-case → `Sentence case`. */
+const ACRONYMS: Record<string, string> = { ai: 'AI', api: 'API', llm: 'LLM', ci: 'CI', sql: 'SQL', ux: 'UX', html: 'HTML', sarif: 'SARIF', sso: 'SSO' };
+
 export function humanize(value: string): string {
-  const s = value.replace(/[_-]+/g, ' ').trim();
+  const words = value.replace(/[_-]+/g, ' ').trim().split(/\s+/).map((w) => ACRONYMS[w.toLowerCase()] ?? w);
+  const s = words.join(' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** "1 rule", "3 rules". */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Minutes → the largest whole unit that fits ("7 days", "12 hours", "45 minutes"). */
+export function formatMinutes(minutes: number): string {
+  if (minutes >= 1440 && minutes % 1440 === 0) return plural(minutes / 1440, 'day');
+  if (minutes >= 60 && minutes % 60 === 0) return plural(minutes / 60, 'hour');
+  return plural(minutes, 'minute');
 }

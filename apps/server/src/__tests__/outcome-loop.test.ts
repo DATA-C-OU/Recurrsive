@@ -80,6 +80,15 @@ describe('outcome verification loop', () => {
     expect(after.filter((o) => o.id !== target!.id).every((o) => o.status === 'proposed')).toBe(true);
   });
 
+  it('registers the analysed repository as a project with detected language and score', async () => {
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data as Array<{ repository: string; language: string | null; healthScore: number | null; lastAnalysis: string | null; frameworks: string[] }>;
+    const mine = list.filter((p) => p.repository === ctx.dir);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ language: 'typescript' });
+    expect(typeof mine[0]!.healthScore).toBe('number');
+    expect(mine[0]!.lastAnalysis).not.toBeNull();
+  });
+
   it('exposes the rule catalogue and honours disabled rules', async () => {
     const rules = (await app.inject({ method: 'GET', url: '/api/v1/rules', headers: auth })).json().data as Array<{ id: string; precision: number; basis: string; enabled: boolean }>;
     expect(rules.length).toBeGreaterThan(30);

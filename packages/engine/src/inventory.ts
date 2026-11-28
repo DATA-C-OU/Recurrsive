@@ -73,6 +73,7 @@ const FIXTURE_PATTERNS = [
   /(^|\/)(__fixtures__|fixtures?|__mocks__|testdata|__snapshots__|mocks?|stubs?|examples?\/fixtures)\//i,
   /\.snap$/i,
 ];
+const EXAMPLE_PATTERNS = [/(^|\/)(examples?|samples?|demos?)\//i];
 const GENERATED_PATTERNS = [
   /\.min\.(js|css)$/i,
   /\.generated\.[a-z]+$/i,
@@ -94,6 +95,7 @@ export function roleOf(path: string, language: Language, head = ''): FileRole {
   }
   if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
   if (TEST_PATTERNS.some((p) => p.test(path))) return 'test';
+  if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';

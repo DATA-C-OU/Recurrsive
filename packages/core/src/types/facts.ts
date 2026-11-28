@@ -25,6 +25,8 @@ export type FileRole =
   /** Developer/ops scripts (scripts/, tools/, bin/) — not shipped product code. */
   | 'script'
   | 'test'
+  /** Example and demo code (examples/, samples/, demos/): documentation by example, not product code. */
+  | 'example'
   | 'fixture'
   | 'generated'
   | 'vendored'

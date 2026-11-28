@@ -17,7 +17,7 @@
 import type { Command } from 'commander';
 import { apiGet, apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';
-import { header, info, bold, cyan, dim, green, progressBar, table } from '../output/terminal.js';
+import { header, info, bold, cyan, dim, progressBar, table } from '../output/terminal.js';
 
 /** Project as returned by the server. */
 interface Project {
@@ -26,18 +26,12 @@ interface Project {
   slug: string;
   description: string;
   repository: string;
-  language: string;
-  framework: string;
-  healthScore: number;
+  language: string | null;
+  frameworks?: string[];
+  healthScore: number | null;
   lastAnalysis: string | null;
   createdAt: string;
   updatedAt: string;
-  settings?: {
-    analyzers?: string[];
-    collectors?: string[];
-    autoAnalyze?: boolean;
-    notifyOnCritical?: boolean;
-  };
 }
 
 /** Row of `GET /api/v1/projects/compare/health`. */
@@ -45,14 +39,14 @@ interface HealthRow {
   id: string;
   name: string;
   slug: string;
-  healthScore: number;
-  language: string;
-  framework: string;
+  healthScore: number | null;
+  language: string | null;
+  frameworks?: string[];
   lastAnalysis: string | null;
 }
 
-function health(p: { healthScore: number; lastAnalysis: string | null }, width = 15): string {
-  return p.lastAnalysis ? progressBar(p.healthScore, 100, width) : dim('not analysed');
+function health(p: { healthScore: number | null }, width = 15): string {
+  return p.healthScore === null ? dim('not analysed') : progressBar(p.healthScore, 100, width);
 }
 
 /** Register the `projects` command on the Commander program. */
@@ -87,7 +81,7 @@ export function registerProjectsCommand(program: Command): void {
         bold(p.name),
         dim(p.id.slice(0, 8)),
         health(p),
-        cyan(p.language),
+        cyan(p.language ?? '–'),
         dim(p.lastAnalysis ?? 'never'),
       ]);
       console.log(table(['Name', 'ID', 'Health', 'Language', 'Last Analysis'], rows));
@@ -116,15 +110,10 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('ID:')}          ${cyan(p.id)}`);
       if (p.description) info(`${bold('Description:')} ${p.description}`);
       info(`${bold('Repository:')}  ${dim(p.repository)}`);
-      info(`${bold('Language:')}    ${p.language}`);
-      info(`${bold('Framework:')}   ${p.framework}`);
+      info(`${bold('Language:')}    ${p.language ?? dim('detected on first analysis')}`);
+      if (p.frameworks?.length) info(`${bold('Frameworks:')}  ${p.frameworks.join(', ')}`);
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
-      if (p.settings) {
-        if (p.settings.analyzers?.length) info(`${bold('Analyzers:')}   ${p.settings.analyzers.join(', ')}`);
-        if (p.settings.collectors?.length) info(`${bold('Collectors:')}  ${p.settings.collectors.join(', ')}`);
-        if (p.settings.autoAnalyze !== undefined) info(`${bold('Auto-analyze:')} ${p.settings.autoAnalyze ? green('on') : dim('off')}`);
-      }
     });
 
   // ── projects health-compare ──────────────────────────────────────────
@@ -151,10 +140,10 @@ export function registerProjectsCommand(program: Command): void {
         return;
       }
       console.log(table(
-        ['Project', 'Health', 'Language', 'Framework', 'Last Analysis'],
-        rows.map((r) => [bold(r.name), health(r, 12), r.language, r.framework, dim(r.lastAnalysis ?? 'never')]),
+        ['Project', 'Health', 'Language', 'Frameworks', 'Last Analysis'],
+        rows.map((r) => [bold(r.name), health(r, 12), r.language ?? '–', (r.frameworks ?? []).join(', ') || '–', dim(r.lastAnalysis ?? 'never')]),
       ));
-      const analysed = rows.filter((r) => r.lastAnalysis);
+      const analysed = rows.filter((r): r is HealthRow & { healthScore: number } => r.healthScore !== null);
       console.log('');
       if (analysed.length > 0) {
         const avg = Math.round(analysed.reduce((s, r) => s + r.healthScore, 0) / analysed.length);

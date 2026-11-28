@@ -11,7 +11,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { generateId, nowISO } from '@recurrsive/core';
+import { newProjectRecord, type ProjectRecord } from '../project-records.js';
+import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 
@@ -19,27 +20,7 @@ import { store } from '../store.js';
 // Types
 // ---------------------------------------------------------------------------
 
-interface Project {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  repository: string;
-  language: string;
-  framework: string;
-  healthScore: number;
-  lastAnalysis: string | null;
-  createdAt: string;
-  updatedAt: string;
-  settings: {
-    analyzers: string[];
-    collectors: string[];
-    autoAnalyze: boolean;
-    notifyOnCritical: boolean;
-  };
-}
-
-// No seed data — projects are created by the user via the API.
+type Project = ProjectRecord;
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -73,18 +54,18 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         id: p.id,
         name: p.name,
         slug: p.slug,
-        healthScore: p.healthScore,
-        language: p.language,
-        framework: p.framework,
+        healthScore: p.healthScore ?? null,
+        language: p.language ?? null,
+        frameworks: p.frameworks ?? [],
         lastAnalysis: p.lastAnalysis,
       }));
+      const scored = comparison.filter((p): p is typeof p & { healthScore: number } => typeof p.healthScore === 'number');
 
       return reply.status(200).send({
-        data: comparison.sort((a, b) => b.healthScore - a.healthScore),
+        data: comparison.sort((a, b) => (b.healthScore ?? -1) - (a.healthScore ?? -1)),
         total: comparison.length,
-        avgHealth: comparison.length > 0
-          ? Math.round(comparison.reduce((s, p) => s + p.healthScore, 0) / comparison.length)
-          : 0,
+        /** Average over analysed projects only; null when none has been analysed. */
+        avgHealth: scored.length > 0 ? Math.round(scored.reduce((sum, p) => sum + p.healthScore, 0) / scored.length) : null,
       });
     } catch (err) {
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to compare projects.' });
@@ -162,9 +143,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           gitUrl: { type: 'string', minLength: 1 },
           slug: { type: 'string' },
           description: { type: 'string' },
-          language: { type: 'string' },
-          framework: { type: 'string' },
-          settings: { type: 'object' },
         },
         additionalProperties: false,
       },
@@ -181,31 +159,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         });
       }
 
-      const id = generateId();
-      const now = nowISO();
-      const slug = body.slug ?? body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-
-      const project: Project = {
-        id,
-        name: body.name,
-        slug,
-        description: body.description ?? '',
-        repository: repository,
-        language: body.language ?? 'Unknown',
-        framework: body.framework ?? 'Unknown',
-        healthScore: 0,
-        lastAnalysis: null,
-        createdAt: now,
-        updatedAt: now,
-        settings: body.settings ?? {
-          analyzers: ['architecture', 'ai', 'performance', 'security', 'reliability'],
-          collectors: ['git'],
-          autoAnalyze: false,
-          notifyOnCritical: true,
-        },
-      };
-
-      await store.set('projects', id, project);
+      const project = newProjectRecord({ name: body.name, repository, description: body.description, slug: body.slug });
+      await store.set('projects', project.id, project);
       return reply.status(201).send({ data: project });
     } catch (err) {
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to create project.' });
@@ -223,9 +178,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           slug: { type: 'string' },
           description: { type: 'string' },
           repository: { type: 'string' },
-          language: { type: 'string' },
-          framework: { type: 'string' },
-          settings: { type: 'object' },
         },
         additionalProperties: false,
       },
@@ -244,9 +196,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         slug: body.slug ?? project.slug,
         description: body.description ?? project.description,
         repository: body.repository ?? project.repository,
-        language: body.language ?? project.language,
-        framework: body.framework ?? project.framework,
-        settings: body.settings ?? project.settings,
         updatedAt: nowISO(),
       };
 

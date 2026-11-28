@@ -126,7 +126,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
           const lastSegment = urlPath.split('/').pop();
           if (lastSegment) projectName = lastSegment;
         }
-        await state.initialize(effectivePath, projectName);
+        await state.initialize(effectivePath, projectName, gitUrl ?? effectivePath);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         logger.error(`Failed to initialize server state: ${message}`);

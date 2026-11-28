@@ -28,7 +28,7 @@ import {
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatMinutes, plural } from '@/lib/format';
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
@@ -331,7 +331,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
                 <span className="text-text-primary">
                   {a.name}
                   <span className="block text-xs text-text-secondary">
-                    {a.rules} rules{a.rules_disabled > 0 ? `, ${a.rules_disabled} disabled` : ''}
+                    {plural(a.rules, 'rule')}{a.rules_disabled > 0 ? `, ${a.rules_disabled} disabled` : ''}
                   </span>
                 </span>
               </label>
@@ -383,7 +383,7 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
     ['Project root', c.project?.root ?? '—'],
     ['Knowledge graph', c.graph.provider],
     ['Record store', c.store.backend],
-    ['Session lifetime', `${c.security.session_max_age_minutes} minutes`],
+    ['Session lifetime', formatMinutes(c.security.session_max_age_minutes)],
     ['API rate limit', c.security.rate_limit ? `${c.security.rate_limit.max} requests per ${c.security.rate_limit.window_seconds} s` : 'Off'],
     ['SAML providers', String(c.security.sso_providers)],
     ['Setup token required', c.security.setup_token_required ? 'Yes' : 'No'],

@@ -3,9 +3,9 @@
  * data migrations, accessibility and API contracts.
  */
 
-import type { EndpointFact, PackageFact } from '@recurrsive/core';
+import type { EndpointFact, PackageFact, ProjectFacts } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
-import { fileLoc, perFile } from './framework.js';
+import { fileLoc, perFile, SERVER_FRAMEWORKS } from './framework.js';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
   'react-dom', 'next', 'typescript', 'tslib', '@swc/helpers', 'regenerator-runtime', 'core-js', 'reflect-metadata',
@@ -22,6 +22,14 @@ function declaredIn(chain: PackageFact[], name: string): boolean {
 
 const normalizePath = (p: string): string =>
   p.replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
+
+/** A package published for others to depend on (a library), rather than an application that is deployed. */
+function isPublishedLibrary(p: PackageFact, facts: ProjectFacts): boolean {
+  if (p.private || !p.name || !p.version) return false;
+  if (facts.containers.length > 0 || 'start' in p.scripts) return false;
+  const deps = Object.keys(p.dependencies).map((d) => d.toLowerCase());
+  return !deps.some((d) => SERVER_FRAMEWORKS.has(d));
+}
 
 export const dependencyRules: Rule[] = [
   {
@@ -129,12 +137,13 @@ export const dependencyRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.95,
-    basis: 'Manifest with dependencies and no lockfile in its directory or any ancestor (workspace root)',
+    basis: 'Manifest with dependencies and no lockfile in its directory or any ancestor (workspace root); published libraries (not private, named and versioned, with no container, server framework or start script) are exempt, since their consumers resolve versions anyway',
     rationale: 'Without a lockfile every install resolves versions anew: builds are not reproducible and a compromised or broken release is picked up automatically.',
     fix: 'Commit the lockfile your package manager produces and install with the frozen/ci mode in CI and Docker.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
     check: (facts) => facts.packages
       .filter((p) => !p.lockfile && Object.keys(p.dependencies).length + Object.keys(p.devDependencies).length > 0)
+      .filter((p) => !isPublishedLibrary(p, facts))
       .map((p) => ({ key: p.manifest, message: `${p.manifest} has dependencies and no lockfile.`, locations: [fileLoc(p.manifest)] })),
   },
 ];
@@ -158,11 +167,11 @@ export const docsRules: Rule[] = [
     category: 'documentation',
     severity: 'low',
     precision: 0.95,
-    basis: 'No SECURITY.md at the root, .github/ or docs/',
+    basis: 'No SECURITY.md at the root, .github/ or docs/, in a repository with 10+ source files or a published library',
     rationale: 'Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.',
     fix: 'Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.',
     effort: { baseHours: 1, perOccurrenceHours: 0 },
-    check: (facts) => (facts.docs.some((d) => d.kind === 'security') || facts.stats.sourceFiles < 10 ? [] : [{ key: 'root', message: 'No SECURITY.md found.', locations: [fileLoc('SECURITY.md')] }]),
+    check: (facts) => (facts.docs.some((d) => d.kind === 'security') || (facts.stats.sourceFiles < 10 && !facts.packages.some((p) => isPublishedLibrary(p, facts))) ? [] : [{ key: 'root', message: 'No SECURITY.md found.', locations: [fileLoc('SECURITY.md')] }]),
   },
   {
     id: 'docs.undocumented-env-vars',

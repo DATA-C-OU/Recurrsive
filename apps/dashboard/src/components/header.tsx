@@ -103,9 +103,9 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
     <>
       <header className="border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold text-text-primary">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-sm text-text-secondary">{subtitle}</p>}
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
+            {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:hidden">{subtitle}</p>}
           </div>
 
           <div className="flex items-center gap-3">

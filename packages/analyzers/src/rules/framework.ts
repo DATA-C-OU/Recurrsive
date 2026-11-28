@@ -127,7 +127,7 @@ export class FactIndex {
   }
 }
 
-const SERVER_FRAMEWORKS = new Set([
+export const SERVER_FRAMEWORKS = new Set([
   // JavaScript / TypeScript
   'fastify', 'express', 'hono', 'koa', '@hapi/hapi', '@nestjs/core', 'next', 'restify', 'polka', 'h3', 'nitropack',
   '@sveltejs/kit', 'nuxt', '@apollo/server', 'graphql-yoga', 'ws', 'socket.io', '@trpc/server', 'elysia',

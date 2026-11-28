@@ -145,6 +145,23 @@ describe('FactIndex', () => {
     expect(findings.map((x) => x.locations[0]!.file).sort()).toEqual(['apps/api/src/h.ts', 'apps/svc/src/s.ts']);
   });
 
+  it('exempts published libraries from the lockfile rule but not applications', async () => {
+    const pkg = (dir: string, extra: Record<string, unknown>) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: false, isWorkspaceRoot: false,
+      dependencies: { debug: '^4' }, devDependencies: {}, peerDependencies: {}, scripts: {}, ...extra,
+    });
+    const run = async (packages: ReturnType<typeof pkg>[], containers: ProjectFacts['containers'] = []) => {
+      const analyzer = createDefaultAnalyzers().find((a) => a.id === 'dependency') as RuleAnalyzer;
+      return (await analyzer.analyze(ctx(facts({ packages, containers })))).filter((x) => x.metadata?.['rule_id'] === 'dependency.missing-lockfile').length;
+    };
+    expect(await run([pkg('lib', { name: 'lib', version: '1.0.0' })])).toBe(0);
+    expect(await run([pkg('app', { name: 'app', version: '1.0.0', private: true })])).toBe(1);
+    expect(await run([pkg('svc', { name: 'svc', version: '1.0.0', dependencies: { fastify: '^5' } })])).toBe(1);
+    expect(await run([pkg('cli', { name: 'cli', version: '1.0.0', scripts: { start: 'node .' } })])).toBe(1);
+    expect(await run([pkg('unnamed', {})])).toBe(1);
+    expect(await run([pkg('lib', { name: 'lib', version: '1.0.0' })], [{ file: 'Dockerfile' } as never])).toBe(1);
+  });
+
   it('finds import cycles but not acyclic chains', () => {
     const imp = (from: string, to: string) => ({
       file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line: 1, column: 1 },

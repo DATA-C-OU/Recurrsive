@@ -19,6 +19,7 @@ import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurr
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './routes/rules.js';
 import { cloneRoot, isWithin } from './security/paths.js';
+import { upsertProjectForAnalysis } from './project-records.js';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
@@ -220,6 +221,8 @@ export function scoreFindings(findings: readonly Finding[]): { overall: number; 
 }
 
 export class ServerState {
+  /** What the caller asked to analyse: the git URL, or the local path. */
+  private repositoryRef: string | null = null;
   private graphClient: ExtendedGraphClient | null = null;
   private opportunityManager: OpportunityManager = new OpportunityManager();
   private projectPath: string | null = null;
@@ -286,10 +289,11 @@ export class ServerState {
    * @param projectName - Optional human-readable project name (defaults to path basename).
    * @throws {Error} If graph client creation fails.
    */
-  async initialize(projectPath: string, projectName?: string): Promise<void> {
+  async initialize(projectPath: string, projectName?: string, repository?: string): Promise<void> {
     logger.info(`Initializing server state for project: ${projectPath}`);
 
     this.projectPath = projectPath;
+    this.repositoryRef = repository ?? projectPath;
 
     const provider = process.env['GRAPH_PROVIDER'] ?? 'sqlite';
     if (provider !== 'sqlite') {
@@ -604,29 +608,14 @@ export class ServerState {
       this.analysisCache = cache;
 
       // Find the matching project in the store using our path-matching logic
-      let matchingProject: any = null;
-      try {
-        const crypto = await import('node:crypto');
-        const projects = await store.all<any>('projects');
-        for (const p of projects) {
-          const isGitUrl = /^https?:\/\//i.test(p.repository) || p.repository.includes('github.com') || p.repository.startsWith('git@');
-          if (isGitUrl) {
-            const hash = crypto.createHash('sha256').update(p.repository).digest('hex').slice(0, 12);
-            const expectedCloneDir = path.join(cloneRoot(), hash);
-            if (this.projectPath === expectedCloneDir || this.projectPath === p.repository) {
-              matchingProject = p;
-              break;
-            }
-          } else {
-            if (this.projectPath === p.repository) {
-              matchingProject = p;
-              break;
-            }
-          }
-        }
-      } catch (err) {
-        logger.warn(`Failed to identify matching project: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      // The project record for this repository; analyses started by URL or
+      // path register one, so every analysed repository appears in Projects.
+      const matchingProject = await upsertProjectForAnalysis({
+        repository: this.repositoryRef ?? this.projectPath!,
+        analysedPath: this.projectPath!,
+        name: this.projectInfo?.name ?? path.basename(this.projectPath!),
+        facts: run.facts,
+      });
 
       // Persist analysis cache to database so it survives restarts
       await store.set('analysis_cache', this.projectPath!, cache);
@@ -682,35 +671,16 @@ export class ServerState {
         },
       });
 
-      // Update project record(s) in the store with the new health score
-      // so the projects list reflects "Analyzed" status with the real score.
+      // Record the result on the project
       try {
-        const overall = health.overall;
-        if (matchingProject) {
-          await store.set('projects', matchingProject.id, {
-            ...matchingProject,
-            healthScore: overall,
-            lastAnalysis: completedAt,
-            updatedAt: completedAt,
-          });
-          logger.info(`Updated project ${matchingProject.id} with health score ${overall}`);
-        } else {
-          // Fallback: update all projects to preserve old behavior
-          const projects = await store.all<{ id: string; healthScore: number; lastAnalysis: string | null; updatedAt: string }>('projects');
-          for (const project of projects) {
-            await store.set('projects', project.id, {
-              ...project,
-              healthScore: overall,
-              lastAnalysis: completedAt,
-              updatedAt: completedAt,
-            });
-          }
-          if (projects.length > 0) {
-            logger.info(`Fallback: Updated ${projects.length} project(s) with health score ${overall}`);
-          }
-        }
+        await store.set('projects', matchingProject.id, {
+          ...matchingProject,
+          healthScore: health.overall,
+          lastAnalysis: completedAt,
+          updatedAt: completedAt,
+        });
       } catch (err) {
-        logger.warn(`Failed to update project records after analysis: ${err instanceof Error ? err.message : String(err)}`);
+        logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
       }
 
       return cache;

@@ -228,7 +228,6 @@ describe ('Projects endpoints', () => {
       payload: {
         name: 'Test Project Alpha',
         repository: 'https://github.com/test/alpha',
-        language: 'Go',
       },
     });
     expect(res.statusCode).toBe(201);
@@ -291,12 +290,15 @@ describe ('Projects endpoints', () => {
       headers: authHeaders,
       method: 'PUT',
       url: `/api/v1/projects/${id}`,
-      payload: { name: 'Updated Project Name', language: 'Rust' },
+      payload: { name: 'Updated Project Name' },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.data.name).toBe('Updated Project Name');
-    expect(body.data.language).toBe('Rust');
+    expect(body.data.language).toBeNull(); // detected by analysis, not set by hand
+
+    const bad = await app.inject({ headers: authHeaders, method: 'PUT', url: `/api/v1/projects/${id}`, payload: { language: 'Rust' } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it ('DELETE /api/v1/projects/:id deletes a project', async () => {
@@ -341,10 +343,11 @@ describe ('Projects endpoints', () => {
     }
   });
 
-  it ('Health scores are 0-100', async () => {
+  it ('Health scores are null before analysis, else 0-100', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/projects' });
     const body = res.json();
     for (const project of body.data) {
+      if (project.healthScore === null) continue;
       expect(project.healthScore).toBeGreaterThanOrEqual(0);
       expect(project.healthScore).toBeLessThanOrEqual(100);
     }
