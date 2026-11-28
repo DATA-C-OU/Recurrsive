@@ -55,6 +55,22 @@
     "clean": {
       "cache": false,
       "outputs": []
+    },
+    "@recurrsive/dashboard#typecheck": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ],
+      "outputs": [],
+      "outputLogs": "new-only"
+    },
+    "@recurrsive/website#typecheck": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ],
+      "outputs": [],
+      "outputLogs": "new-only"
     }
   }
 }
