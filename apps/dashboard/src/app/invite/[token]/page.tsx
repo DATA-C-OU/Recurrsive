@@ -12,9 +12,9 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useApi } from '@/hooks/useApi';
+import { useRouteParam } from '@/hooks/useRouteParam';
 import { validateInvite } from '@/lib/api';
 import { DataView } from '@/components/data-state';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
@@ -39,7 +39,7 @@ async function readMessage(res: Response): Promise<string> {
 }
 
 export default function AcceptInvitePage() {
-  const { token } = useParams<{ token: string }>();
+  const token = useRouteParam('token');
   const { refresh } = useAuth();
   const invite = useApi(() => validateInvite(token), [token]);
 

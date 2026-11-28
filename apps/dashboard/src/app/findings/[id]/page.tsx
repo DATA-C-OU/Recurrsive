@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import FindingDetail from "@/components/finding-detail";
 import { useApi } from "@/hooks/useApi";
+import { useRouteParam } from '@/hooks/useRouteParam';
 import { getFinding } from "@/lib/api";
 
 export default function FindingPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useRouteParam('id');
   const finding = useApi(() => getFinding(id), [id]);
 
   return (

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
 import clsx from 'clsx';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Page, Section, Stat } from '@/components/page';
@@ -12,6 +11,7 @@ import CategoryBadge, { SeverityBadge } from '@/components/category-badge';
 import OpportunityDetail, { impactLabel } from '@/components/opportunity-detail';
 import FindingDetail from '@/components/finding-detail';
 import { useApi } from '@/hooks/useApi';
+import { useRouteParam } from '@/hooks/useRouteParam';
 import { getProject, getProjectFindings, getProjectOpportunities } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -21,7 +21,7 @@ const TABS = ['Findings', 'Opportunities'] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ProjectDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useRouteParam('id');
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('Findings');
   const status = useAnalysisStatus();

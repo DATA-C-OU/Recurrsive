@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import OpportunityDetail from "@/components/opportunity-detail";
 import { useApi } from "@/hooks/useApi";
+import { useRouteParam } from '@/hooks/useRouteParam';
 import { getOpportunity, type Opportunity } from "@/lib/api";
 
 export default function OpportunityPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useRouteParam('id');
   const opportunity = useApi(() => getOpportunity(id), [id]);
   const [updated, setUpdated] = useState<Opportunity | null>(null);
 

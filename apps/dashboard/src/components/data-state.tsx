@@ -85,12 +85,18 @@ export function EmptyState({
 }
 
 /**
- * The server answers 503 "Server not initialized" for analysis-backed
- * endpoints until the first analysis has run. That is an empty state, not
- * a failure.
+ * Until the first analysis has run, analysis-backed endpoints answer with
+ * one of these errors (the server is not consistent about which). That is
+ * an empty state, not a failure.
  */
+const NOT_ANALYZED: ReadonlyArray<readonly [number, string]> = [
+  [503, 'Server not initialized'],
+  [404, 'No analysis results available'],
+  [404, 'No analysis data'],
+];
+
 export function isNotAnalyzedError(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 503 && err.code === 'Server not initialized';
+  return err instanceof ApiError && NOT_ANALYZED.some(([status, code]) => err.status === status && err.code === code);
 }
 
 export function NoAnalysisState({ what = 'this view' }: { what?: string }) {

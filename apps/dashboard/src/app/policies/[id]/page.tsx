@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
+import { useRouteParam } from '@/hooks/useRouteParam';
 import { getPolicy } from "@/lib/api";
 
 const ACTION_STYLES: Record<string, string> = {
@@ -15,7 +15,7 @@ const ACTION_STYLES: Record<string, string> = {
 };
 
 export default function PolicyPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useRouteParam('id');
   const policy = useApi(() => getPolicy(id), [id]);
 
   return (
