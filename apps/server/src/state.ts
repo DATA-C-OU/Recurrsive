@@ -187,6 +187,9 @@ export function graphDbPath(): string {
   return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
 }
 
+/** Statuses that close an opportunity (kept for history, not counted as open). */
+const CLOSED_STATUSES = new Set(['validated', 'rejected', 'archived']);
+
 /** Rule category → maturity dimension. */
 const CATEGORY_DIMENSION: Record<string, MaturityScore['dimension']> = {
   architecture: 'architecture',
@@ -630,13 +633,15 @@ export class ServerState {
       this._analysisStatus.completedAt = completedAt;
 
       const health = scoreFindings(cache.findings);
+      // Open opportunities: closed ones (validated, rejected, archived) stay in the cache for history
+      const openOpportunities = cache.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
       this._analysisHistory.push({
         id: runId,
         startedAt,
         completedAt,
         durationMs: cache.durationMs,
         findingCount: cache.findings.length,
-        opportunityCount: cache.opportunities.length,
+        opportunityCount: openOpportunities,
         healthScore: health.overall,
         dimensionCounts: health.counts,
         project: this.projectPath!,
@@ -667,7 +672,7 @@ export class ServerState {
           runId,
           durationMs: cache.durationMs,
           findingCount: cache.findings.length,
-          opportunityCount: cache.opportunities.length,
+          opportunityCount: openOpportunities,
         },
       });
 

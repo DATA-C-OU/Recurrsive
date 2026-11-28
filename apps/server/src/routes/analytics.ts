@@ -34,8 +34,10 @@ export interface AnalyticsSummary {
   successful_runs: number;
   total_findings: number;
   open_opportunities: number;
-  /** Outcomes verified by re-analysis (validated or fixed outside the tracked flow). */
+  /** Tracked changes verified by re-analysis. */
   opportunities_validated: number;
+  /** Stopped firing without a tracked change (not counted as fixes). */
+  no_longer_detected: number;
   regressions: number;
   health_score: number | null;
   trends: TrendPoint[];
@@ -84,7 +86,8 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
       successful_runs: successful.length,
       total_findings: cache.findings.length,
       open_opportunities: open,
-      opportunities_validated: outcomes.filter((o) => o.kind === 'validated' || o.kind === 'resolved_untracked').length,
+      opportunities_validated: outcomes.filter((o) => o.kind === 'validated').length,
+      no_longer_detected: outcomes.filter((o) => o.kind === 'resolved_untracked').length,
       regressions: outcomes.filter((o) => o.kind === 'regressed').length,
       health_score: state.getHealthScore()?.overall ?? null,
       trends: successful.map((h) => ({

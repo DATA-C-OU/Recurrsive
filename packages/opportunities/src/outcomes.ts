@@ -16,6 +16,13 @@
 
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
 
+/**
+ * - validated: a tracked change (accepted → implemented) made the rule stop firing
+ * - progress: fewer occurrences than before a tracked change
+ * - regressed: a validated opportunity fires again
+ * - resolved_untracked: stopped firing without a tracked change (archived as no longer detected; not counted as a fix)
+ * - new: first seen (or detected again after being no longer detected)
+ */
 export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
 
 export interface Outcome {
@@ -50,9 +57,21 @@ function impact(summary: string, before: number, after: number): Impact {
   };
 }
 
+/**
+ * Records closed before `resolution` existed: an untracked disappearance was
+ * stored as "validated" with this reason. It was never a verified fix.
+ */
+function normalizeLegacy(o: Opportunity): Opportunity {
+  if (o.status === 'validated' && !o.resolution && o.decision_reason?.startsWith('Resolved without being tracked')) {
+    const { actual_impact: _claim, validated_at: _at, ...rest } = o;
+    return { ...rest, status: 'archived', resolution: 'no_longer_detected', decision_reason: 'No longer detected without a tracked change (recorded before fixes and disappearances were told apart). Not counted as a fix.' };
+  }
+  return o;
+}
+
 /** Merge the previous run's decisions into the current run and verify outcomes. */
 export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string): ReconcileResult {
-  const prev = new Map(previous.map((o) => [o.id, o]));
+  const prev = new Map(previous.map((o) => [o.id, normalizeLegacy(o)]));
   const outcomes: Outcome[] = [];
   const out: Opportunity[] = [];
 
@@ -74,8 +93,16 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
     };
-    if (old.status === 'validated' || old.status === 'archived') {
-      // It was gone and is back: a regression.
+    if (old.status === 'archived' && old.resolution === 'no_longer_detected') {
+      // It had stopped firing without a tracked change and fires again: open it again.
+      const { resolution: _gone, ...rest } = carried;
+      out.push({ ...rest, status: 'proposed', decision_reason: `Detected again on ${now.slice(0, 10)}.` });
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'new', before: 0, after, at: now });
+    } else if (old.status === 'archived' || old.status === 'rejected') {
+      // A person's decision stands while the rule still fires.
+      out.push({ ...carried, ...(old.actual_impact ? { actual_impact: old.actual_impact } : {}) });
+    } else if (old.status === 'validated') {
+      // It was fixed and is back: a regression.
       out.push({
         ...carried,
         status: 'proposed',
@@ -98,16 +125,26 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       out.push(old);
       continue;
     }
-    const worked = WORKED_ON.has(old.status);
-    out.push({
-      ...old,
-      status: 'validated',
-      validated_at: now,
-      updated_at: now,
-      ...(worked ? {} : { decision_reason: old.decision_reason ?? 'Resolved without being tracked: the rule no longer fires.' }),
-      actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrence(s).`, before, 0),
-    });
-    outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: worked ? 'validated' : 'resolved_untracked', before, after: 0, at: now });
+    if (WORKED_ON.has(old.status)) {
+      out.push({
+        ...old,
+        status: 'validated',
+        resolution: 'verified',
+        validated_at: now,
+        updated_at: now,
+        actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrence(s).`, before, 0),
+      });
+      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'validated', before, after: 0, at: now });
+    } else {
+      out.push({
+        ...old,
+        status: 'archived',
+        resolution: 'no_longer_detected',
+        updated_at: now,
+        decision_reason: `No longer detected on ${now.slice(0, 10)} (${before} → 0) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
+      });
+      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'resolved_untracked', before, after: 0, at: now });
+    }
   }
 
   return { opportunities: out, outcomes };

@@ -395,6 +395,13 @@ export const OpportunitySchema = z.object({
   implemented_at: z.string().datetime().optional(),
   /** ISO-8601 timestamp of when validation completed. */
   validated_at: z.string().datetime().optional(),
+  /**
+   * How a closed opportunity was closed by re-analysis: `verified` (a tracked
+   * change made the rule stop firing) or `no_longer_detected` (it stopped
+   * firing without a tracked change: fixed elsewhere, or the rules changed).
+   * Absent when a person closed it.
+   */
+  resolution: z.enum(['verified', 'no_longer_detected']).optional(),
 });
 
 /** Inferred TypeScript type for {@link OpportunitySchema}. */

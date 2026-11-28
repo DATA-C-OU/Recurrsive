@@ -26,7 +26,7 @@ describe('reconcileOpportunities', () => {
 
   it('validates implemented opportunities whose rule no longer fires', () => {
     const r = reconcileOpportunities([opp('a', 4, 'implemented')], [], T1);
-    expect(r.opportunities[0]).toMatchObject({ status: 'validated', validated_at: T1 });
+    expect(r.opportunities[0]).toMatchObject({ status: 'validated', validated_at: T1, resolution: 'verified' });
     expect(r.opportunities[0]!.actual_impact?.summary).toContain('4 → 0');
     expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 4, after: 0, at: T1 }]);
   });
@@ -45,13 +45,35 @@ describe('reconcileOpportunities', () => {
     expect(r.outcomes[0]!.kind).toBe('regressed');
   });
 
-  it('marks issues fixed outside the tracked flow and keeps rejected ones for history', () => {
+  it('archives issues that stop firing without a tracked change, without counting them as fixes', () => {
     const r = reconcileOpportunities([opp('a', 2), opp('b', 1, 'rejected', 'false positive')], [], T1);
     const a = r.opportunities.find((o) => o.id === 'a')!;
-    expect(a.status).toBe('validated');
-    expect(a.decision_reason).toMatch(/without being tracked/);
+    expect(a).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(a.decision_reason).toMatch(/No longer detected .* Not counted as a fix/);
+    expect(a.actual_impact).toBeUndefined();
     expect(r.opportunities.find((o) => o.id === 'b')!.status).toBe('rejected');
     expect(r.outcomes.map((o) => o.kind)).toEqual(['resolved_untracked']);
+  });
+
+  it('reopens a no-longer-detected opportunity that fires again, without calling it a regression', () => {
+    const first = reconcileOpportunities([opp('a', 2)], [], T0);
+    const again = reconcileOpportunities(first.opportunities, [opp('a', 1)], T1);
+    expect(again.opportunities[0]).toMatchObject({ status: 'proposed' });
+    expect(again.opportunities[0]!.resolution).toBeUndefined();
+    expect(again.outcomes[0]!.kind).toBe('new');
+  });
+
+  it("keeps a person's archive decision while the rule still fires", () => {
+    const r = reconcileOpportunities([opp('a', 3, 'archived', 'not worth it here')], [opp('a', 3)], T1);
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', decision_reason: 'not worth it here' });
+    expect(r.outcomes).toEqual([]);
+  });
+
+  it('reclassifies legacy "validated" records that were never tracked fixes', () => {
+    const legacy = { ...opp('a', 0, 'validated', 'Resolved without being tracked: the rule no longer fires.'), actual_impact: { summary: 'Verified by re-analysis: 3 → 0 occurrence(s).', metrics: [], affected_services: [] } };
+    const r = reconcileOpportunities([legacy], [], T1);
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(r.opportunities[0]!.actual_impact).toBeUndefined();
   });
 
   it('reports genuinely new opportunities', () => {

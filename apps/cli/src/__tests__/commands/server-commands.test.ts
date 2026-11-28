@@ -143,7 +143,7 @@ describe('secrets', () => {
 describe('analytics', () => {
   it('summary shows measured values: runs, findings, validated outcomes, recorded health', async () => {
     api.on('GET /api/v1/analytics/summary', {
-      body: { data: { analysis_runs: 2, successful_runs: 2, total_findings: 31, open_opportunities: 27, opportunities_validated: 1, regressions: 0, health_score: 66, trends: [{ date: '2026-11-27', findings: 31, opportunities: 28, health: 66 }] } },
+      body: { data: { analysis_runs: 2, successful_runs: 2, total_findings: 31, open_opportunities: 27, opportunities_validated: 1, no_longer_detected: 2, regressions: 0, health_score: 66, trends: [{ date: '2026-11-27', findings: 31, opportunities: 28, health: 66 }] } },
     });
     const { output } = await run('analytics', 'summary');
     expect(output).toContain('Analysis runs:            2 (2 successful)');

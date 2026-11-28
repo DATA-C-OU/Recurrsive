@@ -72,7 +72,10 @@ export function formatHours(hours: number | null | undefined): string {
 }
 
 /** snake_case / kebab-case → `Sentence case`. */
-const ACRONYMS: Record<string, string> = { ai: 'AI', api: 'API', llm: 'LLM', ci: 'CI', sql: 'SQL', ux: 'UX', html: 'HTML', sarif: 'SARIF', sso: 'SSO' };
+const ACRONYMS: Record<string, string> = {
+  ai: 'AI', api: 'API', llm: 'LLM', ci: 'CI', sql: 'SQL', ux: 'UX', html: 'HTML', sarif: 'SARIF', sso: 'SSO',
+  typescript: 'TypeScript', javascript: 'JavaScript', python: 'Python', go: 'Go',
+};
 
 export function humanize(value: string): string {
   const words = value.replace(/[_-]+/g, ' ').trim().split(/\s+/).map((w) => ACRONYMS[w.toLowerCase()] ?? w);

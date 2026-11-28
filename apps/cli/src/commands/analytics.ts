@@ -33,6 +33,7 @@ interface AnalyticsSummary {
   total_findings: number;
   open_opportunities: number;
   opportunities_validated: number;
+  no_longer_detected: number;
   regressions: number;
   health_score: number | null;
   trends: TrendPoint[];
@@ -78,6 +79,7 @@ export function registerAnalyticsCommand(program: Command): void {
       info(`${bold('Findings (latest run):')}    ${cyan(String(summary.total_findings))}`);
       info(`${bold('Open opportunities:')}       ${cyan(String(summary.open_opportunities))}`);
       info(`${bold('Validated by re-analysis:')} ${cyan(String(summary.opportunities_validated))}`);
+      info(`${bold('No longer detected:')}       ${cyan(String(summary.no_longer_detected ?? 0))} ${dim('(not counted as fixes)')}`);
       info(`${bold('Regressions:')}              ${cyan(String(summary.regressions))}`);
       info(`${bold('Health score:')}             ${cyan(summary.health_score === null ? 'n/a' : `${summary.health_score}/100`)}`);
       if (summary.trends.length > 0) {

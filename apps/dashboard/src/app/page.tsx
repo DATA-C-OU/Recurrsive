@@ -22,7 +22,7 @@ import {
   getPerformanceMetrics,
   getProjects,
 } from '@/lib/api';
-import { formatDateTime, formatDuration, humanize } from '@/lib/format';
+import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
@@ -70,7 +70,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
     <>
       <p className="text-sm text-text-secondary">
         Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
-        {lastRun.findingCount} findings · {lastRun.opportunityCount} opportunities
+        {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-3">

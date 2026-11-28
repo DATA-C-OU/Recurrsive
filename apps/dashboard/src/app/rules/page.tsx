@@ -15,7 +15,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   validated: "Fixed and confirmed by re-analysis",
   progress: "Fewer occurrences, not yet fixed",
   regressed: "Came back after being validated",
-  resolved_untracked: "Disappeared without a recorded decision",
+  resolved_untracked: "No longer detected without a tracked change (not counted as a fix)",
 };
 
 function RuleRow({ rule: r, canEdit }: { rule: Rule; canEdit: boolean }) {
