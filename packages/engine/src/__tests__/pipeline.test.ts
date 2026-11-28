@@ -115,7 +115,8 @@ describe('rules: true positives and near-misses', () => {
   });
 
   it('flags AI call problems only on the unsafe call', () => {
-    expect(byRule('ai.llm-call-without-timeout').flatMap((f) => f.locations).map((l) => l.start_line).sort()).toEqual([4, 8]);
+    // the client (line 4) without a timeout, once: the call through it (line 8) inherits it and is fixed there
+    expect(byRule('ai.llm-call-without-timeout').flatMap((f) => f.locations).map((l) => l.start_line).sort()).toEqual([4]);
     expect(lines('ai.llm-call-without-output-cap', 'src/llm.ts')).toEqual([8]);
     expect(lines('ai.unvalidated-structured-output', 'src/llm.ts')).toEqual([8]);
     expect(lines('ai.retired-model', 'src/llm.ts')).toEqual([8]);

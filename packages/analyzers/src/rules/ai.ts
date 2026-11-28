@@ -33,14 +33,16 @@ export const aiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: the call has no timeout/signal option and the client it uses was constructed without one',
+    basis: 'AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository',
     rationale: 'Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.',
     fix: 'Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.',
     effort: { baseHours: 1, perOccurrenceHours: 0.25 },
     quantifiableWith: ['LLM latency percentiles from Langfuse/Helicone/OTel traces'],
     check: (facts, ix) => {
-      const calls = product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.timeout === 'absent');
       const clients = facts.llmClients.filter((c) => ix.isProduct(c.loc.file) && c.timeout === 'absent');
+      // A call through a client without a timeout inherits it and is fixed at the client: count the client once, not every call
+      const bareProviders = new Set(clients.map((c) => c.provider));
+      const calls = product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.timeout === 'absent' && !bareProviders.has(c.provider));
       const hits = perFile(calls, (file, l) => `${l.length} ${l[0]!.provider} call(s) in ${file} run without a timeout.`);
       for (const h of perFile(clients, (file, l) => `${l.length} ${l[0]!.provider} client(s) constructed in ${file} without a timeout; every call through them inherits the SDK default.`)) {
         const existing = hits.find((x) => x.key === h.key);
