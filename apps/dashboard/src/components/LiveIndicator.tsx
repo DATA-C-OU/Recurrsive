@@ -50,8 +50,8 @@ const statusConfig: Record<
     label: 'Reconnecting',
   },
   disconnected: {
-    color: '#6b7280',
-    pulseColor: 'rgba(107, 114, 128, 0.4)',
+    color: '#9ca3af', // 7.9:1 on the surface; #6b7280 was 4.2:1
+    pulseColor: 'rgba(156, 163, 175, 0.4)',
     label: 'Offline',
   },
 };
