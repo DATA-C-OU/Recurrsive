@@ -175,6 +175,9 @@ th, td { padding: 0.6rem 1rem; text-align: left; border-bottom: 1px solid var(--
 th { color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .problem { color: var(--text-secondary); font-size: 0.9rem; margin: 0.5rem 0; }
 .rec { background: var(--surface-2); padding: 0.75rem; border-radius: 6px; font-size: 0.9rem; margin: 0.5rem 0; }
+.explanation { font-size: 0.85rem; margin: 0.5rem 0; }
+.explanation ol { margin: 0.25rem 0 0 1.25rem; }
+.explanation-by { color: var(--text-secondary); font-style: italic; margin-bottom: 0.25rem; }
 .meta { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.75rem; }
 .meta span { background: var(--surface-2); padding: 2px 8px; border-radius: 4px; }
 @media (max-width: 768px) { body { padding: 1rem; } .health-section { flex-direction: column; } }
@@ -308,6 +311,14 @@ export function generateHtmlReport(
       parts.push('</div>');
       parts.push(`<p class="problem">${esc(opp.problem.slice(0, 200))}${opp.problem.length > 200 ? '…' : ''}</p>`);
       parts.push(`<div class="rec"><strong>Recommendation:</strong> ${esc(opp.recommendation.slice(0, 200))}${opp.recommendation.length > 200 ? '…' : ''}</div>`);
+      const ex = opp.explanation;
+      if (ex && typeof ex.summary === 'string' && Array.isArray(ex.steps)) {
+        parts.push('<div class="explanation">');
+        parts.push(`<p class="explanation-by">Explanation written by a language model (${esc(ex.model)}) from the evidence; it changes no score.</p>`);
+        parts.push(`<p>${esc(ex.summary)}</p>`);
+        if (ex.steps.length > 0) parts.push(`<ol>${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`);
+        parts.push('</div>');
+      }
       parts.push('<div class="meta">');
       parts.push(`<span>${esc(opp.category)}</span>`);
       parts.push(`<span>${esc(opp.type)}</span>`);

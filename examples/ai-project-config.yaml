@@ -23,13 +23,6 @@ analyzers:
     cost:
       severity_threshold: low
 
-# LLM configuration for reasoning engine
-reasoning:
-  provider: openai
-  model: gpt-4.1-mini
-  # api_key: set OPENAI_API_KEY or RECURRSIVE_LLM_API_KEY env var
-  max_debate_rounds: 3
-  temperature: 0.3
 
 # Data governance — extra careful with AI data
 governance:

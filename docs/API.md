@@ -16,7 +16,7 @@ Projects: the server keeps every analysed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
 results accept `?project=<id or slug>`; without it they read the project
 analysed most recently, and an unknown project answers
-`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`) answers `202`
+`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` removes a project and everything
@@ -52,6 +52,13 @@ first and records the read with the run (`production` in
 `DELETE /api/v1/production/source` (admin) removes the source and its reads.
 Reads go through the outbound guard: public addresses only, no redirects, at
 most 4 MB, 10 s.
+
+Explanations: with `include_reasoning` (or the analysis setting
+`enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, the top ten opportunities
+get an `explanation` (`summary`, `steps`, `caveats`, `model`, `generated_at`,
+`input_hash`). Each run in `/api/v1/analysis/history` records what the step did:
+`explanations: { requested, considered, explained, reused, failed,
+stale_dropped, model?, error? }`. A failed step never fails the analysis.
 
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.

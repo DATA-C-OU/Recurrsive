@@ -1,96 +1,46 @@
 # @recurrsive/reasoning
 
-Multi-agent reasoning engine with 19 specialist AI agents, debate protocol, and decision memory.
+Language-model explanations for the opportunities the deterministic pipeline
+(`@recurrsive/engine`) finds. The model explains; it never finds, scores,
+ranks or estimates anything.
 
-## Installation
+## What it does
 
-```bash
-pnpm add @recurrsive/reasoning
-```
+`explainOpportunities(opportunities, adapter, options)` asks the model to
+explain the highest-ranked opportunities (ten by default, four at a time):
 
-## Architecture
+- **Input**: the opportunity's title, findings, rule rationale and guidance,
+  up to forty locations, a few numbered lines of code around up to four of
+  them (`readSourceExcerpt`, which reads only regular files inside the
+  checkout and never follows a symbolic link), and the impact measured from
+  runtime evidence when there is one.
+- **Output**: a summary, an ordered fix plan and caveats, through structured
+  outputs, validated with zod. An answer containing a figure that is not in
+  the input (`ungroundedFigures`) is rejected; the model gets one more try,
+  told why. A refusal or a truncated answer is a failure, never a partial
+  explanation.
+- **Reuse**: each explanation carries the SHA-256 of its input. While the
+  input is unchanged the explanation is reused and the model is not asked
+  again; once it changes (the code, the locations, the evidence or the
+  measured impact), `withoutStaleExplanations` drops it.
+- **Progress**: `onProgress(done, total)` after each opportunity.
 
-```
-Findings → 19 Specialists → Debate Protocol → Synthesizer → Judge → Opportunities
-                                                              ↕
-                                                         Memory Store
-```
+`explainEntity(context, adapter)` explains one knowledge-graph entity, with
+the same validation.
 
-## Specialists
+## Models
 
-| Specialist | Cognitive Framework |
-|------------|-------------------|
-| `ArchitectureEngineer` | System design, modularity, coupling analysis |
-| `PerformanceEngineer` | Latency, throughput, resource optimization |
-| `SecurityEngineer` | Threat modeling, attack surface analysis |
-| `CostOptimizer` | Resource economics, ROI estimation |
-| `AIQualityEngineer` | Model selection, prompt engineering, evaluation |
-| `ProductManager` | Feature impact, user value, business alignment |
-| `ReliabilityEngineer` | Failure modes, resilience patterns |
-| `DeveloperExperienceEngineer` | API ergonomics, tooling, documentation |
-| `BackendEngineer` | API design, microservices, distributed systems |
-| `FrontendEngineer` | UI/UX implementation, component architecture |
-| `MLEngineer` | Machine learning pipelines, model quality |
-| `PromptEngineer` | Prompt engineering, LLM integration patterns |
-| `DatabaseEngineer` | Schema design, query optimization |
-| `DocumentationEngineer` | Documentation quality, API docs coverage |
-| `ReleaseManager` | Release processes, versioning strategy |
-| `AccessibilityExpert` | WCAG compliance, a11y patterns |
-| `PrivacyEngineer` | Data privacy, GDPR, PII handling |
-| `ComplianceEngineer` | Regulatory compliance, audit requirements |
-| `UXResearcher` | Usability patterns, user journey analysis |
-
-## API
-
-### Core Engine
-
-| Export | Description |
-|--------|-------------|
-| `ReasoningEngine` | Main orchestrator — runs specialists, debates, and synthesis |
-| `DebateProtocol` | Multi-round debate with scoring and consensus detection |
-
-### LLM Adapters
-
-| Export | Description |
-|--------|-------------|
-| `createLLMAdapter(config)` | Factory for provider-agnostic LLM access |
-| `OpenAIAdapter` | OpenAI / OpenRouter / vLLM adapter |
-| `AnthropicAdapter` | Anthropic Claude adapter |
-
-Supports: OpenAI, Anthropic, Ollama, vLLM, LiteLLM, OpenRouter.
-
-### Specialist SDK
-
-Build custom specialists with the SDK:
-
-| Export | Description |
-|--------|-------------|
-| `createCustomSpecialist(config)` | Create a custom specialist from a template |
-| `SpecialistRegistry` | Registry for managing specialist instances |
-| `SpecialistTemplate` | Base template for defining specialist behavior |
-| `BaseSpecialist` | Base class all specialists extend |
-| `createDefaultSpecialists()` | Factory for the 19 built-in specialists |
-| `validateSpecialist(config)` | Validate a specialist configuration |
-| `validateConfig(config)` | Validate reasoning engine configuration |
-| `getSDKInfo()` | Get SDK version and metadata |
-
-### Memory
-
-| Export | Description |
-|--------|-------------|
-| `FileMemoryStore` | File-based persistent memory for decisions and debates |
+`createLLMAdapter({ llm_provider, llm_model, llm_api_key, llm_base_url? })`:
+Claude through the official Anthropic SDK (`claude-opus-5-5` by default,
+explicit effort, no sampling parameters, server-side refusal fallbacks, typed
+errors), or an OpenAI-compatible endpoint (OpenAI, Azure, Ollama, vLLM,
+LiteLLM, OpenRouter, Google).
 
 ## Development
 
 ```bash
-# Run tests
-pnpm test --filter @recurrsive/reasoning
-
-# Build
-pnpm build --filter @recurrsive/reasoning
-
-# Lint
-pnpm lint --filter @recurrsive/reasoning
+pnpm --filter @recurrsive/reasoning test
+pnpm --filter @recurrsive/reasoning build
 ```
 
 ## License

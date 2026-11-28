@@ -92,8 +92,27 @@ export interface AnalysisRun {
   findingCount: number;
   opportunityCount: number;
   includeReasoning: boolean;
+  /** What the explanation step of the run did (runs recorded since this was stored). */
+  explanations?: ExplanationOutcome;
+  /** The production metrics read for the run, when the project has a source. */
+  production?: { ok: boolean; read_at: string; source: string; error?: string; series_count: number; alerts_firing: string[]; ai_spend_usd_24h?: number };
   status: 'success' | 'error';
   error: string | null;
+}
+
+export interface ExplanationOutcome {
+  requested: boolean;
+  /** Top opportunities the step covered (at most 10). */
+  considered: number;
+  /** Written by the model in this run. */
+  explained: number;
+  /** Kept from an earlier run: what they explain had not changed. */
+  reused: number;
+  failed: number;
+  /** Dropped because what they explained changed. */
+  stale_dropped: number;
+  model?: string;
+  error?: string;
 }
 
 export interface RunComparison {

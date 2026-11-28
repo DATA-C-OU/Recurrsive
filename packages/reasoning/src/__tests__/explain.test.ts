@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
-import { explainOpportunities, explainEntity, ungroundedFigures } from '../explain.js';
+import { explainOpportunities, explainEntity, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
 
 function adapter(replies: string[]): LLMAdapter & { calls: number } {
   let i = 0;
@@ -137,5 +137,77 @@ describe('explainEntity', () => {
     await expect(explainEntity('file src/a.ts', adapter([
       JSON.stringify({ summary: 'This file handles 5000 requests per second at 99.9% availability.', responsibilities: [], risks: [] }),
     ]))).rejects.toThrow(/figures/);
+  });
+});
+
+describe('explanations across analyses', () => {
+  const code = (body: string) => (_file: string, line: number) => `   ${line} | ${body}`;
+
+  it('reuses an explanation while its input is unchanged, and asks again once the code changes', async () => {
+    const first = new RecordingAdapter(good);
+    const one = await explainOpportunities([opp('a')], first, { excerpt: code('await client.messages.create({})') });
+    expect(one).toMatchObject({ explained: 1, reused: 0, model: 'recorded' });
+    expect(one.opportunities[0]!.explanation!.input_hash).toMatch(/^[0-9a-f]{64}$/);
+
+    // the next analysis: same evidence, same code → no call
+    const second = new RecordingAdapter(good);
+    const two = await explainOpportunities(one.opportunities, second, { excerpt: code('await client.messages.create({})') });
+    expect(second.sent).toHaveLength(0);
+    expect(two).toMatchObject({ explained: 0, reused: 1 });
+    expect(two.opportunities[0]!.explanation).toEqual(one.opportunities[0]!.explanation);
+
+    // the code at the location changed → asked again
+    const third = new RecordingAdapter(good);
+    const three = await explainOpportunities(one.opportunities, third, { excerpt: code('await client.messages.create({ timeout: 60_000 })') });
+    expect(third.sent).toHaveLength(1);
+    expect(three).toMatchObject({ explained: 1, reused: 0 });
+  });
+
+  it('drops explanations whose input changed or that carry no fingerprint, and keeps the rest', async () => {
+    const written = (await explainOpportunities([opp('a'), opp('b')], new RecordingAdapter(good))).opportunities;
+    const moved = { ...written[1]!, locations: [{ file: 'src/ai.ts', start_line: 50 }] };
+    const legacy = { ...opp('c'), explanation: { summary: 'x'.repeat(30), steps: ['y'], caveats: [], model: 'm', generated_at: '2026-11-27T00:00:00.000Z' } };
+    const r = withoutStaleExplanations([written[0]!, moved, legacy]);
+    expect(r.dropped).toBe(2);
+    expect(r.opportunities.map((o) => !!o.explanation)).toEqual([true, false, false]);
+  });
+
+  it('a failed attempt leaves no explanation rather than one written for different input', async () => {
+    const written = (await explainOpportunities([opp('a')], new RecordingAdapter(good))).opportunities;
+    const changed = { ...written[0]!, problem: `${written[0]!.problem} And another call.` };
+    const r = await explainOpportunities([changed], adapter(['not json', 'still not json']));
+    expect(r.failed).toHaveLength(1);
+    expect(r.opportunities[0]!.explanation).toBeUndefined();
+  });
+
+  it('reports progress after each opportunity, explained, reused or failed', async () => {
+    const seen: Array<[number, number]> = [];
+    await explainOpportunities([opp('a'), opp('b'), opp('c')], new RecordingAdapter(good), { onProgress: (d, t) => seen.push([d, t]) });
+    expect(seen.map(([d]) => d).sort()).toEqual([1, 2, 3]);
+    expect(seen.every(([, t]) => t === 3)).toBe(true);
+  });
+});
+
+describe('what the model is given', () => {
+  it('every location up to forty, so the fix plan can cover them all', () => {
+    const many = { ...opp('a'), locations: Array.from({ length: 45 }, (_, i) => ({ file: `src/f${i}.ts`, start_line: i + 1 })) };
+    const input = explanationInput(many);
+    expect(input).toContain('Locations (45 total, first 40):');
+    expect(input).toContain('src/f39.ts:40');
+    expect(input).not.toContain('src/f40.ts:41');
+    expect(explanationInput(opp('a'))).toContain('Locations (1 total):');
+  });
+
+  it('the impact measured from runtime evidence, whose figures the model may then use', async () => {
+    const quantified = {
+      ...opp('a'),
+      expected_impact: {
+        summary: 'Output is unbounded.', metrics: [], affected_services: [],
+        quantification: { status: 'quantified' as const, metric: 'AI spend these calls are part of', unit: 'USD', low: 0, high: 4.98, period: 'day', formula: '0 ≤ spend ≤ measured AI spend over 24 h (app_ai_cost_usd_24h = 4.98 USD)', assumptions: ['Read from https://app.example.com/metrics.'], evidence_ids: [] },
+      },
+    };
+    expect(explanationInput(quantified)).toContain('Measured impact (from runtime evidence): AI spend these calls are part of: 0–4.98 USD per day');
+    const answer = JSON.stringify({ summary: 'These calls are part of an AI spend measured at up to $4.98 per day, so a runaway answer costs money.', steps: ['Cap the output.'], caveats: [] });
+    expect((await explainOpportunities([quantified], new RecordingAdapter(answer))).explained).toBe(1);
   });
 });

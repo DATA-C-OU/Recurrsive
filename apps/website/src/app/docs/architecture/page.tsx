@@ -68,9 +68,12 @@ export default function ArchitecturePage() {
       <Section title="Explanations">
         <p>
           Optional. With a language model configured (Claude by default), the ten highest-ranked opportunities get a plain-language
-          explanation and fix plan. The model sees the rule&apos;s evidence and a few lines of code around up to four locations, so that
-          text is sent to the model provider. Answers follow a schema, and an explanation containing any figure that is not in the
-          evidence or the code is rejected. Findings, ranking, effort and impact never depend on a model.
+          explanation and fix plan. The model sees the rule&apos;s evidence, its locations, a few lines of code around up to four of them
+          and any impact measured in production, so that text is sent to the model provider (only files inside the checkout; a symbolic
+          link is never followed). Answers follow a schema, and an explanation containing any figure that is not in its input is
+          rejected. An explanation is reused while what it explains is unchanged, so re-analysing does not ask the model again, and
+          dropped once the code changes; each analysis records how many were written, reused or failed. Findings, ranking, effort and
+          impact never depend on a model.
         </p>
       </Section>
     </DocPage>

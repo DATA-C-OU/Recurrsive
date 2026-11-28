@@ -45,9 +45,6 @@ export {
   CollectorMetadataSchema,
 } from '../types/collectors.js';
 
-// Reasoning
-export { SpecialistRoleSchema } from '../types/reasoning.js';
-
 // Evolution
 export { MaturityDimensionSchema, MaturityLevelSchema } from '../types/evolution.js';
 

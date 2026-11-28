@@ -7,10 +7,10 @@ project:
   name: enterprise-platform
   repository: https://github.com/enterprise/platform
 
-# Knowledge graph — PostgreSQL with Apache AGE for production
+# Knowledge graph (SQLite, the only backend; a file kept between runs)
 graph:
-  provider: postgresql_age
-  connection_string: postgres://recurrsive:password@localhost:5432/recurrsive_graph
+  provider: sqlite
+  connection_string: .recurrsive/graph.db
 
 # Selective analyzers for enterprise focus areas
 analyzers:
@@ -31,12 +31,6 @@ analyzers:
     architecture:
       severity_threshold: medium
 
-# LLM configuration (enterprise proxy)
-reasoning:
-  provider: openai
-  model: gpt-4o
-  max_debate_rounds: 5
-  temperature: 0.2
 
 # Strict data governance
 governance:

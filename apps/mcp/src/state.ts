@@ -13,13 +13,12 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import { analyzeProject, productionEstimators, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
   ProjectInfo,
-  ConsensusResult,
 } from '@recurrsive/core';
 import { createLogger, nowISO } from '@recurrsive/core';
 
@@ -33,10 +32,10 @@ const logger = createLogger({ context: { component: 'mcp:state' } });
 export interface AnalysisCache {
   /** Raw findings from analyzers. */
   findings: Finding[];
-  /** Opportunities produced by reasoning. */
+  /** Ranked opportunities from the deterministic pipeline (with explanations when asked for). */
   opportunities: Opportunity[];
-  /** Consensus result from the reasoning engine. */
-  consensus: ConsensusResult | null;
+  /** What the explanation step did, when explanations were asked for. */
+  explanations?: { explained: number; reused: number; failed: number; considered: number; model?: string; error?: string };
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -142,8 +141,15 @@ export class ServerState {
     };
 
     const analysisResult = { findings: run.findings };
-    const consensus: ConsensusResult | null = null;
-    let opportunities: Opportunity[] = run.opportunities;
+    // Explanations of the previous run carry over while what they explain is unchanged
+    const root = this.projectPath!;
+    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
+    let opportunities: Opportunity[] = withoutStaleExplanations(
+      run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o)),
+      excerpt,
+    ).opportunities;
+    let explanations: AnalysisCache['explanations'];
     if (includeReasoning) {
       const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
       if (!apiKey) {
@@ -154,10 +160,14 @@ export class ServerState {
       const result = await explainOpportunities(opportunities, createLLMAdapter({
         llm_provider: provider, llm_model: model, llm_api_key: apiKey,
         ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-        max_debate_rounds: 0, min_consensus_score: 0, specialists: [], temperature: 0.2,
-      }), { limit: 10, model });
+        temperature: 0.2, // OpenAI-compatible providers only
+      }), { limit: 10, model, excerpt });
       for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
       opportunities = result.opportunities;
+      explanations = {
+        considered: Math.min(10, opportunities.length), explained: result.explained, reused: result.reused, failed: result.failed.length,
+        ...(result.model ? { model: result.model } : {}), ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+      };
     }
 
     // Seed the opportunity manager
@@ -166,7 +176,7 @@ export class ServerState {
     const cache: AnalysisCache = {
       findings: analysisResult.findings,
       opportunities,
-      consensus,
+      ...(explanations ? { explanations } : {}),
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),

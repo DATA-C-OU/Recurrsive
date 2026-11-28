@@ -1,0 +1,190 @@
+/**
+ * The explanation (reasoning) step of an analysis, on the real server, engine
+ * and Anthropic SDK; only the network is replaced: a local server answers like
+ * the Messages API. Each run records what the step did; an explanation is
+ * reused while its input is unchanged, asked again when the code it describes
+ * changes, dropped when stale; a failing model or a missing key never fails
+ * the analysis.
+ */
+
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { FastifyInstance } from 'fastify';
+
+vi.hoisted(() => {
+  process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server listens on 127.0.0.1
+});
+
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+import { projects } from '../project-states.js';
+import { startGitServer, type GitServer } from './helpers/git-server.js';
+
+let app: FastifyInstance;
+let git: GitServer;
+let model: Server;
+let calls: Array<{ path: string; body: { model: string; messages: Array<{ content: string }> } }> = [];
+let modelStatus = 200;
+const admin = { authorization: `Bearer ${createToken('reason-admin', 'admin')}` };
+
+const ANSWER = JSON.stringify({
+  summary: 'The code at the given location does what the rule describes, which matters for this project.',
+  steps: ['Change the call at the given location as the rule recommends.', 'Re-run the analysis to confirm it is gone.'],
+  caveats: ['Only the lines shown were read.'],
+});
+
+function message() {
+  return {
+    id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5',
+    content: [{ type: 'text', text: ANSWER }], stop_reason: 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 400, output_tokens: 120 },
+  };
+}
+
+async function analyse(includeReasoning: boolean) {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: includeReasoning } });
+  expect(res.statusCode, res.body).toBe(202);
+  const projectId = res.json().project.id as string;
+  const messages = new Set<string>();
+  for (let i = 0; i < 400; i++) {
+    const s = (await app.inject({ method: 'GET', url: `/api/v1/analysis/status?project=${projectId}`, headers: admin })).json().data;
+    if (s.message) messages.add(s.message as string);
+    if (!projects.runningAnalysis() && projects.queued() === 0) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
+  const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; tags: string[]; explanation?: { model: string; input_hash?: string; summary: string } }>;
+  return { run: history[0], opportunities, messages: [...messages] };
+}
+
+beforeAll(async () => {
+  model = createHttpServer((req, res) => {
+    let raw = '';
+    req.on('data', (c: Buffer) => (raw += c.toString()));
+    req.on('end', () => {
+      calls.push({ path: req.url ?? '', body: JSON.parse(raw || '{}') });
+      // a little latency, so the progress of the step can be seen
+      setTimeout(() => {
+        if (modelStatus !== 200) {
+          res.writeHead(modelStatus, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message()));
+      }, 40);
+    });
+  });
+  await new Promise<void>((r) => model.listen(0, '127.0.0.1', r));
+  process.env['RECURRSIVE_LLM_PROVIDER'] = 'anthropic';
+  process.env['RECURRSIVE_LLM_BASE_URL'] = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
+  process.env['RECURRSIVE_LLM_API_KEY'] = 'test-key';
+
+  git = await startGitServer({
+    'src/token.ts': 'export const token = Math.random().toString(36);\n',
+    'src/llm.ts': [
+      "import OpenAI from 'openai';",
+      'const openai = new OpenAI({ timeout: 10_000 });',
+      'export async function summarize(text: string) {',
+      "  const res = await openai.chat.completions.create({ model: 'gpt-4.1-mini', messages: [{ role: 'user', content: text }] });",
+      "  return res.choices[0]?.message.content ?? '';",
+      '}',
+      '',
+    ].join('\n'),
+    'package.json': JSON.stringify({ name: 'reasoned-app', private: true, dependencies: { openai: '^4.0.0' } }),
+  });
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  delete process.env['RECURRSIVE_LLM_API_KEY'];
+  delete process.env['RECURRSIVE_LLM_BASE_URL'];
+  delete process.env['RECURRSIVE_LLM_PROVIDER'];
+  await app.close();
+  await git.close();
+  model.closeAllConnections();
+  await new Promise<void>((r) => model.close(() => r()));
+});
+
+describe('the explanation step of an analysis', () => {
+  let first: Awaited<ReturnType<typeof analyse>>;
+
+  it('is asked for with include_reasoning; a misspelt or mistyped option is refused, never ignored', async () => {
+    const post = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload });
+    const misspelt = await post({ gitUrl: git.url, includeReasoning: true });
+    expect(misspelt.statusCode).toBe(400);
+    expect(misspelt.json().message).toBe('Unknown field "includeReasoning" in the body.');
+    expect((await post({ gitUrl: git.url, include_reasoning: 'yes' })).statusCode).toBe(400);
+    expect((await post({ gitUrl: git.url, config: {} })).json().message).toBe('Unknown field "config" in the body.');
+    expect((await post({ path: '' })).statusCode).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('explains the top opportunities with the code at hand, shows its progress and records what it did', async () => {
+    first = await analyse(true);
+    const n = Math.min(10, first.opportunities.length);
+    expect(n).toBeGreaterThanOrEqual(2);
+    expect(calls).toHaveLength(n);
+    expect(calls[0]!.body.model).toBe('claude-opus-5-5');
+    expect(calls.some((c) => c.body.messages[0]!.content.includes('Code at src/token.ts:1:'))).toBe(true);
+    expect(first.messages.some((m) => /^Explained \d+ of \d+ top opportunities…$/.test(m))).toBe(true);
+    expect(first.run).toMatchObject({
+      status: 'success', includeReasoning: true,
+      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5' },
+    });
+    const explained = first.opportunities.filter((o) => o.explanation);
+    expect(explained).toHaveLength(n);
+    expect(explained.every((o) => o.explanation!.model === 'claude-opus-5-5' && /^[0-9a-f]{64}$/.test(o.explanation!.input_hash ?? ''))).toBe(true);
+  });
+
+  it('an unchanged repository is explained without asking the model again', async () => {
+    calls = [];
+    const again = await analyse(true);
+    expect(calls).toHaveLength(0);
+    expect(again.run.explanations).toMatchObject({ explained: 0, reused: first.run.explanations.considered, failed: 0 });
+    expect(again.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort())
+      .toEqual(first.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort());
+  });
+
+  it('only the opportunity whose code changed is explained again', async () => {
+    await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(36); // session token\n' }, 'comment the token');
+    calls = [];
+    const changed = await analyse(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body.messages[0]!.content).toContain('// session token');
+    expect(changed.run.explanations).toMatchObject({ explained: 1, reused: first.run.explanations.considered - 1, stale_dropped: 1 });
+  });
+
+  it('with explanations off, an explanation whose code changed is dropped, the others kept', async () => {
+    await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(16);\n' }, 'hex token');
+    calls = [];
+    const off = await analyse(false);
+    expect(calls).toHaveLength(0);
+    expect(off.run.explanations).toMatchObject({ requested: false, explained: 0, stale_dropped: 1 });
+    const token = off.opportunities.find((o) => o.tags.includes('security.insecure-random-token'));
+    expect(token?.explanation).toBeUndefined();
+    expect(off.opportunities.filter((o) => o.explanation)).toHaveLength(first.run.explanations.considered - 1);
+  });
+
+  it('a model that refuses the key fails the step, not the analysis, and says why', async () => {
+    modelStatus = 401;
+    await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(32);\n' }, 'base 32');
+    calls = [];
+    const failing = await analyse(true);
+    modelStatus = 200;
+    expect(failing.run.status).toBe('success');
+    expect(failing.run.explanations).toMatchObject({ requested: true, explained: 0, reused: first.run.explanations.considered - 1, failed: 1, error: 'The Anthropic API key was refused' });
+    expect(calls).toHaveLength(1); // only the changed one was asked
+  });
+
+  it('without a key the run records why nothing was explained', async () => {
+    const key = process.env['RECURRSIVE_LLM_API_KEY'];
+    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    try {
+      const none = await analyse(true);
+      expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' } });
+    } finally {
+      process.env['RECURRSIVE_LLM_API_KEY'] = key;
+    }
+  });
+});

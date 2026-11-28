@@ -24,35 +24,12 @@ project:
 # ── Knowledge Graph ─────────────────────────────────────────────────────────
 # Storage backend for the digital twin.
 #
-# provider: "sqlite" (default, zero-config) or "postgresql_age" (production)
+# provider: "sqlite" (the only backend)
 # connection_string: provider-specific connection target
 #   - SQLite:  file path (e.g., ".recurrsive/graph.db" or ":memory:")
-#   - AGE:     PostgreSQL URL (e.g., "postgresql://user:pass@host:5432/db")
 graph:
   provider: sqlite
   # connection_string: .recurrsive/graph.db  # optional — SQLite uses :memory: by default
-
-# ── Reasoning Engine ────────────────────────────────────────────────────────
-# Multi-agent debate engine powered by an LLM.
-# Remove this entire section to skip reasoning and get raw analyzer output.
-reasoning:
-  # LLM provider — "openai", "anthropic", "ollama", "azure_openai"
-  provider: openai
-
-  # Model identifier
-  model: gpt-4.1-mini   # fast & cost-effective default
-
-  # API key — prefer the RECURRSIVE_LLM_API_KEY environment variable instead
-  # api_key: sk-your-api-key-here
-
-  # Custom base URL (for proxies, Azure, self-hosted models)
-  # base_url: https://your-proxy.example.com/v1
-
-  # Maximum debate rounds before forced consensus
-  max_debate_rounds: 3
-
-  # Sampling temperature (0.0 = deterministic, 1.0 = creative)
-  temperature: 0.3
 
 # ── Collectors ──────────────────────────────────────────────────────────────
 # Array of data sources to ingest into the knowledge graph.

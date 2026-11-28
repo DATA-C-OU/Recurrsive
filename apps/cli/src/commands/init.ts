@@ -308,8 +308,8 @@ export function registerInitCommand(program: Command): void {
       console.log(`     ${bold(cyan('recurrsive graph --stats'))}`);
       console.log('');
       console.log(
-        dim('  Edit .recurrsive/config.json to customize analyzers, ') +
-          dim('governance, and LLM settings.'),
+        dim('  Edit .recurrsive/config.json to choose the analyzers and the output directory. ') +
+          dim('Explanations by a language model are written by the server, not the CLI.'),
       );
       console.log('');
 

@@ -100,14 +100,26 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 Optional. `explainOpportunities` asks an LLM for a plain-language explanation of
 the ten highest-ranked opportunities (four at a time). The model sees the
-rule's evidence, the locations and a few lines of code around up to four of
-them, so this text and these excerpts are sent to the provider. Claude is called
-through the official SDK (`claude-opus-5-5` by default, explicit effort, no
-sampling parameters), with structured outputs for the answer's shape and
-server-side refusal fallbacks; a declined or cut-off answer is a failure, never
-a partial explanation. The answer is validated with zod, and
-`ungroundedFigures` rejects any explanation that contains a number not present
-in the evidence or the excerpts. Nothing else depends on it.
+rule's evidence, up to forty locations, a few lines of code around up to four of
+them and the impact measured from runtime evidence, so this text and these
+excerpts are sent to the provider. Excerpts come from `readSourceExcerpt`, which
+reads only regular files inside the checkout and never follows a symbolic link
+(the engine's inventory does not follow them either, and server clones check
+them out as plain files). Claude is called through the official SDK
+(`claude-opus-5-5` by default, explicit effort, no sampling parameters), with
+structured outputs for the answer's shape and server-side refusal fallbacks; a
+declined or cut-off answer is a failure, never a partial explanation. The answer
+is validated with zod, and `ungroundedFigures` rejects any explanation that
+contains a number not present in the input; a rejected answer gets one more
+try, told why.
+
+Each explanation carries the SHA-256 of its input. A later run reuses it while
+the input is unchanged (the model is not asked again) and drops it once the
+input changes, even when explanations are off, so no explanation describes code
+that is no longer there. The server reports progress per explanation and records
+what the step did with each run (`explanations` in the analysis history:
+written, reused, failed, stale dropped, model, first error). Nothing else
+depends on it.
 
 ## Server (`apps/server`)
 

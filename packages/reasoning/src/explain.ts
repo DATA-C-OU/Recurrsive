@@ -11,6 +11,7 @@
  * quantities.
  */
 
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
 import { nowISO } from '@recurrsive/core';
@@ -44,6 +45,7 @@ const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
+  'Recurrsive has no inline suppression comments. When some locations look like false positives, say which; the team can reject the opportunity with a reason (which lowers the rule\'s confidence) or turn the rule off under Rules.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
   '"steps": an ordered fix plan referring to the given locations.',
 ].join('\n');
@@ -72,8 +74,26 @@ export function ungroundedFigures(output: string, input: string): string[] {
 /** Code excerpts sent per opportunity, at most. */
 const MAX_EXCERPTS = 4;
 
-function promptFor(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string {
-  const locations = o.locations.slice(0, 12).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
+/** Locations listed per opportunity, at most: enough for a fix plan that covers them (they are short). */
+const MAX_LOCATIONS = 40;
+
+/** Changes when the prompt or the answer's shape changes, so explanations written for the old one are not reused. */
+const PROMPT_VERSION = 'explain-2';
+
+/** The impact measured from runtime evidence, when there is one: the model may use these figures. */
+function measuredImpact(o: Opportunity): string[] {
+  const q = o.expected_impact.quantification;
+  if (q?.status !== 'quantified') return [];
+  return [[
+    `Measured impact (from runtime evidence): ${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}`,
+    `Formula: ${q.formula}`,
+    ...(q.assumptions.length > 0 ? ['Assumptions:', ...q.assumptions.map((a) => `- ${a}`)] : []),
+  ].join('\n')];
+}
+
+/** Everything the model is given about one opportunity (the user message). */
+export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string {
+  const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
   const code = excerpt
     ? o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
       const text = l.start_line ? excerpt(l.file, l.start_line) : null;
@@ -85,10 +105,33 @@ function promptFor(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string 
     `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%`,
     `What was found:\n${o.problem}`,
     `Why it matters (rule rationale): ${o.expected_impact.summary}`,
+    ...measuredImpact(o),
     `Recommended fix (rule guidance): ${o.recommendation}`,
-    `Locations (${o.locations.length} total, first ${locations.length}):\n${locations.join('\n')}`,
+    `Locations (${o.locations.length} total${locations.length < o.locations.length ? `, first ${locations.length}` : ''}):\n${locations.join('\n')}`,
     ...code,
   ].join('\n\n');
+}
+
+/** The fingerprint of what the model would be given; equal fingerprints mean the explanation still stands. */
+export function explanationInputHash(input: string): string {
+  return createHash('sha256').update(`${PROMPT_VERSION}\n${SYSTEM_PROMPT}\n${input}`).digest('hex');
+}
+
+/**
+ * Drop explanations whose input changed since they were written (the code,
+ * the locations, the evidence or the measured impact), or that carry no
+ * fingerprint: they may describe what is no longer there.
+ */
+export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?: ExplainOptions['excerpt']): { opportunities: Opportunity[]; dropped: number } {
+  let dropped = 0;
+  const out = opportunities.map((o) => {
+    if (!o.explanation) return o;
+    if (o.explanation.input_hash && o.explanation.input_hash === explanationInputHash(explanationInput(o, excerpt))) return o;
+    dropped++;
+    const { explanation: _stale, ...rest } = o;
+    return rest;
+  });
+  return { opportunities: out, dropped };
 }
 
 export interface ExplainOptions {
@@ -103,13 +146,20 @@ export interface ExplainOptions {
   maxTokens?: number;
   timeoutMs?: number;
   model?: string;
+  /** Called after each opportunity is explained, reused or failed. */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface ExplainResult {
   opportunities: Opportunity[];
+  /** Written by the model in this call. */
   explained: number;
+  /** Kept from an earlier call: the same input, so the model was not asked again. */
+  reused: number;
   failed: Array<{ opportunityId: string; error: string }>;
   usage: { prompt_tokens: number; completion_tokens: number };
+  /** The model that answered (the last answer), when one did. */
+  model?: string;
 }
 
 /** Attach validated explanations to the top opportunities; never alters their other fields. */
@@ -123,7 +173,11 @@ export async function explainOpportunities(
   const usage = { prompt_tokens: 0, completion_tokens: 0 };
   const out: Opportunity[] = [...opportunities];
   const queue = opportunities.slice(0, limit).map((o, i) => ({ o, i }));
+  const total = queue.length;
   let explained = 0;
+  let reused = 0;
+  let done = 0;
+  let answeredBy: string | undefined;
 
   /** One answer, checked: valid against the schema and with every figure grounded in the input. */
   const check = (content: string, input: string): z.infer<typeof ExplanationSchema> => {
@@ -136,8 +190,7 @@ export async function explainOpportunities(
     return parsed.data;
   };
 
-  const explainOne = async (o: Opportunity): Promise<OpportunityExplanation> => {
-    const input = promptFor(o, options.excerpt);
+  const explainOne = async (input: string): Promise<OpportunityExplanation> => {
     const messages: LLMMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }];
     const ask = async () => {
       const res = await adapter.chat(messages, {
@@ -160,21 +213,32 @@ export async function explainOpportunities(
       data = check(second.content, input);
       model = second.model;
     }
-    return { ...data, model: model || options.model || 'unknown', generated_at: nowISO() };
+    answeredBy = model || options.model;
+    return { ...data, model: model || options.model || 'unknown', generated_at: nowISO(), input_hash: explanationInputHash(input) };
   };
 
   const worker = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
+      const input = explanationInput(next.o, options.excerpt);
       try {
-        out[next.i] = { ...next.o, explanation: await explainOne(next.o) };
-        explained++;
+        if (next.o.explanation?.input_hash && next.o.explanation.input_hash === explanationInputHash(input)) {
+          reused++; // the same question was answered already
+        } else {
+          out[next.i] = { ...next.o, explanation: await explainOne(input) };
+          explained++;
+        }
       } catch (err) {
+        // A failed attempt leaves no explanation rather than one written for different input
+        const { explanation: _old, ...rest } = next.o;
+        out[next.i] = rest;
         failed.push({ opportunityId: next.o.id, error: err instanceof Error ? err.message : String(err) });
       }
+      done++;
+      options.onProgress?.(done, total);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
-  return { opportunities: out, explained, failed, usage };
+  return { opportunities: out, explained, reused, failed, usage, ...(answeredBy ? { model: answeredBy } : {}) };
 }
 
 export const EntityExplanationSchema = z.object({

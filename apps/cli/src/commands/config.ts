@@ -293,15 +293,7 @@ export function registerConfigCommand(program: Command): void {
             `  ${bold('Analyzers:')}   ${cyan(analyzerCount)} enabled`,
           );
 
-          if (config.reasoning) {
-            console.log(
-              `  ${bold('Reasoning:')}   ${green('configured')} (${cyan(config.reasoning.provider)})`,
-            );
-          } else {
-            console.log(
-              `  ${bold('Reasoning:')}   ${dim('not configured')}`,
-            );
-          }
+
 
           console.log('');
         } else {

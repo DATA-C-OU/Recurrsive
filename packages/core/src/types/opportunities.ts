@@ -336,6 +336,12 @@ export const OpportunityExplanationSchema = z.object({
   caveats: z.array(z.string()),
   model: z.string(),
   generated_at: z.string().datetime(),
+  /**
+   * SHA-256 of everything the model was given (prompt, evidence, code
+   * excerpts). The explanation stands while the same input would be sent, and
+   * is reused instead of asking again; once the input differs it is stale.
+   */
+  input_hash: z.string().optional(),
 });
 export type OpportunityExplanation = z.infer<typeof OpportunityExplanationSchema>;
 

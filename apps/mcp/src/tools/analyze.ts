@@ -27,7 +27,7 @@ import {
   OpportunityStatusSchema,
   EntityTypeSchema,
 } from '@recurrsive/core';
-import { state } from '../state.js';
+import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
 
@@ -97,6 +97,17 @@ function computeMaturityScores(
  * @param server - The MCP server instance to register tools on.
  */
 export function registerAnalyzeTools(server: McpServer): void {
+  /** What the explanation step did. */
+  function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
+    return [
+      '## Explanations',
+      '',
+      `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of the top ${e.considered}.`,
+      ...(e.error ? [`First failure: ${e.error}`] : []),
+      'Read one with get_opportunity_detail.',
+    ];
+  }
+
   /** What the production read found, or why it failed. */
   function productionLines(p: ProductionSignals): string[] {
     if (!p.ok) return ['## Production', '', `Not read: ${p.error} The analysis ran without production evidence.`];
@@ -160,6 +171,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Opportunities:** ${cache.opportunities.length}`,
           `**Analyzed at:** ${cache.analyzedAt}`,
           ...(cache.production ? ['', ...productionLines(cache.production)] : []),
+          ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
           '',
           '## Finding Summary by Category',
           '',
@@ -491,21 +503,27 @@ export function registerAnalyzeTools(server: McpServer): void {
           detail.push(`## Related Opportunities`, '', `IDs: ${opp.related.join(', ')}`, '');
         }
 
-        // Agent provenance
+        // How it was found: one deterministic rule; the model only explains
         detail.push(
-          '## Agent Provenance',
+          '## How it was found',
           '',
-          `- **Proposer:** ${opp.reasoning.proposer}`,
-          `- **Supporters:** ${opp.reasoning.supporters.join(', ') || 'none'}`,
-          `- **Consensus score:** ${(opp.reasoning.consensus_score * 100).toFixed(0)}%`,
+          `- **Rule:** ${opp.tags?.[0] ?? opp.reasoning.proposer.replace(/^rule:/, '')}`,
+          ...(opp.reasoning.reasoning_trace ? [`- **Detection basis:** ${opp.reasoning.reasoning_trace}`] : []),
           '',
         );
-        if (opp.reasoning.dissenters.length > 0) {
-          detail.push('**Dissenting opinions:**', '');
-          for (const d of opp.reasoning.dissenters) {
-            detail.push(`- **${d.agent_id}:** ${d.reason}`);
-          }
-          detail.push('');
+
+        if (opp.explanation) {
+          detail.push(
+            '## Explanation',
+            '',
+            `_Written by a language model (${opp.explanation.model}) on ${opp.explanation.generated_at} from the evidence above; it changes no score, effort or impact._`,
+            '',
+            opp.explanation.summary,
+            '',
+            ...opp.explanation.steps.map((s, i) => `${i + 1}. ${s}`),
+            '',
+            ...(opp.explanation.caveats.length > 0 ? ['**Caveats:**', '', ...opp.explanation.caveats.map((c) => `- ${c}`), ''] : []),
+          );
         }
 
         return {

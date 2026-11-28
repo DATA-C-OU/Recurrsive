@@ -53,7 +53,13 @@ export function registerErrorHandler(app: FastifyInstance): void {
       let errorType = 'Internal Server Error';
       let message = 'An unexpected error occurred';
 
-      if (statusCode >= 400 && statusCode < 500) {
+      const unknownField = error.validation?.find((v) => v.keyword === 'additionalProperties')?.params?.['additionalProperty'];
+      if (error.validation && typeof unknownField === 'string') {
+        // Name the field: "body must NOT have additional properties" does not say which one
+        statusCode = 400;
+        errorType = 'Validation Error';
+        message = `Unknown field "${unknownField}"${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
+      } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
         errorType = statusCodeName(statusCode);
         message = error.message;

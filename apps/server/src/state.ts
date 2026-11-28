@@ -13,7 +13,7 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities, defaultLLMModel } from '@recurrsive/reasoning';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
@@ -33,13 +33,12 @@ import type {
   ProjectInfo,
   ProjectFacts,
   OpportunityStatus,
-  ConsensusResult,
 } from '@recurrsive/core';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { store } from './store.js';
 import { assertPublicUrl } from './security/outbound.js';
@@ -101,6 +100,25 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
+/** What the explanation (reasoning) step of a run did. */
+export interface ExplanationOutcome {
+  /** Whether the run asked for explanations (the request, or the analysis default). */
+  requested: boolean;
+  /** Top opportunities the step covered (at most 10). */
+  considered: number;
+  /** Written by the model in this run. */
+  explained: number;
+  /** Kept from an earlier run: the same input, so the model was not asked again. */
+  reused: number;
+  failed: number;
+  /** Explanations dropped because what they described changed. */
+  stale_dropped: number;
+  /** The model that answered. */
+  model?: string;
+  /** Why the step did not run, or the first failure. */
+  error?: string;
+}
+
 /** A single record in the analysis history. */
 export interface AnalysisHistoryEntry {
   /** Unique run identifier. */
@@ -125,6 +143,8 @@ export interface AnalysisHistoryEntry {
   project?: string;
   /** The production metrics read for this run, when the project has a source. */
   production?: ProductionRunSummary;
+  /** What the explanation step did in this run. */
+  explanations?: ExplanationOutcome;
   /** Final status. */
   status: 'success' | 'error';
   /** Error message if status is 'error'. */
@@ -137,10 +157,8 @@ export interface AnalysisCache {
   findings: Finding[];
   /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
   opportunities: Opportunity[];
-  /** Legacy multi-agent consensus; always null since opportunities became deterministic. */
-  consensus: ConsensusResult | null;
   /** Outcome of the optional LLM explanation step. */
-  explanations?: { requested: boolean; explained: number; failed: number; error?: string };
+  explanations?: ExplanationOutcome;
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -308,6 +326,8 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
         '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
         '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
         '-c', 'http.followRedirects=false',
+        // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
+        '-c', 'core.symlinks=false',
         'clone', '--depth', '50', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
       ],
       { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
@@ -337,26 +357,6 @@ export async function removeClone(cloneDir: string): Promise<void> {
   }
 }
 
-/**
- * A few lines of source around a location (sent to the explanation model with
- * the evidence). Only files inside the analysed checkout; null when unreadable.
- */
-export function readExcerpt(root: string, file: string, line: number, context = 4): string | null {
-  const full = path.resolve(root, file);
-  if (!isWithin(root, full)) return null;
-  let text: string;
-  try {
-    text = readFileSync(full, 'utf8');
-  } catch {
-    return null;
-  }
-  const lines = text.split('\n');
-  if (line < 1 || line > lines.length) return null;
-  const from = Math.max(1, line - context);
-  const to = Math.min(lines.length, line + context);
-  return lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(5)} | ${l.slice(0, 200)}`).join('\n');
-}
-
 export class ServerState {
   /** What the caller asked to analyse: the git URL, or the local path. */
   private repositoryRef: string | null = null;
@@ -367,7 +367,7 @@ export class ServerState {
   private analysisCache: AnalysisCache | null = null;
   /** Facts from the most recent analysis (typed project model). */
   private lastFacts: ProjectFacts | null = null;
-  private lastExplanation: AnalysisCache['explanations'] = { requested: false, explained: 0, failed: 0 };
+  private lastExplanation: ExplanationOutcome = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
   private _analysisStatus: AnalysisStatus = {
     phase: 'idle',
     progress: 0,
@@ -478,18 +478,30 @@ export class ServerState {
   }
 
   /**
-   * Add LLM explanations to the top opportunities. Requires
-   * RECURRSIVE_LLM_API_KEY; without it the analysis still completes and the
-   * cache records why no explanations were produced.
+   * The explanation step. Explanations whose input changed are dropped on
+   * every run (they may describe code that is gone); when explanations are
+   * asked for, the top opportunities are explained, reusing those whose input
+   * is unchanged. Requires RECURRSIVE_LLM_API_KEY; without it the analysis
+   * still completes and the run records why no explanations were written.
    */
-  private async explainOpportunities(opportunities: Opportunity[]): Promise<Opportunity[]> {
+  private async explainOpportunities(opportunities: Opportunity[], requested: boolean): Promise<Opportunity[]> {
+    const root = this.projectPath!;
+    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const fresh = withoutStaleExplanations(opportunities, excerpt);
+    const base = { requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: fresh.dropped };
+    if (!requested) {
+      this.lastExplanation = base;
+      return fresh.opportunities;
+    }
     const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
     if (!apiKey) {
-      this.lastExplanation = { requested: true, explained: 0, failed: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' };
+      this.lastExplanation = { ...base, error: 'RECURRSIVE_LLM_API_KEY is not set' };
       logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
-      return opportunities;
+      return fresh.opportunities;
     }
-    this.updateStatus('reasoning', 80, 'Writing explanations for the top opportunities…');
+    const limit = 10;
+    const total = Math.min(limit, fresh.opportunities.length);
+    this.updateStatus('reasoning', 80, `Explaining the top ${total} opportunities…`);
     const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
     const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
     const adapter = createLLMAdapter({
@@ -497,20 +509,29 @@ export class ServerState {
       llm_model: model,
       llm_api_key: apiKey,
       ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-      max_debate_rounds: 0,
-      min_consensus_score: 0,
-      specialists: [],
-      temperature: 0.2,
+      temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
     });
-    const root = this.projectPath!;
-    const result = await explainOpportunities(opportunities, adapter, { limit: 10, model, excerpt: (file, line) => readExcerpt(root, file, line) });
+    const result = await explainOpportunities(fresh.opportunities, adapter, {
+      limit,
+      model,
+      excerpt,
+      onProgress: (done, of) => {
+        const detail = `Explained ${done} of ${of} top opportunities`;
+        this.updateStatus('reasoning', 80 + Math.round((15 * done) / Math.max(1, of)), `${detail}…`);
+        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
+      },
+    });
     this.lastExplanation = {
-      requested: true,
+      ...base,
+      considered: total,
       explained: result.explained,
+      reused: result.reused,
       failed: result.failed.length,
+      ...(result.model ? { model: result.model } : {}),
       ...(result.failed[0] ? { error: result.failed[0].error } : {}),
     };
     for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
+    logger.info(`Explanations: ${result.explained} written, ${result.reused} reused, ${result.failed.length} failed, ${fresh.dropped} stale dropped`);
     return result.opportunities;
   }
 
@@ -635,7 +656,6 @@ export class ServerState {
       );
 
       const analysisResult = { findings: run.findings };
-      const consensus: ConsensusResult | null = null;
       // Verify outcomes: carry decisions over, validate what was fixed, reopen regressions.
       const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO());
       for (const outcome of reconciled.outcomes) {
@@ -645,9 +665,7 @@ export class ServerState {
       }
       await store.trim('outcomes', 10_000);
       const ranked = rankOpportunities(reconciled.opportunities);
-      const opportunities: Opportunity[] = includeReasoning
-        ? await this.explainOpportunities(ranked)
-        : ranked;
+      const opportunities: Opportunity[] = await this.explainOpportunities(ranked, includeReasoning ?? false);
 
       // Seed the opportunity manager
       this.opportunityManager = new OpportunityManager(opportunities);
@@ -655,7 +673,6 @@ export class ServerState {
       const cache: AnalysisCache = {
         findings: analysisResult.findings,
         opportunities,
-        consensus,
         explanations: this.lastExplanation,
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
@@ -698,6 +715,7 @@ export class ServerState {
         dimensionCounts: health.counts,
         project: this.projectPath!,
         ...(production ? { production } : {}),
+        explanations: this.lastExplanation,
         includeReasoning: includeReasoning ?? false,
         status: 'success',
         error: null,

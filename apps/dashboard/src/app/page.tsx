@@ -28,6 +28,7 @@ import {
   getPerformanceMetrics,
   getProjects,
   triggerAnalysis,
+  type ExplanationOutcome,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
@@ -114,7 +115,27 @@ function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
   );
 }
 
-function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number } }) {
+/** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
+function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
+  if (!outcome?.requested) return null;
+  const covered = outcome.explained + outcome.reused;
+  const parts = [
+    outcome.explained > 0 ? `${outcome.explained} written${outcome.model ? ` by ${outcome.model}` : ''}` : null,
+    outcome.reused > 0 ? `${outcome.reused} unchanged since they were written` : null,
+    outcome.failed > 0 ? `${outcome.failed} failed` : null,
+  ].filter(Boolean);
+  const failing = outcome.failed > 0 || (covered === 0 && !!outcome.error);
+  return (
+    <p className={`text-sm ${failing ? 'text-amber-200' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
+      Explanations: {covered} of the top {outcome.considered || covered} opportunities explained
+      {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
+      {outcome.error ? <> {outcome.failed > 0 ? 'First failure' : 'Not run'}: {outcome.error}.</> : null}
+      {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
+    </p>
+  );
+}
+
+function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
   const health = useApi(() => getHealthScore(), []);
   const summary = useApi(() => getFindingsSummary(), []);
   const opportunities = useApi(() => getOpportunities({ limit: 5 }), []);
@@ -127,6 +148,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
         Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
         {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
       </p>
+      <ExplanationsLine outcome={lastRun.explanations} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <DataView state={health} loadingLabel="Loading health score…">

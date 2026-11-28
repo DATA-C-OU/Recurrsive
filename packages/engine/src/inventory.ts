@@ -9,7 +9,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
@@ -170,11 +170,14 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       const absPath = join(root, ...path.split('/'));
       let size: number;
       try {
-        const st = await stat(absPath);
+        // lstat: a symbolic link is never followed. A repository can commit one
+        // pointing anywhere (/proc/self/environ, the server's data); reading it
+        // would analyse, store and send to a model what is outside the checkout.
+        const st = await lstat(absPath);
         if (!st.isFile()) return;
         size = st.size;
       } catch {
-        return; // deleted since listing, or a broken symlink
+        return; // deleted since listing
       }
       const language = languageOf(path);
       const ext = posix.extname(path).toLowerCase();

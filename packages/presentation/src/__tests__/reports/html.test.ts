@@ -361,4 +361,13 @@ describe('generateHtmlReport — hostile input', () => {
     expect(html).not.toContain('<img src=x');
     expect(html).not.toMatch(/badge-"/);
   });
+
+  it('shows an explanation, attributed to its model, with its text escaped', () => {
+    const evil = '<script>alert(3)</script>';
+    const opp = { ...makeOpp({ title: 'Explained' }), explanation: { summary: `Summary ${evil}`, steps: ['First step', `Second ${evil}`], caveats: [], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z' } };
+    const html = generateHtmlReport([opp as never]);
+    expect(html).toContain('Explanation written by a language model (claude-opus-5-5) from the evidence; it changes no score.');
+    expect(html).toContain('<li>First step</li>');
+    expect(html).not.toContain('<script>alert(3)');
+  });
 });

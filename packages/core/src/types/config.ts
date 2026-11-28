@@ -28,28 +28,6 @@ export const RecurrsiveConfigSchema = z.object({
     connection_string: z.string().optional(),
   }),
 
-  /** Reasoning (multi-agent debate) engine configuration. */
-  reasoning: z
-    .object({
-      /** LLM provider name. */
-      provider: z.string().default('openai'),
-      /** Model identifier. */
-      model: z.string().default('gpt-4.1-mini'),
-      /** API key (prefer env var `RECURRSIVE_LLM_API_KEY`). */
-      api_key: z.string().optional(),
-      /** Custom base URL for the LLM API. */
-      base_url: z.string().optional(),
-      /** Maximum debate rounds. */
-      max_debate_rounds: z.number().default(3),
-      /** Minimum average confidence for consensus (0–1). */
-      min_consensus_score: z.number().min(0).max(1).default(0.6),
-      /** Which specialist roles participate (empty = all). */
-      specialists: z.array(z.string()).default([]),
-      /** Sampling temperature. */
-      temperature: z.number().default(0.3),
-    })
-    .optional(),
-
   /** Collectors to run. */
   collectors: z
     .array(

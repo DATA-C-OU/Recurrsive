@@ -14,7 +14,7 @@ export const reliabilityRules: Rule[] = [
     severity: 'medium',
     precision: 0.85,
     basis: 'AST: fetch/axios/requests call with an options object that has no timeout or abort signal',
-    rationale: 'fetch and requests wait indefinitely by default. One slow dependency then exhausts connections or workers and turns a partial outage into a full one.',
+    rationale: 'fetch and requests wait indefinitely by default. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
     fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     quantifiableWith: ['Dependency latency and error rates from APM or traces'],

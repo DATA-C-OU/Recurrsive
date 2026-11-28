@@ -26,3 +26,38 @@ describe('file roles', () => {
     expect(roleOf('src/examples-api/handler.ts', 'typescript')).toBe('source');
   });
 });
+
+describe('symbolic links', () => {
+  it('are never followed: a link committed to point outside the checkout is not read', async () => {
+    const { mkdtemp, mkdir, writeFile, symlink, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { execFileSync } = await import('node:child_process');
+    const { inventory } = await import('../inventory.js');
+    const base = await mkdtemp(join(tmpdir(), 'recurrsive-symlink-'));
+    try {
+      await mkdir(join(base, 'outside'));
+      await writeFile(join(base, 'outside', 'secret.ts'), 'export const leaked = "OUTSIDE-THE-CHECKOUT";\n');
+      const repo = join(base, 'repo');
+      await mkdir(join(repo, 'src'), { recursive: true });
+      await writeFile(join(repo, 'src', 'a.ts'), 'export const a = 1;\n');
+      await symlink('../../outside/secret.ts', join(repo, 'src', 'linked.ts'));
+      await symlink('../outside', join(repo, 'linked-dir'));
+      // as a git repository (files listed by git, the link committed as a link) and as a plain directory
+      for (const asGit of [true, false]) {
+        if (asGit) {
+          execFileSync('git', ['init', '-q'], { cwd: repo });
+          execFileSync('git', ['add', '-A'], { cwd: repo });
+          execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: repo });
+        } else {
+          await rm(join(repo, '.git'), { recursive: true, force: true });
+        }
+        const entries = await inventory(repo);
+        expect(entries.map((e) => e.path), asGit ? 'git' : 'walk').toEqual(['src/a.ts']);
+        expect(JSON.stringify(entries)).not.toContain('OUTSIDE-THE-CHECKOUT');
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+});

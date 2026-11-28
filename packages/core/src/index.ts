@@ -85,16 +85,6 @@ export {
   type CollectorConfig,
   type Collector,
   type CollectorMetadata,
-  // Reasoning
-  SpecialistRoleSchema,
-  type SpecialistRole,
-  type Hypothesis,
-  type DebateChallenge,
-  type DebateResponse,
-  type DebateRound,
-  type HypothesisRanking,
-  type ConsensusResult,
-  type ReasoningConfig,
   // Evolution
   MaturityDimensionSchema,
   MaturityLevelSchema,

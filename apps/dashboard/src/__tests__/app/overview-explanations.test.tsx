@@ -1,0 +1,61 @@
+/**
+ * The Overview says what the explanation step of the latest analysis did, and
+ * why it failed when it did. Only fetch (the network) is replaced.
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import OverviewPage from '../../app/page';
+import { ProjectsProvider } from '@/lib/projects-context';
+import { jsonResponse } from '../fixtures';
+
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+
+function withRun(explanations: Record<string, unknown> | undefined) {
+  fetchMock.mockReset();
+  fetchMock.mockImplementation((url: string) => {
+    const u = String(url);
+    if (u.startsWith('/api/v1/analysis/history')) {
+      return Promise.resolve(jsonResponse({ data: [{ id: 'r1', startedAt: '2026-11-28T07:00:00.000Z', completedAt: '2026-11-28T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: true, status: 'success', error: null, ...(explanations ? { explanations } : {}) }], total: 1 }));
+    }
+    if (u.startsWith('/api/v1/analysis/status')) return Promise.resolve(jsonResponse({ data: { phase: 'complete', progress: 100, message: '', startedAt: null, completedAt: null, error: null, project_id: 'p1', running: null, queued: 0 } }));
+    return Promise.resolve(jsonResponse({ data: [], total: 0 }));
+  });
+}
+
+describe('Overview: the explanation step of the latest analysis', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('says how many of the top opportunities were explained, written or unchanged', async () => {
+    withRun({ requested: true, considered: 10, explained: 4, reused: 6, failed: 0, stale_dropped: 4, model: 'claude-opus-5-5' });
+    render(<OverviewPage />, { wrapper: ProjectsProvider });
+    expect(await screen.findByText(/Explanations: 10 of the top 10 opportunities explained \(4 written by claude-opus-5-5, 6 unchanged since they were written\)\./)).toBeInTheDocument();
+  });
+
+  it('a failure says why and points to Settings', async () => {
+    withRun({ requested: true, considered: 10, explained: 0, reused: 0, failed: 10, stale_dropped: 0, error: 'The Anthropic API key was refused' });
+    render(<OverviewPage />, { wrapper: ProjectsProvider });
+    const line = await screen.findByText(/Explanations: 0 of the top 10 opportunities explained \(10 failed\)\. First failure: The Anthropic API key was refused\./);
+    expect(line).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+  });
+
+  it('a missing key says the step did not run', async () => {
+    withRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' });
+    render(<OverviewPage />, { wrapper: ProjectsProvider });
+    expect(await screen.findByText(/Not run: RECURRSIVE_LLM_API_KEY is not set\./)).toBeInTheDocument();
+  });
+
+  it('says nothing when explanations were not asked for, or for runs recorded before this was stored', async () => {
+    withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 2 });
+    const { unmount } = render(<OverviewPage />, { wrapper: ProjectsProvider });
+    await screen.findByText(/Latest analysis/);
+    expect(screen.queryByText(/Explanations:/)).toBeNull();
+    unmount();
+    withRun(undefined);
+    render(<OverviewPage />, { wrapper: ProjectsProvider });
+    await screen.findByText(/Latest analysis/);
+    expect(screen.queryByText(/Explanations:/)).toBeNull();
+  });
+});

@@ -93,19 +93,6 @@ export {
   type CollectorMetadata,
 } from './collectors.js';
 
-// Reasoning
-export {
-  SpecialistRoleSchema,
-  type SpecialistRole,
-  type Hypothesis,
-  type DebateChallenge,
-  type DebateResponse,
-  type DebateRound,
-  type HypothesisRanking,
-  type ConsensusResult,
-  type ReasoningConfig,
-} from './reasoning.js';
-
 // Evolution
 export {
   MaturityDimensionSchema,

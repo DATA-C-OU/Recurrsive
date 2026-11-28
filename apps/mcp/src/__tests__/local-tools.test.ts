@@ -135,4 +135,47 @@ describe('local tools on a real analysis', () => {
       await new Promise<void>((r) => metrics.close(() => r()));
     }
   }, 60_000);
+
+  it('include_reasoning explains the top opportunities with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
+    const answer = JSON.stringify({ summary: 'The flagged code does what the rule describes, which matters for this project.', steps: ['Change it as the rule recommends.'], caveats: [] });
+    const seen: string[] = [];
+    const api = createHttpServer((req, res) => {
+      let raw = '';
+      req.on('data', (c: Buffer) => (raw += c.toString()));
+      req.on('end', () => {
+        seen.push((JSON.parse(raw) as { messages: Array<{ content: string }> }).messages[0]!.content);
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: answer }],
+          stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
+        }));
+      });
+    });
+    await new Promise<void>((r) => api.listen(0, '127.0.0.1', r));
+    const env = { RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_PROVIDER: 'anthropic', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}` };
+    Object.assign(process.env, env);
+    try {
+      const first = await callTool('analyze_project', { path: dir, include_reasoning: true });
+      expect(first.isError, first.text).toBe(false);
+      const n = Math.min(10, state.getAnalysisCache()!.opportunities.length);
+      expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of the top ${n}.`);
+      expect(seen).toHaveLength(n);
+      expect(seen.some((c) => c.includes('Code at '))).toBe(true);
+
+      const top = state.getAnalysisCache()!.opportunities[0]!;
+      const detail = await callTool('get_opportunity_detail', { id: top.id });
+      expect(detail.text).toContain('## How it was found');
+      expect(detail.text).toContain('## Explanation');
+      expect(detail.text).toContain('Written by a language model (claude-opus-5-5)');
+      expect(detail.text).toContain('1. Change it as the rule recommends.');
+      expect(detail.text).not.toMatch(/Consensus|Supporters|Provenance/);
+
+      const again = await callTool('analyze_project', { path: dir, include_reasoning: true });
+      expect(again.text).toContain(`0 written by claude-opus-5-5`.replace('0 written by claude-opus-5-5', `0 written, ${n} reused`));
+      expect(seen).toHaveLength(n); // nothing asked again
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+      api.closeAllConnections();
+      await new Promise<void>((r) => api.close(() => r()));
+    }
+  }, 60_000);
 });

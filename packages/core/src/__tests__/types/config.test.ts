@@ -23,14 +23,6 @@ const fullConfig = {
     provider: 'sqlite' as const,
     connection_string: '/data/recurrsive/graph.db',
   },
-  reasoning: {
-    provider: 'anthropic',
-    model: 'claude-3',
-    api_key: 'sk-test',
-    base_url: 'https://api.example.com',
-    max_debate_rounds: 5,
-    temperature: 0.7,
-  },
   collectors: [
     {
       type: 'github',
@@ -158,18 +150,6 @@ describe('RecurrsiveConfigSchema – default values', () => {
     expect(result.output.directory).toBe('.recurrsive');
   });
 
-  it('defaults reasoning section reasoning fields when provided', () => {
-    const config = {
-      ...minimalConfig,
-      reasoning: {},
-    };
-    const result = RecurrsiveConfigSchema.parse(config);
-    expect(result.reasoning!.provider).toBe('openai');
-    expect(result.reasoning!.model).toBe('gpt-4.1-mini');
-    expect(result.reasoning!.max_debate_rounds).toBe(3);
-    expect(result.reasoning!.temperature).toBe(0.3);
-  });
-
   it('defaults collector enabled to true', () => {
     const config = {
       ...minimalConfig,
@@ -266,43 +246,16 @@ describe('RecurrsiveConfigSchema – graph validation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Nested config validation – reasoning
+// A reasoning section (the removed debate engine's settings)
 // ---------------------------------------------------------------------------
-describe('RecurrsiveConfigSchema – reasoning validation', () => {
-  it('reasoning section is optional', () => {
-    const result = RecurrsiveConfigSchema.safeParse(minimalConfig);
-    expect(result.success).toBe(true);
-    const parsed = RecurrsiveConfigSchema.parse(minimalConfig);
-    expect(parsed.reasoning).toBeUndefined();
-  });
-
-  it('accepts custom reasoning settings', () => {
+describe('RecurrsiveConfigSchema – an old reasoning section', () => {
+  it('is accepted and dropped: nothing reads it (explanations are configured on the server)', () => {
     const result = RecurrsiveConfigSchema.safeParse({
       ...minimalConfig,
-      reasoning: {
-        provider: 'anthropic',
-        model: 'claude-3',
-        max_debate_rounds: 10,
-        temperature: 0.9,
-      },
+      reasoning: { provider: 'anthropic', model: 'claude-3', max_debate_rounds: 10, temperature: 0.9 },
     });
     expect(result.success).toBe(true);
-  });
-
-  it('rejects non-numeric max_debate_rounds', () => {
-    const result = RecurrsiveConfigSchema.safeParse({
-      ...minimalConfig,
-      reasoning: { max_debate_rounds: 'three' },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects non-numeric temperature', () => {
-    const result = RecurrsiveConfigSchema.safeParse({
-      ...minimalConfig,
-      reasoning: { temperature: 'hot' },
-    });
-    expect(result.success).toBe(false);
+    expect(result.success && 'reasoning' in result.data).toBe(false);
   });
 });
 
@@ -433,10 +386,6 @@ describe('RecurrsiveConfigSchema – full round-trip', () => {
     expect(parsed.project.repository).toBe('https://github.com/org/repo');
     expect(parsed.graph.provider).toBe('sqlite');
     expect(parsed.graph.connection_string).toBe('/data/recurrsive/graph.db');
-    expect(parsed.reasoning?.provider).toBe('anthropic');
-    expect(parsed.reasoning?.model).toBe('claude-3');
-    expect(parsed.reasoning?.max_debate_rounds).toBe(5);
-    expect(parsed.reasoning?.temperature).toBe(0.7);
     expect(parsed.collectors).toHaveLength(2);
     expect(parsed.collectors[0]!.type).toBe('github');
     expect(parsed.collectors[1]!.enabled).toBe(false);

@@ -8,7 +8,6 @@
 
 import type { FastifyInstance } from 'fastify';
 import { projects, projectState, HttpError } from '../project-states.js';
-import { validateBody, ANALYZE_REQUEST_FIELDS } from '../middleware/validate.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 interface AnalyzeBody {
@@ -35,7 +34,20 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
    * second request gets 409.
    */
   app.post<{ Body: AnalyzeBody }>('/api/v1/analyze', {
-    preHandler: [authMiddleware, validateBody(ANALYZE_REQUEST_FIELDS)],
+    preHandler: [authMiddleware],
+    schema: {
+      // Unknown fields are refused, not ignored: a misspelt option (includeReasoning) must not silently do nothing
+      body: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          path: { type: 'string', minLength: 1, maxLength: 4096 },
+          gitUrl: { type: 'string', minLength: 1, maxLength: 2048 },
+          branch: { type: 'string', minLength: 1, maxLength: 255 },
+          analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50 },
+          include_reasoning: { type: 'boolean', description: 'Explain the top opportunities with the configured model (default: the analysis setting enable_reasoning)' },
+        },
+      },
+    },
   }, async (request, reply) => {
     const { path, gitUrl, branch, analyzers, include_reasoning } = request.body;
     try {

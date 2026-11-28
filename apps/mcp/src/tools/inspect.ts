@@ -530,10 +530,7 @@ export function registerInspectTools(server: McpServer): void {
           llm_model: model,
           llm_api_key: apiKey,
           ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-          max_debate_rounds: 0,
-          min_consensus_score: 0,
-          specialists: [],
-          temperature: 0.2,
+          temperature: 0.2, // OpenAI-compatible providers only
         });
         const explanation = await explainEntity(contextLines.join('\n'), adapter, { model });
 

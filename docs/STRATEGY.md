@@ -61,7 +61,7 @@ This graph, continuously updated, IS the digital twin.
 |---|---|---|
 | **Collect** | `@recurrsive/collectors`, `@recurrsive/graph` | ✅ Built (14 collectors: Git, Docs, Environment, CICD, Database, GitHub, GitLab, OpenTelemetry, CloudCost, ErrorTracking, APM, Langfuse, Arize, Helicone) |
 | **Understand** | `@recurrsive/parsers`, `@recurrsive/analyzers` | ✅ Built (13 analyzers, 89+ rules) |
-| **Reason** | `@recurrsive/reasoning` | ✅ Built (19 specialists, debate protocol) |
+| **Reason** | `@recurrsive/reasoning` | ✅ Explanations only: a model rewrites each top opportunity's evidence into a fix plan, validated and grounded (the 19-specialist debate was removed: it invented findings) |
 | **Evolve** | `@recurrsive/opportunities` | ✅ Built (lifecycle, SARIF, reports) |
 
 ---

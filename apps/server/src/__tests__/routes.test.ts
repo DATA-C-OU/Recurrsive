@@ -554,14 +554,17 @@ describe ('Reports format validation', () => {
 // ---------------------------------------------------------------------------
 
 describe ('Analysis concurrency', () => {
-  it('POST /api/v1/analyze returns 400 with non-string projectPath', async () => {
+  it('POST /api/v1/analyze refuses a path that is not an allowed directory, whatever its JSON type', async () => {
+    // The body schema coerces scalars as everywhere in this server (123 → "123"); the path check then refuses it
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/analyze',
       payload: { path: 123 },
     });
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(403);
+    const objectPath = await app.inject({ headers: authHeaders, method: 'POST', url: '/api/v1/analyze', payload: { path: { dir: '/' } } });
+    expect(objectPath.statusCode).toBe(400);
   });
 });
 

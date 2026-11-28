@@ -196,6 +196,21 @@ export function generateMarkdownReport(
       lines.push(`**Recommendation:** ${opp.recommendation}`);
       lines.push('');
 
+      // The model's explanation, attributed: it rewrites the evidence and changes no score
+      if (opp.explanation) {
+        lines.push(`**Explanation** _(written by a language model, ${opp.explanation.model}, from the evidence; it changes no score, effort or impact)_:`);
+        lines.push('');
+        lines.push(`> ${opp.explanation.summary}`);
+        lines.push('');
+        opp.explanation.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+        lines.push('');
+        if (opp.explanation.caveats.length > 0) {
+          lines.push('_Caveats:_');
+          for (const c of opp.explanation.caveats) lines.push(`- ${c}`);
+          lines.push('');
+        }
+      }
+
       // Impact
       lines.push('**Expected Impact:**');
       lines.push(`> ${opp.expected_impact.summary}`);
