@@ -12,6 +12,16 @@ token from `POST /api/v1/auth/login` (or SSO) or an API key created by an admin
 at `POST /api/v1/api-keys`. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
+Projects: the server keeps every analysed repository apart (results,
+decisions, outcomes, history, knowledge graph). Routes that read analysis
+results accept `?project=<id or slug>`; without it they read the project
+analysed most recently, and an unknown project answers
+`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` answers `202` with
+the `project` it belongs to. One analysis runs at a time: a second request
+gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
+their turn. `DELETE /api/v1/projects/:id` removes a project and everything
+recorded about it.
+
 Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user

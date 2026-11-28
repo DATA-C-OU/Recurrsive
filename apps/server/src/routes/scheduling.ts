@@ -23,7 +23,8 @@ import { generateId, nowISO, createLogger } from '@recurrsive/core';
 import { generateReport } from '@recurrsive/presentation';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { state } from '../state.js';
+import { projects } from '../project-states.js';
+import { findProject, isGitUrl } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
 import { dispatchWebhookEvent } from './webhooks.js';
 
@@ -54,6 +55,10 @@ interface ScheduledReport {
   /** Analyzer IDs whose opportunities the report includes (empty = all). */
   analyzers: string[];
   includeExecutiveSummary: boolean;
+  /** The project reported on; null = the project analysed most recently (schedules made before projects were chosen). */
+  projectId: string | null;
+  /** Re-analyse the project's repository before writing the report, so it reflects the code as it is now. */
+  reanalyze: boolean;
   status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
   /** Null when the expression can never match again. */
@@ -72,6 +77,10 @@ interface ReportFile {
 interface ReportRun {
   id: string;
   scheduleId: string;
+  /** The project reported on. */
+  project?: { id: string | null; name: string };
+  /** Whether this run re-analysed the project first. */
+  reanalyzed?: boolean;
   status: 'generating' | 'completed' | 'failed';
   /** First requested format (kept for list views); every file is in `files`. */
   format: ReportFormat;
@@ -101,7 +110,7 @@ function normalize(s: ScheduledReport): ScheduledReport {
   return {
     id: s.id, name: s.name, description: s.description ?? '', schedule: s.schedule, timezone: 'UTC',
     formats: formats.length > 0 ? formats : ['html'], analyzers: s.analyzers ?? [],
-    includeExecutiveSummary: s.includeExecutiveSummary ?? false, status: s.status, lastRunAt: s.lastRunAt ?? null,
+    includeExecutiveSummary: s.includeExecutiveSummary ?? false, projectId: s.projectId ?? null, reanalyze: s.reanalyze ?? false, status: s.status, lastRunAt: s.lastRunAt ?? null,
     nextRunAt: s.nextRunAt ?? null, totalRuns: s.totalRuns ?? 0, createdAt: s.createdAt, updatedAt: s.updatedAt,
   };
 }
@@ -110,19 +119,42 @@ function normalize(s: ScheduledReport): ScheduledReport {
 // Execution
 // ---------------------------------------------------------------------------
 
+/** Record a run as generating (before any slow work, so it can be shown at once). */
+async function createRun(schedule: ScheduledReport): Promise<ReportRun> {
+  const run: ReportRun = {
+    id: generateId(), scheduleId: schedule.id, status: 'generating', format: schedule.formats[0]!, files: [],
+    opportunityCount: 0, startedAt: nowISO(), completedAt: null, durationMs: 0, sizeBytes: 0, error: null,
+  };
+  await store.set('schedule_runs', run.id, run);
+  return run;
+}
+
+/** Run a schedule now: re-analyse when it asks for it, then write every requested format. */
 export async function executeScheduledRun(input: ScheduledReport): Promise<ReportRun> {
   const schedule = normalize(input);
-  const runId = generateId();
-  const startedAt = nowISO();
-  const run: ReportRun = {
-    id: runId, scheduleId: schedule.id, status: 'generating', format: schedule.formats[0]!, files: [],
-    opportunityCount: 0, startedAt, completedAt: null, durationMs: 0, sizeBytes: 0, error: null,
-  };
-  await store.set('schedule_runs', runId, run);
+  return completeRun(schedule, await createRun(schedule));
+}
 
+async function completeRun(schedule: ScheduledReport, run: ReportRun): Promise<ReportRun> {
+  const runId = run.id;
+  const startedAt = run.startedAt;
   try {
+    const record = schedule.projectId ? await findProject(schedule.projectId) : null;
+    if (schedule.projectId && !record) throw new Error('The project of this schedule no longer exists: choose another one.');
+    let state = record ? await projects.stateOf(record) : projects.current();
+    if (schedule.reanalyze) {
+      const repository = record?.repository ?? (state.isInitialized() ? state.getRepository() : null);
+      if (!repository) throw new Error('Nothing to re-analyse: no project has been analysed yet.');
+      const started = await projects.start({ ...(isGitUrl(repository) ? { gitUrl: repository } : { path: repository }), trigger: 'schedule' });
+      await started.done;
+      const status = started.state.getAnalysisStatus();
+      if (status.phase === 'error') throw new Error(`Re-analysis failed: ${status.error ?? 'unknown error'}`);
+      state = started.state;
+      run.reanalyzed = true;
+    }
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-    if (!cache) throw new Error('No analysis yet: run an analysis before generating reports.');
+    if (!cache) throw new Error('This project has not been analysed yet: run an analysis, or turn on re-analysis for this schedule.');
+    run.project = { id: state.getProjectId(), name: state.getProjectInfo().name };
 
     const wanted = schedule.analyzers.length > 0
       ? new Set(schedule.analyzers.flatMap((a) => [...(RULES_BY_ANALYZER.get(a) ?? [])]))
@@ -213,9 +245,11 @@ const scheduleFields = {
   formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] } },
   analyzers: { type: 'array', uniqueItems: true, items: { type: 'string', enum: ANALYZER_IDS } },
   includeExecutiveSummary: { type: 'boolean' },
+  projectId: { type: ['string', 'null'], maxLength: 200 },
+  reanalyze: { type: 'boolean' },
 } as const;
 
-type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'analyzers' | 'includeExecutiveSummary' | 'status'>>;
+type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'analyzers' | 'includeExecutiveSummary' | 'projectId' | 'reanalyze' | 'status'>>;
 
 function cronProblem(expression: string): string | null {
   try {
@@ -263,10 +297,12 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const body = request.body;
     const problem = cronProblem(body.schedule!);
     if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
+    if (body.projectId && !(await findProject(body.projectId))) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const now = nowISO();
     const schedule: ScheduledReport = {
       id: generateId(), name: body.name!, description: body.description ?? '', schedule: body.schedule!.trim(), timezone: 'UTC',
       formats: body.formats ?? ['html'], analyzers: body.analyzers ?? [], includeExecutiveSummary: body.includeExecutiveSummary ?? false,
+      projectId: body.projectId ? (await findProject(body.projectId))!.id : null, reanalyze: body.reanalyze ?? true,
       status: 'active', lastRunAt: null, nextRunAt: nextRunAt(body.schedule!), totalRuns: 0, createdAt: now, updatedAt: now,
     };
     await store.set('schedules', schedule.id, schedule);
@@ -290,6 +326,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
       const problem = cronProblem(body.schedule);
       if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
     }
+    if (body.projectId && !(await findProject(body.projectId))) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const expression = body.schedule?.trim() ?? existing.schedule;
     const updated: ScheduledReport = {
       ...existing,
@@ -299,6 +336,8 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
       formats: body.formats ?? existing.formats,
       analyzers: body.analyzers ?? existing.analyzers,
       includeExecutiveSummary: body.includeExecutiveSummary ?? existing.includeExecutiveSummary,
+      projectId: body.projectId === undefined ? existing.projectId : body.projectId ? (await findProject(body.projectId))!.id : null,
+      reanalyze: body.reanalyze ?? existing.reanalyze,
       status: body.status ?? existing.status,
       nextRunAt: body.schedule !== undefined ? nextRunAt(expression) : existing.nextRunAt,
       updatedAt: nowISO(),
@@ -317,7 +356,12 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
   app.post<{ Params: { id: string } }>('/api/v1/schedules/:id/run', { preHandler: [authMiddleware] }, async (request, reply) => {
     const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
     if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-    return reply.send({ data: await executeScheduledRun(schedule) });
+    // A re-analysis can take minutes: answer with the run, which completes in the background
+    const normalized = normalize(schedule);
+    const run = await createRun(normalized);
+    const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
+    void completeRun(normalized, run);
+    return reply.status(202).send({ data: answer });
   });
 
   app.get<{ Params: { id: string } }>('/api/v1/schedules/:id/runs', { preHandler: [authMiddleware] }, async (request, reply) => {

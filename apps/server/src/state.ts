@@ -17,10 +17,12 @@ import { createLLMAdapter, explainOpportunities } from '@recurrsive/reasoning';
 import { analyzeProject } from '@recurrsive/engine';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
-import { getRuleConfig } from './routes/rules.js';
+import { getRuleConfig } from './rule-config.js';
 import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
-import { upsertProjectForAnalysis } from './project-records.js';
+import { analysedPathOf, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
+import { createHash } from 'node:crypto';
+import { rename } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
@@ -145,7 +147,7 @@ export interface AnalysisCache {
 }
 
 /** Which project the server last analysed, so a restart can restore it. */
-interface CurrentProject {
+export interface CurrentProject {
   projectPath: string;
   projectName: string;
   repository: string;
@@ -170,10 +172,37 @@ export interface WSEvent {
   type: WSEventType;
   timestamp: string;
   data: Record<string, unknown>;
+  /** The project the event is about (its record id once registered). */
+  project?: { id: string | null; name: string };
 }
 
 /** Callback for broadcasting WebSocket events. */
 export type WSBroadcast = (event: WSEvent) => void;
+
+let wsBroadcast: WSBroadcast | null = null;
+const eventListeners = new Set<(event: WSEvent) => void>();
+
+/** Set the WebSocket broadcast function (one for the whole server). */
+export function setWSBroadcast(broadcast: WSBroadcast | null): void {
+  wsBroadcast = broadcast;
+}
+
+/** Subscribe to every event any project emits (webhooks, notifications). Returns an unsubscribe function. */
+export function onServerEvent(listener: (event: WSEvent) => void): () => void {
+  eventListeners.add(listener);
+  return () => eventListeners.delete(listener);
+}
+
+function emit(event: WSEvent): void {
+  if (wsBroadcast) wsBroadcast(event);
+  for (const listener of eventListeners) {
+    try {
+      listener(event);
+    } catch (err) {
+      logger.warn(`Event listener failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // ServerState
@@ -194,6 +223,33 @@ export function graphDbPath(): string {
   if (process.env['NODE_ENV'] === 'test') return ':memory:';
   const storePath = process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
   return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
+}
+
+/**
+ * The knowledge graph of one project: `graphs/<hash of its path>.db` next to
+ * GRAPH_DB_PATH (or the store), so every project keeps its own graph.
+ */
+export function projectGraphPath(projectPath: string): string {
+  const base = graphDbPath();
+  if (base === ':memory:') return base;
+  const key = createHash('sha256').update(projectPath).digest('hex').slice(0, 16);
+  return path.join(path.dirname(base), 'graphs', `${key}.db`);
+}
+
+/**
+ * Graphs were once one file for the whole server. The first time the last
+ * analysed project opens its own graph, it takes that file over, so no
+ * analysis has to run again after an upgrade.
+ */
+export async function adoptLegacyGraph(projectPath: string): Promise<void> {
+  const legacy = graphDbPath();
+  const target = projectGraphPath(projectPath);
+  if (legacy === ':memory:' || existsSync(target) || !existsSync(legacy)) return;
+  await mkdir(path.dirname(target), { recursive: true });
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(legacy + suffix)) await rename(legacy + suffix, target + suffix);
+  }
+  logger.info(`Moved the knowledge graph to ${target}`);
 }
 
 /** Statuses that close an opportunity (kept for history, not counted as open). */
@@ -237,6 +293,81 @@ export function scoreFindings(findings: readonly Finding[]): { overall: number; 
   return { overall: Math.round(100 * Math.exp(-weighted / 200)), counts };
 }
 
+// ---------------------------------------------------------------------------
+// Cloning
+// ---------------------------------------------------------------------------
+
+/**
+ * Clone a git repository to a temporary directory for analysis.
+ *
+ * Uses shallow clone (--depth 50) to minimize disk usage and time.
+ * Returns the local path where the repo was cloned.
+ */
+export async function cloneRepository(gitUrl: string): Promise<string> {
+  // Validate URL to prevent SSRF and injection
+  if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
+    throw new Error('Git URL contains invalid control characters');
+  }
+  // Credentials never travel in the URL (it is logged and stored with the project);
+  // private repositories use a per-host token from Settings → Repository access.
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
+    throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
+  }
+  await assertPublicUrl(gitUrl);
+
+  const crypto = await import('node:crypto');
+  const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
+  const cloneDir = path.join(cloneRoot(), hash);
+
+  // If directory already exists from a previous clone, remove it
+  if (existsSync(cloneDir)) {
+    logger.info(`Removing previous clone at ${cloneDir}`);
+    await rm(cloneDir, { recursive: true, force: true });
+  }
+
+  await mkdir(path.dirname(cloneDir), { recursive: true });
+
+  logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
+  const startTime = Date.now();
+  const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
+
+  try {
+    await execFileAsync(
+      'git',
+      [
+        // https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts
+        '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+        '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
+        '-c', 'http.followRedirects=false',
+        'clone', '--depth', '50', '--single-branch', '--no-tags', '--', gitUrl, cloneDir,
+      ],
+      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
+    );
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error(`Git clone failed: ${message}`);
+    throw new Error(explainCloneFailure(gitUrl, message));
+  }
+
+  return cloneDir;
+}
+
+/**
+ * Clean up a previously cloned repository.
+ */
+export async function removeClone(cloneDir: string): Promise<void> {
+  if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && existsSync(cloneDir)) {
+    try {
+      await rm(cloneDir, { recursive: true, force: true });
+      logger.info(`Cleaned up clone at ${cloneDir}`);
+    } catch (err) {
+      logger.warn(`Failed to clean up clone: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
 export class ServerState {
   /** What the caller asked to analyse: the git URL, or the local path. */
   private repositoryRef: string | null = null;
@@ -258,41 +389,12 @@ export class ServerState {
   };
   private _analysisHistory: AnalysisHistoryEntry[] = [];
   private _analysisLock = false;
-  private _wsBroadcast: WSBroadcast | null = null;
+  /** The project record this state belongs to (null until registered). */
+  private projectId: string | null = null;
 
-  /**
-   * Set the WebSocket broadcast function.
-   *
-   * @param broadcast - Callback to broadcast events to all connected WS clients.
-   */
-  setWSBroadcast(broadcast: WSBroadcast): void {
-    this._wsBroadcast = broadcast;
-  }
-
-  /**
-   * Broadcast a WebSocket event if a broadcast function is registered.
-   *
-   * @param event - The event to broadcast.
-   */
+  /** Broadcast an event about this project to WebSocket clients and listeners. */
   broadcast(event: WSEvent): void {
-    if (this._wsBroadcast) {
-      this._wsBroadcast(event);
-    }
-    for (const listener of this._listeners) {
-      try {
-        listener(event);
-      } catch (err) {
-        logger.warn(`Event listener failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-  }
-
-  private readonly _listeners = new Set<(event: WSEvent) => void>();
-
-  /** Subscribe to every event this state emits (webhooks, notifications). Returns an unsubscribe function. */
-  onEvent(listener: (event: WSEvent) => void): () => void {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
+    emit({ ...event, project: { id: this.projectId, name: this.projectInfo?.name ?? (this.projectPath ? path.basename(this.projectPath) : 'unknown') } });
   }
 
   /**
@@ -315,11 +417,10 @@ export class ServerState {
     if (provider !== 'sqlite') {
       throw new Error(`GRAPH_PROVIDER=${provider} is not supported; the knowledge graph is stored in SQLite (GRAPH_DB_PATH)`);
     }
-    this.graphClient = await createGraphClient({
-      provider: 'sqlite',
-      sqlitePath: graphDbPath(),
-      autoMigrate: true,
-    });
+    const sqlitePath = projectGraphPath(projectPath);
+    if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
+    this.graphClient = await createGraphClient({ provider: 'sqlite', sqlitePath, autoMigrate: true });
+    this.projectId = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOf(p.repository) === projectPath)?.id ?? null;
 
     this.opportunityManager = new OpportunityManager();
 
@@ -348,76 +449,6 @@ export class ServerState {
     logger.info('Server state initialized successfully');
   }
 
-  /**
-   * Clone a git repository to a temporary directory for analysis.
-   *
-   * Uses shallow clone (--depth 50) to minimize disk usage and time.
-   * Returns the local path where the repo was cloned.
-   */
-  async cloneRepo(gitUrl: string): Promise<string> {
-    // Validate URL to prevent SSRF and injection
-    if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
-      throw new Error('Git URL contains invalid control characters');
-    }
-    // Credentials never travel in the URL (it is logged and stored with the project);
-    // private repositories use a per-host token from Settings → Repository access.
-    if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
-      throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
-    }
-    await assertPublicUrl(gitUrl);
-
-    const crypto = await import('node:crypto');
-    const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
-    const cloneDir = path.join(cloneRoot(), hash);
-
-    // If directory already exists from a previous clone, remove it
-    if (existsSync(cloneDir)) {
-      logger.info(`Removing previous clone at ${cloneDir}`);
-      await rm(cloneDir, { recursive: true, force: true });
-    }
-
-    await mkdir(path.dirname(cloneDir), { recursive: true });
-
-    logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
-    const startTime = Date.now();
-    const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
-
-    try {
-      await execFileAsync(
-        'git',
-        [
-          // https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts
-          '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-          '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
-          '-c', 'http.followRedirects=false',
-          'clone', '--depth', '50', '--single-branch', '--no-tags', '--', gitUrl, cloneDir,
-        ],
-        { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
-      );
-      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-      logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error(`Git clone failed: ${message}`);
-      throw new Error(explainCloneFailure(gitUrl, message));
-    }
-
-    return cloneDir;
-  }
-
-  /**
-   * Clean up a previously cloned repository.
-   */
-  async cleanupClone(cloneDir: string): Promise<void> {
-    if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && existsSync(cloneDir)) {
-      try {
-        await rm(cloneDir, { recursive: true, force: true });
-        logger.info(`Cleaned up clone at ${cloneDir}`);
-      } catch (err) {
-        logger.warn(`Failed to clean up clone: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-  }
 
   /**
    * Mark analysis as starting to prevent race conditions.
@@ -639,6 +670,7 @@ export class ServerState {
         name: this.projectInfo?.name ?? path.basename(this.projectPath!),
         facts: run.facts,
       });
+      this.projectId = matchingProject.id;
 
       // Persist analysis cache to database so it survives restarts
       await store.set('analysis_cache', this.projectPath!, cache);
@@ -647,10 +679,7 @@ export class ServerState {
         logger.info(`Persisted analysis cache under project ID: ${matchingProject.id}`);
       }
 
-      this.updateStatus('complete', 100, 'Analysis complete');
-
       const completedAt = nowISO();
-      this._analysisStatus.completedAt = completedAt;
 
       const health = scoreFindings(cache.findings);
       // Open opportunities: closed ones (validated, rejected, archived) stay in the cache for history
@@ -685,16 +714,6 @@ export class ServerState {
         }
       }
 
-      this.broadcast({
-        type: 'analysis:complete',
-        timestamp: completedAt,
-        data: {
-          runId,
-          durationMs: cache.durationMs,
-          findingCount: cache.findings.length,
-          opportunityCount: openOpportunities,
-        },
-      });
 
       await store.set<CurrentProject>('server_state', 'current', {
         projectPath: this.projectPath!,
@@ -714,6 +733,20 @@ export class ServerState {
       } catch (err) {
         logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
       }
+
+      // Complete only once everything is persisted, so a reader never sees a half-saved run
+      this.updateStatus('complete', 100, 'Analysis complete');
+      this._analysisStatus.completedAt = completedAt;
+      this.broadcast({
+        type: 'analysis:complete',
+        timestamp: completedAt,
+        data: {
+          runId,
+          durationMs: cache.durationMs,
+          findingCount: cache.findings.length,
+          opportunityCount: openOpportunities,
+        },
+      });
 
       return cache;
     } catch (err) {
@@ -830,6 +863,17 @@ export class ServerState {
    * Record a decision on an opportunity and persist it, so it survives
    * restarts and carries over to the next analysis.
    */
+  /** What was analysed: the git URL, or the local path. */
+  getRepository(): string {
+    this.assertInitialized();
+    return this.repositoryRef ?? this.projectPath!;
+  }
+
+  /** The project record this state belongs to, once registered by an analysis. */
+  getProjectId(): string | null {
+    return this.projectId;
+  }
+
   async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string): Promise<Opportunity> {
     this.assertInitialized();
     const previousStatus = this.opportunityManager!.get(id)?.status;
@@ -871,18 +915,6 @@ export class ServerState {
     return [...this._analysisHistory];
   }
 
-  /**
-   * After a restart, reopen the project analysed last (its cached results,
-   * decisions and history are in the store). Returns false when there is
-   * nothing to restore.
-   */
-  async restoreLastProject(): Promise<boolean> {
-    const current = await store.get<CurrentProject>('server_state', 'current');
-    if (!current || !(await store.has('analysis_cache', current.projectPath))) return false;
-    await this.initialize(current.projectPath, current.projectName, current.repository);
-    logger.info(`Restored the last analysed project: ${current.projectName} (${current.analyzedAt})`);
-    return this.analysisCache !== null;
-  }
 
   /**
    * Health of the latest analysis, or null before the first one.
@@ -937,6 +969,7 @@ export class ServerState {
     }
     this.opportunityManager = new OpportunityManager();
     this.projectPath = null;
+    this.projectId = null;
     this.projectInfo = null;
     this.analysisCache = null;
     this._analysisStatus = {
@@ -965,9 +998,3 @@ export class ServerState {
     }
   }
 }
-
-/**
- * Singleton server state instance shared across all route handlers
- * in the API server.
- */
-export const state = new ServerState();

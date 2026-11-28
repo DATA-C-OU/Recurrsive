@@ -16,7 +16,9 @@
 
 import { createLogger } from '@recurrsive/core';
 import type { Opportunity } from '@recurrsive/core';
-import { state, type WSEvent } from '../state.js';
+import { onServerEvent, type WSEvent } from '../state.js';
+import { projects } from '../project-states.js';
+import { findProject } from '../project-records.js';
 import { dispatchWebhookEvent, type WebhookEvent } from '../routes/webhooks.js';
 import { deliverNotification, recordNotification } from '../routes/notifications.js';
 
@@ -51,8 +53,15 @@ async function slack(message: string): Promise<void> {
   await recordNotification('slack', message, result);
 }
 
-function projectName(): string {
-  return state.isInitialized() ? state.getProjectInfo().name : 'unknown project';
+function projectName(e: WSEvent): string {
+  return e.project?.name ?? 'unknown project';
+}
+
+/** The open opportunities of the project an event is about. */
+async function opportunitiesOf(e: WSEvent): Promise<readonly Opportunity[]> {
+  const record = e.project?.id ? await findProject(e.project.id) : null;
+  const state = record ? await projects.stateOf(record) : null;
+  return state?.isInitialized() ? state.getAnalysisCache()?.opportunities ?? [] : [];
 }
 
 /** Opportunities first seen in the run that started at `startedAt`. */
@@ -60,52 +69,59 @@ export function newSince(opportunities: readonly Opportunity[], startedAt: strin
   return opportunities.filter((o) => o.status === 'proposed' && o.created_at >= startedAt);
 }
 
-/** Subscribe to the server state; returns the unsubscribe function. */
-export function registerEventDispatch(): () => void {
-  let runStartedAt: string | undefined;
+/** Webhook and Slack for the opportunities first seen in a run. */
+async function announceNew(e: WSEvent, project: string, startedAt: string): Promise<void> {
+  const fresh = newSince(await opportunitiesOf(e), startedAt);
+  if (fresh.length === 0) return;
+  await webhook('opportunity.created', {
+    project,
+    projectId: e.project?.id ?? null,
+    runId: e.data['runId'],
+    count: fresh.length,
+    opportunities: fresh.slice(0, MAX_LISTED).map((o) => ({
+      id: o.id, title: o.title, severity: o.severity, category: o.category, rule: o.tags?.[0], locations: o.locations.length,
+    })),
+  });
+  const urgent = fresh.filter((o) => o.severity === 'critical' || o.severity === 'high');
+  if (urgent.length > 0) {
+    await slack(`Recurrsive: ${urgent.length} new critical/high opportunit${urgent.length === 1 ? 'y' : 'ies'} in ${project}:\n`
+      + urgent.slice(0, 10).map((o) => `• [${o.severity}] ${o.title}`).join('\n'));
+  }
+}
 
-  return state.onEvent((e: WSEvent) => {
+/** Subscribe to every project's events; returns the unsubscribe function. */
+export function registerEventDispatch(): () => void {
+  // Runs are sequential, but keep start times per project in case that changes
+  const runStartedAt = new Map<string, string>();
+
+  return onServerEvent((e: WSEvent) => {
+    const key = e.project?.id ?? e.project?.name ?? '';
+    const project = projectName(e);
+    const projectId = e.project?.id ?? null;
     switch (e.type) {
       case 'analysis:started':
-        runStartedAt = e.timestamp;
+        runStartedAt.set(key, e.timestamp);
         return;
 
       case 'analysis:complete': {
-        const project = projectName();
-        track(webhook('analysis.complete', { project, ...e.data }));
-        const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-        if (!cache || !runStartedAt) return;
-        const fresh = newSince(cache.opportunities, runStartedAt);
-        if (fresh.length === 0) return;
-        track(webhook('opportunity.created', {
-          project,
-          runId: e.data['runId'],
-          count: fresh.length,
-          opportunities: fresh.slice(0, MAX_LISTED).map((o) => ({
-            id: o.id, title: o.title, severity: o.severity, category: o.category, rule: o.tags?.[0], locations: o.locations.length,
-          })),
-        }));
-        const urgent = fresh.filter((o) => o.severity === 'critical' || o.severity === 'high');
-        if (urgent.length > 0) {
-          track(slack(`Recurrsive: ${urgent.length} new critical/high opportunit${urgent.length === 1 ? 'y' : 'ies'} in ${project}:\n`
-            + urgent.slice(0, 10).map((o) => `• [${o.severity}] ${o.title}`).join('\n')));
-        }
+        track(webhook('analysis.complete', { project, projectId, ...e.data }));
+        const startedAt = runStartedAt.get(key);
+        runStartedAt.delete(key);
+        if (startedAt) track(announceNew(e, project, startedAt));
         return;
       }
 
-      case 'analysis:error': {
-        const project = projectName();
-        track(webhook('analysis.failed', { project, ...e.data }));
+      case 'analysis:error':
+        runStartedAt.delete(key);
+        track(webhook('analysis.failed', { project, projectId, ...e.data }));
         track(slack(`Recurrsive: analysis of ${project} failed: ${String(e.data['error'] ?? 'unknown error')}`));
         return;
-      }
 
       case 'analysis:progress': {
         if (e.data['stage'] !== 'outcome') return;
         const kind = e.data['kind'];
         if (kind !== 'validated' && kind !== 'regressed') return;
-        const project = projectName();
-        track(webhook(kind === 'validated' ? 'outcome.validated' : 'outcome.regressed', { project, ...e.data }));
+        track(webhook(kind === 'validated' ? 'outcome.validated' : 'outcome.regressed', { project, projectId, ...e.data }));
         if (kind === 'regressed') {
           track(slack(`Recurrsive: ${String(e.data['ruleId'] ?? 'an issue')} regressed in ${project} (${String(e.data['before'])} → ${String(e.data['after'])} occurrences).`));
         }
@@ -113,7 +129,7 @@ export function registerEventDispatch(): () => void {
       }
 
       case 'opportunity:updated':
-        track(webhook('opportunity.updated', { project: projectName(), ...e.data }));
+        track(webhook('opportunity.updated', { project, projectId, ...e.data }));
         return;
 
       default:

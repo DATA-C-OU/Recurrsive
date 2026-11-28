@@ -90,6 +90,12 @@ docker compose -f docker/docker-compose.yml up --build -d
           checkout on the server and allow its directory with <code>RECURRSIVE_ALLOWED_PATHS</code>. See{' '}
           <Link href="/docs/deployment">Deployment</Link>.
         </p>
+        <p>
+          Each repository is its own project with its own results, decisions and history; the project picker in the sidebar chooses
+          which one every page shows (by default the one analysed most recently). To verify fixes without anyone clicking
+          <em> Analyze</em>, create a schedule under <em>Scheduling</em>: it re-analyses the project before writing its report. CLI
+          server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
+        </p>
       </Section>
 
       <Section title="6. Give your AI assistant the analysis (MCP)">

@@ -50,7 +50,7 @@ curl http://localhost:3000/health`}</Code>
           head={['Variable', 'Purpose']}
           rows={[
             ['DATABASE_PATH / DATABASE_URL', 'SQLite file (default) or PostgreSQL for server state'],
-            ['GRAPH_DB_PATH', 'Knowledge graph file (default: next to DATABASE_PATH)'],
+            ['GRAPH_DB_PATH', 'Where knowledge graphs live: one file per project in graphs/ next to this path (default: next to DATABASE_PATH)'],
             ['RECURRSIVE_ALLOWED_PATHS', 'Local directories the API may analyse; unset means git URLs only'],
             ['RECURRSIVE_CLONE_DIR', 'Where git URLs are cloned for analysis (removed afterwards)'],
             ['TRUST_PROXY', 'Reverse-proxy hops to trust for client IPs (1 behind Traefik or nginx)'],

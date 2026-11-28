@@ -7,6 +7,7 @@ import { buttonClass } from "@/components/page";
 import { useApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
+import { withProject } from "@/lib/project-selection";
 
 export default function SnapshotsPage() {
   const snapshots = useApi(() => getTimelineSnapshots(), []);
@@ -16,7 +17,7 @@ export default function SnapshotsPage() {
       title="Snapshots"
       subtitle="What each completed analysis recorded, newest first"
       actions={
-        <a href="/api/v1/snapshots/export" download className={buttonClass("secondary", "sm")}>
+        <a href={withProject("/api/v1/snapshots/export")} download className={buttonClass("secondary", "sm")}>
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           Export current analysis (JSON)
         </a>

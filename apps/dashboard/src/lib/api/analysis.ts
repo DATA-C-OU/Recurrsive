@@ -76,6 +76,12 @@ export interface AnalysisStatus {
   startedAt: string | null;
   completedAt: string | null;
   error: string | null;
+  /** The project this status is about (null before its first analysis). */
+  project_id: string | null;
+  /** The analysis running on the server now, whichever project it is for. */
+  running: { projectId: string; name: string; trigger: 'manual' | 'batch' | 'schedule' | 'push' } | null;
+  /** Analyses waiting behind it. */
+  queued: number;
 }
 
 export interface AnalysisRun {
@@ -115,7 +121,8 @@ export interface CategoryCount {
 export interface AnalyzeStarted {
   message: string;
   status: AnalysisStatus;
-  project?: string;
+  /** The project the analysis belongs to (registered when its first analysis starts). */
+  project: { id: string; name: string; slug: string };
 }
 
 // ─── Analysis runs ───────────────────────────────────────────────────────────

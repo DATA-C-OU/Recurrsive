@@ -94,6 +94,10 @@ export interface ReportSchedule {
   /** Analyzer IDs whose opportunities the report includes (empty = all). */
   analyzers: string[];
   includeExecutiveSummary: boolean;
+  /** The project reported on; null = the project analysed most recently. */
+  projectId: string | null;
+  /** Re-analyse the project before writing the report. */
+  reanalyze: boolean;
   status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
   nextRunAt: string | null;
@@ -105,7 +109,11 @@ export interface ReportSchedule {
 export interface ScheduleRun {
   id: string;
   scheduleId: string;
-  status: 'completed' | 'failed' | 'running' | string;
+  status: 'generating' | 'completed' | 'failed';
+  /** The project reported on. */
+  project?: { id: string | null; name: string };
+  /** Whether the run re-analysed the project first. */
+  reanalyzed?: boolean;
   format: string;
   startedAt: string;
   completedAt: string | null;
@@ -124,6 +132,8 @@ export interface ScheduleInput {
   formats?: string[];
   analyzers?: string[];
   includeExecutiveSummary?: boolean;
+  projectId?: string | null;
+  reanalyze?: boolean;
 }
 
 /** `GET /api/v1/schedules` */
@@ -152,6 +162,7 @@ export function deleteSchedule(id: string): Promise<void> {
 }
 
 /** `POST /api/v1/schedules/:id/run` — generate the report now. */
+/** `POST /api/v1/schedules/:id/run`: answers at once with the run, which completes in the background. */
 export function runScheduleNow(id: string): Promise<ScheduleRun> {
   return apiFetch<ScheduleRun>(`/api/v1/schedules/${seg(id)}/run`, { method: 'POST' });
 }

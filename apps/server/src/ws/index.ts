@@ -15,7 +15,7 @@
 import type { FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { registerClient, createBroadcast } from './events.js';
-import { state } from '../state.js';
+import { setWSBroadcast } from '../state.js';
 import { verifySessionToken } from '../middleware/auth.js';
 import { createLogger } from '@recurrsive/core';
 
@@ -46,7 +46,7 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
   });
 
   // Wire up the broadcast function so ServerState events reach WS clients
-  state.setWSBroadcast(createBroadcast());
+  setWSBroadcast(createBroadcast());
 
   // Register the WebSocket route with auth verification
   app.get('/ws', { websocket: true }, async (socket, request) => {

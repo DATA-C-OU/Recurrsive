@@ -10,21 +10,13 @@
  * - GET  /api/v1/outcomes        — verified outcomes, newest first (viewer)
  */
 
+import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { store } from '../store.js';
+import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
 
-export interface RuleConfig {
-  disabled: string[];
-  updatedAt?: string;
-}
-
-const CONFIG_TABLE = 'rule_config';
-const CONFIG_ID = 'default';
-
-export async function getRuleConfig(): Promise<RuleConfig> {
-  return (await store.get<RuleConfig>(CONFIG_TABLE, CONFIG_ID)) ?? { disabled: [] };
-}
+export { getRuleConfig, type RuleConfig };
 
 function catalogue(disabled: Set<string>) {
   return ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => ({
@@ -79,7 +71,12 @@ export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
       querystring: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 1000 } } },
     },
   }, async (request, reply) => {
-    const outcomes = await store.recent('outcomes', request.query.limit ?? 100);
-    return reply.send({ data: outcomes, total: outcomes.length });
+    // The selected project's outcomes, newest first (the ledger holds every project's)
+    const state = await projectState(request);
+    if (!state.isInitialized()) return reply.send({ data: [], total: 0 });
+    const project = state.getProjectPath();
+    const all = (await store.all<{ project?: string; at: string }>('outcomes')).filter((o) => o.project === project);
+    const outcomes = all.reverse().slice(0, request.query.limit ?? 100);
+    return reply.send({ data: outcomes, total: all.length });
   });
 }

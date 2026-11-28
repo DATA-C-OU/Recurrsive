@@ -33,7 +33,8 @@ export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
 }
 
-function isGitUrl(repository: string): boolean {
+/** Whether a repository reference is a git URL (otherwise a local path). */
+export function isGitUrl(repository: string): boolean {
   return /^(https?|ssh|git):\/\//i.test(repository) || /^git@/.test(repository);
 }
 
@@ -54,6 +55,39 @@ export function newProjectRecord(input: { name: string; repository: string; desc
 function dominantLanguage(facts: ProjectFacts): string | null {
   const entries = Object.entries(facts.languages).filter(([, n]) => (n ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
   return entries[0]?.[0] ?? null;
+}
+
+/** A slug no other project uses: "app", then "app-2", "app-3"... */
+export function uniqueSlug(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const root = slugify(base);
+  if (!used.has(root)) return root;
+  for (let n = 2; ; n++) if (!used.has(`${root}-${n}`)) return `${root}-${n}`;
+}
+
+/** Credentials never travel in a repository URL (it is stored, shown and logged). */
+export function hasEmbeddedCredentials(repository: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(repository);
+}
+
+/** The record of a repository, registered when its first analysis starts (so it can be selected while it runs). */
+export async function ensureProjectRecord(input: { repository: string; analysedPath: string; name: string }): Promise<ProjectRecord> {
+  const projects = await store.all<ProjectRecord>('projects');
+  const existing = projects.find((p) => p.repository === input.repository || analysedPathOf(p.repository) === input.analysedPath);
+  if (existing) return existing;
+  const record = newProjectRecord({
+    name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.',
+    slug: uniqueSlug(input.name, projects.map((p) => p.slug)),
+  });
+  await store.set('projects', record.id, record);
+  return record;
+}
+
+/** A project by its id or slug. */
+export async function findProject(idOrSlug: string): Promise<ProjectRecord | null> {
+  const byId = await store.get<ProjectRecord>('projects', idOrSlug);
+  if (byId) return byId;
+  return (await store.all<ProjectRecord>('projects')).find((p) => p.slug === idOrSlug) ?? null;
 }
 
 /** Find (or register) the project for an analysis and refresh its detected language and frameworks. */

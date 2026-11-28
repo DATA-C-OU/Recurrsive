@@ -1,5 +1,7 @@
 "use client";
 
+import { ProjectSwitcher } from "./project-switcher";
+import { useProjects } from "@/lib/projects-context";
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -68,7 +70,8 @@ export default function Sidebar() {
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   // Total opportunities for the nav badge (one request per page load).
-  const opportunityTotal = useApi(() => getOpportunities({ limit: 1 }), [], { enabled: !isPublic && !!user });
+  const { generation } = useProjects();
+  const opportunityTotal = useApi(() => getOpportunities({ limit: 1 }), [generation], { enabled: !isPublic && !!user });
 
   // Escape closes the mobile drawer.
   useEffect(() => {
@@ -138,6 +141,8 @@ export default function Sidebar() {
             </div>
           )}
         </div>
+
+        {!collapsed && <ProjectSwitcher />}
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Pages">
           {sections.map((section) => {

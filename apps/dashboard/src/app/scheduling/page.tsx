@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useProjects } from "@/lib/projects-context";
+import { useEffect, useState, type FormEvent } from "react";
 import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
@@ -24,6 +25,9 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 6 * * 1");
   const [format, setFormat] = useState<string>("html");
+  const { projects, active } = useProjects();
+  const [projectId, setProjectId] = useState<string>(active?.id ?? "");
+  const [reanalyze, setReanalyze] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +36,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
     setSaving(true);
     setError(null);
     try {
-      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format] });
+      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format], projectId: projectId || null, reanalyze });
       onCreated();
     } catch (err) {
       setError(errorMessage(err));
@@ -62,6 +66,22 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
             ))}
           </select>
         </label>
+        <label className="text-xs text-text-secondary md:col-span-2">
+          <span className="mb-1 block">Project</span>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={inputClass}>
+            <option value="">The most recently analysed, whichever it is</option>
+            {(projects ?? []).map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-start gap-2 text-xs text-text-secondary md:col-span-2 md:self-end">
+          <input type="checkbox" checked={reanalyze} onChange={(e) => setReanalyze(e.target.checked)} className="mt-0.5" />
+          <span>
+            <span className="block text-text-primary">Re-analyse first</span>
+            The report reflects the code at run time, and fixes made since the last analysis are verified.
+          </span>
+        </label>
         {error && (
           <p role="alert" className="text-sm text-red-200 md:col-span-4">
             {error}
@@ -81,6 +101,8 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
 }
 
 function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSchedule; canEdit: boolean; onChanged: () => void }) {
+  const { projects } = useProjects();
+  const projectName = s.projectId ? projects?.find((p) => p.id === s.projectId)?.name ?? "a deleted project" : "the most recently analysed project";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,7 +127,7 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
             {s.name} <span className={s.status === "active" ? "text-green-200" : "text-amber-200"}>· {s.status}</span>
           </p>
           <p className="text-xs text-text-secondary">
-            <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
+            {projectName}{s.reanalyze ? ", re-analysed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
           </p>
         </div>
         {canEdit && (
@@ -149,6 +171,15 @@ export default function SchedulingPage() {
     schedules.reload();
     history.reload();
   };
+  // A run re-analysing its project takes a while: follow it until it finishes
+  const generating = (history.data?.data ?? []).some((r) => r.status === "generating");
+  const { reload: reloadHistory } = history;
+  const { reload: reloadSchedules } = schedules;
+  useEffect(() => {
+    if (!generating) return;
+    const t = setTimeout(() => { reloadHistory(); reloadSchedules(); }, 2000);
+    return () => clearTimeout(t);
+  }, [generating, history.data, reloadHistory, reloadSchedules]);
 
   return (
     <Page
@@ -191,7 +222,8 @@ export default function SchedulingPage() {
                 {page.data.map((r) => (
                   <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
                     <span className="text-text-primary">
-                      {names.get(r.scheduleId) ?? r.scheduleId} · {r.status}
+                      {names.get(r.scheduleId) ?? r.scheduleId}{r.project ? ` (${r.project.name})` : ""} · {r.status === "generating" ? "running…" : r.status}
+                      {r.reanalyzed && <span className="text-text-secondary"> · re-analysed</span>}
                       {r.error && <span className="text-red-200"> · {r.error}</span>}
                       {(r.files ?? []).map((f) => (
                         <a

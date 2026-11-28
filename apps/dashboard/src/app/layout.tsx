@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { ProjectScope } from "@/lib/projects-context";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
@@ -47,7 +48,7 @@ export default function RootLayout({
           <div className="flex min-h-screen">
             <Sidebar />
             <main id="main-content" className="flex-1 min-w-0 overflow-y-auto">
-              {children}
+              <ProjectScope>{children}</ProjectScope>
             </main>
           </div>
         </Providers>

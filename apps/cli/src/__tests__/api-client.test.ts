@@ -25,7 +25,7 @@ import {
 } from '../config.js';
 import { startFakeApi, unusedPort, type FakeApi } from './helpers/fake-api.js';
 
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_SERVER', 'RECURRSIVE_API_KEY', 'RECURRSIVE_TOKEN', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+const ENV_KEYS = ['RECURRSIVE_PROJECT', 'RECURRSIVE_API_URL', 'RECURRSIVE_SERVER', 'RECURRSIVE_API_KEY', 'RECURRSIVE_TOKEN', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;
@@ -165,5 +165,17 @@ describe('server URL and config file', () => {
     writeUserConfig({ token: 'secret' });
     expect((await stat(userConfigPath())).mode & 0o777).toBe(0o600);
     expect(readUserConfig()).toEqual({ token: 'secret' });
+  });
+});
+
+describe('project selection', () => {
+  it('sends RECURRSIVE_PROJECT (set by --project) as ?project= on API calls', async () => {
+    api.on('GET /api/v1/opportunities', { status: 200, body: { data: [], total: 0 } });
+    process.env['RECURRSIVE_PROJECT'] = 'web app';
+    await apiGet('/api/v1/opportunities?limit=5');
+    expect(api.requests.at(-1)?.query).toBe('limit=5&project=web%20app');
+    delete process.env['RECURRSIVE_PROJECT'];
+    await apiGet('/api/v1/opportunities');
+    expect(api.requests.at(-1)?.query).toBe('');
   });
 });

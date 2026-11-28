@@ -11,7 +11,9 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import type { EntityType } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
+import type { ServerState } from '../state.js';
+import { generateReport } from '@recurrsive/presentation';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -43,6 +45,8 @@ interface ExportRecord {
   record_count: number;
   generated_at: string;
   filters?: Record<string, string>;
+  /** The project exported (exports made before projects were recorded have none). */
+  project?: { id: string | null; name: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -53,118 +57,112 @@ const VALID_FORMATS: ExportFormat[] = ['json', 'csv', 'markdown', 'sarif'];
 const VALID_SCOPES: ExportScope[] = ['findings', 'opportunities', 'health', 'all'];
 
 // ---------------------------------------------------------------------------
-// Content generators — uses real state data when available
+// Content: rendered once, when the export is created, from the project's
+// latest analysis with the request's filters applied.
 // ---------------------------------------------------------------------------
 
-function generateContent(format: ExportFormat, scope: ExportScope): string {
+type Filters = NonNullable<ExportRequest['filters']>;
+
+/** One CSV cell (RFC 4180): quoted when it holds a comma, quote or line break. */
+function csvCell(value: string | number | null | undefined): string {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csv(rows: Array<Array<string | number | null | undefined>>): string {
+  return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function mdCell(value: string | number | null | undefined): string {
+  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+function firstLocation(locations: ReadonlyArray<{ file: string; start_line?: number }>): string {
+  const l = locations[0];
+  return l ? `${l.file}${l.start_line ? `:${l.start_line}` : ''}` : '';
+}
+
+/** What an export of this project contains, or null before any analysis. */
+function exportData(state: ServerState, filters: Filters = {}) {
   const cache = state.isInitialized() ? state.getAnalysisCache() : null;
+  if (!cache) return null;
+  const findings = cache.findings.filter((f) =>
+    (!filters.severity || f.severity === filters.severity) && (!filters.category || f.category === filters.category));
+  const opportunities = cache.opportunities.filter((o) =>
+    (!filters.severity || o.severity === filters.severity) && (!filters.category || o.category === filters.category)
+    && (!filters.status || o.status === filters.status));
+  const health = state.getHealthScore();
+  return {
+    project: state.getProjectInfo().name,
+    analyzedAt: cache.analyzedAt,
+    findings,
+    opportunities,
+    health: health ? { overall: health.overall, dimensions: health.dimensions.map((d) => ({ dimension: d.dimension, score: d.score })) } : null,
+  };
+}
 
-  // Build data from real analysis cache when available
-  const findings = cache?.findings.map((f) => ({
-    id: f.id,
-    title: f.title,
-    severity: f.severity,
-    category: f.category,
-  })) ?? [];
+function recordCount(data: NonNullable<ReturnType<typeof exportData>>, scope: ExportScope): number {
+  const health = data.health ? 1 : 0;
+  return scope === 'findings' ? data.findings.length
+    : scope === 'opportunities' ? data.opportunities.length
+      : scope === 'health' ? health
+        : data.findings.length + data.opportunities.length + health;
+}
 
-  const opportunities = cache?.opportunities.map((o) => ({
-    id: o.id,
-    title: o.title,
-    severity: o.severity,
-    status: o.status,
-  })) ?? [];
-
-  let healthData: { overall_score: number | null; dimensions: Record<string, number> } = { overall_score: null, dimensions: {} };
-  if (state.isInitialized() && cache) {
-    try {
-      const hs = state.getHealthScore();
-      if (hs) {
-        healthData = {
-          overall_score: hs.overall,
-          dimensions: Object.fromEntries(hs.dimensions.map((d) => [d.dimension, d.score])),
-        };
-      }
-    } catch (err: unknown) {
-      // Health score unavailable; continue with defaults
-      logger.warn(`Could not fetch health score for export: ${err instanceof Error ? err.message : String(err)}`);
-    }
+function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: ExportFormat, scope: ExportScope): string {
+  const wants = (s: Exclude<ExportScope, 'all'>) => scope === 'all' || scope === s;
+  if (format === 'sarif') {
+    // The one SARIF writer (validated against the OASIS 2.1.0 schema): results per opportunity location
+    return generateReport(data.opportunities, 'sarif', { title: `Recurrsive: ${data.project}` });
   }
-
-  const data = { findings, opportunities, health: healthData };
-  const scopeData =
-    scope === 'all' ? data : { [scope]: data[scope as keyof typeof data] };
-
-  switch (format) {
-    case 'json':
-      return JSON.stringify(scopeData, null, 2);
-
-    case 'csv': {
-      const rows = findings.map(
-        f => `${f.id},${f.title},${f.severity},${f.category}`,
-      );
-      return ['id,title,severity,category', ...rows].join('\n');
-    }
-
-    case 'markdown': {
-      const lines = [
-        `# Export — ${scope}`,
-        '',
-        `Generated at: ${nowISO()}`,
-        '',
-        '| ID | Title | Severity |',
-        '|---|---|---|',
-        ...findings.map(f => `| ${f.id} | ${f.title} | ${f.severity} |`),
-      ];
-      return lines.join('\n');
-    }
-
-    case 'sarif': {
-      const sarifReport = {
-        $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json',
-        version: '2.1.0',
-        runs: [
-          {
-            tool: {
-              driver: {
-                name: 'Recurrsive',
-                informationUri: 'https://recurrsive.dev',
-                version: '1.0.0',
-                rules: findings.map(f => ({
-                  id: f.id,
-                  shortDescription: { text: f.title },
-                  defaultConfiguration: {
-                    level: f.severity === 'critical' || f.severity === 'high'
-                      ? 'error'
-                      : f.severity === 'medium'
-                        ? 'warning'
-                        : 'note',
-                  },
-                  properties: { category: f.category },
-                })),
-              },
-            },
-            results: findings.map(f => ({
-              ruleId: f.id,
-              level: f.severity === 'critical' || f.severity === 'high'
-                ? 'error'
-                : f.severity === 'medium'
-                  ? 'warning'
-                  : 'note',
-              message: { text: f.title },
-              properties: {
-                severity: f.severity,
-                category: f.category,
-              },
-            })),
-          },
-        ],
-      };
-      return JSON.stringify(sarifReport, null, 2);
-    }
-
-    default:
-      return JSON.stringify(scopeData, null, 2);
+  if (format === 'json') {
+    return JSON.stringify({
+      project: data.project,
+      analyzed_at: data.analyzedAt,
+      ...(wants('findings') ? { findings: data.findings } : {}),
+      ...(wants('opportunities') ? { opportunities: data.opportunities } : {}),
+      ...(wants('health') ? { health: data.health } : {}),
+    }, null, 2);
   }
+  if (format === 'csv') {
+    const parts: string[] = [];
+    if (wants('findings')) {
+      parts.push(csv([['id', 'title', 'severity', 'category', 'rule', 'confidence', 'location', 'occurrences'],
+        ...data.findings.map((f) => [f.id, f.title, f.severity, f.category, f.tags[0] ?? '', f.confidence, firstLocation(f.locations), f.locations.length])]));
+    }
+    if (wants('opportunities')) {
+      parts.push(csv([['id', 'title', 'severity', 'category', 'status', 'rule', 'confidence', 'occurrences', 'effort_hours'],
+        ...data.opportunities.map((o) => [o.id, o.title, o.severity, o.category, o.status, o.tags?.[0] ?? '', o.confidence, o.locations.length, o.effort?.estimated_hours ?? ''])]));
+    }
+    if (wants('health') && data.health) {
+      parts.push(csv([['dimension', 'score'], ['overall', data.health.overall], ...data.health.dimensions.map((d) => [d.dimension, d.score])]));
+    }
+    return parts.join('\r\n');
+  }
+  const lines = [`# ${mdCell(data.project)}: ${scope === 'all' ? 'findings, opportunities and health' : scope}`, '', `Analysis of ${data.analyzedAt}.`, ''];
+  if (wants('findings')) {
+    lines.push('## Findings', '', '| Severity | Title | Category | Location |', '|---|---|---|---|',
+      ...data.findings.map((f) => `| ${f.severity} | ${mdCell(f.title)} | ${f.category} | ${mdCell(firstLocation(f.locations))} |`), '');
+  }
+  if (wants('opportunities')) {
+    lines.push('## Opportunities', '', '| Severity | Title | Status | Occurrences |', '|---|---|---|---|',
+      ...data.opportunities.map((o) => `| ${o.severity} | ${mdCell(o.title)} | ${o.status} | ${o.locations.length} |`), '');
+  }
+  if (wants('health') && data.health) {
+    lines.push('## Health', '', `Overall: ${data.health.overall}`, '', '| Dimension | Score |', '|---|---|',
+      ...data.health.dimensions.map((d) => `| ${d.dimension} | ${d.score} |`), '');
+  }
+  return lines.join('\n');
+}
+
+/** Exports kept (oldest trimmed with their content). */
+const MAX_EXPORTS = 500;
+
+async function saveExport(record: ExportRecord, content: string): Promise<void> {
+  await store.set<ExportRecord>('exports', record.export_id, record);
+  await store.set('export_files', record.export_id, { content });
+  await store.trim('exports', MAX_EXPORTS);
+  await store.trim('export_files', MAX_EXPORTS);
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +198,7 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
       },
     },
     async (request, reply) => {
+      const state = await projectState(request);
       const { format, scope, filters } = request.body ?? ({} as ExportRequest);
 
       if (!format || !VALID_FORMATS.includes(format)) {
@@ -218,18 +217,8 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
-      // Compute actual record count from analysis state
-      const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-      const findingsCount = cache?.findings.length ?? 0;
-      const opportunitiesCount = cache?.opportunities.length ?? 0;
-      const recordCount = scope === 'all'
-        ? findingsCount + opportunitiesCount + 1 /* health */
-        : scope === 'health'
-          ? 1
-          : scope === 'findings'
-            ? findingsCount
-            : opportunitiesCount;
-
+      const data = exportData(state, filters ?? {});
+      if (!data) return sendNoAnalysis(reply);
       const exportId = `exp_${generateId().slice(0, 8)}`;
       const record: ExportRecord = {
         export_id: exportId,
@@ -237,12 +226,12 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         scope,
         status: 'completed',
         download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount,
+        record_count: recordCount(data, scope),
         generated_at: nowISO(),
-        filters: filters as Record<string, string> | undefined,
+        ...(filters && Object.keys(filters).length > 0 ? { filters: filters as Record<string, string> } : {}),
+        project: { id: state.getProjectId(), name: data.project },
       };
-
-      await store.set<ExportRecord>('exports', exportId, record);
+      await saveExport(record, renderExport(data, format, scope));
       logger.info(`Export created: ${exportId} (${format}/${scope})`);
 
       return reply.status(201).send({ data: record });
@@ -267,7 +256,11 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
-      const content = generateContent(record.format, record.scope);
+      const file = await store.get<{ content: string }>('export_files', id);
+      if (!file) {
+        return reply.status(410).send({ error: 'Gone', message: 'This export was made before exports kept their content; create it again.' });
+      }
+      const content = file.content;
 
       const contentTypes: Record<ExportFormat, string> = {
         json: 'application/json; charset=utf-8',
@@ -320,7 +313,9 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
-      const content = generateContent(format as ExportFormat, 'findings');
+      const data = exportData(await projectState(request));
+      if (!data) return sendNoAnalysis(reply);
+      const content = renderExport(data, format as ExportFormat, 'findings');
       const ext = format === 'markdown' ? 'md' : format;
 
       const contentTypes: Record<string, string> = {
@@ -351,6 +346,7 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
     '/api/v1/export/graph/:format',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const { format } = request.params;
       const validGraphFormats = ['json', 'csv', 'graphml'];
 
@@ -497,6 +493,7 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
   app.get<{ Querystring: { format?: string } }>(
     '/api/v1/export/report',
     async (request, reply) => {
+      const state = await projectState(request);
       const format = (request.query.format ?? 'markdown') as ExportFormat;
 
       if (!VALID_FORMATS.includes(format)) {
@@ -507,24 +504,21 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
+      const data = exportData(state);
+      if (!data) return sendNoAnalysis(reply);
       const exportId = `rpt_${generateId().slice(0, 8)}`;
       const generatedAt = nowISO();
-
-      // Compute record count from analysis state
-      const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-      const recordCount = (cache?.findings.length ?? 0) + (cache?.opportunities.length ?? 0) + 1;
-
       const record: ExportRecord = {
         export_id: exportId,
         format,
         scope: 'all',
         status: 'completed',
         download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount,
+        record_count: recordCount(data, 'all'),
         generated_at: generatedAt,
+        project: { id: state.getProjectId(), name: data.project },
       };
-
-      await store.set<ExportRecord>('exports', exportId, record);
+      await saveExport(record, renderExport(data, format, 'all'));
       logger.info(`Report generated: ${exportId} (${format})`);
 
       return reply.status(200).send({

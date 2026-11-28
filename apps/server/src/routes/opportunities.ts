@@ -11,7 +11,7 @@ import { InvalidTransitionError, OpportunityNotFoundError } from '@recurrsive/op
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { createLogger } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:opportunities' } });
@@ -61,6 +61,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     '/api/v1/opportunities',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const { category, status, severity, limit: limitStr, offset: offsetStr } = request.query;
 
       const manager = state.getOpportunities();
@@ -95,6 +96,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     '/api/v1/opportunities/:id',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const { id } = request.params;
       const manager = state.getOpportunities();
       const opportunity = manager.get(id);
@@ -137,6 +139,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
       },
     },
     async (request, reply) => {
+      const state = await projectState(request);
       const { id } = request.params;
       const { status, reason } = request.body;
 
@@ -185,6 +188,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     '/api/v1/opportunities/export/:format',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const { format } = request.params;
 
       const validFormats = ['json', 'markdown', 'sarif'];
@@ -240,7 +244,9 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
    *
    * Return opportunity categories with counts.
    */
-  app.get('/api/v1/opportunities/categories', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/opportunities/categories', { preHandler: [authMiddleware] }, async (request, reply) => {
+
+    const state = await projectState(request);
 
     const manager = state.getOpportunities();
     const all = manager.list({});

@@ -8,7 +8,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { generateReport } from '@recurrsive/presentation';
 import { authMiddleware } from '../middleware/auth.js';
@@ -43,6 +43,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
     '/api/v1/reports/:format',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const cache = state.getAnalysisCache();
       if (!cache) {
         return sendNoAnalysis(reply);

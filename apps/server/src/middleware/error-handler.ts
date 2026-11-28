@@ -24,6 +24,8 @@ export interface ErrorResponse {
   message: string;
   statusCode: number;
   requestId?: string;
+  /** Machine-readable reason, when the server has one (e.g. UNKNOWN_PROJECT). */
+  code?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +82,8 @@ export function registerErrorHandler(app: FastifyInstance): void {
         message,
         statusCode,
         requestId,
+        // Our own machine-readable codes (UNKNOWN_PROJECT, ...) for client errors; never Fastify's internals
+        ...(statusCode < 500 && error.code && !error.code.startsWith('FST_') ? { code: error.code } : {}),
       };
 
       reply.status(statusCode).send(response);

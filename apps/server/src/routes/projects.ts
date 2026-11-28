@@ -11,10 +11,11 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { newProjectRecord, type ProjectRecord } from '../project-records.js';
+import { analysedPathOf, hasEmbeddedCredentials, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { projects, HttpError } from '../project-states.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -159,7 +160,19 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         });
       }
 
-      const project = newProjectRecord({ name: body.name, repository, description: body.description, slug: body.slug });
+      if (hasEmbeddedCredentials(repository)) {
+        return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
+      }
+      const all = await store.all<ProjectRecord>('projects');
+      const same = all.find((p) => p.repository === repository || analysedPathOf(p.repository) === analysedPathOf(repository));
+      if (same) {
+        return reply.status(409).send({ error: 'Conflict', message: `This repository is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
+      }
+      const slugs = all.map((p) => p.slug);
+      if (body.slug && slugs.includes(slugify(body.slug))) {
+        return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
+      }
+      const project = newProjectRecord({ name: body.name, repository, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
       await store.set('projects', project.id, project);
       return reply.status(201).send({ data: project });
     } catch (err) {
@@ -174,8 +187,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       body: {
         type: 'object',
         properties: {
-          name: { type: 'string' },
-          slug: { type: 'string' },
+          name: { type: 'string', minLength: 1, maxLength: 200 },
+          slug: { type: 'string', minLength: 1, maxLength: 100 },
           description: { type: 'string' },
           repository: { type: 'string' },
         },
@@ -190,10 +203,20 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const body = request.body as Partial<Project>;
+      if (body.repository !== undefined && body.repository !== project.repository && project.lastAnalysis) {
+        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its repository; add the other repository as a new project instead.', code: 'REPOSITORY_ANALYSED' });
+      }
+      if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
+        return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
+      }
+      if (body.slug !== undefined && slugify(body.slug) !== project.slug
+        && (await store.all<ProjectRecord>('projects')).some((p) => p.id !== project.id && p.slug === slugify(body.slug!))) {
+        return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
+      }
       const updated: Project = {
         ...project,
         name: body.name ?? project.name,
-        slug: body.slug ?? project.slug,
+        slug: body.slug !== undefined ? slugify(body.slug) : project.slug,
         description: body.description ?? project.description,
         repository: body.repository ?? project.repository,
         updatedAt: nowISO(),
@@ -209,12 +232,14 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Delete project
   app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
-      if (!await store.has('projects', request.params.id)) {
+      const record = await store.get<ProjectRecord>('projects', request.params.id);
+      if (!record) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
-      await store.delete('projects', request.params.id);
+      await projects.forget(record);
       return reply.status(204).send();
     } catch (err) {
+      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Conflict', message: err.message, code: err.code });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to delete project.' });
     }
   });

@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import type { Entity, Relationship, EntityType } from '@recurrsive/core';
 import { nowISO, createLogger, EntitySchema, RelationshipSchema } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const PKG_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version as string;
@@ -71,7 +71,8 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    * Export the current knowledge graph state as a portable JSON snapshot.
    * Returns a full dump of all entities and relationships with metadata.
    */
-  app.get('/api/v1/snapshots/export', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/snapshots/export', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }
@@ -150,6 +151,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       },
     },
   }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }
@@ -225,6 +227,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     '/api/v1/analysis/compare',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }

@@ -11,7 +11,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -137,6 +137,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
       },
     },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }
@@ -203,7 +204,8 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    * Quick compliance check — returns the overall compliance rate
    * without full evaluation details.
    */
-  app.get('/api/v1/policies/compliance', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/policies/compliance', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }

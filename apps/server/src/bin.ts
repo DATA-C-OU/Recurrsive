@@ -12,7 +12,7 @@
  */
 
 import { createServer } from './index.js';
-import { state } from './state.js';
+import { projects } from './project-states.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
@@ -26,7 +26,7 @@ async function main(): Promise<void> {
 
   // Reopen the project analysed before the restart (results are persisted)
   try {
-    await state.restoreLastProject();
+    await projects.restoreLast();
   } catch (err) {
     app.log.warn(`Could not restore the last analysed project: ${err instanceof Error ? err.message : String(err)}`);
   }

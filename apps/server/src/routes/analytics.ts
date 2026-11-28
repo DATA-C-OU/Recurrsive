@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -71,7 +71,8 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
    * Uses live analysis data when available, returns zeros when no analysis
    * has been run yet.
    */
-  app.get('/api/v1/analytics/summary', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/analytics/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
     if (!cache) return sendNoAnalysis(reply);
 
@@ -107,7 +108,8 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
    * Uses live analysis data when available, returns empty array when
    * no analysis has been run yet.
    */
-  app.get('/api/v1/analytics/top-categories', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/analytics/top-categories', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
 
     if (cache?.findings?.length) {

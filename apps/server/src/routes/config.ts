@@ -18,7 +18,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { VERSION } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { store } from '../store.js';
 import { sessionMaxAgeMs } from '../middleware/sessions.js';
 import { effectiveRateLimit } from '../middleware/rate-limit.js';
@@ -28,7 +28,8 @@ import { getAnalysisSettings, saveAnalysisSettings, type AnalysisSettings } from
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
 
 export async function registerConfigRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/v1/config', async (_request, reply) => {
+  app.get('/api/v1/config', async (request, reply) => {
+    const state = await projectState(request);
     const settings = await getAnalysisSettings();
     const disabledRules = new Set((await getRuleConfig()).disabled);
     const enabled = new Set(settings.enabled_analyzers ?? ANALYZER_IDS);

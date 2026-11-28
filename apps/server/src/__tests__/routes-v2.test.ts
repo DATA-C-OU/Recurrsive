@@ -669,7 +669,8 @@ describe ('Scheduling endpoints', () => {
       method: 'POST',
       url: `/api/v1/schedules/${firstSchedule.id}/run`,
     });
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(202); // the run completes in the background
+    expect(res.json().data.status).toBe('generating');
     const body = res.json();
     expect(body.data).toHaveProperty('id');
     expect(body.data).toHaveProperty('scheduleId');

@@ -12,11 +12,14 @@
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/lib/auth-context';
 import { AuthGuard } from '@/components/auth-guard';
+import { ProjectsProvider } from '@/lib/projects-context';
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
-      <AuthGuard>{children}</AuthGuard>
+      <AuthGuard>
+        <ProjectsProvider>{children}</ProjectsProvider>
+      </AuthGuard>
     </AuthProvider>
   );
 }

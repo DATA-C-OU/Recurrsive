@@ -1,3 +1,4 @@
+import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Sidebar from '../../components/sidebar';
@@ -20,7 +21,7 @@ describe('Sidebar', () => {
   });
 
   it('renders the brand and the section headers as buttons', () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
     for (const label of ['Intelligence', 'Analysis', 'Operations', 'Administration']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
@@ -28,7 +29,7 @@ describe('Sidebar', () => {
   });
 
   it('shows the default expanded sections and links to real pages', () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     for (const label of ['Overview', 'Health', 'Timeline', 'Comparisons', 'Projects', 'Findings', 'Opportunities', 'Rules', 'System Map', 'Analytics']) {
       expect(screen.getByRole('link', { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     }
@@ -37,7 +38,7 @@ describe('Sidebar', () => {
   });
 
   it('expands a collapsed section from the keyboard-operable header button', () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     const header = screen.getByRole('button', { name: 'Operations' });
     expect(header).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(header);
@@ -46,7 +47,7 @@ describe('Sidebar', () => {
   });
 
   it('does not link to removed surfaces', () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Operations' }));
     fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
@@ -57,7 +58,7 @@ describe('Sidebar', () => {
 
   it('hides admin-only pages from viewers', () => {
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Secrets' })).not.toBeInTheDocument();
@@ -65,7 +66,7 @@ describe('Sidebar', () => {
   });
 
   it('shows the opportunity total reported by the server', async () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     const link = screen.getByRole('link', { name: /^Opportunities/ });
     await waitFor(() => expect(within(link).getByLabelText('7 opportunities')).toBeInTheDocument());
     expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/v1/opportunities?limit=1');
@@ -73,23 +74,42 @@ describe('Sidebar', () => {
 
   it('shows no badge when the count cannot be loaded', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ error: 'Internal', message: 'boom' }, 500)));
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.queryByLabelText(/opportunities$/)).not.toBeInTheDocument();
   });
 
   it('renders nothing when signed out', () => {
     auth.user = null;
-    const { container } = render(<Sidebar />);
+    const { container } = render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(container).toBeEmptyDOMElement();
   });
 
   it('has an operable close control for the mobile drawer', () => {
-    render(<Sidebar />);
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     const closers = screen.getAllByRole('button', { name: 'Close navigation' });
     expect(closers.length).toBeGreaterThan(0);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
+  });
+
+  it('switches the project every page shows, and sends it with every API call', async () => {
+    const projects = [
+      { id: 'p1', name: 'api', slug: 'api', description: '', repository: 'https://git.example.com/api.git', language: 'typescript', healthScore: 80, lastAnalysis: '2026-11-27T10:00:00.000Z', createdAt: '', updatedAt: '' },
+      { id: 'p2', name: 'web', slug: 'web', description: '', repository: 'https://git.example.com/web.git', language: 'typescript', healthScore: 70, lastAnalysis: '2026-11-28T10:00:00.000Z', createdAt: '', updatedAt: '' },
+    ];
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(jsonResponse(String(url).startsWith('/api/v1/projects') ? { data: projects, total: 2 } : { data: [], total: 3, limit: 1, offset: 0 })));
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    const select = await screen.findByRole('combobox', { name: /Project/ });
+    expect(within(select).getByRole('option', { name: 'Latest analysed (web)' })).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: 'p1' } });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/opportunities?limit=1&project=p1')).toBe(true));
+    expect(localStorage.getItem('recurrsive.project')).toBe('p1');
+
+    fireEvent.change(select, { target: { value: '' } });
+    expect(localStorage.getItem('recurrsive.project')).toBeNull();
   });
 });

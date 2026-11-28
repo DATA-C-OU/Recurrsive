@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
 import { VERSION, createLogger } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 
@@ -27,7 +27,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    *
    * Basic liveness probe. Always returns 200 if the server is running.
    */
-  app.get('/health', async (_request, reply) => {
+  app.get('/health', async (request, reply) => {
+    const state = await projectState(request);
     const initialized = state.isInitialized();
 
     return reply.status(200).send({
@@ -45,7 +46,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    * Alias for the root `/health` endpoint, mounted under the versioned
    * API prefix. Returns identical liveness-probe data.
    */
-  app.get('/api/v1/health', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/health', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const initialized = state.isInitialized();
 
     return reply.status(200).send({
@@ -63,7 +65,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    * Extended health check with system-level details: memory usage,
    * CPU load, OS info, and initialization state.
    */
-  app.get('/api/v1/health/detailed', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/health/detailed', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const initialized = state.isInitialized();
     const memUsage = process.memoryUsage();
     const totalMem = os.totalmem();
@@ -101,7 +104,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    * Returns the computed project health score and per-dimension maturity
    * breakdown. Requires that at least one analysis has been run.
    */
-  app.get('/api/v1/health-score', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/health-score', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }
@@ -149,7 +153,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    * - Issue density (findings per 1K entities)
    * - Graph coverage (relationship-to-entity ratio)
    */
-  app.get('/api/v1/metrics/performance', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/metrics/performance', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const cache = state.getAnalysisCache();
     if (!cache) {
       return sendNoAnalysis(reply);
@@ -190,7 +195,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   // Dashboard health page — returns system health overview with
   // process metrics and service statuses.
 
-  app.get('/api/v1/health/dashboard', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/health/dashboard', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const memUsage = process.memoryUsage();
     const totalMem = os.totalmem();
     const health = state.isInitialized() ? state.getHealthScore() : null;
@@ -225,7 +231,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    * Health scores recorded at the end of each successful analysis run (the
    * same formula as /health-score), with a letter grade.
    */
-  app.get('/api/v1/health-score/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/health-score/history', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }

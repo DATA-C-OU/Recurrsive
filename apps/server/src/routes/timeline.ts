@@ -11,13 +11,14 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
+import type { ServerState } from '../state.js';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { buildTimeline, type StoredOutcome, type Timeline } from '../timeline.js';
 
-/** The timeline of the current project, or null before any analysis. */
-export async function currentTimeline(): Promise<Timeline | null> {
+/** The timeline of a project, or null before its first analysis. */
+export async function timelineOf(state: ServerState): Promise<Timeline | null> {
   if (!state.isInitialized()) return null;
   const project = state.getProjectPath();
   const outcomes = (await store.all<StoredOutcome>('outcomes')).filter((o) => o.project === project);
@@ -27,23 +28,23 @@ export async function currentTimeline(): Promise<Timeline | null> {
 
 export async function registerTimelineRoutes(app: FastifyInstance): Promise<void> {
   /** GET /api/v1/timeline: snapshots (oldest first), trends and events (newest first). */
-  app.get('/api/v1/timeline', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const timeline = await currentTimeline();
+  app.get('/api/v1/timeline', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const timeline = await timelineOf(await projectState(request));
     if (!timeline) return sendNoAnalysis(reply);
     return reply.send({ data: timeline });
   });
 
   /** GET /api/v1/timeline/snapshots: one per completed analysis, newest first. */
-  app.get('/api/v1/timeline/snapshots', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const timeline = await currentTimeline();
+  app.get('/api/v1/timeline/snapshots', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const timeline = await timelineOf(await projectState(request));
     if (!timeline) return sendNoAnalysis(reply);
     const snapshots = [...timeline.snapshots].reverse();
     return reply.send({ data: snapshots, total: snapshots.length });
   });
 
   /** GET /api/v1/timeline/trends: overall health and each dimension across analyses. */
-  app.get('/api/v1/timeline/trends', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const timeline = await currentTimeline();
+  app.get('/api/v1/timeline/trends', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const timeline = await timelineOf(await projectState(request));
     if (!timeline) return sendNoAnalysis(reply);
     return reply.send({ data: timeline.trends, total: timeline.trends.length });
   });
@@ -58,7 +59,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
       },
     },
   }, async (request, reply) => {
-    const timeline = await currentTimeline();
+    const timeline = await timelineOf(await projectState(request));
     if (!timeline) return sendNoAnalysis(reply);
     const limit = request.query.limit ?? 50;
     const offset = request.query.offset ?? 0;

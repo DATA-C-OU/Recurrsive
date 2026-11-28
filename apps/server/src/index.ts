@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import { projects } from './project-states.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
@@ -149,6 +150,18 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // validation: unauthenticated callers get 401, never a 400 leaking schema.
   app.addHook('onRequest', optionalAuth);
 
+  // `?project=<id or slug>` selects the project an analysis-scoped route reads.
+  // It is taken out of the query here, so route schemas never see it.
+  app.decorateRequest('projectSelector', undefined);
+  app.addHook('onRequest', async (request) => {
+    const query = request.query as Record<string, unknown> | undefined;
+    const selector = query?.['project'];
+    if (query && selector !== undefined) {
+      delete query['project'];
+      if (typeof selector === 'string' && selector.length > 0) request.projectSelector = selector;
+    }
+  });
+
   // Deny by default: attach an access check to every route registered below
   registerAccessControl(app);
 
@@ -165,6 +178,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   app.addHook('onClose', async () => {
     stopEventDispatch();
     await flushEventDispatch();
+    await projects.closeAll();
     await store.close();
   });
 
@@ -173,7 +187,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
 // Re-export types for consumers
 export type { ServerOptions as RecurrsiveServerOptions };
-export { state } from './state.js';
+export { projects } from './project-states.js';
 export type {
   AnalysisPhase,
   AnalysisStatus,

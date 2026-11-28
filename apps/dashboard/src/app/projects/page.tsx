@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useProjects } from '@/lib/projects-context';
 import { FolderGit2, Plus, Trash2 } from 'lucide-react';
 import { Page, buttonClass, inputClass } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
@@ -88,12 +90,16 @@ function ProjectRow({
   onDeleted: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const { selected, select, reload: reloadProjects } = useProjects();
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   async function remove() {
     setError(null);
     try {
       await deleteProject(project.id);
+      if (selected === project.id) select(null);
+      reloadProjects();
       onDeleted();
     } catch (err) {
       setError(errorMessage(err));
@@ -122,9 +128,20 @@ function ProjectRow({
       </div>
       {canEdit && (
         <div className="flex items-center gap-2">
+          {project.lastAnalysis && (
+            <button
+              type="button"
+              onClick={() => { select(project.id); router.push('/'); }}
+              className={buttonClass('secondary', 'sm')}
+              aria-label={`Show ${project.name} on every page`}
+            >
+              Show
+            </button>
+          )}
           <AnalyzeButton repository={project.repository} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
           {confirming ? (
             <>
+              <span className="text-xs text-text-secondary">Deletes its results, decisions and history.</span>
               <button type="button" onClick={remove} className={buttonClass('danger', 'sm')}>
                 Confirm delete
               </button>

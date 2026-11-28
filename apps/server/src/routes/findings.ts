@@ -8,7 +8,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -50,6 +50,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {
@@ -103,7 +104,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    *
    * Get a summary of findings grouped by severity and category.
    */
-  app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
@@ -151,7 +153,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
   // Dashboard findings page — returns findings with severity stats.
   // Maps core Finding objects to the FindingsPageItem shape.
 
-  app.get('/api/v1/findings/page', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/findings/page', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
@@ -193,7 +196,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    *
    * Return categories of findings with counts and highest severity per category.
    */
-  app.get('/api/v1/findings/categories', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/findings/categories', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
@@ -248,6 +252,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings/:id',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {

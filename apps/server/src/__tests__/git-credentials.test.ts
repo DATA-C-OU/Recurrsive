@@ -33,7 +33,7 @@ async function analyze(gitUrl: string): Promise<{ status: number; message?: stri
   if (res.statusCode !== 202) return { status: res.statusCode, message: res.json().message };
   for (let i = 0; i < 150; i++) {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete') return { status: 202 };
+    if (s.phase === 'complete' && !s.running) return { status: 202 };
     if (s.phase === 'error') return { status: 500, message: s.error };
     await new Promise((r) => setTimeout(r, 100));
   }

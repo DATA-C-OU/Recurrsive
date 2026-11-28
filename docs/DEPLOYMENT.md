@@ -20,7 +20,7 @@ curl http://localhost:3000/health
 | Service | Port | What |
 | --- | --- | --- |
 | `postgres` | 127.0.0.1:5432 | PostgreSQL 17 for server state (never exposed publicly) |
-| `server` | 3000 | API and WebSocket. The graph is at `/app/data/graph.db` on the `server-data` volume |
+| `server` | 3000 | API and WebSocket. Knowledge graphs (one per project) are in `/app/data/graphs/` on the `server-data` volume |
 | `dashboard` | 3100 | Next.js dashboard |
 | `website` | 3200 | Public website and docs |
 

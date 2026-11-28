@@ -2,21 +2,23 @@
  * @module Analysis control
  *
  * Starts `POST /api/v1/analyze` for a project and follows
- * `GET /api/v1/analysis/status` until it finishes. The server runs one
- * analysis at a time, so the status shown is the server's current run.
+ * `GET /api/v1/analysis/status` (of the project shown) until it finishes.
+ * The server runs one analysis at a time; when it is analysing another
+ * project, the status bar says so.
  */
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { getAnalysisStatus, triggerAnalysis, type AnalysisStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from './page';
+import { useProjects } from '@/lib/projects-context';
 
 const RUNNING = (s: AnalysisStatus | undefined) =>
-  !!s && s.phase !== 'idle' && s.phase !== 'complete' && s.phase !== 'error';
+  !!s && ((s.phase !== 'idle' && s.phase !== 'complete' && s.phase !== 'error') || !!s.running);
 
 /** Whether a repository string is a git URL rather than a path on the API server. */
 export function isGitUrl(repository: string): boolean {
@@ -28,6 +30,12 @@ export function useAnalysisStatus() {
   const status = useApi(() => getAnalysisStatus(), []);
   const running = RUNNING(status.data);
   const { reload } = status;
+  const { reload: reloadProjects } = useProjects();
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) reloadProjects(); // health and "last analysed" changed
+    wasRunning.current = running;
+  }, [running, reloadProjects]);
   useEffect(() => {
     if (!running) return;
     const t = setTimeout(reload, 1500);
@@ -37,7 +45,17 @@ export function useAnalysisStatus() {
 }
 
 export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefined }) {
-  if (!status || status.phase === 'idle') return null;
+  if (!status) return null;
+  const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
+  if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
+    return (
+      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-text-secondary">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        Analysing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
+      </p>
+    );
+  }
+  if (status.phase === 'idle') return null;
   if (status.phase === 'error') {
     return (
       <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -80,6 +98,7 @@ export function AnalyzeButton({
   size?: 'sm' | 'md';
 }) {
   const [starting, setStarting] = useState(false);
+  const { reload: reloadProjects } = useProjects();
   const [error, setError] = useState<string | null>(null);
 
   async function start() {
@@ -87,6 +106,7 @@ export function AnalyzeButton({
     setError(null);
     try {
       await triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository } : { path: repository });
+      reloadProjects(); // a first analysis registers its project
       onStarted();
     } catch (err) {
       setError(errorMessage(err));

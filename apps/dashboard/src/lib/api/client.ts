@@ -14,6 +14,8 @@
  *   Nothing here substitutes defaults for failed calls.
  */
 
+import { getSelectedProject, setSelectedProject, withProject } from '../project-selection';
+
 /** Paths (page routes) that are reachable without a session. */
 const PUBLIC_PAGES = ['/login', '/setup', '/invite'];
 
@@ -94,9 +96,10 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
   const headers: Record<string, string> = { accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
 
+  const url = withProject(path);
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -112,6 +115,8 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
   if (!res.ok) {
     const error = await parseError(res, path);
     if (res.status === 401 && signOutOn401) void handleUnauthorized();
+    // The chosen project was deleted: fall back to the most recently analysed one
+    if (error.code === 'UNKNOWN_PROJECT' && getSelectedProject()) setSelectedProject(null);
     throw error;
   }
 

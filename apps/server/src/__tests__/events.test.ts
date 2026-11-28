@@ -48,7 +48,7 @@ async function analyze(): Promise<void> {
   expect(res.statusCode, res.body).toBe(202);
   for (let i = 0; i < 100; i++) {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete') return;
+    if (s.phase === 'complete' && !s.running) return;
     if (s.phase === 'error') throw new Error(s.error);
     await new Promise((r) => setTimeout(r, 100));
   }

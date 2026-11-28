@@ -2,6 +2,7 @@
  * Tests for the Header component.
  */
 
+import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Header from '../../components/header';
@@ -42,19 +43,19 @@ describe('Header', () => {
   });
 
   it('renders title and subtitle', () => {
-    render(<Header title="Analytics" subtitle="Analysis runs" />);
+    render(<Header title="Analytics" subtitle="Analysis runs" />, { wrapper: ProjectsProvider });
     expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeInTheDocument();
     expect(screen.getByText('Analysis runs')).toBeInTheDocument();
   });
 
   it('has no AI assistant control (there is no chat endpoint)', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     expect(screen.queryByText(/AI Assist/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/AI assistant/i)).not.toBeInTheDocument();
   });
 
   it('searches on Enter', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     const input = screen.getByLabelText('Search');
     fireEvent.change(input, { target: { value: 'lockfile' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -62,7 +63,7 @@ describe('Header', () => {
   });
 
   it('opens the account menu and moves focus into it', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
     const items = screen.getAllByRole('menuitem');
     expect(items).toHaveLength(2);
@@ -71,7 +72,7 @@ describe('Header', () => {
 
   it('signs out through the server and returns to /login', async () => {
     logout.mockResolvedValueOnce({ revoked: true, message: null });
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
@@ -80,14 +81,14 @@ describe('Header', () => {
 
   it('tells the login page when the server could not confirm the sign-out', async () => {
     logout.mockResolvedValueOnce({ revoked: false, message: 'store unavailable' });
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
   });
 
   it('opens the command palette with Ctrl+K and closes it with Escape', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(screen.getByRole('dialog', { name: 'Go to page' })).toBeInTheDocument();
     const input = screen.getByRole('combobox', { name: 'Search pages' });
@@ -99,7 +100,7 @@ describe('Header', () => {
   });
 
   it('navigates to the active palette option on Enter', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     const input = screen.getByRole('combobox', { name: 'Search pages' });
     fireEvent.change(input, { target: { value: 'rules' } });
@@ -108,7 +109,7 @@ describe('Header', () => {
   });
 
   it('renders the live indicator', () => {
-    render(<Header title="Test" />);
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
     expect(screen.getByTestId('live-indicator')).toBeInTheDocument();
   });
 });

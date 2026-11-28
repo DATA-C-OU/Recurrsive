@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, LogOut, Settings } from "lucide-react";
 import { useWebSocket } from "../hooks/useWebSocket";
@@ -9,12 +9,21 @@ import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
 import NotificationsPanel from "./notifications-panel";
 import CommandPalette from "./command-palette";
+import { useProjects } from "@/lib/projects-context";
+import { timeAgo } from "@/lib/format";
 
 interface HeaderProps {
   title: string;
   subtitle?: string;
   /** Page-level actions rendered under the title row. */
   actions?: ReactNode;
+}
+
+/** Pages that show one project's analysis (the header names it). */
+const PROJECT_PAGES = ["/opportunities", "/findings", "/health", "/analytics", "/reports", "/timeline", "/snapshots", "/system-map", "/search", "/policies"];
+
+function isProjectPage(pathname: string): boolean {
+  return pathname === "/" || PROJECT_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 /** Role pill colours (text meets 4.5:1 on the pill background). */
@@ -33,6 +42,9 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { status, clientCount } = useWebSocket({ autoConnect: true });
   const { user, logout } = useAuth();
+  const pathname = usePathname();
+  const { active, selected } = useProjects();
+  const showProject = isProjectPage(pathname) && active;
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -106,6 +118,13 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
             {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:hidden">{subtitle}</p>}
+            {showProject && (
+              <p className="mt-0.5 truncate text-xs text-text-secondary">
+                <span className="text-text-primary">{active.name}</span>
+                {selected ? "" : " (latest analysed)"}
+                {active.lastAnalysis ? ` · analysed ${timeAgo(active.lastAnalysis)}` : " · not analysed yet"}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-3">

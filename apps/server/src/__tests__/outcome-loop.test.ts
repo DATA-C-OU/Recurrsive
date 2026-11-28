@@ -23,7 +23,7 @@ async function analyze(): Promise<void> {
   expect(res.statusCode, res.body).toBe(202);
   for (let i = 0; i < 100; i++) {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete') return;
+    if (s.phase === 'complete' && !s.running) return;
     if (s.phase === 'error') throw new Error(s.error);
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -114,16 +114,19 @@ describe('outcome verification loop', () => {
   it('restores the last analysed project after a restart, with its decisions', async () => {
     const before = await opportunities();
     const decided = before.find((o) => o.status === 'validated');
-    const { state } = await import('../state.js');
-    await state.dispose(); // what a restart loses: everything in memory
-    expect(state.isInitialized()).toBe(false);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).statusCode).toBe(404);
-
-    expect(await state.restoreLastProject()).toBe(true);
+    const { projects } = await import('../project-states.js');
+    await projects.closeAll(); // what a restart loses: everything in memory
+    expect(projects.current().isInitialized()).toBe(false);
+    expect(await projects.restoreLast()).toBe(true);
+    expect(projects.current().isInitialized()).toBe(true);
     const after = await opportunities();
     expect(after.map((o) => o.id).sort()).toEqual(before.map((o) => o.id).sort());
     if (decided) expect(after.find((o) => o.id === decided.id)?.status).toBe('validated');
     expect((await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).statusCode).toBe(200);
+
+    // Even without the boot's restore, the first request reopens the most recent project from the store
+    await projects.closeAll();
+    expect((await opportunities()).map((o) => o.id).sort()).toEqual(before.map((o) => o.id).sort());
     const metrics = (await app.inject({ method: 'GET', url: '/api/v1/metrics/performance', headers: auth })).json().data as Array<{ label: string; value: string }>;
     expect(metrics.find((m) => m.label === 'Source lines')?.value).not.toBe('0');
   });

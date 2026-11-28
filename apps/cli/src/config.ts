@@ -218,7 +218,12 @@ export interface ApiResponse {
 /** Perform a request and return the raw (not unwrapped) response. Throws on non-2xx. */
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<ApiResponse> {
   const base = resolveServerUrl(options.server);
-  const url = `${base}${path}`;
+  // --project / RECURRSIVE_PROJECT: which project's analysis the server reads (default: the most recent)
+  const project = process.env['RECURRSIVE_PROJECT']?.trim();
+  const scoped = project && path.startsWith('/api/v1/') && !/[?&]project=/.test(path)
+    ? `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`
+    : path;
+  const url = `${base}${scoped}`;
   const method = (options.method ?? 'GET').toUpperCase();
 
   // Named so sessions and audit entries say which client made them

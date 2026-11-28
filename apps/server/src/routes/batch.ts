@@ -8,9 +8,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { checkLocalPath } from '../security/paths.js';
 import { store } from '../store.js';
-import { state } from '../state.js';
+import { projects } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -98,16 +97,11 @@ async function runBatchAnalysis(batchId: string): Promise<void> {
     await store.set<BatchRun>('batches', batchId, currentBatch);
 
     try {
-      // Validate path safety (allowed roots, symlinks resolved)
-      const check = await checkLocalPath(project.path);
-      if (!check.ok) throw new Error(check.reason);
-
-      // Initialize state for this project and run analysis
-      if (state.isInitialized()) {
-        await state.dispose();
-      }
-      await state.initialize(check.path);
-      await state.runAnalysis();
+      // Same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
+      const started = await projects.start({ path: project.path, trigger: 'batch' });
+      await started.done;
+      const status = started.state.getAnalysisStatus();
+      if (status.phase === 'error') throw new Error(status.error ?? 'Analysis failed');
 
       // Mark success
       const afterBatch = await store.get<BatchRun>('batches', batchId);

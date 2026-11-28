@@ -53,7 +53,7 @@ with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
 prunes one source's snapshot in a transaction. Traversals use recursive CTEs
 (`graph/src/queries/builders.ts`), and each query is tested against a real
 SQLite graph. SQLite is the only graph store. The server keeps it at
-`GRAPH_DB_PATH`, and the CLI at `.recurrsive/graph.db`.
+`GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.
 
 ### Rules (`packages/analyzers`)
 
