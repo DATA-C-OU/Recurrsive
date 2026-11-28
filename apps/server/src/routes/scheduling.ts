@@ -350,6 +350,12 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     if (!(await store.delete('schedules', request.params.id))) {
       return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
     }
+    // Its runs and generated files go with it
+    for (const [id, run] of await store.entries<ReportRun>('schedule_runs')) {
+      if (run.scheduleId !== request.params.id) continue;
+      for (const file of run.files ?? []) await store.delete('schedule_files', `${run.id}:${file.format}`);
+      await store.delete('schedule_runs', id);
+    }
     return reply.status(204).send();
   });
 

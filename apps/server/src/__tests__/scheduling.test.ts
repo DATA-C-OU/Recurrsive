@@ -151,6 +151,12 @@ describe('scheduled reports', () => {
 
     const after = (await app.inject({ method: 'GET', url: `/api/v1/opportunities/${target.id}?project=${project.id}`, headers: auth })).json().data;
     expect(after.status).toBe('validated');
+
+    // Deleting the schedule removes its runs and files
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/schedules/${schedule.id}`, headers: auth })).statusCode).toBe(204);
+    const history = (await app.inject({ method: 'GET', url: '/api/v1/schedules/history', headers: auth })).json().data as Array<{ scheduleId: string }>;
+    expect(history.some((r) => r.scheduleId === schedule.id)).toBe(false);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/runs/${run.id}/markdown`, headers: auth })).statusCode).toBe(404);
     const outcomes = (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${project.id}`, headers: auth })).json().data as Array<{ kind: string; opportunityId: string }>;
     expect(outcomes.some((o) => o.kind === 'validated' && o.opportunityId === target.id)).toBe(true);
   });
