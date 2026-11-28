@@ -119,6 +119,7 @@ describe('access policy', () => {
     }
     expect((await call('PUT', '/api/v1/sso/providers/okta', tokens.viewer)).statusCode).toBe(403);
     expect((await call('PATCH', '/api/v1/config', tokens.viewer)).statusCode).toBe(403);
-    expect((await call('POST', '/api/v1/secrets', tokens.analyst)).statusCode).toBe(403);
+    expect((await call('PUT', '/api/v1/git-credentials/github.com', tokens.analyst)).statusCode).toBe(403);
+    expect((await call('POST', '/api/v1/push-hook/secret', tokens.analyst)).statusCode).toBe(403);
   });
 });

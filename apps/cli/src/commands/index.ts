@@ -26,5 +26,4 @@ export { registerComparisonsCommand } from './comparisons.js';
 export { registerExportCommand } from './export.js';
 export { registerNotificationsCommand } from './notifications.js';
 export { registerProjectsCommand } from './projects.js';
-export { registerSecretsCommand } from './secrets.js';
 export { registerLoginCommand } from './login.js';

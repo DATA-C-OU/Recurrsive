@@ -126,7 +126,7 @@ export function registerOperationsPrompts(server: McpServer): void {
                 ``,
                 `## 3. Sensitive Changes`,
                 `List the requests that changed access or configuration: users, invites, API keys, sessions, `,
-                `webhooks, secrets, repository tokens, rules and configuration (the admin and write action classes).`,
+                `webhooks, repository tokens, rules and configuration (the admin and write action classes).`,
                 ``,
                 `## 4. Anomalies`,
                 `- Unusual volumes, times or sources`,

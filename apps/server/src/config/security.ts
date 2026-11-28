@@ -50,10 +50,9 @@ export function securityConfigProblems(env: NodeJS.ProcessEnv = process.env): st
   const jwt = weakSecretReason(env['JWT_SECRET']);
   if (jwt) problems.push(`JWT_SECRET ${jwt}`);
 
-  if (env['ENABLE_ENTERPRISE'] !== 'false') {
-    const key = weakSecretReason(env['SECRETS_ENCRYPTION_KEY']);
-    if (key) problems.push(`SECRETS_ENCRYPTION_KEY ${key} (required while enterprise routes are enabled)`);
-  }
+  // Encrypts repository tokens and the push webhook secret at rest
+  const key = weakSecretReason(env['SECRETS_ENCRYPTION_KEY']);
+  if (key) problems.push(`SECRETS_ENCRYPTION_KEY ${key}`);
 
   if (env['ALLOW_DEMO_USERS'] === 'true') {
     problems.push('ALLOW_DEMO_USERS=true: demo accounts (admin/admin, …) are never allowed in production');

@@ -23,7 +23,6 @@
  * - `comparisons` — Compare analysis runs side-by-side
  * - `export` — Export analysis data
  * - `projects` — Multi-project management
- * - `secrets` — Secret rotation and audit
  * - `login` — Authenticate with the server
  * - `logout` — Remove saved credentials
  * - `whoami` — Show current user
@@ -54,7 +53,6 @@ import { registerAnalyticsCommand } from './commands/analytics.js';
 import { registerComparisonsCommand } from './commands/comparisons.js';
 import { registerExportCommand } from './commands/export.js';
 import { registerProjectsCommand } from './commands/projects.js';
-import { registerSecretsCommand } from './commands/secrets.js';
 import { registerLoginCommand } from './commands/login.js';
 
 /**
@@ -103,7 +101,6 @@ export function createProgram(): Command {
   registerComparisonsCommand(program);
   registerExportCommand(program);
   registerProjectsCommand(program);
-  registerSecretsCommand(program);
   registerLoginCommand(program);
 
   return program;

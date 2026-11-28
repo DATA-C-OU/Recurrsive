@@ -371,14 +371,6 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(writes.events.every((e: { action: string }) => e.action === 'write')).toBe(true);
   });
 
-  it('list_secrets lists metadata and never a value', async () => {
-    expect(await toolJson('list_secrets')).toEqual({ secrets: [], total: 0 });
-    await api('POST', '/api/v1/secrets', { key: 'DEPLOY_TOKEN', value: 'value-that-must-not-leak', description: 'deploys' });
-    const { text, isError } = await callTool('list_secrets');
-    expect(isError).toBe(false);
-    expect(JSON.parse(text)).toMatchObject({ total: 1, secrets: [{ key: 'DEPLOY_TOKEN', description: 'deploys' }] });
-    expect(text).not.toContain('value-that-must-not-leak');
-  });
 
   it('the project, timeline and analytics resources render the server\'s data', async () => {
     const list = await readResource('recurrsive://projects/list');

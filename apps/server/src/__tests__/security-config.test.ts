@@ -32,8 +32,8 @@ describe('startup security configuration', () => {
     expect(() => assertSecureConfig(prod(extra))).toThrow(InsecureConfigError);
   });
 
-  it('does not require the encryption key when enterprise routes are disabled', () => {
-    expect(securityConfigProblems(prod({ SECRETS_ENCRYPTION_KEY: undefined, ENABLE_ENTERPRISE: 'false' }))).toEqual([]);
+  it('requires the encryption key even with enterprise routes off (repository tokens and the push secret use it)', () => {
+    expect(securityConfigProblems(prod({ SECRETS_ENCRYPTION_KEY: undefined, ENABLE_ENTERPRISE: 'false' })).some((p) => p.startsWith('SECRETS_ENCRYPTION_KEY'))).toBe(true);
   });
 
   it('does not block development', () => {

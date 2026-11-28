@@ -35,7 +35,6 @@ These commands read those files:
 | `webhooks list/add/remove/enable/disable/test/deliveries/events` | `/api/v1/webhooks…` |
 | `notifications channels/test/history` | `/api/v1/notifications/…` |
 | `audit list/export` (admin) | `/api/v1/audit` |
-| `secrets list/rotate/audit-log` (admin) | `/api/v1/secrets…` |
 
 ### Server and credentials
 

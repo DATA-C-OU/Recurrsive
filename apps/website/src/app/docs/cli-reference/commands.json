@@ -416,26 +416,6 @@
   ]
  },
  {
-  "name": "secrets",
-  "usage": "secrets",
-  "description": "Secret metadata, rotation and audit log (admin role)",
-  "options": [],
-  "subcommands": [
-   [
-    "list",
-    "List secrets (metadata only — values are never returned)"
-   ],
-   [
-    "rotate <idOrKey>",
-    "Rotate a secret (by ID, ID prefix or key name)"
-   ],
-   [
-    "audit-log",
-    "Show recent secret access and rotation events"
-   ]
-  ]
- },
- {
   "name": "login",
   "usage": "login [options]",
   "description": "Sign in to a Recurrsive server and save the session token",

@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 28 tools, 11 resources and 14 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 27 tools, 11 resources and 14 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -11,7 +11,7 @@ It works in two ways, and each tool says which one it uses:
   (`include_reasoning`, `explain_entity` with `RECURRSIVE_LLM_API_KEY`).
 - **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
   server's data through its API: projects, the timeline of recorded analyses, search, reports, batches,
-  webhooks, the audit log and secret metadata. They need the server's address and an API key.
+  webhooks and the audit log. They need the server's address and an API key.
 
 ## Setup
 
@@ -112,7 +112,6 @@ Server-backed (role needed on the server):
 | `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
-| `list_secrets` | Secret metadata (never values); needs the enterprise routes | admin |
 
 The timeline, search, report and analytics read the server's **current project**: the one it analysed
 most recently. Choosing another project per request is not available yet (docs/ROADMAP.md, product gap 3).

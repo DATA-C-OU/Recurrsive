@@ -9,7 +9,7 @@
  */
 
 import { store } from './store.js';
-import { decryptSecret, encryptSecret } from './routes/secrets.js';
+import { decryptSecret, encryptSecret } from './secret-box.js';
 
 const TABLE = 'git_credentials';
 

@@ -32,7 +32,6 @@ const SERVER_TOOLS = [
   'export_report',
   'start_batch_analysis', 'get_batch_status',
   'list_webhooks', 'register_webhook', 'manage_webhook',
-  'list_secrets',
 ];
 
 const LOCAL_RESOURCES = [

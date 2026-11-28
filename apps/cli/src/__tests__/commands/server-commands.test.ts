@@ -53,11 +53,6 @@ const project = {
   healthScore: 66, lastAnalysis: '2026-11-27T20:32:31.864Z', createdAt: '2026-11-27T20:32:26.494Z', updatedAt: '2026-11-27T20:32:31.864Z',
 };
 const neverAnalysed = { ...project, id: 'b1', name: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null };
-const secret = {
-  id: 'ae052eaa-f5a7-4b85-9549-3ce10b6d4468', key: 'DB_PASSWORD', description: '', backend: 'local', version: 1, tags: [],
-  createdBy: 'api-user', lastRotated: null, rotationIntervalDays: 0, expiresAt: null,
-  createdAt: '2026-11-27T20:32:26.502Z', updatedAt: '2026-11-27T20:32:26.502Z',
-};
 const webhook = {
   id: 'wh_000d64b8e2972c28', url: 'https://example.com/hook', events: ['analysis.complete'], active: true,
   created_at: '2026-11-27T20:32:31.865Z', delivery_count: 0, failure_count: 0,
@@ -101,42 +96,6 @@ describe('projects', () => {
   });
 });
 
-// ── secrets ────────────────────────────────────────────────────────────────
-
-describe('secrets', () => {
-  it('list reads GET /api/v1/secrets', async () => {
-    api.on('GET /api/v1/secrets', { body: { data: [secret], total: 1 } });
-    const { output } = await run('secrets', 'list');
-    expect(output).toContain('DB_PASSWORD');
-    expect(output).toContain('manual');
-  });
-
-  it('rotate resolves the key name and calls POST /api/v1/secrets/{id}/rotate', async () => {
-    api.on('GET /api/v1/secrets', { body: { data: [secret], total: 1 } });
-    api.on(`POST /api/v1/secrets/${secret.id}/rotate`, {
-      body: { data: { ...secret, version: 2, lastRotated: '2026-11-27T20:43:33.774Z' }, message: 'Secret rotated to version 2' },
-    });
-    const { output, exitCode } = await run('secrets', 'rotate', 'DB_PASSWORD');
-    expect(exitCode).toBe(0);
-    expect(last()).toMatchObject({ method: 'POST', path: `/api/v1/secrets/${secret.id}/rotate`, body: {} });
-    expect(output).toContain('v1 → v2');
-  });
-
-  it('audit-log reads GET /api/v1/secrets/audit/log', async () => {
-    api.on('GET /api/v1/secrets/audit/log', {
-      body: { data: [{ id: 'a1', secretId: secret.id, secretKey: 'DB_PASSWORD', action: 'rotated', actor: 'api-user', timestamp: '2026-11-27T20:43:33.774Z', metadata: {} }], total: 1 },
-    });
-    const { output } = await run('secrets', 'audit-log');
-    expect(output).toContain('ROTATED');
-  });
-
-  it('shows a 403 for non-admin roles', async () => {
-    api.on('GET /api/v1/secrets', { status: 403, body: { error: 'Forbidden', message: 'This action requires the admin role' } });
-    const { output, exitCode } = await run('secrets', 'list');
-    expect(exitCode).toBe(1);
-    expect(output).toContain('Permission denied (HTTP 403): This action requires the admin role');
-  });
-});
 
 // ── analytics ──────────────────────────────────────────────────────────────
 

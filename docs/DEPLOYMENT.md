@@ -46,7 +46,7 @@ Set them in the service environment:
 (`NODE_ENV=production`) refuses to start when:
 
 - `JWT_SECRET` is missing, shorter than 32 characters or a known placeholder;
-- `SECRETS_ENCRYPTION_KEY` is missing while enterprise routes are on;
+- `SECRETS_ENCRYPTION_KEY` (encrypts repository tokens and the push webhook secret) is missing or weak;
 - `ALLOW_DEMO_USERS=true`.
 
 ## Checklist

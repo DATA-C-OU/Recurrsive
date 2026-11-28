@@ -7,7 +7,7 @@
  * - **Local** (analyze, inspect, governance): run the analysis engine in this
  *   process on a directory of this machine (`analyze_project` first).
  * - **Server-backed** (projects, timeline, search, export, batch, webhooks,
- *   secrets): read or change a Recurrsive server's data through its API
+ *   audit): read or change a Recurrsive server's data through its API
  *   (`RECURRSIVE_API_URL` and `RECURRSIVE_API_KEY`).
  *
  * @packageDocumentation
@@ -23,7 +23,6 @@ import { registerSearchTools } from './search.js';
 import { registerExportTools } from './export.js';
 import { registerBatchTools } from './batch.js';
 import { registerWebhookTools } from './webhooks.js';
-import { registerSecretTools } from './secrets.js';
 
 /**
  * Register all MCP tools with the server.
@@ -42,5 +41,4 @@ export function registerTools(server: McpServer): void {
   registerExportTools(server);
   registerBatchTools(server);
   registerWebhookTools(server);
-  registerSecretTools(server);
 }

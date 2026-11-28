@@ -1,62 +1,11 @@
 /**
  * @module Platform API
  *
- * Secrets and SAML single sign-on.
+ * SAML single sign-on.
  */
 
 import { apiFetch, apiFetchPage, apiSend, seg } from './client';
 import type { Role } from '../auth-context';
-
-// ─── Secrets ─────────────────────────────────────────────────────────────────
-
-export interface Secret {
-  id: string;
-  key: string;
-  description: string;
-  backend: 'local' | 'vault' | 'aws' | 'azure' | 'gcp' | string;
-  version: number;
-  tags: string[];
-  createdBy: string;
-  lastRotated: string | null;
-  rotationIntervalDays: number;
-  expiresAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SecretAuditEntry {
-  id: string;
-  secretId: string;
-  secretKey: string;
-  action: string;
-  actor: string;
-  timestamp: string;
-}
-
-/** `GET /api/v1/secrets` — metadata only; values are never returned. */
-export async function getSecrets(): Promise<Secret[]> {
-  return (await apiFetchPage<Secret>('/api/v1/secrets')).data;
-}
-
-/** `GET /api/v1/secrets/audit/log` */
-export async function getSecretAuditLog(): Promise<SecretAuditEntry[]> {
-  return (await apiFetchPage<SecretAuditEntry>('/api/v1/secrets/audit/log')).data;
-}
-
-/** `POST /api/v1/secrets` */
-export function createSecret(input: { key: string; value: string; description?: string }): Promise<Secret> {
-  return apiFetch<Secret>('/api/v1/secrets', { method: 'POST', body: input });
-}
-
-/** `DELETE /api/v1/secrets/:id` */
-export function deleteSecret(id: string): Promise<void> {
-  return apiSend(`/api/v1/secrets/${seg(id)}`, { method: 'DELETE' });
-}
-
-/** `POST /api/v1/secrets/:id/rotate` — stores `newValue` as the next version. */
-export function rotateSecret(id: string, newValue: string): Promise<Secret> {
-  return apiFetch<Secret>(`/api/v1/secrets/${seg(id)}/rotate`, { method: 'POST', body: { newValue } });
-}
 
 // ─── SAML SSO ────────────────────────────────────────────────────────────────
 
