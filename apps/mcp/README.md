@@ -57,6 +57,7 @@ Other clients take the same command in their configuration:
 | `RECURRSIVE_API_URL` | server-backed tools | The server's address (default `http://localhost:3000`) |
 | `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`. Create one in the dashboard under Settings → API keys (admins only). A key carries the role of the admin who created it. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
+| `RECURRSIVE_PROJECT` | server-backed tools | Project id or slug the tools read when the server holds several repositories (default: the one analysed most recently). |
 | `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log

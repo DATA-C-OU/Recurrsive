@@ -210,6 +210,12 @@ describe('before the server has analysed anything', () => {
 // ---------------------------------------------------------------------------
 
 describe('configuration and credential errors', () => {
+  it('RECURRSIVE_PROJECT names an unknown project: says how to choose one', async () => {
+    const { text, isError } = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('get_timeline'));
+    expect(isError).toBe(true);
+    expect(text).toMatch(/no project "no-such-project".*Set RECURRSIVE_PROJECT/);
+  });
+
   it('an unreachable server says to start it or set RECURRSIVE_API_URL', async () => {
     const url = `http://127.0.0.1:${await unusedPort()}`;
     const { text, isError } = await withEnv({ RECURRSIVE_API_URL: url }, () => callTool('list_projects'));
