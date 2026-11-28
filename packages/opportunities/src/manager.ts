@@ -45,6 +45,22 @@ export type ExportFormat = 'json' | 'markdown' | 'sarif';
 // Manager
 // ---------------------------------------------------------------------------
 
+/** No opportunity with this ID. */
+export class OpportunityNotFoundError extends Error {
+  constructor(readonly id: string) {
+    super(`Opportunity not found: ${id}`);
+    this.name = 'OpportunityNotFoundError';
+  }
+}
+
+/** The requested status change is not allowed from the current status. */
+export class InvalidTransitionError extends Error {
+  constructor(readonly from: OpportunityStatus, readonly to: OpportunityStatus, readonly allowed: OpportunityStatus[]) {
+    super(`Invalid status transition: "${from}" → "${to}". Allowed transitions: ${allowed.length > 0 ? allowed.join(', ') : 'none (terminal state)'}`);
+    this.name = 'InvalidTransitionError';
+  }
+}
+
 /**
  * Manages the full lifecycle of opportunities: creation, status updates,
  * filtering, ranking, persistence, import/export.
@@ -97,13 +113,13 @@ export class OpportunityManager {
   updateStatus(id: string, status: OpportunityStatus, reason?: string): Opportunity {
     const opp = this.store.get(id);
     if (!opp) {
-      throw new Error(`Opportunity not found: ${id}`);
+      throw new OpportunityNotFoundError(id);
     }
 
     // Validate status transition
     const validTransitions: Record<OpportunityStatus, OpportunityStatus[]> = {
       proposed:     ['accepted', 'rejected', 'archived'],
-      accepted:     ['in_progress', 'rejected', 'archived'],
+      accepted:     ['in_progress', 'rejected', 'archived', 'proposed'], // proposed = reopen the decision
       in_progress:  ['implemented', 'rejected', 'archived'],
       implemented:  ['validated', 'rejected'],
       validated:    [],
@@ -113,10 +129,7 @@ export class OpportunityManager {
 
     const allowed = validTransitions[opp.status];
     if (allowed && !allowed.includes(status)) {
-      throw new Error(
-        `Invalid status transition: "${opp.status}" → "${status}". ` +
-        `Allowed transitions: ${allowed.length > 0 ? allowed.join(', ') : 'none (terminal state)'}`,
-      );
+      throw new InvalidTransitionError(opp.status, status, allowed);
     }
 
     const now = new Date().toISOString();

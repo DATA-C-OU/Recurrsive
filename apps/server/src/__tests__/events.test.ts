@@ -132,3 +132,14 @@ describe('outbound events', () => {
     net.failNext = 0;
   });
 });
+
+describe('request handling', () => {
+  it('treats an empty JSON body as no body, but still rejects malformed and prototype-polluting JSON', async () => {
+    const empty = await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { ...auth, 'content-type': 'application/json' }, payload: '' });
+    expect(empty.statusCode).not.toBe(400);
+    const bad = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: { ...auth, 'content-type': 'application/json' }, payload: '{"url":' });
+    expect(bad.statusCode).toBe(400);
+    const poisoned = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: { ...auth, 'content-type': 'application/json' }, payload: '{"__proto__":{"admin":true},"url":"https://x.example.com","events":["analysis.complete"]}' });
+    expect(poisoned.statusCode).toBe(400);
+  });
+});

@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { InvalidTransitionError, OpportunityNotFoundError } from '@recurrsive/opportunities';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { createLogger } from '@recurrsive/core';
@@ -162,12 +163,15 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         const updated = await state.updateOpportunityStatus(id, status, reason);
         return reply.status(200).send({ data: updated });
       } catch (err) {
+        if (err instanceof InvalidTransitionError) {
+          return reply.status(409).send({ error: 'Conflict', message: err.message, allowed: err.allowed });
+        }
+        if (err instanceof OpportunityNotFoundError) {
+          return reply.status(404).send({ error: 'Not Found', message: err.message });
+        }
         const message = err instanceof Error ? err.message : String(err);
         logger.error('Failed to update opportunity status', { error: message, id });
-        return reply.status(404).send({
-          error: 'Not found',
-          message,
-        });
+        return reply.status(500).send({ error: 'Internal Server Error', message: 'Could not update the opportunity' });
       }
     },
   );

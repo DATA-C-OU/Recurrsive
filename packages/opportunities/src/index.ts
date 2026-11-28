@@ -7,7 +7,7 @@
  */
 
 // Manager
-export { OpportunityManager } from './manager.js';
+export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError } from './manager.js';
 export type { OpportunityFilters, ExportFormat } from './manager.js';
 
 // Ranking

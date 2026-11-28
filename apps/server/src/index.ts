@@ -120,6 +120,20 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
     },
   });
 
+  // An empty body sent with Content-Type: application/json (common in HTTP
+  // clients for bodiless POST/DELETE) means "no body", not a 400. Everything
+  // else goes through Fastify's own parser (prototype-poisoning protection).
+  const defaultJsonParser = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    const text = typeof body === 'string' ? body : body.toString('utf8');
+    if (text.trim() === '') {
+      done(null, undefined);
+      return;
+    }
+    defaultJsonParser(request, text, done);
+  });
+
   // Register rate limiting (skip if explicitly disabled)
   const envLimit = Number(process.env['RATE_LIMIT_MAX'] ?? '');
   const rateLimitMax = options?.rateLimitMax ?? (Number.isInteger(envLimit) && envLimit >= 0 && process.env['RATE_LIMIT_MAX'] ? envLimit : 100);
