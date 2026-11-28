@@ -4,7 +4,7 @@ Rule: an item is ✅ only when verified end to end by running something (a test 
 
 The previous roadmap marked every component "✅ Complete" without enforcement; it is in git history.
 
-## Current state (v0.5.7, 2026-11-27)
+## Current state (v0.5.7, 2026-11-28)
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -12,19 +12,23 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Lint | ✅ | `pnpm lint` 0 errors (was dashboard 107, cli 13, server 1); `react-hooks/set-state-in-effect` downgraded to warn, 19 sites to move to a shared data hook |
 | Unit tests | ✅ | `turbo run test --force`: 2,422 passed, 0 failed, hermetic |
 | Dashboard/website typecheck | ✅ | added `typecheck` scripts (were unchecked; test type errors fixed) |
-| CI | ✅ | GitHub Actions (build, typecheck, lint, hermetic tests) green on `claude/validation-baseline` — run #2, 2026-11-27 |
+| CI | ✅ | GitHub Actions (build, typecheck, lint, hermetic tests, PostgreSQL 17 service for the store contract) on `claude/validation-baseline` |
+| Production | ✅ | EasyPanel serves the latest server build (verified 2026-11-28 from the live OpenAPI and behaviour: unknown fields 400, 12-char password policy, setup locked by `SETUP_TOKEN`). ⛔ First admin not yet created: needs the owner's `SETUP_TOKEN` |
+| Dogfooding | ✅ | `recurrsive analyze .` on this repository: 583 files in 2.3 s → 11 opportunities; the server-side ones fixed (unvalidated write endpoints, swallowed error, env docs), one rule's precision improved (blocking I/O only where requests are served: 20 → 2 hits) |
 | CLI `analyze` on a local repo | ✅ | shared pipeline; WeRhythm (1,308 files): 12,996 entities, 128 findings → 9 ranked opportunities in ~6 s, spot-checked true positives; end-to-end CLI tests |
-| Knowledge graph / digital twin | 🟡 | deterministic UUIDv5 IDs (identical across runs, tested); SQLite snapshot sync upserts and prunes stale nodes; AGE backend still unverified |
+| Knowledge graph / digital twin | ✅ | deterministic UUIDv5 IDs (identical across runs, tested); SQLite snapshot sync upserts and prunes stale nodes; every query builder tested on a real SQLite graph; the unverified, injectable Apache AGE backend removed |
 | Extraction | ✅ | `@recurrsive/engine`: TypeScript compiler AST (TS/JS/TSX) and tree-sitter (Python) → typed `ProjectFacts`; regex `parsers` package removed; Go not yet supported |
-| Collectors | 🟡 | repository facts now come from the engine; runtime collectors (Langfuse, Helicone, OTel, APM, cost) not yet feeding impact quantification |
+| Collectors | ❌ | repository facts come from the engine; `packages/collectors` is not imported by any product code. Being rebuilt as runtime evidence sources (Langfuse, Helicone, git churn) feeding impact estimators (in progress, agent paused by the spend limit) |
 | Analyzers | ✅ | 41 rules in 11 analyzers over typed facts; each states detection precision + basis (= confidence); fixture tests for true positives and near-misses |
 | Reasoning | ✅ | explanation-only: zod-validated, rejects invented figures; multi-agent debate/specialists removed |
 | Opportunities / impact | ✅ | deterministic builder (no LLM); one ranking formula; impact `not_quantified` with the missing data named until runtime evidence exists |
 | Reports (HTML/SARIF) | ✅ | one SARIF implementation, validated against the official OASIS 2.1.0 schema in tests; HTML report hardened against hostile imported data (test) |
-| Server security | 🟡 | verified SAML; production refuses weak secrets/demo users/open CORS; deny-by-default access on all routes (enumeration test); server-side sessions (logout/revocation, finite refresh, revoke on password/role change; tested); atomic setup claim (concurrency test); rate limit keyed on proxy-aware `request.ip` (`TRUST_PROXY` hop count); SSRF guard with connect-time address checks (30 tests); audit log redacts `?token=`; strict CSP. Open: tenant isolation (needs persistence rework) |
-| Persistence | ❌ | generic kv JSONB, no migrations/tenancy |
-| Dashboard | 🟡 | wired to API; fake chat; errors shown as zeros |
-| MCP | ❌ | 27/42 tools always 401 |
+| Server security | 🟡 | verified SAML; production refuses weak secrets/demo users/open CORS; deny-by-default access on all routes (enumeration test); server-side sessions (logout/revocation, finite refresh, revoke on password/role change; tested); atomic setup claim (concurrency test); rate limit keyed on proxy-aware `request.ip` (`TRUST_PROXY` hop count); SSRF guard with connect-time address checks (30 tests); audit log redacts `?token=`; strict CSP. Write endpoints validated by JSON schemas with one password policy; unknown fields rejected |
+| Persistence | ✅ | one document-store contract, SQLite or PostgreSQL, both run by the same contract tests (ordering, NUL bytes, concurrent claims); multi-tenancy removed (it scoped nothing) |
+| Events | ✅ | webhooks fire for analysis, new opportunities, decisions and verified/regressed outcomes, with retries and stable delivery IDs; Slack for what needs a person (end-to-end test) |
+| Dashboard | 🟡 | rewrite in progress (cookie sessions, real data states, settings on the real config/rules APIs); paused by the spend limit |
+| CLI | ✅ | server commands against the real API (smoke-tested against a running server 2026-11-28); local commands read `analyze` output |
+| MCP | 🟡 | 33 tools; the server-backed ones being fixed (agent paused) |
 | Website | 🟡 | fictional pages removed (cloud, billing, partners, marketplace, pricing, about, blog); contact routes to GitHub; API example matches the real endpoint. Landing/product copy still to be rewritten for the chosen positioning |
 
 ## Phase 0 — Stop the bleeding (now)
@@ -51,12 +55,13 @@ connect → digital twin → evidence-backed findings → ranked opportunities w
 - [ ] Evidence-based impact estimators from runtime data (Langfuse/Helicone usage → LLM cost ranges; APM → latency)
 - [x] LLM output zod-validated, restricted to explanation
 - [x] CI gate: `recurrsive analyze --fail-on <severity>` exits 2
-- [ ] Postgres schema with migrations, transactions, tenant scoping
+- [x] Store verified on PostgreSQL and SQLite (contract tests in CI); tenancy removed rather than faked
 - [x] Outcome verification: decisions persist and carry over between runs; implemented opportunities are validated when their rule stops firing (before/after occurrences recorded), progress and regressions logged (`GET /api/v1/outcomes`); end-to-end server test
 - [x] Confidence calibration from the project's decisions (Beta-binomial on confirmations vs. false-positive rejections)
 - [x] Rules catalogue with per-deployment enable/disable (`GET/PUT /api/v1/rules`)
 - [x] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
-- [ ] CLI/MCP/dashboard authenticated end to end against the server
+- [ ] CLI ✅ / MCP / dashboard authenticated end to end against the server
+- [x] Webhooks and notifications driven by real events
 
 ## Removed (fabricated or hollow) — 2026-11-27
 
@@ -66,6 +71,8 @@ Recurrsive Cloud tiers/prices/SLAs, partners & certification, marketplace, ecosy
 (installs that loaded nothing), intelligence packs (could never be created), confidence "predictions",
 experiments. Real replacements planned: a rules catalogue with per-project rule configuration (instead of
 plugins/packs) and an outcome-verification loop (instead of confidence predictions).
+
+Also removed 2026-11-28: multi-tenant routes and data masking (stored settings nothing enforced), the Apache AGE graph backend, fake config settings (`/config/features`, toggles nothing read), webhook events nothing emitted, the plugin SDK and aspirational architecture docs.
 
 The hand-written OpenAPI files (28 of ~200 operations) were replaced by a document generated from the
 registered routes (`GET /api/v1/openapi.json`), including each operation's required role.
