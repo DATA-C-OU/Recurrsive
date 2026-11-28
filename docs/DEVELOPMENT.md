@@ -1,239 +1,58 @@
-# Development Guide
+# Development
 
 ## Prerequisites
 
-- **Node.js** ≥ 20.x
-- **pnpm** ≥ 9.x (`corepack enable && corepack prepare pnpm@latest --activate`)
-- **Docker** (optional, for PostgreSQL + Apache AGE)
+- Node.js 22 and pnpm 9 (`corepack enable`)
+- git (the inventory uses `git ls-files`)
+- Optional: Docker, to run PostgreSQL for the store's contract tests
 
-## Quick Start
-
-```bash
-# Clone the repository
-git clone https://github.com/Talomia/Recurrsive.git
-cd Recurrsive
-
-# Install dependencies
-pnpm install
-
-# Build all packages
-pnpm build
-
-# Run tests
-pnpm test
-
-# Start the API server in development mode
-pnpm dev --filter @recurrsive/server
-
-# Start the dashboard in development mode
-pnpm dev --filter @recurrsive/dashboard
-```
-
-## Project Structure
-
-```
-Recurrsive/
-├── apps/
-│   ├── cli/                    # CLI application
-│   ├── dashboard/              # Next.js web dashboard
-│   ├── mcp/                    # MCP server for AI assistants
-│   ├── server/                 # REST + WebSocket API server
-│   └── website/                # Marketing website (Next.js 16)
-├── packages/
-│   ├── core/                   # Shared types, schemas, utilities
-│   ├── graph/                  # Knowledge graph (SQLite/AGE)
-│   ├── collectors/             # Data collectors (14 collectors)
-│   ├── parsers/                # Language parsers (TypeScript, Python, Go)
-│   ├── analyzers/              # 13 analysis engines
-│   ├── reasoning/              # Multi-agent reasoning engine
-│   ├── opportunities/          # Opportunity management & export
-│   ├── policy/                 # Governance policy engine
-│   └── presentation/           # Reports & notifications
-├── docker/                     # Docker configuration
-├── docs/                       # Documentation
-└── examples/                   # Example configurations
-```
-
-## Monorepo Tooling
-
-This project uses:
-- **pnpm workspaces** for package management
-- **Turborepo** for build orchestration
-- **TypeScript** strict mode across all packages
-
-### Common Commands
+## Commands
 
 ```bash
-# Build everything
-pnpm build
-
-# Build a specific package
-pnpm build --filter @recurrsive/core
-
-# Run all tests
-pnpm test
-
-# Run tests for a specific package
-pnpm test --filter @recurrsive/reasoning
-
-# Type check
-pnpm typecheck
-
-# Lint
-pnpm lint
-
-# Format code
-pnpm format
-
-# Start dev servers (all apps)
-pnpm dev
+pnpm install --frozen-lockfile
+pnpm turbo run build typecheck lint test      # what CI runs
+ALLOW_DEMO_USERS=true node apps/server/dist/bin.js   # API on :3000 with local demo users
+pnpm --filter @recurrsive/server dev          # recompile the server on change (tsc --watch)
+pnpm --filter @recurrsive/dashboard dev       # dashboard on :3100
+node apps/cli/dist/bin.js analyze .           # analyse this repository with itself
 ```
 
-## Package Dependency Graph
-
-```
-core
- ├─> graph
- ├─> collectors
- ├─> parsers
- ├─> analyzers
- ├─> reasoning
- ├─> opportunities
- ├─> policy
- └─> presentation
-
-graph ──> collectors, analyzers, server, mcp
-```
-
-All packages depend on `core` for shared types.
-
-## Graph Backend
-
-Recurrsive supports two graph backends:
-
-1. **SQLite** (default, zero-config) — Stores entities and relationships in a local SQLite database with recursive CTEs for graph traversal. Perfect for development and single-project use.
-
-2. **PostgreSQL + Apache AGE** — Full Cypher graph database for production. Requires Docker or a managed PostgreSQL instance with the AGE extension.
-
-Set the backend via environment variable:
-```bash
-GRAPH_PROVIDER=sqlite           # Default
-GRAPH_PROVIDER=postgresql_age   # Production
-DATABASE_URL=postgresql://...   # Required for AGE
-```
-
-## LLM Configuration
-
-The reasoning engine requires an LLM provider for the debate protocol and synthesis:
+The PostgreSQL half of the store contract tests runs when `TEST_DATABASE_URL`
+points at a disposable database:
 
 ```bash
-RECURRSIVE_LLM_PROVIDER=openai      # or: anthropic, ollama, google, etc.
-RECURRSIVE_LLM_MODEL=gpt-4.1-mini   # Model name
-RECURRSIVE_LLM_API_KEY=sk-...       # API key
+docker run -d --name rs-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:55432:5432 postgres:17.6-alpine
+TEST_DATABASE_URL=postgresql://postgres:dev@127.0.0.1:55432/postgres pnpm --filter @recurrsive/server test
 ```
 
-Supported providers: OpenAI, Anthropic (native), Azure, Ollama, vLLM, LiteLLM, OpenRouter, Google Gemini.
+## Layout
 
-## Adding a New Analyzer
+See the table in the [README](../README.md#repository) and
+[ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit.
 
-1. Create a directory under `packages/analyzers/src/`:
-   ```
-   packages/analyzers/src/my-analyzer/
-   ├── analyzer.ts
-   └── index.ts
-   ```
+## Conventions
 
-2. Extend the `BaseAnalyzer` class:
-   ```typescript
-   import { BaseAnalyzer } from '../base/index.js';
-   
-   export class MyAnalyzer extends BaseAnalyzer {
-     readonly id = 'my_analyzer';
-     readonly name = 'My Analyzer';
-     readonly description = 'Analyzes something specific';
-     readonly categories = ['architecture'] as const;
-   
-     async analyze(context) {
-       // Implementation
-       return [];
-     }
-   }
-   ```
+- **Evidence first.** A rule states its precision and the basis for it. A number in
+  a finding, an opportunity or a doc comes from something that ran. Impact
+  without evidence is `not_quantified` and names the missing data.
+- **One pipeline.** Surfaces call `analyzeProject()`; they never re-implement
+  analysis.
+- **Deterministic.** IDs are UUIDv5 over stable keys, and ranking ties break by
+  ID. The same input gives the same output.
+- **Tests exercise behaviour.** Prefer the real engine on the fixture app
+  (`packages/engine/src/__tests__/fixtures/sample-app`) and real SQLite or
+  PostgreSQL over mocks. Replace only the network boundary.
+- **Dogfood.** Run `recurrsive analyze .` before a release. Recurrsive's own
+  findings are fixed or justified.
+- Commits go on a branch, CI must be green, and docs change in the same commit as
+  the behaviour they describe.
 
-3. Register in `packages/analyzers/src/create-defaults.ts`
+## Adding a rule
 
-4. Export from `packages/analyzers/src/index.ts`
-
-## Adding a New Collector
-
-1. Create a directory under `packages/collectors/src/`:
-   ```
-   packages/collectors/src/my-collector/
-   ├── collector.ts
-   └── index.ts
-   ```
-
-2. Implement the `Collector` interface from `@recurrsive/core`
-
-3. Register with the `CollectorRegistry`
-
-## Testing
-
-Tests use **Vitest** with the following patterns:
-- Unit tests: `src/__tests__/*.test.ts`
-- Integration tests: `src/__tests__/integration/*.test.ts`
-- **Expected**: 3,293+ tests passing across all 14 packages (9 core + 5 apps)
-
-```bash
-# Run with coverage
-pnpm test -- --coverage
-
-# Run in watch mode
-pnpm test -- --watch
-
-# Run a specific test file
-pnpm test -- src/__tests__/engine.test.ts
-```
-
-## Website Development
-
-The marketing website runs on Next.js 16 at port 3200:
-
-```bash
-# Start website in development mode
-pnpm dev --filter @recurrsive/website
-# → http://localhost:3200
-```
-
-### Adding a New Page
-
-1. Create `apps/website/src/app/<route>/page.tsx`
-2. Add the route to `apps/website/src/app/sitemap.ts`
-3. Add navigation links in `Navbar.tsx` and `Footer.tsx`
-
-### Design System
-
-- Dark theme: `#0a0a0f` background
-- Glass cards: `rgba(255,255,255,0.03)` with backdrop blur
-- Gradients: CSS variables `var(--gradient-brand)`, `var(--gradient-secondary)`
-- Animations: `animate-fade-in`, `animate-slide-up`, glow orbs
-- Website: Vanilla CSS with CSS custom properties (no Tailwind)
-- Dashboard: Tailwind CSS with custom dark theme utilities
-
-## Docker Development
-
-```bash
-# Start all 4 services (postgres + server + dashboard + website)
-docker compose -f docker/docker-compose.yml up --build
-
-# Development mode (with hot reload)
-docker compose -f docker/docker-compose.dev.yml up --build
-```
-
-## Code Style
-
-- **TypeScript** with strict mode
-- **ESLint** for linting
-- **Prettier** for formatting
-- **JSDoc** comments on all public APIs
-- **Conventional Commits** for git messages
+1. Make sure the facts it needs exist in `ProjectFacts`. If not, extend the
+   extractor and its tests in `packages/engine`.
+2. Add the rule to the domain file in `packages/analyzers/src/rules/`, with its
+   precision, basis, rationale, fix and effort.
+3. Test it in `packages/analyzers/src/__tests__/rules.test.ts`, with both firing
+   and non-firing cases. If the fixture app should show it, add it there and
+   assert it in the engine's pipeline test.

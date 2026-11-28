@@ -150,7 +150,6 @@ Recurrsive/
 │   ├── ROADMAP.md               # Phased Roadmap
 │   ├── API.md                   # API Reference (REST, MCP, CLI)
 │   ├── DEVELOPMENT.md           # Developer Setup Guide
-│   └── GETTING_STARTED.md       # Step-by-step tutorial
 ├── examples/                    # Configuration examples (basic, AI, enterprise, CI)
 ├── turbo.json                   # Turborepo build orchestration
 ├── CHANGELOG.md                 # Version history
