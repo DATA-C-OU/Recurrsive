@@ -86,7 +86,8 @@ docker compose -f docker/docker-compose.yml up --build -d
           <Link href="/docs/deployment">Deployment</Link>.
         </p>
         <p>
-          Each repository is its own project with its own results, decisions and history; the project picker in the sidebar chooses
+          Each repository is its own project with its own results, decisions and history (give a branch, such as the one you
+          deploy, to analyse that branch; each branch is its own project); the project picker in the sidebar chooses
           which one every page shows (by default the one analysed most recently). To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyse on push</em> and add the GitHub webhook it describes (a push to
           the default branch re-analyses the project), or create a schedule under <em>Scheduling</em>: it re-analyses the project

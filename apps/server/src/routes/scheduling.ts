@@ -145,7 +145,7 @@ async function completeRun(schedule: ScheduledReport, run: ReportRun): Promise<R
     if (schedule.reanalyze) {
       const repository = record?.repository ?? (state.isInitialized() ? state.getRepository() : null);
       if (!repository) throw new Error('Nothing to re-analyse: no project has been analysed yet.');
-      const started = await projects.start({ ...(isGitUrl(repository) ? { gitUrl: repository } : { path: repository }), trigger: 'schedule' });
+      const started = await projects.start({ ...(isGitUrl(repository) ? { gitUrl: repository, branch: record?.branch ?? null } : { path: repository }), trigger: 'schedule' });
       await started.done;
       const status = started.state.getAnalysisStatus();
       if (status.phase === 'error') throw new Error(`Re-analysis failed: ${status.error ?? 'unknown error'}`);

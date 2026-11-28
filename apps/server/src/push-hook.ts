@@ -46,7 +46,8 @@ export interface PushDelivery {
   ref: string | null;
   result: DeliveryResult;
   message: string;
-  project: { id: string; name: string } | null;
+  /** The projects this delivery queued (or would have, when already waiting). */
+  projects: Array<{ id: string; name: string }>;
 }
 
 export async function pushHookInfo(): Promise<PushHookInfo> {
@@ -115,13 +116,18 @@ export function canonicalRepository(url: string): string | null {
   return clean ? `${host.toLowerCase()}/${clean.toLowerCase()}` : null;
 }
 
-/** The project whose repository a push payload names, if any. */
-export function projectForPush(projects: readonly ProjectRecord[], urls: ReadonlyArray<string | undefined>): ProjectRecord | null {
+/** The projects of the repository a push names (any branch). */
+export function projectsOfRepository(projects: readonly ProjectRecord[], urls: ReadonlyArray<string | undefined>): ProjectRecord[] {
   const wanted = new Set(urls.flatMap((u) => (u ? [canonicalRepository(u)] : [])).filter((u): u is string => !!u));
-  return projects.find((p) => {
+  return projects.filter((p) => {
     const c = canonicalRepository(p.repository);
     return c !== null && wanted.has(c);
-  }) ?? null;
+  });
+}
+
+/** Of those, the ones that track the pushed branch (their own, or the repository's default when they name none). */
+export function projectsForPush(projects: readonly ProjectRecord[], urls: ReadonlyArray<string | undefined>, pushedBranch: string, defaultBranch: string): ProjectRecord[] {
+  return projectsOfRepository(projects, urls).filter((p) => (p.branch || defaultBranch) === pushedBranch);
 }
 
 /** Record a delivery; false when this delivery ID was already recorded (a retry or a replay). */

@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import { analysedPathOf, hasEmbeddedCredentials, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { analysedPathOf, analysedPathOfProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -102,7 +102,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
-        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOf(project.repository)));
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
 
       return reply.status(200).send({
         data: cache?.findings ?? [],
@@ -123,7 +123,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
-        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOf(project.repository)));
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
 
       return reply.status(200).send({
         data: cache?.opportunities ?? [],
@@ -147,6 +147,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           name: { type: 'string', minLength: 1 },
           repository: { type: 'string', minLength: 1 },
           gitUrl: { type: 'string', minLength: 1 },
+          branch: { type: 'string', minLength: 1, maxLength: 200 },
           slug: { type: 'string' },
           description: { type: 'string' },
         },
@@ -157,6 +158,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     try {
       const body = request.body as Partial<Project> & { gitUrl?: string };
       const repository = body.repository ?? body.gitUrl;
+      const branch = body.branch?.trim() || null;
 
       if (!body.name || !repository) {
         return reply.status(400).send({
@@ -169,15 +171,18 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
       }
       const all = await store.all<ProjectRecord>('projects');
-      const same = all.find((p) => p.repository === repository || analysedPathOf(p.repository) === analysedPathOf(repository));
+      if (branch && (!isGitUrl(repository) || !isValidBranch(branch))) {
+        return reply.status(400).send({ error: 'Bad Request', message: isGitUrl(repository) ? `"${branch}" is not a branch name.` : 'A branch applies to git URLs only.' });
+      }
+      const same = all.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch));
       if (same) {
-        return reply.status(409).send({ error: 'Conflict', message: `This repository is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
+        return reply.status(409).send({ error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
       }
       const slugs = all.map((p) => p.slug);
       if (body.slug && slugs.includes(slugify(body.slug))) {
         return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
       }
-      const project = newProjectRecord({ name: body.name, repository, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
+      const project = newProjectRecord({ name: body.name, repository, branch, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
       await store.set('projects', project.id, project);
       return reply.status(201).send({ data: project });
     } catch (err) {
@@ -197,6 +202,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           slug: { type: 'string', minLength: 1, maxLength: 100 },
           description: { type: 'string' },
           repository: { type: 'string' },
+          branch: { type: ['string', 'null'], maxLength: 200 },
         },
         additionalProperties: false,
       },
@@ -209,6 +215,13 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const body = request.body as Partial<Project>;
+      const branchChanged = body.branch !== undefined && (body.branch || null) !== (project.branch ?? null);
+      if (branchChanged && project.lastAnalysis) {
+        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its branch; add the other branch as a new project instead.', code: 'REPOSITORY_ANALYSED' });
+      }
+      if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
+        return reply.status(400).send({ error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` });
+      }
       if (body.repository !== undefined && body.repository !== project.repository && project.lastAnalysis) {
         return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its repository; add the other repository as a new project instead.', code: 'REPOSITORY_ANALYSED' });
       }
@@ -225,6 +238,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         slug: body.slug !== undefined ? slugify(body.slug) : project.slug,
         description: body.description ?? project.description,
         repository: body.repository ?? project.repository,
+        branch: body.branch !== undefined ? body.branch || null : project.branch ?? null,
         updatedAt: nowISO(),
       };
 

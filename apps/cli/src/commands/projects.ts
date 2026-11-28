@@ -26,6 +26,8 @@ interface Project {
   slug: string;
   description: string;
   repository: string;
+  /** The branch analysed; null = the repository's default. */
+  branch?: string | null;
   language: string | null;
   frameworks?: string[];
   healthScore: number | null;
@@ -109,7 +111,7 @@ export function registerProjectsCommand(program: Command): void {
       header(`Project: ${p.name}`);
       info(`${bold('ID:')}          ${cyan(p.id)}`);
       if (p.description) info(`${bold('Description:')} ${p.description}`);
-      info(`${bold('Repository:')}  ${dim(p.repository)}`);
+      info(`${bold('Repository:')}  ${dim(p.repository)}${p.branch ? dim(` (branch ${p.branch})`) : ''}`);
       info(`${bold('Language:')}    ${p.language ?? dim('detected on first analysis')}`);
       if (p.frameworks?.length) info(`${bold('Frameworks:')}  ${p.frameworks.join(', ')}`);
       info(`${bold('Health:')}      ${health(p, 20)}`);

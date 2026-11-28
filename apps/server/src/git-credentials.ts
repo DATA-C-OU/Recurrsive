@@ -100,6 +100,8 @@ export function explainCloneFailure(url: string, message: string): string {
   } catch {
     // keep the generic name
   }
+  const missingBranch = /Remote branch (\S+) not found/.exec(message);
+  if (missingBranch) return `Could not clone ${url}: it has no branch ${missingBranch[1]}.`;
   if (/Authentication failed|could not read Username|terminal prompts disabled|HTTP 40[13]|403|401|Repository not found|not found/i.test(message)) {
     return `Could not clone ${url}: the repository is private or does not exist. If it is private, an admin can add a read-only token for ${host} under Settings → Repository access.`;
   }

@@ -19,6 +19,7 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
   const [name, setName] = useState('');
   const [repository, setRepository] = useState('');
   const [description, setDescription] = useState('');
+  const [branch, setBranch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +28,7 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
     setSaving(true);
     setError(null);
     try {
-      await createProject({ name: name.trim(), repository: repository.trim(), description: description.trim() || undefined });
+      await createProject({ name: name.trim(), repository: repository.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}), description: description.trim() || undefined });
       onCreated();
     } catch (err) {
       setError(errorMessage(err));
@@ -55,6 +56,15 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
           />
         </label>
       </div>
+      <label className="block text-xs text-text-secondary">
+        <span className="mb-1 block">Branch (optional; git URLs only)</span>
+        <input
+          value={branch}
+          onChange={(e) => setBranch(e.target.value)}
+          placeholder="the repository's default branch, or the one you deploy (e.g. production)"
+          className={inputClass}
+        />
+      </label>
       <label className="block text-xs text-text-secondary">
         <span className="mb-1 block">Description (optional)</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
@@ -114,7 +124,7 @@ function ProjectRow({
           {project.name}
         </Link>
         <p className="truncate text-xs text-text-secondary">
-          <code>{project.repository}</code>
+          <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
         </p>
         <p className="mt-0.5 text-xs text-text-secondary">
           {project.lastAnalysis ? `Last analysed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analysed yet'}
@@ -138,7 +148,7 @@ function ProjectRow({
               Show
             </button>
           )}
-          <AnalyzeButton repository={project.repository} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
+          <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
           {confirming ? (
             <>
               <span className="text-xs text-text-secondary">Deletes its results, decisions and history.</span>

@@ -100,7 +100,7 @@ describe('re-analysis on push', () => {
   it('answers pings, and ignores other events, other branches and unknown repositories, saying why', async () => {
     expect((await deliver({ zen: 'hi' }, { event: 'ping' })).json()).toMatchObject({ result: 'ignored', message: expect.stringMatching(/verified/) });
     expect((await deliver(payload(), { event: 'issues' })).json().message).toMatch(/Only push events/);
-    expect((await deliver(payload({ ref: 'refs/heads/feature' }))).json().message).toMatch(/default branch \(main\)/);
+    expect((await deliver(payload({ ref: 'refs/tags/v1' }))).json().message).toMatch(/Only pushes to branches/);
     expect((await deliver(payload())).json()).toMatchObject({ result: 'ignored', message: expect.stringMatching(/No project here has the repository org\/app/) });
   });
 
@@ -119,7 +119,7 @@ describe('re-analysis on push', () => {
     await git.commit({ 'src/index.ts': 'export const token = crypto.randomUUID();\n' }, 'use crypto for tokens');
     const res = await deliver(payload({ repository: { full_name: 'org/app', ssh_url: `git@${git.host.split(':')[0]}:app.git`, clone_url: git.url, default_branch: 'main' } }), { id: 'delivery-1' });
     expect(res.statusCode).toBe(202);
-    expect(res.json()).toMatchObject({ result: 'queued', project: { id: projectId } });
+    expect(res.json()).toMatchObject({ result: 'queued', projects: [{ id: projectId }] });
     await idle();
 
     expect((await opportunities(projectId)).find((o) => o.id === target.id)?.status).toBe('validated');
@@ -133,8 +133,37 @@ describe('re-analysis on push', () => {
     expect((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().total).toBe(2);
 
     const deliveries = (await app.inject({ method: 'GET', url: '/api/v1/push-hook/deliveries', headers: admin })).json().data as Delivery[];
-    expect(deliveries[0]).toMatchObject({ result: 'queued', project: { id: projectId } });
+    expect(deliveries[0]).toMatchObject({ result: 'queued', projects: [{ id: projectId }] });
     expect(deliveries.some((d) => d.result === 'ignored')).toBe(true);
+  });
+
+  it('a project on another branch is analysed from that branch, and only pushes to it re-analyse it', async () => {
+    await git.commit({ 'src/release.ts': 'export const nonce = Math.random();\n' }, 'release work', 'release');
+    const created = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: 'release' } });
+    expect(created.statusCode, created.body).toBe(202);
+    const release = created.json().project as { id: string; name: string };
+    expect(release.name).toBe('app (release)');
+    await idle();
+    const files = (await opportunities(release.id)).flatMap((o) => (o as unknown as { locations: Array<{ file: string }> }).locations?.map((l) => l.file) ?? []);
+    expect(files).toContain('src/release.ts'); // only on the release branch
+
+    // a push to main does not touch the release project; a push to release does
+    const historyOf = async () => (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${release.id}`, headers: admin })).json().total as number;
+    const before = await historyOf();
+    const toMain = await deliver(payload(), { id: 'branch-main' });
+    expect(toMain.json().projects.map((p: { id: string }) => p.id)).not.toContain(release.id);
+    await idle();
+    expect(await historyOf()).toBe(before);
+    const toRelease = await deliver(payload({ ref: 'refs/heads/release' }), { id: 'branch-release' });
+    expect(toRelease.json()).toMatchObject({ result: 'queued', projects: [{ id: release.id }] });
+    await idle();
+    expect(await historyOf()).toBe(before + 1);
+    expect((await deliver(payload({ ref: 'refs/heads/other' }), { id: 'branch-other' })).json().message).toMatch(/No project here tracks the branch other/);
+
+    const missing = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: 'nope' } });
+    expect(missing.json().message).toMatch(/has no branch nope/);
+    const bad = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: '--upload-pack=evil' } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it('turning it off stops deliveries', async () => {

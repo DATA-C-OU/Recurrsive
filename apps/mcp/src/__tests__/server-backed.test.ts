@@ -286,7 +286,7 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['createdAt', 'description', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+      ['branch', 'createdAt', 'description', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
     );
   });
 

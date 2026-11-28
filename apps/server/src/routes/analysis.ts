@@ -14,6 +14,7 @@ import { authMiddleware } from '../middleware/auth.js';
 interface AnalyzeBody {
   path?: string;
   gitUrl?: string;
+  branch?: string;
   analyzers?: string[];
   include_reasoning?: boolean;
 }
@@ -36,10 +37,10 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   app.post<{ Body: AnalyzeBody }>('/api/v1/analyze', {
     preHandler: [authMiddleware, validateBody(ANALYZE_REQUEST_FIELDS)],
   }, async (request, reply) => {
-    const { path, gitUrl, analyzers, include_reasoning } = request.body;
+    const { path, gitUrl, branch, analyzers, include_reasoning } = request.body;
     try {
       const started = await projects.start({
-        ...(gitUrl ? { gitUrl } : {}), ...(path ? { path } : {}),
+        ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),
         ...(analyzers ? { analyzers } : {}), ...(include_reasoning !== undefined ? { includeReasoning: include_reasoning } : {}),
         trigger: 'manual',
       });

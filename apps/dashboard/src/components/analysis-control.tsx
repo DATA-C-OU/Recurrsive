@@ -88,11 +88,14 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
 
 export function AnalyzeButton({
   repository,
+  branch,
   disabled,
   onStarted,
   size = 'md',
 }: {
   repository: string;
+  /** The project's branch, when it names one. */
+  branch?: string | null;
   disabled?: boolean;
   onStarted: () => void;
   size?: 'sm' | 'md';
@@ -105,7 +108,7 @@ export function AnalyzeButton({
     setStarting(true);
     setError(null);
     try {
-      await triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository } : { path: repository });
+      await triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
       reloadProjects(); // a first analysis registers its project
       onStarted();
     } catch (err) {

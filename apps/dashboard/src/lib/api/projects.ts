@@ -14,6 +14,8 @@ export interface Project {
   slug: string;
   description: string;
   repository: string;
+  /** The branch analysed (git URLs only); null = the repository's default branch. */
+  branch?: string | null;
   /** Dominant source language detected by the latest analysis. */
   language: string | null;
   /** Frameworks detected by the latest analysis. */
@@ -29,6 +31,8 @@ export interface ProjectInput {
   name: string;
   repository?: string;
   gitUrl?: string;
+  /** For a git URL: the branch to analyse (default: the repository's default branch). */
+  branch?: string;
   description?: string;
 }
 

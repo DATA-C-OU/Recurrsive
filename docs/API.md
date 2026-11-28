@@ -16,8 +16,8 @@ Projects: the server keeps every analysed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
 results accept `?project=<id or slug>`; without it they read the project
 analysed most recently, and an unknown project answers
-`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` answers `202` with
-the `project` it belongs to. One analysis runs at a time: a second request
+`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`) answers `202`
+with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` removes a project and everything
 recorded about it.

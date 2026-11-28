@@ -151,7 +151,7 @@ export function compareWithBaseline(baselineIndex?: number): Promise<RunComparis
  * `POST /api/v1/analyze` — start an analysis of a server-side path or a git URL.
  * Answers 202 with a body that is not enveloped.
  */
-export function triggerAnalysis(target: { path: string } | { gitUrl: string }): Promise<AnalyzeStarted> {
+export function triggerAnalysis(target: { path: string } | { gitUrl: string; branch?: string }): Promise<AnalyzeStarted> {
   return apiFetchBody<AnalyzeStarted>('/api/v1/analyze', { method: 'POST', body: target });
 }
 

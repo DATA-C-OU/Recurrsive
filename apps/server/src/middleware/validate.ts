@@ -41,6 +41,7 @@ interface ValidationIssue {
 export const ANALYZE_REQUEST_FIELDS: FieldSchema[] = [
   { name: 'path', type: 'string', required: false, minLength: 1 },
   { name: 'gitUrl', type: 'string', required: false, minLength: 1 },
+  { name: 'branch', type: 'string', required: false, minLength: 1 },
   { name: 'analyzers', type: 'array', required: false },
   { name: 'include_reasoning', type: 'boolean', required: false },
   { name: 'config', type: 'object', required: false },

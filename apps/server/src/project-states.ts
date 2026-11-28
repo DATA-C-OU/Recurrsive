@@ -17,7 +17,7 @@ import { createLogger } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
 import { adoptLegacyGraph, cloneRepository, projectGraphPath, removeClone, ServerState, type CurrentProject } from './state.js';
-import { analysedPathOf, ensureProjectRecord, findProject, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
@@ -37,6 +37,8 @@ export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
 
 export interface AnalysisRequest {
   gitUrl?: string;
+  /** For a git URL: the branch to analyse (default: the repository's default branch). */
+  branch?: string | null;
   path?: string;
   analyzers?: string[];
   includeReasoning?: boolean;
@@ -79,8 +81,8 @@ export class ProjectStates {
   }
 
   /** Whether an analysis of this repository is waiting for its turn (so a push need not queue another). */
-  isWaiting(repository: string): boolean {
-    return this.waitingPaths.has(analysedPathOf(repository));
+  isWaiting(record: Pick<ProjectRecord, 'repository' | 'branch'>): boolean {
+    return this.waitingPaths.has(analysedPathOfProject(record));
   }
 
   /** Analyses queued behind the running one. */
@@ -104,7 +106,7 @@ export class ProjectStates {
 
   /** The state of a project; an uninitialised one when it was never analysed. */
   async stateOf(record: ProjectRecord): Promise<ServerState> {
-    const analysedPath = analysedPathOf(record.repository);
+    const analysedPath = analysedPathOfProject(record);
     const open = this.touch(analysedPath);
     if (open) return open;
     if (!(await store.has('analysis_cache', analysedPath))) return new ServerState();
@@ -119,6 +121,8 @@ export class ProjectStates {
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     if (!request.gitUrl && !request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
+    const branch = request.gitUrl && request.branch ? request.branch : null;
+    if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
     if (request.trigger === 'manual' && (this.running || this.waiting > 0)) {
       const r = this.running;
       throw new HttpError(409, r ? `An analysis of ${r.name} is running; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
@@ -131,7 +135,7 @@ export class ProjectStates {
       if (!check.ok) throw new HttpError(403, check.reason);
       localPath = check.path;
     }
-    const analysedPath = localPath ?? analysedPathOf(request.gitUrl!);
+    const analysedPath = localPath ?? analysedPathOf(request.gitUrl!, branch);
     const name = projectNameOf(request.gitUrl ?? localPath!);
 
     this.waiting++;
@@ -148,12 +152,12 @@ export class ProjectStates {
       if (request.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         try {
-          cloned = await cloneRepository(request.gitUrl);
+          cloned = await cloneRepository(request.gitUrl, branch);
         } catch (err) {
           throw new HttpError(422, err instanceof Error ? err.message : String(err), 'CLONE_FAILED');
         }
       }
-      const project = await ensureProjectRecord({ repository: request.gitUrl ?? analysedPath, analysedPath, name });
+      const project = await ensureProjectRecord({ repository: request.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
       this.running = { projectId: project.id, name: project.name, trigger: request.trigger };
       const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
       state.markAnalysisStarting();
@@ -184,7 +188,7 @@ export class ProjectStates {
     if (this.running?.projectId === record.id) {
       throw new HttpError(409, `${record.name} is being analysed; delete it when the analysis finishes.`, 'ANALYSIS_RUNNING');
     }
-    const analysedPath = analysedPathOf(record.repository);
+    const analysedPath = analysedPathOfProject(record);
     const open = this.open.get(analysedPath);
     if (open) {
       this.open.delete(analysedPath);
@@ -212,7 +216,7 @@ export class ProjectStates {
       .filter((p) => p.lastAnalysis)
       .sort((a, b) => (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? ''));
     for (const record of analysed) {
-      const analysedPath = analysedPathOf(record.repository);
+      const analysedPath = analysedPathOfProject(record);
       if (!(await store.has('analysis_cache', analysedPath))) continue;
       this.touch(analysedPath) ?? (await this.openState(analysedPath, record.name, record.repository));
       this.currentPath = analysedPath;

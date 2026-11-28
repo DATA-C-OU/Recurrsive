@@ -18,6 +18,8 @@ export interface ProjectRecord {
   description: string;
   /** Git URL or local path, as given. */
   repository: string;
+  /** The branch analysed (git URLs only); null = the repository's default branch. */
+  branch?: string | null;
   /** Dominant source language of the latest analysis (null before one). */
   language: string | null;
   /** Frameworks detected by the latest analysis. */
@@ -38,17 +40,32 @@ export function isGitUrl(repository: string): boolean {
   return /^(https?|ssh|git):\/\//i.test(repository) || /^git@/.test(repository);
 }
 
-/** Where the server analyses a repository (its clone directory for git URLs). */
-export function analysedPathOf(repository: string): string {
-  if (!isGitUrl(repository)) return path.resolve(repository);
-  return path.join(cloneRoot(), createHash('sha256').update(repository).digest('hex').slice(0, 12));
+/** A branch name git accepts and that cannot be read as an option. */
+export function isValidBranch(branch: string): boolean {
+  return /^[A-Za-z0-9._/-]{1,200}$/.test(branch) && !branch.startsWith('-') && !branch.includes('..')
+    && !branch.endsWith('/') && !branch.endsWith('.lock') && !branch.startsWith('/');
 }
 
-export function newProjectRecord(input: { name: string; repository: string; description?: string; slug?: string }): ProjectRecord {
+/**
+ * Where the server analyses a repository (its clone directory for git URLs).
+ * One branch of a repository is its own project, so the branch is part of it.
+ */
+export function analysedPathOf(repository: string, branch?: string | null): string {
+  if (!isGitUrl(repository)) return path.resolve(repository);
+  const key = branch ? `${repository}#${branch}` : repository;
+  return path.join(cloneRoot(), createHash('sha256').update(key).digest('hex').slice(0, 12));
+}
+
+/** Where the server analyses a project. */
+export function analysedPathOfProject(record: Pick<ProjectRecord, 'repository' | 'branch'>): string {
+  return analysedPathOf(record.repository, record.branch ?? null);
+}
+
+export function newProjectRecord(input: { name: string; repository: string; branch?: string | null; description?: string; slug?: string }): ProjectRecord {
   const now = nowISO();
   return {
     id: generateId(), name: input.name, slug: input.slug ?? slugify(input.name), description: input.description ?? '',
-    repository: input.repository, language: null, frameworks: [], healthScore: null, lastAnalysis: null, createdAt: now, updatedAt: now,
+    repository: input.repository, branch: input.branch ?? null, language: null, frameworks: [], healthScore: null, lastAnalysis: null, createdAt: now, updatedAt: now,
   };
 }
 
@@ -71,12 +88,12 @@ export function hasEmbeddedCredentials(repository: string): boolean {
 }
 
 /** The record of a repository, registered when its first analysis starts (so it can be selected while it runs). */
-export async function ensureProjectRecord(input: { repository: string; analysedPath: string; name: string }): Promise<ProjectRecord> {
+export async function ensureProjectRecord(input: { repository: string; branch?: string | null; analysedPath: string; name: string }): Promise<ProjectRecord> {
   const projects = await store.all<ProjectRecord>('projects');
-  const existing = projects.find((p) => p.repository === input.repository || analysedPathOf(p.repository) === input.analysedPath);
+  const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
   if (existing) return existing;
   const record = newProjectRecord({
-    name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.',
+    name: input.name, repository: input.repository, branch: input.branch ?? null, description: 'Registered automatically by an analysis.',
     slug: uniqueSlug(input.name, projects.map((p) => p.slug)),
   });
   await store.set('projects', record.id, record);
@@ -93,11 +110,11 @@ export async function findProject(idOrSlug: string): Promise<ProjectRecord | nul
 /** Find (or register) the project for an analysis and refresh its detected language and frameworks. */
 export async function upsertProjectForAnalysis(input: { repository: string; analysedPath: string; name: string; facts: ProjectFacts }): Promise<ProjectRecord> {
   const projects = await store.all<ProjectRecord>('projects');
-  const existing = projects.find((p) => p.repository === input.repository || analysedPathOf(p.repository) === input.analysedPath);
+  const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
   const base = existing ?? newProjectRecord({ name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.' });
   // Only the current fields: records created earlier carried placeholders (settings, framework)
   const record: ProjectRecord = {
-    id: base.id, name: base.name, slug: base.slug, description: base.description, repository: base.repository,
+    id: base.id, name: base.name, slug: base.slug, description: base.description, repository: base.repository, branch: base.branch ?? null,
     language: dominantLanguage(input.facts), frameworks: input.facts.frameworks,
     healthScore: base.healthScore ?? null, lastAnalysis: base.lastAnalysis ?? null,
     createdAt: base.createdAt, updatedAt: nowISO(),

@@ -17,7 +17,7 @@ import { store } from '../store.js';
 import { projects } from '../project-states.js';
 import type { ProjectRecord } from '../project-records.js';
 import {
-  disablePushHook, projectForPush, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
+  disablePushHook, projectsForPush, projectsOfRepository, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
   verifySignature, type PushDelivery,
 } from '../push-hook.js';
 
@@ -84,7 +84,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
         at: nowISO(), event,
         repository: payload.repository?.full_name ?? payload.repository?.html_url ?? null,
         ref: payload.ref ?? null,
-        result: 'ignored', message: '', project: null,
+        result: 'ignored', message: '', projects: [],
       };
 
       /** Record the delivery, then act (only the first time this delivery ID is seen). */
@@ -92,30 +92,39 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
         Object.assign(delivery, { result, message });
         if (!(await recordDelivery(delivery))) return reply.status(200).send({ result: 'duplicate', message: 'This delivery was already handled.' });
         act?.();
-        return reply.status(status).send({ result, message, ...(delivery.project ? { project: delivery.project } : {}) });
+        return reply.status(status).send({ result, message, projects: delivery.projects });
       };
 
       if (event === 'ping') return answer(200, 'ignored', 'Ping received: deliveries reach this server and are verified.');
       if (event !== 'push') return answer(200, 'ignored', `Only push events start analyses (got ${event}).`);
-      const branch = payload.repository?.default_branch;
-      if (!branch || payload.ref !== `refs/heads/${branch}`) return answer(200, 'ignored', `Only pushes to the default branch (${branch ?? 'unknown'}) are analysed.`);
+      const defaultBranch = payload.repository?.default_branch;
+      const pushed = payload.ref?.startsWith('refs/heads/') ? payload.ref.slice('refs/heads/'.length) : null;
+      if (!defaultBranch || !pushed) return answer(200, 'ignored', `Only pushes to branches are analysed (got ${payload.ref ?? 'no ref'}).`);
       if (payload.deleted) return answer(200, 'ignored', 'The branch was deleted.');
 
       const r = payload.repository!;
-      const project = projectForPush(await store.all<ProjectRecord>('projects'), [r.clone_url, r.html_url, r.ssh_url, r.git_url]);
-      if (!project) return answer(200, 'ignored', `No project here has the repository ${r.full_name ?? r.html_url ?? ''}; add it under Projects first.`);
-      delivery.project = { id: project.id, name: project.name };
-      if (projects.isWaiting(project.repository)) return answer(202, 'already_queued', `An analysis of ${project.name} is already waiting; it will include this push.`);
+      const urls = [r.clone_url, r.html_url, r.ssh_url, r.git_url];
+      const all = await store.all<ProjectRecord>('projects');
+      if (projectsOfRepository(all, urls).length === 0) {
+        return answer(200, 'ignored', `No project here has the repository ${r.full_name ?? r.html_url ?? ''}; add it under Projects first.`);
+      }
+      const tracking = projectsForPush(all, urls, pushed, defaultBranch);
+      if (tracking.length === 0) return answer(200, 'ignored', `No project here tracks the branch ${pushed} of ${r.full_name ?? 'this repository'}.`);
+      delivery.projects = tracking.map((p) => ({ id: p.id, name: p.name }));
+      const toQueue = tracking.filter((p) => !projects.isWaiting(p));
+      if (toQueue.length === 0) return answer(202, 'already_queued', `An analysis of ${tracking.map((p) => p.name).join(', ')} is already waiting; it will include this push.`);
 
-      // Queued: the delivery is answered now, the analysis runs when its turn comes
-      return answer(202, 'queued', `Analysis of ${project.name} queued.`, () => {
-        void projects.start({ gitUrl: project.repository, trigger: 'push' })
-          .then((started) => started.done)
-          .catch(async (err: unknown) => {
-            const message = err instanceof Error ? err.message : String(err);
-            logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
-            await updateDelivery({ ...delivery, result: 'failed', message });
-          });
+      // Queued: the delivery is answered now, the analyses run when their turn comes
+      return answer(202, 'queued', `Analysis of ${toQueue.map((p) => p.name).join(', ')} queued.`, () => {
+        for (const project of toQueue) {
+          void projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
+            .then((started) => started.done)
+            .catch(async (err: unknown) => {
+              const message = err instanceof Error ? err.message : String(err);
+              logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
+              await updateDelivery({ ...delivery, result: 'failed', message });
+            });
+        }
       });
     });
   });

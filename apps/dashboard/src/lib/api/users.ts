@@ -232,7 +232,8 @@ export interface PushDelivery {
   ref: string | null;
   result: 'queued' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
   message: string;
-  project: { id: string; name: string } | null;
+  /** The projects this delivery queued (or would have, when already waiting). */
+  projects: Array<{ id: string; name: string }>;
 }
 
 /** `GET /api/v1/push-hook` */

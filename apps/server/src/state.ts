@@ -20,7 +20,7 @@ import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
 import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
-import { analysedPathOf, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
 import { rename } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
@@ -268,7 +268,7 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
  * Uses shallow clone (--depth 50) to minimize disk usage and time.
  * Returns the local path where the repo was cloned.
  */
-export async function cloneRepository(gitUrl: string): Promise<string> {
+export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
   // Validate URL to prevent SSRF and injection
   if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
     throw new Error('Git URL contains invalid control characters');
@@ -280,9 +280,8 @@ export async function cloneRepository(gitUrl: string): Promise<string> {
   }
   await assertPublicUrl(gitUrl);
 
-  const crypto = await import('node:crypto');
-  const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
-  const cloneDir = path.join(cloneRoot(), hash);
+  // The directory each project is analysed in (one per repository and branch)
+  const cloneDir = analysedPathOf(gitUrl, branch);
 
   // If directory already exists from a previous clone, remove it
   if (existsSync(cloneDir)) {
@@ -304,7 +303,7 @@ export async function cloneRepository(gitUrl: string): Promise<string> {
         '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
         '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
         '-c', 'http.followRedirects=false',
-        'clone', '--depth', '50', '--single-branch', '--no-tags', '--', gitUrl, cloneDir,
+        'clone', '--depth', '50', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
       ],
       { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
     );
@@ -405,7 +404,7 @@ export class ServerState {
     const sqlitePath = projectGraphPath(projectPath);
     if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
     this.graphClient = await createGraphClient({ provider: 'sqlite', sqlitePath, autoMigrate: true });
-    this.projectId = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOf(p.repository) === projectPath)?.id ?? null;
+    this.projectId = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === projectPath)?.id ?? null;
 
     this.opportunityManager = new OpportunityManager();
 
