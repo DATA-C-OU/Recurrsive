@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Play, Rocket } from 'lucide-react';
 import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
-import { AnalysisStatusBar, useAnalysisStatus } from '@/components/analysis-control';
+import { AnalysisStatusBar, isGitUrl, useAnalysisStatus } from '@/components/analysis-control';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -40,8 +40,9 @@ function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
   const isAdmin = hasRole(user?.role, 'admin');
   const projects = useApi(() => getProjects(), []);
   const status = useAnalysisStatus();
-  const { reload: reloadProjects, selected, select } = useProjects();
-  const [url, setUrl] = useState('');
+  const { reload: reloadProjects, selected, select, active } = useProjects();
+  // A chosen project that was never analysed: its own repository, ready to analyse
+  const [url, setUrl] = useState(selected && active && !active.lastAnalysis && isGitUrl(active.repository) ? active.repository : '');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
