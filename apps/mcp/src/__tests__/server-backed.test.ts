@@ -1,0 +1,456 @@
+/**
+ * The server-backed tools and resources against the real Recurrsive server
+ * (no mocks): the server runs in this process on an ephemeral port, analyses
+ * a copy of the engine's sample app through its API, and the MCP server is
+ * driven by a real MCP client over an in-memory transport. The MCP server
+ * authenticates with an API key created through the API.
+ *
+ * Covers: every server-backed tool and resource on real data, the server's
+ * response shapes, NO_ANALYSIS before the first analysis, an unreachable
+ * server, missing, invalid and under-privileged credentials, and the
+ * User-Agent the MCP server sends.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createHmac, randomBytes } from 'node:crypto';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { VERSION } from '@recurrsive/core';
+import { createServer as createApiServer } from '@recurrsive/server';
+import { createToken } from '@recurrsive/server/dist/middleware/auth.js';
+import { createServer as createMcpServer } from '../server.js';
+import { WEBHOOK_EVENTS } from '../server-types.js';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'JWT_SECRET'];
+
+type ApiServer = Awaited<ReturnType<typeof createApiServer>>;
+
+let saved: Record<string, string | undefined>;
+let app: ApiServer;
+let apiUrl: string;
+let apiKey: string;
+let adminAuth: Record<string, string>;
+let client: Client;
+let dir: string;
+let receiver: HttpServer;
+let receiverUrl: string;
+const received: Array<{ headers: Record<string, string | string[] | undefined>; body: string }> = [];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function callTool(name: string, args: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean }> {
+  const result = await client.callTool({ name, arguments: args });
+  const content = result.content as Array<{ type: string; text: string }>;
+  return { text: content[0]!.text, isError: result.isError === true };
+}
+
+async function toolJson(name: string, args: Record<string, unknown> = {}): Promise<any> {
+  const { text, isError } = await callTool(name, args);
+  expect(isError, text).toBe(false);
+  return JSON.parse(text);
+}
+
+async function readResource(uri: string): Promise<string> {
+  const result = await client.readResource({ uri });
+  return (result.contents[0] as { text: string }).text;
+}
+
+/** Run `fn` with some environment variables changed, then restore them. */
+async function withEnv<T>(vars: Record<string, string | undefined>, fn: () => Promise<T>): Promise<T> {
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  for (const [k, v] of Object.entries(vars)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+/** The admin's own API call (setup), through the same server. */
+async function api(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown): Promise<any> {
+  const res = await app.inject({ method, url, headers: adminAuth, ...(payload !== undefined ? { payload: payload as object } : {}) });
+  expect(res.statusCode, res.body).toBeLessThan(300);
+  return res.json();
+}
+
+async function analyzeOnServer(): Promise<void> {
+  await api('POST', '/api/v1/analyze', { path: dir });
+  for (let i = 0; i < 300; i++) {
+    const status = (await api('GET', '/api/v1/analysis/status')).data;
+    if (status.phase === 'complete') return;
+    if (status.phase === 'error') throw new Error(status.error);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('the analysis did not finish');
+}
+
+async function opportunities(): Promise<Array<{ id: string; title: string; status: string; tags: string[] }>> {
+  const body = await api('GET', '/api/v1/opportunities?limit=200');
+  return Array.isArray(body.data) ? body.data : body.data.opportunities;
+}
+
+async function unusedPort(): Promise<number> {
+  const srv = createNetServer();
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const { port } = srv.address() as AddressInfo;
+  await new Promise<void>((r) => srv.close(() => r()));
+  return port;
+}
+
+// ---------------------------------------------------------------------------
+// Setup: the real server, an API key made through the API, a real MCP client
+// ---------------------------------------------------------------------------
+
+beforeAll(async () => {
+  saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+  process.env['JWT_SECRET'] = randomBytes(32).toString('hex');
+  delete process.env['RECURRSIVE_API_TOKEN'];
+
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
+
+  // A local webhook receiver, allowed as an outbound host for this test only
+  receiver = createHttpServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
+    req.on('end', () => {
+      received.push({ headers: req.headers, body });
+      res.writeHead(204).end();
+    });
+  });
+  await new Promise<void>((r) => receiver.listen(0, '127.0.0.1', () => r()));
+  receiverUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook`;
+  process.env['OUTBOUND_ALLOWED_HOSTS'] = '127.0.0.1';
+
+  app = await createApiServer({ logger: false, rateLimitMax: 0 });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  apiUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  adminAuth = { authorization: `Bearer ${createToken('mcp-e2e-admin', 'admin')}` };
+
+  const created = await api('POST', '/api/v1/api-keys', { name: 'MCP end-to-end test' });
+  apiKey = created.data.key;
+  expect(apiKey).toEqual(expect.any(String));
+  process.env['RECURRSIVE_API_URL'] = apiUrl;
+  process.env['RECURRSIVE_API_KEY'] = apiKey;
+
+  const mcp = createMcpServer();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await mcp.connect(serverTransport);
+  client = new Client({ name: 'server-backed-test', version: '1.0.0' });
+  await client.connect(clientTransport);
+}, 60_000);
+
+afterAll(async () => {
+  await client?.close();
+  await app?.close();
+  await new Promise<void>((r) => (receiver ? receiver.close(() => r()) : r()));
+  await rm(dir, { recursive: true, force: true });
+  for (const k of ENV_KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Before the first analysis
+// ---------------------------------------------------------------------------
+
+describe('before the server has analysed anything', () => {
+  it('list_projects returns the server\'s empty list', async () => {
+    expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
+  });
+
+  it('get_timeline says there is no analysis yet and how to run one', async () => {
+    const { text, isError } = await callTool('get_timeline');
+    expect(isError).toBe(true);
+    expect(text).toContain(`The Recurrsive server at ${apiUrl} has no analysis yet (HTTP 404 NO_ANALYSIS)`);
+    expect(text).toContain('Run an analysis on the server first');
+    expect(text).toContain('analyze_project tool analyses in this MCP process only');
+  });
+
+  it('export_report and compare_analysis_runs say the same', async () => {
+    for (const [name, args] of [['export_report', { format: 'markdown' }], ['compare_analysis_runs', {}]] as const) {
+      const { text, isError } = await callTool(name, args);
+      expect(isError, name).toBe(true);
+      expect(text, name).toContain('NO_ANALYSIS');
+    }
+  });
+
+  it('a server-backed resource fails its read with the same explanation', async () => {
+    await expect(client.readResource({ uri: 'recurrsive://analytics/summary' })).rejects.toThrow(/has no analysis yet \(HTTP 404 NO_ANALYSIS\)/);
+    await expect(client.readResource({ uri: 'recurrsive://projects/timeline' })).rejects.toThrow(/Run an analysis on the server first/);
+  });
+
+  it('the status resource reports the server as it is', async () => {
+    const text = await readResource('recurrsive://platform/status');
+    expect(text).toContain(`**Server:** ${apiUrl}`);
+    expect(text).toContain(`**Version:** ${VERSION}`);
+    expect(text).toContain('**Health score:** no analysis yet');
+    expect(text).toContain('**Knowledge graph:** no project loaded');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Configuration and credentials
+// ---------------------------------------------------------------------------
+
+describe('configuration and credential errors', () => {
+  it('an unreachable server says to start it or set RECURRSIVE_API_URL', async () => {
+    const url = `http://127.0.0.1:${await unusedPort()}`;
+    const { text, isError } = await withEnv({ RECURRSIVE_API_URL: url }, () => callTool('list_projects'));
+    expect(isError).toBe(true);
+    expect(text).toContain(`The Recurrsive server at ${url} could not be reached`);
+    expect(text).toContain('set RECURRSIVE_API_URL');
+    await expect(withEnv({ RECURRSIVE_API_URL: url }, () => client.readResource({ uri: 'recurrsive://projects/list' }))).rejects.toThrow(/could not be reached/);
+  });
+
+  it('no credentials: HTTP 401 and how to configure an API key', async () => {
+    const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: undefined }, () => callTool('list_projects'));
+    expect(isError).toBe(true);
+    expect(text).toContain('requires authentication (HTTP 401');
+    expect(text).toContain('No credentials are configured. Set RECURRSIVE_API_KEY');
+  });
+
+  it('a rejected API key: HTTP 401 naming the variable that holds it', async () => {
+    const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: 'rk_not_a_real_key' }, () => callTool('list_webhooks'));
+    expect(isError).toBe(true);
+    expect(text).toContain('HTTP 401');
+    expect(text).toContain('The server rejected the credentials in RECURRSIVE_API_KEY');
+  });
+
+  it('an API key wins over a session token, and a trailing slash in the URL is ignored', async () => {
+    const viewer = createToken('mcp-e2e-viewer', 'viewer');
+    const result = await withEnv({ RECURRSIVE_API_TOKEN: viewer, RECURRSIVE_API_URL: `${apiUrl}/` }, () => callTool('get_audit_events', { limit: 1 }));
+    expect(result.isError, result.text).toBe(false);
+  });
+
+  it('a session token is sent as a bearer token; a role too low gets HTTP 403 with the server\'s reason', async () => {
+    const viewer = createToken('mcp-e2e-viewer', 'viewer');
+    await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewer }, async () => {
+      expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
+      const { text, isError } = await callTool('get_audit_events');
+      expect(isError).toBe(true);
+      expect(text).toContain('Permission denied (HTTP 403: This action requires the admin role)');
+      expect(text).toContain('The credentials in RECURRSIVE_API_TOKEN belong to a role that may not do this');
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// After two analyses: the second one verifies a fix
+// ---------------------------------------------------------------------------
+
+describe('after the server analysed the sample app twice, verifying a fix', () => {
+  let fixedId: string;
+  let health: { overall: number; previous_score: number | null };
+
+  beforeAll(async () => {
+    await analyzeOnServer();
+    const target = (await opportunities()).find((o) => o.tags.includes('security.insecure-random-token'));
+    expect(target).toBeDefined();
+    fixedId = target!.id;
+    for (const status of ['accepted', 'in_progress', 'implemented']) {
+      await api('PATCH', `/api/v1/opportunities/${fixedId}`, { status, reason: 'replacing Math.random() tokens' });
+    }
+    const file = join(dir, 'src/server.ts');
+    const src = await readFile(file, 'utf8');
+    await writeFile(file, src.replace('export const token = Math.random().toString(36);', 'export const token = crypto.randomUUID();'));
+    await analyzeOnServer();
+    health = (await api('GET', '/api/v1/health-score')).data;
+  }, 120_000);
+
+  it('list_projects returns the server\'s project record', async () => {
+    const result = await toolJson('list_projects');
+    expect(result.total).toBe(1);
+    expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall });
+    expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
+    expect(Object.keys(result.projects[0]).sort()).toEqual(
+      ['createdAt', 'description', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+    );
+  });
+
+  it('get_project returns one project; an unknown ID is a clear 404', async () => {
+    const { projects } = await toolJson('list_projects');
+    expect(await toolJson('get_project', { id: projects[0].id })).toEqual(projects[0]);
+    const { text, isError } = await callTool('get_project', { id: 'no-such-project' });
+    expect(isError).toBe(true);
+    expect(text).toBe('Error: could not get project no-such-project. Not found (HTTP 404: Project not found).');
+  });
+
+  it('compare_project_health ranks the projects with the average of the analysed ones', async () => {
+    const result = await toolJson('compare_project_health');
+    expect(result).toMatchObject({ total: 1, analysed: 1, average_health_of_analysed: health.overall });
+    expect(result.projects[0]).toMatchObject({ healthScore: health.overall, language: 'typescript' });
+  });
+
+  it('get_timeline returns both recorded runs and the verified fix', async () => {
+    const result = await toolJson('get_timeline');
+    expect(result.completed_analyses).toBe(2);
+    const [first, second] = result.snapshots;
+    expect(first.run).toBe(1);
+    expect(second.run).toBe(2);
+    expect(second.overall_health).toBe(health.overall);
+    expect(first.overall_health).toBe(health.previous_score);
+    expect(second.finding_count).toBe(first.finding_count - 1);
+    expect(second.changes.validated).toBe(1);
+    expect(result.events.some((e: { type: string }) => e.type === 'fix_verified')).toBe(true);
+    expect(result.total_events).toBeGreaterThanOrEqual(3);
+
+    const limited = await toolJson('get_timeline', { last_runs: 1, events: 1 });
+    expect(limited.snapshots.map((s: { run: number }) => s.run)).toEqual([2]);
+    expect(limited.events).toHaveLength(1);
+  });
+
+  it('compare_analysis_runs compares the latest run with the one before', async () => {
+    const result = await toolJson('compare_analysis_runs');
+    expect(result.baseline.run).toBe(1);
+    expect(result.target.run).toBe(2);
+    expect(result.change.finding_count).toBe(-1);
+    expect(result.change.overall_health).toBe(health.overall - health.previous_score!);
+    expect(result.change.overall_health).toBeGreaterThan(0);
+    expect(result.outcomes_recorded_after_baseline.validated).toBe(1);
+    expect(result.dimensions).toHaveLength(9);
+    expect(result.dimensions.reduce((n: number, d: { target_findings: number; baseline_findings: number }) => n + d.target_findings - d.baseline_findings, 0)).toBe(-1);
+  });
+
+  it('compare_analysis_runs refuses runs that do not exist', async () => {
+    for (const args of [{ baseline_run: 2, target_run: 2 }, { target_run: 3 }]) {
+      const { text, isError } = await callTool('compare_analysis_runs', args);
+      expect(isError).toBe(true);
+      expect(text).toContain('The server has recorded runs 1 to 2');
+    }
+  });
+
+  it('search_codebase finds an opportunity of the analysis by its title', async () => {
+    const opp = (await opportunities()).find((o) => o.id !== fixedId)!;
+    const query = opp.title.slice(0, 20);
+    const all = await toolJson('search_codebase', { query });
+    expect(all.results.some((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toBe(true);
+    const scoped = await toolJson('search_codebase', { query, scope: 'findings' });
+    expect(scoped.results.every((r: { type: string }) => r.type === 'finding')).toBe(true);
+  });
+
+  it('export_report returns the server\'s report in each format', async () => {
+    const markdown = await callTool('export_report', { format: 'markdown' });
+    expect(markdown.isError).toBe(false);
+    expect(markdown.text).toMatch(/^# Recurrsive Report — /);
+    const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.runs[0].results.length).toBeGreaterThan(0);
+    const json = JSON.parse((await callTool('export_report', { format: 'json' })).text);
+    expect(json).toEqual(expect.any(Object));
+  });
+
+  it('get_audit_events reads the audit log, which names the MCP server as the client', async () => {
+    const result = await toolJson('get_audit_events', { limit: 1000 });
+    expect(result.events.length).toBeGreaterThan(0);
+    expect(result.events.some((e: { userAgent: string; url: string }) => e.userAgent === `recurrsive-mcp/${VERSION}` && e.url.startsWith('/api/v1/timeline'))).toBe(true);
+    const writes = await toolJson('get_audit_events', { action: 'write', limit: 1000 });
+    expect(writes.events.length).toBeGreaterThan(0);
+    expect(writes.events.every((e: { action: string }) => e.action === 'write')).toBe(true);
+  });
+
+  it('list_secrets lists metadata and never a value', async () => {
+    expect(await toolJson('list_secrets')).toEqual({ secrets: [], total: 0 });
+    await api('POST', '/api/v1/secrets', { key: 'DEPLOY_TOKEN', value: 'value-that-must-not-leak', description: 'deploys' });
+    const { text, isError } = await callTool('list_secrets');
+    expect(isError).toBe(false);
+    expect(JSON.parse(text)).toMatchObject({ total: 1, secrets: [{ key: 'DEPLOY_TOKEN', description: 'deploys' }] });
+    expect(text).not.toContain('value-that-must-not-leak');
+  });
+
+  it('the project, timeline and analytics resources render the server\'s data', async () => {
+    const list = await readResource('recurrsive://projects/list');
+    expect(list).toContain('**Projects:** 1');
+    expect(list).toContain(`| ${health.overall}/100 |`);
+    expect(await readResource('recurrsive://projects/comparison')).toContain(`**Average health of the 1 analysed project:** ${health.overall}/100`);
+
+    const timeline = await readResource('recurrsive://projects/timeline');
+    expect(timeline).toContain('**Completed analyses:** 2');
+    expect(timeline).toMatch(new RegExp(`\\| 2 \\| [^|]+ \\| ${health.overall}/100 \\|`));
+    expect(timeline).toContain('**Fix verified: ');
+
+    const analytics = await readResource('recurrsive://analytics/summary');
+    expect(analytics).toContain(`**Health score:** ${health.overall}/100 (+${health.overall - health.previous_score!} since the previous run)`);
+    expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
+    expect(analytics).toContain('**Analysis runs:** 2 (2 completed)');
+
+    const status = await readResource('recurrsive://platform/status');
+    expect(status).toContain(`**Health score:** ${health.overall}/100`);
+    expect(status).toMatch(/\*\*Knowledge graph:\*\* \d+ entities, \d+ relationships/);
+  });
+
+  it('webhooks: register, test (a real delivery), disable, list and delete', async () => {
+    const events = (await api('GET', '/api/v1/webhooks/events')).data.map((e: { event: string }) => e.event);
+    expect([...WEBHOOK_EVENTS]).toEqual(events);
+
+    expect(await toolJson('list_webhooks')).toEqual({ webhooks: [], total: 0 });
+    const hook = await toolJson('register_webhook', { url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], secret: 'whsec-test' });
+    expect(hook).toMatchObject({ url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], active: true, secret: '***' });
+
+    const test = await toolJson('manage_webhook', { webhook_id: hook.id, action: 'test' });
+    expect(test).toMatchObject({ delivered: true, webhook_id: hook.id });
+    const delivery = received.at(-1)!;
+    expect(delivery.headers['x-recurrsive-event']).toBe('analysis.complete');
+    expect(delivery.headers['x-recurrsive-signature']).toBe(`sha256=${createHmac('sha256', 'whsec-test').update(delivery.body).digest('hex')}`);
+    expect(JSON.parse(delivery.body).data).toMatchObject({ test: true, webhook_id: hook.id });
+
+    expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'disable' })).toMatchObject({ id: hook.id, active: false });
+    const listed = await toolJson('list_webhooks');
+    expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, delivery_count: 1, failure_count: 0 });
+
+    const status = await readResource('recurrsive://webhooks/status');
+    expect(status).toContain('**Registered:** 1 (0 active)');
+    expect(status).toContain(`| ${hook.id} | ${receiverUrl} | analysis.complete, outcome.validated | disabled | 1 | 0 |`);
+    for (const event of WEBHOOK_EVENTS) expect(status).toContain(`\`${event}\``);
+
+    expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'enable' })).toMatchObject({ active: true });
+    expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'delete' })).toEqual({ id: hook.id, deleted: true });
+    expect(await toolJson('list_webhooks')).toEqual({ webhooks: [], total: 0 });
+
+    const missing = await callTool('manage_webhook', { webhook_id: hook.id, action: 'test' });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toContain(`Not found (HTTP 404: Webhook ${hook.id} not found)`);
+  });
+
+  it('register_webhook refuses an address the server may not call, with the server\'s reason', async () => {
+    const { text, isError } = await callTool('register_webhook', { url: 'http://10.0.0.1/hook', events: ['analysis.complete'] });
+    expect(isError).toBe(true);
+    expect(text).toContain('The server refused the request (HTTP 400: url rejected: Host "10.0.0.1" resolves to a non-public address');
+  });
+
+  it('a batch analyses the paths the server allows and reports the others with the reason', async () => {
+    const started = await toolJson('start_batch_analysis', { projects: [dir, '/etc'] });
+    expect(started).toMatchObject({ status: 'pending', projects: [{ path: dir, status: 'pending' }, { path: '/etc', status: 'pending' }] });
+
+    let batch: any;
+    for (let i = 0; i < 300; i++) {
+      batch = await toolJson('get_batch_status', { batch_id: started.batch_id });
+      if (batch.completed_at) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(batch).toMatchObject({ batch_id: started.batch_id, status: 'partial' });
+    expect(batch.projects[0]).toMatchObject({ path: dir, status: 'completed' });
+    expect(batch.projects[1]).toMatchObject({ path: '/etc', status: 'failed' });
+    expect(batch.projects[1].error).toContain('is not under an allowed directory');
+
+    const unknown = await callTool('get_batch_status', { batch_id: 'batch_999999' });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.text).toContain('Not found (HTTP 404: Batch run batch_999999 not found)');
+  }, 60_000);
+});

@@ -1,706 +1,171 @@
 /**
- * Unit tests for the MCP server setup and registration.
- *
- * Tests cover:
- * - Server has correct name and version
- * - All 33 tools are registered
- * - All 12 resources are registered
- * - All 21 prompts are registered
- * - Tools have valid schemas (verified by spy call args)
- * - createServer returns a valid McpServer instance
+ * The MCP server as a client sees it (no mocks): the real SDK over an
+ * in-memory transport. Checks the server's identity, the exact catalogue of
+ * tools, resources and prompts, that every tool describes itself and its
+ * input, that the server-backed ones say they read a Recurrsive server, and
+ * that every tool a prompt tells the assistant to use exists. Then the built
+ * binary (dist/bin.js, built before tests by turbo) over stdio, as an MCP
+ * client starts it.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { VERSION } from '@recurrsive/core';
+import { createServer } from '../server.js';
 
-// ---------------------------------------------------------------------------
-// Mock the MCP SDK and all registration modules
-// ---------------------------------------------------------------------------
+/** Tools that run the engine in the MCP process. */
+const LOCAL_TOOLS = [
+  'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
+  'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
+  'export_snapshot', 'import_snapshot', 'evaluate_policies',
+];
 
-const mockTool = vi.fn();
-const mockResource = vi.fn();
-const mockPrompt = vi.fn();
-const mockConnect = vi.fn().mockResolvedValue(undefined);
+/** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
+const SERVER_TOOLS = [
+  'list_projects', 'get_project', 'compare_project_health',
+  'get_timeline', 'compare_analysis_runs',
+  'search_codebase', 'get_audit_events',
+  'export_report',
+  'start_batch_analysis', 'get_batch_status',
+  'list_webhooks', 'register_webhook', 'manage_webhook',
+  'list_secrets',
+];
 
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn().mockImplementation((config: Record<string, unknown>) => ({
-    _config: config,
-    tool: mockTool,
-    resource: mockResource,
-    prompt: mockPrompt,
-    connect: mockConnect,
-  })),
-}));
+const LOCAL_RESOURCES = [
+  'recurrsive://health/latest', 'recurrsive://opportunities/top', 'recurrsive://graph/summary',
+  'recurrsive://timeline/latest', 'recurrsive://policies/active',
+];
 
-vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
-  StdioServerTransport: vi.fn().mockImplementation(() => ({})),
-}));
+const SERVER_RESOURCES = [
+  'recurrsive://webhooks/status', 'recurrsive://analytics/summary', 'recurrsive://platform/status',
+  'recurrsive://projects/list', 'recurrsive://projects/comparison', 'recurrsive://projects/timeline',
+];
 
-// Mock the state module
-vi.mock('../state.js', () => ({
-  state: {
-    dispose: vi.fn().mockResolvedValue(undefined),
-  },
-}));
+const PROMPTS = [
+  'interpret_health_report', 'plan_improvement_cycle', 'explain_opportunity',
+  'architecture_review', 'security_assessment', 'cost_analysis',
+  'policy_compliance_report', 'risk_assessment',
+  'batch_analysis_plan', 'audit_review',
+  'deep_dive_finding', 'compare_snapshots', 'generate_action_items',
+  'security_review',
+];
 
-// We do NOT mock the registration modules — they are imported normally
-// so we can verify the actual registrations. But we need to mock their
-// deep dependencies.
+/** Values for the prompts' required arguments. */
+const PROMPT_ARGS: Record<string, string> = {
+  finding_type: 'security',
+  timeframe: 'month',
+  focus: 'all',
+  project_count: '3',
+  opportunity_id: 'opp-1',
+};
 
-vi.mock('@recurrsive/core', () => ({
-  VERSION: '0.5.7',
-  OpportunityCategorySchema: { safeParse: vi.fn() },
-  SeveritySchema: { safeParse: vi.fn() },
-  OpportunityStatusSchema: { safeParse: vi.fn() },
-  EntityTypeSchema: { safeParse: vi.fn() },
-  SEVERITY_WEIGHTS: { critical: 5, high: 4, medium: 3, low: 2, info: 1 },
-  createLogger: vi.fn(() => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  })),
-  nowISO: vi.fn(() => '2024-01-01T00:00:00Z'),
-  generateId: vi.fn(() => 'test-id'),
-}));
+let client: Client;
 
-vi.mock('@recurrsive/graph', () => ({
-  createGraphClient: vi.fn(),
-}));
-
-vi.mock('@recurrsive/opportunities', () => ({
-  OpportunityManager: vi.fn().mockImplementation(() => ({
-    list: vi.fn().mockReturnValue([]),
-    get: vi.fn(),
-    getTopN: vi.fn().mockReturnValue([]),
-  })),
-}));
-
-vi.mock('@recurrsive/policy', () => ({
-  PolicyEngine: vi.fn().mockImplementation(() => ({
-    getPolicies: vi.fn().mockReturnValue([]),
-    passes: vi.fn().mockReturnValue({
-      passed: true,
-      effectiveAction: 'allow',
-      violations: [],
-      warnings: [],
-    }),
-  })),
-  BUILTIN_POLICIES: [],
-}));
-
-vi.mock('@recurrsive/analyzers', () => ({
-  AnalyzerRegistry: vi.fn(),
-  AnalyzerRunner: vi.fn(),
-  createDefaultAnalyzers: vi.fn().mockReturnValue([]),
-}));
-
-vi.mock('@recurrsive/reasoning', () => ({
-  ReasoningEngine: vi.fn(),
-}));
-
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn(),
-}));
-
-vi.mock('zod', () => {
-  const mockSchema: Record<string, unknown> = {};
-  const chainable = (): Record<string, unknown> => mockSchema;
-  mockSchema.describe = vi.fn().mockImplementation(chainable);
-  mockSchema.optional = vi.fn().mockImplementation(chainable);
-  mockSchema.url = vi.fn().mockImplementation(chainable);
-  mockSchema.min = vi.fn().mockImplementation(chainable);
-  return {
-    z: {
-      string: vi.fn().mockReturnValue(mockSchema),
-      boolean: vi.fn().mockReturnValue(mockSchema),
-      number: vi.fn().mockReturnValue(mockSchema),
-      array: vi.fn().mockReturnValue(mockSchema),
-      enum: vi.fn().mockReturnValue(mockSchema),
-      unknown: vi.fn().mockReturnValue(mockSchema),
-      object: vi.fn().mockReturnValue(mockSchema),
-      record: vi.fn().mockReturnValue(mockSchema),
-    },
-  };
+beforeAll(async () => {
+  const server = createServer();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  client = new Client({ name: 'catalogue-test', version: '1.0.0' });
+  await client.connect(clientTransport);
 });
 
-import { createServer, startServer } from '../server.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+afterAll(async () => {
+  await client.close();
+});
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-describe('MCP Server', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe('MCP server', () => {
+  it('identifies itself as recurrsive with the product version', () => {
+    expect(client.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
   });
 
-  // ── Server Factory ─────────────────────────────────────────────────────
-
-  describe('createServer', () => {
-    it('creates a McpServer with the correct name', () => {
-      createServer();
-
-      expect(McpServer).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'recurrsive',
-        }),
-      );
-    });
-
-    it('creates a McpServer with version 0.5.7', () => {
-      createServer();
-
-      expect(McpServer).toHaveBeenCalledWith(
-        expect.objectContaining({
-          version: '0.5.7',
-        }),
-      );
-    });
-
-    it('creates a McpServer with a description', () => {
-      createServer();
-
-      expect(McpServer).toHaveBeenCalledWith(
-        expect.objectContaining({
-          description: expect.stringContaining('Engineering Intelligence Platform'),
-        }),
-      );
-    });
-
-    it('returns a server object', () => {
-      const server = createServer();
-      expect(server).toBeDefined();
-      expect(server).toHaveProperty('tool');
-      expect(server).toHaveProperty('resource');
-      expect(server).toHaveProperty('prompt');
-    });
+  it('registers exactly the local and server-backed tools', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([...LOCAL_TOOLS, ...SERVER_TOOLS].sort());
   });
 
-  // ── Tool Registration ──────────────────────────────────────────────────
-
-  describe('tool registration', () => {
-    it('registers exactly 33 tools', () => {
-      createServer();
-      expect(mockTool).toHaveBeenCalledTimes(33);
-    });
-
-    it('registers "analyze_project" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('analyze_project');
-    });
-
-    it('registers "get_opportunities" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_opportunities');
-    });
-
-    it('registers "get_opportunity_detail" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_opportunity_detail');
-    });
-
-    it('registers "query_graph" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('query_graph');
-    });
-
-    it('registers "get_health_score" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_health_score');
-    });
-
-    it('registers "list_findings" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('list_findings');
-    });
-
-    it('registers "get_entity" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_entity');
-    });
-
-    it('registers "trace_dependency" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('trace_dependency');
-    });
-
-    it('registers "explain_entity" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('explain_entity');
-    });
-
-    it('registers "analyze_impact" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('analyze_impact');
-    });
-
-    it('registers "search_graph" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('search_graph');
-    });
-
-    it('registers "export_snapshot" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('export_snapshot');
-    });
-
-    it('registers "import_snapshot" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('import_snapshot');
-    });
-
-    it('registers "evaluate_policies" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('evaluate_policies');
-    });
-
-    it('registers "compare_analyses" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('compare_analyses');
-    });
-
-    it('registers "list_webhooks" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('list_webhooks');
-    });
-
-    it('registers "register_webhook" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('register_webhook');
-    });
-
-    it('registers "manage_webhook" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('manage_webhook');
-    });
-
-    it('registers "start_batch_analysis" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('start_batch_analysis');
-    });
-
-    it('registers "get_batch_status" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_batch_status');
-    });
-
-
-
-    it('registers "search_codebase" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('search_codebase');
-    });
-
-    it('registers "get_audit_events" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_audit_events');
-    });
-
-    it('registers "take_snapshot" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('take_snapshot');
-    });
-
-    it('registers "get_timeline" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('get_timeline');
-    });
-
-    it('registers "export_report" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('export_report');
-    });
-
-    it('registers "compare_analysis_runs" tool', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(toolNames).toContain('compare_analysis_runs');
-    });
-
-    it('all 33 tool names are unique', () => {
-      createServer();
-      const toolNames = mockTool.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      const uniqueNames = new Set(toolNames);
-      expect(uniqueNames.size).toBe(33);
-    });
-
-    it('each tool has a description string as second argument', () => {
-      createServer();
-      for (const call of mockTool.mock.calls) {
-        expect(typeof call[1]).toBe('string');
-        expect((call[1] as string).length).toBeGreaterThan(0);
-      }
-    });
-
-    it('tool descriptions contain meaningful content (min 10 chars)', () => {
-      createServer();
-      for (const call of mockTool.mock.calls) {
-        expect((call[1] as string).length).toBeGreaterThan(10);
-      }
-    });
-
-    it('each tool has a schema object or empty object as third argument', () => {
-      createServer();
-      for (const call of mockTool.mock.calls) {
-        expect(typeof call[2]).toBe('object');
-      }
-    });
-
-    it('each tool has a handler function as the last argument', () => {
-      createServer();
-      for (const call of mockTool.mock.calls) {
-        const lastArg = call[call.length - 1];
-        expect(typeof lastArg).toBe('function');
-      }
-    });
+  it('describes every tool and its input', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.description?.length ?? 0, tool.name).toBeGreaterThan(40);
+      expect(tool.inputSchema.type, tool.name).toBe('object');
+    }
   });
 
-  // ── Resource Registration ──────────────────────────────────────────────
-
-  describe('resource registration', () => {
-    it('registers exactly 12 resources', () => {
-      createServer();
-      expect(mockResource).toHaveBeenCalledTimes(12);
-    });
-
-    it('registers "health-latest" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('health-latest');
-    });
-
-    it('registers "opportunities-top" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('opportunities-top');
-    });
-
-    it('registers "graph-summary" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('graph-summary');
-    });
-
-    it('registers "timeline-latest" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('timeline-latest');
-    });
-
-    it('each resource has a URI pattern as second argument', () => {
-      createServer();
-      for (const call of mockResource.mock.calls) {
-        expect(typeof call[1]).toBe('string');
-        expect(call[1]).toMatch(/^recurrsive:\/\//);
-      }
-    });
-
-    it('resources use recurrsive:// URI scheme', () => {
-      createServer();
-      const uris = mockResource.mock.calls.map(
-        (call: unknown[]) => call[1],
-      );
-      expect(uris).toContain('recurrsive://health/latest');
-      expect(uris).toContain('recurrsive://opportunities/top');
-      expect(uris).toContain('recurrsive://graph/summary');
-      expect(uris).toContain('recurrsive://timeline/latest');
-      expect(uris).toContain('recurrsive://policies/active');
-      expect(uris).toContain('recurrsive://webhooks/status');
-      expect(uris).toContain('recurrsive://analytics/summary');
-    });
-
-
-
-    it('registers "analytics-summary" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('analytics-summary');
-    });
-
-    it('registers "policies-active" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('policies-active');
-    });
-
-    it('registers "webhooks-status" resource', () => {
-      createServer();
-      const resourceNames = mockResource.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(resourceNames).toContain('webhooks-status');
-    });
-
-    it('each resource has a handler function as the last argument', () => {
-      createServer();
-      for (const call of mockResource.mock.calls) {
-        const lastArg = call[call.length - 1];
-        expect(typeof lastArg).toBe('function');
-      }
-    });
+  it('says in each server-backed tool\'s description that it reads a Recurrsive server', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools.filter((t) => SERVER_TOOLS.includes(t.name))) {
+      expect(tool.description, tool.name).toMatch(/Recurrsive server/);
+    }
+    for (const tool of tools.filter((t) => LOCAL_TOOLS.includes(t.name))) {
+      expect(tool.description, tool.name).not.toMatch(/Recurrsive server/);
+    }
   });
 
-  // ── Prompt Registration ────────────────────────────────────────────────
-
-  describe('prompt registration', () => {
-    it('registers exactly 21 prompts', () => {
-      createServer();
-      expect(mockPrompt).toHaveBeenCalledTimes(21);
-    });
-
-    it('registers "interpret_health_report" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('interpret_health_report');
-    });
-
-    it('registers "plan_improvement_cycle" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('plan_improvement_cycle');
-    });
-
-    it('registers "explain_opportunity" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('explain_opportunity');
-    });
-
-    it('registers "architecture_review" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('architecture_review');
-    });
-
-    it('registers "security_assessment" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('security_assessment');
-    });
-
-    it('registers "cost_analysis" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('cost_analysis');
-    });
-
-    it('registers "policy_compliance_report" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('policy_compliance_report');
-    });
-
-    it('registers "snapshot_comparison" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('snapshot_comparison');
-    });
-
-    it('registers "risk_assessment" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('risk_assessment');
-    });
-
-    it('registers "configure_notifications" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('configure_notifications');
-    });
-
-    it('registers "batch_analysis_plan" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('batch_analysis_plan');
-    });
-
-    it('registers "audit_review" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('audit_review');
-    });
-
-    it('registers "deep_dive_finding" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('deep_dive_finding');
-    });
-
-    it('registers "compare_snapshots" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('compare_snapshots');
-    });
-
-    it('registers "generate_action_items" prompt', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      expect(promptNames).toContain('generate_action_items');
-    });
-
-    it('all 21 prompt names are unique', () => {
-      createServer();
-      const promptNames = mockPrompt.mock.calls.map(
-        (call: unknown[]) => call[0],
-      );
-      const uniqueNames = new Set(promptNames);
-      expect(uniqueNames.size).toBe(21);
-    });
-
-    it('each prompt has a description string', () => {
-      createServer();
-      for (const call of mockPrompt.mock.calls) {
-        expect(typeof call[1]).toBe('string');
-        expect((call[1] as string).length).toBeGreaterThan(0);
-      }
-    });
-
-    it('each prompt has a handler function as the last argument', () => {
-      createServer();
-      for (const call of mockPrompt.mock.calls) {
-        const lastArg = call[call.length - 1];
-        expect(typeof lastArg).toBe('function');
-      }
-    });
+  it('registers exactly the local and server-backed resources', async () => {
+    const { resources } = await client.listResources();
+    expect(resources.map((r) => r.uri).sort()).toEqual([...LOCAL_RESOURCES, ...SERVER_RESOURCES].sort());
+    for (const r of resources) {
+      expect(r.mimeType, r.uri).toBe('text/markdown');
+      expect(r.description?.length ?? 0, r.uri).toBeGreaterThan(30);
+    }
   });
 
-  // ── startServer ────────────────────────────────────────────────────────
-
-  describe('startServer', () => {
-    it('creates a server and connects to a transport', async () => {
-      await startServer();
-      expect(mockConnect).toHaveBeenCalledTimes(1);
-    });
-
-    it('connects with a StdioServerTransport instance', async () => {
-      const { StdioServerTransport } = await import(
-        '@modelcontextprotocol/sdk/server/stdio.js'
-      );
-      await startServer();
-      expect(StdioServerTransport).toHaveBeenCalled();
-      expect(mockConnect).toHaveBeenCalledWith(expect.any(Object));
-    });
+  it('answers the local resources before any analysis with what to do', async () => {
+    for (const uri of LOCAL_RESOURCES.filter((u) => u !== 'recurrsive://policies/active')) {
+      const { contents } = await client.readResource({ uri });
+      expect((contents[0] as { text: string }).text, uri).toContain('Use the "analyze_project" tool first');
+    }
   });
+
+  it('registers exactly the prompts', async () => {
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((p) => p.name).sort()).toEqual([...PROMPTS].sort());
+  });
+
+  it('only points the assistant at tools that exist', async () => {
+    const tools = new Set((await client.listTools()).tools.map((t) => t.name));
+    const { prompts } = await client.listPrompts();
+    for (const prompt of prompts) {
+      const args: Record<string, string> = {};
+      for (const a of prompt.arguments ?? []) {
+        if (a.required) args[a.name] = PROMPT_ARGS[a.name] ?? 'x';
+      }
+      const { messages } = await client.getPrompt({ name: prompt.name, arguments: args });
+      const text = messages.map((m) => (m.content.type === 'text' ? m.content.text : '')).join('\n');
+      const mentioned = [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!);
+      for (const name of mentioned) expect(tools.has(name), `${prompt.name} mentions \`${name}\``).toBe(true);
+    }
+  });
+});
+
+describe('the recurrsive-mcp binary over stdio', () => {
+  it('starts, lists its tools and explains an unreachable server', async () => {
+    const probe = createNetServer();
+    await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise<void>((r) => probe.close(() => r()));
+
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve(__dirname, '../../dist/bin.js')],
+      env: { RECURRSIVE_API_URL: `http://127.0.0.1:${port}`, RECURRSIVE_API_KEY: 'unused' },
+      stderr: 'pipe',
+    });
+    const stdioClient = new Client({ name: 'stdio-test', version: '1.0.0' });
+    await stdioClient.connect(transport);
+    try {
+      expect(stdioClient.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
+      const { tools } = await stdioClient.listTools();
+      expect(tools).toHaveLength(LOCAL_TOOLS.length + SERVER_TOOLS.length);
+      const result = await stdioClient.callTool({ name: 'list_projects', arguments: {} });
+      expect(result.isError).toBe(true);
+      expect((result.content as Array<{ text: string }>)[0]!.text).toContain(`The Recurrsive server at http://127.0.0.1:${port} could not be reached`);
+    } finally {
+      await stdioClient.close();
+    }
+  }, 30_000);
 });

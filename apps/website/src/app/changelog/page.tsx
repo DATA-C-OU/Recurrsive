@@ -32,6 +32,7 @@ const releases = [
       'SARIF 2.1.0 validated against the OASIS schema; --fail-on for CI gating',
       'Server: deny-by-default roles, SAML SSO, revocable sessions, setup token, SSRF protection, signed and retried webhooks, scheduled reports',
       'Dashboard rewritten on the real API: no invented numbers, accessible (WCAG 2.1 AA checks), works on phones',
+      'MCP: server-backed tools authenticate with an API key, read the server’s real projects, timeline, reports and webhooks, and say what to do when the server is unreachable, refuses the key or has nothing analysed yet',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],
   },

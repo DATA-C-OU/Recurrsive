@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '../../app');
-const FORBIDDEN = [/specialist debate|multi-agent/i, /\b13 analyzers\b/i, /\b89\+? rules\b/i, /\b14 (data )?collectors\b/i, /simulat(e|ion)s?\b(?![^']*Removed)/i, /forecast/i, /digital twin/i, /160\+ (REST )?endpoints/i, /plugin sdk/i, /apache age/i];
+const FORBIDDEN = [/specialist debate|multi-agent/i, /\b13 analyzers\b/i, /\b89\+? rules\b/i, /\b14 (data )?collectors\b/i, /simulat(e|ion)s?\b(?![^']*Removed)/i, /forecast/i, /digital twin/i, /160\+ (REST )?endpoints/i, /plugin sdk/i, /apache age/i, /\b42 (MCP )?tools\b/i, /\b16 resources\b/i, /\b21 prompts\b/i];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {

@@ -3,22 +3,25 @@
  *
  * MCP (Model Context Protocol) server for Recurrsive.
  *
- * Exposes Recurrsive's analysis capabilities to AI coding assistants
- * like Claude, Cursor, and Copilot through the Model Context Protocol.
+ * Exposes Recurrsive's analysis to AI coding assistants through the Model
+ * Context Protocol, over stdio.
  *
  * ## Quick Start
  *
  * ```json
- * // In your MCP client configuration (e.g. Claude Desktop):
+ * // In your MCP client configuration (e.g. Claude Desktop), after `pnpm build`:
  * {
  *   "mcpServers": {
  *     "recurrsive": {
- *       "command": "npx",
- *       "args": ["recurrsive-mcp"]
+ *       "command": "node",
+ *       "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"],
+ *       "env": { "RECURRSIVE_API_URL": "https://recurrsive.example.com", "RECURRSIVE_API_KEY": "…" }
  *     }
  *   }
  * }
  * ```
+ *
+ * The `env` block is only needed for the server-backed tools.
  *
  * ## Programmatic Usage
  *

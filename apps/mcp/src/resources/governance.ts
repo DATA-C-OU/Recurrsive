@@ -6,8 +6,10 @@
  * Resources are identified by URIs and provide structured data that
  * AI assistants can read without side effects:
  *
- * - `recurrsive://policies/active` — Active policy sets with rules and compliance summary
- * - `recurrsive://webhooks/status` — Webhook registrations and delivery summary
+ * - `recurrsive://policies/active` — Active policy sets with rules and a compliance summary of the
+ *   local analysis (`analyze_project`)
+ * - `recurrsive://webhooks/status` — Webhooks on the Recurrsive server (server-backed: needs
+ *   RECURRSIVE_API_URL and credentials)
  *
  * @packageDocumentation
  */
@@ -15,7 +17,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { state } from '../state.js';
-import { apiGet } from '../api.js';
+import { apiGet, apiGetList, apiResourceError } from '../api.js';
+import type { Webhook } from '../server-types.js';
+import { cell, markdownContents } from './markdown.js';
 
 // ---------------------------------------------------------------------------
 // Resource Registration
@@ -126,90 +130,50 @@ export function registerGovernanceResources(server: McpServer): void {
     },
   );
 
-  // ── recurrsive://webhooks/status ──────────────────────────────────────
+  // ── recurrsive://webhooks/status (server-backed) ─────────────────────
 
   server.resource(
     'webhooks-status',
     'recurrsive://webhooks/status',
     {
-      description: 'Webhook registration list and delivery summary with ' +
-        'status, event subscriptions, and failure rates.',
+      description: 'Webhooks registered on the Recurrsive server with their events, state, deliveries and ' +
+        'failures, and the events the server can send.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
-      // Webhooks are stored in the server's SQLite store.
-      // Build a summary from supported events and API webhook list.
-      const supportedEvents = [
-        'analysis.complete',
-        'analysis.failed',
-        'opportunity.created',
-        'opportunity.updated',
-        'policy.violation',
-        'health.degraded',
-        'snapshot.created',
-      ];
-
-      let webhooks: Array<{
-        id: string;
-        url: string;
-        events: string[];
-        active: boolean;
-        created_at: string;
-        delivery_count: number;
-        failure_count: number;
-      }> = [];
-
+      let webhooks: Webhook[];
+      let events: Array<{ event: string; description: string }>;
       try {
-        webhooks = await apiGet<typeof webhooks>('/api/v1/webhooks');
-      } catch {
-        // API unavailable — fall back to empty list
+        [webhooks, events] = await Promise.all([
+          apiGetList<Webhook>('/api/v1/webhooks').then((r) => r.items),
+          apiGet<Array<{ event: string; description: string }>>('/api/v1/webhooks/events'),
+        ]);
+      } catch (error) {
+        throw apiResourceError(error, uri.href);
       }
 
       const totalDeliveries = webhooks.reduce((sum, w) => sum + w.delivery_count, 0);
       const totalFailures = webhooks.reduce((sum, w) => sum + w.failure_count, 0);
-      const activeCount = webhooks.filter((w) => w.active).length;
-      const failureRate = totalDeliveries > 0
-        ? ((totalFailures / totalDeliveries) * 100).toFixed(1)
-        : '0.0';
-
       const lines = [
-        `# Webhook Status`,
+        '# Webhooks',
         '',
-        `**Total Webhooks:** ${webhooks.length}`,
-        `**Active:** ${activeCount}`,
-        `**Total Deliveries:** ${totalDeliveries}`,
-        `**Total Failures:** ${totalFailures}`,
-        `**Failure Rate:** ${failureRate}%`,
+        `**Registered:** ${webhooks.length} (${webhooks.filter((w) => w.active).length} active)`,
+        `**Deliveries:** ${totalDeliveries}, of which failed: ${totalFailures}`,
         '',
-        '## Registered Webhooks',
-        '',
-        '| ID | URL | Events | Status | Deliveries | Failures |',
-        '| --- | --- | --- | --- | --- | --- |',
       ];
-
-      for (const wh of webhooks) {
+      if (webhooks.length > 0) {
         lines.push(
-          `| ${wh.id} | ${wh.url} | ${wh.events.join(', ')} | ${wh.active ? '✅ Active' : '⏸ Paused'} | ${wh.delivery_count} | ${wh.failure_count} |`,
+          '| ID | URL | Events | State | Deliveries | Failures | Last delivered |',
+          '| --- | --- | --- | --- | --- | --- | --- |',
         );
+        for (const wh of webhooks) {
+          lines.push(`| ${cell(wh.id)} | ${cell(wh.url)} | ${cell(wh.events.join(', '))} | ${wh.active ? 'active' : 'disabled'} | ${wh.delivery_count} | ${wh.failure_count} | ${cell(wh.last_delivery_at, 'never')} |`);
+        }
+        lines.push('');
       }
-
-      lines.push(
-        '',
-        '## Supported Events',
-        '',
-      );
-
-      for (const event of supportedEvents) {
-        lines.push(`- \`${event}\``);
-      }
-
-      return {
-        contents: [{
-          uri: uri.href,
-          mimeType: 'text/markdown',
-          text: lines.join('\n'),
-        }],
-      };
+      lines.push('## Events the server sends', '');
+      for (const e of events) lines.push(`- \`${e.event}\`: ${e.description}`);
+      return markdownContents(uri, lines);
     },
   );
 }

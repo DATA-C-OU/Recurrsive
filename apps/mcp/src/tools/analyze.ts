@@ -160,9 +160,10 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   server.tool(
     'analyze_project',
-    'Run the full Recurrsive analysis pipeline on a project directory. ' +
-    'Collects code entities, builds the knowledge graph, runs analyzers, ' +
-    'and optionally runs multi-agent reasoning to generate opportunities.',
+    'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
+    'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
+    'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the top ' +
+    'opportunities to an LLM.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -173,8 +174,8 @@ export function registerAnalyzeTools(server: McpServer): void {
         .boolean()
         .optional()
         .describe(
-          'Whether to run the multi-agent reasoning engine after analysis. ' +
-          'Requires RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
+          'Whether to add LLM-written explanations to the top 10 opportunities (the findings and ranking ' +
+          'do not change). Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
         ),
     },
     async ({ path, analyzers, include_reasoning }) => {

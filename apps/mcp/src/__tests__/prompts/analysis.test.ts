@@ -196,7 +196,8 @@ describe('registerAnalysisPrompts', () => {
     it('mentions comparison tools', async () => {
       const handler = getHandler();
       const result = await handler({ timeframe: 'week' });
-      expect(result.messages[0].content.text).toContain('compare_analyses');
+      expect(result.messages[0].content.text).toContain('get_timeline');
+      expect(result.messages[0].content.text).toContain('compare_analysis_runs');
     });
 
     it('includes snapshot selection section', async () => {

@@ -5,7 +5,7 @@
  * - registerGovernanceTools registers exactly 4 tools
  * - Each tool has correct name, description, schema, and handler
  * - Handlers return guidance when server is not initialized
- * - evaluate_policies and compare_analyses return proper structures
+ * - evaluate_policies returns proper structures
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -97,11 +97,10 @@ describe('registerGovernanceTools', () => {
       'export_snapshot',
       'import_snapshot',
       'evaluate_policies',
-      'compare_analyses',
     ];
 
-    it('registers exactly 4 tools', () => {
-      expect(mockTool).toHaveBeenCalledTimes(4);
+    it('registers exactly 3 tools', () => {
+      expect(mockTool).toHaveBeenCalledTimes(3);
     });
 
     for (const toolName of expectedTools) {
@@ -166,12 +165,6 @@ describe('registerGovernanceTools', () => {
       const result = await handler({}) as { content: Array<{ text: string }> };
       expect(result.content[0].text).toMatch(/analyze_project/);
     });
-
-    it('compare_analyses returns guidance when not initialized', async () => {
-      const handler = getHandler('compare_analyses');
-      const result = await handler({}) as { content: Array<{ text: string }> };
-      expect(result.content[0].text).toMatch(/analyze_project/);
-    });
   });
 
   // ── Handler return format ───────────────────────────────────────────
@@ -183,7 +176,7 @@ describe('registerGovernanceTools', () => {
     }
 
     it('all handlers return { content: [...] } shape', async () => {
-      for (const toolName of ['export_snapshot', 'import_snapshot', 'evaluate_policies', 'compare_analyses']) {
+      for (const toolName of ['export_snapshot', 'import_snapshot', 'evaluate_policies']) {
         const handler = getHandler(toolName);
         const args = toolName === 'import_snapshot' ? { snapshot_path: '/tmp/s.json' } : {};
         const result = await handler(args) as { content: Array<{ type: string }> };
@@ -210,11 +203,6 @@ describe('registerGovernanceTools', () => {
     it('evaluate_policies description mentions polic', () => {
       const call = mockTool.mock.calls.find((c: unknown[]) => c[0] === 'evaluate_policies');
       expect((call![1] as string).toLowerCase()).toContain('polic');
-    });
-
-    it('compare_analyses description mentions compare', () => {
-      const call = mockTool.mock.calls.find((c: unknown[]) => c[0] === 'compare_analyses');
-      expect((call![1] as string).toLowerCase()).toContain('compare');
     });
   });
 });

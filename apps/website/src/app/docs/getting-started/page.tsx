@@ -101,8 +101,21 @@ docker compose -f docker/docker-compose.yml up --build -d
       <Section title="6. Give your AI assistant the analysis (MCP)">
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
-          The assistant can then analyse a path, query the knowledge graph and read findings and opportunities, so its suggestions start
-          from the same evidence.
+          The assistant can then analyse a directory of your machine, query the knowledge graph and read findings and opportunities, so its
+          suggestions start from the same evidence. The analysis runs locally, in the MCP server&apos;s process.
+        </p>
+        <p>
+          To let it read your Recurrsive server too (projects, the timeline of recorded analyses, search, reports, batches, webhooks and
+          the audit log), give it the server&apos;s address and an API key from <em>Settings → API keys</em>:
+        </p>
+        <Code label="Claude Code, with a server">{`claude mcp add recurrsive \\
+  -e RECURRSIVE_API_URL=https://recurrsive.example.com \\
+  -e RECURRSIVE_API_KEY=<api key> \\
+  -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
+        <p>
+          A key carries the role of the admin who created it. When the server cannot be reached, refuses the key or has not analysed
+          anything yet, the tool says so and what to do. Every tool, resource and prompt is listed in <code>apps/mcp/README.md</code> in
+          the repository.
         </p>
       </Section>
 

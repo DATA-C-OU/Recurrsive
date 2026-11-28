@@ -1,117 +1,77 @@
 /**
  * @module @recurrsive/mcp/tools/projects
  *
- * MCP tool definitions for project management operations.
+ * Projects registered on the Recurrsive server (one per analysed
+ * repository). Server-backed: needs RECURRSIVE_API_URL and credentials.
  *
- * Provides three tools:
- * - `list_projects` — List all projects with health scores
- * - `get_project` — Get project details by ID
- * - `compare_project_health` — Compare health across projects
+ * - `list_projects` — every project with its language, frameworks and latest health score
+ * - `get_project` — one project by ID
+ * - `compare_project_health` — projects ranked by their latest health score
  *
  * @packageDocumentation
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { apiGet, apiErrorResult } from '../api.js';
-
-// ---------------------------------------------------------------------------
-// Tool Registration
-// ---------------------------------------------------------------------------
+import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
+import type { ProjectRecord, ProjectHealthRow } from '../server-types.js';
+import { jsonResult } from './result.js';
 
 /**
- * Register all project management tools with the MCP server.
+ * Register the project tools with the MCP server.
  *
  * @param server - The MCP server instance to register tools on.
  */
 export function registerProjectTools(server: McpServer): void {
-  // ── list_projects ──────────────────────────────────────────────────────
-
   server.tool(
     'list_projects',
-    'List all projects with their health scores, entity counts, and ' +
-    'opportunity counts. Optionally filter by status (active/archived).',
-    {
-      status: z
-        .string()
-        .optional()
-        .describe('Filter by project status: active, archived'),
-    },
-    async ({ status }) => {
+    'List the projects registered on the Recurrsive server (one per analysed repository), sorted by name, with each ' +
+    'project\'s repository, detected language and frameworks, latest health score (null until it has been analysed) ' +
+    'and the time of its last analysis.',
+    {},
+    async () => {
       try {
-        const path = status
-          ? `/api/v1/projects?status=${encodeURIComponent(status)}`
-          : '/api/v1/projects';
-        const projects = await apiGet<unknown[]>(path);
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(
-              { projects, total: projects.length },
-              null,
-              2,
-            ),
-          }],
-        };
+        const { items, total } = await apiGetList<ProjectRecord>('/api/v1/projects');
+        return jsonResult({ projects: items, total });
       } catch (error) {
         return apiErrorResult(error, 'list projects');
       }
     },
   );
 
-  // ── get_project ────────────────────────────────────────────────────────
-
   server.tool(
     'get_project',
-    'Get detailed information about a specific project including health ' +
-    'dimensions, recent findings, and team members.',
+    'Get one project registered on the Recurrsive server by its ID (from list_projects): repository, language, ' +
+    'frameworks, latest health score and last analysis time.',
     {
-      id: z.string().describe('Project ID to retrieve (e.g. proj_001)'),
+      id: z.string().min(1).describe('Project ID, as returned by list_projects'),
     },
     async ({ id }) => {
       try {
-        const project = await apiGet<unknown>(`/api/v1/projects/${encodeURIComponent(id)}`);
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(project, null, 2),
-          }],
-        };
+        const project = await apiGet<ProjectRecord>(`/api/v1/projects/${encodeURIComponent(id)}`);
+        return jsonResult(project);
       } catch (error) {
         return apiErrorResult(error, `get project ${id}`);
       }
     },
   );
 
-  // ── compare_project_health ─────────────────────────────────────────────
-
   server.tool(
     'compare_project_health',
-    'Compare health scores and maturity dimensions across multiple projects. ' +
-    'Returns a comparison matrix with trends.',
-    {
-      project_ids: z
-        .array(z.string())
-        .optional()
-        .describe('Optional list of project IDs to compare. Omit to compare all.'),
-    },
-    async ({ project_ids }) => {
+    'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
+    'not yet analysed come last with a null score), with the average over the analysed projects.',
+    {},
+    async () => {
       try {
-        const params = project_ids
-          ? `?ids=${project_ids.map(id => encodeURIComponent(id)).join(',')}`
-          : '';
-        const comparison = await apiGet<unknown>(`/api/v1/projects/comparisons${params}`);
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(comparison, null, 2),
-          }],
-        };
+        const { data: rows, meta } = await apiGetEnvelope<ProjectHealthRow[]>('/api/v1/projects/compare/health');
+        return jsonResult({
+          projects: rows,
+          total: rows.length,
+          analysed: rows.filter((p) => p.healthScore !== null).length,
+          average_health_of_analysed: typeof meta['avgHealth'] === 'number' ? meta['avgHealth'] : null,
+        });
       } catch (error) {
-        return apiErrorResult(error, 'compare projects');
+        return apiErrorResult(error, 'compare project health');
       }
     },
   );

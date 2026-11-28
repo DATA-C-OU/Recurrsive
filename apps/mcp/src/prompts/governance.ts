@@ -7,7 +7,6 @@
  * guide conversations about governance and compliance:
  *
  * - `policy_compliance_report` — Generate compliance reports for opportunities against policies
- * - `snapshot_comparison` — Compare knowledge graph snapshots to identify architectural drift
  * - `risk_assessment` — Assess project risk based on findings, opportunities, and policy violations
  *
  * @packageDocumentation
@@ -125,11 +124,10 @@ export function registerGovernancePrompts(server: McpServer): void {
                 `- Recommended remediation steps`,
                 `Use \`get_opportunities\` and \`list_findings\` to cross-reference.`,
                 ``,
-                `## 4. Compliance Trends`,
-                `If historical data is available, show compliance trends:`,
-                `- Are violations increasing or decreasing?`,
-                `- Which policy categories are improving?`,
-                `- Use \`compare_analyses\` to check historical compliance.`,
+                `## 4. Changes Over Time`,
+                `Policy results are evaluated on demand and not recorded per analysis, so there is no compliance history.`,
+                `If a Recurrsive server is configured, \`get_timeline\` and \`compare_analysis_runs\` show how findings `,
+                `and open opportunities changed across its recorded analyses; say which data you used.`,
                 ``,
                 `## 5. Remediation Priority Matrix`,
                 `Create a priority matrix for fixing violations:`,
@@ -139,82 +137,6 @@ export function registerGovernancePrompts(server: McpServer): void {
                 ``,
                 `## 6. Recommendations`,
                 `Provide 3-5 actionable recommendations to improve compliance posture.`,
-              ].join('\n'),
-            },
-          },
-        ],
-      };
-    },
-  );
-
-  // ── snapshot_comparison ────────────────────────────────────────────────
-
-  server.prompt(
-    'snapshot_comparison',
-    'Compare knowledge graph snapshots to identify architectural drift. ' +
-    'Analyzes differences between two points in time to detect structural ' +
-    'changes, new dependencies, and removed components.',
-    {},
-    async () => {
-      return {
-        messages: [
-          {
-            role: 'user' as const,
-            content: {
-              type: 'text' as const,
-              text: [
-                `Please compare knowledge graph snapshots to identify architectural drift.`,
-                ``,
-                `Use the \`export_snapshot\` tool to capture the current state, then `,
-                `use the \`compare_analyses\` tool to compare against previous analyses.`,
-                ``,
-                `Structure your comparison as follows:`,
-                ``,
-                `## 1. Snapshot Overview`,
-                `Summarize each snapshot being compared:`,
-                `- Timestamp and analysis context`,
-                `- Total entities and relationships in each snapshot`,
-                `- Overall health score at each point in time`,
-                `Use \`get_health_score\` and \`query_graph\` for current state metrics.`,
-                ``,
-                `## 2. Structural Changes`,
-                `Identify all structural changes between snapshots:`,
-                `- **Added entities**: New components, services, or modules introduced`,
-                `- **Removed entities**: Components that no longer exist`,
-                `- **Modified entities**: Components with changed properties or relationships`,
-                `Use \`query_graph\` to enumerate current entities by type.`,
-                ``,
-                `## 3. Dependency Drift`,
-                `Analyze how the dependency graph has evolved:`,
-                `- New dependencies added (expected vs. unexpected)`,
-                `- Dependencies removed (intentional cleanup vs. accidental breakage)`,
-                `- Changes in dependency depth or fan-out`,
-                `Use \`trace_dependency\` to inspect specific dependency chains.`,
-                ``,
-                `## 4. Architectural Impact`,
-                `Assess the architectural impact of the detected changes:`,
-                `- Do changes align with the intended architecture?`,
-                `- Are there signs of architectural erosion?`,
-                `- Have coupling metrics improved or degraded?`,
-                `Use \`analyze_impact\` on significantly changed entities.`,
-                ``,
-                `## 5. Health Score Delta`,
-                `Compare health scores across snapshots:`,
-                `- Overall score change and direction`,
-                `- Per-dimension score changes`,
-                `- Correlation between structural changes and score movements`,
-                ``,
-                `## 6. Drift Assessment`,
-                `Provide an overall drift assessment:`,
-                `- **Low drift**: Minor changes aligned with expected evolution`,
-                `- **Moderate drift**: Notable changes that warrant review`,
-                `- **High drift**: Significant divergence from architectural intent`,
-                ``,
-                `## 7. Recommendations`,
-                `Based on the drift analysis, recommend:`,
-                `- Actions to address unintended drift`,
-                `- Architecture decision records (ADRs) needed`,
-                `- Guardrails or policies to prevent future drift`,
               ].join('\n'),
             },
           },

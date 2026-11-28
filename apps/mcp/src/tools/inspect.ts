@@ -1,14 +1,16 @@
 /**
  * @module @recurrsive/mcp/tools/inspect
  *
- * MCP tool definitions for entity inspection and impact analysis.
+ * MCP tool definitions for entity inspection and impact analysis. Local: they
+ * read the analysis run in this process by `analyze_project`.
  *
- * Provides five tools:
+ * Provides six tools:
  * - `list_findings` — List analysis findings with optional severity filter
  * - `get_entity` — Get full entity details by ID from the knowledge graph
  * - `trace_dependency` — Trace dependency chain between entities
  * - `explain_entity` — LLM-powered entity explanation (requires reasoning config)
  * - `analyze_impact` — Analyze potential impact of changing an entity
+ * - `search_graph` — Full-text search over the knowledge graph
  *
  * @packageDocumentation
  */

@@ -1,119 +1,62 @@
 /**
  * @module @recurrsive/mcp/resources/platform
  *
- * MCP resource definitions for platform-level operational data.
+ * The Recurrsive server's own status, as Markdown. Server-backed: needs
+ * RECURRSIVE_API_URL and credentials; a read that fails says why.
  *
- * Resources are identified by URIs and provide structured data that
- * AI assistants can read without side effects:
- *
- * - `recurrsive://platform/status` — Platform status overview
- * - `recurrsive://tenants/overview` — Multi-tenant overview
+ * - `recurrsive://platform/status` — version, uptime, store, the analysis pipeline, graph size and health score
  *
  * @packageDocumentation
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiRequest } from '../api.js';
+import { apiGet, getBaseUrl, apiResourceError } from '../api.js';
+import type { ServerHealth } from '../server-types.js';
+import { cell, markdownContents } from './markdown.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface HealthResponse {
-  status: string;
-  version: string;
-  uptime: string;
+function duration(seconds: number): string {
+  const d = Math.floor(seconds / 86_400);
+  const h = Math.floor((seconds % 86_400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return [d ? `${d} d` : '', h ? `${h} h` : '', `${m} min`].filter(Boolean).join(' ');
 }
-
-interface Tenant {
-  name: string;
-  tier: string;
-  projects: number;
-  usagePct: number;
-  activeUsers: number;
-}
-
-// ---------------------------------------------------------------------------
-// Resource Registration
-// ---------------------------------------------------------------------------
 
 /**
- * Register platform MCP resources with the server.
+ * Register the platform resources with the MCP server.
  *
  * @param server - The MCP server instance to register resources on.
  */
 export function registerPlatformResources(server: McpServer): void {
-  // ── recurrsive://platform/status ────────────────────────────────────────
-
   server.resource(
     'platform-status',
     'recurrsive://platform/status',
     {
-      description: 'Platform status overview including uptime, version, ' +
-        'connected services, and system health indicators.',
+      description: 'Status of the Recurrsive server this MCP server is configured for: version, uptime, store, the ' +
+        'analysis pipeline\'s phase, knowledge-graph size, current health score, memory and load.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
-      let status = 'Unknown';
-      let version = 'Unknown';
-      let uptime = 'Unknown';
-
+      let status: ServerHealth;
       try {
-        const health = await apiRequest<HealthResponse>('/api/v1/health');
-        status = health.status ?? 'Unknown';
-        version = health.version ?? 'Unknown';
-        uptime = health.uptime ?? 'Unknown';
-      } catch {
-        // API unavailable — show unknown values
+        status = await apiGet<ServerHealth>('/api/v1/health/dashboard');
+      } catch (error) {
+        throw apiResourceError(error, uri.href);
       }
-
       const lines = [
-        '# Platform Status',
+        '# Server status',
         '',
-        `**Version:** ${version}`,
-        `**Uptime:** ${uptime}`,
-        `**Status:** ${status}`,
+        `**Server:** ${getBaseUrl()}`,
+        `**Version:** ${cell(status.version)}`,
+        `**Uptime:** ${duration(status.uptime_seconds)}`,
+        `**Store:** ${cell(status.store)}`,
+        `**Analysis:** ${cell(status.analysis.phase)}${status.analysis.completed_at ? ` (last completed ${status.analysis.completed_at})` : ''}`,
+        ...(status.analysis.error ? [`**Last analysis error:** ${cell(status.analysis.error)}`] : []),
+        `**Knowledge graph:** ${status.graph ? `${status.graph.entities} entities, ${status.graph.relationships} relationships` : 'no project loaded'}`,
+        `**Health score:** ${status.overall_score === null ? 'no analysis yet' : `${status.overall_score}/100`}`,
+        `**Server process memory:** ${status.memory_usage_percent}% of the host's memory`,
+        `**Load average (1, 5, 15 min):** ${status.load_average.map((n) => n.toFixed(2)).join(', ')}`,
       ];
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
+      return markdownContents(uri, lines);
     },
   );
-
-  // ── recurrsive://tenants/overview ───────────────────────────────────────
-
-  server.resource(
-    'tenants-overview',
-    'recurrsive://tenants/overview',
-    {
-      description: 'Multi-tenant overview with project counts, usage quotas, ' +
-        'and billing tier information.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      let tenants: Tenant[] = [];
-
-      try {
-        tenants = await apiGet<Tenant[]>('/api/v1/tenants');
-      } catch {
-        // API unavailable — fall back to empty list
-      }
-
-      const lines = [
-        '# Multi-Tenant Overview',
-        '',
-        `**Total Tenants:** ${tenants.length}`,
-        `**Total Projects:** ${tenants.reduce((s, t) => s + t.projects, 0)}`,
-        '',
-        '| Tenant | Tier | Projects | Usage | Active Users |',
-        '| --- | --- | --- | --- | --- |',
-      ];
-
-      for (const t of tenants) {
-        lines.push(`| ${t.name} | ${t.tier} | ${t.projects} | ${t.usagePct}% | ${t.activeUsers} |`);
-      }
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
-    },
-  );
-
 }
