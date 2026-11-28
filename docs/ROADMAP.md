@@ -25,8 +25,10 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 | Reports (HTML/SARIF) | ✅ | one SARIF implementation, validated against the official OASIS 2.1.0 schema in tests; HTML report hardened against hostile imported data (test) |
 | Server security | 🟡 | verified SAML; production refuses weak secrets/demo users/open CORS; deny-by-default access on all routes (enumeration test); server-side sessions (logout/revocation, finite refresh, revoke on password/role change; tested); atomic setup claim (concurrency test); rate limit keyed on proxy-aware `request.ip` (`TRUST_PROXY` hop count); SSRF guard with connect-time address checks (30 tests); audit log redacts `?token=`; strict CSP. Write endpoints validated by JSON schemas with one password policy; unknown fields rejected |
 | Persistence | ✅ | one document-store contract, SQLite or PostgreSQL, both run by the same contract tests (ordering, NUL bytes, concurrent claims); multi-tenancy removed (it scoped nothing) |
+| Server values | ✅ | invented numbers removed (tech debt in dollars, uptime 99.9%, latency `hrtime % 10`, "resolved" = opportunity count); one documented health formula recorded per run; one `404 NO_ANALYSIS` answer before the first analysis; hand-written GraphQL with invented resolvers removed |
+| Scheduled reports | ✅ | UTC cron (validated, tested), every requested format stored and downloadable, analyzer filter applied, `report.generated` webhook (end-to-end test) |
 | Events | ✅ | webhooks fire for analysis, new opportunities, decisions and verified/regressed outcomes, with retries and stable delivery IDs; Slack for what needs a person (end-to-end test) |
-| Dashboard | 🟡 | rewrite in progress (cookie sessions, real data states, settings on the real config/rules APIs); paused by the spend limit |
+| Dashboard | ✅ | rewritten on the real API (90 calls checked against the server's generated OpenAPI: 0 mismatches); HttpOnly session cookie with same-origin write checks; loading / error / empty states instead of zeros; fabricated AI panels, insights and trends removed; WCAG AA contrast; deployed 2026-11-28 |
 | CLI | ✅ | server commands against the real API (smoke-tested against a running server 2026-11-28); local commands read `analyze` output |
 | MCP | 🟡 | 33 tools; the server-backed ones being fixed (agent paused) |
 | Website | 🟡 | fictional pages removed (cloud, billing, partners, marketplace, pricing, about, blog); contact routes to GitHub; API example matches the real endpoint. Landing/product copy still to be rewritten for the chosen positioning |
@@ -60,7 +62,7 @@ connect → digital twin → evidence-backed findings → ranked opportunities w
 - [x] Confidence calibration from the project's decisions (Beta-binomial on confirmations vs. false-positive rejections)
 - [x] Rules catalogue with per-deployment enable/disable (`GET/PUT /api/v1/rules`)
 - [x] Safe reports (escaped HTML, schema-valid SARIF, single implementation)
-- [ ] CLI ✅ / MCP / dashboard authenticated end to end against the server
+- [ ] CLI ✅ / dashboard ✅ / MCP authenticated end to end against the server
 - [x] Webhooks and notifications driven by real events
 
 ## Removed (fabricated or hollow) — 2026-11-27
