@@ -1,91 +1,105 @@
 /**
  * @module API Proxy Route
  *
- * Catch-all Next.js API route that proxies requests to the Recurrsive
- * server at runtime. This replaces the next.config.ts rewrite proxy
- * which bakes the destination URL at build time (incompatible with
- * Docker standalone mode where the server URL varies by environment).
+ * Catch-all route that forwards `/api/v1/*` from the browser to the
+ * Recurrsive API server at runtime (INTERNAL_API_URL, then
+ * NEXT_PUBLIC_API_URL, then http://localhost:3000).
  *
- * The upstream URL is determined by:
- *   1. INTERNAL_API_URL (runtime env — preferred for container-to-container)
- *   2. NEXT_PUBLIC_API_URL (build-time env — fallback)
- *   3. http://localhost:3000 (development default)
+ * Authentication: the session JWT lives in the HttpOnly `recurrsive_token`
+ * cookie, which browser code cannot read. This route attaches it upstream as
+ * `Authorization: Bearer <token>` (unless the caller sent its own
+ * Authorization header, e.g. an API key) and never forwards the browser's
+ * cookies to the API server.
+ *
+ * Tokens close to expiry are refreshed (`POST /api/v1/auth/refresh`) and
+ * the cookie updated, so an active session does not end when its 1-hour
+ * token does.
+ *
+ * CSRF: the cookie is SameSite=Lax, and state-changing methods are
+ * additionally refused unless the request comes from this origin.
  */
 
 import { type NextRequest, NextResponse } from 'next/server';
+import { isSameOriginRequest, readSessionToken, refreshIfExpiring, setSessionCookie, upstreamBaseUrl } from '@/lib/server/session';
 
-/** Upstream API server URL, resolved at runtime. */
-function getUpstreamUrl(): string {
-  return (
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:3000'
-  );
-}
+/** Request headers never forwarded upstream. */
+const SKIP_REQUEST_HEADERS = new Set([
+  'host',
+  'connection',
+  'transfer-encoding',
+  'keep-alive',
+  'content-length',
+  'cookie',
+]);
 
-/**
- * Proxy handler for all HTTP methods.
- * Forwards the request to the upstream server and returns the response.
- */
+/** Response headers never copied back. */
+const SKIP_RESPONSE_HEADERS = new Set([
+  'connection',
+  'transfer-encoding',
+  'keep-alive',
+  'content-encoding',
+  'content-length',
+  'set-cookie',
+]);
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 async function handler(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
-): Promise<NextResponse | Response> {
+): Promise<Response> {
   const { path } = await params;
-  const upstream = getUpstreamUrl();
-  const targetPath = `/api/v1/${path.join('/')}`;
-  const targetUrl = new URL(targetPath, upstream);
-
-  // Forward query parameters
+  const targetPath = `/api/v1/${path.map(encodeURIComponent).join('/')}`;
+  const targetUrl = new URL(`${upstreamBaseUrl()}${targetPath}`);
   request.nextUrl.searchParams.forEach((value, key) => {
-    targetUrl.searchParams.set(key, value);
+    targetUrl.searchParams.append(key, value);
   });
 
-  // Build headers — forward relevant ones, skip hop-by-hop headers
   const headers = new Headers();
-  const skipHeaders = new Set([
-    'host',
-    'connection',
-    'transfer-encoding',
-    'keep-alive',
-  ]);
-
   request.headers.forEach((value, key) => {
-    if (!skipHeaders.has(key.toLowerCase())) {
-      headers.set(key, value);
-    }
+    if (!SKIP_REQUEST_HEADERS.has(key.toLowerCase())) headers.set(key, value);
   });
+
+  let token = readSessionToken(request);
+  let refreshed: string | null = null;
+  if (!headers.has('authorization') && token) {
+    if (!SAFE_METHODS.has(request.method) && !isSameOriginRequest(request)) {
+      return NextResponse.json(
+        { error: 'Forbidden', message: 'Cross-site requests are not allowed.' },
+        { status: 403 },
+      );
+    }
+    refreshed = await refreshIfExpiring(request, token);
+    if (refreshed) token = refreshed;
+    headers.set('authorization', `Bearer ${token}`);
+  }
 
   try {
-    const response = await fetch(targetUrl.toString(), {
+    const response = await fetch(targetUrl, {
       method: request.method,
       headers,
-      body: request.method !== 'GET' && request.method !== 'HEAD'
-        ? await request.text()
-        : undefined,
+      body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined,
+      cache: 'no-store',
+      redirect: 'manual',
     });
 
-    // Forward the response with all headers
     const responseHeaders = new Headers();
     response.headers.forEach((value, key) => {
-      // Skip hop-by-hop and encoding headers
-      if (!skipHeaders.has(key.toLowerCase()) && key.toLowerCase() !== 'content-encoding') {
-        responseHeaders.set(key, value);
-      }
+      if (!SKIP_RESPONSE_HEADERS.has(key.toLowerCase())) responseHeaders.set(key, value);
     });
 
-    const body = await response.arrayBuffer();
-
-    return new NextResponse(body, {
+    const proxied = new NextResponse(response.status === 204 ? null : await response.arrayBuffer(), {
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
     });
+    if (refreshed) setSessionCookie(proxied, request, refreshed);
+    return proxied;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[API Proxy] Failed to proxy ${request.method} ${targetPath}: ${message}`);
     return NextResponse.json(
-      { error: 'API proxy error', message: `Upstream server unavailable: ${message}` },
+      { error: 'Bad Gateway', message: `The Recurrsive API server could not be reached (${message}).` },
       { status: 502 },
     );
   }
