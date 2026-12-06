@@ -57,7 +57,7 @@ Other clients take the same command in their configuration:
 | `RECURRSIVE_API_URL` | server-backed tools | The server's address (default `http://localhost:3000`) |
 | `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
-| `RECURRSIVE_PROJECT` | server-backed tools | Project id or slug the tools read when the server holds several repositories (default: the one analysed most recently). |
+| `RECURRSIVE_PROJECT` | server-backed tools | Project id or slug the tools read. Required once the server holds several projects (a server with one reads it); `list_projects` lists them. |
 | `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log
@@ -113,8 +113,9 @@ Server-backed (role needed on the server):
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 
-The timeline, search, report and analytics read the project named by `RECURRSIVE_PROJECT` (its ID), or,
-without it, the server's current project: the one it analysed most recently.
+The timeline, search, report and analytics read the project `RECURRSIVE_PROJECT` names (its id or slug).
+Without it, a server with one project reads that one, and a server with several refuses, naming them: which
+project an assistant reads never changes because another project was analysed.
 
 ## Resources
 
@@ -127,7 +128,7 @@ without it, the server's current project: the one it analysed most recently.
 | `recurrsive://policies/active` | local | Built-in policy sets and the compliance of the local run |
 | `recurrsive://projects/list` | server | Projects with their latest health |
 | `recurrsive://projects/comparison` | server | Projects ranked by health |
-| `recurrsive://projects/timeline` | server | Recorded runs of the current project and the newest events |
+| `recurrsive://projects/timeline` | server | Recorded runs of the project `RECURRSIVE_PROJECT` names, and the newest events |
 | `recurrsive://analytics/summary` | server | Runs, health score and dimensions, outcomes, per-run trend |
 | `recurrsive://webhooks/status` | server | Webhooks and the events the server sends |
 | `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size |

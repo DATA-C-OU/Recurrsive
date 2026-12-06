@@ -1,26 +1,19 @@
 /**
- * The website's CLI reference is generated from --help
- * (apps/website/scripts/cli-reference.mjs). This fails when a command is
- * added, removed or renamed without regenerating it, so the public docs
- * never list commands that do not exist.
+ * The website's CLI reference is generated from the CLI's own help
+ * (apps/website/scripts/cli-reference.mjs, via src/reference.ts). This fails
+ * when anything it publishes differs from the CLI: a command, a description,
+ * an option, a default or a global option. Regenerate it after a change.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProgram } from '../index.js';
+import { buildReference } from '../reference.js';
 
-const reference = JSON.parse(readFileSync(resolve(__dirname, '../../../website/src/app/docs/cli-reference/commands.json'), 'utf8')) as Array<{
-  name: string; subcommands: Array<[string, string]>;
-}>;
+const published = JSON.parse(readFileSync(resolve(__dirname, '../../../website/src/app/docs/cli-reference/commands.json'), 'utf8')) as unknown;
 
 describe('website CLI reference', () => {
-  it('lists exactly the commands and subcommands the CLI registers', () => {
-    const program = createProgram();
-    const actual = program.commands.map((c) => ({
-      name: [c.name(), ...c.aliases()].join('|'),
-      subs: c.commands.map((s) => s.name()).sort(),
-    }));
-    const documented = reference.map((r) => ({ name: r.name, subs: r.subcommands.map(([u]) => u.split(/[\s|]/)[0]!).sort() }));
-    expect(documented).toEqual(actual);
+  it('is exactly what the CLI prints in its help', () => {
+    expect(published).toEqual(buildReference(createProgram()));
   });
 });

@@ -1,8 +1,8 @@
 /**
  * @module @recurrsive/mcp/tools/timeline
  *
- * The Recurrsive server's timeline of its current project (the one it
- * analysed most recently): one snapshot per completed analysis, built from
+ * The Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or
+ * of the server's only project): one snapshot per completed analysis, built from
  * what each run recorded, and the events between them. Server-backed: needs
  * RECURRSIVE_API_URL and credentials.
  *
@@ -78,7 +78,7 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
 export function registerTimelineTools(server: McpServer): void {
   server.tool(
     'get_timeline',
-    'Get the Recurrsive server\'s timeline of the project it analysed most recently: one snapshot per completed ' +
+    'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
     'analysis (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer ' +
     'detected). Everything comes from what the runs recorded; nothing is estimated.',
@@ -108,7 +108,7 @@ export function registerTimelineTools(server: McpServer): void {
 
   server.tool(
     'compare_analysis_runs',
-    'Compare two completed analyses recorded on the Recurrsive server\'s timeline (its current project): the net ' +
+    'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
     'between (fixes verified, progress, regressions). Runs are numbered from 1 (oldest) as in get_timeline; by ' +
     'default the latest run is compared with the one before it.',
@@ -122,7 +122,7 @@ export function registerTimelineTools(server: McpServer): void {
         const count = snapshots.length;
         if (count < 2) {
           return errorResult(
-            `Error: the Recurrsive server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of its current project; a comparison ` +
+            `Error: the Recurrsive server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of this project; a comparison ` +
             'needs two. Analyse the project on the server again (dashboard: Analyze), then compare.',
           );
         }

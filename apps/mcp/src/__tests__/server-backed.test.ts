@@ -454,4 +454,15 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(unknown.isError).toBe(true);
     expect(unknown.text).toContain('Not found (HTTP 404: Batch run batch_999999 not found)');
   }, 60_000);
+
+  it('with several projects, says to name one, and reads the one RECURRSIVE_PROJECT names', async () => {
+    const analysed = (await toolJson('list_projects')).projects[0];
+    await api('POST', '/api/v1/projects', { name: 'second', repository: join(tmpdir(), 'mcp-second-project') });
+    const unnamed = await callTool('get_timeline');
+    expect(unnamed.isError).toBe(true);
+    expect(unnamed.text).toMatch(/several projects and none is named: set RECURRSIVE_PROJECT.*list_projects/);
+    expect(unnamed.text).toContain(analysed.slug);
+    const named = await withEnv({ RECURRSIVE_PROJECT: analysed.slug }, () => callTool('get_timeline'));
+    expect(named.isError).toBeFalsy();
+  });
 });

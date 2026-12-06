@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
-import commands from './commands.json';
+import reference from './commands.json';
 
 export const metadata: Metadata = {
   title: 'CLI reference: Recurrsive Docs',
@@ -18,7 +18,8 @@ interface CommandDoc {
 const LOCAL = new Set(['init', 'analyze', 'opportunities', 'graph', 'timeline', 'health', 'report', 'config', 'search', 'snapshot', 'policy']);
 
 export default function CliReferencePage() {
-  const all = commands as CommandDoc[];
+  const all = reference.commands as CommandDoc[];
+  const globalOptions = reference.globalOptions as string[][];
   const local = all.filter((c) => LOCAL.has(c.name.split('|')[0]!));
   const server = all.filter((c) => !LOCAL.has(c.name.split('|')[0]!));
   const render = (c: CommandDoc) => (
@@ -42,6 +43,10 @@ export default function CliReferencePage() {
         </p>
       }
     >
+      <Section id="global-options" title="Global options">
+        <p>Given before the command: <code>recurrsive --project web analytics summary</code>.</p>
+        <Table head={['Option', 'Meaning']} rows={globalOptions.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />
+      </Section>
       <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Local</h2>
       {local.map(render)}
       <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Server</h2>

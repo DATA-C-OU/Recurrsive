@@ -135,6 +135,12 @@ describe('batch', () => {
     expect(output).toContain('batch_000001');
   });
 
+  it('refuses a relative path: the server reads the paths, not this machine', async () => {
+    const { output } = await run('batch', 'run', 'src/app');
+    expect(api.requests).toHaveLength(0);
+    expect(output).toMatch(/absolute paths under its RECURRSIVE_ALLOWED_PATHS \(not: src\/app\)/);
+  });
+
   it('status reads /api/v1/batch/status/{id} and shows per-project errors', async () => {
     api.on('GET /api/v1/batch/status/batch_000002', {
       body: { data: { batch_id: 'batch_000002', status: 'partial', options: {}, created_at: '2026-11-27T20:43:39.592Z', completed_at: '2026-11-27T20:43:39.630Z', projects: [

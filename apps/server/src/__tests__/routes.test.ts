@@ -178,7 +178,7 @@ describe ('Health endpoints', () => {
     expect(body.version).toBeDefined();
     expect(body).toHaveProperty('uptime');
     expect(body).toHaveProperty('timestamp');
-    expect(body).toHaveProperty('initialized');
+    expect(Object.keys(body).sort()).toEqual(['status', 'timestamp', 'uptime', 'version']); // nothing about projects
   });
 
   it ('GET /api/v1/health-score returns 503 before initialization', async () => {

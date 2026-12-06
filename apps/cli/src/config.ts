@@ -145,6 +145,8 @@ export class ApiError extends Error {
     public readonly serverMessage: string,
     /** Server `error` field (short error name), when present. */
     public readonly serverError?: string,
+    /** Server `code` field (machine-readable, e.g. PROJECT_REQUIRED), when present. */
+    public readonly serverCode?: string,
   ) {
     super(`${method} ${url} → ${status}${serverError ? ` ${serverError}` : ''}${serverMessage ? `: ${serverMessage}` : ''}`);
     this.name = 'ApiError';
@@ -172,6 +174,9 @@ export function describeApiError(err: unknown): string {
   }
   if (err instanceof ApiError) {
     const msg = (err.serverMessage || err.serverError || 'no details').replace(/\.+$/, '');
+    if (err.serverCode === 'PROJECT_REQUIRED') {
+      return `${msg}. Name it with --project <slug> or RECURRSIVE_PROJECT (\`recurrsive projects list\` lists them).`;
+    }
     switch (err.status) {
       case 401:
         return `Not authenticated (HTTP 401): ${msg}. Run \`recurrsive login\` or set RECURRSIVE_API_KEY.`;
@@ -217,7 +222,7 @@ export interface ApiResponse {
 /** Perform a request and return the raw (not unwrapped) response. Throws on non-2xx. */
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<ApiResponse> {
   const base = resolveServerUrl(options.server);
-  // --project / RECURRSIVE_PROJECT: which project's analysis the server reads (default: the most recent)
+  // --project / RECURRSIVE_PROJECT: which project the server reads (a server with several refuses a request that names none)
   const project = process.env['RECURRSIVE_PROJECT']?.trim();
   const scoped = project && path.startsWith('/api/v1/') && !/[?&]project=/.test(path)
     ? `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`
@@ -261,14 +266,16 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
   if (!res.ok) {
     let serverMessage = '';
     let serverError: string | undefined;
+    let serverCode: string | undefined;
     if (parsed && typeof parsed === 'object') {
       const o = parsed as Record<string, unknown>;
       if (typeof o['message'] === 'string') serverMessage = o['message'];
       if (typeof o['error'] === 'string') serverError = o['error'];
+      if (typeof o['code'] === 'string') serverCode = o['code'];
     } else if (typeof parsed === 'string') {
       serverMessage = parsed.slice(0, 500);
     }
-    throw new ApiError(res.status, method, url, serverMessage, serverError ?? (res.statusText || undefined));
+    throw new ApiError(res.status, method, url, serverMessage, serverError ?? (res.statusText || undefined), serverCode);
   }
 
   return { status: res.status, contentType, body: parsed };

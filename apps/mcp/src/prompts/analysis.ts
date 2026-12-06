@@ -188,7 +188,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
                 `Please compare the project's recorded analyses over the last **${timeframeLabels[timeframe]}** `,
                 `to identify drift and changes.`,
                 ``,
-                `The Recurrsive server records one snapshot per completed analysis of its current project. `,
+                `The Recurrsive server records one snapshot per completed analysis of each project (the tools read the one RECURRSIVE_PROJECT names). `,
                 `Use \`get_timeline\` to list them (run numbers, times, scores, counts and outcomes) and `,
                 `\`compare_analysis_runs\` to compare two of them.`,
                 ``,

@@ -39,7 +39,6 @@ export interface ServerHealth {
   status: string;
   timestamp: string;
   uptime: number;
-  initialized: boolean;
   version: string;
   system?: {
     platform?: string;

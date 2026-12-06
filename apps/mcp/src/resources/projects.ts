@@ -6,7 +6,7 @@
  *
  * - `recurrsive://projects/list` — every project with its latest health score
  * - `recurrsive://projects/comparison` — projects ranked by health
- * - `recurrsive://projects/timeline` — the recorded runs of the server's current project
+ * - `recurrsive://projects/timeline` — the recorded runs of the project RECURRSIVE_PROJECT names (or the only one)
  *
  * @packageDocumentation
  */
@@ -94,7 +94,7 @@ export function registerProjectResources(server: McpServer): void {
     'projects-timeline',
     'recurrsive://projects/timeline',
     {
-      description: 'The timeline of the project the Recurrsive server analysed most recently: one row per completed ' +
+      description: 'The timeline of the project RECURRSIVE_PROJECT names (or the server\'s only project): one row per completed ' +
         'analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events.',
       mimeType: 'text/markdown',
     },

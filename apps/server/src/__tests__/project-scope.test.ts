@@ -1,9 +1,10 @@
 /**
  * Several repositories on one server, on the real server and engine (no
  * mocks): each project keeps its own results, decisions, outcomes and
- * timeline; `?project=` selects one, the most recent is the default; one
- * analysis runs at a time; and the routes that need an analysis (exports,
- * policies, snapshots, search) work on the selected project.
+ * timeline; `?project=` names one, and without it a server with several
+ * projects refuses (naming them) rather than pick one; one analysis runs at
+ * a time; and the routes that need an analysis (exports, policies,
+ * snapshots, search) work on the named project.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -84,7 +85,7 @@ describe('several projects on one server', () => {
     for (let i = 0; i < 100 && projects.runningAnalysis(); i++) await new Promise((r) => setTimeout(r, 50));
   });
 
-  it('keeps each project\'s results apart and defaults to the most recent', async () => {
+  it('keeps each project\'s results apart, and asks which one when none is named', async () => {
     await analyze(dirA);
     await analyze(dirB);
     const list = (await get('/api/v1/projects')).json().data as Project[];
@@ -96,8 +97,16 @@ describe('several projects on one server', () => {
     const b = await opportunityIds(B.id);
     expect(a).not.toEqual(b);
     expect(a.length).toBe(b.length + 1); // B has no insecure token
-    expect(await opportunityIds()).toEqual(b); // most recent
     expect(await opportunityIds(A.slug)).toEqual(a); // by slug too
+
+    // Not named: refused, naming the projects (no "most recent" that a push or a schedule could change)
+    const unnamed = await get('/api/v1/opportunities');
+    expect(unnamed.statusCode).toBe(400);
+    expect(unnamed.json()).toMatchObject({ code: 'PROJECT_REQUIRED' });
+    expect(unnamed.json().message).toContain(A.slug);
+    expect(unnamed.json().message).toContain(B.slug);
+    // The workspace's queue needs no project
+    expect((await get('/api/v1/analysis/queue')).json().data).toEqual({ running: null, queued: 0 });
 
     const unknown = await get('/api/v1/opportunities?project=nope');
     expect(unknown.statusCode).toBe(404);
@@ -194,12 +203,11 @@ describe('several projects on one server', () => {
     expect(search.json().data.length).toBeGreaterThan(0);
   });
 
-  it('after a restart, reopens the most recent project and still serves the others', async () => {
+  it('after a restart, serves every project from what was stored', async () => {
     const a = await opportunityIds(A.id);
     const b = await opportunityIds(B.id);
-    await projects.closeAll();
-    expect(await projects.restoreLast()).toBe(true);
-    expect(await opportunityIds()).toEqual(a); // A was analysed last
+    await projects.closeAll(); // what a restart loses: everything in memory
+    expect(await opportunityIds(A.id)).toEqual(a);
     expect(await opportunityIds(B.id)).toEqual(b);
   });
 
@@ -215,10 +223,12 @@ describe('several projects on one server', () => {
     expect(moved.json().code).toBe('REPOSITORY_ANALYSED');
   });
 
-  it('deletes a project with everything recorded about it, and falls back to the next most recent', async () => {
+  it('deletes a project with everything recorded about it; a server left with one project reads it unnamed', async () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${A.id}`, headers: auth })).statusCode).toBe(204);
     expect((await get(`/api/v1/opportunities?project=${A.id}`)).statusCode).toBe(404);
-    expect(await opportunityIds()).toEqual(await opportunityIds(B.id)); // the default moved to B
+    const others = ((await get('/api/v1/projects')).json().data as Project[]).filter((p) => p.id !== B.id);
+    for (const p of others) expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${p.id}`, headers: auth })).statusCode).toBe(204);
+    expect(await opportunityIds()).toEqual(await opportunityIds(B.id)); // the only project
     const { store } = await import('../store.js');
     expect(await store.has('analysis_cache', dirA)).toBe(false);
     expect((await store.all<{ project?: string }>('outcomes')).some((o) => o.project === dirA)).toBe(false);

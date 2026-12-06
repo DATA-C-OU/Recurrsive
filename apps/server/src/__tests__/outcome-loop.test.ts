@@ -111,22 +111,16 @@ describe('outcome verification loop', () => {
     expect(mine[0]!.lastAnalysis).not.toBeNull();
   });
 
-  it('restores the last analysed project after a restart, with its decisions', async () => {
+  it('serves a project after a restart from what was stored, with its decisions', async () => {
     const before = await opportunities();
     const decided = before.find((o) => o.status === 'validated');
     const { projects } = await import('../project-states.js');
     await projects.closeAll(); // what a restart loses: everything in memory
-    expect(projects.current().isInitialized()).toBe(false);
-    expect(await projects.restoreLast()).toBe(true);
-    expect(projects.current().isInitialized()).toBe(true);
+    // The first request reopens the project from the store
     const after = await opportunities();
     expect(after.map((o) => o.id).sort()).toEqual(before.map((o) => o.id).sort());
     if (decided) expect(after.find((o) => o.id === decided.id)?.status).toBe('validated');
     expect((await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).statusCode).toBe(200);
-
-    // Even without the boot's restore, the first request reopens the most recent project from the store
-    await projects.closeAll();
-    expect((await opportunities()).map((o) => o.id).sort()).toEqual(before.map((o) => o.id).sort());
     const metrics = (await app.inject({ method: 'GET', url: '/api/v1/metrics/performance', headers: auth })).json().data as Array<{ label: string; value: string }>;
     expect(metrics.find((m) => m.label === 'Source lines')?.value).not.toBe('0');
   });

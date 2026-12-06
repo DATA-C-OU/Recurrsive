@@ -85,7 +85,8 @@ export default function Error({
               marginBottom: 'var(--space-md)',
             }}
           >
-            An unexpected error occurred. Our team has been notified.
+            An unexpected error occurred, and nothing reports it automatically. Try again; if it keeps happening, tell us
+            what you were doing (<Link href="/contact">Contact</Link>).
           </p>
 
           {/* Error details */}

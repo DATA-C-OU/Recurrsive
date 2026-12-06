@@ -352,7 +352,7 @@ export function registerConfigCommand(program: Command): void {
   configCmd
     .command('get')
     .description('Read a specific config value by dot-notation key')
-    .argument('<key>', 'Config key in dot-notation (e.g., graph.provider)')
+    .argument('<key>', 'Config key in dot-notation (e.g., output.format)')
     .action(async (key: string) => {
       if (!isKnownKey(key)) {
         error(`Unknown config key: ${bold(key)}`);
@@ -373,7 +373,7 @@ export function registerConfigCommand(program: Command): void {
   configCmd
     .command('set')
     .description('Set a config value by dot-notation key')
-    .argument('<key>', 'Config key in dot-notation (e.g., graph.provider)')
+    .argument('<key>', 'Config key in dot-notation (e.g., output.format)')
     .argument('<value>', 'Value to set')
     .action(async (key: string, value: string) => {
       if (!isKnownKey(key)) {

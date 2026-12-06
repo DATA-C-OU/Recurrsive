@@ -2,9 +2,11 @@
  * @module Analysis control
  *
  * Starts `POST /api/v1/analyze` for a project and follows
- * `GET /api/v1/analysis/status` (of the project shown) until it finishes.
- * The server runs one analysis at a time; when it is analysing another
- * project, the status bar says so.
+ * `GET /api/v1/analysis/status` (of the project shown, or the one named)
+ * until it finishes. The server runs one analysis at a time; when it is
+ * analysing another project, the status bar says so. The workspace's pages
+ * follow `GET /api/v1/analysis/queue`: what runs, for which project, and
+ * what waits, without speaking for any one project.
  */
 
 'use client';
@@ -12,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
-import { getAnalysisStatus, triggerAnalysis, type AnalysisStatus } from '@/lib/api';
+import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueue, type AnalysisStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from './page';
 import { useProjects } from '@/lib/projects-context';
@@ -25,9 +27,9 @@ export function isGitUrl(repository: string): boolean {
   return /^(https?:\/\/|git@|ssh:\/\/)/.test(repository);
 }
 
-/** Poll the server's analysis status while a run is in progress. */
-export function useAnalysisStatus() {
-  const status = useApi(() => getAnalysisStatus(), []);
+/** Poll a project's analysis status (the project shown, or `project`) while a run is in progress. */
+export function useAnalysisStatus(project?: string) {
+  const status = useApi(() => getAnalysisStatus(project), [project]);
   const running = RUNNING(status.data);
   const { reload } = status;
   const { reload: reloadProjects } = useProjects();
@@ -42,6 +44,40 @@ export function useAnalysisStatus() {
     return () => clearTimeout(t);
   }, [running, status.data, reload]);
   return { ...status, running };
+}
+
+/** Poll the workspace's queue while something runs or waits; `settled` changes each time it empties. */
+export function useAnalysisQueue() {
+  const queue = useApi(() => getAnalysisQueue(), []);
+  const running = !!queue.data && (!!queue.data.running || queue.data.queued > 0);
+  const { reload } = queue;
+  const { reload: reloadProjects } = useProjects();
+  const wasRunning = useRef(running);
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      reloadProjects(); // health and "last analysed" changed
+      setSettled((n) => n + 1);
+    }
+    wasRunning.current = running;
+  }, [running, reloadProjects]);
+  useEffect(() => {
+    if (!running) return;
+    const t = setTimeout(reload, 2000);
+    return () => clearTimeout(t);
+  }, [running, queue.data, reload]);
+  return { ...queue, running, settled };
+}
+
+/** What the workspace is analysing now, named; nothing when idle. */
+export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }) {
+  if (!queue?.running) return null;
+  return (
+    <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      Analysing {queue.running.name}{queue.queued > 0 ? ` (${queue.queued} more queued)` : ''}. One analysis runs at a time.
+    </p>
+  );
 }
 
 export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefined }) {

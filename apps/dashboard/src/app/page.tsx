@@ -12,7 +12,7 @@ import { useProjects } from '@/lib/projects-context';
 import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react';
 import { Page, buttonClass, inputClass } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
-import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
+import { AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { useApi } from '@/hooks/useApi';
 import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
@@ -132,7 +132,7 @@ function ProjectRow({
 }
 
 /** No project yet: analyse a repository right here, follow its progress, then open it. */
-function FirstAnalysis({ status }: { status: ReturnType<typeof useAnalysisStatus> }) {
+function FirstAnalysis() {
   const router = useRouter();
   const { user } = useAuth();
   const canAnalyze = hasRole(user?.role, 'analyst');
@@ -142,6 +142,8 @@ function FirstAnalysis({ status }: { status: ReturnType<typeof useAnalysisStatus
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
+  // The status of the project this page started, by name (before that, the server has none to follow)
+  const status = useAnalysisStatus(started ?? undefined);
 
   // When the run this page started finishes, open its project
   const done = started !== null && !status.running && status.data?.phase === 'complete';
@@ -210,10 +212,10 @@ function FirstAnalysis({ status }: { status: ReturnType<typeof useAnalysisStatus
 export default function ProjectsPage() {
   const { user } = useAuth();
   const canEdit = hasRole(user?.role, 'analyst');
-  const status = useAnalysisStatus();
+  const queue = useAnalysisQueue();
   const { reload: reloadProjects } = useProjects();
-  // Refetch when a run completes so "last analysed" and health update.
-  const projects = useApi(() => getProjects(), [status.data?.completedAt]);
+  // Refetch when the queue empties so "last analysed" and health update.
+  const projects = useApi(() => getProjects(), [queue.settled]);
   const [creating, setCreating] = useState(false);
 
   return (
@@ -237,7 +239,7 @@ export default function ProjectsPage() {
         ) : undefined
       }
     >
-      {(projects.data?.length ?? 0) > 0 && <AnalysisStatusBar status={status.data} />}
+      {(projects.data?.length ?? 0) > 0 && <AnalysisQueueBar queue={queue.data} />}
       {creating && (
         <CreateProjectForm
           onCreated={() => {
@@ -248,7 +250,7 @@ export default function ProjectsPage() {
           onCancel={() => setCreating(false)}
         />
       )}
-      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis status={status} />}>
+      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis />}>
         {(list) => (
           <ul className="space-y-3" aria-label="Projects">
             {[...list]
@@ -258,8 +260,8 @@ export default function ProjectsPage() {
                   key={p.id}
                   project={p}
                   canEdit={canEdit}
-                  analysisRunning={status.running}
-                  onAnalysisStarted={() => { status.reload(); reloadProjects(); }}
+                  analysisRunning={queue.running}
+                  onAnalysisStarted={() => { queue.reload(); reloadProjects(); }}
                 />
               ))}
           </ul>

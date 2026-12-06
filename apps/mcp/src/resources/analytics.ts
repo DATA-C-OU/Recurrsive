@@ -1,8 +1,8 @@
 /**
  * @module @recurrsive/mcp/resources/analytics
  *
- * The Recurrsive server's analytics for its current project (the one it
- * analysed most recently), as Markdown. Server-backed: needs
+ * The Recurrsive server's analytics for the project RECURRSIVE_PROJECT names
+ * (or its only project), as Markdown. Server-backed: needs
  * RECURRSIVE_API_URL and credentials; a read that fails says why.
  *
  * - `recurrsive://analytics/summary` — runs, health score and its dimensions, outcomes and the trend per run
@@ -29,7 +29,7 @@ export function registerAnalyticsResources(server: McpServer): void {
     'analytics-summary',
     'recurrsive://analytics/summary',
     {
-      description: 'Analytics of the project the Recurrsive server analysed most recently: analysis runs, the health ' +
+      description: 'Analytics of the project RECURRSIVE_PROJECT names (or the Recurrsive server\'s only project): analysis runs, the health ' +
         'score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the ' +
         'health and counts recorded by each run.',
       mimeType: 'text/markdown',

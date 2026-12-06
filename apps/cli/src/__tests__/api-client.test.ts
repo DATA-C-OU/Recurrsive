@@ -98,6 +98,13 @@ describe('errors', () => {
     expect(msg).toContain('RECURRSIVE_API_KEY');
   });
 
+  it('says how to name the project when the server has several', async () => {
+    api.on('GET /api/v1/findings', { status: 400, body: { error: 'Bad Request', message: 'This server has 2 projects (api, web): name the one to read with ?project=<slug>.', code: 'PROJECT_REQUIRED' } });
+    const err = await apiGet('/api/v1/findings').catch((e: unknown) => e);
+    expect((err as ApiError).serverCode).toBe('PROJECT_REQUIRED');
+    expect(describeApiError(err)).toBe('This server has 2 projects (api, web): name the one to read with ?project=<slug>. Name it with --project <slug> or RECURRSIVE_PROJECT (`recurrsive projects list` lists them).');
+  });
+
   it('reports 404 for endpoints that do not exist', async () => {
     const msg = describeApiError(await apiGet('/api/v1/plugins/installed').catch((e: unknown) => e));
     expect(msg).toBe('Not found (HTTP 404): The requested endpoint does not exist.');

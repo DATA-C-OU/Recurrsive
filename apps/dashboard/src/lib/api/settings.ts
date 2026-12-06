@@ -23,7 +23,6 @@ export interface AnalyzerConfig {
 /** `GET /api/v1/config`: effective values; only analyzers and reasoning are editable. */
 export interface EffectiveConfig {
   version: string;
-  project: { root: string; info?: { name?: string; languages?: string[]; frameworks?: string[] } } | null;
   graph: { provider: string };
   store: { backend: string };
   analyzers: AnalyzerConfig[];

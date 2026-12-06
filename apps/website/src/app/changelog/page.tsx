@@ -13,7 +13,7 @@ import {
 export const metadata: Metadata = {
   title: 'Changelog',
   description:
-    'What changed in Recurrsive, release by release.',
+    'What changed in Recurrsive. Nothing has been released yet.',
 };
 
 const releases = [
@@ -23,7 +23,7 @@ const releases = [
     title: 'Rebuilt on evidence',
     icon: Shield,
     color: 'var(--green)',
-    latest: true,
+    latest: false,
     changes: [
       'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
       '41 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
@@ -79,8 +79,9 @@ export default function ChangelogPage() {
               marginTop: 'var(--space-lg)',
             }}
           >
-            What changed, release by release. Earlier entries described features that were never
-            implemented and have been removed; the repository history is the full record.
+            What changed. Nothing has been released yet: the entry below is the work so far. Earlier entries
+            described features that were never implemented and have been removed; the repository history is the
+            full record.
           </p>
         </div>
       </section>

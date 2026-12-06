@@ -92,7 +92,7 @@ export interface AnalysisRun {
   findingCount: number;
   opportunityCount: number;
   includeReasoning: boolean;
-  /** What the explanation step of the run did (runs recorded since this was stored). */
+  /** What the explanation step of the run did (successful runs). */
   explanations?: ExplanationOutcome;
   /** The production metrics read for the run, when the project has a source. */
   production?: { ok: boolean; read_at: string; source: string; error?: string; series_count: number; alerts_firing: string[]; ai_spend_usd_24h?: number };
@@ -146,9 +146,20 @@ export interface AnalyzeStarted {
 
 // ─── Analysis runs ───────────────────────────────────────────────────────────
 
-/** `GET /api/v1/analysis/status` */
-export function getAnalysisStatus(): Promise<AnalysisStatus> {
-  return apiFetch<AnalysisStatus>('/api/v1/analysis/status');
+/** The workspace's analyses: the one running now (whichever project) and how many wait. */
+export interface AnalysisQueue {
+  running: AnalysisStatus['running'];
+  queued: number;
+}
+
+/** `GET /api/v1/analysis/status`: of the project shown, or of the project named. */
+export function getAnalysisStatus(project?: string): Promise<AnalysisStatus> {
+  return apiFetch<AnalysisStatus>(`/api/v1/analysis/status${project ? `?project=${encodeURIComponent(project)}` : ''}`);
+}
+
+/** `GET /api/v1/analysis/queue`: about the workspace, no project. */
+export function getAnalysisQueue(): Promise<AnalysisQueue> {
+  return apiFetch<AnalysisQueue>('/api/v1/analysis/queue');
 }
 
 /** `GET /api/v1/analysis/history` — newest run first. */

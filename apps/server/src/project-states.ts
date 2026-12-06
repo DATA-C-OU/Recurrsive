@@ -2,9 +2,12 @@
  * @module @recurrsive/server/project-states
  *
  * Every analysed project keeps its own state (results, decisions, history,
- * knowledge graph), and every surface reads the project it asks for:
- * `?project=<id or slug>` on any analysis-scoped route, or, without it, the
- * project analysed most recently.
+ * knowledge graph), and every surface reads the project it names:
+ * `?project=<id or slug>` on any analysis-scoped route. Without it, a server
+ * with one project reads that one; with several, the request is refused
+ * (400 PROJECT_REQUIRED, naming them): which project a person or an agent is
+ * reading never changes behind their back (a push or a schedule analysing
+ * another project does not move it).
  *
  * This module is also the one way an analysis starts (a person, a batch, a
  * schedule or a push): one analysis runs at a time, because each one uses a
@@ -16,7 +19,7 @@ import type { FastifyRequest } from 'fastify';
 import { createLogger } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
-import { cloneRepository, projectGraphPath, removeClone, ServerState, type CurrentProject } from './state.js';
+import { cloneRepository, projectGraphPath, removeClone, ServerState } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -62,19 +65,13 @@ export function projectNameOf(repository: string): string {
 export class ProjectStates {
   /** Open states by analysed path, least recently used first. */
   private readonly open = new Map<string, ServerState>();
-  private currentPath: string | null = null;
-  /** What routes see before any analysis. */
+  /** What routes see while the server has no project. */
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
   private waiting = 0;
   /** Analysed paths of the analyses waiting for their turn. */
   private readonly waitingPaths = new Set<string>();
   private tail: Promise<void> = Promise.resolve();
-
-  /** The project analysed most recently (the default when a request names none). */
-  current(): ServerState {
-    return (this.currentPath && this.open.get(this.currentPath)) || this.empty;
-  }
 
   /** The analysis running now, if any. */
   runningAnalysis(): { projectId: string; name: string; trigger: AnalysisTrigger } | null {
@@ -92,17 +89,27 @@ export class ProjectStates {
   }
 
   /**
-   * The state of the project a request names, or the current one.
+   * The state of the project a request names; without a name, the server's
+   * only project (or an empty state while it has none).
    * @throws {HttpError} 404 UNKNOWN_PROJECT when no project has that id or slug.
+   * @throws {HttpError} 400 PROJECT_REQUIRED when none is named and the server has several.
    */
   async resolve(selector: string | undefined): Promise<ServerState> {
-    if (!selector) {
-      if (!this.currentPath) await this.adoptMostRecent();
-      return this.current();
+    if (selector) {
+      const record = await findProject(selector);
+      if (!record) throw new HttpError(404, `No project with id or slug "${selector}".`, 'UNKNOWN_PROJECT');
+      return this.stateOf(record);
     }
-    const record = await findProject(selector);
-    if (!record) throw new HttpError(404, `No project with id or slug "${selector}".`, 'UNKNOWN_PROJECT');
-    return this.stateOf(record);
+    const all = await store.all<ProjectRecord>('projects');
+    if (all.length === 0) return this.empty;
+    if (all.length === 1) return this.stateOf(all[0]!);
+    const slugs = all.map((p) => p.slug).sort();
+    const named = `${slugs.slice(0, 10).join(', ')}${slugs.length > 10 ? ', …' : ''}`;
+    throw new HttpError(
+      400,
+      `This server has ${all.length} projects (${named}): name the one to read with ?project=<slug>.`,
+      'PROJECT_REQUIRED',
+    );
   }
 
   /** The state of a project; an uninitialised one when it was never analysed. */
@@ -162,7 +169,6 @@ export class ProjectStates {
       this.running = { projectId: project.id, name: project.name, trigger: request.trigger };
       const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
       state.markAnalysisStarting();
-      this.currentPath = analysedPath;
       logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
       const done = state.runAnalysis(request.analyzers, request.includeReasoning)
@@ -196,7 +202,6 @@ export class ProjectStates {
       this.open.delete(analysedPath);
       await open.dispose();
     }
-    if (this.currentPath === analysedPath) this.currentPath = null;
     for (const key of [analysedPath, record.id]) {
       await store.delete('analysis_cache', key);
       await store.delete('analysis_history', key);
@@ -204,8 +209,6 @@ export class ProjectStates {
     for (const [id, outcome] of await store.entries<{ project?: string }>('outcomes')) {
       if (outcome.project === analysedPath) await store.delete('outcomes', id);
     }
-    const last = await store.get<CurrentProject>('server_state', 'current');
-    if (last?.projectPath === analysedPath) await store.delete('server_state', 'current');
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
     await deleteProductionSource(record.id);
@@ -228,35 +231,10 @@ export class ProjectStates {
     logger.info(`Deleted project ${record.name} and its recorded data`);
   }
 
-  /** With no current project (none restored, or it was deleted): the one analysed most recently, if any. */
-  private async adoptMostRecent(): Promise<void> {
-    const analysed = (await store.all<ProjectRecord>('projects'))
-      .filter((p) => p.lastAnalysis)
-      .sort((a, b) => (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? ''));
-    for (const record of analysed) {
-      const analysedPath = analysedPathOfProject(record);
-      if (!(await store.has('analysis_cache', analysedPath))) continue;
-      this.touch(analysedPath) ?? (await this.openState(analysedPath, record.name, record.repository));
-      this.currentPath = analysedPath;
-      return;
-    }
-  }
-
-  /** After a restart: reopen the project analysed last. */
-  async restoreLast(): Promise<boolean> {
-    const last = await store.get<CurrentProject>('server_state', 'current');
-    if (!last || !(await store.has('analysis_cache', last.projectPath))) return false;
-    const state = await this.openState(last.projectPath, last.projectName, last.repository);
-    this.currentPath = last.projectPath;
-    logger.info(`Restored the last analysed project: ${last.projectName} (${last.analyzedAt})`);
-    return state.getAnalysisCache() !== null;
-  }
-
   /** Close every open state (shutdown, tests). Stored results are kept. */
   async closeAll(): Promise<void> {
     for (const state of this.open.values()) await state.dispose();
     this.open.clear();
-    this.currentPath = null;
   }
 
   private touch(analysedPath: string): ServerState | undefined {
@@ -274,7 +252,7 @@ export class ProjectStates {
     this.open.set(analysedPath, state);
     for (const [key, candidate] of this.open) {
       if (this.open.size <= MAX_OPEN) break;
-      if (key === this.currentPath || key === analysedPath || candidate.getAnalysisStatus().phase === 'collecting' || candidate.getAnalysisStatus().phase === 'analyzing') continue;
+      if (key === analysedPath || candidate.getAnalysisStatus().phase === 'collecting' || candidate.getAnalysisStatus().phase === 'analyzing') continue;
       this.open.delete(key);
       await candidate.dispose();
     }
@@ -292,10 +270,7 @@ declare module 'fastify' {
   }
 }
 
-/**
- * The project state a request reads: the one named by `?project=`, or the
- * project analysed most recently.
- */
+/** The project state a request reads: the one named by `?project=`, or the server's only project. */
 export function projectState(request: FastifyRequest): Promise<ServerState> {
   return projects.resolve(request.projectSelector);
 }

@@ -4,7 +4,7 @@
  * Search and audit trail on the Recurrsive server. Server-backed: needs
  * RECURRSIVE_API_URL and credentials.
  *
- * - `search_codebase` — keyword search over the server's latest analysis
+ * - `search_codebase` — keyword search over a project's latest analysis on the server
  * - `get_audit_events` — the server's audit log (admin)
  *
  * @packageDocumentation
@@ -34,7 +34,7 @@ export function registerSearchTools(server: McpServer): void {
     'search_codebase',
     'Search the Recurrsive server\'s latest analysis by keyword: finding titles and descriptions, opportunity titles ' +
     'and problems, and knowledge-graph entity names. Name matches rank above description matches. Searches the ' +
-    'project the server analysed most recently; with no analysis on the server there is nothing to search.',
+    'project RECURRSIVE_PROJECT names (or the server\'s only project); a project not analysed yet has nothing to search.',
     {
       query: z.string().min(1).describe('Keyword or phrase (case-insensitive substring match)'),
       scope: z

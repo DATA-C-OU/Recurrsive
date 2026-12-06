@@ -187,14 +187,6 @@ export interface AnalysisCache {
   stats: ProjectFacts['stats'];
 }
 
-/** Which project the server last analysed, so a restart can restore it. */
-export interface CurrentProject {
-  projectPath: string;
-  projectName: string;
-  repository: string;
-  analyzedAt: string;
-}
-
 // ---------------------------------------------------------------------------
 // WebSocket event emitter type
 // ---------------------------------------------------------------------------
@@ -760,13 +752,6 @@ export class ServerState {
         }
       }
 
-
-      await store.set<CurrentProject>('server_state', 'current', {
-        projectPath: this.projectPath!,
-        projectName: this.projectInfo?.name ?? path.basename(this.projectPath!),
-        repository: this.repositoryRef ?? this.projectPath!,
-        analyzedAt: completedAt,
-      });
 
       // Record the result on the project
       try {

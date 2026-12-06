@@ -78,10 +78,20 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   });
 
   /**
+   * GET /api/v1/analysis/queue
+   *
+   * The workspace's analyses: the one running now (whichever project it is
+   * for) and how many wait. About no project in particular.
+   */
+  app.get('/api/v1/analysis/queue', { preHandler: [authMiddleware] }, async (_request, reply) => {
+    return reply.send({ data: { running: projects.runningAnalysis(), queued: projects.queued() } });
+  });
+
+  /**
    * GET /api/v1/analysis/status
    *
-   * The selected project's analysis status (phase, progress, error), plus the
-   * analysis running on the server now, whichever project it is for.
+   * A project's analysis status (phase, progress, error), plus the analysis
+   * running on the server now, whichever project it is for.
    */
   app.get('/api/v1/analysis/status', { preHandler: [authMiddleware] }, async (request, reply) => {
     const state = await projectState(request);

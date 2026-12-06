@@ -469,7 +469,7 @@ describe('Flow: Config + Notifications (config → features → channels → tes
     // no SLACK_WEBHOOK_URL here: recorded as failed, with the reason
     expect(body.status).toBe(process.env['SLACK_WEBHOOK_URL'] ? 'sent' : 'failed');
     expect(body.channel).toBe('slack');
-    expect(body.message).toBe('Test notification sent successfully');
+    expect(body.message).toBe('Test notification from Recurrsive');
   });
 
   it ('20. GET /api/v1/notifications/history shows the test notification', async () => {

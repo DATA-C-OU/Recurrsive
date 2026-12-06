@@ -12,7 +12,6 @@
  */
 
 import { createServer } from './index.js';
-import { projects } from './project-states.js';
 import { recoverAfterRestart } from './boot-recovery.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
@@ -30,13 +29,6 @@ async function main(): Promise<void> {
     await recoverAfterRestart();
   } catch (err) {
     app.log.warn(`Could not close the work the restart interrupted: ${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  // Reopen the project analysed before the restart (results are persisted)
-  try {
-    await projects.restoreLast();
-  } catch (err) {
-    app.log.warn(`Could not restore the last analysed project: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   // Handle graceful shutdown

@@ -1,28 +1,21 @@
 "use client";
 
 import { plural } from '@/lib/format';
-import { Page, Section, Stat } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
 import HealthChart from "@/components/health-chart";
 import { useApi } from "@/hooks/useApi";
-import { getHealthScore, getHealthScoreHistory, getServerHealth } from "@/lib/api";
-import { DASH, formatBytes, formatDateTime, humanize } from "@/lib/format";
+import { getHealthScore, getHealthScoreHistory } from "@/lib/api";
+import { formatDateTime, humanize } from "@/lib/format";
 
-function formatUptime(seconds: number): string {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
 
 export default function HealthPage() {
   const score = useApi(() => getHealthScore(), []);
   const history = useApi(() => getHealthScoreHistory(), []);
-  const server = useApi(() => getServerHealth(), []);
 
   return (
-    <Page title="Health" subtitle="Codebase health from the latest analysis, and the API server's status">
+    <Page title="Health" subtitle="Codebase health from the latest analysis, and how it moved">
       <div className="grid gap-6 lg:grid-cols-3">
         <DataView state={score} loadingLabel="Loading health score…">
           {(h) => (
@@ -81,22 +74,6 @@ export default function HealthPage() {
         {(points) => <HealthChart data={points} />}
       </DataView>
 
-      <Section title="API server" description="Process status reported by GET /api/v1/health/detailed">
-        <DataView state={server} loadingLabel="Checking the API server…">
-          {(s) => (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              <Stat label="Status" value={s.status} hint={s.initialized ? "Analysis state loaded" : "No analysis loaded"} />
-              <Stat label="Version" value={s.version} />
-              <Stat label="Uptime" value={formatUptime(s.uptime)} />
-              <Stat
-                label="Process memory (RSS)"
-                value={s.process?.rss !== undefined ? formatBytes(s.process.rss) : DASH}
-                hint={s.system?.node_version ? `Node ${s.system.node_version}` : undefined}
-              />
-            </div>
-          )}
-        </DataView>
-      </Section>
     </Page>
   );
 }

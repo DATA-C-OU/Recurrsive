@@ -11,7 +11,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
@@ -22,6 +22,7 @@ import {
   getGitCredentials,
   getPushDeliveries,
   getPushHook,
+  getServerHealth,
   rotatePushSecret,
   setGitCredential,
   updateConfig,
@@ -30,7 +31,7 @@ import {
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime, formatMinutes, plural, humanize } from '@/lib/format';
+import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural, humanize } from '@/lib/format';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
@@ -356,24 +357,44 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
   );
 }
 
+/** The API server process: about the deployment, not about any project. */
+function ServerStatus() {
+  const server = useApi(() => getServerHealth(), []);
+  return (
+    <Section title="API server" description="The server process, as GET /api/v1/health/detailed reports it.">
+      <DataView state={server} loadingLabel="Checking the API server…">
+        {(s) => (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <Stat label="Status" value={s.status} />
+            <Stat label="Version" value={s.version} />
+            <Stat label="Uptime" value={formatUptime(s.uptime)} />
+            <Stat
+              label="Process memory (RSS)"
+              value={s.process?.rss !== undefined ? formatBytes(s.process.rss) : DASH}
+              hint={s.system?.node_version ? `Node ${s.system.node_version}` : undefined}
+            />
+          </div>
+        )}
+      </DataView>
+    </Section>
+  );
+}
+
 export default function SettingsPage() {
   const { user } = useAuth();
   const isAdmin = hasRole(user?.role, 'admin');
   const config = useApi(() => getConfig(), []);
 
   return (
-    <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password and sessions: Your account, in the menu at the top right.">
-      {isAdmin && <WorkspaceApiKeys />}
+    <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
+      <DataView state={config} loadingLabel="Loading configuration…">
+        {(c) => <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />}
+      </DataView>
       {isAdmin && <RepositoryAccessPanel />}
       {isAdmin && <PushHookPanel />}
-      <DataView state={config} loadingLabel="Loading configuration…">
-        {(c) => (
-          <>
-            <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />
-            <DeploymentValues config={c} />
-          </>
-        )}
-      </DataView>
+      {isAdmin && <WorkspaceApiKeys />}
+      {config.data && <DeploymentValues config={config.data} />}
+      <ServerStatus />
     </Page>
   );
 }

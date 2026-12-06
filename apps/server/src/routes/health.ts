@@ -7,16 +7,26 @@
  */
 
 import { HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
 import { VERSION, createLogger } from '@recurrsive/core';
-import { projects, projectState } from '../project-states.js';
+import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 
 const logger = createLogger({ context: { component: 'server:routes:health' } });
+
+/** Liveness: the process answers and its store does. Says nothing about projects. */
+async function liveness(reply: FastifyReply) {
+  try {
+    await store.count('projects');
+  } catch {
+    return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), version: VERSION });
+  }
+  return reply.status(200).send({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), version: VERSION });
+}
 
 /**
  * Register health check routes.
@@ -27,52 +37,24 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   /**
    * GET /health
    *
-   * Basic liveness probe. Always returns 200 if the server is running.
+   * Liveness probe (public): 200 while the process and its store answer, 503 when the store does not.
    */
-  app.get('/health', async (_request, reply) => {
-    // Public: says nothing about projects (no ?project= lookup), opens nothing, and fails when the store does
-    try {
-      await store.get('server_state', 'current');
-    } catch {
-      return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), version: VERSION });
-    }
-    return reply.status(200).send({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      initialized: projects.current().isInitialized(),
-      version: VERSION,
-    });
-  });
+  app.get('/health', async (_request, reply) => liveness(reply));
 
   /**
    * GET /api/v1/health
    *
-   * Alias for the root `/health` endpoint, mounted under the versioned
-   * API prefix. Returns identical liveness-probe data.
+   * The same liveness answer under the versioned prefix (authenticated).
    */
-  app.get('/api/v1/health', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const state = await projectState(request);
-    const initialized = state.isInitialized();
-
-    return reply.status(200).send({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      initialized,
-      version: VERSION,
-    });
-  });
+  app.get('/api/v1/health', { preHandler: [authMiddleware] }, async (_request, reply) => liveness(reply));
 
   /**
    * GET /api/v1/health/detailed
    *
-   * Extended health check with system-level details: memory usage,
-   * CPU load, OS info, and initialization state.
+   * The API server process: memory, CPU, platform. About the server, not
+   * about any project.
    */
-  app.get('/api/v1/health/detailed', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const state = await projectState(request);
-    const initialized = state.isInitialized();
+  app.get('/api/v1/health/detailed', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const memUsage = process.memoryUsage();
     const totalMem = os.totalmem();
     const freeMem = os.freemem();
@@ -81,7 +63,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       status: 'ok',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      initialized,
       version: VERSION,
       system: {
         platform: os.platform(),

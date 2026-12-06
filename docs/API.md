@@ -20,9 +20,12 @@ Unknown fields are rejected with `400 { error, message }`.
 
 Projects: the server keeps every analysed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
-results accept `?project=<id or slug>`; without it they read the project
-analysed most recently, and an unknown project answers
-`404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
+results take `?project=<id or slug>`. Without it, a server with one project
+reads that one, and a server with several answers
+`400 { code: 'PROJECT_REQUIRED' }` naming them (what a request reads never
+changes because another project was analysed); an unknown project answers
+`404 { code: 'UNKNOWN_PROJECT' }`. `GET /api/v1/analysis/queue` is the
+workspace's: the analysis running now, whichever project, and how many wait. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything

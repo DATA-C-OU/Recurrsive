@@ -9,7 +9,7 @@
  * - `RECURRSIVE_API_URL`   — server base URL (default `http://localhost:3000`)
  * - `RECURRSIVE_API_KEY`   — API key, sent as `X-API-Key` (preferred)
  * - `RECURRSIVE_API_TOKEN` — session token, sent as `Authorization: Bearer`
- * - `RECURRSIVE_PROJECT`   — project id or slug to read (default: the most recently analysed)
+ * - `RECURRSIVE_PROJECT`   — project id or slug to read (required once the server has several projects)
  *
  * Every request names its client (`User-Agent: recurrsive-mcp/<version>`), so
  * the server's audit log and the dashboard's session list say where it came
@@ -146,7 +146,7 @@ export async function apiFetch(path: string, options: ApiRequestOptions = {}): P
   let response: Response;
   let text: string;
   try {
-    // RECURRSIVE_PROJECT: which project's analysis the server reads (default: the most recently analysed)
+    // RECURRSIVE_PROJECT: which project the server reads (a server with several refuses a request that names none)
     const project = process.env['RECURRSIVE_PROJECT']?.trim();
     const scoped = project && path.startsWith('/api/v1/') && !/[?&]project=/.test(path)
       ? `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`
@@ -256,7 +256,10 @@ export function describeApiError(error: unknown, context: string): string {
   if (error instanceof ApiError) {
     const said = error.serverMessage ? `: ${error.serverMessage.replace(/\.+$/, '')}` : '';
     if (error.status === 404 && error.serverCode === 'UNKNOWN_PROJECT') {
-      return `Error: could not ${context}. The Recurrsive server at ${baseUrl} has no project "${process.env['RECURRSIVE_PROJECT'] ?? ''}". Set RECURRSIVE_PROJECT to a project id or slug from list_projects, or unset it to use the most recently analysed project.`;
+      return `Error: could not ${context}. The Recurrsive server at ${baseUrl} has no project "${process.env['RECURRSIVE_PROJECT'] ?? ''}". Set RECURRSIVE_PROJECT to a project id or slug from list_projects.`;
+    }
+    if (error.status === 400 && error.serverCode === 'PROJECT_REQUIRED') {
+      return `Error: could not ${context}. The Recurrsive server at ${baseUrl} has several projects and none is named: set RECURRSIVE_PROJECT in the MCP server's environment to one of their slugs (list_projects lists them). ${error.serverMessage}`;
     }
     if (error.status === 404 && error.serverCode === 'NO_ANALYSIS') {
       return `Error: could not ${context}. The Recurrsive server at ${baseUrl} has no analysis yet (HTTP 404 NO_ANALYSIS). ${RUN_AN_ANALYSIS}`;

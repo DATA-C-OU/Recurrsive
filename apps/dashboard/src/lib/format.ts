@@ -134,3 +134,11 @@ export function describeClient(userAgent: string | null | undefined): string {
   if (browser && os) return `${browser} on ${os}`;
   return browser ?? ua;
 }
+
+/** A process uptime in seconds, as days and hours, hours and minutes, or minutes. */
+export function formatUptime(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+}

@@ -14,7 +14,7 @@
  * @packageDocumentation
  */
 
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import type { Command } from 'commander';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -75,7 +75,7 @@ export function registerBatchCommand(program: Command): void {
   batch
     .command('run')
     .description('Submit projects (paths on the server) for sequential analysis')
-    .argument('<paths...>', 'Project paths (relative paths are resolved against the current directory)')
+    .argument('<paths...>', 'Absolute paths on the server, under its RECURRSIVE_ALLOWED_PATHS')
     .option('--wait', 'Poll until the batch finishes')
     .option('--timeout <seconds>', 'Maximum time to wait with --wait', '600')
     .option('--json', 'Output as JSON')
@@ -85,7 +85,14 @@ export function registerBatchCommand(program: Command): void {
         process.exitCode = 1;
         return;
       }
-      const projects = paths.map((p) => (isAbsolute(p) ? p : resolve(p)));
+      // The server reads these paths: a path relative to this machine's directory means nothing there
+      const relative = paths.filter((p) => !isAbsolute(p));
+      if (relative.length > 0) {
+        error(`Paths are read on the server: give absolute paths under its RECURRSIVE_ALLOWED_PATHS (not: ${relative.join(', ')}).`);
+        process.exitCode = 1;
+        return;
+      }
+      const projects = paths;
 
       let run: BatchRun;
       try {

@@ -83,7 +83,7 @@ export function registerNotificationsCommand(program: Command): void {
   notif
     .command('test <channel>')
     .description('Send a test notification (admin role)')
-    .option('--url <url>', 'Webhook URL for the slack/http channels')
+    .option('--url <url>', 'Slack incoming-webhook URL to test (default: the server\'s SLACK_WEBHOOK_URL)')
     .option('--json', 'Output as JSON')
     .action(async (channel: string, opts: { url?: string; json?: boolean }) => {
       if (!CHANNELS.includes(channel as ChannelType)) {

@@ -75,7 +75,7 @@ export function createProgram(): Command {
     .name('recurrsive')
     .description('Engineering Intelligence Platform')
     .version(VERSION)
-    .option('--project <id-or-slug>', 'server commands: the project to read (default: the most recently analysed; or set RECURRSIVE_PROJECT)')
+    .option('--project <id-or-slug>', 'server commands: the project to read, by id or slug (required once the server has several; or set RECURRSIVE_PROJECT)')
     .hook('preAction', (command) => {
       const project = command.opts<{ project?: string }>().project;
       if (project) process.env['RECURRSIVE_PROJECT'] = project;

@@ -91,12 +91,6 @@ export function registerSearchCommand(program: Command): void {
             return;
           }
 
-          // searchEntities is available on SqliteGraphClient
-          if (typeof (client as SqliteGraphClient).searchEntities !== 'function') {
-            error('Full-text search is only supported with the SQLite graph provider.');
-            return;
-          }
-
           const limit = opts.limit ?? 20;
           const entities = await (client as SqliteGraphClient).searchEntities(
             query,
