@@ -45,6 +45,20 @@ describe('Opportunities page', () => {
     expect(screen.getByText('3 of 3 opportunities')).toBeInTheDocument();
   });
 
+  it('after a decision the opportunity stays on screen, saying it left the list', async () => {
+    const first = opp('11111111-1111-5111-8111-111111111111', 'Open one', 'proposed');
+    serve([first, opp('44444444-4444-5444-8444-444444444444', 'Another open one', 'proposed')]);
+    render(<OpportunitiesPage />, { wrapper: ProjectsProvider });
+    await screen.findByRole('list', { name: 'Opportunities' });
+    fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ data: { ...first, status: 'rejected', false_positive: false } })));
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
+    fireEvent.click(screen.getByLabelText(/It is real, but not worth doing/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    expect(await screen.findByText(/Now rejected: no longer in this list/)).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Open one' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Opportunities' })).queryByText('Open one')).not.toBeInTheDocument();
+  });
+
   it('says when nothing is open rather than "no match"', async () => {
     serve([opp('22222222-2222-5222-8222-222222222222', 'Fixed one', 'validated')]);
     render(<OpportunitiesPage />, { wrapper: ProjectsProvider });

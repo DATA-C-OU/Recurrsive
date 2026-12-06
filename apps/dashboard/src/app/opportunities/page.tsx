@@ -40,7 +40,10 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
     );
   }, [all, search, category, severity, status]);
 
-  const selected = filtered.find((o) => o.id === selectedId) ?? filtered[0];
+  // A decision can move the selected opportunity out of the filter (rejected while "Open" is shown):
+  // it stays on screen, with a note, rather than the page jumping to another one
+  const selected = filtered.find((o) => o.id === selectedId) ?? (selectedId ? all.find((o) => o.id === selectedId) : undefined) ?? filtered[0];
+  const leftFilter = selected !== undefined && !filtered.some((o) => o.id === selected.id);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
@@ -127,11 +130,21 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
 
       <div className="glass-card min-w-0 p-5">
         {selected ? (
-          <OpportunityDetail
-            key={selected.id}
-            opportunity={selected}
-            onChanged={(updated) => setOverrides((prev) => ({ ...prev, [updated.id]: updated }))}
-          />
+          <>
+            {leftFilter && (
+              <p role="status" className="mb-4 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+                Now {humanize(selected.status).toLowerCase()}: no longer in this list. Choose another status above to find it again.
+              </p>
+            )}
+            <OpportunityDetail
+              key={selected.id}
+              opportunity={selected}
+              onChanged={(updated) => {
+                setOverrides((prev) => ({ ...prev, [updated.id]: updated }));
+                setSelectedId(updated.id);
+              }}
+            />
+          </>
         ) : (
           <p className="text-sm text-text-secondary">Select an opportunity to see its details.</p>
         )}
