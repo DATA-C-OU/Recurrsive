@@ -8,10 +8,14 @@ registers, so it cannot drift from the code:
 - `GET /api/docs`: Swagger UI over the same document.
 
 Authentication: a session token from `POST /api/v1/auth/login` (or SSO) as
-`Authorization: Bearer <token>`, or an API key created by an admin at
-`POST /api/v1/api-keys` as `X-API-Key: <key>` (an API key sent as Bearer is
-refused). A key acts for its owner as the owner is now: never above the
-owner's current role, and not at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
+`Authorization: Bearer <token>`, or an API key as `X-API-Key: <key>` (an API
+key sent as Bearer is refused). Keys are personal: any signed-in person
+creates their own (`POST /api/v1/api-keys` with `{ name, expiresAt? }`, from a
+session, not from another key; at most 20 each), lists them (`GET`) and
+revokes them (`DELETE /api/v1/api-keys/:id`); an admin lists every key with
+its owner (`GET /api/v1/api-keys?all=true`) and revokes any. A key acts for
+its owner as the owner is now: never above the owner's current role, and not
+at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
 Projects: the server keeps every analysed repository apart (results,

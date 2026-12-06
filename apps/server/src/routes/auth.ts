@@ -14,8 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
 import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
-import { generateApiKey, listApiKeys, revokeApiKey } from '../middleware/api-keys.js';
-import { requireRole } from '../middleware/rbac.js';
+import { findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
 import type { Role } from '../middleware/rbac.js';
 import { authenticateUser, findUserById } from '../middleware/users.js';
 import { hashPassword, verifyPassword } from '../middleware/passwords.js';
@@ -224,16 +223,18 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ───────────────────────────────────────────────────────────────────────────
-  // POST /api/v1/api-keys
+  // API keys: personal, like personal access tokens
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * Create a new API key.
-   *
-   * Requires `admin` role. The raw key is returned only once.
+   * Create an API key for yourself (any role). It acts for you as you are when
+   * it is used: never above your current role, and not at all once you are
+   * disabled. Created only by a signed-in person (a key cannot mint keys); the
+   * raw key is returned once.
    */
   app.post<{ Body: CreateApiKeyBody }>('/api/v1/api-keys', {
-    preHandler: [authMiddleware, requireRole('admin')],
+    preHandler: [authMiddleware],
+    config: { access: 'viewer' },
     schema: {
       body: {
         type: 'object', required: ['name'], additionalProperties: false,
@@ -244,76 +245,64 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     const user = (request as typeof request & { user: AuthUser }).user;
     const { name, expiresAt } = request.body ?? {};
 
+    if (user.authMethod === 'api-key') {
+      return reply.status(403).send({ error: 'Forbidden', message: 'API keys are created by a person signed in, not with another key.' });
+    }
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
-      return reply.status(400).send({
-        error: 'Bad request',
-        message: '"name" is required and must be a non-empty string',
-      });
+      return reply.status(400).send({ error: 'Bad Request', message: 'Field "name" is required and cannot be blank.' });
+    }
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+      return reply.status(400).send({ error: 'Bad Request', message: 'Field "expiresAt" must be in the future.' });
+    }
+    if ((await listApiKeys(user.id)).length >= MAX_API_KEYS_PER_USER) {
+      return reply.status(409).send({ error: 'Conflict', message: `You have ${MAX_API_KEYS_PER_USER} API keys, the most one person keeps; revoke one first.` });
     }
 
     const result = await generateApiKey(name.trim(), user.id, user.role, expiresAt);
 
     return reply.status(201).send({
-      data: {
-        id: result.info.id,
-        key: result.key,
-        info: result.info,
-      },
-      message: 'API key created — store the key securely, it will not be shown again',
+      data: { id: result.info.id, key: result.key, info: result.info },
+      message: 'API key created: store it now, it will not be shown again.',
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // GET /api/v1/api-keys
-  // ───────────────────────────────────────────────────────────────────────────
-
   /**
-   * List API key metadata.
-   *
-   * Admins see all keys; other roles see only their own.
+   * Your API keys, or (`?all=true`, admins) every key in the workspace with
+   * its owner, so an admin can see who holds keys and revoke any.
    */
-  app.get('/api/v1/api-keys', {
+  app.get<{ Querystring: { all?: boolean } }>('/api/v1/api-keys', {
     preHandler: authMiddleware,
+    config: { access: 'viewer' },
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { all: { type: 'boolean' } } } },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
-
-    const keys = user.role === 'admin'
-      ? await listApiKeys()
-      : await listApiKeys(user.id);
-
-    return reply.status(200).send({
-      data: keys,
-      total: keys.length,
-    });
+    if (request.query.all && user.role !== 'admin') {
+      return reply.status(403).send({ error: 'Forbidden', message: 'Only an admin lists every API key in the workspace.' });
+    }
+    const keys = request.query.all ? await listApiKeys() : await listApiKeys(user.id);
+    const owners = new Map<string, string | null>();
+    for (const k of keys) {
+      if (!owners.has(k.userId)) owners.set(k.userId, (await findUserById(k.userId))?.username ?? null);
+    }
+    const data = keys
+      .map((k) => ({ ...k, owner: owners.get(k.userId) ?? null }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return reply.status(200).send({ data, total: data.length });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // DELETE /api/v1/api-keys/:id
-  // ───────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Revoke an API key by its ID.
-   *
-   * Requires `admin` role.
-   */
+  /** Revoke a key: your own, or (admins) anyone's. Another person's key is not found. */
   app.delete<{ Params: { id: string } }>('/api/v1/api-keys/:id', {
-    preHandler: [authMiddleware, requireRole('admin')],
+    preHandler: [authMiddleware],
+    config: { access: 'viewer' },
   }, async (request, reply) => {
+    const user = (request as typeof request & { user: AuthUser }).user;
     const { id } = request.params;
-
-    const revoked = await revokeApiKey(id);
-
-    if (!revoked) {
-      return reply.status(404).send({
-        error: 'Not found',
-        message: `API key with id '${id}' not found`,
-      });
+    const key = await findApiKey(id);
+    if (!key || (key.userId !== user.id && user.role !== 'admin')) {
+      return reply.status(404).send({ error: 'Not Found', message: `API key with id '${id}' not found` });
     }
-
-    return reply.status(200).send({
-      data: { id },
-      message: 'API key revoked',
-    });
+    await revokeApiKey(id);
+    return reply.status(200).send({ data: { id }, message: 'API key revoked' });
   });
 
   // ───────────────────────────────────────────────────────────────────────────

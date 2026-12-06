@@ -154,6 +154,15 @@ export async function validateApiKey(key: string): Promise<ApiKeyInfo | null> {
   return info;
 }
 
+/** Keys one person keeps: enough for every pipeline and editor, bounded so the store is. */
+export const MAX_API_KEYS_PER_USER = 20;
+
+/** The metadata of a key by its ID (never the key itself), or null. */
+export async function findApiKey(id: string): Promise<ApiKeyInfo | null> {
+  const hashed = await store.get<string>(API_KEY_ID_INDEX, id);
+  return hashed ? await store.get<ApiKeyInfo>(API_KEY_TABLE, hashed) : null;
+}
+
 /**
  * Revoke an API key by its internal ID.
  *

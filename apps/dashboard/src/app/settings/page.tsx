@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * Settings: the signed-in account (password, sessions, API keys) and the
- * deployment's configuration. Deployment values are shown read-only; only
+ * Workspace settings: how this workspace analyses, reaches repositories and
+ * is deployed, and (admins) every API key in it. Your own password, sessions
+ * and keys are under Your account. Deployment values are shown read-only;
  * the analyzers and the reasoning default are editable (admin), and every
  * change is saved to the server or reported as failed with its message.
  */
@@ -11,18 +12,16 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import {
-  createApiKey,
   deleteGitCredential,
   disablePushHook,
-  getApiKeys,
   getConfig,
   getGitCredentials,
   getPushDeliveries,
   getPushHook,
-  revokeApiKey,
   rotatePushSecret,
   setGitCredential,
   updateConfig,
@@ -39,91 +38,6 @@ function Feedback({ result }: { result: { ok: boolean; message: string } | null 
     <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
       {result.message}
     </p>
-  );
-}
-
-// ─── Account ─────────────────────────────────────────────────────────────────
-
-function ApiKeysPanel() {
-  const keys = useApi(() => getApiKeys(), []);
-  const [name, setName] = useState('');
-  const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    setResult(null);
-    try {
-      const r = await createApiKey(name.trim());
-      setCreated({ name: r.info.name, key: r.key });
-      setName('');
-      keys.reload();
-    } catch (err) {
-      setResult({ ok: false, message: errorMessage(err) });
-    }
-  }
-
-  async function revoke(id: string) {
-    setResult(null);
-    try {
-      await revokeApiKey(id);
-      keys.reload();
-    } catch (err) {
-      setResult({ ok: false, message: errorMessage(err) });
-    }
-  }
-
-  return (
-    <Section title="API keys" description="For CI and scripts. A key carries the role of the admin who created it.">
-      <form onSubmit={create} className="mb-4 flex flex-wrap items-end gap-2">
-        <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} className={`${inputClass} w-56`} />
-        </label>
-        <button type="submit" disabled={!name.trim()} className={buttonClass('primary')}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Create key
-        </button>
-      </form>
-      {created && (
-        <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
-          <p className="font-medium">Key “{created.name}” created. Copy it now: it will not be shown again.</p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="break-all text-text-primary">{created.key}</code>
-            <button
-              type="button"
-              onClick={() => void navigator.clipboard?.writeText(created.key)}
-              className={buttonClass('secondary', 'sm')}
-              aria-label="Copy API key"
-            >
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      )}
-      <Feedback result={result} />
-      <DataView state={keys} loadingLabel="Loading API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No API keys.</p>}>
-        {(list) => (
-          <ul className="divide-y divide-white/5">
-            {list.map((k) => (
-              <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-text-primary">
-                  <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
-                  {k.name}{' '}
-                  <span className="text-xs text-text-secondary">
-                    {k.role} · created {formatDateTime(k.createdAt)} · last used {k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'never'}
-                    {k.expiresAt ? ` · expires ${formatDateTime(k.expiresAt)}` : ''}
-                  </span>
-                </span>
-                <button type="button" onClick={() => revoke(k.id)} className={buttonClass('danger', 'sm')} aria-label={`Revoke API key ${k.name}`}>
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </DataView>
-    </Section>
   );
 }
 
@@ -449,7 +363,7 @@ export default function SettingsPage() {
 
   return (
     <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password and sessions: Your account, in the menu at the top right.">
-      {isAdmin && <ApiKeysPanel />}
+      {isAdmin && <WorkspaceApiKeys />}
       {isAdmin && <RepositoryAccessPanel />}
       {isAdmin && <PushHookPanel />}
       <DataView state={config} loadingLabel="Loading configuration…">

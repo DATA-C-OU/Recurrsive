@@ -32,9 +32,11 @@ export default function ApiReferencePage() {
         <Code>{`curl -s -X POST $SERVER/api/v1/auth/login -H 'content-type: application/json' \\
   -d '{"username":"you","password":"…"}'           # → { data: { token, user } }
 curl -s $SERVER/api/v1/opportunities -H "authorization: Bearer $TOKEN"
-curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # keys are created by an admin`}</Code>
+curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: Your account → API keys`}</Code>
         <p>
-          Sessions have a fixed lifetime and can be revoked (sign out, password or role change). Every operation in the OpenAPI document
+          Sessions have a fixed lifetime and can be revoked (sign out, password or role change). An API key is personal: it acts as the
+          person who created it, never above their current role, and stops working when they are disabled; an admin sees and can revoke every
+          key. Every operation in the OpenAPI document
           carries <code>x-required-role</code>: <code>public</code>, <code>viewer</code>, <code>analyst</code> or <code>admin</code>.
         </p>
       </Section>

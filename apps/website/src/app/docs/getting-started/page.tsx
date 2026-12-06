@@ -120,7 +120,7 @@ docker compose -f docker/docker-compose.yml up --build -d
         </p>
         <p>
           To let it read your Recurrsive server too (projects, the timeline of recorded analyses, search, reports, batches, webhooks and
-          the audit log), give it the server&apos;s address and an API key from <em>Settings → API keys</em>:
+          the audit log), give it the server&apos;s address and your own API key from <em>Your account → API keys</em> (the menu at the top right):
         </p>
         <Code label="Claude Code, with a server">{`claude mcp add recurrsive \\
   -e RECURRSIVE_API_URL=https://recurrsive.example.com \\

@@ -122,4 +122,10 @@ describe('access policy', () => {
     expect((await call('PUT', '/api/v1/git-credentials/github.com', tokens.analyst)).statusCode).toBe(403);
     expect((await call('POST', '/api/v1/push-hook/secret', tokens.analyst)).statusCode).toBe(403);
   });
+
+  it('lets every signed-in person manage their own API keys (personal, like access tokens)', () => {
+    for (const [method, path] of [['POST', '/api/v1/api-keys'], ['GET', '/api/v1/api-keys'], ['DELETE', '/api/v1/api-keys/:id']] as const) {
+      expect(routes().find((r) => r.method === method && r.path === path)?.access, `${method} ${path}`).toBe('viewer');
+    }
+  });
 });

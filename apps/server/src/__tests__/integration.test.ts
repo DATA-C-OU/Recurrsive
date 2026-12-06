@@ -284,7 +284,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   it('7. POST /api/v1/webhooks registers a webhook', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
       payload: {
@@ -340,7 +339,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   it ('10. GET /api/v1/webhooks/:id/deliveries returns delivery history', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'GET',
       url: `/api/v1/webhooks/${webhookId}/deliveries`,
     });
@@ -354,7 +352,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
 
   it ('11. DELETE /api/v1/webhooks/:id removes the webhook', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'DELETE',
       url: `/api/v1/webhooks/${webhookId}`,
@@ -463,7 +460,6 @@ describe('Flow: Config + Notifications (config → features → channels → tes
   it ('19. POST /api/v1/notifications/test sends a test notification', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/notifications/test',
       payload: { channel: 'slack' },
@@ -512,7 +508,6 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
     const token = createToken('integ-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit',
       headers: { Authorization: `Bearer ${token}` },
@@ -529,7 +524,6 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
     const token = createToken('integ-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit/stats',
       headers: { Authorization: `Bearer ${token}` },

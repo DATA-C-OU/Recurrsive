@@ -652,7 +652,6 @@ describe ('Webhook endpoints', () => {
   it ('POST /api/v1/webhooks creates a webhook with valid data', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
       payload: {
@@ -673,7 +672,6 @@ describe ('Webhook endpoints', () => {
   it ('POST /api/v1/webhooks returns 400 for missing url', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
       payload: {
@@ -689,7 +687,6 @@ describe ('Webhook endpoints', () => {
   it ('POST /api/v1/webhooks returns 400 for missing events', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
       payload: {
@@ -704,7 +701,6 @@ describe ('Webhook endpoints', () => {
 
   it ('POST /api/v1/webhooks returns 400 for invalid event types', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
@@ -739,7 +735,6 @@ describe ('Webhook endpoints', () => {
   it ('DELETE /api/v1/webhooks/:id returns 404 for unknown ID', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'DELETE',
       url: '/api/v1/webhooks/wh_nonexistent',
     });
@@ -750,7 +745,6 @@ describe ('Webhook endpoints', () => {
 
   it ('POST /api/v1/webhooks/:id/test returns 404 for unknown ID', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks/wh_nonexistent/test',
@@ -763,7 +757,6 @@ describe ('Webhook endpoints', () => {
   it ('PATCH /api/v1/webhooks/:id returns 404 for unknown ID', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'PATCH',
       url: '/api/v1/webhooks/wh_nonexistent',
       payload: { active: false },
@@ -775,7 +768,6 @@ describe ('Webhook endpoints', () => {
 
   it ('GET /api/v1/webhooks/:id/deliveries returns 404 for unknown ID', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'GET',
       url: '/api/v1/webhooks/wh_nonexistent/deliveries',
@@ -876,7 +868,6 @@ describe ('Notification endpoints', () => {
   it ('POST /api/v1/notifications/test returns 400 for missing channel', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/notifications/test',
       payload: {},
@@ -889,7 +880,6 @@ describe ('Notification endpoints', () => {
 
   it ('POST /api/v1/notifications/test returns 400 for invalid channel', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/notifications/test',
@@ -1033,7 +1023,6 @@ describe ('Audit Routes', () => {
     const token = createToken('test-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit',
       headers: { Authorization: `Bearer ${token}` },
@@ -1050,7 +1039,6 @@ describe ('Audit Routes', () => {
     const token = createToken('test-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit?limit=3',
       headers: { Authorization: `Bearer ${token}` },
@@ -1065,7 +1053,6 @@ describe ('Audit Routes', () => {
     const token = createToken('test-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit/stats',
       headers: { Authorization: `Bearer ${token}` },

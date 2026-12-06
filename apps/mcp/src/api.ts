@@ -266,9 +266,9 @@ export function describeApiError(error: unknown, context: string): string {
         const source = getAuth().source;
         const how = source === 'none'
           ? 'No credentials are configured. Set RECURRSIVE_API_KEY in the MCP server\'s environment to an API key ' +
-            '(dashboard: Settings → API keys), or RECURRSIVE_API_TOKEN to a session token.'
+            '(in the dashboard: Your account, in the menu at the top right → API keys), or RECURRSIVE_API_TOKEN to a session token.'
           : `The server rejected the credentials in ${source} (revoked, expired, or issued by another server?). ` +
-            'Create a new API key under Settings → API keys and set RECURRSIVE_API_KEY to it.';
+            'Create a new API key under Your account → API keys and set RECURRSIVE_API_KEY to it.';
         return `Error: could not ${context}. The Recurrsive server at ${baseUrl} requires authentication (HTTP 401${said}). ${how}`;
       }
       case 403:

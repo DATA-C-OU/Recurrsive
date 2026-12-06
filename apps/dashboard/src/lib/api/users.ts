@@ -160,26 +160,29 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
   });
 }
 
-// ─── API keys (admin) ────────────────────────────────────────────────────────
+// ─── API keys (personal: each acts for the person who created it) ───────────
 
 export interface ApiKeyInfo {
   id: string;
   name: string;
   userId: string;
+  /** Username of the owner (null once the owner no longer exists). */
+  owner: string | null;
+  /** The most the key may do; it never exceeds its owner's current role. */
   role: Role;
   createdAt: string;
   lastUsedAt: string | null;
   expiresAt: string | null;
 }
 
-/** `GET /api/v1/api-keys` */
-export async function getApiKeys(): Promise<ApiKeyInfo[]> {
-  return (await apiFetchPage<ApiKeyInfo>('/api/v1/api-keys')).data;
+/** `GET /api/v1/api-keys`: your keys, or (`all`, admins) every key in the workspace. */
+export async function getApiKeys(options: { all?: boolean } = {}): Promise<ApiKeyInfo[]> {
+  return (await apiFetchPage<ApiKeyInfo>(`/api/v1/api-keys${options.all ? '?all=true' : ''}`)).data;
 }
 
 /** `POST /api/v1/api-keys` — the raw key is returned once. */
-export function createApiKey(name: string): Promise<{ id: string; key: string; info: ApiKeyInfo }> {
-  return apiFetch('/api/v1/api-keys', { method: 'POST', body: { name } });
+export function createApiKey(name: string, expiresAt: string | null = null): Promise<{ id: string; key: string; info: ApiKeyInfo }> {
+  return apiFetch('/api/v1/api-keys', { method: 'POST', body: { name, expiresAt } });
 }
 
 /** `DELETE /api/v1/api-keys/:id` */

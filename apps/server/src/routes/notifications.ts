@@ -157,7 +157,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         channel: 'slack',
         description: 'Analysis results and failures, posted to a Slack channel through an incoming webhook',
         configured: !!process.env['SLACK_WEBHOOK_URL'],
-        config_hint: 'Set SLACK_WEBHOOK_URL on the server. For any other HTTP endpoint, add a webhook under Settings → Webhooks.',
+        config_hint: 'Set SLACK_WEBHOOK_URL on the server. For any other HTTP endpoint, add a webhook under Integrations → Webhooks.',
       },
     ];
 

@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * Your own account: password and the sessions signed in as you. Reached from
- * the avatar menu; the workspace's settings are separate.
+ * Your own account: password and the sessions signed in as you (your API
+ * keys: components/api-keys.tsx). Reached from the avatar menu; the
+ * workspace's settings are separate.
  */
 
 import { useState, type FormEvent } from 'react';

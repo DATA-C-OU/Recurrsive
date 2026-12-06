@@ -38,7 +38,7 @@ import {
   listApiKeys,
   clearApiKeys,
 } from '../middleware/api-keys.js';
-import { requireRole, hasMinRole, isValidRole, PERMISSIONS } from '../middleware/rbac.js';
+import { requireRole, hasMinRole, isValidRole } from '../middleware/rbac.js';
 import { createUser, deleteUser, updateUser } from '../middleware/users.js';
 import type { Role } from '../middleware/rbac.js';
 import { registerAuthRoutes } from '../routes/auth.js';
@@ -232,12 +232,6 @@ describe('RBAC — role checks', () => {
     expect(hasMinRole('viewer', 'admin')).toBe(false);
   });
 
-  it('PERMISSIONS map is defined and contains expected keys', async () => {
-    expect(PERMISSIONS).toBeDefined();
-    expect(PERMISSIONS['api-keys:create']).toBe('admin');
-    expect(PERMISSIONS['analysis:view']).toBe('viewer');
-    expect(PERMISSIONS['analysis:trigger']).toBe('analyst');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -611,24 +605,6 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     expect(body.data.info.name).toBe('CI Pipeline Key');
   });
 
-  it('POST /api/v1/api-keys rejects non-admin (403)', async () => {
-    const loginRes = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: { username: 'viewer', password: 'viewer' },
-    });
-    const loginBody = JSON.parse(loginRes.payload);
-    const token = loginBody.data.token;
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/api-keys',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { name: 'my-key' },
-    });
-    expect(res.statusCode).toBe(403);
-  });
-
   it ('POST /api/v1/api-keys returns 400 without name', async () => {
     const loginRes = await app.inject({
       method: 'POST',
@@ -718,22 +694,5 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(res.statusCode).toBe(404);
-  });
-
-  it('DELETE /api/v1/api-keys/:id rejects non-admin (403)', async () => {
-    const loginRes = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: { username: 'analyst', password: 'analyst' },
-    });
-    const loginBody = JSON.parse(loginRes.payload);
-    const token = loginBody.data.token;
-
-    const res = await app.inject({
-      method: 'DELETE',
-      url: '/api/v1/api-keys/some-id',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(res.statusCode).toBe(403);
   });
 });

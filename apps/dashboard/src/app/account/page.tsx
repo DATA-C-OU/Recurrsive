@@ -2,9 +2,10 @@
 
 import { Page, Section } from '@/components/page';
 import { ChangePasswordForm, SessionsPanel } from '@/components/account';
+import { YourApiKeys } from '@/components/api-keys';
 import { useAuth } from '@/lib/auth-context';
 
-/** Your account: who you are here, your password and your sessions. */
+/** Your account: who you are here, your password, your sessions and your API keys. */
 export default function AccountPage() {
   const { user } = useAuth();
   return (
@@ -13,6 +14,7 @@ export default function AccountPage() {
         <ChangePasswordForm />
       </Section>
       <SessionsPanel />
+      <YourApiKeys />
     </Page>
   );
 }
