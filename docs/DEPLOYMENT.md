@@ -36,7 +36,9 @@ Set them in the service environment:
 - `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN` (generate as above);
 - `PUBLIC_URL` (the server's public URL, needed for SAML SSO) and
   `CORS_ORIGIN` (the dashboard's URL);
-- `TRUST_PROXY=1` (EasyPanel's Traefik is one hop);
+- `TRUST_PROXY=1` (EasyPanel's Traefik is one hop; a hop is believed only when it
+  is on a private network, so a client reaching the server directly cannot forge
+  its address), or the proxy's addresses as a comma-separated list of IPs/CIDRs;
 - a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/recurrsive.db`), or
   `DATABASE_URL` for PostgreSQL.
 
@@ -51,7 +53,8 @@ Set them in the service environment:
 
 ## Checklist
 
-- TLS terminates at the reverse proxy, and `TRUST_PROXY` matches its hop count.
+- TLS terminates at the reverse proxy, and `TRUST_PROXY` matches its hop count
+  (proxies on a private network) or lists the proxy's addresses.
 - `CORS_ORIGIN` is the dashboard's URL only.
 - `/app/data` (or PostgreSQL) is on persistent storage and backed up.
 - Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:

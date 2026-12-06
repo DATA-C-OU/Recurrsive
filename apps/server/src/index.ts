@@ -10,6 +10,7 @@
  */
 
 import { projects } from './project-states.js';
+import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
@@ -64,10 +65,35 @@ export interface ServerOptions {
  * await app.listen({ port: 3000, host: '0.0.0.0' });
  * ```
  */
-/** `TRUST_PROXY`: unset/false → none; an integer → that many hops; otherwise a comma-separated list of addresses/CIDRs. */
-export function parseTrustProxy(value: string | undefined): boolean | number | string[] {
+/** Loopback, link-local and private (RFC 1918, unique-local) networks: where a reverse proxy in front of the server lives. */
+const PRIVATE_NETWORKS = (() => {
+  const list = new BlockList();
+  for (const [net, prefix] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['127.0.0.0', 8], ['169.254.0.0', 16], ['100.64.0.0', 10]] as const) list.addSubnet(net, prefix, 'ipv4');
+  for (const [net, prefix] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) list.addSubnet(net, prefix, 'ipv6');
+  return list;
+})();
+
+/** Whether an address (IPv4, IPv6 or IPv4-mapped IPv6) is on a loopback, link-local or private network. */
+export function isPrivateAddress(address: string): boolean {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  const ip = mapped ? mapped[1]! : address;
+  const family = isIP(ip);
+  return family !== 0 && PRIVATE_NETWORKS.check(ip, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+/**
+ * `TRUST_PROXY`: unset/false → trust no proxy; an integer N → trust up to N
+ * proxy hops, each only if it is on a private network (a hop count alone would
+ * let a client that reaches the server directly forge X-Forwarded-For, which
+ * is why Fastify ≥ 5.12 refuses a bare number); otherwise a comma-separated
+ * list of proxy addresses or CIDRs.
+ */
+export function parseTrustProxy(value: string | undefined): false | string[] | ((address: string, hop: number) => boolean) {
   if (!value || value === 'false' || value === '0') return false;
-  if (/^\d+$/.test(value)) return Number(value);
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    return (address: string, hop: number) => hop < hops && isPrivateAddress(address);
+  }
   if (value === 'true') {
     throw new Error('TRUST_PROXY=true would let any client spoof its IP; set the number of proxy hops (e.g. 1) or the proxy addresses');
   }
