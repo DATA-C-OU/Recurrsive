@@ -88,6 +88,8 @@ describe('scheduled reports', () => {
       const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'x', schedule: '0 9 * * 1', ...(projectId === undefined ? {} : { projectId }) } });
       expect(res.statusCode, String(projectId)).toBe(400);
     }
+    const missing = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'x', schedule: '0 9 * * 1' } });
+    expect(missing.json().message).toBe('Field "projectId" is required in the body.');
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
   });
 

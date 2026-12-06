@@ -52,6 +52,15 @@ function enumError(error: FastifyError): string | null {
   return `${field ? `Field "${field}"` : 'The value'}${error.validationContext ? ` in the ${error.validationContext}` : ''} must be one of: ${allowed.join(', ')}.`;
 }
 
+/** "body must have required property 'x'" → `Field "x" is required in the body.` */
+function requiredError(error: FastifyError): string | null {
+  const v = error.validation?.find((x) => x.keyword === 'required');
+  const missing = v?.params?.['missingProperty'];
+  if (!v || typeof missing !== 'string') return null;
+  const parent = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
+  return `Field "${parent ? `${parent}.${missing}` : missing}" is required${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
+}
+
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
@@ -73,6 +82,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
         statusCode = 400;
         errorType = statusCodeName(400);
         message = enumError(error)!;
+      } else if (error.validation && requiredError(error)) {
+        // Name the field in a sentence, as for the two cases above
+        statusCode = 400;
+        errorType = statusCodeName(400);
+        message = requiredError(error)!;
       } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
         errorType = statusCodeName(statusCode);

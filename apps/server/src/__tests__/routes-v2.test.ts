@@ -239,7 +239,7 @@ describe ('Projects endpoints', () => {
     expect(res.statusCode).toBe(400);
     const body = res.json();
     expect(body.error).toBe('Bad Request');
-    expect(body.message).toMatch(/name and repository are required|must have required property/);
+    expect(body.message).toBe('Field "name" is required in the body.');
   });
 
   it ('GET /api/v1/projects/:id returns a project by valid ID', async () => {
