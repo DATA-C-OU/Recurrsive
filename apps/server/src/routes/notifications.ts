@@ -17,15 +17,18 @@ import { safeFetch } from '../security/outbound.js';
 // Types
 // ---------------------------------------------------------------------------
 
-/** Supported notification channel names. */
-export type NotificationChannel = 'console' | 'slack' | 'http';
+/**
+ * The notification channel: Slack, where analysis events are posted
+ * (events/dispatch.ts). Custom HTTP endpoints are webhooks (routes/webhooks.ts).
+ */
+export type NotificationChannel = 'slack';
 
 /** A record of a sent notification. */
 export interface NotificationRecord {
   /** Unique notification ID. */
   id: string;
-  /** Channel the notification was sent on. */
-  channel: NotificationChannel;
+  /** Channel the notification was sent on ("console" or "http" in records kept from before Slack was the only one). */
+  channel: string;
   /** Notification message content. */
   message: string;
   /** ISO timestamp of when the notification was sent. */
@@ -88,29 +91,19 @@ interface DeliveryResult {
 }
 
 /**
- * Deliver a notification message to a remote channel.
+ * Post a message to a Slack incoming webhook (`{ text }`), through the
+ * outbound guard, with a 5-second timeout.
  *
- * - For `webhook` / `http` channels: POSTs a JSON body to the given URL.
- * - For `slack` channels: POSTs a Slack-formatted payload (`{ text }`).
- * - For `console` channels: no-op (always succeeds).
- *
- * Uses native `fetch` with a 5-second timeout via `AbortController`.
- *
- * @param channel - The notification channel type.
+ * @param _channel - The channel (Slack).
  * @param message - The message to deliver.
- * @param url     - The remote URL to POST to (ignored for console).
+ * @param url     - The Slack incoming-webhook URL.
  * @returns A DeliveryResult indicating success or failure.
  */
 export async function deliverNotification(
-  channel: NotificationChannel,
+  _channel: NotificationChannel,
   message: string,
   url?: string,
 ): Promise<DeliveryResult> {
-  // Console channel: always succeeds, no HTTP needed.
-  if (channel === 'console') {
-    return { success: true };
-  }
-
   if (!url) {
     return { success: false, error: 'No URL configured for channel' };
   }
@@ -119,10 +112,7 @@ export async function deliverNotification(
   const timeout = setTimeout(() => controller.abort(), 5_000);
 
   try {
-    const isSlack = channel === 'slack';
-    const body = isSlack
-      ? JSON.stringify({ text: message })
-      : JSON.stringify({ message, channel, timestamp: new Date().toISOString() });
+    const body = JSON.stringify({ text: message });
 
     const res = await safeFetch(url, {
       method: 'POST',
@@ -164,22 +154,10 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.get('/api/v1/notifications/channels', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const channels: ChannelInfo[] = [
       {
-        channel: 'console',
-        description: 'Log notifications to the server console',
-        configured: true,
-        config_hint: 'Always available — no configuration needed.',
-      },
-      {
         channel: 'slack',
-        description: 'Send notifications to a Slack channel via webhook',
+        description: 'Analysis results and failures, posted to a Slack channel through an incoming webhook',
         configured: !!process.env['SLACK_WEBHOOK_URL'],
-        config_hint: 'Set SLACK_WEBHOOK_URL environment variable.',
-      },
-      {
-        channel: 'http',
-        description: 'Send notifications to a custom HTTP endpoint',
-        configured: false,
-        config_hint: 'Provide a url in the config when sending a test notification.',
+        config_hint: 'Set SLACK_WEBHOOK_URL on the server. For any other HTTP endpoint, add a webhook under Settings → Webhooks.',
       },
     ];
 
@@ -195,13 +173,13 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
    * Send a test notification on a specified channel.
    *
    * Body:
-   * - channel: 'console' | 'slack' | 'http' (required)
-   * - config: { webhookUrl?: string, url?: string } (optional)
+   * - channel: 'slack' (required)
+   * - config: { webhookUrl?: string } (optional; defaults to SLACK_WEBHOOK_URL)
    */
   app.post<{
     Body: {
       channel: NotificationChannel;
-      config?: { webhookUrl?: string; url?: string };
+      config?: { webhookUrl?: string };
     };
   }>('/api/v1/notifications/test', {
     preHandler: [authMiddleware],
@@ -210,12 +188,12 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         type: 'object',
         required: ['channel'],
         properties: {
-          channel: { type: 'string', enum: ['console', 'slack', 'http'] },
+          channel: { type: 'string', enum: ['slack'] },
           config: {
             type: 'object',
+            additionalProperties: false,
             properties: {
-              webhookUrl: { type: 'string' },
-              url: { type: 'string' },
+              webhookUrl: { type: 'string', maxLength: 2000 },
             },
           },
         },
@@ -232,7 +210,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     }
 
     const channel = body['channel'] as string | undefined;
-    const validChannels: NotificationChannel[] = ['console', 'slack', 'http'];
+    const validChannels: NotificationChannel[] = ['slack'];
 
     if (!channel || typeof channel !== 'string') {
       return reply.status(400).send({
@@ -255,15 +233,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
     // Resolve the URL for delivery
     const config = body['config'] as Record<string, unknown> | undefined;
-    let deliveryUrl: string | undefined;
-
-    if (channel === 'slack') {
-      deliveryUrl =
-        (config?.['webhookUrl'] as string | undefined) ??
-        process.env['SLACK_WEBHOOK_URL'];
-    } else if (channel === 'http') {
-      deliveryUrl = config?.['url'] as string | undefined;
-    }
+    const deliveryUrl = (config?.['webhookUrl'] as string | undefined) ?? process.env['SLACK_WEBHOOK_URL'];
 
     // Attempt delivery
     const delivery = await deliverNotification(

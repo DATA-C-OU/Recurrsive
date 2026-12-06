@@ -1,6 +1,6 @@
 # @recurrsive/graph
 
-Dual-backend knowledge graph engine for the Recurrsive platform. Provides a unified `GraphClient` interface with PostgreSQL + Apache AGE (production) and SQLite (local) backends.
+The Recurrsive knowledge graph: entities and relationships in SQLite, written by the engine as one snapshot per source (upserts and prunes in a transaction), read with recursive-SQL query builders that are tested against a real graph. SQLite is the only backend.
 
 ## Installation
 
@@ -35,7 +35,7 @@ const stats = await client.getStats();
 
 | Export | Description |
 |--------|-------------|
-| `createGraphClient(config)` | Create a read-write graph client (AGE or SQLite) |
+| `createGraphClient(config)` | Create a read-write SQLite graph client |
 | `createReadOnlyGraphClient(config)` | Create a read-only client |
 
 ### Query Builders
@@ -44,19 +44,15 @@ const stats = await client.getStats();
 |----------|-------------|
 | `findDependencyTree()` | Recursive dependency traversal |
 | `findCircularDeps()` | Cycle detection in the graph |
-| `findDeadCode()` | Find unreferenced entities |
-| `findCallChain()` | Trace function call paths |
-| `findAIWorkflow()` | Discover agent-tool-prompt workflows |
 | `findEntitiesByPattern()` | Name/pattern matching |
-| `findAllPromptsForAgent()` | Get all prompts used by an agent |
-| `findModelUsage()` | Analyze LLM model usage across the graph |
+| `findModelUsage()` | Model usage across the graph (`uses_model` edges) |
+| `findDeadCode()`, `findCallChain()` | Need `calls` edges, which the engine does not extract: on its graphs they return nothing |
+| `findAIWorkflow()`, `findAllPromptsForAgent()` | Need agent, tool and prompt entities, which the engine does not create: on its graphs they return nothing |
 
 ### Providers
 
 | Export | Description |
 |--------|-------------|
-| `AgeGraphClient` | PostgreSQL + Apache AGE provider |
-| `createAgeClient(config)` | AGE client factory |
 | `SqliteGraphClient` | SQLite provider |
 | `createSqliteClient(config)` | SQLite client factory |
 

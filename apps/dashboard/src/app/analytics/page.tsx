@@ -34,10 +34,11 @@ export default function AnalyticsPage() {
       <DataView state={runs} loadingLabel="Loading analysis runs…" isEmpty={isEmptyList} empty={<EmptyState title="No analyses yet" />}>
         {(list) => {
           const ok = list.filter((r) => r.status === "success");
-          const chronological = [...list].reverse().map((r) => ({
+          // Successful runs only: a failed run found nothing, it did not find zero
+          const chronological = [...ok].reverse().map((r) => ({
             date: formatDate(r.startedAt),
             Findings: r.findingCount,
-            Opportunities: r.opportunityCount,
+            "Open opportunities": r.opportunityCount,
           }));
           const avgDuration = ok.length ? ok.reduce((s, r) => s + r.durationMs, 0) / ok.length : null;
           return (
@@ -48,8 +49,8 @@ export default function AnalyticsPage() {
                 <Stat label="Failed" value={list.length - ok.length} />
                 <Stat label="Average duration" value={formatDuration(avgDuration)} />
               </div>
-              <Section title="Findings and opportunities per run" description="All projects analysed on this server, oldest to newest">
-                <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and opportunities for ${list.length} analysis runs`}>
+              <Section title="Findings and open opportunities per run" description="Successful analyses of this project, oldest to newest">
+                <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${ok.length} successful analysis runs`}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chronological} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
@@ -58,7 +59,7 @@ export default function AnalyticsPage() {
                       <Tooltip contentStyle={{ background: "#0b0a1a", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12 }} />
                       <Legend wrapperStyle={{ fontSize: 12, color: "#a3b1c6" }} />
                       <Bar dataKey="Findings" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Opportunities" fill="#a855f7" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Open opportunities" fill="#a855f7" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

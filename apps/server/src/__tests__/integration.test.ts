@@ -120,17 +120,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({
-      entities: [],
-      relationships: [],
-      metadata: { duration_ms: 0 },
-    }),
-  })),
-}));
-
 vi.mock('@recurrsive/policy', () => {
   const mockPolicySets = [
     {
@@ -477,12 +466,13 @@ describe('Flow: Config + Notifications (config → features → channels → tes
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/notifications/test',
-      payload: { channel: 'console' },
+      payload: { channel: 'slack' },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.status).toBe('sent');
-    expect(body.channel).toBe('console');
+    // no SLACK_WEBHOOK_URL here: recorded as failed, with the reason
+    expect(body.status).toBe(process.env['SLACK_WEBHOOK_URL'] ? 'sent' : 'failed');
+    expect(body.channel).toBe('slack');
     expect(body.message).toBe('Test notification sent successfully');
   });
 

@@ -93,17 +93,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({
-      entities: [],
-      relationships: [],
-      metadata: { duration_ms: 0 },
-    }),
-  })),
-}));
-
 vi.mock('@recurrsive/policy', () => {
   const mockPolicySets = [
     {
@@ -501,7 +490,7 @@ describe ('Opportunities detail and update endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.message).toMatch(/status must be equal to one of the allowed values/);
+    expect(body.message).toBe('Field "status" in the body must be one of: proposed, accepted, rejected, in_progress, implemented, validated, archived.');
   });
 
   it ('GET /api/v1/opportunities/export/:format returns 400 for invalid format', async () => {
@@ -862,37 +851,26 @@ describe ('Notification endpoints', () => {
     expect(body).toHaveProperty('data');
     expect(body).toHaveProperty('total');
     expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBe(3);
-    const channelNames = body.data.map((c: { channel: string }) => c.channel);
-    expect(channelNames).toContain('console');
-    expect(channelNames).toContain('slack');
-    expect(channelNames).toContain('http');
+    // Slack is where events go; nothing pretends to deliver to a console or an HTTP "channel"
+    expect(body.data.map((c: { channel: string }) => c.channel)).toEqual(['slack']);
   });
 
   it ('GET /api/v1/notifications/channels includes configuration status', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/channels' });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
-    const consoleChannel = body.data.find((c: { channel: string }) => c.channel === 'console');
-    expect(consoleChannel).toBeDefined();
-    expect(consoleChannel.configured).toBe(true);
-    expect(consoleChannel).toHaveProperty('description');
-    expect(consoleChannel).toHaveProperty('config_hint');
+    const slack = body.data.find((c: { channel: string }) => c.channel === 'slack');
+    expect(slack.configured).toBe(Boolean(process.env['SLACK_WEBHOOK_URL']));
+    expect(slack.config_hint).toMatch(/SLACK_WEBHOOK_URL/);
   });
 
-  it ('POST /api/v1/notifications/test sends a test notification', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/notifications/test',
-      payload: { channel: 'console' },
-    });
+  it ('POST /api/v1/notifications/test says why it failed when Slack is not configured, and refuses other channels', async () => {
+    delete process.env['SLACK_WEBHOOK_URL'];
+    const res = await app.inject({ headers: authHeaders, method: 'POST', url: '/api/v1/notifications/test', payload: { channel: 'slack' } });
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body.status).toBe('sent');
-    expect(body.channel).toBe('console');
-    expect(body.message).toBe('Test notification sent successfully');
+    expect(JSON.parse(res.payload)).toMatchObject({ status: 'failed', channel: 'slack', error: 'No URL configured for channel' });
+    const other = await app.inject({ headers: authHeaders, method: 'POST', url: '/api/v1/notifications/test', payload: { channel: 'console' } });
+    expect(other.statusCode).toBe(400);
   });
 
   it ('POST /api/v1/notifications/test returns 400 for missing channel', async () => {

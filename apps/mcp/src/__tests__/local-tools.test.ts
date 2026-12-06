@@ -99,6 +99,28 @@ describe('local tools on a real analysis', () => {
     expect(refused.text).toContain('entities[0] does not match the entity schema. Nothing was imported.');
   });
 
+  it('analyze_impact lists who imports a file, and answers for a function\'s file, saying so', async () => {
+    const graph = state.getGraph();
+    const rows = (await graph.query(`SELECT id, name, type, qualified_name FROM entities`, [])) as Array<{ id: string; name: string; type: string; qualified_name: string }>;
+    const db = rows.find((r) => r.type === 'file' && r.qualified_name.endsWith('src/db.ts'))!;
+    expect(db).toBeDefined();
+    const impact = await callTool('analyze_impact', { entity_id: db.id });
+    expect(impact.isError, impact.text).toBe(false);
+    expect(impact.text).toMatch(/Direct dependents:\*\* [1-9]/);
+    expect(impact.text).toContain('server.ts');
+    expect(impact.text).not.toMatch(/risk level|blast radius|dead code/i);
+
+    const fn = (await graph.query(
+      `SELECT e.id, e.name FROM relationships r JOIN entities e ON e.id = r.target_id WHERE r.source_id = ? AND r.type = 'contains' AND e.type IN ('function', 'class')`,
+      [db.id],
+    ))[0] as { id: string; name: string } | undefined;
+    if (fn) {
+      const forFn = await callTool('analyze_impact', { entity_id: fn.id });
+      expect(forFn.text).toContain('calls between functions are not extracted');
+      expect(forFn.text).toContain('server.ts');
+    }
+  });
+
   it('the local resources render the run', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
     expect(await read('recurrsive://health/latest')).toMatch(new RegExp(`\\*\\*Health index:\\*\\* ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`));

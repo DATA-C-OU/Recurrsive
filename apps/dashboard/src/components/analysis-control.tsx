@@ -94,8 +94,8 @@ export function AnalyzeButton({
   size = 'md',
 }: {
   repository: string;
-  /** The project's branch, when it names one. */
-  branch?: string | null;
+  /** The project's branch, or null for the repository's default branch (required, so no caller forgets it). */
+  branch: string | null;
   disabled?: boolean;
   onStarted: () => void;
   size?: 'sm' | 'md';

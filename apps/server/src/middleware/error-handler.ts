@@ -43,6 +43,15 @@ export interface ErrorResponse {
  *
  * @param app - The Fastify instance.
  */
+/** "Field "status" must be one of: a, b." for an enum failure, else null. */
+function enumError(error: FastifyError): string | null {
+  const v = error.validation?.find((x) => x.keyword === 'enum');
+  const allowed = v?.params?.['allowedValues'];
+  if (!v || !Array.isArray(allowed)) return null;
+  const field = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
+  return `${field ? `Field "${field}"` : 'The value'}${error.validationContext ? ` in the ${error.validationContext}` : ''} must be one of: ${allowed.join(', ')}.`;
+}
+
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
@@ -59,6 +68,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
         statusCode = 400;
         errorType = 'Validation Error';
         message = `Unknown field "${unknownField}"${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
+      } else if (error.validation && enumError(error)) {
+        // Name the field and the values it takes: "must be equal to one of the allowed values" says neither
+        statusCode = 400;
+        errorType = statusCodeName(400);
+        message = enumError(error)!;
       } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
         errorType = statusCodeName(statusCode);

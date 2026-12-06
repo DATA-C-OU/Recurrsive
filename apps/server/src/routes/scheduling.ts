@@ -96,6 +96,10 @@ interface ReportRun {
 /** Generated files kept (oldest are trimmed). */
 const MAX_STORED_FILES = 500;
 const MAX_RUNS = 2_000;
+/** A schedule runs at most this often: each run may re-analyse a repository, which takes minutes. */
+export const MIN_INTERVAL_MINUTES = 15;
+/** Schedules on one server. */
+export const MAX_SCHEDULES = 50;
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
 const RULES_BY_ANALYZER = new Map(ANALYZER_DEFINITIONS.map((a) => [a.id, new Set(a.rules.map((r) => r.id))]));
@@ -254,7 +258,18 @@ type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'sche
 function cronProblem(expression: string): string | null {
   try {
     const cron = parseCron(expression);
-    return nextRun(cron) ? null : 'the expression never matches';
+    let previous = nextRun(cron);
+    if (!previous) return 'the expression never matches';
+    // The closest two runs over the next ones decide (gaps can be uneven, as in "0,5 * * * *")
+    for (let i = 0; i < 60; i++) {
+      const next = nextRun(cron, previous);
+      if (!next) break;
+      if (next.getTime() - previous.getTime() < MIN_INTERVAL_MINUTES * 60_000) {
+        return `it runs more often than every ${MIN_INTERVAL_MINUTES} minutes (each run may re-analyse the repository); for example "*/${MIN_INTERVAL_MINUTES} * * * *" or "0 * * * *"`;
+      }
+      previous = next;
+    }
+    return null;
   } catch (err) {
     return err instanceof CronError ? err.message : String(err);
   }
@@ -297,6 +312,9 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const body = request.body;
     const problem = cronProblem(body.schedule!);
     if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
+    if ((await store.count('schedules')) >= MAX_SCHEDULES) {
+      return reply.status(409).send({ error: 'Conflict', message: `This server has ${MAX_SCHEDULES} schedules, the most it keeps; delete one first.` });
+    }
     if (body.projectId && !(await findProject(body.projectId))) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const now = nowISO();
     const schedule: ScheduledReport = {
@@ -366,7 +384,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const normalized = normalize(schedule);
     const run = await createRun(normalized);
     const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
-    void completeRun(normalized, run);
+    completeRun(normalized, run).catch((err: unknown) => logger.error(`Schedule run ${run.id} could not be recorded: ${err instanceof Error ? err.message : String(err)}`));
     return reply.status(202).send({ data: answer });
   });
 

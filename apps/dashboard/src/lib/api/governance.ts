@@ -115,7 +115,8 @@ export async function getWebhookDeliveries(id: string): Promise<WebhookDelivery[
 
 // ─── Notifications ───────────────────────────────────────────────────────────
 
-export type NotificationChannelName = 'console' | 'slack' | 'http';
+/** Slack is the channel events are posted to; other HTTP endpoints are webhooks. */
+export type NotificationChannelName = 'slack';
 
 export interface NotificationChannel {
   channel: NotificationChannelName | string;
@@ -145,8 +146,8 @@ export function getNotificationHistory(limit?: number): Promise<Page<Notificatio
 /** `POST /api/v1/notifications/test` — answers without an envelope. */
 export function testNotificationChannel(
   channel: NotificationChannelName,
-  config?: { webhookUrl?: string; url?: string },
-): Promise<{ status: string; channel: string; message: string }> {
+  config?: { webhookUrl?: string },
+): Promise<{ status: 'sent' | 'failed'; channel: string; message: string; error?: string }> {
   return apiFetchBody('/api/v1/notifications/test', { method: 'POST', body: config ? { channel, config } : { channel } });
 }
 

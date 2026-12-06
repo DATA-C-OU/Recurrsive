@@ -27,7 +27,6 @@
   "dependencies": {
     "@recurrsive/core": "workspace:*",
     "@recurrsive/graph": "workspace:*",
-    "@recurrsive/collectors": "workspace:*",
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",

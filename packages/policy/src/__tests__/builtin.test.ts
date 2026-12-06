@@ -126,8 +126,9 @@ describe('built-in policy sets', () => {
   });
 
   describe('changeManagement', () => {
-    it('has 3 rules', () => {
-      expect(changeManagement.rules).toHaveLength(3);
+    it('has 2 rules (no rule for critical change risk: the change risk is at most high)', () => {
+      expect(changeManagement.rules).toHaveLength(2);
+      expect(changeManagement.rules.some((r) => r.condition.includes('"critical"'))).toBe(false);
     });
 
     it('all rules use require_approval action', () => {
@@ -138,21 +139,17 @@ describe('built-in policy sets', () => {
   });
 
   describe('costGovernance', () => {
-    it('has 3 rules', () => {
-      expect(costGovernance.rules).toHaveLength(3);
-    });
-
-    it('includes warn, block, and require_approval actions', () => {
-      const actions = costGovernance.rules.map((r) => r.action);
-      expect(actions).toContain('warn');
-      expect(actions).toContain('block');
-      expect(actions).toContain('require_approval');
+    it('warns on cost opportunities, the only kind the rules emit (medium)', () => {
+      expect(costGovernance.rules).toHaveLength(1);
+      expect(costGovernance.rules[0]).toMatchObject({ condition: 'category == "cost"', action: 'warn' });
     });
   });
 
   describe('compliance', () => {
-    it('has 3 rules', () => {
-      expect(compliance.rules).toHaveLength(3);
+    it('checks data risks only: no rule emits compliance or privacy findings', () => {
+      expect(compliance.name).toBe('Data Handling');
+      expect(compliance.rules).toHaveLength(1);
+      expect(compliance.rules.some((r) => /compliance|privacy/.test(r.condition))).toBe(false);
     });
   });
 

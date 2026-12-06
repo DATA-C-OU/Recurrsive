@@ -4,6 +4,7 @@
  * Timeline, search, scheduled reports and report downloads.
  */
 
+import { withProject } from '../project-selection';
 import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client';
 
 // ─── Timeline ────────────────────────────────────────────────────────────────
@@ -76,9 +77,12 @@ export async function searchAll(q: string, scope?: string): Promise<SearchResult
 export const REPORT_FORMATS = ['markdown', 'html', 'sarif', 'json'] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
-/** URL of `GET /api/v1/reports/:format` (opened as a download through the proxy). */
+/**
+ * URL of `GET /api/v1/reports/:format` for the selected project (opened as a
+ * download through the proxy, so it carries the project itself).
+ */
 export function reportUrl(format: ReportFormat): string {
-  return `/api/v1/reports/${seg(format)}`;
+  return withProject(`/api/v1/reports/${seg(format)}`);
 }
 
 // ─── Scheduled reports ───────────────────────────────────────────────────────

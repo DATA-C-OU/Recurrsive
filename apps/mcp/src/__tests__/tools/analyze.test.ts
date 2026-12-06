@@ -84,10 +84,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   ReasoningEngine: vi.fn(),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn(),
-}));
-
 vi.mock('zod', () => {
   const mockSchema: Record<string, unknown> = {};
   const chainable = (): Record<string, unknown> => mockSchema;

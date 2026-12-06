@@ -7,6 +7,7 @@ import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { getAnalysisHistory, REPORT_FORMATS, reportUrl } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { FailedRunBanner, latestRuns } from "@/components/failed-run";
 
 const FORMAT_LABELS: Record<(typeof REPORT_FORMATS)[number], string> = {
   markdown: "Markdown",
@@ -26,10 +27,17 @@ export default function ReportsPage() {
         isEmpty={isEmptyList}
         empty={<EmptyState title="No analysis to report on" description="Run an analysis from the Projects page first." />}
       >
-        {(list) => (
+        {(list) => {
+          const { lastSuccess, failedSince } = latestRuns(list);
+          return (
+          <>
+          {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
+          {!lastSuccess ? (
+            <EmptyState title="No successful analysis to report on" description="Reports describe a successful analysis. Run one from the Projects page." />
+          ) : (
           <Section
-            title="Latest analysis"
-            description={`Started ${formatDateTime(list[0]!.startedAt)} · ${plural(list[0]!.findingCount, 'finding')} · ${plural(list[0]!.opportunityCount, 'open opportunity', 'open opportunities')}`}
+            title="Latest successful analysis"
+            description={`Started ${formatDateTime(lastSuccess.startedAt)} · ${plural(lastSuccess.findingCount, 'finding')} · ${plural(lastSuccess.opportunityCount, 'open opportunity', 'open opportunities')}`}
           >
             <ul className="flex flex-wrap gap-3">
               {REPORT_FORMATS.map((f) => (
@@ -42,7 +50,10 @@ export default function ReportsPage() {
               ))}
             </ul>
           </Section>
-        )}
+          )}
+          </>
+          );
+        }}
       </DataView>
     </Page>
   );

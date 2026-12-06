@@ -111,7 +111,7 @@ export function registerGovernanceResources(server: McpServer): void {
             `| Blocked | ${blocked} |`,
             `| Needs Approval | ${needsApproval} |`,
             `| Warned | ${warned} |`,
-            `| Compliance Rate | ${complianceRate}% |`,
+            `| Opportunities passing every policy | ${complianceRate}% |`,
           );
         }
       } else {

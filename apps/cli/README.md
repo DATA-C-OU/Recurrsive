@@ -14,7 +14,7 @@ These commands read those files:
 
 | Command | What it shows |
 |---------|---------------|
-| `health` | Latest run: findings by severity and category, coverage, top open items (no invented health percentage) |
+| `health` | Latest run: findings by severity and category, coverage, top open items, and the health index (0–100) with its formula stated |
 | `opportunities` | List, `--detail <id>` (impact quantified or not + missing data, effort and its assumption, confidence and its basis), `--accept/--reject <id>`, `--export` |
 | `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |
 | `report` | Markdown / JSON / SARIF (same exporter as `analyze`) or HTML |

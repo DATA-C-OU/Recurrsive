@@ -24,6 +24,9 @@ const RETIRED_MODELS: Array<{ re: RegExp; note: string }> = [
   { re: /^gpt-3\.5-turbo-(0301|0613|16k-0613)$/, note: 'OpenAI gpt-3.5-turbo snapshots, shut down 2024-09-13' },
   { re: /^claude-(instant-)?1(\.\d)?(-100k)?$/, note: 'Anthropic Claude 1.x / Instant 1.x, retired' },
   { re: /^claude-2(\.[01])?$/, note: 'Anthropic Claude 2.0 / 2.1, retired' },
+  { re: /^claude-3-sonnet-20240229$/, note: 'Anthropic Claude Sonnet 3, retired 2025-07-21' },
+  { re: /^claude-3-5-sonnet-(20240620|20241022|latest)$/, note: 'Anthropic Claude Sonnet 3.5, retired 2025-10-22' },
+  { re: /^claude-3-opus-(20240229|latest)$/, note: 'Anthropic Claude Opus 3, retired 2026-01-05' },
 ];
 
 export const aiRules: Rule[] = [

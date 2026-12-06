@@ -52,13 +52,22 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
         <Code label="Review">{`recurrsive opportunities                       # ranked list
 recurrsive opportunities --detail <id>          # evidence, confidence, effort, validation plan
 recurrsive opportunities --accept <id> --reason "this sprint"
-recurrsive opportunities --reject <id> --reason "false positive: generated code"
+recurrsive opportunities --reject <id> --false-positive --reason "generated code"
 recurrsive report --format html                 # shareable report of the latest results`}</Code>
         <p>
           Each opportunity states the rule&apos;s precision and its basis, the effort formula, and either a quantified impact or the data
-          that would quantify it. Rejections marked as false positives lower that rule&apos;s confidence for your project. Re-run{' '}
-          <code>analyze</code> after a fix: the opportunity is verified when its rule stops firing.
+          that would quantify it. Decisions carry over to the next <code>analyze</code>; a rejection with <code>--false-positive</code>{' '}
+          lowers that rule&apos;s confidence for your project. Re-run <code>analyze</code> after a fix: an accepted opportunity is
+          validated when its rule stops firing, and reopened as a regression if it fires again.
         </p>
+        <p>
+          To accept one location on purpose, say so in the code, where it is reviewed with the change. The reason is required;
+          a suppression that matches nothing any more is reported so it gets removed, and a suppressed location is never counted as a fix.
+        </p>
+        <Code label="Suppressions">{`const jitter = Math.random(); // recurrsive-ignore security.insecure-random-token -- animation jitter, not a secret
+
+# .recurrsiveignore at the repository root: <rule-id> <path pattern> -- <reason>
+docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
       </Section>
 
       <Section title="4. Gate pull requests in CI">

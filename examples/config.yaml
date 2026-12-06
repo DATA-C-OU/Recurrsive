@@ -1,115 +1,31 @@
-# ──────────────────────────────────────────────────────────────────────────────
-# Recurrsive Configuration
+# Recurrsive: reference configuration
 #
-# Place this file at your project root as one of:
-#   recurrsive.config.yaml
-#   recurrsive.config.json
-#   recurrsive.config.yml
-#   .recurrsiverc.yaml
-#   .recurrsiverc.json
-#
-# All fields have sensible defaults — you only need to set what you
-# want to override.
-# ──────────────────────────────────────────────────────────────────────────────
+# Every key below is read by `recurrsive analyze`. Put this file at
+# .recurrsive/config.yaml (or recurrsive.config.yaml) in the project root;
+# `recurrsive init` writes one.
 
-# Schema version — always "1" for now.
 version: "1"
 
-# ── Project Metadata ────────────────────────────────────────────────────────
 project:
-  name: my-project
-  description: "A description of your project"
-  repository: https://github.com/org/my-project
+  # Shown in reports and the knowledge graph
+  name: my-service
+  repository: https://github.com/org/my-service
 
-# ── Knowledge Graph ─────────────────────────────────────────────────────────
-# Storage backend for the digital twin.
-#
-# provider: "sqlite" (the only backend)
-# connection_string: provider-specific connection target
-#   - SQLite:  file path (e.g., ".recurrsive/graph.db" or ":memory:")
 graph:
+  # The knowledge graph is a SQLite file (default: .recurrsive/graph.db)
   provider: sqlite
-  # connection_string: .recurrsive/graph.db  # optional — SQLite uses :memory: by default
+  # connection_string: .recurrsive/graph.db
 
-# ── Collectors ──────────────────────────────────────────────────────────────
-# Array of data sources to ingest into the knowledge graph.
-# Each collector has a type, enabled flag, and type-specific config.
-collectors:
-  - type: git
-    enabled: true
-    config:
-      # Maximum number of git commits to analyze for history
-      max_commits: 500
-      # Include file content (increases accuracy but uses more memory)
-      include_content: false
-
-  - type: docs
-    enabled: true
-    config:
-      # Documentation root directory (relative to project root)
-      docs_dir: docs
-
-# ── Analyzers ───────────────────────────────────────────────────────────────
-# Control which analyzers run and their individual configuration.
 analyzers:
-  # Glob patterns of analyzer IDs to enable ("*" = all)
-  enabled:
-    - "*"
-
-  # Glob patterns of analyzer IDs to disable (takes precedence over enabled)
+  # Analyzer IDs or globs to run: ai, security, reliability, performance,
+  # architecture, dependency, docs, devex, data, ux, api-contract ("*" = all).
+  # --analyzers on the command line overrides both lists.
+  enabled: ["*"]
+  # Analyzer IDs or globs to skip
   disabled: []
-    # - "ux"      # example: skip UX analyzer
-    # - "product"  # example: skip product analyzer
 
-  # Per-analyzer config overrides keyed by analyzer ID
-  config: {}
-    # architecture:
-    #   max_circular_depth: 5
-    # security:
-    #   ignore_test_files: true
-
-# ── Data Governance ─────────────────────────────────────────────────────────
-# Privacy-preserving controls for data collection and output.
-governance:
-  # Enable automatic PII detection (emails, SSNs, API keys, IPs, JWTs)
-  pii_detection: true
-
-  # Property keys to mask (redact) in output
-  masked_fields:
-    - password
-    - secret
-    - token
-    - api_key
-    - private_key
-    - credentials
-
-  # Glob patterns of files/directories to exclude from collection
-  excluded_patterns:
-    - "**/node_modules/**"
-    - "**/dist/**"
-    - "**/build/**"
-    - "**/.git/**"
-    - "**/.env*"
-
-  # Write an audit log of all data access operations
-  audit_log: true
-
-  # Maximum data retention in days
-  retention_days: 90
-
-# ── Policies ────────────────────────────────────────────────────────────────
-# Paths to custom policy definition files.
-# Built-in policies (security baseline, change management, cost governance,
-# compliance, quality gates) are always active.
-policies: []
-  # - ./policies/custom-security.yaml
-  # - ./policies/team-standards.yaml
-
-# ── Output ──────────────────────────────────────────────────────────────────
-# Where and how Recurrsive writes results.
 output:
-  # Report format: "json", "markdown", "sarif", "html"
+  # Report format written by analyze: markdown, json or sarif (--format overrides)
   format: markdown
-
-  # Output directory (relative to project root)
+  # Where analyze writes findings.json, opportunities.json, analysis.json and reports/
   directory: .recurrsive

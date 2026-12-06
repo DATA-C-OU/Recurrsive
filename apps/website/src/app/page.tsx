@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
   { value: '41', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
-  { value: '2.3 s', label: 'to analyse 583 files (this repository)', icon: RefreshCw },
+  { value: '1.3 s', label: 'to analyse 587 files (this repository, 6 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: 'SARIF 2.1.0', label: 'validated against the OASIS schema', icon: BadgeCheck },
 ];
@@ -46,12 +46,12 @@ const STEPS = [
   {
     icon: Network,
     title: 'Build a knowledge graph',
-    text: 'Files, modules, functions, endpoints, outbound calls, model calls and dependencies become a graph with stable IDs, so every run is comparable with the last.',
+    text: 'Files, modules, functions, classes, endpoints, models and dependencies become a graph with stable IDs, so every run is comparable with the last.',
   },
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise it is and why. Your own decisions recalibrate that confidence: rejected false positives lower it, verified fixes raise it.',
+    text: 'Each rule states how precise it is and why. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
@@ -104,7 +104,7 @@ const SURFACES = [
 
 const NOT_YET = [
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
-  'Impact in money or time: it needs runtime data (LLM usage, traces). Runtime evidence sources are being built; until then impact is marked "not quantified".',
+  'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
 ];
 
 function SectionHeading({ badge, title, text }: { badge: string; title: React.ReactNode; text?: string }) {

@@ -19,7 +19,7 @@ export default function PoliciesPage() {
             <Stat label="Opportunities evaluated" value={c.total_opportunities} />
             <Stat label="Compliant" value={c.compliant} />
             <Stat label="Blocked" value={c.blocked} />
-            <Stat label="Compliance rate" value={`${c.compliance_rate}%`} />
+            <Stat label="Opportunities passing every policy" value={`${c.compliance_rate}%`} />
             <Stat label="Active policy sets" value={c.policy_sets_active} />
           </div>
         )}

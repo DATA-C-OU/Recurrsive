@@ -31,6 +31,20 @@ describe('extractInlineSuppressions', () => {
     ]);
   });
 
+  it('a marker inside a string, template or JSX text is text, not a suppression', () => {
+    const src = [
+      "const example = 'f(); // recurrsive-ignore security.insecure-random-token -- in a string';",
+      'const lines = `',
+      '// recurrsive-ignore -- inside a template literal',
+      '`;',
+      'const el = <p>see # recurrsive-ignore docs</p>;',
+      'const real = Math.random(); // recurrsive-ignore security.insecure-random-token -- display jitter',
+    ].join('\n');
+    const { suppressions, invalid } = extractInlineSuppressions('src/fixtures.tsx', src);
+    expect(invalid).toEqual([]);
+    expect(suppressions.map((s) => s.scope)).toEqual([{ kind: 'line', file: 'src/fixtures.tsx', line: 6 }]);
+  });
+
   it('a suppression without a reason or a rule is reported, not applied', () => {
     const { suppressions, invalid } = extractInlineSuppressions('src/b.ts', 'f(); // recurrsive-ignore security.x\ng(); // recurrsive-ignore -- why\n// recurrsive-ignore a.b -- at the end');
     expect(suppressions).toEqual([]);

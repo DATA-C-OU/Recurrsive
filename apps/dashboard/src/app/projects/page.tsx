@@ -89,12 +89,15 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
 function ProjectRow({
   project,
   canEdit,
+  canDelete,
   analysisRunning,
   onAnalysisStarted,
   onDeleted,
 }: {
   project: Project;
   canEdit: boolean;
+  /** Deleting erases results, decisions and history for everyone: admins only. */
+  canDelete: boolean;
   analysisRunning: boolean;
   onAnalysisStarted: () => void;
   onDeleted: () => void;
@@ -149,7 +152,7 @@ function ProjectRow({
             </button>
           )}
           <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
-          {confirming ? (
+          {!canDelete ? null : confirming ? (
             <>
               <span className="text-xs text-text-secondary">Deletes its results, decisions and history.</span>
               <button type="button" onClick={remove} className={buttonClass('danger', 'sm')}>
@@ -178,6 +181,7 @@ function ProjectRow({
 export default function ProjectsPage() {
   const { user } = useAuth();
   const canEdit = hasRole(user?.role, 'analyst');
+  const canDelete = hasRole(user?.role, 'admin');
   const status = useAnalysisStatus();
   // Refetch when a run completes so "last analysed" and health update.
   const projects = useApi(() => getProjects(), [status.data?.completedAt]);
@@ -226,6 +230,7 @@ export default function ProjectsPage() {
                   key={p.id}
                   project={p}
                   canEdit={canEdit}
+                  canDelete={canDelete}
                   analysisRunning={status.running}
                   onAnalysisStarted={status.reload}
                   onDeleted={projects.reload}

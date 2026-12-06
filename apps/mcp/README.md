@@ -113,8 +113,8 @@ Server-backed (role needed on the server):
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 
-The timeline, search, report and analytics read the server's **current project**: the one it analysed
-most recently. Choosing another project per request is not available yet (docs/ROADMAP.md, product gap 3).
+The timeline, search, report and analytics read the project named by `RECURRSIVE_PROJECT` (its ID), or,
+without it, the server's current project: the one it analysed most recently.
 
 ## Resources
 
@@ -140,12 +140,11 @@ most recently. Choosing another project per request is not available yet (docs/R
 `generate_action_items`, `security_review`. Each guides the assistant through a review using the tools
 above; a test checks that every tool a prompt names exists.
 
-## Known difference
+## One health index
 
-The local health score (`analyze_project`, `get_health_score`, `recurrsive://health/latest` and
-`recurrsive://timeline/latest`) is computed from the local run's opportunities; the server scores each
-run from its findings (the score the dashboard and the server-backed tools show). The two numbers differ
-for the same repository until the local tools use the server's formula.
+The local tools (`analyze_project`, `get_health_score`, `recurrsive://health/latest`,
+`recurrsive://timeline/latest`) and the server compute the health index with the same formula, from the
+run's findings (`healthIndex` in the engine): the same repository gives the same number in both.
 
 ## Tests
 

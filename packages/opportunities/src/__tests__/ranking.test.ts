@@ -136,9 +136,10 @@ describe('computeScore', () => {
     expect(computeScore(makeOpp({ confidence: 0.9 }))).toBeGreaterThan(computeScore(makeOpp({ confidence: 0.3 })));
   });
 
-  it('rejected and archived opportunities score 0', () => {
+  it('closed opportunities (validated, rejected, archived) score 0: they need no more work', () => {
     expect(computeScore(makeOpp({ status: 'rejected' }))).toBe(0);
     expect(computeScore(makeOpp({ status: 'archived' }))).toBe(0);
+    expect(computeScore(makeOpp({ status: 'validated' }))).toBe(0);
   });
 
   describe('edge cases', () => {

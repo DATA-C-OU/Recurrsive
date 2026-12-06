@@ -28,7 +28,6 @@
     "@fastify/websocket": "^11.0.0",
     "@node-saml/node-saml": "^5.1.0",
     "@recurrsive/analyzers": "workspace:*",
-    "@recurrsive/collectors": "workspace:*",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",

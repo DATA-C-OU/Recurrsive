@@ -18,6 +18,7 @@ import { DataView, EmptyState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
+import { FailedRunBanner, latestRuns } from '@/components/failed-run';
 import { useApi } from '@/hooks/useApi';
 import {
   getAnalysisHistory,
@@ -138,7 +139,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
 function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
   const health = useApi(() => getHealthScore(), []);
   const summary = useApi(() => getFindingsSummary(), []);
-  const opportunities = useApi(() => getOpportunities({ limit: 5 }), []);
+  const opportunities = useApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
   const history = useApi(() => getHealthScoreHistory(), []);
   const metrics = useApi(() => getPerformanceMetrics(), []);
 
@@ -218,7 +219,22 @@ export default function OverviewPage() {
   return (
     <Page title="Overview" subtitle="Findings, opportunities and health from the latest analysis">
       <DataView state={runs} loadingLabel="Loading analysis history…" isEmpty={(r) => r.length === 0} empty={<Welcome onAnalysed={runs.reload} />}>
-        {(r) => <AnalysisOverview lastRun={r[0]!} />}
+        {(r) => {
+          const { lastSuccess, failedSince } = latestRuns(r);
+          return (
+            <>
+              {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
+              {lastSuccess ? (
+                <AnalysisOverview lastRun={lastSuccess} />
+              ) : (
+                <EmptyState
+                  title="No successful analysis yet"
+                  description="Fix what the error above names, then run the analysis again from Projects."
+                />
+              )}
+            </>
+          );
+        }}
       </DataView>
     </Page>
   );

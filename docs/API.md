@@ -7,9 +7,11 @@ registers, so it cannot drift from the code:
   `x-required-role` (public, viewer, analyst or admin).
 - `GET /api/docs`: Swagger UI over the same document.
 
-Authentication: `Authorization: Bearer <token>`, where the token is a session
-token from `POST /api/v1/auth/login` (or SSO) or an API key created by an admin
-at `POST /api/v1/api-keys`. Request bodies are validated against JSON schemas.
+Authentication: a session token from `POST /api/v1/auth/login` (or SSO) as
+`Authorization: Bearer <token>`, or an API key created by an admin at
+`POST /api/v1/api-keys` as `X-API-Key: <key>` (an API key sent as Bearer is
+refused). A key acts for its owner as the owner is now: never above the
+owner's current role, and not at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
 Projects: the server keeps every analysed repository apart (results,
@@ -19,8 +21,30 @@ analysed most recently, and an unknown project answers
 `404 { code: 'UNKNOWN_PROJECT' }`. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
-their turn. `DELETE /api/v1/projects/:id` removes a project and everything
-recorded about it.
+their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
+recorded about it, its exports and scheduled reports included (its schedules are paused).
+
+Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
+lists opportunities; closed ones (validated, rejected, archived) rank last.
+`PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
+moves one through its lifecycle (a move that is not allowed answers `409` with
+the `allowed` ones). `validated` is never set by hand (`400`): the next
+analysis validates an implemented opportunity when its rule no longer fires,
+and reopens it as a regression if it fires again. `false_positive` goes with
+`rejected` only: `true` lowers the rule's confidence for the project at the
+next analysis.
+
+Suppressions: a location accepted on purpose is written in the repository, as
+a comment `recurrsive-ignore <rule-id>[,…] -- <reason>` on its line or the line
+above, or a line `<rule-id> <path pattern> -- <reason>` in `.recurrsiveignore`.
+`GET /api/v1/findings/suppressed` lists what the latest analysis suppressed,
+suppressions that match nothing any more and those it could not apply (no
+rule, no reason). An opportunity whose every location is suppressed is closed
+as `suppressed`, never counted as a fix.
+
+Users: `POST /api/v1/invites` (admin) answers with the invitation link's token
+once; the server keeps only its hash, so a lost link is replaced by a new
+invitation.
 
 Re-analysis on push: an admin generates a secret with
 `POST /api/v1/push-hook/secret` (returned once) and adds a GitHub webhook

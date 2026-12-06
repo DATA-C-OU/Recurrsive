@@ -251,7 +251,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   });
 
   // Delete project
-  app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
+  // Erases the project's results, decisions and history for everyone: admin only
+  app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware], config: { access: 'admin' } }, async (request, reply) => {
     try {
       const record = await store.get<ProjectRecord>('projects', request.params.id);
       if (!record) {

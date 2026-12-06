@@ -16,11 +16,12 @@ and they are rejected if they contain figures that are not in the evidence.
 
 | Repository | Files | Time | Findings → opportunities |
 | --- | --- | --- | --- |
-| Recurrsive itself | 583 (318 source, 75k lines) | 2.3 s | 11 opportunities |
+| Recurrsive itself (6 December 2026) | 587 (312 source, 53k lines) | 1.3 s | 31 findings → 4 open opportunities |
 | A 1,300-file TypeScript product | 1,308 | ~6 s | 128 findings → 9 opportunities |
 
 Run on one machine with `recurrsive analyze`. Re-running produces identical IDs,
-so decisions and outcomes carry over between runs.
+so decisions carry over between runs and each run verifies the last one's
+(on the server and with the CLI alike).
 
 ## How it works
 
@@ -40,7 +41,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 41 rules 
    synced into a SQLite graph (upserts and prunes, transactional).
 3. **Rules.** Each rule declares its precision and the basis for it. Findings carry
    locations and evidence, and per-project decisions calibrate confidence
-   (Beta-binomial: rejections as false positives lower it, validated fixes raise it).
+   (Beta-binomial: rejections as false positives lower it; accepting or fixing raises it).
 4. **Opportunities.** One per rule, ranked by
    `weight(severity) × confidence × (1 + log2(occurrences)) / √max(1, hours)`.
 5. **Outcomes.** Decisions (accepted, in progress, implemented, rejected) persist.
@@ -137,7 +138,6 @@ projects, timeline, reports, webhooks and audit log. See
 | `packages/reasoning` | Optional LLM explanations with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
 | `packages/policy` | Policy evaluation over opportunities |
-| `packages/collectors` | Runtime evidence sources (being rebuilt; not yet wired into the pipeline) |
 | `apps/server` | API server |
 | `apps/dashboard` | Web dashboard |
 | `apps/cli` | Command-line interface |

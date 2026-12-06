@@ -231,6 +231,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--accept <id>', 'Accept an opportunity')
     .option('--reject <id>', 'Reject an opportunity')
     .option('--reason <reason>', 'Reason for accept/reject')
+    .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--export <format>', 'Export to json/markdown/sarif')
     .action(
       async (opts: {
@@ -241,6 +242,7 @@ export function registerOpportunitiesCommand(program: Command): void {
         accept?: string;
         reject?: string;
         reason?: string;
+        falsePositive?: boolean;
         export?: string;
       }) => {
         // Load config and opportunities
@@ -254,6 +256,11 @@ export function registerOpportunitiesCommand(program: Command): void {
         }
 
         // ── Accept/Reject ──────────────────────────────────────────
+        if (opts.falsePositive && !opts.reject) {
+          error('--false-positive goes with --reject <id>.');
+          process.exitCode = 1;
+          return;
+        }
         for (const [idArg, status, verb] of [
           [opts.accept, 'accepted', 'Accepted'],
           [opts.reject, 'rejected', 'Rejected'],
@@ -269,7 +276,12 @@ export function registerOpportunitiesCommand(program: Command): void {
             return;
           }
           try {
-            const opp = manager.updateStatus(matches[0]!, status, opts.reason ?? `${verb} via CLI`);
+            const opp = manager.updateStatus(
+              matches[0]!,
+              status,
+              opts.reason ?? `${verb} via CLI`,
+              status === 'rejected' ? { falsePositive: opts.falsePositive === true } : {},
+            );
             await saveOpportunities(manager, projectRoot, config.output.directory);
             success(`${verb}: ${bold(opp.title)}`);
           } catch (err: unknown) {

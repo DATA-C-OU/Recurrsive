@@ -128,6 +128,22 @@ describe('FactIndex', () => {
     expect(ix.manifestChain('apps/web/src/x.ts').map((p) => p.name)).toEqual(['web', 'root']);
   });
 
+  it('reports retired Claude models by their retirement, and not current ones', async () => {
+    const call = (model: string, line: number) => ({
+      id: `c${line}`, provider: 'anthropic' as const, api: 'messages.create', model, modelDynamic: false, maxTokens: 1024, stream: false,
+      usesTools: false, timeout: 'present' as const, handled: true, unvalidatedJsonParse: false, schemaValidated: false, readsUsage: false,
+      loc: { file: 'src/llm.ts', line },
+    });
+    const f = facts({
+      files: [file('src/llm.ts')],
+      llmCalls: [call('claude-3-5-sonnet-20241022', 1), call('claude-3-opus-20240229', 2), call('claude-3-sonnet-20240229', 3), call('claude-opus-5-5', 4), call('claude-3-5-haiku-20241022', 5)],
+    });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const retired = findings.filter((x) => x.metadata?.['rule_id'] === 'ai.retired-model').flatMap((x) => x.locations.map((l) => l.start_line));
+    expect(retired.sort()).toEqual([1, 2, 3]); // not claude-opus-5-5, and not Haiku 3.5 (no retirement listed)
+  });
+
   it('flags blocking I/O only in packages that serve requests', async () => {
     const pkg = (dir: string, dependencies: Record<string, string>) => ({
       manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, name: dir, private: true,

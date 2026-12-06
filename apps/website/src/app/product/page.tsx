@@ -20,7 +20,7 @@ const ANATOMY = [
 const LOOP = [
   { icon: ClipboardList, title: 'Decide', text: 'Accept, reject (with a reason) or archive. Decisions persist and carry over to the next analysis.' },
   { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens; webhooks and Slack announce what matters.' },
-  { icon: RefreshCw, title: 'Re-analyse', text: 'On demand from the dashboard or API, on every push to the default branch (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
+  { icon: RefreshCw, title: 'Re-analyse', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
   { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops firing after a tracked change; partial progress is recorded; a validated fix that comes back reopens as a regression.' },
 ];
 

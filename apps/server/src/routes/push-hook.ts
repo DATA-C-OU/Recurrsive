@@ -123,7 +123,8 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
               const message = err instanceof Error ? err.message : String(err);
               logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
               await updateDelivery({ ...delivery, result: 'failed', message });
-            });
+            })
+            .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
         }
       });
     });

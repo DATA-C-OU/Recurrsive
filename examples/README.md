@@ -1,20 +1,14 @@
-# Recurrsive Configuration Examples
+# Recurrsive examples
 
-This directory contains example configuration files for different use cases.
+| File | What it is |
+|------|------------|
+| `config.yaml` | Reference configuration: every key `recurrsive analyze` reads, explained |
+| `basic-config.yaml` | Every analyzer, Markdown report |
+| `ai-project-config.yaml` | A product built on language models: the AI, reliability, security and API analyzers |
+| `enterprise-config.yaml` | A backend service: every analyzer but the front-end one, SARIF report |
+| `ci-pipeline.yaml` | GitHub Actions workflow using the Recurrsive action and code scanning |
 
-## Files
-
-| File | Description |
-|------|-------------|
-| `config.yaml` | Full reference configuration with all options documented |
-| `basic-config.yaml` | Minimal configuration for a TypeScript project |
-| `ai-project-config.yaml` | Configuration for AI/ML projects |
-| `enterprise-config.yaml` | Enterprise configuration with governance and policies |
-| `ci-pipeline.yaml` | GitHub Actions workflow for automated analysis |
-
-## Usage
-
-Copy any config file to your project root as `.recurrsive/config.yaml`:
+Copy a config to your project as `.recurrsive/config.yaml`:
 
 ```bash
 cp examples/basic-config.yaml /path/to/project/.recurrsive/config.yaml

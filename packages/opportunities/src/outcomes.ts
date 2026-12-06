@@ -108,6 +108,7 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       status: old.status,
       created_at: old.created_at,
       ...(old.decision_reason ? { decision_reason: old.decision_reason } : {}),
+      ...(old.status === 'rejected' && old.false_positive !== undefined ? { false_positive: old.false_positive } : {}),
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
     };
@@ -190,7 +191,8 @@ export function ruleFeedback(opportunities: readonly Opportunity[]): Record<stri
   for (const o of opportunities) {
     const rule = ruleOf(o);
     const fb = (out[rule] ??= { confirmed: 0, falsePositive: 0 });
-    if (o.status === 'rejected' && /false[ _-]?positive/i.test(o.decision_reason ?? '')) fb.falsePositive++;
+    // An explicit answer wins; rejections recorded before it was asked fall back to their reason's words
+    if (o.status === 'rejected' && (o.false_positive ?? /false[ _-]?positive/i.test(o.decision_reason ?? ''))) fb.falsePositive++;
     else if (o.status === 'accepted' || o.status === 'in_progress' || o.status === 'implemented' || o.status === 'validated') fb.confirmed++;
   }
   return out;

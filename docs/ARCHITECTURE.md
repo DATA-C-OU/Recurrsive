@@ -36,7 +36,8 @@ role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
 - `python.ts`: tree-sitter for the Python equivalents.
-- `secrets.ts`: provider-specific credential patterns plus an entropy check.
+- `secrets.ts`: provider-specific credential patterns (no entropy check: a
+  random-looking string alone is not reported).
   Values are redacted at extraction and never leave this module in full.
 - `project.ts`: package manifests and lockfiles, docs (README, security policy,
   ADRs, env examples), CI workflows (with script expansion and action pinning),
@@ -48,7 +49,9 @@ only input the rules see.
 ### Graph (`engine/src/graph.ts`, `packages/graph`)
 
 Facts become entities (repository, file, module, function, class, endpoint,
-model, …) and relationships (`contains`, `imports`, `calls`, `uses_model`, …)
+model, dependency, pipeline, infrastructure resource) and relationships
+(`contains`, `imports`, `depends_on`, `uses_model`; calls between functions are
+not extracted)
 with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
 prunes one source's snapshot in a transaction. Traversals use recursive CTEs
 (`graph/src/queries/builders.ts`), and each query is tested against a real

@@ -54,7 +54,10 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
         </label>
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Cron expression (UTC)</span>
-          <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} />
+          <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby="cron-help" />
+          <span id="cron-help" className="mt-1 block text-[11px]">
+            minute hour day month weekday; at most every 15 minutes. &ldquo;0 6 * * 1&rdquo; is Mondays at 06:00.
+          </span>
         </label>
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Format</span>

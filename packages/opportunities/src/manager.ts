@@ -30,8 +30,8 @@ import { exportToMarkdown } from './markdown.js';
 export interface OpportunityFilters {
   /** Filter by category. */
   category?: OpportunityCategory;
-  /** Filter by status. */
-  status?: OpportunityStatus;
+  /** Filter by status, or by group: `open` (still to act on) or `closed` (validated, rejected, archived). */
+  status?: OpportunityStatus | 'open' | 'closed';
   /** Filter by severity. */
   severity?: Severity;
   /** Minimum confidence threshold (0–1). */
@@ -54,9 +54,33 @@ export class OpportunityNotFoundError extends Error {
 }
 
 /** The requested status change is not allowed from the current status. */
+/** Statuses that need no more work: validated by re-analysis, or closed by a decision. */
+export const CLOSED_STATUSES: ReadonlySet<OpportunityStatus> = new Set<OpportunityStatus>(['validated', 'rejected', 'archived']);
+
+/**
+ * The moves a person (or an agent acting for one) may make from each status.
+ * `validated` is never among them: only a re-analysis in which the rule no
+ * longer fires validates an opportunity, so a validation always rests on a
+ * measurement. A person who marked something implemented by mistake can move
+ * it back to in progress.
+ */
+export const STATUS_TRANSITIONS: Readonly<Record<OpportunityStatus, readonly OpportunityStatus[]>> = {
+  proposed:     ['accepted', 'rejected', 'archived'],
+  accepted:     ['in_progress', 'rejected', 'archived', 'proposed'], // proposed = reopen the decision
+  in_progress:  ['implemented', 'rejected', 'archived', 'accepted'],
+  implemented:  ['in_progress', 'rejected'],
+  validated:    [],
+  rejected:     ['proposed'],
+  archived:     ['proposed'],
+};
+
 export class InvalidTransitionError extends Error {
   constructor(readonly from: OpportunityStatus, readonly to: OpportunityStatus, readonly allowed: OpportunityStatus[]) {
-    super(`Invalid status transition: "${from}" → "${to}". Allowed transitions: ${allowed.length > 0 ? allowed.join(', ') : 'none (terminal state)'}`);
+    super(
+      to === 'validated'
+        ? `"validated" is set by re-analysis, when the rule no longer fires where it did; mark the change "implemented" and run an analysis.`
+        : `Invalid status transition: "${from}" → "${to}". Allowed transitions: ${allowed.length > 0 ? allowed.join(', ') : 'none (terminal state)'}`,
+    );
     this.name = 'InvalidTransitionError';
   }
 }
@@ -110,36 +134,29 @@ export class OpportunityManager {
    * @returns The updated opportunity
    * @throws {Error} If the opportunity is not found
    */
-  updateStatus(id: string, status: OpportunityStatus, reason?: string): Opportunity {
+  updateStatus(id: string, status: OpportunityStatus, reason?: string, options: { falsePositive?: boolean } = {}): Opportunity {
     const opp = this.store.get(id);
     if (!opp) {
       throw new OpportunityNotFoundError(id);
     }
 
-    // Validate status transition
-    const validTransitions: Record<OpportunityStatus, OpportunityStatus[]> = {
-      proposed:     ['accepted', 'rejected', 'archived'],
-      accepted:     ['in_progress', 'rejected', 'archived', 'proposed'], // proposed = reopen the decision
-      in_progress:  ['implemented', 'rejected', 'archived'],
-      implemented:  ['validated', 'rejected'],
-      validated:    [],
-      rejected:     ['proposed'],
-      archived:     ['proposed'],
-    };
-
-    const allowed = validTransitions[opp.status];
-    if (allowed && !allowed.includes(status)) {
-      throw new InvalidTransitionError(opp.status, status, allowed);
+    const allowed = STATUS_TRANSITIONS[opp.status];
+    if (!allowed.includes(status)) {
+      throw new InvalidTransitionError(opp.status, status, [...allowed]);
+    }
+    if (options.falsePositive !== undefined && status !== 'rejected') {
+      throw new Error('Only a rejection can say whether the finding is a false positive.');
     }
 
     const now = new Date().toISOString();
+    const { false_positive: _previous, ...rest } = opp;
     const updated: Opportunity = {
-      ...opp,
+      ...rest,
       status,
       updated_at: now,
       decision_reason: reason ?? opp.decision_reason,
       implemented_at: status === 'implemented' ? now : opp.implemented_at,
-      validated_at: status === 'validated' ? now : opp.validated_at,
+      ...(status === 'rejected' ? { false_positive: options.falsePositive ?? false } : {}),
     };
 
     this.store.set(id, updated);
@@ -159,7 +176,11 @@ export class OpportunityManager {
       if (filters.category !== undefined) {
         results = results.filter((o) => o.category === filters.category);
       }
-      if (filters.status !== undefined) {
+      if (filters.status === 'open') {
+        results = results.filter((o) => !CLOSED_STATUSES.has(o.status));
+      } else if (filters.status === 'closed') {
+        results = results.filter((o) => CLOSED_STATUSES.has(o.status));
+      } else if (filters.status !== undefined) {
         results = results.filter((o) => o.status === filters.status);
       }
       if (filters.severity !== undefined) {

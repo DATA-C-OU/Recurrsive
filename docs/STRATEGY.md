@@ -59,8 +59,8 @@ This graph, continuously updated, IS the digital twin.
 
 | Phase | Package | Status |
 |---|---|---|
-| **Collect** | `@recurrsive/collectors`, `@recurrsive/graph` | ✅ Built (14 collectors: Git, Docs, Environment, CICD, Database, GitHub, GitLab, OpenTelemetry, CloudCost, ErrorTracking, APM, Langfuse, Arize, Helicone) |
-| **Understand** | `@recurrsive/parsers`, `@recurrsive/analyzers` | ✅ Built (13 analyzers, 89+ rules) |
+| **Collect** | `@recurrsive/engine`, `@recurrsive/graph` | ✅ Repository facts from the code (TypeScript compiler, tree-sitter for Python) into a SQLite graph; production metrics from a Prometheus endpoint. ❌ Per-call LLM usage (Langfuse, Helicone, OpenTelemetry), git history, databases, cloud cost: not built (the earlier collectors package was never wired in and was removed) |
+| **Understand** | `@recurrsive/analyzers` | ✅ 11 analyzers, 41 rules, each with its precision and basis |
 | **Reason** | `@recurrsive/reasoning` | ✅ Explanations only: a model rewrites each top opportunity's evidence into a fix plan, validated and grounded (the 19-specialist debate was removed: it invented findings) |
 | **Evolve** | `@recurrsive/opportunities` | ✅ Built (lifecycle, SARIF, reports) |
 
@@ -152,7 +152,7 @@ The 3-tier model is enforced at runtime through environment variables and codeba
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to disable the SSO and secrets routes |
+| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to turn off the SSO routes |
 
 ### Codebase Boundary Map
 
@@ -274,22 +274,22 @@ That synthesis — connecting code, architecture, runtime, AI behavior, cost, an
 
 | Area | Feasibility | Status |
 |---|---|---|
-| Repository analysis | Very High | ✅ Built |
-| Architecture understanding | High | ✅ Built |
-| AI application understanding | High | ✅ Built (Langfuse, Arize, Helicone collectors) |
-| Production telemetry | Very High | ✅ Built (OpenTelemetry, APM, ErrorTracking collectors) |
-| Database/schema analysis | Very High | ✅ Built (Database collector) |
-| Cost optimization | High | ⚠️ Analyzer exists, billing integration needed |
-| Performance recommendations | High | ✅ Built |
-| Security recommendations | High | ✅ Built |
-| Automatic experiments | High | ⚠️ Types ready, execution engine needed |
-| Digital twin | Medium-High | ✅ Knowledge graph IS the twin |
-| Business reasoning | Medium | 🔶 Deferred — requires business data collectors |
-| Fully autonomous evolution | Low today | 🔶 Deferred — execution is Phase 3+ |
-| Marketing website | High | ✅ Built (23 pages, glassmorphism design) |
-| Marketplace | High | ✅ Built (UI + API, CRUD plugin management) |
-| Cloud offering | High | ✅ Built (landing + dashboard + billing pages) |
-| Partner program | High | ✅ Built (directory + certifications + application) |
+| Repository analysis | Very High | ✅ Built (TypeScript, JavaScript, Python parsed; other files inventoried) |
+| Architecture understanding | High | ✅ Import graph, cycles, complexity, module size; calls between functions are not extracted |
+| AI application understanding | High | ✅ Model calls from the code (timeouts, output caps, validation, retired models, observability); ❌ per-call usage from Langfuse, Helicone or OpenTelemetry not read |
+| Production telemetry | Very High | ⚠️ A Prometheus endpoint is read (alerts firing, measured AI spend); traces and APM are not |
+| Database/schema analysis | Very High | ⚠️ Destructive migrations only; no live database is read |
+| Cost optimization | High | ⚠️ One impact quantified from measured AI spend; no billing integration |
+| Performance recommendations | High | ✅ Built (static rules) |
+| Security recommendations | High | ✅ Built (static rules) |
+| Automatic experiments | High | ❌ Not built (simulation and experiment code was removed: it invented results) |
+| Digital twin | Medium-High | ❌ Not a twin: the knowledge graph holds the code's structure, not its behaviour |
+| Business reasoning | Medium | 🔶 Deferred: requires business data |
+| Fully autonomous evolution | Low today | 🔶 Deferred: execution is Phase 3+ |
+| Marketing website | High | ✅ Built (the product, documentation, changelog, legal pages) |
+| Marketplace | High | ❌ Not built (an earlier marketplace page held no real extensions and was removed) |
+| Cloud offering | High | ❌ Not built: self-hosted only |
+| Partner program | High | ❌ Not built |
 
 ---
 
@@ -297,7 +297,7 @@ That synthesis — connecting code, architecture, runtime, AI behavior, cost, an
 
 1. **Cross-organization learning** — Valid at scale but raises privacy/trust concerns. Deferred.
 2. **Full lifecycle execution** (auto-PRs, auto-deploys) — Types ready, but trust must be earned before automation.
-3. **Marketplace backend** — UI and API exist (33 extensions). Backend for real submissions/reviews at scale deferred.
+3. **Marketplace** — not built. An earlier page listed extensions that did not exist and was removed.
 4. **Network effects** — Premature. Build single-tenant value first.
 5. **Benchmarking** — Needs scale. Interesting at 1000+ customers.
 

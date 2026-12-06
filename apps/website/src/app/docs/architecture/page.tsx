@@ -36,16 +36,17 @@ export default function ArchitecturePage() {
 
       <Section title="Knowledge graph">
         <p>
-          Facts become entities and relationships with deterministic IDs, synchronised into a SQLite graph in one transaction. Graph queries
-          (call chains, dependency trees, dead code, cycles) run as recursive SQL and are tested against a real graph.
+          Facts become entities (files, modules, functions, classes, endpoints, models, dependencies) and relationships (contains,
+          imports, depends on, uses model) with deterministic IDs, synchronised into a SQLite graph in one transaction. Search and
+          neighbourhood queries run as recursive SQL and are tested against a real graph. Calls between functions are not extracted.
         </p>
       </Section>
 
       <Section title="Rules and confidence">
         <p>
           Each rule declares its detection precision and the basis for it, which becomes the finding&apos;s confidence. A project&apos;s own
-          decisions recalibrate it with a Beta-binomial update: false-positive rejections lower it, verified fixes raise it, and the
-          finding says so.
+          decisions recalibrate it with a Beta-binomial update: rejections as false positives lower it, accepting or fixing raises it,
+          and the finding says so.
         </p>
       </Section>
 

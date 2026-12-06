@@ -9,7 +9,7 @@
  * - `get_entity` — Get full entity details by ID from the knowledge graph
  * - `trace_dependency` — Trace dependency chain between entities
  * - `explain_entity` — LLM-powered entity explanation (requires reasoning config)
- * - `analyze_impact` — Analyze potential impact of changing an entity
+ * - `analyze_impact` — What depends on an entity (imports, dependencies, model use)
  * - `search_graph` — Full-text search over the knowledge graph
  *
  * @packageDocumentation
@@ -133,8 +133,8 @@ export function registerInspectTools(server: McpServer): void {
   server.tool(
     'list_findings',
     'List analysis findings from the most recent analysis run. ' +
-    'Findings are raw observations from analyzers, before reasoning ' +
-    'promotes them into opportunities. Supports severity and category filters.',
+    'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
+    'deterministically, into one opportunity. Supports severity and category filters.',
     {
       severity: z
         .string()
@@ -565,11 +565,11 @@ export function registerInspectTools(server: McpServer): void {
 
   server.tool(
     'analyze_impact',
-    'Analyze the potential impact of changing an entity by examining its ' +
-    'reverse dependency tree (dependents). Estimates the blast radius and ' +
-    'categorizes affected entities by type and severity.',
+    'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
+    'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
+    'for a function, class or endpoint the tool analyses the file that contains it, and says so.',
     {
-      entity_id: z.string().describe('UUID of the entity to analyze impact for'),
+      entity_id: z.string().describe('UUID of the entity (file, module, dependency or model; a function, class or endpoint is answered for its file)'),
     },
     async ({ entity_id }) => {
       try {
@@ -583,142 +583,88 @@ export function registerInspectTools(server: McpServer): void {
         }
 
         const graph = state.getGraph();
-        const entity = await graph.getEntity(entity_id);
-
-        if (!entity) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Entity not found: ${entity_id}`,
-            }],
-            isError: true,
-          };
+        const asked = await graph.getEntity(entity_id);
+        if (!asked) {
+          return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
         }
 
-        // Get reverse dependents — entities that depend on this one
-        // Use a reverse dependency query (swap direction: target → source)
-        const reverseDepsQuery = `
+        // Dependents are reached through imports, package dependencies and model use. Symbols inside a file
+        // have only "contains" edges (calls are not extracted), so they are answered for their file.
+        const TRACKED = new Set(['file', 'module', 'dependency', 'model']);
+        let entity = asked;
+        const notes: string[] = [];
+        if (!TRACKED.has(asked.type)) {
+          const owners = await graph.query(
+            `SELECT e.* FROM relationships r JOIN entities e ON e.id = r.source_id WHERE r.target_id = ? AND r.type = 'contains' AND e.type = 'file' LIMIT 1`,
+            [entity_id],
+          );
+          const owner = owners[0] as Record<string, unknown> | undefined;
+          const file = owner?.['id'] ? await graph.getEntity(String(owner['id'])) : null;
+          if (!file) {
+            return {
+              content: [{
+                type: 'text' as const,
+                text: `${asked.name} is a ${asked.type}: what depends on it is not recorded in the graph (calls between functions are not extracted), and no file contains it.`,
+              }],
+            };
+          }
+          entity = file;
+          notes.push(`${asked.name} is a ${asked.type}; calls between functions are not extracted, so this lists what depends on its file, ${file.name}. Code that imports the file may not use this ${asked.type}.`);
+        }
+
+        const rows = await graph.query(`
 WITH RECURSIVE rev_tree(entity_id, depth, path) AS (
   SELECT ?, 0, ?
   UNION ALL
   SELECT r.source_id, rt.depth + 1, rt.path || ',' || r.source_id
   FROM rev_tree rt
   JOIN relationships r ON r.target_id = rt.entity_id
-    AND r.type IN ('depends_on', 'imports', 'references', 'calls', 'uses_tool', 'uses_model')
+    AND r.type IN ('depends_on', 'imports', 'uses_model')
   WHERE rt.depth < 20
     AND INSTR(rt.path, r.source_id) = 0
 )
-SELECT DISTINCT e.*
+SELECT e.id, e.name, e.type, MIN(rt.depth) AS depth
 FROM rev_tree rt
 JOIN entities e ON e.id = rt.entity_id
-ORDER BY rt.depth;`.trim();
+WHERE e.id <> ?
+GROUP BY e.id
+ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
 
-        const rows = await graph.query(reverseDepsQuery, [entity_id, entity_id]);
-
-        // Parse dependent entities
-        const dependents: Array<{ id: string; name: string; type: string }> = [];
-        for (const row of rows) {
+        const dependents = rows.map((row) => {
           const r = row as Record<string, unknown>;
-          if (r['id'] && r['name'] && r['type'] && String(r['id']) !== entity_id) {
-            dependents.push({
-              id: String(r['id']),
-              name: String(r['name']),
-              type: String(r['type']),
-            });
-          }
-        }
-
-        // Get graph stats for blast radius calculation
-        const stats = await graph.getStats();
-        const totalEntities = stats.totalEntities || 1;
-        const blastRadius = ((dependents.length / totalEntities) * 100).toFixed(1);
-
-        // Group dependents by type
+          return { id: String(r['id']), name: String(r['name']), type: String(r['type']), depth: Number(r['depth']) };
+        });
+        const direct = dependents.filter((d) => d.depth === 1).length;
         const byType = new Map<string, number>();
-        for (const dep of dependents) {
-          const count = byType.get(dep.type) ?? 0;
-          byType.set(dep.type, count + 1);
-        }
-
-        // Determine risk level
-        let riskLevel: string;
-        const ratio = dependents.length / totalEntities;
-        if (ratio >= 0.3) riskLevel = '🔴 Critical';
-        else if (ratio >= 0.15) riskLevel = '🟠 High';
-        else if (ratio >= 0.05) riskLevel = '🟡 Medium';
-        else if (dependents.length > 0) riskLevel = '🟢 Low';
-        else riskLevel = '⚪ None';
+        for (const dep of dependents) byType.set(dep.type, (byType.get(dep.type) ?? 0) + 1);
 
         const output = [
-          `# Impact Analysis: ${entity.name}`,
+          `# What depends on ${entity.name}`,
           '',
-          `**Entity:** ${entity.name} (\`${entity.type}\`)`,
-          `**ID:** ${entity_id}`,
+          `**Entity:** ${entity.name} (\`${entity.type}\`) · **ID:** ${entity.id}`,
+          ...notes.map((n) => `> ${n}`),
           '',
-          '## Blast Radius',
-          '',
-          `- **Affected entities:** ${dependents.length}`,
-          `- **Blast radius:** ${blastRadius}% of graph`,
-          `- **Risk level:** ${riskLevel}`,
+          `- **Direct dependents:** ${direct}`,
+          `- **All dependents (transitively):** ${dependents.length}`,
           '',
         ];
-
         if (byType.size > 0) {
-          output.push(
-            '## Affected Entity Types',
-            '',
-            '| Type | Count |',
-            '| --- | --- |',
-          );
-          const sortedTypes = [...byType.entries()].sort(([, a], [, b]) => b - a);
-          for (const [type, count] of sortedTypes) {
-            output.push(`| ${type} | ${count} |`);
-          }
+          output.push('| Type | Count |', '| --- | --- |');
+          for (const [type, count] of [...byType.entries()].sort(([, a], [, b]) => b - a)) output.push(`| ${type} | ${count} |`);
           output.push('');
-        }
-
-        // List specific dependents (capped at 30)
-        if (dependents.length > 0) {
           const shown = dependents.slice(0, 30);
-          output.push(
-            `## Dependents (${shown.length}${dependents.length > 30 ? ` of ${dependents.length}` : ''})`,
-            '',
-          );
-          for (const dep of shown) {
-            output.push(`- **${dep.name}** (${dep.type}) — \`${dep.id}\``);
-          }
-          if (dependents.length > 30) {
-            output.push('', `*... and ${dependents.length - 30} more*`);
-          }
-          output.push('');
-        }
-
-        // Recommendations based on blast radius
-        output.push('## Recommendations', '');
-        if (ratio >= 0.15) {
-          output.push(
-            '- ⚠️ **High coupling detected.** Changes to this entity have a wide blast radius.',
-            '- Consider introducing an abstraction layer or interface to reduce direct coupling.',
-            '- Use feature flags or staged rollouts when modifying this entity.',
-            '- Ensure comprehensive test coverage of all dependents before making changes.',
-          );
-        } else if (dependents.length > 0) {
-          output.push(
-            '- Review the listed dependents to understand change propagation.',
-            '- Add regression tests for dependent entities before modifying.',
-            '- Consider notifying owners of dependent components.',
-          );
+          output.push(`## Dependents (${shown.length}${dependents.length > 30 ? ` of ${dependents.length}` : ''}, nearest first)`, '');
+          for (const dep of shown) output.push(`- **${dep.name}** (${dep.type}, ${dep.depth === 1 ? 'direct' : `${dep.depth} steps away`}) — \`${dep.id}\``);
+          if (dependents.length > 30) output.push('', `*… and ${dependents.length - 30} more*`);
         } else {
           output.push(
-            '- This entity has no detected dependents — changes are low risk.',
-            '- Consider if this entity might be dead code (no consumers).',
+            'Nothing in the analysed code imports or uses it. Entry points (servers, command-line tools, tests, scripts) ' +
+            'are imported by nothing, so this alone does not make it unused.',
           );
         }
-        output.push('');
+        output.push('', '_Dependents are followed through imports, package dependencies and model use as recorded at the last analysis._');
 
-        return {
-          content: [{ type: 'text' as const, text: output.join('\n') }],
-        };
+        return { content: [{ type: 'text' as const, text: output.join('\n') }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {

@@ -10,7 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 import { store } from '../store.js';
 import { projects } from '../project-states.js';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, generateId } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
 // ---------------------------------------------------------------------------
@@ -59,9 +59,9 @@ export interface BatchRun {
 
 const MAX_HISTORY = 50;
 
-async function generateBatchId(): Promise<string> {
-  const count = await store.count('batches') + 1;
-  return `batch_${String(count).padStart(6, '0')}`;
+/** Unique for good: a count would hand out an ID again once old batches are trimmed. */
+function generateBatchId(): string {
+  return `batch_${generateId()}`;
 }
 
 const batchLogger = createLogger({ context: { component: 'server:routes:batch' } });
@@ -228,7 +228,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    const batchId = await generateBatchId();
+    const batchId = generateBatchId();
     const now = new Date().toISOString();
 
     const batchRun: BatchRun = {

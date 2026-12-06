@@ -326,7 +326,7 @@ export const apiRules: Rule[] = [
     severity: 'medium',
     precision: 0.9,
     basis: 'Identical method + path registered more than once in the same file',
-    rationale: 'Depending on the framework the second registration throws at startup or silently shadows the first, so one handler never runs.',
+    rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {

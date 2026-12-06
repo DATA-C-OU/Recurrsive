@@ -81,8 +81,10 @@ Set them in the service environment:
 
 - **The server exits at boot with "insecure configuration"**: the message lists
   each problem. Fix the named variables.
-- **Setup says it is locked**: `SETUP_TOKEN` is set on the server. Enter the same
-  value in the wizard.
+- **Setup says it is locked**: in production (`NODE_ENV=production`) the first
+  admin can only be created with `SETUP_TOKEN`. Set it on the server (Docker
+  Compose refuses to start without it) and enter the same value in the wizard.
+  Once an admin exists, setup stays closed: sign in instead.
 - **Clients get 429**: raise `RATE_LIMIT_MAX`, or check that `TRUST_PROXY` is set.
   Behind a proxy without it, every client shares the proxy's address.
 - **Webhooks never arrive**: `GET /api/v1/webhooks/:id/deliveries` shows every

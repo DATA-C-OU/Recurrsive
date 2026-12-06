@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Send } from "lucide-react";
-import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { Page, Section, buttonClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {
@@ -18,17 +18,16 @@ import { hasRole } from "@/lib/navigation";
 import { formatDateTime } from "@/lib/format";
 
 function ChannelRow({ channel, canTest, onSent }: { channel: NotificationChannel; canTest: boolean; onSent: () => void }) {
-  const [url, setUrl] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-  const needsUrl = channel.channel === "http";
 
   async function send() {
     setSending(true);
     setResult(null);
     try {
-      const r = await testNotificationChannel(channel.channel as NotificationChannelName, needsUrl ? { url } : undefined);
-      setResult({ ok: r.status === "sent", message: r.message });
+      const r = await testNotificationChannel(channel.channel as NotificationChannelName);
+      // A failed delivery says why, never the test message itself
+      setResult(r.status === "sent" ? { ok: true, message: "Test message delivered to Slack." } : { ok: false, message: `Not delivered: ${r.error ?? "the server did not say why"}` });
       onSent();
     } catch (err) {
       setResult({ ok: false, message: errorMessage(err) });
@@ -52,16 +51,10 @@ function ChannelRow({ channel, canTest, onSent }: { channel: NotificationChannel
         </div>
         {canTest && (
           <div className="flex flex-wrap items-center gap-2">
-            {needsUrl && (
-              <label className="text-xs text-text-secondary">
-                <span className="sr-only">Endpoint URL</span>
-                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={`${inputClass} w-56`} />
-              </label>
-            )}
             <button
               type="button"
               onClick={send}
-              disabled={sending || (needsUrl && !url.trim())}
+              disabled={sending}
               className={buttonClass("secondary", "sm")}
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />

@@ -22,7 +22,8 @@ const logger = createLogger({ context: { component: 'server:routes:opportunities
 
 interface ListOpportunitiesQuery {
   category?: OpportunityCategory;
-  status?: OpportunityStatus;
+  /** A status, or `open` / `closed`. */
+  status?: OpportunityStatus | 'open' | 'closed';
   severity?: Severity;
   limit?: string;
   offset?: string;
@@ -35,6 +36,8 @@ interface OpportunityParams {
 interface UpdateStatusBody {
   status: OpportunityStatus;
   reason?: string;
+  /** With "rejected": whether the finding is wrong here (lowers the rule's confidence for this project). */
+  false_positive?: boolean;
 }
 
 interface ExportParams {
@@ -54,12 +57,23 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
   /**
    * GET /api/v1/opportunities
    *
-   * List opportunities with optional filtering by category, status, and
-   * severity. Supports pagination via limit/offset query parameters.
+   * List opportunities with optional filtering by category, status (or the
+   * groups `open` and `closed`), and severity. Supports pagination via
+   * limit/offset query parameters.
    */
   app.get<{ Querystring: ListOpportunitiesQuery }>(
     '/api/v1/opportunities',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', enum: ['open', 'closed', 'proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
+          },
+        },
+      },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       const { category, status, severity, limit: limitStr, offset: offsetStr } = request.query;
@@ -134,6 +148,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
           properties: {
             status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
             reason: { type: 'string', maxLength: 2000 },
+            false_positive: { type: 'boolean' },
           },
         },
       },
@@ -141,29 +156,20 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     async (request, reply) => {
       const state = await projectState(request);
       const { id } = request.params;
-      const { status, reason } = request.body;
-
-      if (!status) {
+      const { status, reason, false_positive: falsePositive } = request.body;
+      if (status === 'validated') {
+        // Only a re-analysis validates, so a validation always rests on the rule no longer firing
         return reply.status(400).send({
-          error: 'Bad request',
-          message: 'Request body must include "status" field',
+          error: 'Bad Request',
+          message: '"validated" is set by re-analysis, when the rule no longer fires where it did; mark the change "implemented" and run an analysis.',
         });
       }
-
-      const validStatuses = [
-        'proposed', 'accepted', 'rejected', 'in_progress',
-        'implemented', 'validated', 'archived',
-      ];
-      if (!validStatuses.includes(status)) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: `Invalid status "${status}". Valid values: ${validStatuses.join(', ')}`,
-        });
+      if (falsePositive !== undefined && status !== 'rejected') {
+        return reply.status(400).send({ error: 'Bad Request', message: '"false_positive" goes with status "rejected" only.' });
       }
-
 
       try {
-        const updated = await state.updateOpportunityStatus(id, status, reason);
+        const updated = await state.updateOpportunityStatus(id, status, reason, falsePositive);
         return reply.status(200).send({ data: updated });
       } catch (err) {
         if (err instanceof InvalidTransitionError) {

@@ -23,6 +23,7 @@ import { store } from '../store.js';
 import { sessionMaxAgeMs } from '../middleware/sessions.js';
 import { effectiveRateLimit } from '../middleware/rate-limit.js';
 import { getRuleConfig } from './rules.js';
+import { setupTokenRequired } from './setup.js';
 import { getAnalysisSettings, saveAnalysisSettings, type AnalysisSettings } from '../analysis-settings.js';
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
@@ -60,7 +61,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           session_max_age_minutes: Math.round(sessionMaxAgeMs() / 60_000),
           rate_limit: rate ? { max: rate.max, window_seconds: Math.round(rate.windowMs / 1000) } : null,
           sso_providers: ssoProviders,
-          setup_token_required: Boolean(process.env['SETUP_TOKEN']),
+          setup_token_required: setupTokenRequired(),
         },
         updated_at: settings.updated_at ?? null,
       },

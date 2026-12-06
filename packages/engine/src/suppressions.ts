@@ -14,6 +14,7 @@
  */
 
 import ignore from 'ignore';
+import ts from 'typescript';
 import type { Finding, InvalidSuppressionFact, SuppressionFact } from '@recurrsive/core';
 
 export const IGNORE_FILE = '.recurrsiveignore';
@@ -29,14 +30,47 @@ function parseRules(text: string): string[] | null {
   return m ? m[1]!.split(',').map((r) => r.trim()) : null;
 }
 
+const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
+
+/**
+ * Spans of string, template and regular-expression literals and JSX text in a
+ * JavaScript or TypeScript file: a marker inside one is text, not a comment
+ * (a test's fixture, a code generator). Parsed only when a line holds a marker.
+ */
+function literalSpans(file: string, content: string): Array<[number, number]> {
+  const kind = /x$/i.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, false, kind);
+  const spans: Array<[number, number]> = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node) || ts.isRegularExpressionLiteral(node) || ts.isJsxText(node)
+    ) {
+      spans.push([node.getStart(source), node.end]);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return spans;
+}
+
 /** Inline suppressions in one file. */
 export function extractInlineSuppressions(file: string, content: string): { suppressions: SuppressionFact[]; invalid: InvalidSuppressionFact[] } {
   const suppressions: SuppressionFact[] = [];
   const invalid: InvalidSuppressionFact[] = [];
   const lines = content.split('\n');
+  let spans: Array<[number, number]> | null = null;
+  const lineStart: number[] = [];
+  for (let i = 0, offset = 0; i < lines.length; offset += lines[i]!.length + 1, i++) lineStart.push(offset);
   lines.forEach((text, i) => {
     const at = MARKER.exec(text);
     if (!at) return;
+    if (SCRIPT.test(file)) {
+      spans ??= literalSpans(file, content);
+      const offset = lineStart[i]! + at.index + at[0].indexOf('recurrsive-ignore');
+      if (spans.some(([start, end]) => offset >= start && offset < end)) return;
+    }
     const loc = { file, line: i + 1, column: at.index + 1 };
     const body = text.slice(at.index + at[0].length).replace(/\s*(\*\/|-->)\s*$/, '');
     const sep = body.indexOf(' -- ');

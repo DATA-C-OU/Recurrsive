@@ -19,16 +19,18 @@
  */
 
 import { existsSync } from 'node:fs';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
 import { formatDuration } from '@recurrsive/core';
 import { analyzeProject, productionEstimators, readProductionMetrics } from '@recurrsive/engine';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { OpportunityManager, computeScore } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
+import type { Opportunity } from '@recurrsive/core';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
   banner, Spinner, success, error, warning, info, header, bold, cyan, dim, table, severityColor, severityBadge,
@@ -47,15 +49,15 @@ export function registerAnalyzeCommand(program: Command): void {
     .command('analyze')
     .description('Analyze a project: facts → knowledge graph → findings → ranked opportunities')
     .argument('[path]', 'Path to analyze', '.')
-    .option('--format <format>', 'Report format: markdown, json, sarif', 'markdown')
-    .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: all)')
+    .option('--format <format>', 'Report format: markdown, json, sarif (default: output.format in the config, else markdown)')
+    .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: analyzers.enabled minus analyzers.disabled in the config, else all)')
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
     .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: {
-      format: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string;
+      format?: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string;
     }) => {
       const projectPath = resolve(pathArg);
       banner();
@@ -63,9 +65,16 @@ export function registerAnalyzeCommand(program: Command): void {
         error(`Path does not exist: ${projectPath}`);
         process.exit(1);
       }
-      const format = opts.format as ExportFormat;
+      const { config, projectRoot } = await loadConfig({ cwd: projectPath });
+      const format = (opts.format ?? config.output.format) as ExportFormat;
       if (!['markdown', 'json', 'sarif'].includes(format)) {
-        error(`Unknown format "${opts.format}". Use markdown, json or sarif.`);
+        error(`Unknown format "${format}"${opts.format ? '' : ' (output.format in the config)'}. Use markdown, json or sarif.`);
+        process.exit(1);
+      }
+      const selection = selectAnalyzers(opts.analyzers, config.analyzers.enabled, config.analyzers.disabled);
+      for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_IDS.join(', ')}.`);
+      if (selection.ids?.length === 0) {
+        error('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
         process.exit(1);
       }
       if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) {
@@ -73,7 +82,6 @@ export function registerAnalyzeCommand(program: Command): void {
         process.exit(1);
       }
 
-      const { config, projectRoot } = await loadConfig({ cwd: projectPath });
       let production: ProductionSignals | null = null;
       if (opts.metricsUrl) {
         if (!/^https?:\/\//i.test(opts.metricsUrl)) {
@@ -85,13 +93,18 @@ export function registerAnalyzeCommand(program: Command): void {
         if (production.ok) reading.succeed(`Read ${production.series_count} series from ${production.source}`);
         else reading.fail(`Production metrics not read: ${production.error} The analysis continues without them.`);
       }
+      // The previous run's decisions: carried over, used to calibrate rules, and checked for fixes
+      const outputDir = resolve(projectRoot, config.output.directory);
+      const previous = await readPrevious(outputDir);
+
       const spinner = new Spinner('Extracting facts...').start();
       let run;
       try {
         run = await analyzeProject(projectPath, {
           name: config.project.name,
+          ruleFeedback: ruleFeedback(previous.opportunities),
           estimators: productionEstimators(production),
-          ...(opts.analyzers ? { analyzerIds: opts.analyzers.split(',').map((s) => s.trim()).filter(Boolean) } : {}),
+          ...(selection.ids ? { analyzerIds: selection.ids } : {}),
           onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
         });
       } catch (err) {
@@ -99,7 +112,18 @@ export function registerAnalyzeCommand(program: Command): void {
         error(err instanceof Error ? err.message : String(err));
         process.exit(1);
       }
-      const { facts, findings, opportunities } = run;
+      const { facts, findings } = run;
+      // Carry decisions over, validate what was fixed, reopen regressions; only rules that ran were checked,
+      // and a location suppressed in the repository is not a fix
+      const suppressedByRule: Record<string, number> = {};
+      for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+      const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, {
+        rulesRun: new Set(run.rulesRun),
+        suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
+      });
+      const opportunities = rankOpportunities(reconciled.opportunities);
+      const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
+      const outcomeCount = (kind: string) => reconciled.outcomes.filter((o) => o.kind === kind).length;
       spinner.succeed(
         `Analyzed ${bold(String(facts.stats.files))} files (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
       );
@@ -116,7 +140,6 @@ export function registerAnalyzeCommand(program: Command): void {
       }
 
       // ── Persist ────────────────────────────────────────────────────────
-      const outputDir = resolve(projectRoot, config.output.directory);
       await mkdir(join(outputDir, 'reports'), { recursive: true });
 
       if (opts.graph) {
@@ -152,7 +175,7 @@ export function registerAnalyzeCommand(program: Command): void {
         ai_providers: facts.aiProviders,
         graph: { entities: run.entities.length, relationships: run.relationships.length },
         analyzers: run.analyzers,
-        counts: { findings: findings.length, opportunities: opportunities.length },
+        counts: { findings: findings.length, opportunities: open.length },
         suppressions: {
           applied: run.suppressions.applied,
           unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
@@ -170,7 +193,7 @@ export function registerAnalyzeCommand(program: Command): void {
       };
       await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
       // One line per run, read by `recurrsive timeline`.
-      await appendRunHistory(outputDir, buildRunRecord(summary, findings, opportunities));
+      await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
 
       const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
       const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${ext}`);
@@ -185,7 +208,18 @@ export function registerAnalyzeCommand(program: Command): void {
       if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
       console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
-      console.log(`  ${bold('Opportunities:')}  ${opportunities.length}`);
+      console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
+      if (previous.opportunities.length > 0) {
+        const parts = [
+          [outcomeCount('validated'), 'validated (fixed, confirmed by this run)'],
+          [outcomeCount('progress'), 'with fewer occurrences'],
+          [outcomeCount('regressed'), 'regressed'],
+          [outcomeCount('resolved_untracked'), 'no longer detected without a tracked change'],
+          [outcomeCount('suppressed'), 'suppressed in the repository'],
+          [outcomeCount('new'), 'new'],
+        ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`);
+        console.log(`  ${bold('Since last run:')} ${parts.length > 0 ? parts.join(', ') : 'no change'}`);
+      }
       if (run.suppressions.applied.length > 0) {
         console.log(`  ${bold('Suppressed:')}     ${run.suppressions.applied.length} location(s), by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
         if (opts.verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
@@ -204,9 +238,9 @@ export function registerAnalyzeCommand(program: Command): void {
         console.log('');
       }
 
-      if (opportunities.length) {
+      if (open.length) {
         header('Top Opportunities');
-        for (const o of opportunities.slice(0, opts.verbose ? opportunities.length : 10)) {
+        for (const o of open.slice(0, opts.verbose ? open.length : 10)) {
           const q = o.expected_impact.quantification;
           const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : 'impact not quantified';
           console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
@@ -214,6 +248,8 @@ export function registerAnalyzeCommand(program: Command): void {
         }
         console.log('');
         info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
+      } else if (opportunities.length > 0) {
+        success('Nothing open: every opportunity is validated, rejected or archived.');
       } else {
         success('No issues found by the enabled rules.');
       }
@@ -227,4 +263,46 @@ export function registerAnalyzeCommand(program: Command): void {
         }
       }
     });
+}
+
+/** The previous run's opportunities (with their decisions) and suppressed locations per rule, when there is one. */
+async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
+  const read = async (file: string): Promise<unknown> => {
+    try {
+      return JSON.parse(await readFile(join(outputDir, file), 'utf-8'));
+    } catch {
+      return null; // first run, or a file this version cannot read: start afresh
+    }
+  };
+  const manager = new OpportunityManager();
+  const opportunities = await read('opportunities.json');
+  if (Array.isArray(opportunities)) manager.import(opportunities);
+  const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
+  const suppressedByRule: Record<string, number> = {};
+  for (const a of summary?.suppressions?.applied ?? []) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+  return { opportunities: manager.list(), suppressedByRule };
+}
+
+const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
+
+/** Escape a literal for a regular expression. */
+const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+/** `ai`, `*` or `a*`: an analyzer ID or a glob over them. */
+function matches(pattern: string, id: string): boolean {
+  if (!pattern.includes('*')) return pattern === id;
+  return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`).test(id);
+}
+
+/**
+ * The analyzers to run: `--analyzers` when given, else the config's
+ * `analyzers.enabled` minus `analyzers.disabled`. `ids` is undefined when
+ * every analyzer runs. Names that match no analyzer are returned to be reported.
+ */
+export function selectAnalyzers(flag: string | undefined, enabled: string[], disabled: string[]): { ids: string[] | undefined; unknown: string[] } {
+  const wanted = flag ? flag.split(',').map((x) => x.trim()).filter(Boolean) : enabled;
+  const off = flag ? [] : disabled;
+  const unknown = [...wanted, ...off].filter((p) => !ANALYZER_IDS.some((id) => matches(p, id)));
+  const ids = ANALYZER_IDS.filter((id) => wanted.some((p) => matches(p, id)) && !off.some((p) => matches(p, id)));
+  return { ids: ids.length === ANALYZER_IDS.length ? undefined : ids, unknown };
 }

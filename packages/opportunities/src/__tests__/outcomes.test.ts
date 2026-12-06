@@ -114,9 +114,19 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
   });
 });
 
+describe('a person\'s rejection', () => {
+  it('keeps its false-positive answer across analyses', () => {
+    const r = reconcileOpportunities([{ ...opp('a', 2, 'rejected', 'fixture'), false_positive: true }], [opp('a', 2)], T1);
+    expect(r.opportunities[0]).toMatchObject({ status: 'rejected', false_positive: true, decision_reason: 'fixture' });
+  });
+});
+
 describe('calibration', () => {
   it('counts confirmations and false-positive rejections per rule', () => {
     const fb = ruleFeedback([opp('a', 1, 'validated'), opp('a', 1, 'implemented'), opp('b', 1, 'rejected', 'False positive: generated code'), opp('b', 1, 'rejected', 'not now')]);
+    // an explicit answer wins over the reason's words
+    const explicit = ruleFeedback([{ ...opp('c', 1, 'rejected', 'not a false positive, just not now'), false_positive: false }, { ...opp('c', 1, 'rejected', 'wrong'), false_positive: true }]);
+    expect(explicit['c']).toEqual({ confirmed: 0, falsePositive: 1 });
     expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 } });
   });
 

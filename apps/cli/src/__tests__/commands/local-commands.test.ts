@@ -116,11 +116,21 @@ describe('commands on real analyze output', () => {
 
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
-    const target = opps[opps.length - 1]!;
+    const target = opps.filter((o) => o.status === 'proposed').at(-1)!;
     const { exitCode } = await run(dir, 'opportunities', '--accept', target.id.slice(0, 8), '--reason', 'test');
     expect(exitCode).toBe(0);
     const after = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
     expect(after.find((o) => o.id === target.id)!.status).toBe('accepted');
+  });
+
+  it('rejects as a false positive, which only a rejection can say', async () => {
+    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const target = opps.find((o) => o.status === 'proposed')!;
+    expect((await run(dir, 'opportunities', '--accept', target.id.slice(0, 8), '--false-positive')).exitCode).toBe(1);
+    const { exitCode } = await run(dir, 'opportunities', '--reject', target.id.slice(0, 8), '--false-positive', '--reason', 'fixture');
+    expect(exitCode).toBe(0);
+    const after = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    expect(after.find((o) => o.id === target.id)).toMatchObject({ status: 'rejected', false_positive: true, decision_reason: 'fixture' });
   });
 
   it('search finds entities in the knowledge graph written by analyze', async () => {

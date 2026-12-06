@@ -1,85 +1,55 @@
 # @recurrsive/analyzers
 
-13 built-in analyzers with 89+ analysis rules for comprehensive software system evaluation.
-
-## Installation
-
-```bash
-pnpm add @recurrsive/analyzers
-```
+The rule framework and the 41 rules of Recurrsive, in 11 analyzers. A rule
+reads only the typed `ProjectFacts` the engine extracts (never the raw files),
+states its detection precision and the basis for it, and says why it matters,
+how to fix it and how the effort is estimated.
 
 ## Usage
 
+The analyzers run inside the engine's pipeline; use `analyzeProject()` from
+`@recurrsive/engine` rather than calling them directly:
+
 ```typescript
-import { createDefaultAnalyzers, AnalyzerRegistry, AnalyzerRunner } from '@recurrsive/analyzers';
+import { analyzeProject } from '@recurrsive/engine';
 
-const registry = new AnalyzerRegistry();
-for (const analyzer of createDefaultAnalyzers()) {
-  registry.register(analyzer);
-}
-
-const runner = new AnalyzerRunner(registry);
-const findings = await runner.run(analysisContext);
+const run = await analyzeProject('/path/to/repo', { analyzerIds: ['security', 'ai'] });
+console.log(run.findings.length, run.opportunities.length);
 ```
 
-## Analyzers
+## Analyzers and rules
 
-| Analyzer | Rules | Focus |
-|----------|-------|-------|
-| Architecture | 7 | Circular deps, god modules, dead code, tight coupling |
-| AI | 10 | Hardcoded models, prompt injection, agent loops |
-| Performance | 7 | Sequential LLM calls, N+1 queries, caching |
-| Cost | 6 | Expensive models, token tracking, batching |
-| Reliability | 7 | Single points of failure, retries, circuit breakers |
-| Security | 8 | Hardcoded secrets, PII exposure, SQL injection |
-| Data | 6 | Missing indexes, schema anti-patterns |
-| Documentation | 6 | Missing docs, stale content, API drift |
-| UX | 5 | Missing loading/error/empty states |
-| Product | 5 | Dead feature flags, missing analytics |
-| Dependency | 8 | Dependency health, version staleness, license compliance |
-| API Contract | 7 | API versioning, breaking changes, OpenAPI compliance |
-| AI Runtime | 8 | Model monitoring, prompt injection, LLM cost optimization |
+| Analyzer | Rules |
+| --- | --- |
+| `ai`: AI systems | llm-call-without-timeout, llm-call-without-output-cap, unvalidated-structured-output, retired-model, model-hardcoded-in-many-places, no-llm-observability, llm-call-unhandled |
+| `security` | hardcoded-credential, sql-built-from-input, shell-command-from-input, dynamic-code-evaluation, html-injection, tls-verification-disabled, insecure-random-token, unpinned-ci-actions, container-runs-as-root, unpinned-base-image |
+| `reliability` | http-call-without-timeout, swallowed-error |
+| `performance` | sequential-await-in-loop, blocking-io-in-async |
+| `architecture` | import-cycle, complex-function, oversized-module |
+| `dependency` | undeclared-import, unused-runtime-dependency, version-drift, missing-lockfile |
+| `docs` | missing-readme, missing-security-policy, undocumented-env-vars |
+| `devex`: delivery | no-ci, no-tests, ci-skips-tests |
+| `data` | destructive-migration |
+| `ux`: accessibility | image-without-alt, click-handler-not-keyboard-accessible, anchor-without-href |
+| `api-contract` | mutating-endpoint-without-validation, duplicate-route, spec-drift |
 
-## API
+A rule ID is `<domain>.<name>`, e.g. `security.insecure-random-token`. The
+list, with each rule's precision, basis, rationale and fix, is
+`ANALYZER_DEFINITIONS`; the dashboard's Rules page and `GET /api/v1/rules`
+show it too.
 
-### Analyzer Classes
+## Confidence
 
-| Class | Description |
-|-------|-------------|
-| `ArchitectureAnalyzer` | System design, modularity, coupling |
-| `AIAnalyzer` | AI/ML pattern quality |
-| `PerformanceAnalyzer` | Performance bottlenecks |
-| `CostAnalyzer` | Resource cost optimization |
-| `ReliabilityAnalyzer` | Failure modes, error handling |
-| `SecurityAnalyzer` | Security vulnerabilities |
-| `DataAnalyzer` | Data flow, schema quality |
-| `DocsAnalyzer` | Documentation coverage |
-| `UXAnalyzer` | User experience patterns |
-| `ProductAnalyzer` | Product quality signals |
-| `DependencyAnalyzer` | Dependency health, vulnerabilities |
-| `APIContractAnalyzer` | API contract conformance |
-| `AIRuntimeAnalyzer` | AI runtime behavior |
+A finding's confidence is its rule's precision, recalibrated by the project's
+own decisions (a Beta-binomial update: rejections as false positives lower
+it; accepting or fixing raises it), and the finding says so.
 
-### Utility Functions
+## Adding a rule
 
-| Export | Description |
-|--------|-------------|
-| `createFinding(params)` | Factory for creating analysis findings |
-| `createEvidence(params)` | Factory for creating finding evidence |
-| `locationFromEntity(entity)` | Extract source location from entity |
-
-## Development
-
-```bash
-# Run tests
-pnpm test --filter @recurrsive/analyzers
-
-# Build
-pnpm build --filter @recurrsive/analyzers
-
-# Lint
-pnpm lint --filter @recurrsive/analyzers
-```
+Add it to its domain's list in `src/rules/` (`ai.ts`, `security.ts`,
+`code-health.ts`, `project.ts`) with its precision and basis, rationale, fix
+and effort model, and test it on facts that should and should not fire
+(`src/__tests__/`).
 
 ## License
 

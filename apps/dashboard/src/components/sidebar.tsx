@@ -69,9 +69,9 @@ export default function Sidebar() {
   const expanded = useSyncExternalStore(subscribe, readExpanded, () => DEFAULT_EXPANDED);
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  // Total opportunities for the nav badge (one request per page load).
+  // Open opportunities for the nav badge (one request per page load): closed ones need no work.
   const { generation } = useProjects();
-  const opportunityTotal = useApi(() => getOpportunities({ limit: 1 }), [generation], { enabled: !isPublic && !!user });
+  const opportunityTotal = useApi(() => getOpportunities({ status: 'open', limit: 1 }), [generation], { enabled: !isPublic && !!user });
 
   // Escape closes the mobile drawer.
   useEffect(() => {
@@ -200,7 +200,7 @@ export default function Sidebar() {
                           {!collapsed && href === "/opportunities" && total !== undefined && (
                             <span
                               className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500/20 px-1.5 text-[11px] font-semibold text-purple-100"
-                              aria-label={`${total} opportunities`}
+                              aria-label={`${total} open opportunities`}
                             >
                               {total}
                             </span>

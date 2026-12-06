@@ -16,8 +16,9 @@ import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, error, success, bold, cyan, green, red, dim, table } from '../output/terminal.js';
 
-type ChannelType = 'console' | 'slack' | 'http';
-const CHANNELS: ChannelType[] = ['console', 'slack', 'http'];
+/** Slack is the channel events are posted to; other HTTP endpoints are webhooks (`recurrsive webhooks`). */
+type ChannelType = 'slack';
+const CHANNELS: ChannelType[] = ['slack'];
 
 /** `GET /api/v1/notifications/channels` item. */
 interface ChannelInfo {
@@ -50,7 +51,7 @@ export function registerNotificationsCommand(program: Command): void {
   const notif = program
     .command('notifications')
     .alias('notify')
-    .description('Notification channels (console, Slack, HTTP)');
+    .description('Notification channel (Slack)');
 
   // ── notifications channels ──────────────────────────────────────────
   notif
@@ -90,8 +91,8 @@ export function registerNotificationsCommand(program: Command): void {
         process.exitCode = 1;
         return;
       }
-      const body: { channel: string; config?: { webhookUrl?: string; url?: string } } = { channel };
-      if (opts.url) body.config = channel === 'slack' ? { webhookUrl: opts.url } : { url: opts.url };
+      const body: { channel: string; config?: { webhookUrl?: string } } = { channel };
+      if (opts.url) body.config = { webhookUrl: opts.url };
 
       let result: TestResult;
       try {

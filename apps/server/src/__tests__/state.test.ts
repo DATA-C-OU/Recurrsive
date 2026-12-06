@@ -47,13 +47,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({ entities: [], relationships: [] }),
-  })),
-}));
-
 vi.mock('@recurrsive/core', () => ({
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),

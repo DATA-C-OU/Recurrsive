@@ -49,7 +49,7 @@ export default function ProjectDetailPage() {
               description={<code className="break-all">{p.repository}</code>}
               actions={
                 hasRole(user?.role, 'analyst') ? (
-                  <AnalyzeButton repository={p.repository} disabled={status.running} onStarted={status.reload} />
+                  <AnalyzeButton repository={p.repository} branch={p.branch ?? null} disabled={status.running} onStarted={status.reload} />
                 ) : undefined
               }
             >

@@ -77,6 +77,9 @@ export type OpportunityStatus =
   | 'validated'
   | 'archived';
 
+/** Statuses that need no more work. */
+export const CLOSED_STATUSES: ReadonlySet<OpportunityStatus> = new Set<OpportunityStatus>(['validated', 'rejected', 'archived']);
+
 export const OPPORTUNITY_STATUSES: readonly OpportunityStatus[] = [
   'proposed',
   'accepted',
@@ -86,6 +89,22 @@ export const OPPORTUNITY_STATUSES: readonly OpportunityStatus[] = [
   'validated',
   'archived',
 ];
+
+/**
+ * The moves a person can make from each status, as the server allows them
+ * (`STATUS_TRANSITIONS` in @recurrsive/opportunities; a test holds the two
+ * equal). "Validated" is never one: only a re-analysis in which the rule no
+ * longer fires validates.
+ */
+export const STATUS_MOVES: Readonly<Record<OpportunityStatus, readonly OpportunityStatus[]>> = {
+  proposed: ['accepted', 'rejected', 'archived'],
+  accepted: ['in_progress', 'rejected', 'archived', 'proposed'],
+  in_progress: ['implemented', 'rejected', 'archived', 'accepted'],
+  implemented: ['in_progress', 'rejected'],
+  validated: [],
+  rejected: ['proposed'],
+  archived: ['proposed'],
+};
 
 export interface Opportunity {
   id: string;
@@ -119,6 +138,16 @@ export interface Opportunity {
   locations: SourceLocation[];
   related: string[];
   status: OpportunityStatus;
+  /** Why it was decided (a person's words), or how re-analysis closed it. */
+  decision_reason?: string;
+  /** On a rejection: true when rejected as a false positive, false when real but not worth doing. */
+  false_positive?: boolean;
+  /** How re-analysis closed it; absent when a person closed it. */
+  resolution?: 'verified' | 'no_longer_detected' | 'suppressed';
+  /** What re-analysis measured after the change. */
+  actual_impact?: OpportunityImpact;
+  implemented_at?: string;
+  validated_at?: string;
   /** Effort formula and confidence basis, as stated by the engine. */
   assumptions?: string[];
   explanation?: OpportunityExplanation;
@@ -130,7 +159,8 @@ export interface Opportunity {
 export interface OpportunitiesQuery {
   category?: string;
   severity?: string;
-  status?: string;
+  /** A status, or `open` (still to act on) / `closed` (validated, rejected, archived). */
+  status?: OpportunityStatus | 'open' | 'closed';
   limit?: number;
   offset?: number;
 }
@@ -147,10 +177,22 @@ export function getOpportunity(id: string): Promise<Opportunity> {
   return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`);
 }
 
-/** `PATCH /api/v1/opportunities/:id` — move an opportunity through its lifecycle. */
-export function updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string): Promise<Opportunity> {
+/**
+ * `PATCH /api/v1/opportunities/:id` — move an opportunity through its
+ * lifecycle. `falsePositive` goes with a rejection only.
+ */
+export function updateOpportunityStatus(
+  id: string,
+  status: OpportunityStatus,
+  reason?: string,
+  falsePositive?: boolean,
+): Promise<Opportunity> {
   return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`, {
     method: 'PATCH',
-    body: reason ? { status, reason } : { status },
+    body: {
+      status,
+      ...(reason ? { reason } : {}),
+      ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}),
+    },
   });
 }

@@ -54,6 +54,8 @@ services:
       # Required; the server refuses to start with a weak or placeholder value.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
       SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?set SECRETS_ENCRYPTION_KEY (openssl rand -hex 32)}
+      # Entered once in the setup wizard to create the first admin (in production setup refuses without it)
+      SETUP_TOKEN: ${SETUP_TOKEN:?set SETUP_TOKEN (openssl rand -hex 24)}
       # Externally reachable URL of the API; required for SAML SSO.
       PUBLIC_URL: ${PUBLIC_URL:-}
       # CORS — allow dashboard and website origins

@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
 import { jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
+import type { OpportunityStatus } from '../../lib/api';
 
 const authState: { user: { userId: string; username: string; role: Role }; loading: boolean } = {
   user: { userId: 'u1', username: 'ana', role: 'analyst' },
@@ -112,35 +113,77 @@ describe('OpportunityDetail', () => {
     expect(container).not.toHaveTextContent(/ROI|score/i);
   });
 
-  it('records a decision with PATCH and shows the updated status', async () => {
+  it('a rejection asks whether the finding is a false positive and sends the answer', async () => {
     const onChanged = vi.fn();
-    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeOpportunity({ status: 'rejected' }) }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeOpportunity({ status: 'rejected', false_positive: true }) }));
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} />);
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'rejected' } });
-    fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'false positive' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Update status' }));
+    const save = screen.getByRole('button', { name: 'Save decision' });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
+    fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'generated code' } });
+    expect(save).toBeDisabled(); // the why is not answered yet
+    fireEvent.click(screen.getByLabelText(/The finding is wrong here/));
+    fireEvent.click(save);
 
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/v1/opportunities/24c341ce-63fc-58b5-927c-8705a7de5b9f');
     expect(init.method).toBe('PATCH');
-    expect(JSON.parse(init.body)).toEqual({ status: 'rejected', reason: 'false positive' });
+    expect(JSON.parse(init.body)).toEqual({ status: 'rejected', reason: 'generated code', false_positive: true });
     expect(onChanged.mock.calls[0]![0].status).toBe('rejected');
+  });
+
+  it('offers only the moves the server allows, never "validated"', () => {
+    const options = (status: OpportunityStatus) => {
+      const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ status })} onChanged={vi.fn()} />);
+      const select = screen.queryByLabelText('Move to');
+      const values = select ? within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value).filter(Boolean) : [];
+      unmount();
+      return values;
+    };
+    expect(options('proposed')).toEqual(['accepted', 'rejected', 'archived']);
+    expect(options('implemented')).toEqual(['in_progress', 'rejected']);
+    expect(options('rejected')).toEqual(['proposed']);
+    expect(options('validated')).toEqual([]);
+    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
+    expect(screen.getByText(/Validated by re-analysis/)).toBeInTheDocument();
+  });
+
+  it('the dashboard\'s moves are the server\'s', async () => {
+    const { STATUS_TRANSITIONS } = await import('../../../../../packages/opportunities/src/manager');
+    const { STATUS_MOVES } = await import('../../lib/api/opportunities');
+    expect(STATUS_MOVES).toEqual(STATUS_TRANSITIONS);
+  });
+
+  it('shows what was decided and what re-analysis measured', () => {
+    render(
+      <OpportunityDetail
+        opportunity={makeOpportunity({
+          status: 'validated',
+          resolution: 'verified',
+          validated_at: '2026-12-01T10:00:00.000Z',
+          actual_impact: { summary: 'Verified by re-analysis: 4 → 0 occurrence(s).', metrics: [], affected_services: [] },
+        })}
+      />,
+    );
+    const outcome = screen.getByTestId('outcome');
+    expect(outcome).toHaveTextContent('Verified by re-analysis after a tracked change');
+    expect(outcome).toHaveTextContent('4 → 0 occurrence(s)');
   });
 
   it('shows the server message when the decision is refused', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Forbidden', message: 'Requires analyst role' }, 403));
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'accepted' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Update status' }));
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'accepted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Requires analyst role');
   });
 
   it('hides the decision control from viewers', () => {
     authState.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Update status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
   });
 });
 

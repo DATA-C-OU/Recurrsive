@@ -25,8 +25,9 @@ export function registerBatchTools(server: McpServer): void {
     'start_batch_analysis',
     'Start a batch analysis on the Recurrsive server: up to 10 directories on the server\'s own file system, ' +
     'analysed one after another. Each path must be under a directory the server allows (RECURRSIVE_ALLOWED_PATHS); ' +
-    'a path that is not fails with the reason. Each analysis replaces the server\'s current project, so the last ' +
-    'path in the batch is the one the other server tools then read. Returns the batch ID for get_batch_status.',
+    'a path that is not fails with the reason. Each path becomes its own project, with its own results and history; ' +
+    'the other server tools read the most recently analysed project unless RECURRSIVE_PROJECT names one. ' +
+    'Returns the batch ID for get_batch_status.',
     {
       projects: z
         .array(z.string().min(1).describe('Absolute path of a project directory on the server'))

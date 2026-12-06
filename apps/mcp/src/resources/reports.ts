@@ -50,7 +50,7 @@ export function registerReportResources(server: McpServer): void {
     'recurrsive://health/latest',
     {
       description: 'Latest health score report for the analyzed project. ' +
-        'Includes overall score, per-dimension maturity, and top risks.',
+        'The health index with its formula, and open opportunities per dimension by severity.',
       mimeType: 'text/markdown',
     },
     async (uri) => {

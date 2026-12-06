@@ -183,7 +183,8 @@ export class ProjectStates {
 
   /**
    * Delete a project and everything recorded about it: results, history,
-   * outcomes and knowledge graph. Refused while it is being analysed.
+   * outcomes, knowledge graph, exports and scheduled reports of it (its
+   * schedules are paused). Refused while it is being analysed.
    */
   async forget(record: ProjectRecord): Promise<void> {
     if (this.running?.projectId === record.id) {
@@ -208,6 +209,21 @@ export class ProjectStates {
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
     await deleteProductionSource(record.id);
+    // Exports and scheduled reports of it hold its findings: they go with it
+    for (const [id, exported] of await store.entries<{ project?: { id: string | null } }>('exports')) {
+      if (exported.project?.id !== record.id) continue;
+      await store.delete('export_files', id);
+      await store.delete('exports', id);
+    }
+    for (const [id, run] of await store.entries<{ project?: { id: string | null }; files?: Array<{ format: string }> }>('schedule_runs')) {
+      if (run.project?.id !== record.id) continue;
+      for (const file of run.files ?? []) await store.delete('schedule_files', `${id}:${file.format}`);
+      await store.delete('schedule_runs', id);
+    }
+    // A schedule of it would fail every time: paused, kept for its owner to point elsewhere or delete
+    for (const [id, schedule] of await store.entries<{ projectId?: string | null; status: string }>('schedules')) {
+      if (schedule.projectId === record.id && schedule.status === 'active') await store.set('schedules', id, { ...schedule, status: 'paused', updatedAt: new Date().toISOString() });
+    }
     await store.delete('projects', record.id);
     logger.info(`Deleted project ${record.name} and its recorded data`);
   }

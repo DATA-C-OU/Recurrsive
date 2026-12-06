@@ -16,7 +16,7 @@ import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
-import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
+import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
 import { cloneRoot, isWithin } from './security/paths.js';
@@ -294,7 +294,6 @@ export async function adoptLegacyGraph(projectPath: string): Promise<void> {
 }
 
 /** Statuses that close an opportunity (kept for history, not counted as open). */
-const CLOSED_STATUSES = new Set(['validated', 'rejected', 'archived']);
 
 /** The health index is the engine's (one formula for every surface). */
 export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
@@ -355,6 +354,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error(`Git clone failed: ${message}`);
+    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined); // a timed-out clone leaves a partial checkout
     throw new Error(explainCloneFailure(gitUrl, message));
   }
 
@@ -926,10 +926,10 @@ export class ServerState {
     return this.projectId;
   }
 
-  async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string): Promise<Opportunity> {
+  async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Opportunity> {
     this.assertInitialized();
     const previousStatus = this.opportunityManager!.get(id)?.status;
-    const updated = this.opportunityManager!.updateStatus(id, status, reason);
+    const updated = this.opportunityManager!.updateStatus(id, status, reason, falsePositive === undefined ? {} : { falsePositive });
     this.broadcast({
       type: 'opportunity:updated',
       timestamp: nowISO(),
@@ -940,7 +940,9 @@ export class ServerState {
         ...this.analysisCache,
         opportunities: this.analysisCache.opportunities.map((o) => (o.id === id ? updated : o)),
       };
+      // Both copies: the project's pages read the one under its ID
       await store.set('analysis_cache', this.projectPath!, this.analysisCache);
+      if (this.projectId) await store.set('analysis_cache', this.projectId, this.analysisCache);
     }
     return updated;
   }

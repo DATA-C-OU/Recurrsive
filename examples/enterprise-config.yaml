@@ -1,98 +1,23 @@
-# Recurrsive — Enterprise Configuration
-# Full-featured config for enterprise environments with governance
+# Recurrsive: a backend service, SARIF for code scanning
+#
+# Runs every analyzer but the front-end ones and writes SARIF, which
+# github/codeql-action/upload-sarif turns into code-scanning alerts.
+# Fail the build on a severity with `recurrsive analyze --fail-on high`.
 
 version: "1"
 
 project:
-  name: enterprise-platform
-  repository: https://github.com/enterprise/platform
+  name: payments-api
+  repository: https://github.com/org/payments-api
 
-# Knowledge graph (SQLite, the only backend; a file kept between runs)
 graph:
   provider: sqlite
-  connection_string: .recurrsive/graph.db
 
-# Selective analyzers for enterprise focus areas
 analyzers:
-  enabled:
-    - architecture
-    - security
-    - reliability
-    - performance
-    - cost
-    - data
+  enabled: ["*"]
   disabled:
-    - ux      # Not relevant for backend services
-  config:
-    security:
-      severity_threshold: low    # Catch everything
-    reliability:
-      severity_threshold: medium
-    architecture:
-      severity_threshold: medium
+    - ux      # accessibility of JSX: no front end here
 
-
-# Strict data governance
-governance:
-  pii_detection: true
-  audit_log: true
-  retention_days: 365
-  masked_fields:
-    - password
-    - secret
-    - token
-    - api_key
-    - ssn
-    - social_security
-    - credit_card
-    - phone_number
-    - email
-    - date_of_birth
-    - address
-  excluded_patterns:
-    - "**/node_modules/**"
-    - "**/dist/**"
-    - "**/build/**"
-    - "**/.git/**"
-    - "**/vendor/**"
-    - "**/third_party/**"
-    - "**/*.min.js"
-    - "**/coverage/**"
-    - "**/test-fixtures/**"
-
-# Enterprise policies
-policies:
-  - name: no-hardcoded-credentials
-    description: No credentials in source code
-    severity: critical
-    condition: "entity.type == 'config' && entity.properties.has_secrets"
-    message: "Hardcoded credentials found in '{{entity.name}}'"
-
-  - name: require-authentication
-    description: All API endpoints must have authentication
-    severity: high
-    condition: "entity.type == 'endpoint' && !entity.properties.has_auth"
-    message: "Endpoint '{{entity.name}}' lacks authentication"
-
-  - name: require-rate-limiting
-    description: Public endpoints must have rate limiting
-    severity: high
-    condition: "entity.type == 'endpoint' && entity.properties.is_public && !entity.properties.has_rate_limit"
-    message: "Public endpoint '{{entity.name}}' lacks rate limiting"
-
-  - name: require-database-migrations
-    description: Database schema changes must use migrations
-    severity: high
-    condition: "entity.type == 'database' && !entity.properties.has_migrations"
-    message: "Database '{{entity.name}}' has no migration framework"
-
-  - name: max-function-complexity
-    description: Functions should not exceed cyclomatic complexity of 15
-    severity: medium
-    condition: "entity.type == 'function' && entity.properties.complexity > 15"
-    message: "Function '{{entity.name}}' has complexity {{entity.properties.complexity}} (max: 15)"
-
-# Output — SARIF for GitHub Advanced Security integration
 output:
   format: sarif
   directory: .recurrsive

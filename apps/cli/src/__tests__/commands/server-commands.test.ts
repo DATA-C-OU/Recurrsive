@@ -177,15 +177,21 @@ describe('audit', () => {
 
 describe('notifications', () => {
   it('channels reads GET /api/v1/notifications/channels', async () => {
-    api.on('GET /api/v1/notifications/channels', { body: { data: [{ channel: 'console', description: 'Log to console', configured: true, config_hint: 'Always available' }], total: 1 } });
+    api.on('GET /api/v1/notifications/channels', { body: { data: [{ channel: 'slack', description: 'Analysis results and failures, posted to Slack', configured: true, config_hint: 'Set SLACK_WEBHOOK_URL on the server.' }], total: 1 } });
     const { output } = await run('notifications', 'channels');
-    expect(output).toContain('console');
+    expect(output).toContain('slack');
+  });
+
+  it('test refuses a channel that does not exist (console and HTTP are not channels)', async () => {
+    const { output, exitCode } = await run('notifications', 'test', 'http', '--url', 'https://example.com/n');
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Valid channels: slack');
   });
 
   it('test reports a failed delivery as a failure (exit 1)', async () => {
-    api.on('POST /api/v1/notifications/test', { body: { status: 'failed', channel: 'http', message: 'Test notification sent successfully', error: 'HTTP 500' } });
-    const { output, exitCode } = await run('notifications', 'test', 'http', '--url', 'https://example.com/n');
-    expect(last().body).toEqual({ channel: 'http', config: { url: 'https://example.com/n' } });
+    api.on('POST /api/v1/notifications/test', { body: { status: 'failed', channel: 'slack', message: 'Test notification sent successfully', error: 'HTTP 500' } });
+    const { output, exitCode } = await run('notifications', 'test', 'slack', '--url', 'https://hooks.slack.com/services/T/B/x');
+    expect(last().body).toEqual({ channel: 'slack', config: { webhookUrl: 'https://hooks.slack.com/services/T/B/x' } });
     expect(exitCode).toBe(1);
     expect(output).toContain('failed: HTTP 500');
     expect(output).not.toContain('sent successfully');
@@ -193,7 +199,7 @@ describe('notifications', () => {
 
   it('history reads GET /api/v1/notifications/history and filters by channel', async () => {
     api.on('GET /api/v1/notifications/history', { body: { data: [
-      { id: 'n1', channel: 'console', message: 'Test', sent_at: '2026-11-27T20:32:26.506Z', status: 'sent' },
+      { id: 'n1', channel: 'slack', message: 'Test', sent_at: '2026-11-27T20:32:26.506Z', status: 'sent' },
       { id: 'n2', channel: 'http', message: 'Test', sent_at: '2026-11-27T20:32:26.507Z', status: 'failed', error: 'boom' },
     ], total: 2, max_retained: 50 } });
     const { output } = await run('notifications', 'history', '--channel', 'http', '--json');

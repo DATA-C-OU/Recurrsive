@@ -112,17 +112,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({
-      entities: [],
-      relationships: [],
-      metadata: { duration_ms: 0 },
-    }),
-  })),
-}));
-
 vi.mock('@recurrsive/policy', () => {
   const mockPolicySets = [
     {

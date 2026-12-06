@@ -27,10 +27,11 @@ export const SEVERITY_WEIGHT: Record<Severity, number> = {
  * any number of cheap high ones; breadth grows logarithmically (64
  * occurrences matter more than 1, but not 64×); effort discounts by its
  * square root, floored at one hour so trivial fixes cannot dominate.
- * Rejected and archived opportunities have priority 0.
+ * Closed opportunities (validated, rejected, archived) have priority 0: they
+ * need no more work, so they rank below every open one.
  */
 export function priority(opp: Opportunity): number {
-  if (opp.status === 'rejected' || opp.status === 'archived') return 0;
+  if (opp.status === 'validated' || opp.status === 'rejected' || opp.status === 'archived') return 0;
   const occurrences = Math.max(1, opp.locations.length);
   const hours = Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8);
   return (SEVERITY_WEIGHT[opp.severity] * opp.confidence * (1 + Math.log2(occurrences))) / Math.sqrt(hours);

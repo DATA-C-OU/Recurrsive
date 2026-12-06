@@ -161,7 +161,7 @@ export function registerPolicyCommand(program: Command): void {
           ? Math.round((passed / results.length) * 100)
           : 100;
 
-        info(`${bold('Compliance Rate')}: ${complianceColor(rate)}`);
+        info(`${bold('Passing every policy')}: ${complianceColor(rate)} of opportunities`);
         info(`${bold('Total')}: ${results.length}  ` +
           `${bold('Passed')}: ${green(String(passed))}  ` +
           `${bold('Blocked')}: ${blocked > 0 ? red(String(blocked)) : dim('0')}`);

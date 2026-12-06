@@ -222,8 +222,8 @@ export function registerAnalyzeTools(server: McpServer): void {
   server.tool(
     'get_opportunities',
     'Get prioritized improvement opportunities from the most recent analysis. ' +
-    'Opportunities are ranked by a composite score of severity, confidence, ' +
-    'impact, effort, and risk.',
+    'Opportunities are ranked by priority = weight(severity) × confidence × ' +
+    '(1 + log2(occurrences)) ÷ √max(1, effort hours); closed ones (validated, rejected, archived) rank last.',
     {
       category: z
         .string()
@@ -549,15 +549,15 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   server.tool(
     'query_graph',
-    'Query the Recurrsive knowledge graph. Supports entity type filters ' +
-    '(e.g. "function", "agent", "endpoint") or natural language queries ' +
-    'that are mapped to entity type + property filters.',
+    'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
+    'dependency, pipeline, infrastructure_resource) lists those entities with their relationships; any other text ' +
+    'matches entity names, qualified names and descriptions as a substring.',
     {
       query: z
         .string()
         .describe(
-          'Query string — either an entity type name (e.g. "function", "agent", "prompt") ' +
-          'or a natural language query like "all endpoints that call external APIs"',
+          'An entity type name (e.g. "function", "endpoint", "model") or text to find in entity names, ' +
+          'such as "auth" or "server.ts"',
         ),
       entity_type: z
         .string()

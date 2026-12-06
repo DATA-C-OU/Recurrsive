@@ -65,11 +65,11 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('shows the opportunity total reported by the server', async () => {
+  it('shows the open opportunity count reported by the server', async () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
     const link = screen.getByRole('link', { name: /^Opportunities/ });
-    await waitFor(() => expect(within(link).getByLabelText('7 opportunities')).toBeInTheDocument());
-    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/v1/opportunities?limit=1');
+    await waitFor(() => expect(within(link).getByLabelText('7 open opportunities')).toBeInTheDocument());
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/v1/opportunities?status=open&limit=1');
   });
 
   it('shows no badge when the count cannot be loaded', async () => {
@@ -106,7 +106,7 @@ describe('Sidebar', () => {
     expect(within(select).getByRole('option', { name: 'Latest analysed (web)' })).toBeInTheDocument();
 
     fireEvent.change(select, { target: { value: 'p1' } });
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/opportunities?limit=1&project=p1')).toBe(true));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/opportunities?status=open&limit=1&project=p1')).toBe(true));
     expect(localStorage.getItem('recurrsive.project')).toBe('p1');
 
     fireEvent.change(select, { target: { value: '' } });

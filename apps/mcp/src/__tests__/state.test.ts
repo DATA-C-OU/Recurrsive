@@ -56,14 +56,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   ReasoningEngine: vi.fn(),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn(),
-  DocumentationCollector: vi.fn(),
-  EnvironmentCollector: vi.fn(),
-  CICDCollector: vi.fn(),
-  DatabaseCollector: vi.fn(),
-}));
-
 vi.mock('@recurrsive/core', () => ({
   createLogger: vi.fn(() => ({
     info: vi.fn(),

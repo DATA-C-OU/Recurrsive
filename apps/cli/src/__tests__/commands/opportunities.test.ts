@@ -412,6 +412,7 @@ describe('registerOpportunitiesCommand', () => {
         'opp-001',
         'accepted',
         expect.any(String),
+        {},
       );
       expect(mockManagerInstance.save).toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith(
@@ -430,6 +431,7 @@ describe('registerOpportunitiesCommand', () => {
         'opp-001',
         'rejected',
         'Not needed',
+        { falsePositive: false },
       );
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('Rejected'),

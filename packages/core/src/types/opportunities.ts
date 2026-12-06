@@ -386,6 +386,13 @@ export const OpportunitySchema = z.object({
   status: OpportunityStatusSchema,
   /** Human- or agent-authored reason for acceptance/rejection. */
   decision_reason: z.string().optional(),
+  /**
+   * Set on a rejected opportunity: `true` when the person rejected it because
+   * the finding is wrong here (a false positive, which lowers the rule's
+   * confidence for this project), `false` when it is real but not worth doing.
+   * Absent on rejections recorded before this was asked.
+   */
+  false_positive: z.boolean().optional(),
   /** Assumptions made during analysis — critical for trust and explainability. */
   assumptions: z.array(z.string()).optional(),
   /** Free-form tags for filtering and grouping. */

@@ -9,7 +9,7 @@ import { DataView, EmptyState } from "@/components/data-state";
 import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useApi } from "@/hooks/useApi";
-import { getOpportunities, type Opportunity } from "@/lib/api";
+import { CLOSED_STATUSES, getOpportunities, type Opportunity } from "@/lib/api";
 import { formatHours, formatPercent, humanize } from "@/lib/format";
 
 const PAGE_SIZE = 200;
@@ -22,7 +22,8 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [category, setCategory] = useState("");
   const [severity, setSeverity] = useState("");
-  const [status, setStatus] = useState("");
+  // Open by default: validated, rejected and archived ones need no work, but stay one choice away
+  const [status, setStatus] = useState(() => searchParams.get("status") ?? "open");
 
   const all = useMemo(() => items.map((o) => overrides[o.id] ?? o), [items, overrides]);
   const categories = useMemo(() => [...new Set(all.map((o) => o.category))].sort(), [all]);
@@ -34,7 +35,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
       (o) =>
         (!category || o.category === category) &&
         (!severity || o.severity === severity) &&
-        (!status || o.status === status) &&
+        matchesStatus(o, status) &&
         (!q || o.title.toLowerCase().includes(q) || o.problem.toLowerCase().includes(q) || o.tags.some((t) => t.includes(q))),
     );
   }, [all, search, category, severity, status]);
@@ -64,7 +65,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               onChange={setSeverity}
               options={SEVERITY_ORDER.filter((s) => all.some((o) => o.severity === s))}
             />
-            <FilterSelect label="Status" value={status} onChange={setStatus} options={statuses} />
+            <FilterSelect label="Status" value={status} onChange={setStatus} options={["open", "closed", ...statuses]} />
           </div>
           <p className="text-xs text-text-secondary" aria-live="polite">
             {filtered.length} of {total} opportunities
@@ -73,7 +74,14 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         </div>
 
         {filtered.length === 0 ? (
-          <EmptyState title="No opportunities match these filters" />
+          status === "open" && !search && !category && !severity && all.length > 0 ? (
+            <EmptyState
+              title="Nothing open"
+              description="Every opportunity is validated, rejected or archived. Choose Closed or All in Status to see them."
+            />
+          ) : (
+            <EmptyState title="No opportunities match these filters" />
+          )
         ) : (
           <ul className="space-y-2" aria-label="Opportunities">
             {filtered.map((o) => {
@@ -130,6 +138,13 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
       </div>
     </div>
   );
+}
+
+function matchesStatus(o: Opportunity, status: string): boolean {
+  if (!status) return true;
+  if (status === "open") return !CLOSED_STATUSES.has(o.status);
+  if (status === "closed") return CLOSED_STATUSES.has(o.status);
+  return o.status === status;
 }
 
 function FilterSelect({
