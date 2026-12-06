@@ -149,12 +149,16 @@ export class OpportunityManager {
     }
 
     const now = new Date().toISOString();
-    const { false_positive: _previous, ...rest } = opp;
+    // A blank reason is no reason. Reopened (proposed), it is undecided again: the reason of the
+    // decision it leaves does not follow it; other moves keep the last reason unless given a new one.
+    const given = reason?.trim() ? reason : undefined;
+    const decisionReason = given ?? (status === 'proposed' ? undefined : opp.decision_reason);
+    const { false_positive: _previous, decision_reason: _reason, ...rest } = opp;
     const updated: Opportunity = {
       ...rest,
       status,
       updated_at: now,
-      decision_reason: reason ?? opp.decision_reason,
+      ...(decisionReason ? { decision_reason: decisionReason } : {}),
       implemented_at: status === 'implemented' ? now : opp.implemented_at,
       ...(status === 'rejected' ? { false_positive: options.falsePositive ?? false } : {}),
     };

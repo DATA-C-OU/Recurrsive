@@ -276,6 +276,25 @@ describe('OpportunityManager', () => {
       expect(updated.decision_reason).toBe('Too risky');
     });
 
+    it('keeps the last reason through later moves, but not into a reopened (undecided) opportunity', () => {
+      const opp = makeOpp();
+      const mgr = new OpportunityManager([opp]);
+      mgr.updateStatus(opp.id, 'accepted', 'Do it this sprint');
+      expect(mgr.updateStatus(opp.id, 'in_progress').decision_reason).toBe('Do it this sprint');
+      mgr.updateStatus(opp.id, 'rejected', 'Not worth it');
+      const reopened = mgr.updateStatus(opp.id, 'proposed');
+      expect(reopened).not.toHaveProperty('decision_reason');
+      expect(reopened).not.toHaveProperty('false_positive');
+      expect(mgr.updateStatus(opp.id, 'archived', 'Duplicate of another').decision_reason).toBe('Duplicate of another');
+      expect(mgr.updateStatus(opp.id, 'proposed', 'Not a duplicate after all').decision_reason).toBe('Not a duplicate after all');
+    });
+
+    it('treats a blank reason as none', () => {
+      const opp = makeOpp();
+      const mgr = new OpportunityManager([opp]);
+      expect(mgr.updateStatus(opp.id, 'rejected', '   ')).not.toHaveProperty('decision_reason');
+    });
+
     it('sets implemented_at when status becomes implemented', () => {
       const opp = makeOpp();
       const mgr = new OpportunityManager([opp]);
