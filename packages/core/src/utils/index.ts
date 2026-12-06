@@ -20,7 +20,6 @@ export {
 
 export {
   RecurrsiveError,
-  CollectorError,
   AnalyzerError,
   ReasoningError,
   GraphError,

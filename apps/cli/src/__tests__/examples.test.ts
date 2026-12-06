@@ -11,7 +11,7 @@ import { RecurrsiveConfigSchema } from '@recurrsive/core';
 import { selectAnalyzers } from '../commands/analyze.js';
 
 const DIR = resolve(__dirname, '../../../../examples');
-const READ = new Set(['version', 'project', 'graph', 'analyzers', 'output']);
+const READ = new Set(['version', 'project', 'analyzers', 'output']);
 
 describe('example configurations', () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith('-config.yaml') || f === 'config.yaml');
@@ -21,6 +21,7 @@ describe('example configurations', () => {
     const config = RecurrsiveConfigSchema.parse(raw);
     expect(Object.keys(raw).filter((k) => !READ.has(k))).toEqual([]);
     expect(Object.keys(raw['analyzers'] as object).filter((k) => k !== 'enabled' && k !== 'disabled')).toEqual([]);
+    expect(Object.keys(raw['project'] as object)).toEqual(['name']);
     expect(selectAnalyzers(undefined, config.analyzers.enabled, config.analyzers.disabled).unknown).toEqual([]);
     expect(['markdown', 'json', 'sarif']).toContain(config.output.format);
   });

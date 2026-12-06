@@ -8,10 +8,6 @@ version: "1"
 
 project:
   name: payments-api
-  repository: https://github.com/org/payments-api
-
-graph:
-  provider: sqlite
 
 analyzers:
   enabled: ["*"]

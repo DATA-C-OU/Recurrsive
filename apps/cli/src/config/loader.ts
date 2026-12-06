@@ -28,16 +28,7 @@ import { ConfigError } from '@recurrsive/core';
  * @returns A valid {@link RecurrsiveConfig} with sensible defaults.
  */
 function createDefaultConfig(projectName: string): RecurrsiveConfig {
-  return RecurrsiveConfigSchema.parse({
-    version: '1',
-    project: { name: projectName },
-    graph: { provider: 'sqlite' },
-    collectors: [],
-    analyzers: { enabled: ['*'], disabled: [], config: {} },
-    governance: {},
-    policies: [],
-    output: { format: 'markdown', directory: '.recurrsive' },
-  });
+  return RecurrsiveConfigSchema.parse({ version: '1', project: { name: projectName } });
 }
 
 // ---------------------------------------------------------------------------
@@ -78,12 +69,12 @@ function findConfigFile(startDir: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// YAML-lite Parser (JSON-only; YAML requires external dep)
+// Parsing
 // ---------------------------------------------------------------------------
 
 /**
- * Parse a configuration file. Supports JSON. For YAML files, a
- * best-effort JSON-subset parser is used (YAML that is also valid JSON).
+ * Parse a configuration file: JSON, or YAML (core schema: plain data) for
+ * `.yaml` / `.yml`.
  *
  * @param filePath - Absolute path to the config file.
  * @returns Parsed config object.
@@ -210,35 +201,30 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
     );
   }
 
-  const config = result.data;
-
-  // Resolve relative paths
-  if (!config.graph.connection_string && config.graph.provider === 'sqlite') {
-    // Default SQLite path within .recurrsive directory
-    config.graph.connection_string = resolve(projectRoot, '.recurrsive', 'graph.db');
-  }
-
   return {
-    config,
+    config: result.data,
     configPath: configFilePath,
     projectRoot,
   };
 }
 
+/** Where `init` writes the config, and where it is written when none exists yet. */
+export function defaultConfigPath(projectRoot: string): string {
+  return join(projectRoot, '.recurrsive', 'config.json');
+}
+
 /**
- * Save a configuration object to the specified path.
+ * Save a configuration in the format its file name says: YAML for `.yaml` /
+ * `.yml`, JSON otherwise.
  *
  * @param config - The configuration object to save.
  * @param configPath - Absolute path to write the config file.
  */
 export async function saveConfig(config: RecurrsiveConfig, configPath: string): Promise<void> {
-  const { writeFile: fsWrite } = await import('node:fs/promises');
-  const { dirname: pathDirname } = await import('node:path');
-  const { mkdir } = await import('node:fs/promises');
-
-  // Ensure the directory exists
-  await mkdir(pathDirname(configPath), { recursive: true });
-  await fsWrite(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  await mkdir(dirname(configPath), { recursive: true });
+  const text = /\.ya?ml$/.test(configPath) ? yaml.dump(config, { schema: yaml.CORE_SCHEMA }) : `${JSON.stringify(config, null, 2)}\n`;
+  await writeFile(configPath, text, 'utf-8');
 }
 
 /**

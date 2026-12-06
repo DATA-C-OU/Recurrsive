@@ -14,11 +14,10 @@
  * @packageDocumentation
  */
 
-import { join } from 'node:path';
 import type { Command } from 'commander';
 import { RecurrsiveConfigSchema } from '@recurrsive/core';
 import { ConfigError } from '@recurrsive/core';
-import { loadConfig, saveConfig, getDefaultConfig } from '../config/loader.js';
+import { defaultConfigPath, loadConfig, saveConfig, getDefaultConfig } from '../config/loader.js';
 import {
   banner,
   header,
@@ -42,37 +41,20 @@ import {
  * Known dot-notation config keys that users can get/set.
  */
 const KNOWN_KEYS = [
-  'graph.provider',
-  'analysis.severity_threshold',
-  'analysis.max_findings',
-  'reports.format',
-  'reports.output_dir',
   'project.name',
-  'project.description',
   'output.format',
   'output.directory',
-  'governance.pii_detection',
-  'governance.retention_days',
 ] as const;
 
 /**
  * Resolve a dot-notation key against a config object.
  *
- * Maps user-facing keys to the actual nested config shape:
- * - `analysis.severity_threshold` → `analyzers.config.severity_threshold`
- * - `analysis.max_findings` → `analyzers.config.max_findings`
- * - `reports.format` → `output.format`
- * - `reports.output_dir` → `output.directory`
- * - All others traverse directly by dot path.
- *
  * @param config - The config object.
- * @param key - Dot-notation key.
+ * @param key - Dot-notation key (one of KNOWN_KEYS).
  * @returns The resolved value, or `undefined` if not found.
  */
 function getConfigValue(config: Record<string, unknown>, key: string): unknown {
-  // Map user-friendly aliases to actual config paths
-  const mapped = mapKeyToPath(key);
-  const parts = mapped.split('.');
+  const parts = key.split('.');
   let current: unknown = config;
   for (const part of parts) {
     if (current === null || current === undefined || typeof current !== 'object') {
@@ -91,8 +73,7 @@ function getConfigValue(config: Record<string, unknown>, key: string): unknown {
  * @param value - The value to set (will be coerced from string).
  */
 function setConfigValue(config: Record<string, unknown>, key: string, value: string): void {
-  const mapped = mapKeyToPath(key);
-  const parts = mapped.split('.');
+  const parts = key.split('.');
   let current: Record<string, unknown> = config;
 
   // Navigate to the parent object, creating intermediates as needed
@@ -106,24 +87,6 @@ function setConfigValue(config: Record<string, unknown>, key: string, value: str
 
   const lastPart = parts[parts.length - 1]!;
   current[lastPart] = coerceValue(value);
-}
-
-/**
- * Map user-facing keys to the actual config structure paths.
- */
-function mapKeyToPath(key: string): string {
-  switch (key) {
-    case 'analysis.severity_threshold':
-      return 'analyzers.config.severity_threshold';
-    case 'analysis.max_findings':
-      return 'analyzers.config.max_findings';
-    case 'reports.format':
-      return 'output.format';
-    case 'reports.output_dir':
-      return 'output.directory';
-    default:
-      return key;
-  }
 }
 
 /**
@@ -280,7 +243,6 @@ export function registerConfigCommand(program: Command): void {
 
           // Show a summary of what was validated
           console.log(`  ${bold('Project:')}     ${cyan(config.project.name)}`);
-          console.log(`  ${bold('Graph:')}       ${cyan(config.graph.provider)}`);
           console.log(`  ${bold('Output:')}      ${cyan(config.output.directory)}`);
           console.log(`  ${bold('Format:')}      ${cyan(config.output.format)}`);
 
@@ -385,14 +347,23 @@ export function registerConfigCommand(program: Command): void {
         return;
       }
 
-      const { config, projectRoot } = await loadConfig();
+      const { config, configPath: loadedFrom, projectRoot } = await loadConfig();
       const configObj = config as unknown as Record<string, unknown>;
       setConfigValue(configObj, key, value);
+      // The result must still be a config analyze can read (e.g. a known output format)
+      const checked = RecurrsiveConfigSchema.safeParse(configObj);
+      if (!checked.success) {
+        error(`Not set: ${checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+        process.exitCode = 1;
+        return;
+      }
 
-      const configPath = join(projectRoot, '.recurrsive', 'config.yaml');
-      await saveConfig(config, configPath);
+      // Into the file the config was read from, so the change is the one read next time
+      const configPath = loadedFrom ?? defaultConfigPath(projectRoot);
+      await saveConfig(checked.data, configPath);
 
       success(`Set ${bold(key)} = ${cyan(value)}`);
+      info(`Written to: ${dim(configPath)}`);
     });
 
   // ── config reset ─────────────────────────────────────────────
@@ -400,9 +371,9 @@ export function registerConfigCommand(program: Command): void {
     .command('reset')
     .description('Reset configuration to defaults')
     .action(async () => {
-      const { projectRoot } = await loadConfig();
-      const defaultConfig = getDefaultConfig();
-      const configPath = join(projectRoot, '.recurrsive', 'config.yaml');
+      const { config: current, configPath: loadedFrom, projectRoot } = await loadConfig();
+      const defaultConfig = getDefaultConfig(current.project.name); // the project keeps its name
+      const configPath = loadedFrom ?? defaultConfigPath(projectRoot);
 
       await saveConfig(defaultConfig, configPath);
 

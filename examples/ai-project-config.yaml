@@ -11,9 +11,6 @@ version: "1"
 project:
   name: my-ai-product
 
-graph:
-  provider: sqlite
-
 analyzers:
   enabled:
     - ai

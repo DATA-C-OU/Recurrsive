@@ -81,8 +81,8 @@ async function getGraphClient(create: boolean): Promise<{
   const { config, projectRoot } = await loadConfig();
   const outputDir = outputDirOf(config, projectRoot);
   const client = create
-    ? await createProjectGraph(config, outputDir)
-    : await openProjectGraph(config, outputDir);
+    ? await createProjectGraph(outputDir)
+    : await openProjectGraph(outputDir);
   if (!client) {
     throw new Error('No knowledge graph found. Run `recurrsive analyze` first.');
   }

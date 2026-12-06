@@ -1,20 +1,14 @@
 # Recurrsive: reference configuration
 #
-# Every key below is read by `recurrsive analyze`. Put this file at
-# .recurrsive/config.yaml (or recurrsive.config.yaml) in the project root;
-# `recurrsive init` writes one.
+# Every key below is read by `recurrsive analyze`, and nothing else is. Put
+# this file at .recurrsive/config.yaml (or .recurrsive/config.json, which
+# `recurrsive init` writes, or recurrsive.config.json) in the project root.
 
 version: "1"
 
 project:
   # Shown in reports and the knowledge graph
   name: my-service
-  repository: https://github.com/org/my-service
-
-graph:
-  # The knowledge graph is a SQLite file (default: .recurrsive/graph.db)
-  provider: sqlite
-  # connection_string: .recurrsive/graph.db
 
 analyzers:
   # Analyzer IDs or globs to run: ai, security, reliability, performance,
@@ -27,5 +21,6 @@ analyzers:
 output:
   # Report format written by analyze: markdown, json or sarif (--format overrides)
   format: markdown
-  # Where analyze writes findings.json, opportunities.json, analysis.json and reports/
+  # Where analyze writes findings.json, opportunities.json, analysis.json,
+  # reports/ and the knowledge graph (graph.db)
   directory: .recurrsive

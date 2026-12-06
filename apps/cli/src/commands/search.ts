@@ -38,7 +38,7 @@ async function getGraphClient(): Promise<{
 }> {
   const { config, projectRoot } = await loadConfig();
   // Opened with schema migration so the FTS index exists and the connection is live.
-  const client = await openProjectGraph(config, outputDirOf(config, projectRoot));
+  const client = await openProjectGraph(outputDirOf(config, projectRoot));
 
   return { client, projectRoot };
 }

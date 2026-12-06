@@ -8,7 +8,7 @@
  * - `opportunities.json` — `OpportunityManager.save()` format
  * - `analysis.json`      — run summary (project, commit, stats, counts…)
  * - `history.jsonl`      — one {@link RunRecord} per analyze run (appended)
- * - `graph.db`           — knowledge graph (SQLite provider)
+ * - `graph.db`           — knowledge graph (SQLite)
  *
  * @packageDocumentation
  */
@@ -161,41 +161,22 @@ export async function readRunHistory(outputDir: string): Promise<RunRecord[]> {
   return runs.sort((a, b) => a.analyzed_at.localeCompare(b.analyzed_at));
 }
 
-/**
- * Path of the SQLite graph database, resolved the same way for every command:
- * `graph.connection_string` from the project config when set, otherwise
- * `<output dir>/graph.db`.
- */
-export function graphDbPathOf(config: RecurrsiveConfig, outputDir: string): string {
-  const configured = (config.graph as Record<string, unknown>)['connection_string'];
-  return typeof configured === 'string' && configured ? configured : join(outputDir, 'graph.db');
-}
-
-/** Fail clearly unless the project config uses the SQLite graph (the only supported store). */
-export function assertSqliteGraph(config: RecurrsiveConfig): void {
-  const provider: string = config.graph.provider;
-  if (provider !== 'sqlite') {
-    throw new Error(
-      `Graph provider "${provider}" is not supported: the knowledge graph is stored in SQLite. ` +
-      'Set graph.provider to "sqlite" in the project config.',
-    );
-  }
+/** The project's knowledge graph: `graph.db` in the output directory. */
+export function graphDbPathOf(outputDir: string): string {
+  return join(outputDir, 'graph.db');
 }
 
 /** Create (or open) the project's SQLite knowledge graph, migrating the schema. */
-export function createProjectGraph(config: RecurrsiveConfig, outputDir: string): Promise<ExtendedGraphClient> {
-  assertSqliteGraph(config);
-  return createGraphClient({ provider: 'sqlite', sqlitePath: graphDbPathOf(config, outputDir) });
+export function createProjectGraph(outputDir: string): Promise<ExtendedGraphClient> {
+  return createGraphClient({ provider: 'sqlite', sqlitePath: graphDbPathOf(outputDir) });
 }
 
 /**
  * Open the knowledge graph written by `analyze`.
  *
  * @returns The client, or `null` when the database does not exist yet.
- * @throws {Error} When the project config names a provider other than SQLite.
  */
-export async function openProjectGraph(config: RecurrsiveConfig, outputDir: string): Promise<ExtendedGraphClient | null> {
-  assertSqliteGraph(config);
-  if (!existsSync(graphDbPathOf(config, outputDir))) return null;
-  return createProjectGraph(config, outputDir);
+export async function openProjectGraph(outputDir: string): Promise<ExtendedGraphClient | null> {
+  if (!existsSync(graphDbPathOf(outputDir))) return null;
+  return createProjectGraph(outputDir);
 }

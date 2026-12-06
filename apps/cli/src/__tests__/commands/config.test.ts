@@ -25,6 +25,7 @@ vi.mock('../../config/loader.js', () => ({
   loadConfig: vi.fn(),
   saveConfig: vi.fn().mockResolvedValue(undefined),
   getDefaultConfig: vi.fn(),
+  defaultConfigPath: vi.fn((root: string) => `${root}/.recurrsive/config.json`),
 }));
 
 vi.mock('@recurrsive/core', () => {
@@ -79,11 +80,7 @@ import {
 const validConfig = {
   version: '1',
   project: { name: 'test-project' },
-  graph: { provider: 'sqlite' as const },
-  collectors: [],
-  analyzers: { enabled: ['*'], disabled: [], config: {} },
-  governance: {},
-  policies: [],
+  analyzers: { enabled: ['*'], disabled: [] },
   output: { format: 'markdown', directory: '.recurrsive' },
 };
 
@@ -172,7 +169,7 @@ describe('registerConfigCommand', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    (loadConfig as Mock).mockResolvedValue(withConfigFile);
+    (loadConfig as Mock).mockResolvedValue({ ...withConfigFile, config: structuredClone(validConfig) });
     consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     processExitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as any);
@@ -267,12 +264,12 @@ describe('registerConfigCommand', () => {
       const { runValidate } = createFakeProgram();
       await runValidate();
 
-      // Should display project name and graph provider
+      // Should display the project name and the output format
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('test-project'),
       );
       expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('sqlite'),
+        expect.stringContaining('markdown'),
       );
     });
 
@@ -282,7 +279,7 @@ describe('registerConfigCommand', () => {
         error: {
           issues: [
             { path: ['project', 'name'], message: 'Required' },
-            { path: ['graph', 'provider'], message: 'Invalid enum value' },
+            { path: ['output', 'format'], message: 'Invalid enum value' },
           ],
         },
       });
@@ -297,7 +294,7 @@ describe('registerConfigCommand', () => {
         expect.stringContaining('project.name'),
       );
       expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('graph.provider'),
+        expect.stringContaining('output.format'),
       );
       expect(processExitSpy).toHaveBeenCalledWith(1);
     });
@@ -381,26 +378,23 @@ describe('registerConfigCommand', () => {
   describe('config get', () => {
     it('displays value for known key', async () => {
       const { runGet } = createFakeProgram();
-      await runGet('graph.provider');
+      await runGet('output.format');
 
       expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('graph.provider'),
-      );
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('sqlite'),
-      );
-    });
-
-    it('displays output.format value via reports.format alias', async () => {
-      const { runGet } = createFakeProgram();
-      await runGet('reports.format');
-
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('reports.format'),
+        expect.stringContaining('output.format'),
       );
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('markdown'),
       );
+    });
+
+    it('knows no key that nothing reads (graph.provider, governance.*, reports.*)', async () => {
+      for (const key of ['graph.provider', 'governance.pii_detection', 'reports.format', 'analysis.max_findings']) {
+        vi.clearAllMocks();
+        const { runGet } = createFakeProgram();
+        await runGet(key);
+        expect(termError).toHaveBeenCalledWith(expect.stringContaining('Unknown config key'));
+      }
     });
 
     it('shows error for unknown key', async () => {
@@ -418,7 +412,7 @@ describe('registerConfigCommand', () => {
       await runGet('bad.key');
 
       expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('graph.provider'),
+        expect.stringContaining('output.format'),
       );
     });
   });
@@ -426,17 +420,39 @@ describe('registerConfigCommand', () => {
   // ── config set ─────────────────────────────────────────────────────────
 
   describe('config set', () => {
-    it('updates value and saves config', async () => {
+    it('updates the value in the file the config was read from', async () => {
+      const saved = { ...validConfig, output: { ...validConfig.output, format: 'json' } };
+      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: saved });
       const { runSet } = createFakeProgram();
-      await runSet('graph.provider', 'postgresql_age');
+      await runSet('output.format', 'json');
 
-      expect(saveConfig).toHaveBeenCalled();
-      expect(success).toHaveBeenCalledWith(
-        expect.stringContaining('graph.provider'),
-      );
-      expect(success).toHaveBeenCalledWith(
-        expect.stringContaining('postgresql_age'),
-      );
+      expect(saveConfig).toHaveBeenCalledWith(saved, '/project/.recurrsive/config.json');
+      expect(success).toHaveBeenCalledWith(expect.stringContaining('output.format'));
+      expect(success).toHaveBeenCalledWith(expect.stringContaining('json'));
+    });
+
+    it('keeps a YAML config YAML: writes the file it read', async () => {
+      (loadConfig as Mock).mockResolvedValue({ ...withConfigFile, config: structuredClone(validConfig), configPath: '/project/.recurrsive/config.yaml' });
+      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
+      const { runSet } = createFakeProgram();
+      await runSet('output.directory', 'out');
+      expect(saveConfig).toHaveBeenCalledWith(validConfig, '/project/.recurrsive/config.yaml');
+    });
+
+    it('writes .recurrsive/config.json when there is no config yet', async () => {
+      (loadConfig as Mock).mockResolvedValue({ ...withoutConfigFile, config: structuredClone(validConfig) });
+      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
+      const { runSet } = createFakeProgram();
+      await runSet('project.name', 'web');
+      expect(saveConfig).toHaveBeenCalledWith(validConfig, '/project/.recurrsive/config.json');
+    });
+
+    it('refuses a value analyze could not read, and saves nothing', async () => {
+      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: false, error: { issues: [{ path: ['output', 'format'], message: 'Invalid enum value' }] } });
+      const { runSet } = createFakeProgram();
+      await runSet('output.format', 'pdf');
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining('Not set: output.format: Invalid enum value'));
+      expect(saveConfig).not.toHaveBeenCalled();
     });
 
     it('shows error for unknown key', async () => {
@@ -450,15 +466,6 @@ describe('registerConfigCommand', () => {
       expect(saveConfig).not.toHaveBeenCalled();
     });
 
-    it('writes config to .recurrsive/config.yaml', async () => {
-      const { runSet } = createFakeProgram();
-      await runSet('output.format', 'json');
-
-      expect(saveConfig).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('.recurrsive/config.yaml'),
-      );
-    });
   });
 
   // ── config reset ───────────────────────────────────────────────────────
@@ -471,11 +478,8 @@ describe('registerConfigCommand', () => {
       const { runReset } = createFakeProgram();
       await runReset();
 
-      expect(getDefaultConfig).toHaveBeenCalled();
-      expect(saveConfig).toHaveBeenCalledWith(
-        defaultCfg,
-        expect.stringContaining('.recurrsive/config.yaml'),
-      );
+      expect(getDefaultConfig).toHaveBeenCalledWith('test-project'); // the project keeps its name
+      expect(saveConfig).toHaveBeenCalledWith(defaultCfg, '/project/.recurrsive/config.json');
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('reset to defaults'),
       );
@@ -489,7 +493,7 @@ describe('registerConfigCommand', () => {
       await runReset();
 
       expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('.recurrsive/config.yaml'),
+        expect.stringContaining('.recurrsive/config.json'),
       );
     });
   });

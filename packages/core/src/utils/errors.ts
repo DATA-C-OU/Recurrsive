@@ -58,35 +58,6 @@ export class RecurrsiveError extends Error {
 }
 
 /**
- * Error thrown by collectors when data ingestion fails.
- *
- * @example
- * ```ts
- * throw new CollectorError('GitHub API rate-limited', 'RATE_LIMIT', 'github');
- * ```
- */
-export class CollectorError extends RecurrsiveError {
-  /** ID of the collector that failed. */
-  public readonly collectorId: string;
-
-  /**
-   * @param message - Human-readable error message.
-   * @param code - Machine-readable error code.
-   * @param collectorId - ID of the failing collector.
-   * @param cause - Optional underlying cause.
-   */
-  constructor(message: string, code: string, collectorId: string, cause?: unknown) {
-    super(message, code, cause);
-    this.name = 'CollectorError';
-    this.collectorId = collectorId;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return { ...super.toJSON(), collectorId: this.collectorId };
-  }
-}
-
-/**
  * Error thrown by analyzers when analysis fails.
  *
  * @example

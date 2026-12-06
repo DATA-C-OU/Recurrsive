@@ -75,24 +75,6 @@ export {
   type AnalyzerMetadata,
 } from './analyzers.js';
 
-// Collectors
-export {
-  CollectorTypeSchema,
-  CollectorStatusSchema,
-  CollectorMetadataSchema,
-  type CollectorType,
-  type CollectorStatus,
-  type CollectorError,
-  type CollectorRunMetadata,
-  type CollectorResult,
-  type CollectorCredentials,
-  type DataGovernance,
-  type CollectorSchedule,
-  type CollectorConfig,
-  type Collector,
-  type CollectorMetadata,
-} from './collectors.js';
-
 // Evolution
 export {
   MaturityDimensionSchema,

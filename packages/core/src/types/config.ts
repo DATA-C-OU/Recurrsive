@@ -1,84 +1,38 @@
 import { z } from 'zod';
 
 /**
- * Top-level configuration schema for a Recurrsive project.
- *
- * Typically stored as `recurrsive.config.json` or `recurrsive.yaml`
- * at the project root.
+ * A project's Recurrsive configuration: what `recurrsive analyze` reads, and
+ * nothing else. Kept at `.recurrsive/config.json` (written by `recurrsive
+ * init`), `.recurrsive/config.yaml` / `.yml`, or `recurrsive.config.json` at
+ * the project root. The knowledge graph is `graph.db` in the output
+ * directory. Keys this schema does not name are dropped when it is read.
  */
 export const RecurrsiveConfigSchema = z.object({
   /** Config schema version. */
   version: z.string().default('1'),
 
-  /** Project-level metadata. */
+  /** The project, as reports and the knowledge graph name it. */
   project: z.object({
     /** Project display name. */
     name: z.string(),
-    /** Optional description. */
-    description: z.string().optional(),
-    /** Remote repository URL. */
-    repository: z.string().optional(),
   }),
 
-  /** Knowledge graph storage configuration. */
-  graph: z.object({
-    /** Graph provider backend (SQLite). */
-    provider: z.enum(['sqlite']).default('sqlite'),
-    /** SQLite graph file path (default: .recurrsive/graph.db). */
-    connection_string: z.string().optional(),
-  }),
-
-  /** Collectors to run. */
-  collectors: z
-    .array(
-      z.object({
-        /** Collector type identifier. */
-        type: z.string(),
-        /** Whether this collector is enabled. */
-        enabled: z.boolean().default(true),
-        /** Collector-specific configuration. */
-        config: z.record(z.unknown()),
-      }),
-    )
-    .default([]),
-
-  /** Analyzer configuration. */
+  /** Which analyzers run (`--analyzers` on the command line overrides both lists). */
   analyzers: z
     .object({
-      /** Glob patterns of analyzer IDs to enable (`['*']` = all). */
+      /** Analyzer IDs or globs to run (`['*']` = all). */
       enabled: z.array(z.string()).default(['*']),
-      /** Glob patterns of analyzer IDs to disable. */
+      /** Analyzer IDs or globs to skip. */
       disabled: z.array(z.string()).default([]),
-      /** Per-analyzer configuration overrides keyed by analyzer ID. */
-      config: z.record(z.record(z.unknown())).default({}),
     })
     .default({}),
 
-  /** Data governance settings. */
-  governance: z
-    .object({
-      /** Enable automatic PII detection. */
-      pii_detection: z.boolean().default(true),
-      /** Property keys to mask in output. */
-      masked_fields: z.array(z.string()).default([]),
-      /** Glob patterns of files to exclude from collection. */
-      excluded_patterns: z.array(z.string()).default([]),
-      /** Write an audit log of all data access. */
-      audit_log: z.boolean().default(true),
-      /** Maximum data retention in days. */
-      retention_days: z.number().default(90),
-    })
-    .default({}),
-
-  /** Paths to policy definition files. */
-  policies: z.array(z.string()).default([]),
-
-  /** Output configuration. */
+  /** What `analyze` writes, and where. */
   output: z
     .object({
-      /** Output format. */
-      format: z.enum(['json', 'markdown', 'sarif', 'html']).default('markdown'),
-      /** Output directory (relative to project root). */
+      /** Report format analyze writes (`--format` overrides; HTML: `recurrsive report --format html`). */
+      format: z.enum(['json', 'markdown', 'sarif']).default('markdown'),
+      /** Output directory, relative to the project root: results, reports and graph.db. */
       directory: z.string().default('.recurrsive'),
     })
     .default({}),

@@ -5,9 +5,6 @@ version: "1"
 project:
   name: my-typescript-app
 
-graph:
-  provider: sqlite
-
 analyzers:
   enabled: ["*"]
   disabled: []

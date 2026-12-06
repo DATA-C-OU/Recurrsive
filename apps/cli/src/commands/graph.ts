@@ -40,7 +40,7 @@ async function getGraphClient(): Promise<{
   projectRoot: string;
 }> {
   const { config, projectRoot } = await loadConfig();
-  const client = await openProjectGraph(config, outputDirOf(config, projectRoot));
+  const client = await openProjectGraph(outputDirOf(config, projectRoot));
   return { client, projectRoot };
 }
 

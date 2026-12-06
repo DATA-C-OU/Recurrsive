@@ -187,34 +187,9 @@ async function detectProject(dir: string): Promise<DetectedProject> {
 function buildConfig(project: DetectedProject): RecurrsiveConfig {
   return RecurrsiveConfigSchema.parse({
     version: '1',
-    project: {
-      name: project.name,
-      description: `Recurrsive analysis for ${project.name}`,
-    },
-    graph: {
-      provider: 'sqlite',
-    },
-    collectors: [
-      { type: 'git', enabled: true, config: {} },
-      { type: 'documentation', enabled: true, config: {} },
-    ],
-    analyzers: {
-      enabled: ['*'],
-      disabled: [],
-      config: {},
-    },
-    governance: {
-      pii_detection: true,
-      masked_fields: [],
-      excluded_patterns: ['node_modules/**', 'dist/**', '.git/**', 'coverage/**', '__pycache__/**'],
-      audit_log: true,
-      retention_days: 90,
-    },
-    policies: [],
-    output: {
-      format: 'markdown',
-      directory: '.recurrsive',
-    },
+    project: { name: project.name },
+    analyzers: { enabled: ['*'], disabled: [] },
+    output: { format: 'markdown', directory: '.recurrsive' },
   });
 }
 

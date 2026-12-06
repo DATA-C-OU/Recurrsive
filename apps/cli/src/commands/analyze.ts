@@ -144,7 +144,7 @@ export function registerAnalyzeCommand(program: Command): void {
 
       if (opts.graph) {
         try {
-          const graph = await createProjectGraph(config, outputDir);
+          const graph = await createProjectGraph(outputDir);
           try {
             if (graph.syncSnapshot) {
               const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
