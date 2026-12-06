@@ -104,7 +104,7 @@ async function readMessage(res: Response, fallback: string): Promise<string> {
 }
 
 async function fetchSession(): Promise<AuthUser | null> {
-  const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' });
+  const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
   if (!res.ok) throw new Error(await readMessage(res, 'Could not check the session'));
   const body = (await res.json()) as { data?: { user?: unknown } };
   return toAuthUser(body.data?.user);
@@ -155,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ username, password }),
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(45_000),
       });
       if (!res.ok) {
         setError(await readMessage(res, 'Sign-in failed'));
@@ -179,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async (): Promise<LogoutResult> => {
     let result: LogoutResult = { revoked: false, message: 'The dashboard could not be reached to sign out.' };
     try {
-      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
       if (res.ok) {
         const body = (await res.json()) as { data?: { revoked?: boolean; message?: string | null } };
         result = { revoked: body.data?.revoked === true, message: body.data?.message ?? null };

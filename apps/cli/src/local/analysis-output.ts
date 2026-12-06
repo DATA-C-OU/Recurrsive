@@ -43,6 +43,12 @@ export interface AnalysisSummaryFile {
   graph: { entities: number; relationships: number };
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
   counts: { findings: number; opportunities: number };
+  /** Locations suppressed in the repository, suppressions that matched nothing, and those that cannot apply. */
+  suppressions?: {
+    applied: Array<{ rule_id: string; file: string; line?: number; reason: string; by: string }>;
+    unused: Array<{ rules: string[]; reason: string; at: string }>;
+    invalid: Array<{ at: string; text: string; problem: string }>;
+  };
   /** The production metrics read for this run (`--metrics-url`), never the token. */
   production?: {
     ok: boolean;

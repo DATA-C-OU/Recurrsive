@@ -22,7 +22,8 @@ import type {
   RuleFeedback,
 } from '@recurrsive/core';
 import { nowISO } from '@recurrsive/core';
-import { createDefaultAnalyzers } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
+import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -52,6 +53,14 @@ export interface AnalysisRun {
   /** Ranked, highest priority first. */
   opportunities: Opportunity[];
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
+  /**
+   * The rules this analysis checked (the analyzers that ran, less disabled
+   * rules). An opportunity of any other rule was not checked, so its absence
+   * says nothing about whether it was fixed.
+   */
+  rulesRun: string[];
+  /** What suppressions written in the repository took out, and those that matched nothing or cannot apply. */
+  suppressions: Pick<SuppressionResult, 'applied' | 'unused' | 'invalid'>;
   startedAt: string;
   durationMs: number;
 }
@@ -167,6 +176,10 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     }
   }
 
+  // Locations the team accepted on purpose (recurrsive-ignore comments, .recurrsiveignore)
+  const suppressed = applySuppressions(findings, facts.suppressions, facts.invalidSuppressions, new Set(allRules().map((r) => r.id)));
+  findings.splice(0, findings.length, ...suppressed.findings);
+
   stage('opportunities', `${findings.length} findings`);
   const opportunities = rankOpportunities(buildOpportunities(findings, {
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
@@ -175,6 +188,8 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
+    rulesRun: ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules.map((r) => r.id)).filter((id) => !(options.disabledRules ?? []).includes(id)).sort(),
+    suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,
     durationMs: Date.now() - started,
   };

@@ -431,7 +431,7 @@ describe ('SSO endpoints', () => {
     expect(res.statusCode).toBe(404);
     const body = res.json();
     expect(body.error).toBe('Not Found');
-    expect(body.message).toBe('Session not found');
+    expect(body.message).toBe('No live SSO session with that ID.');
   });
 
   it ('SSO login returns redirect URL', async () => {

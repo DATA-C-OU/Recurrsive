@@ -18,7 +18,7 @@ import { registerRoutes } from './routes/index.js';
 import { registerWebSocket } from './ws/index.js';
 import { registerRateLimit } from './middleware/rate-limit.js';
 import { registerErrorHandler } from './middleware/error-handler.js';
-import { registerAuditMiddleware } from './middleware/audit.js';
+import { redactRequestUrl, registerAuditMiddleware } from './middleware/audit.js';
 import { optionalAuth } from './middleware/auth.js';
 import { registerAccessControl } from './middleware/access.js';
 import { assertSecureConfig } from './config/security.js';
@@ -79,7 +79,14 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   assertSecureConfig();
 
   const app = Fastify({
-    logger: options?.logger ?? true,
+    logger: options?.logger === false ? false : {
+      serializers: {
+        // Credentials never reach the logs: the WebSocket ?token=, an invite link's token
+        req: (req: { method?: string; url?: string; hostname?: string; ip?: string }) => ({
+          method: req.method, url: redactRequestUrl(req.url ?? ''), hostname: req.hostname, remoteAddress: req.ip,
+        }),
+      },
+    },
     // Which X-Forwarded-* hops to believe. Unset: none (direct exposure).
     // Behind one reverse proxy (EasyPanel/Traefik, nginx): TRUST_PROXY=1.
     trustProxy: parseTrustProxy(process.env['TRUST_PROXY']),
@@ -90,6 +97,8 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
   await store.initialize();
+  // Earlier releases kept SSO session tokens in clear here; sessions live in auth_sessions now
+  await store.clear('sso_sessions');
 
   // SAML IdPs POST application/x-www-form-urlencoded to the ACS endpoint
   await app.register(formbody);

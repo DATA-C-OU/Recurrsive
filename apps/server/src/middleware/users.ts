@@ -328,6 +328,8 @@ export async function findOrCreateSSOUser(
   // Use email index for O(1) lookup
   const existingUser = await findUserByEmail(email);
   if (existingUser && existingUser.authMethod === 'sso' && existingUser.ssoProvider === provider) {
+    // Disabled here stays disabled, whatever the identity provider says
+    if (existingUser.status !== 'active') return toPublicUser(existingUser);
     // Update role if changed
     if (existingUser.role !== role) {
       existingUser.role = role;

@@ -20,7 +20,7 @@
  */
 
 import { type NextRequest, NextResponse } from 'next/server';
-import { isSameOriginRequest, readSessionToken, refreshIfExpiring, setSessionCookie, upstreamBaseUrl } from '@/lib/server/session';
+import { isSameOriginRequest, PROXY_TIMEOUT_MS, readSessionToken, refreshIfExpiring, setSessionCookie, upstreamBaseUrl, upstreamFailure } from '@/lib/server/session';
 
 /** Request headers never forwarded upstream. */
 const SKIP_REQUEST_HEADERS = new Set([
@@ -81,6 +81,7 @@ async function handler(
       body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined,
       cache: 'no-store',
       redirect: 'manual',
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     });
 
     const responseHeaders = new Headers();
@@ -96,12 +97,9 @@ async function handler(
     if (refreshed) setSessionCookie(proxied, request, refreshed);
     return proxied;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const { status, message } = upstreamFailure(error, PROXY_TIMEOUT_MS);
     console.error(`[API Proxy] Failed to proxy ${request.method} ${targetPath}: ${message}`);
-    return NextResponse.json(
-      { error: 'Bad Gateway', message: `The Recurrsive API server could not be reached (${message}).` },
-      { status: 502 },
-    );
+    return NextResponse.json({ error: status === 504 ? 'Gateway Timeout' : 'Bad Gateway', message }, { status });
   }
 }
 

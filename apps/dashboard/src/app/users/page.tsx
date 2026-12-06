@@ -340,6 +340,8 @@ function InvitesPanel() {
   const invites = useApi(() => getInvites(), []);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The invite just created, with its link: shown this once (the server keeps only a hash of the token). */
+  const [created, setCreated] = useState<Invite | null>(null);
 
   async function copy(token: string) {
     try {
@@ -353,7 +355,28 @@ function InvitesPanel() {
   return (
     <div className="space-y-4">
       <Section title="Invite someone" description="The server does not send email; share the invite link with the person.">
-        <InviteForm onCreated={invites.reload} />
+        <InviteForm
+          onCreated={(invite) => {
+            setCreated(invite);
+            setCopied(null);
+            invites.reload();
+          }}
+        />
+        {created?.token && (
+          <div role="status" className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+            <p className="text-sm text-text-primary">
+              Invite link for {created.email} ({created.role}). Copy it now: it is shown only once, and anyone with it can join as{' '}
+              {created.role} until {formatDateTime(created.expiresAt)}.
+            </p>
+            <p className="mt-2 break-all text-xs text-text-secondary">
+              <code>{inviteLink(created.token)}</code>
+            </p>
+            <button type="button" onClick={() => copy(created.token!)} className={`${buttonClass('secondary', 'sm')} mt-2`}>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              {copied === created.token ? 'Copied' : 'Copy link'}
+            </button>
+          </div>
+        )}
       </Section>
       {error && (
         <p role="alert" className="text-sm text-red-200">
@@ -374,17 +397,13 @@ function InvitesPanel() {
                       {i.status} · created {formatDateTime(i.createdAt)} · expires {formatDateTime(i.expiresAt)}
                     </p>
                     {i.status === 'pending' && (
-                      <p className="mt-1 break-all text-xs text-text-secondary">
-                        <code>{inviteLink(i.token)}</code>
+                      <p className="mt-1 text-xs text-text-secondary">
+                        The link was shown once, when the invite was created. Lost it? Revoke this invite and create a new one.
                       </p>
                     )}
                   </div>
                   {i.status === 'pending' && (
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => copy(i.token)} className={buttonClass('secondary', 'sm')}>
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        {copied === i.token ? 'Copied' : 'Copy link'}
-                      </button>
                       <button
                         type="button"
                         onClick={async () => {

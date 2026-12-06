@@ -15,15 +15,17 @@ import {
   readSessionToken,
   setSessionCookie,
   upstreamBaseUrl,
+  upstreamFailure,
+  UPSTREAM_TIMEOUT_MS,
 } from './session';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
 function unreachable(err: unknown): NextResponse {
-  const message = err instanceof Error ? err.message : String(err);
+  const { status, message } = upstreamFailure(err, UPSTREAM_TIMEOUT_MS);
   return NextResponse.json(
-    errorBody('Bad Gateway', `The Recurrsive API server could not be reached (${message}).`),
-    { status: 502, headers: NO_STORE },
+    errorBody(status === 504 ? 'Gateway Timeout' : 'Bad Gateway', message),
+    { status, headers: NO_STORE },
   );
 }
 
@@ -49,6 +51,7 @@ export async function exchangeCredentials(request: NextRequest, upstreamPath: st
       headers: { 'content-type': 'application/json', ...clientContextHeaders(request) },
       body: await request.text(),
       cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch (err) {
     return unreachable(err);
@@ -87,6 +90,7 @@ export async function logout(request: NextRequest): Promise<NextResponse> {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, ...clientContextHeaders(request) },
         cache: 'no-store',
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       // 401 means the session had already ended server-side; nothing left to revoke.
       if (!upstream.ok && upstream.status !== 401) {
@@ -118,6 +122,7 @@ export async function currentSession(request: NextRequest): Promise<NextResponse
     upstream = await fetch(`${upstreamBaseUrl()}/api/v1/auth/me`, {
       headers: { authorization: `Bearer ${token}`, ...clientContextHeaders(request) },
       cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch (err) {
     return unreachable(err);

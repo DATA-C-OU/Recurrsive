@@ -11,10 +11,11 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { generateId, nowISO } from '@recurrsive/core';
+import { nowISO } from '@recurrsive/core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { findOrCreateSSOUser } from '../middleware/users.js';
+import { findOrCreateSSOUser, findUserById } from '../middleware/users.js';
+import { revokeSession, type Session } from '../middleware/sessions.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import {
   acsUrl,
@@ -33,13 +34,6 @@ export type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
 
 /** Supported identity providers. */
 export type IdentityProvider = 'okta' | 'auth0' | 'azure-ad' | 'google-workspace' | 'custom';
-
-/** Active SSO session. */
-interface SSOSession {
-  assertion: SAMLAssertion;
-  token: string;
-  createdAt: string;
-}
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -242,20 +236,19 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       autoProvision,
     );
 
-    // Use the store user ID if available, otherwise fall back to assertion
-    const userId = ssoUser?.id ?? assertion.userId;
-    const username = ssoUser?.username ?? assertion.userId;
+    // Only an active Recurrsive account signs in: never one disabled here, never an identity with no account
+    if (!ssoUser) {
+      return reply.status(403).send({ error: 'Forbidden', message: `No Recurrsive account for ${assertion.email}; an admin can invite you or turn on automatic provisioning for this provider.` });
+    }
+    if (ssoUser.status !== 'active') {
+      return reply.status(403).send({ error: 'Forbidden', message: 'This account is disabled in Recurrsive.' });
+    }
+    const userId = ssoUser.id;
+    const username = ssoUser.username;
 
-    // Create JWT token for the SSO user
-    const { token } = await issueSessionToken({ id: userId, role, username }, request, 'sso');
-
-    // Store session
-    const sessionId = generateId();
-    await store.set<SSOSession>('sso_sessions', sessionId, {
-      assertion,
-      token,
-      createdAt: nowISO(),
-    });
+    // A server-side session like any sign-in (revocable, listed, ended on logout); the token is never stored
+    const { token, session } = await issueSessionToken({ id: userId, role, username }, request, 'sso', request.params.provider);
+    const sessionId = session.id;
 
     return reply.send({
       data: {
@@ -275,47 +268,29 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // List active SSO sessions
+  // Live SSO sessions (the server-side sessions SSO sign-ins started)
   app.get('/api/v1/sso/sessions', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const allSessions = await store.all<SSOSession>('sso_sessions');
-    // The original returned sessionId as the map key. Since we store
-    // sessions with their ID as the key and it's also embedded in the
-    // data implicitly via the assertion.id, we need a way to recover
-    // the session ID. We'll use store.list to get data, but we need keys.
-    // Best approach: include the sessionId in the stored object.
-    // For backward compat, we reconstruct from assertion data.
-
-    // Actually, looking at the original code more carefully, the session
-    // objects don't contain their own ID — the Map key was the sessionId.
-    // Since store doesn't expose keys, we need to adjust: when storing a
-    // session, we should include the sessionId in the value. Let's check
-    // the callback handler above — we now store with sessionId as key.
-    // We need the key back in the list. Let's augment the stored session
-    // with its own ID.
-
-    // We'll list sessions and note that the session ID was used as the
-    // store key. Since we can't retrieve keys from await store.all(), we
-    // refactor to embed sessionId in the session record.
-
-    // For now, use the assertion.id as a proxy, which is unique per session.
-    const sessions = allSessions.map((session) => ({
-      sessionId: session.assertion.id,
-      userId: session.assertion.userId,
-      email: session.assertion.email,
-      provider: session.assertion.issuer,
-      createdAt: session.createdAt,
-      expiresAt: session.assertion.expiresAt,
-    }));
-
+    const now = Date.now();
+    const live = (await store.all<Session>('auth_sessions'))
+      .filter((x) => x.method === 'sso' && !x.revokedAt && Date.parse(x.expiresAt) > now)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const sessions = await Promise.all(live.map(async (x) => ({
+      sessionId: x.id,
+      userId: x.userId,
+      email: (await findUserById(x.userId))?.email ?? x.username ?? x.userId,
+      provider: x.provider ?? 'sso',
+      createdAt: x.createdAt,
+      expiresAt: x.expiresAt,
+    })));
     return reply.send({ data: sessions, total: sessions.length });
   });
 
-  // Revoke SSO session
+  // End an SSO session (its token stops working at once)
   app.delete<{ Params: { id: string } }>('/api/v1/sso/sessions/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
-    if (!await store.has('sso_sessions', request.params.id)) {
-      return reply.status(404).send({ error: 'Not Found', message: 'Session not found' });
+    const session = await store.get<Session>('auth_sessions', request.params.id);
+    if (!session || session.method !== 'sso' || !(await revokeSession(session.id))) {
+      return reply.status(404).send({ error: 'Not Found', message: 'No live SSO session with that ID.' });
     }
-    await store.delete('sso_sessions', request.params.id);
     return reply.status(204).send();
-  });
+  })
 }

@@ -77,6 +77,7 @@ function SetupForm({ tokenRequired }: { tokenRequired: boolean }) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(45_000),
         body: JSON.stringify({
           username: username.trim(),
           email: email.trim(),

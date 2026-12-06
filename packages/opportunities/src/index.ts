@@ -30,4 +30,4 @@ export type { PhaseName, RoadmapEntry, RoadmapPhase, Roadmap } from './roadmap.j
 
 // Outcome verification and calibration feedback
 export { reconcileOpportunities, ruleFeedback } from './outcomes.js';
-export type { Outcome, OutcomeKind, ReconcileResult } from './outcomes.js';
+export type { Outcome, OutcomeKind, ReconcileResult, ReconcileScope } from './outcomes.js';

@@ -14,7 +14,7 @@ import type { AnalysisHistoryEntry } from './state.js';
 export interface StoredOutcome {
   opportunityId: string;
   ruleId: string;
-  kind: 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
+  kind: 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
   before: number;
   after: number;
   at: string;
@@ -76,6 +76,7 @@ const OUTCOME_EVENT: Record<Exclude<StoredOutcome['kind'], 'new'>, { type: Timel
   progress: { type: 'progress', title: 'Progress', change: 'progress' },
   regressed: { type: 'regression', title: 'Regression', change: 'regressed' },
   resolved_untracked: { type: 'no_longer_detected', title: 'No longer detected', change: 'no_longer_detected' },
+  suppressed: { type: 'no_longer_detected', title: 'Suppressed in the repository', change: 'no_longer_detected' },
 };
 
 function plural(n: number, word: string): string {

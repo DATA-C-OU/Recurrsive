@@ -23,6 +23,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
 import { createServer as createApiServer } from '@recurrsive/server';
 import { createToken } from '@recurrsive/server/dist/middleware/auth.js';
+import { createUser } from '@recurrsive/server/dist/middleware/users.js';
 import { createServer as createMcpServer } from '../server.js';
 import { WEBHOOK_EVENTS } from '../server-types.js';
 
@@ -140,7 +141,9 @@ beforeAll(async () => {
   app = await createApiServer({ logger: false, rateLimitMax: 0 });
   await app.listen({ port: 0, host: '127.0.0.1' });
   apiUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
-  adminAuth = { authorization: `Bearer ${createToken('mcp-e2e-admin', 'admin')}` };
+  // An API key acts for a real, active user (a key whose owner is gone stops working)
+  const owner = await createUser({ username: 'mcp-e2e-admin', email: 'mcp-e2e-admin@example.com', password: 'A-long-enough-passw0rd!', role: 'admin' });
+  adminAuth = { authorization: `Bearer ${createToken(owner.id, 'admin', undefined, 'mcp-e2e-admin')}` };
 
   const created = await api('POST', '/api/v1/api-keys', { name: 'MCP end-to-end test' });
   apiKey = created.data.key;

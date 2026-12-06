@@ -11,6 +11,7 @@
  * @packageDocumentation
  */
 
+import { decryptSecret, encryptSecret } from '../secret-box.js';
 import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes } from 'node:crypto';
 import { authMiddleware } from '../middleware/auth.js';
@@ -52,7 +53,9 @@ export interface WebhookRegistration {
   events: WebhookEvent[];
   /** Whether the webhook is active. */
   active: boolean;
-  /** Optional secret for HMAC signing. */
+  /** HMAC signing secret, encrypted with SECRETS_ENCRYPTION_KEY. */
+  secretEnc?: string;
+  /** Webhooks registered before secrets were encrypted kept the secret itself. */
   secret?: string;
   /** ISO timestamp of creation. */
   created_at: string;
@@ -127,6 +130,19 @@ async function generateWebhookId(): Promise<string> {
 // ---------------------------------------------------------------------------
 // HTTP delivery
 // ---------------------------------------------------------------------------
+
+/** The secret a webhook's deliveries are signed with (stored encrypted; older ones in clear). */
+function signingSecret(hook: WebhookRegistration): string | undefined {
+  if (hook.secretEnc) {
+    try {
+      return decryptSecret(hook.secretEnc);
+    } catch {
+      // The key changed since the secret was saved: send unsigned rather than with a wrong signature
+      return undefined;
+    }
+  }
+  return hook.secret;
+}
 
 /**
  * Deliver a webhook payload via HTTP POST.
@@ -259,7 +275,7 @@ export async function dispatchWebhookEvent(
 
   await Promise.allSettled(
     active.map(async (hook) => {
-      const result = await deliverWithRetry(hook.url, hook.secret, payload);
+      const result = await deliverWithRetry(hook.url, signingSecret(hook), payload);
 
       // Update counters on the current record (it may have changed meanwhile)
       const current = await store.get<WebhookRegistration>('webhooks', hook.id);
@@ -308,7 +324,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(200).send({
       data: hooks.map((h) => ({
         ...h,
-        secret: h.secret ? '***' : undefined, // never expose secrets
+        secret: h.secretEnc || h.secret ? '***' : undefined, // never expose secrets
       })),
       total: hooks.length,
     });
@@ -371,7 +387,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       url,
       events,
       active: true,
-      secret,
+      ...(secret ? { secretEnc: encryptSecret(secret) } : {}),
       created_at: new Date().toISOString(),
       delivery_count: 0,
       failure_count: 0,
@@ -382,7 +398,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(201).send({
       data: {
         ...hook,
-        secret: hook.secret ? '***' : undefined,
+        secret: hook.secretEnc || hook.secret ? '***' : undefined,
       },
     });
   });
@@ -466,7 +482,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(200).send({
       data: {
         ...hook,
-        secret: hook.secret ? '***' : undefined,
+        secret: hook.secretEnc || hook.secret ? '***' : undefined,
       },
     });
   });
@@ -501,7 +517,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       };
 
       // Actually deliver the payload over HTTP
-      const result = await deliverWebhook(hook.url, hook.secret, testPayload);
+      const result = await deliverWebhook(hook.url, signingSecret(hook), testPayload);
 
       // Update webhook counters
       hook.delivery_count++;

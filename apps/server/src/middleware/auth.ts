@@ -17,7 +17,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHookHandler } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import type { Role } from './rbac.js';
+import { hasMinRole, type Role } from './rbac.js';
+import { findUserById } from './users.js';
 import { validateApiKey } from './api-keys.js';
 import { activeSession, startSession } from './sessions.js';
 import type { Session } from './sessions.js';
@@ -252,14 +253,18 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
   const apiKey = request.headers['x-api-key'];
   if (typeof apiKey === 'string' && apiKey.length > 0) {
     const keyInfo = await validateApiKey(apiKey);
-    if (keyInfo) {
-      return {
-        id: keyInfo.userId,
-        role: keyInfo.role,
-        authMethod: 'api-key',
-      };
-    }
-    return null;
+    if (!keyInfo) return null;
+    // A key acts for its owner, as the owner is now: not at all once the owner is
+    // deleted or disabled, and never above the owner's current role.
+    const owner = await findUserById(keyInfo.userId);
+    if (!owner || owner.status === 'disabled') return null;
+    const ownerRole = owner.role as Role;
+    return {
+      id: keyInfo.userId,
+      role: hasMinRole(ownerRole, keyInfo.role) ? keyInfo.role : ownerRole,
+      ...(owner.username ? { username: owner.username } : {}),
+      authMethod: 'api-key',
+    };
   }
 
   return null;
@@ -333,8 +338,9 @@ export async function issueSessionToken(
   user: { id: string; role: Role; username?: string },
   request: FastifyRequest | undefined,
   method: Session['method'],
+  provider?: string,
 ): Promise<{ token: string; session: Session }> {
-  const session = await startSession(user, request, method);
+  const session = await startSession(user, request, method, provider);
   const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
   return { token, session };
 }

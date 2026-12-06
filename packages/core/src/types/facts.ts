@@ -331,6 +331,29 @@ export interface ProjectStats {
   durationMs: number;
 }
 
+/**
+ * A finding the team accepted on purpose, written in the repository: an
+ * inline `recurrsive-ignore <rule-id> -- <reason>` comment (it covers its own
+ * line when code precedes it, else the next line of code) or a line of
+ * `.recurrsiveignore` (`<rule-id> <path pattern> -- <reason>`, patterns in
+ * gitignore syntax). A reason is required.
+ */
+export interface SuppressionFact {
+  /** Rule IDs it covers; `*` covers every rule. */
+  rules: string[];
+  reason: string;
+  /** Where it is written. */
+  loc: FactLocation;
+  scope: { kind: 'line'; file: string; line: number } | { kind: 'path'; pattern: string };
+}
+
+/** A suppression that cannot apply, and why (shown so it is fixed, never silently ignored). */
+export interface InvalidSuppressionFact {
+  loc: FactLocation;
+  text: string;
+  problem: string;
+}
+
 /** All facts extracted from one project snapshot. */
 export interface ProjectFacts {
   root: string;
@@ -358,6 +381,9 @@ export interface ProjectFacts {
   apiSpecs: ApiSpecFact[];
   /** Module path aliases from tsconfig/jsconfig `paths` (e.g. `@/`, `~/`), not packages. */
   pathAliases: string[];
+  /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
+  suppressions: SuppressionFact[];
+  invalidSuppressions: InvalidSuppressionFact[];
   languages: Partial<Record<Language, number>>;
   frameworks: string[];
   aiProviders: LlmProvider[];

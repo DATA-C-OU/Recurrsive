@@ -104,6 +104,20 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    *
    * Get a summary of findings grouped by severity and category.
    */
+  /**
+   * GET /api/v1/findings/suppressed
+   *
+   * What the latest analysis took out because the repository says so
+   * (`recurrsive-ignore` comments, `.recurrsiveignore`), with each reason; the
+   * suppressions that matched nothing (stale); those that cannot apply.
+   */
+  app.get('/api/v1/findings/suppressed', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const cache = (await projectState(request)).getAnalysisCache();
+    if (!cache) return sendNoAnalysis(reply);
+    const s = cache.suppressions;
+    return reply.send({ data: { applied: s?.applied ?? [], unused: s?.unused ?? [], invalid: s?.invalid ?? [], recorded: !!s } });
+  });
+
   app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
     const state = await projectState(request);
     try {

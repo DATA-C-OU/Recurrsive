@@ -15,6 +15,20 @@ export const SESSION_COOKIE = 'recurrsive_token';
 /** Fallback lifetime when the token carries no `exp` claim (7 days, the server default). */
 const DEFAULT_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
+/** How long the dashboard's server waits for the API on sign-in, session and refresh calls. */
+export const UPSTREAM_TIMEOUT_MS = 30_000;
+
+/** How long a proxied API request may take (reports and exports are generated on request). */
+export const PROXY_TIMEOUT_MS = 60_000;
+
+/** "did not answer within 30 s" for a timeout, else the error's message. */
+export function upstreamFailure(err: unknown, timeoutMs: number): { status: 502 | 504; message: string } {
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+    return { status: 504, message: `The Recurrsive API server did not answer within ${Math.round(timeoutMs / 1000)} s.` };
+  }
+  return { status: 502, message: `The Recurrsive API server could not be reached (${err instanceof Error ? err.message : String(err)}).` };
+}
+
 /** Upstream API server URL, resolved at runtime (container-to-container first). */
 export function upstreamBaseUrl(): string {
   return (
@@ -152,6 +166,7 @@ export async function refreshIfExpiring(request: NextRequest, token: string): Pr
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, ...clientContextHeaders(request) },
       cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const body = (await readJson(res)) as { data?: { token?: unknown } } | null;

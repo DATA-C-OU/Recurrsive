@@ -199,6 +199,22 @@ export function getFindingsSummary(): Promise<FindingsSummary> {
   return apiFetch<FindingsSummary>('/api/v1/findings/summary');
 }
 
+export interface Suppressions {
+  /** Locations taken out, each with its reason and where the suppression is written. */
+  applied: Array<{ rule_id: string; file: string; line?: number; reason: string; by: string }>;
+  /** Suppressions that match nothing any more. */
+  unused: Array<{ rules: string[]; reason: string; at: string }>;
+  /** Suppressions that cannot apply, and why. */
+  invalid: Array<{ at: string; text: string; problem: string }>;
+  /** False for analyses recorded before suppressions were. */
+  recorded: boolean;
+}
+
+/** `GET /api/v1/findings/suppressed` */
+export function getSuppressions(): Promise<Suppressions> {
+  return apiFetch<Suppressions>('/api/v1/findings/suppressed');
+}
+
 /** `GET /api/v1/analytics/top-categories` — finding counts per category. */
 export function getTopCategories(): Promise<CategoryCount[]> {
   return apiFetch<CategoryCount[]>('/api/v1/analytics/top-categories');

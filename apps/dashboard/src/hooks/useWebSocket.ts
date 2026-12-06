@@ -74,7 +74,7 @@ function getDefaultWsUrl(): string {
  */
 async function fetchSocketToken(): Promise<{ token: string; url: string | null } | null> {
   try {
-    const res = await fetch('/api/auth/ws-token', { cache: 'no-store', credentials: 'same-origin' });
+    const res = await fetch('/api/auth/ws-token', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
     if (!res.ok) return null;
     const body = (await res.json()) as { data?: { token?: unknown; url?: unknown } };
     if (typeof body.data?.token !== 'string') return null;

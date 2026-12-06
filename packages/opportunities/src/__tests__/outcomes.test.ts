@@ -81,6 +81,39 @@ describe('reconcileOpportunities', () => {
   });
 });
 
+describe('reconcileOpportunities: what the analysis did not check', () => {
+  it('an opportunity whose rule did not run is carried over unchanged: neither fixed nor gone', () => {
+    const previous = [opp('a', 4, 'implemented'), opp('b', 2, 'proposed'), opp('c', 3, 'accepted')];
+    const r = reconcileOpportunities(previous, [opp('c', 3)], T1, { rulesRun: new Set(['c']) });
+    expect(r.opportunities.find((o) => o.id === 'a')).toMatchObject({ status: 'implemented' });
+    expect(r.opportunities.find((o) => o.id === 'a')).not.toHaveProperty('resolution');
+    expect(r.opportunities.find((o) => o.id === 'b')).toMatchObject({ status: 'proposed' });
+    expect(r.outcomes).toEqual([]);
+    // the same run with the rule running: it is verified
+    expect(reconcileOpportunities(previous, [opp('c', 3)], T1, { rulesRun: new Set(['a', 'b', 'c']) }).outcomes.map((o) => o.kind).sort()).toEqual(['resolved_untracked', 'validated']);
+  });
+
+  it('every location suppressed in the repository closes it as suppressed, never as a fix', () => {
+    const r = reconcileOpportunities([opp('a', 2, 'implemented')], [], T1, { suppressed: { after: { a: 2 } } });
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'suppressed' });
+    expect(r.opportunities[0]!.decision_reason).toMatch(/Not counted as a fix/);
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'suppressed', before: 2, after: 0, at: T1 }]);
+    // the suppression is removed and the rule fires again: open again
+    const back = reconcileOpportunities(r.opportunities, [opp('a', 2)], '2026-11-28T00:00:00.000Z');
+    expect(back.opportunities[0]!.status).toBe('proposed');
+  });
+
+  it('locations suppressed since the last run are not progress; a real fix next to them is', () => {
+    const suppressedOnly = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 3)], T1, { suppressed: { before: {}, after: { a: 2 } } });
+    expect(suppressedOnly.outcomes).toEqual([]);
+    const fixedToo = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: {}, after: { a: 2 } } });
+    expect(fixedToo.outcomes[0]!.kind).toBe('progress');
+    // a suppression that was already there does not hide progress
+    const old = reconcileOpportunities([opp('a', 3, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: { a: 2 }, after: { a: 2 } } });
+    expect(old.outcomes[0]!.kind).toBe('progress');
+  });
+});
+
 describe('calibration', () => {
   it('counts confirmations and false-positive rejections per rule', () => {
     const fb = ruleFeedback([opp('a', 1, 'validated'), opp('a', 1, 'implemented'), opp('b', 1, 'rejected', 'False positive: generated code'), opp('b', 1, 'rejected', 'not now')]);

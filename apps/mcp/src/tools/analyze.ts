@@ -172,6 +172,12 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Analyzed at:** ${cache.analyzedAt}`,
           ...(cache.production ? ['', ...productionLines(cache.production)] : []),
           ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
+          ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
+            ? ['', '## Suppressions', '',
+              `${cache.suppressions.applied} location(s) suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
+              ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
+              ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
+            : []),
           '',
           '## Finding Summary by Category',
           '',

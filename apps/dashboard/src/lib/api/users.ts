@@ -66,7 +66,8 @@ export interface Invite {
   email: string;
   role: Role;
   invitedBy: string;
-  token: string;
+  /** Only in the answer to creating the invite: the server keeps a hash, so the link is shown once. */
+  token?: string;
   status: 'pending' | 'accepted' | 'revoked' | 'expired' | string;
   createdAt: string;
   expiresAt: string;

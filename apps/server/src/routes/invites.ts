@@ -11,7 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { authMiddleware, issueSessionToken } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
@@ -31,11 +31,28 @@ interface Invite {
   email: string;
   role: 'admin' | 'analyst' | 'viewer';
   invitedBy: string;
-  token: string;
+  /** SHA-256 of the token; the token itself is returned once, when the invite is created. */
+  tokenHash?: string;
+  /** Invites created before tokens were hashed kept the token itself. */
+  token?: string;
   status: 'pending' | 'accepted' | 'expired';
   createdAt: string;
   expiresAt: string;
   acceptedAt?: string;
+}
+
+/** An invite as the API shows it: never its token or the token's hash. */
+function publicInvite(i: Invite): Omit<Invite, 'token' | 'tokenHash'> {
+  const { token: _token, tokenHash: _hash, ...rest } = i;
+  return rest;
+}
+
+const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+/** The invite a link's token opens (by its hash; invites from before hashing by the token). */
+function findByToken(invites: Invite[], token: string): Invite | undefined {
+  const hash = hashToken(token);
+  return invites.find((i) => (i.tokenHash ? i.tokenHash === hash : i.token === token));
 }
 
 /** Store table name for invite records. */
@@ -127,12 +144,13 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const now = nowISO();
+    const token = randomBytes(32).toString('hex');
     const invite: Invite = {
       id: generateId(),
       email,
       role,
       invitedBy: user.id,
-      token: randomBytes(32).toString('hex'),
+      tokenHash: hashToken(token),
       status: 'pending',
       createdAt: now,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
@@ -141,7 +159,8 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     await store.set<Invite>(INVITES_TABLE, invite.id, invite);
 
     logger.info(`Admin '${user.id}' created invite for '${email}' with role '${role}'`);
-    return reply.status(201).send({ data: invite });
+    // The token, once: only its hash is kept
+    return reply.status(201).send({ data: { ...publicInvite(invite), token } });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -154,7 +173,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
   app.get('/api/v1/invites', {
     preHandler: [authMiddleware, requireRole('admin')],
   }, async (_request, reply) => {
-    const invites = await store.all<Invite>(INVITES_TABLE);
+    const invites = (await store.all<Invite>(INVITES_TABLE)).map(publicInvite);
     return reply.status(200).send({
       data: invites,
       total: invites.length,
@@ -210,7 +229,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     const { token } = request.params;
 
     const allInvites = await store.all<Invite>(INVITES_TABLE);
-    const invite = allInvites.find((i) => i.token === token);
+    const invite = findByToken(allInvites, token);
 
     if (!invite) {
       return reply.status(404).send({
@@ -282,7 +301,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
 
     // Find the invite by token
     const allInvites = await store.all<Invite>(INVITES_TABLE);
-    const invite = allInvites.find((i) => i.token === token);
+    const invite = findByToken(allInvites, token);
 
     if (!invite) {
       return reply.status(404).send({

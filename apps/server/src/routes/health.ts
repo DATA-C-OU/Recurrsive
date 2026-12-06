@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
 import { VERSION, createLogger } from '@recurrsive/core';
-import { projectState } from '../project-states.js';
+import { projects, projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 
@@ -28,15 +28,18 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
    *
    * Basic liveness probe. Always returns 200 if the server is running.
    */
-  app.get('/health', async (request, reply) => {
-    const state = await projectState(request);
-    const initialized = state.isInitialized();
-
+  app.get('/health', async (_request, reply) => {
+    // Public: says nothing about projects (no ?project= lookup), opens nothing, and fails when the store does
+    try {
+      await store.get('server_state', 'current');
+    } catch {
+      return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), version: VERSION });
+    }
     return reply.status(200).send({
       status: 'ok',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      initialized,
+      initialized: projects.current().isInitialized(),
       version: VERSION,
     });
   });

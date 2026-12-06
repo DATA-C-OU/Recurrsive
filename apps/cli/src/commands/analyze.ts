@@ -109,6 +109,11 @@ export function registerAnalyzeCommand(program: Command): void {
         if (opts.verbose) for (const p of facts.stats.parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
       }
       for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
+      for (const i of run.suppressions.invalid) warning(`Suppression not applied at ${i.loc.file}:${i.loc.line}: ${i.problem}`);
+      const unused = run.suppressions.unused;
+      if (unused.length > 0) {
+        warning(`${unused.length} suppression(s) match nothing any more; remove them: ${unused.slice(0, 5).map((u) => `${u.loc.file}:${u.loc.line}`).join(', ')}${unused.length > 5 ? ', …' : ''}`);
+      }
 
       // ── Persist ────────────────────────────────────────────────────────
       const outputDir = resolve(projectRoot, config.output.directory);
@@ -148,6 +153,11 @@ export function registerAnalyzeCommand(program: Command): void {
         graph: { entities: run.entities.length, relationships: run.relationships.length },
         analyzers: run.analyzers,
         counts: { findings: findings.length, opportunities: opportunities.length },
+        suppressions: {
+          applied: run.suppressions.applied,
+          unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
+          invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
+        },
         ...(production ? {
           production: {
             ok: production.ok, read_at: production.read_at, source: production.source,
@@ -176,6 +186,10 @@ export function registerAnalyzeCommand(program: Command): void {
       console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${opportunities.length}`);
+      if (run.suppressions.applied.length > 0) {
+        console.log(`  ${bold('Suppressed:')}     ${run.suppressions.applied.length} location(s), by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
+        if (opts.verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
+      }
       if (production?.ok) {
         const firing = production.alerts.filter((a) => a.firing).map((a) => a.name);
         console.log(`  ${bold('Production:')}     ${production.series_count} series from ${production.source}`);

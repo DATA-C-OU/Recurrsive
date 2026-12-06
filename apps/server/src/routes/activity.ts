@@ -81,7 +81,9 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
       }
 
       // 2. Audit events (config changes, user actions)
-      if (!typeFilter || typeFilter === 'config' || typeFilter === 'user') {
+      // The audit trail (who did what, from where) is the admins' to read, as GET /api/v1/audit is
+      const isAdmin = (request as typeof request & { user?: { role?: string } }).user?.role === 'admin';
+      if (isAdmin && (!typeFilter || typeFilter === 'config' || typeFilter === 'user')) {
         try {
           const { events: auditEvents } = await getAuditEvents({ limit: 100 });
           for (const event of auditEvents) {

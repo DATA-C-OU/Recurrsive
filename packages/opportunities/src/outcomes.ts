@@ -11,7 +11,13 @@
  * - one that still fires keeps its status and records the progress made;
  * - a `validated` opportunity that fires again is reopened as a regression;
  * - opportunities that disappear without having been worked on are reported
- *   as resolved (e.g. fixed outside the tracked flow) and kept for history.
+ *   as resolved (e.g. fixed outside the tracked flow) and kept for history;
+ * - an opportunity whose rule did not run (turned off, its analyzer not
+ *   selected or failed) was not checked: it is carried over unchanged, never
+ *   counted as fixed or gone;
+ * - locations taken out by suppressions written in the repository are not a
+ *   fix: they count neither as progress nor as a validation, and an
+ *   opportunity whose every location is suppressed is closed as `suppressed`.
  */
 
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
@@ -21,9 +27,18 @@ import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recu
  * - progress: fewer occurrences than before a tracked change
  * - regressed: a validated opportunity fires again
  * - resolved_untracked: stopped firing without a tracked change (archived as no longer detected; not counted as a fix)
+ * - suppressed: every location is suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
-export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
+export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
+
+/** What the analysis checked, so an absence is read correctly. */
+export interface ReconcileScope {
+  /** Rules that ran; an opportunity of any other rule was not checked and is carried over unchanged. Omitted: every rule ran. */
+  rulesRun?: ReadonlySet<string>;
+  /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
+  suppressed?: { before?: Readonly<Record<string, number>>; after: Readonly<Record<string, number>> };
+}
 
 export interface Outcome {
   opportunityId: string;
@@ -70,8 +85,11 @@ function normalizeLegacy(o: Opportunity): Opportunity {
 }
 
 /** Merge the previous run's decisions into the current run and verify outcomes. */
-export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string): ReconcileResult {
+export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string, scope: ReconcileScope = {}): ReconcileResult {
   const prev = new Map(previous.map((o) => [o.id, normalizeLegacy(o)]));
+  const suppressedNow = (rule: string) => scope.suppressed?.after[rule] ?? 0;
+  /** Locations suppressed since the previous run: they left the count without a fix. */
+  const newlySuppressed = (rule: string) => Math.max(0, suppressedNow(rule) - (scope.suppressed?.before?.[rule] ?? 0));
   const outcomes: Outcome[] = [];
   const out: Opportunity[] = [];
 
@@ -93,8 +111,8 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
     };
-    if (old.status === 'archived' && old.resolution === 'no_longer_detected') {
-      // It had stopped firing without a tracked change and fires again: open it again.
+    if (old.status === 'archived' && (old.resolution === 'no_longer_detected' || old.resolution === 'suppressed')) {
+      // It had stopped firing (or been suppressed) without a person's decision and fires again: open it again.
       const { resolution: _gone, ...rest } = carried;
       out.push({ ...rest, status: 'proposed', decision_reason: `Detected again on ${now.slice(0, 10)}.` });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'new', before: 0, after, at: now });
@@ -110,7 +128,7 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'regressed', before: 0, after, at: now });
-    } else if (WORKED_ON.has(old.status) && after < before) {
+    } else if (WORKED_ON.has(old.status) && after + newlySuppressed(ruleOf(cur)) < before) {
       out.push({ ...carried, actual_impact: impact(`Progress: ${before} → ${after} occurrence(s).`, before, after) });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'progress', before, after, at: now });
     } else {
@@ -123,6 +141,23 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
     const before = occurrences(old);
     if (old.status === 'validated' || old.status === 'archived' || old.status === 'rejected') {
       out.push(old);
+      continue;
+    }
+    // Its rule did not run this time: nothing was checked, nothing changes
+    if (scope.rulesRun && !scope.rulesRun.has(ruleOf(old))) {
+      out.push(old);
+      continue;
+    }
+    // Every location is suppressed in the repository: closed on purpose, not fixed
+    if (suppressedNow(ruleOf(old)) > 0) {
+      out.push({
+        ...old,
+        status: 'archived',
+        resolution: 'suppressed',
+        updated_at: now,
+        decision_reason: `Suppressed in the repository on ${now.slice(0, 10)} (recurrsive-ignore): every location was accepted on purpose. Not counted as a fix.`,
+      });
+      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'suppressed', before, after: 0, at: now });
       continue;
     }
     if (WORKED_ON.has(old.status)) {

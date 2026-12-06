@@ -73,7 +73,7 @@ export interface Rule {
   enabled: boolean;
 }
 
-export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'new';
+export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
 
 /** A verified change between two analyses for one opportunity. */
 export interface Outcome {

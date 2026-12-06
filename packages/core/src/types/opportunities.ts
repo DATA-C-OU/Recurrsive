@@ -404,10 +404,12 @@ export const OpportunitySchema = z.object({
   /**
    * How a closed opportunity was closed by re-analysis: `verified` (a tracked
    * change made the rule stop firing) or `no_longer_detected` (it stopped
-   * firing without a tracked change: fixed elsewhere, or the rules changed).
-   * Absent when a person closed it.
+   * firing without a tracked change: fixed elsewhere, or the rules changed)
+   * or `suppressed` (every location is suppressed in the repository with a
+   * `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person
+   * closed it.
    */
-  resolution: z.enum(['verified', 'no_longer_detected']).optional(),
+  resolution: z.enum(['verified', 'no_longer_detected', 'suppressed']).optional(),
 });
 
 /** Inferred TypeScript type for {@link OpportunitySchema}. */

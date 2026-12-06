@@ -33,13 +33,12 @@
   "dependencies": {
     "@recurrsive/core": "workspace:*",
     "chokidar": "^4.0.0",
-    "glob": "^11.0.0",
     "ignore": "^6.0.0",
     "simple-git": "^3.27.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
+    "typescript": "^5.9.3",
     "vitest": "^3.2.6"
   }
 }

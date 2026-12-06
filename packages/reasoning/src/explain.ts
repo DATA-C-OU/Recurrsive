@@ -45,7 +45,7 @@ const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
-  'Recurrsive has no inline suppression comments. When some locations look like false positives, say which; the team can reject the opportunity with a reason (which lowers the rule\'s confidence) or turn the rule off under Rules.',
+  'When some locations look like false positives, say which. A location can be accepted on purpose with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`); a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
   '"steps": an ordered fix plan referring to the given locations.',
 ].join('\n');

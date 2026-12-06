@@ -40,6 +40,8 @@ export interface AnalysisCache {
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
+  /** Locations suppressed in the repository (recurrsive-ignore, .recurrsiveignore), and suppressions to fix. */
+  suppressions?: { applied: number; unused: string[]; invalid: string[] };
   /** The production metrics read for this run (metrics_url), when asked. */
   production?: ProductionSignals;
 }
@@ -177,6 +179,11 @@ export class ServerState {
       findings: analysisResult.findings,
       opportunities,
       ...(explanations ? { explanations } : {}),
+      suppressions: {
+        applied: run.suppressions.applied.length,
+        unused: run.suppressions.unused.map((u) => `${u.loc.file}:${u.loc.line}`),
+        invalid: run.suppressions.invalid.map((i) => `${i.loc.file}:${i.loc.line}: ${i.problem}`),
+      },
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),

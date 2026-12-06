@@ -60,7 +60,7 @@ async function handleUnauthorized(): Promise<void> {
   if (PUBLIC_PAGES.some((p) => path === p || path.startsWith(`${p}/`))) return;
   redirectingToLogin = true;
   try {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(45_000) });
   } catch {
     // The redirect below still happens; the proxy will gate pages on the next request.
   }

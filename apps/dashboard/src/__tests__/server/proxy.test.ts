@@ -99,6 +99,14 @@ describe('API proxy route', () => {
     expect(res.status).toBe(502);
     expect((await res.json()).message).toContain('ECONNREFUSED');
   });
+
+  it('bounds every request and answers 504 when the server does not answer in time', async () => {
+    fetchMock.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    const res = await GET(req('/api/v1/findings', { cookie: VALID }), params('findings'));
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+    expect(res.status).toBe(504);
+    expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: 'The Recurrsive API server did not answer within 60 s.' });
+  });
 });
 
 describe('page gate (proxy.ts)', () => {

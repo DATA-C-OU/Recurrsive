@@ -13,7 +13,7 @@ const IMPLICIT_RUNTIME_DEPS = new Set([
   '@prisma/client', 'dotenv', 'source-map-support', 'tailwindcss', 'postcss', 'autoprefixer', 'server-only', 'client-only',
 ]);
 
-const STANDARD_ENV = /^(NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL)$/;
+const STANDARD_ENV = /^(NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR)$/;
 
 function declaredIn(chain: PackageFact[], name: string): boolean {
   return chain.some((p) => name in p.dependencies || name in p.devDependencies || name in p.peerDependencies

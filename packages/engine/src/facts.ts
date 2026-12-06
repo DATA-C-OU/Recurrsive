@@ -99,6 +99,17 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       parseErrors.push({ file: e.path, error: err instanceof Error ? err.message : String(err) });
     }
   }
+  // Suppressions written in the repository: comments in code and config, and .recurrsiveignore
+  const { extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } = await import('./suppressions.js');
+  const suppressions: ProjectFacts['suppressions'] = [];
+  const invalidSuppressions: ProjectFacts['invalidSuppressions'] = [];
+  for (const e of entries) {
+    if (e.content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs') continue;
+    const found = e.path === IGNORE_FILE ? parseIgnoreFile(e.content) : extractInlineSuppressions(e.path, e.content);
+    suppressions.push(...found.suppressions);
+    invalidSuppressions.push(...found.invalid);
+  }
+
   // Secrets in non-code text files (configs, env files, notebooks, …).
   const { scanSecrets } = await import('./extract/secrets.js');
   for (const e of entries) {
@@ -175,6 +186,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     containers,
     migrations,
     apiSpecs,
+    suppressions,
+    invalidSuppressions,
     pathAliases,
     languages,
     frameworks: [...frameworks].sort(),

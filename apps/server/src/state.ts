@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
-import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings } from '@recurrsive/engine';
+import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -23,7 +23,7 @@ import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
-import { rename } from 'node:fs/promises';
+import { access, rename } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
@@ -38,7 +38,6 @@ import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { store } from './store.js';
 import { assertPublicUrl } from './security/outbound.js';
@@ -145,6 +144,8 @@ export interface AnalysisHistoryEntry {
   production?: ProductionRunSummary;
   /** What the explanation step did in this run. */
   explanations?: ExplanationOutcome;
+  /** Locations taken out by suppressions written in the repository. */
+  suppressed?: number;
   /** Final status. */
   status: 'success' | 'error';
   /** Error message if status is 'error'. */
@@ -166,6 +167,13 @@ export interface AnalysisCache {
   /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
   /** The production metrics read this result used (projects with a source). */
   production?: ProductionRunSummary;
+  /** What suppressions written in the repository took out, those that matched nothing and those that cannot apply. */
+  suppressions?: {
+    applied: SuppressedLocation[];
+    unused: Array<{ rules: string[]; reason: string; at: string }>;
+    invalid: Array<{ at: string; text: string; problem: string }>;
+    byRule: Record<string, number>;
+  };
   stats?: ProjectFacts['stats'];
 }
 
@@ -259,6 +267,16 @@ export function projectGraphPath(projectPath: string): string {
   return path.join(path.dirname(base), 'graphs', `${key}.db`);
 }
 
+/** Whether a path exists, without blocking the event loop. */
+async function exists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Graphs were once one file for the whole server. The first time the last
  * analysed project opens its own graph, it takes that file over, so no
@@ -267,10 +285,10 @@ export function projectGraphPath(projectPath: string): string {
 export async function adoptLegacyGraph(projectPath: string): Promise<void> {
   const legacy = graphDbPath();
   const target = projectGraphPath(projectPath);
-  if (legacy === ':memory:' || existsSync(target) || !existsSync(legacy)) return;
+  if (legacy === ':memory:' || (await exists(target)) || !(await exists(legacy))) return;
   await mkdir(path.dirname(target), { recursive: true });
   for (const suffix of ['', '-wal', '-shm']) {
-    if (existsSync(legacy + suffix)) await rename(legacy + suffix, target + suffix);
+    if (await exists(legacy + suffix)) await rename(legacy + suffix, target + suffix);
   }
   logger.info(`Moved the knowledge graph to ${target}`);
 }
@@ -307,7 +325,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   const cloneDir = analysedPathOf(gitUrl, branch);
 
   // If directory already exists from a previous clone, remove it
-  if (existsSync(cloneDir)) {
+  if (await exists(cloneDir)) {
     logger.info(`Removing previous clone at ${cloneDir}`);
     await rm(cloneDir, { recursive: true, force: true });
   }
@@ -347,7 +365,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
  * Clean up a previously cloned repository.
  */
 export async function removeClone(cloneDir: string): Promise<void> {
-  if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && existsSync(cloneDir)) {
+  if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && (await exists(cloneDir))) {
     try {
       await rm(cloneDir, { recursive: true, force: true });
       logger.info(`Cleaned up clone at ${cloneDir}`);
@@ -594,9 +612,8 @@ export class ServerState {
     try {
       // ── Shared pipeline: facts → graph → analyzers → opportunities ──────
       const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
-      const previous = this.analysisCache?.opportunities
-        ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!))?.opportunities
-        ?? [];
+      const previousCache = this.analysisCache ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!));
+      const previous = previousCache?.opportunities ?? [];
       const ruleConfig = await getRuleConfig();
       // Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal)
       let production: ProductionRunSummary | undefined;
@@ -657,7 +674,13 @@ export class ServerState {
 
       const analysisResult = { findings: run.findings };
       // Verify outcomes: carry decisions over, validate what was fixed, reopen regressions.
-      const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO());
+      // Only rules that ran were checked, and suppressed locations are not fixes
+      const suppressedByRule: Record<string, number> = {};
+      for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+      const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO(), {
+        rulesRun: new Set(run.rulesRun),
+        suppressed: { before: previousCache?.suppressions?.byRule ?? {}, after: suppressedByRule },
+      });
       for (const outcome of reconciled.outcomes) {
         if (outcome.kind === 'new') continue;
         await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
@@ -678,6 +701,12 @@ export class ServerState {
         durationMs: Date.now() - start,
         stats: run.facts.stats,
         ...(production ? { production } : {}),
+        suppressions: {
+          applied: run.suppressions.applied,
+          unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
+          invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
+          byRule: suppressedByRule,
+        },
       };
       this.analysisCache = cache;
 
@@ -715,6 +744,7 @@ export class ServerState {
         dimensionCounts: health.counts,
         project: this.projectPath!,
         ...(production ? { production } : {}),
+        suppressed: run.suppressions.applied.length,
         explanations: this.lastExplanation,
         includeReasoning: includeReasoning ?? false,
         status: 'success',

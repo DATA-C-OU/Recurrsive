@@ -7,7 +7,7 @@ import { Page, Stat } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useApi } from "@/hooks/useApi";
-import { getFindings, getFindingsSummary } from "@/lib/api";
+import { getFindings, getFindingsSummary, getSuppressions } from "@/lib/api";
 import { formatPercent, humanize } from "@/lib/format";
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
@@ -135,6 +135,48 @@ export default function FindingsPage() {
           </div>
         )}
       </DataView>
+      <SuppressedSection />
     </Page>
+  );
+}
+
+/** What the repository suppresses (recurrsive-ignore comments, .recurrsiveignore), with each reason, so it is reviewed like code. */
+function SuppressedSection() {
+  const state = useApi(() => getSuppressions(), []);
+  const s = state.data;
+  if (!s || (s.applied.length === 0 && s.unused.length === 0 && s.invalid.length === 0)) return null;
+  return (
+    <section aria-labelledby="suppressed-title" className="glass-card mt-6 p-5">
+      <h2 id="suppressed-title" className="text-sm font-semibold text-text-primary">Suppressed in the repository</h2>
+      <p className="mt-1 text-xs text-text-secondary">
+        Locations the team accepted on purpose with a <code>recurrsive-ignore &lt;rule-id&gt; -- &lt;reason&gt;</code> comment or a line of{" "}
+        <code>.recurrsiveignore</code>. They are not counted, and never as fixes.
+      </p>
+      {s.invalid.length > 0 && (
+        <ul className="mt-3 space-y-1 text-sm text-amber-200" aria-label="Suppressions not applied">
+          {s.invalid.map((i) => (
+            <li key={`${i.at}-${i.problem}`}>
+              Not applied at <code className="break-all">{i.at}</code>: {i.problem}
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.applied.length > 0 && (
+        <ul className="mt-3 divide-y divide-white/5 text-sm">
+          {s.applied.map((a) => (
+            <li key={`${a.rule_id}-${a.file}-${a.line ?? ""}`} className="py-2">
+              <span className="font-mono text-xs text-text-primary break-all">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
+              <span className="text-xs text-text-secondary">· {a.rule_id} · by <code className="break-all">{a.by}</code></span>
+              <span className="block text-text-secondary">{a.reason}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.unused.length > 0 && (
+        <p className="mt-3 text-xs text-text-secondary">
+          {s.unused.length} suppression(s) match nothing any more and can be removed: {s.unused.map((u) => u.at).join(", ")}.
+        </p>
+      )}
+    </section>
   );
 }

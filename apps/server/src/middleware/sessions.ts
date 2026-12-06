@@ -30,6 +30,8 @@ export interface Session {
   ip: string;
   userAgent: string;
   method: 'password' | 'sso' | 'setup' | 'invite';
+  /** The identity provider of an SSO sign-in. */
+  provider?: string;
   revokedAt?: string;
 }
 
@@ -42,6 +44,7 @@ export async function startSession(
   user: { id: string; role: Role; username?: string },
   request: FastifyRequest | undefined,
   method: Session['method'],
+  provider?: string,
 ): Promise<Session> {
   const now = Date.now();
   const session: Session = {
@@ -55,6 +58,7 @@ export async function startSession(
     ip: request?.ip ?? 'unknown',
     userAgent: String(request?.headers['user-agent'] ?? 'unknown').slice(0, 300),
     method,
+    ...(provider ? { provider } : {}),
   };
   await store.set<Session>(TABLE, session.id, session);
   return session;

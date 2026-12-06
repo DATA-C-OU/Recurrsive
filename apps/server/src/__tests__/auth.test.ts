@@ -39,6 +39,7 @@ import {
   clearApiKeys,
 } from '../middleware/api-keys.js';
 import { requireRole, hasMinRole, isValidRole, PERMISSIONS } from '../middleware/rbac.js';
+import { createUser, deleteUser, updateUser } from '../middleware/users.js';
 import type { Role } from '../middleware/rbac.js';
 import { registerAuthRoutes } from '../routes/auth.js';
 
@@ -319,17 +320,29 @@ describe('Auth middleware — Fastify integration', () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it('accepts request with a valid API key', async () => {
-    const { key } = await generateApiKey('test-key', 'user-analyst', 'analyst');
-    const res = await app.inject({
-      method: 'GET',
-      url: '/protected',
-      headers: { 'x-api-key': key },
-    });
+  it('accepts request with a valid API key, as its owner is now', async () => {
+    const owner = await createUser({ username: `key-owner-${Date.now()}`, email: `owner-${Date.now()}@example.com`, password: 'A-long-enough-passw0rd!', role: 'analyst' });
+    const { key } = await generateApiKey('test-key', owner.id, 'analyst');
+    const call = () => app.inject({ method: 'GET', url: '/protected', headers: { 'x-api-key': key } });
+    const res = await call();
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body.userId).toBe('user-analyst');
-    expect(body.role).toBe('analyst');
+    expect(JSON.parse(res.payload)).toMatchObject({ userId: owner.id, role: 'analyst' });
+
+    // demoted: the key follows the owner's lower role
+    await updateUser(owner.id, { role: 'viewer' });
+    expect(JSON.parse((await call()).payload).role).toBe('viewer');
+    // disabled, then deleted: the key stops working
+    await updateUser(owner.id, { status: 'disabled' });
+    expect((await call()).statusCode).toBe(401);
+    await updateUser(owner.id, { status: 'active' });
+    expect((await call()).statusCode).toBe(200);
+    await deleteUser(owner.id);
+    expect((await call()).statusCode).toBe(401);
+  });
+
+  it('a key whose owner is not a user (never stored) is refused', async () => {
+    const { key } = await generateApiKey('orphan', 'no-such-user', 'admin');
+    expect((await app.inject({ method: 'GET', url: '/protected', headers: { 'x-api-key': key } })).statusCode).toBe(401);
   });
 
   it ('rejects request with an invalid API key', async () => {
