@@ -193,7 +193,7 @@ export default function SchedulingPage() {
 
   return (
     <Page
-      title="Scheduling"
+      title="Schedules"
       subtitle="Reports generated on a cron schedule"
       actions={
         canEdit && !creating ? (
