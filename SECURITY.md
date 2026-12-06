@@ -6,51 +6,62 @@ If you discover a security vulnerability in Recurrsive, please report it respons
 
 **Do not open a public GitHub issue for security vulnerabilities.**
 
-Instead, please email security@recurrsive.dev with:
+Instead, use GitHub private vulnerability reporting for this repository
+(Security → Report a vulnerability), with:
 
 1. A description of the vulnerability
 2. Steps to reproduce the issue
 3. The potential impact
 4. Any suggested remediation
 
-We will acknowledge receipt within 48 hours and aim to provide a fix within 7 days for critical vulnerabilities.
+No response time is committed yet: support terms are an open decision
+(docs/ROADMAP.md, "Open decisions").
 
 ## Supported Versions
 
-| Version | Supported |
-|---------|-----------|
-| 0.5.x   | ✅ Current |
-| 0.4.x   | ⚠️ Security patches only |
-| 0.1.x-0.3.x   | ❌ End of life |
+Nothing has been released yet (no tags, no published packages). Fixes land
+on the main branch.
 
-## Security Design Principles
+## How Recurrsive protects data
 
-Recurrsive is designed with security as a core principle:
+What the code does today:
 
-### Data Governance
-- **PII Detection**: Automatic detection and masking of emails, phone numbers, SSNs, API keys, IP addresses, and JWT tokens
-- **Field Masking**: Configurable field-level redaction
-- **Audit Logging**: All data access operations are logged
-- **Path Exclusion**: Glob-based directory filtering to prevent sensitive file ingestion
+### The analysis
+- **Credentials are redacted at extraction**: provider-specific credential
+  patterns are detected, and their values never leave the extractor in full.
+- **The CLI writes only to `.recurrsive/`** in the repository it analyses
+  (results, reports, the knowledge graph); the MCP server keeps its graph in
+  memory. Neither changes your code.
+- **What leaves the machine**: nothing, unless you ask for explanations
+  (opportunity evidence and short code excerpts go to the language model you
+  configure) or pass a metrics URL (one read of your deployment's metrics).
 
-### Query Safety
-- **Parameterized Queries**: All SQL and Cypher queries use parameterized statements — never string interpolation
-- **Input Validation**: Filter keys validated against `^[a-zA-Z_][a-zA-Z0-9_]*$` before use in queries
-- **No `eval()`**: The policy expression evaluator uses a hand-written recursive descent parser
+### The server
+- **Deny by default**: every API route declares the role it needs (viewer,
+  analyst, admin); anything not listed as public requires a session or an API
+  key.
+- **Sessions** have a fixed lifetime and can be revoked; **API keys** are
+  personal, stored as hashes, act as their owner (never above the owner's
+  current role) and stop working when the owner is disabled.
+- **Secrets at rest** (repository tokens, webhook and push secrets, metrics
+  tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
+  invite links are kept as hashes; passwords with scrypt.
+- **Outbound calls** (webhooks, Slack, metrics, git clones) go to public
+  addresses only, follow no redirects and are bounded in size and time.
+- **First-run setup** needs the operator's `SETUP_TOKEN`; an audit trail
+  records every API request, with credentials removed from logged URLs.
 
-### Dependencies
-- We monitor dependencies for known vulnerabilities
-- Third-party packages are selected for security track record
-- The `better-sqlite3` driver provides parameterized query execution by default
+### Query safety
+- **Parameterized queries**: SQL is never built by string interpolation;
+  graph filter keys must match `^[a-zA-Z_][a-zA-Z0-9_]*$`.
+- **No `eval()`**: policy conditions are parsed by a hand-written parser.
 
 ### Runtime
-- **No arbitrary code execution**: Analysis results are data, not executable code
-- **Read-only by default**: The MCP server and CLI operate in read-only mode on the target project
-- **Least privilege**: Docker containers run as non-root user (UID 1001)
+- **Least privilege**: the Docker images run as a non-root user (UID 1001).
 
 ## Security Scanning
 
-We use GitHub's built-in security features:
-- **Dependabot** for dependency vulnerability alerts
-- **Secret Scanning** to prevent accidental credential commits
-- **Code Scanning** via GitHub Actions
+CI analyses this repository with Recurrsive itself and keeps the SARIF report
+as a build artifact. Dependabot, secret scanning and code scanning are not
+configured for this repository yet; dependencies are checked with
+`pnpm audit --prod` when they are upgraded (docs/ROADMAP.md, "Dependencies").

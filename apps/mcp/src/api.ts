@@ -277,7 +277,7 @@ export function describeApiError(error: unknown, context: string): string {
       case 403:
         return `Error: could not ${context}. Permission denied (HTTP 403${said}). ` +
           `The credentials in ${getAuth().source} belong to a role that may not do this. Use the credentials of a user with that role ` +
-          '(an API key carries the role of the admin who created it).';
+          '(an API key acts as the person who created it, never above their current role).';
       case 404:
         return `Error: could not ${context}. Not found (HTTP 404${said}).`;
       default:

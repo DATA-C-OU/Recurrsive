@@ -17,7 +17,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
-  # ── PostgreSQL + Apache AGE ────────────────────────────────────────────────
+  # ── PostgreSQL (server state) ──────────────────────────────────────────────
   postgres:
     image: postgres:17.6-alpine
     environment:
@@ -39,7 +39,7 @@ services:
       - postgres
     environment:
       DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
-      # Knowledge graph: a SQLite file on the persistent volume
+      # Knowledge graphs: one SQLite file per project, in graphs/ next to this path (persistent volume)
       GRAPH_DB_PATH: /app/data/graph.db
       PORT: "3000"
       NODE_ENV: production

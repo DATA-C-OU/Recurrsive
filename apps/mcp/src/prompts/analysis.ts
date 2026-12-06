@@ -228,7 +228,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
     'generate_action_items',
     'Generate prioritized action items from analysis results. ' +
     'Creates a structured list of actionable improvements sorted by ' +
-    'impact and effort, with clear ownership and deadlines.',
+    'impact and effort, each resting on an opportunity and its evidence.',
     {
       focus: z
         .enum(['security', 'performance', 'all'])
@@ -308,7 +308,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
                 `- **Avoid**: Low impact, high effort → Deprioritize or eliminate`,
                 ``,
                 `## Output`,
-                `Generate at least 5 action items, organized by priority tier.`,
+                `One action item per open opportunity, organized by priority tier; add none without evidence.`,
                 `Include a summary table at the top with total counts per priority level.`,
                 ``,
                 `Use the \`get_opportunities\`, \`list_findings\`, and \`get_health_score\` `,

@@ -32,14 +32,19 @@ they remain in the git history.
 ### Server and dashboard
 
 - Several repositories per server: each project keeps its own results,
-  decisions, outcomes, history and knowledge graph; `?project=` on every
-  analysis route, a project picker in the dashboard, `--project` in the CLI
-  and `RECURRSIVE_PROJECT` for MCP.
+  decisions, outcomes, history and knowledge graph. A request names its
+  project (`?project=`, the CLI's `--project`, MCP's `RECURRSIVE_PROJECT`);
+  a server with several refuses one that names none, so what it reads never
+  switches because another project was analysed. The dashboard has two
+  levels: the workspace, and each project on its own pages
+  (`/projects/<slug>/…`) with a breadcrumb that switches project.
 - Private repositories by URL: per-host read-only tokens, encrypted, scoped to
   their host, never shown again.
-- Re-analysis without a person: a push to the default branch re-analyses the
-  project (signed GitHub webhook), and schedules re-analyse their project
-  before writing their report.
+- Re-analysis without a person: a push to the branch a project tracks
+  re-analyses it (signed GitHub webhook), and schedules (each of one project,
+  deleted with it) re-analyse their project before writing their report.
+- API keys are personal: each person creates their own; a key acts as its
+  owner, never above the owner's current role.
 - Timeline and snapshots built only from what each analysis recorded.
 - Exports store their content when created and apply their filters.
 - Deny-by-default roles, SAML SSO, revocable sessions, a setup token for the

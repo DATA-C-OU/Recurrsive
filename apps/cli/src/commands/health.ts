@@ -17,7 +17,7 @@
 
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
-import { computeScore } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
 import { healthIndex, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -44,7 +44,6 @@ import {
   banner,
 } from '../output/terminal.js';
 
-const OPEN_STATUSES = new Set(['proposed', 'accepted', 'in_progress']);
 
 function countByCategory(findings: Finding[]): Array<[string, Record<Severity, number>, number]> {
   const map = new Map<string, Finding[]>();
@@ -80,7 +79,7 @@ export function registerHealthCommand(program: Command): void {
 
       const opportunities = manager.list();
       const open = opportunities
-        .filter((o) => OPEN_STATUSES.has(o.status))
+        .filter((o) => !CLOSED_STATUSES.has(o.status)) // open: not validated, rejected or archived (as the server counts)
         .sort((a, b) => computeScore(b) - computeScore(a));
       const bySeverity = countBySeverity(findings);
       const byCategory = countByCategory(findings);

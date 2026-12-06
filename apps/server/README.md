@@ -10,18 +10,18 @@ results, decisions, outcomes and history.
 - **Projects**: each repository (git URL, or a path under
   `RECURRSIVE_ALLOWED_PATHS`) is a project with its own results, decisions,
   outcomes, history and knowledge graph. Analysis routes take
-  `?project=<id or slug>`; without it they read the project analysed most
-  recently.
+  `?project=<id or slug>`; a server with one project reads it without, and a
+  server with several answers `400 PROJECT_REQUIRED` naming them.
 - **Analysis**: one at a time (`409 ANALYSIS_RUNNING` for a second request;
   batches, schedules and pushes wait their turn), progress over WebSocket.
 - **Outcome loop**: decisions on opportunities carry over; fixes are verified
   on re-analysis; regressions reopen.
-- **Re-analysis without a person**: on push to the default branch (signed
-  GitHub webhook) and before scheduled reports.
+- **Re-analysis without a person**: on push to the branch a project tracks
+  (signed GitHub webhook) and before scheduled reports.
 - **Private repositories**: per-host read-only tokens, encrypted.
 - **Reports and exports**: Markdown, HTML, JSON, CSV and SARIF 2.1.0.
-- **Access**: deny-by-default roles (viewer, analyst, admin), sessions, API
-  keys, SAML SSO, audit trail, signed and retried webhooks, Slack
+- **Access**: deny-by-default roles (viewer, analyst, admin), sessions,
+  personal API keys, SAML SSO, audit trail, signed and retried webhooks, Slack
   notifications.
 - **API description**: generated from the registered routes at
   `/api/v1/openapi.json` (Swagger UI at `/api/docs`), each operation with the

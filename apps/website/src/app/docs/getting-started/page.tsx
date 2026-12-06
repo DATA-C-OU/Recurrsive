@@ -28,7 +28,7 @@ export default function GettingStartedPage() {
     <DocPage
       badge="Getting started"
       title="Your first analysis"
-      intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations.</p>}
+      intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations or pass a metrics URL (one read of your deployment's metrics).</p>}
     >
       <Section title="1. Build the CLI">
         <Code label="Install">{`git clone https://github.com/Talomia/Recurrsive.git
@@ -127,7 +127,7 @@ docker compose -f docker/docker-compose.yml up --build -d
   -e RECURRSIVE_API_KEY=<api key> \\
   -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
-          A key carries the role of the admin who created it. When the server cannot be reached, refuses the key or has not analysed
+          The key acts as you, never above your current role. When the server cannot be reached, refuses the key or has not analysed
           anything yet, the tool says so and what to do. Every tool, resource and prompt is listed in <code>apps/mcp/README.md</code> in
           the repository.
         </p>

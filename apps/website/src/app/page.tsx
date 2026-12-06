@@ -273,7 +273,7 @@ export default function HomePage() {
         <div className="container" style={{ textAlign: 'center', maxWidth: 720 }}>
           <h2 style={{ marginBottom: 'var(--space-md)' }}>Try it on your own repository</h2>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}>
-            Install, run one command, and read the ranked list. Nothing leaves your machine unless you configure a language model.
+            Install, run one command, and read the ranked list. Nothing leaves your machine unless you configure a language model, or point it at your deployment's metrics.
           </p>
           <a href="/docs/getting-started" className="btn btn-primary btn-lg">
             Read the getting-started guide <ArrowRight size={18} />

@@ -30,6 +30,7 @@ import {
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -128,7 +129,7 @@ export function registerAnalyzeTools(server: McpServer): void {
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
     'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the top ' +
-    'opportunities to an LLM.',
+    'opportunities to an LLM, or metrics_url reads the deployment\'s metrics.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -720,8 +721,8 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Project:** ${state.getProjectInfo().name}`,
           `**Total Entities:** ${stats.totalEntities}`,
           `**Total Relationships:** ${stats.totalRelationships}`,
-          `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => o.status === 'proposed' || o.status === 'accepted').length}`,
-          `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && o.status !== 'archived').length}`,
+          `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => !CLOSED_STATUSES.has(o.status)).length}`,
+          `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && !CLOSED_STATUSES.has(o.status)).length}`,
           '',
           '## Maturity by Dimension',
           '',

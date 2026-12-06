@@ -1,20 +1,26 @@
 # Recurrsive Dashboard
 
-The web interface for the Recurrsive API server (`apps/server`): findings and
-opportunities from the latest analysis, projects and analysis runs, the rule
-catalogue, and administration. Next.js App Router, React 19, Tailwind CSS.
+The web interface for the Recurrsive API server (`apps/server`): each
+project's findings, opportunities and decisions, history and production
+signals, and the workspace's projects, schedules, rules, integrations and
+people. Next.js App Router, React 19, Tailwind CSS.
 
 Everything shown comes from the API. When a call fails the page shows the
 server's message; it never substitutes zeros or sample data.
 
 ## Pages
 
-| Section | Pages |
+Two levels, as in Sentry, Vercel or GitHub: the workspace, and each project on
+its own pages. The project comes from the address only (`/projects/<slug>/…`);
+every request a project page makes names it.
+
+| Level | Pages |
 | --- | --- |
-| Intelligence | Overview, Health, Timeline, Comparisons |
-| Analysis | Projects (and project detail), Findings, Opportunities, Rules, System Map, Analytics |
-| Operations | Batch, Scheduling, Reports, Search, Snapshots |
-| Administration | Users and invites, Policies, Audit trail, Secrets, Webhooks, Notifications, SSO, Settings |
+| Workspace | Projects (home, `/`), Batch, Schedules, Rules, Policies, Workspace settings (analysis, repository access, re-analyse on push, every API key, deployment, API server) |
+| Integrations | Webhooks, Notifications (Slack) |
+| People (admin) | Users and invites, SSO, Audit trail |
+| Your account (avatar menu) | Password, sessions, your API keys |
+| Each project | Overview, Opportunities, Findings, Health (score, runs), History (timeline, outcomes, compare, snapshots), System map (map, search), Production, Reports, Project settings (repository, its schedules, delete) |
 | Public | Login, first-run Setup, Invite acceptance |
 
 Opportunities show the engine's model as stated: impact as a quantified range

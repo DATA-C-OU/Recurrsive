@@ -14,8 +14,8 @@ export default function DeploymentPage() {
       intro={
         <p>
           Three services: the <strong>server</strong> (API, WebSocket, analysis), the <strong>dashboard</strong> and the{' '}
-          <strong>website</strong>. Server state lives in SQLite on a volume, or in PostgreSQL when <code>DATABASE_URL</code> is set; the
-          knowledge graph is a SQLite file next to it.
+          <strong>website</strong>. Server state lives in SQLite on a volume, or in PostgreSQL when <code>DATABASE_URL</code> is set; each
+          project's knowledge graph is a SQLite file of its own, next to it.
         </p>
       }
     >
@@ -33,7 +33,7 @@ curl http://localhost:3000/health`}</Code>
 
       <Section title="EasyPanel">
         <p>
-          <code>easypanel.json</code> describes the three services and contains no secrets. Set <code>JWT_SECRET</code>,{' '}
+          <code>easypanel.json</code> describes the three services and a PostgreSQL for server state, and contains no secrets. Set <code>JWT_SECRET</code>,{' '}
           <code>SECRETS_ENCRYPTION_KEY</code>, <code>SETUP_TOKEN</code>, <code>PUBLIC_URL</code>, <code>CORS_ORIGIN</code> and{' '}
           <code>TRUST_PROXY=1</code>, and mount a volume at <code>/app/data</code>. Give the dashboard <code>INTERNAL_API_URL</code> (the
           server inside the network) and <code>RECURRSIVE_WS_URL</code> (the server&apos;s public <code>wss://…/ws</code>).

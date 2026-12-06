@@ -2,8 +2,8 @@
 
 Recurrsive is deployed as three services: the **server** (API, WebSocket,
 analysis), the **dashboard** and the **website**. The server keeps its state in
-SQLite by default, or in PostgreSQL when `DATABASE_URL` is set. Its knowledge
-graph is always a SQLite file.
+SQLite by default, or in PostgreSQL when `DATABASE_URL` is set. Each project's
+knowledge graph is a SQLite file of its own.
 
 ## Docker Compose
 
@@ -30,7 +30,8 @@ nobody who merely reaches a fresh deployment can claim it.
 
 ## EasyPanel
 
-`easypanel.json` is a template for the three services. It contains no secrets.
+`easypanel.json` is a template for the three services and a PostgreSQL for
+server state (`DATABASE_URL`). It contains no secrets.
 Set them in the service environment:
 
 - `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN` (generate as above);

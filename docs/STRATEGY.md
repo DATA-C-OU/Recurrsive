@@ -7,6 +7,13 @@
 
 ## Positioning
 
+> The positioning below is an aspiration for the owner to decide, not a
+> description of the product. What exists: Recurrsive analyses TypeScript,
+> JavaScript and Python repositories (and their calls to language models),
+> ranks improvements by severity × confidence × occurrences per hour of
+> effort, quantifies impact only from evidence, and verifies fixes by
+> re-analysis (`README.md`).
+
 **Recurrsive** is an **Engineering Intelligence Platform**.
 
 It continuously builds a knowledge graph of an entire software system — source code, architecture, AI components, infrastructure, costs, reliability, security, and documentation — and delivers evidence-backed recommendations ranked by expected business impact.
@@ -90,16 +97,17 @@ Recommendations without evidence are not recommendations — they are guesses.
 
 The foundation. Free forever.
 
-- Collectors (Git, docs, AI patterns)
-- Knowledge graph (Apache AGE / SQLite)
-- 13 built-in analyzers
-- Multi-agent reasoning engine
-- Opportunity management + SARIF export
-- Policy engine
-- CLI (28 commands)
-- MCP Server (28 tools, 14 prompts, 11 resources; as of 2026-11-28)
-- REST + WebSocket API
-- Plugin SDK for custom analyzers/collectors
+What the repository contains today (2026-12-06):
+
+- One analysis pipeline (`packages/engine`): TypeScript-compiler and
+  tree-sitter extraction, a SQLite knowledge graph per project
+- 41 rules in 11 analyzers, each with its precision and basis
+- Explanations by a language model, optional and labelled (no scores from it)
+- Opportunity lifecycle with verified outcomes; SARIF 2.1.0, Markdown, HTML,
+  JSON and CSV reports
+- Policy engine with five built-in policy sets
+- CLI (22 commands), MCP server (27 tools, 14 prompts, 11 resources)
+- REST + WebSocket API server and the dashboard
 
 ### Tier 2: Recurrsive Enterprise (Commercial License)
 
@@ -152,64 +160,33 @@ The 3-tier model is enforced at runtime through environment variables and codeba
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to turn off the SSO routes |
+| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to turn off the SSO routes (the only gated routes) |
 
 ### Codebase Boundary Map
 
 ```
 recurrsive/
-├── packages/               ← ALL packages are Tier 1 OSS (Apache 2.0)
-│   ├── core/               ← Type system, schemas
-│   ├── graph/              ← Knowledge graph engine
-│   ├── collectors/         ← 14 data collectors
-│   ├── parsers/            ← Code analysis
-│   ├── analyzers/          ← 13 analysis engines
-│   ├── reasoning/          ← Multi-agent reasoning
-│   ├── opportunities/      ← Opportunity lifecycle
-│   ├── policy/             ← Policy engine
-│   └── presentation/       ← Reports & notifications
+├── packages/               ← all Apache 2.0
+│   ├── core/               ← types and schemas
+│   ├── engine/             ← analyzeProject(): extraction, the one pipeline
+│   ├── graph/              ← SQLite knowledge graph
+│   ├── analyzers/          ← 41 rules in 11 analyzers
+│   ├── opportunities/      ← ranking, lifecycle, outcomes
+│   ├── reasoning/          ← optional explanations by a language model
+│   ├── policy/             ← policy engine and built-in sets
+│   └── presentation/       ← reports
 │
 ├── apps/
-│   ├── cli/                ← Tier 1 OSS — downloadable CLI
-│   ├── mcp/                ← Tier 1 OSS — MCP server for AI assistants
-│   ├── server/             ← Mixed — serves all tiers from one process
-│   │   └── src/routes/
-│   │       ├── analysis.ts         ← Tier 1 (26 route files)
-│   │       ├── sso.ts              ← Tier 2 Enterprise (gated)
-│   │       ├── multi-tenant.ts     ← Tier 2 Enterprise (gated)
-│   │       ├── secrets.ts          ← Tier 2 Enterprise (gated)
-│   │       ├── data-masking.ts     ← Tier 2 Enterprise (gated)
-│   │       ├── cloud.ts            ← Tier 3 Ecosystem (gated)
-│   │       ├── marketplace.ts      ← Tier 3 Ecosystem (gated)
-│   │       └── partners.ts         ← Tier 3 Ecosystem (gated)
-│   │
-│   ├── dashboard/          ← Tier 1 OSS — but includes pages for all tiers
-│   │                         (Enterprise/Cloud pages show "feature unavailable"
-│   │                          when their tier is disabled)
-│   │
-│   └── website/            ← NOT part of downloadable OSS
-│                             Marketing site for recurrsive.dev
-│                             Static content with optional API integration
+│   ├── cli/                ← the `recurrsive` command
+│   ├── mcp/                ← MCP server for AI assistants
+│   ├── server/             ← API server; SSO routes gated by ENABLE_ENTERPRISE
+│   ├── dashboard/          ← web interface for the server
+│   └── website/            ← marketing site and docs (deployed separately)
 ```
 
-### What Ships in the OSS Download
-
-The downloadable OSS package includes ALL code in the monorepo, but:
-
-1. **Tier 2 & 3 routes are disabled** when their env vars are set to `false`
-2. **The website app** (`apps/website/`) is included in the repo but is NOT part of the standard `docker compose up` deployment — it's deployed separately as the marketing site
-3. **Dashboard pages** for disabled tiers show a clear "Feature requires Enterprise/Cloud" message
-
-### What Runs as Ecosystem Services
-
-These services are NOT part of the self-hosted OSS deployment:
-
-| Service | Location | Deployment |
-|---|---|---|
-| **recurrsive.dev** (marketing site) | `apps/website/` | Separate Vercel/Netlify deployment |
-| **Recurrsive Cloud** (managed SaaS) | `apps/server/` with `ENABLE_ECOSYSTEM=true` | Managed infrastructure |
-| **Marketplace** (extension catalog) | Server route + website page | Part of Cloud deployment |
-| **Partner Program** | Server route + website page | Part of Cloud deployment |
+Nothing in the repository is gated by a commercial licence yet: the
+open-core boundary is an open decision. Cloud, marketplace and partner
+services do not exist; they are ideas in the tiers above.
 
 ---
 

@@ -357,7 +357,7 @@ export function registerAssessmentPrompts(server: McpServer): void {
                 ``,
                 focusGuidance,
                 ``,
-                `Recurrsive reads the code, not usage or billing data. Do not state savings in money or percentages `,
+                `Recurrsive reads the code and, when a metrics URL is connected, the deployment's metrics (firing alerts, the AI spend measured over 24 h); it reads no billing data. Do not state savings in money or percentages `,
                 `unless I give you usage data; describe the expected effect and name the data that would quantify it.`,
                 ``,
                 `Structure your analysis as follows:`,
