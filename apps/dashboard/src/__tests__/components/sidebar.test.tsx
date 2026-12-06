@@ -126,6 +126,14 @@ describe('Sidebar on a project page', () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u) === `/api/v1/opportunities?status=open&limit=1&project=${PROJECT.slug}`)).toBe(true);
   });
 
+  it('shows the workspace, and asks for no count, when the address names no project', async () => {
+    goTo('/projects/no-such-project');
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(await screen.findByRole('link', { name: 'Webhooks' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All projects' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(false);
+  });
+
   it('shows no badge when the count cannot be loaded', async () => {
     fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ error: 'Internal', message: 'boom' }, 500)));
     render(<Sidebar />, { wrapper: ProjectsProvider });

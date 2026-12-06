@@ -68,13 +68,15 @@ export default function Sidebar() {
   const expanded = useSyncExternalStore(subscribe, readExpanded, () => DEFAULT_EXPANDED);
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  // Inside a project: its pages, and the count of its open opportunities (closed ones need no work)
+  // Inside a project: its pages (while it loads too), and once it is known to exist the count of its
+  // open opportunities (closed ones need no work). An address naming no project shows the workspace.
   const { currentRef, current } = useProjects();
-  const projectRef = current?.slug ?? currentRef;
+  const projectRef = current === null ? null : (current?.slug ?? currentRef);
+  const countRef = current?.slug ?? null;
   const opportunityTotal = useApi(
-    () => getOpportunities({ status: 'open', limit: 1, project: projectRef ?? '' }),
-    [projectRef],
-    { enabled: !isPublic && !!user && !!projectRef },
+    () => getOpportunities({ status: 'open', limit: 1, project: countRef ?? '' }),
+    [countRef],
+    { enabled: !isPublic && !!user && !!countRef },
   );
 
   // Escape closes the mobile drawer.
@@ -95,7 +97,7 @@ export default function Sidebar() {
   if (isPublic || !user) return null;
 
   const sections = projectRef ? projectNavFor(projectRef) : navFor(user.role); // the project's name is shown above its pages
-  const total = projectRef ? opportunityTotal.data?.total : undefined;
+  const total = countRef ? opportunityTotal.data?.total : undefined;
   const opportunitiesHref = projectRef ? `/projects/${encodeURIComponent(projectRef)}/opportunities` : null;
 
   return (
