@@ -4,6 +4,7 @@ import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { impactLabel } from "@/components/opportunity-detail";
 import type { Opportunity } from "@/lib/api";
 import { formatHours, formatPercent } from "@/lib/format";
+import { useProjectHref } from '@/lib/projects-context';
 
 interface OpportunitiesListProps {
   /** Opportunities in the server's ranked order. */
@@ -12,6 +13,7 @@ interface OpportunitiesListProps {
 }
 
 export default function OpportunitiesList({ opportunities, limit = 5 }: OpportunitiesListProps) {
+  const href = useProjectHref();
   const top = opportunities.slice(0, limit);
 
   return (
@@ -20,7 +22,7 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
         <h3 id="top-opportunities-title" className="text-sm font-semibold text-text-primary">
           Top opportunities
         </h3>
-        <Link href="/opportunities" className="flex items-center gap-1 text-xs font-medium text-blue-300 hover:underline">
+        <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-blue-300 hover:underline">
           All opportunities
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>
@@ -36,7 +38,7 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
           {top.map((opp) => (
             <li key={opp.id}>
               <Link
-                href={`/opportunities/${encodeURIComponent(opp.id)}`}
+                href={href(`/opportunities/${encodeURIComponent(opp.id)}`)}
                 className="block rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
               >
                 <div className="flex items-start justify-between gap-2">

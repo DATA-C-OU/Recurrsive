@@ -1,71 +1,164 @@
 'use client';
 
 /**
- * Overview: the latest analysis at a glance. Every number shown comes from
- * the API; when no analysis has run, the page explains how to start one.
+ * The workspace's home: its projects. Each opens on its own pages
+ * (`/projects/<slug>`); with none yet, the first repository is analysed here.
  */
 
-import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Play, Rocket } from 'lucide-react';
-import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
-import { AnalysisStatusBar, isGitUrl, useAnalysisStatus } from '@/components/analysis-control';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useProjects } from '@/lib/projects-context';
+import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react';
+import { Page, buttonClass, inputClass } from '@/components/page';
+import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
+import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
+import { useApi } from '@/hooks/useApi';
+import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { useProjects } from '@/lib/projects-context';
-import { DataView, EmptyState } from '@/components/data-state';
-import ScoreGauge from '@/components/score-gauge';
-import HealthChart from '@/components/health-chart';
-import OpportunitiesList from '@/components/opportunities-list';
-import { FailedRunBanner, latestRuns } from '@/components/failed-run';
-import { useApi } from '@/hooks/useApi';
-import {
-  getAnalysisHistory,
-  getFindingsSummary,
-  getHealthScore,
-  getHealthScoreHistory,
-  getOpportunities,
-  getPerformanceMetrics,
-  getProjects,
-  triggerAnalysis,
-  type ExplanationOutcome,
-} from '@/lib/api';
-import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
+import { formatDateTime, humanize } from '@/lib/format';
 
-const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [repository, setRepository] = useState('');
+  const [description, setDescription] = useState('');
+  const [branch, setBranch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-/** First run: analyse a repository right here, follow its progress, then show the overview. */
-function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await createProject({ name: name.trim(), repository: repository.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}), description: description.trim() || undefined });
+      onCreated();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="glass-card space-y-3 p-5" aria-label="New project">
+      <h2 className="text-sm font-semibold text-text-primary">New project</h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Name</span>
+          <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        </label>
+        <label className="text-xs text-text-secondary">
+          <span className="mb-1 block">Repository (path on the API server, or git URL)</span>
+          <input
+            required
+            value={repository}
+            onChange={(e) => setRepository(e.target.value)}
+            placeholder="/app/repos/service or https://github.com/org/repo.git"
+            className={inputClass}
+          />
+        </label>
+      </div>
+      <label className="block text-xs text-text-secondary">
+        <span className="mb-1 block">Branch (optional; git URLs only)</span>
+        <input
+          value={branch}
+          onChange={(e) => setBranch(e.target.value)}
+          placeholder="the repository's default branch, or the one you deploy (e.g. production)"
+          className={inputClass}
+        />
+      </label>
+      <label className="block text-xs text-text-secondary">
+        <span className="mb-1 block">Description (optional)</span>
+        <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
+      </label>
+      {error && (
+        <p role="alert" className="text-sm text-red-200">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="submit" disabled={saving} className={buttonClass('primary')}>
+          {saving ? 'Creating…' : 'Create project'}
+        </button>
+        <button type="button" onClick={onCancel} className={buttonClass('secondary')}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ProjectRow({
+  project,
+  canEdit,
+  analysisRunning,
+  onAnalysisStarted,
+}: {
+  project: Project;
+  canEdit: boolean;
+  analysisRunning: boolean;
+  onAnalysisStarted: () => void;
+}) {
+  const href = `/projects/${encodeURIComponent(project.slug)}`;
+  return (
+    <li className="glass-card flex flex-wrap items-center gap-4 p-4">
+      <FolderGit2 className="h-5 w-5 shrink-0 text-purple-300" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <Link href={href} className="text-sm font-semibold text-text-primary hover:underline">
+          {project.name}
+        </Link>
+        <p className="truncate text-xs text-text-secondary">
+          <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
+        </p>
+        <p className="mt-0.5 text-xs text-text-secondary">
+          {project.lastAnalysis ? `Last analysed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analysed yet'}
+          {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        {canEdit && (
+          <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
+        )}
+        <Link href={href} className={buttonClass('secondary', 'sm')} aria-label={`Open ${project.name}`}>
+          Open
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+/** No project yet: analyse a repository right here, follow its progress, then open it. */
+function FirstAnalysis({ status }: { status: ReturnType<typeof useAnalysisStatus> }) {
+  const router = useRouter();
   const { user } = useAuth();
   const canAnalyze = hasRole(user?.role, 'analyst');
   const isAdmin = hasRole(user?.role, 'admin');
-  const projects = useApi(() => getProjects(), []);
-  const status = useAnalysisStatus();
-  const { reload: reloadProjects, selected, select, active } = useProjects();
-  // A chosen project that was never analysed: its own repository, ready to analyse
-  const [url, setUrl] = useState(selected && active && !active.lastAnalysis && isGitUrl(active.repository) ? active.repository : '');
+  const { reload: reloadProjects } = useProjects();
+  const [url, setUrl] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState<string | null>(null);
 
-  // When the run this page started finishes, show the overview
-  const done = started && !status.running && status.data?.phase === 'complete';
+  // When the run this page started finishes, open its project
+  const done = started !== null && !status.running && status.data?.phase === 'complete';
   useEffect(() => {
-    if (!done) return;
+    if (!done || !started) return;
     reloadProjects();
-    // Show the new analysis: a pinned project would hide it
-    if (selected) select(null);
-    else onAnalysed();
-  }, [done, onAnalysed, reloadProjects, selected, select]);
+    router.push(`/projects/${encodeURIComponent(started)}`);
+  }, [done, started, reloadProjects, router]);
 
   async function analyze(e: FormEvent) {
     e.preventDefault();
     setStarting(true);
     setError(null);
     try {
-      await triggerAnalysis({ gitUrl: url.trim() });
-      setStarted(true);
+      const run = await triggerAnalysis({ gitUrl: url.trim() });
+      setStarted(run.project.slug);
+      reloadProjects();
       status.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -74,15 +167,14 @@ function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
     }
   }
 
-  const registered = projects.data?.length ?? 0;
   return (
     <EmptyState
       icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
-      title="No analysis has run yet"
+      title="No project yet"
       description={
         canAnalyze ? (
           <div className="space-y-3 text-left">
-            <p>Paste a repository&apos;s git URL: Recurrsive clones it, analyses it (usually under a minute) and shows what it found here.</p>
+            <p>Paste a repository&apos;s git URL: Recurrsive registers it as a project, clones and analyses it (usually under a minute) and opens it.</p>
             <form onSubmit={analyze} className="flex flex-col gap-2 sm:flex-row" aria-label="Analyze a repository">
               <label className="sr-only" htmlFor="first-repo">Git URL</label>
               <input
@@ -104,137 +196,74 @@ function Welcome({ onAnalysed }: { onAnalysed: () => void }) {
             {started && <AnalysisStatusBar status={status.data} />}
             <p className="text-xs">
               Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
-              {' '}A directory on the server, or several repositories: <Link href="/projects" className="underline">Projects</Link>
-              {registered > 0 ? ` (${registered} registered).` : '.'}
+              {' '}A specific branch or a directory on the server: <strong>New project</strong> above.
             </p>
           </div>
         ) : (
-          'An analyst or admin runs the first analysis; this page then shows what it found.'
+          'An analyst or admin registers the first repository; its results then appear here.'
         )
       }
     />
   );
 }
 
-/** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
-function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
-  if (!outcome?.requested) return null;
-  const covered = outcome.explained + outcome.reused;
-  const parts = [
-    outcome.explained > 0 ? `${outcome.explained} written${outcome.model ? ` by ${outcome.model}` : ''}` : null,
-    outcome.reused > 0 ? `${outcome.reused} unchanged since they were written` : null,
-    outcome.failed > 0 ? `${outcome.failed} failed` : null,
-  ].filter(Boolean);
-  const failing = outcome.failed > 0 || (covered === 0 && !!outcome.error);
-  return (
-    <p className={`text-sm ${failing ? 'text-amber-200' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
-      Explanations: {covered} of the top {outcome.considered || covered} opportunities explained
-      {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
-      {outcome.error ? <> {outcome.failed > 0 ? 'First failure' : 'Not run'}: {outcome.error}.</> : null}
-      {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
-    </p>
-  );
-}
-
-function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
-  const health = useApi(() => getHealthScore(), []);
-  const summary = useApi(() => getFindingsSummary(), []);
-  const opportunities = useApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
-  const history = useApi(() => getHealthScoreHistory(), []);
-  const metrics = useApi(() => getPerformanceMetrics(), []);
+export default function ProjectsPage() {
+  const { user } = useAuth();
+  const canEdit = hasRole(user?.role, 'analyst');
+  const status = useAnalysisStatus();
+  const { reload: reloadProjects } = useProjects();
+  // Refetch when a run completes so "last analysed" and health update.
+  const projects = useApi(() => getProjects(), [status.data?.completedAt]);
+  const [creating, setCreating] = useState(false);
 
   return (
-    <>
-      <p className="text-sm text-text-secondary">
-        Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
-        {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
-      </p>
-      <ExplanationsLine outcome={lastRun.explanations} />
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <DataView state={health} loadingLabel="Loading health score…">
-          {(h) => (
-            <Section title="Health score" description="From the latest analysis, 0–100">
-              <div className="flex items-center gap-6">
-                <ScoreGauge value={h.overall_health} size={110} label="Health" />
-                <dl className="flex-1 space-y-1.5 text-sm">
-                  {Object.entries(h.dimensions).map(([dim, score]) => (
-                    <div key={dim} className="flex justify-between gap-2">
-                      <dt className="text-text-secondary">{humanize(dim)}</dt>
-                      <dd className="font-medium tabular-nums text-text-primary">{score}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            </Section>
-          )}
-        </DataView>
-
-        <div className="lg:col-span-2">
-          <DataView state={summary} loadingLabel="Loading findings…">
-            {(s) => (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                <Stat label="Findings" value={s.total} />
-                {SEVERITIES.map((sev) => (
-                  <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />
-                ))}
-              </div>
+    <Page
+      title="Projects"
+      subtitle="Every repository this workspace analyses; open one to see its results"
+      actions={
+        canEdit ? (
+          <>
+            {!creating && (
+              <button type="button" onClick={() => setCreating(true)} className={buttonClass('primary', 'sm')}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New project
+              </button>
             )}
-          </DataView>
-          <div className="mt-4">
-            <DataView state={metrics} loadingLabel="Loading analysis metrics…">
-              {(list) =>
-                list.length === 0 ? null : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    {list.map((m) => (
-                      <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />
-                    ))}
-                  </div>
-                )
-              }
-            </DataView>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-5">
-        <div className="xl:col-span-3">
-          <DataView state={history} loadingLabel="Loading history…">
-            {(points) => <HealthChart data={points} />}
-          </DataView>
-        </div>
-        <div className="xl:col-span-2">
-          <DataView state={opportunities} loadingLabel="Loading opportunities…">
-            {(page) => <OpportunitiesList opportunities={page.data} />}
-          </DataView>
-        </div>
-      </div>
-    </>
-  );
-}
-
-export default function OverviewPage() {
-  const runs = useApi(() => getAnalysisHistory(), []);
-
-  return (
-    <Page title="Overview" subtitle="Findings, opportunities and health from the latest analysis">
-      <DataView state={runs} loadingLabel="Loading analysis history…" isEmpty={(r) => r.length === 0} empty={<Welcome onAnalysed={runs.reload} />}>
-        {(r) => {
-          const { lastSuccess, failedSince } = latestRuns(r);
-          return (
-            <>
-              {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
-              {lastSuccess ? (
-                <AnalysisOverview lastRun={lastSuccess} />
-              ) : (
-                <EmptyState
-                  title="No successful analysis yet"
-                  description="Fix what the error above names, then run the analysis again from Projects."
+            <Link href="/batch" className={buttonClass('secondary', 'sm')}>
+              <Layers className="h-4 w-4" aria-hidden="true" />
+              Analyse several directories
+            </Link>
+          </>
+        ) : undefined
+      }
+    >
+      {(projects.data?.length ?? 0) > 0 && <AnalysisStatusBar status={status.data} />}
+      {creating && (
+        <CreateProjectForm
+          onCreated={() => {
+            setCreating(false);
+            projects.reload();
+            reloadProjects();
+          }}
+          onCancel={() => setCreating(false)}
+        />
+      )}
+      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis status={status} />}>
+        {(list) => (
+          <ul className="space-y-3" aria-label="Projects">
+            {[...list]
+              .sort((a, b) => (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '') || a.name.localeCompare(b.name))
+              .map((p) => (
+                <ProjectRow
+                  key={p.id}
+                  project={p}
+                  canEdit={canEdit}
+                  analysisRunning={status.running}
+                  onAnalysisStarted={() => { status.reload(); reloadProjects(); }}
                 />
-              )}
-            </>
-          );
-        }}
+              ))}
+          </ul>
+        )}
       </DataView>
     </Page>
   );

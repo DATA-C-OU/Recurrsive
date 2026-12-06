@@ -1,5 +1,7 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+
 import { useProjects } from "@/lib/projects-context";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
@@ -25,8 +27,11 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 6 * * 1");
   const [format, setFormat] = useState<string>("html");
-  const { projects, active } = useProjects();
-  const [projectId, setProjectId] = useState<string>(active?.id ?? "");
+  const { projects } = useProjects();
+  // A project's settings link here with ?project=<slug>; otherwise the most recently analysed project
+  const wanted = useSearchParams().get("project");
+  const preset = projects?.find((p) => p.slug === wanted || p.id === wanted) ?? projects?.find((p) => p.lastAnalysis);
+  const [projectId, setProjectId] = useState<string>(preset?.id ?? "");
   const [reanalyze, setReanalyze] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +172,9 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
 export default function SchedulingPage() {
   const { user } = useAuth();
   const canEdit = hasRole(user?.role, "analyst");
-  const [creating, setCreating] = useState(false);
+  // From a project's settings ("New schedule for this project"): the form opens with it chosen
+  const fromProject = useSearchParams().has("project");
+  const [creating, setCreating] = useState(fromProject);
   const schedules = useApi(() => getSchedules(), []);
   const history = useApi(() => getScheduleHistory(), []);
   const refresh = () => {

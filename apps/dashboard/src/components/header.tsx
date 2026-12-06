@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, LogOut, Settings } from "lucide-react";
+import { Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
@@ -19,11 +19,47 @@ interface HeaderProps {
   actions?: ReactNode;
 }
 
-/** Pages that show one project's analysis (the header names it). */
-const PROJECT_PAGES = ["/opportunities", "/findings", "/health", "/analytics", "/reports", "/timeline", "/snapshots", "/system-map", "/search", "/policies"];
+/**
+ * Where a project page sends you in another project: the same section, not
+ * the same record (an opportunity of one project does not exist in another).
+ */
+export function switchProjectPath(pathname: string, fromRef: string, toSlug: string): string {
+  const rest = pathname.slice(`/projects/${encodeURIComponent(fromRef)}`.length);
+  const section = /^\/[^/]+/.exec(rest)?.[0] ?? "";
+  return `/projects/${encodeURIComponent(toSlug)}${section}`;
+}
 
-function isProjectPage(pathname: string): boolean {
-  return pathname === "/" || PROJECT_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+/** Workspace › Project ▾: the scope of the page, and a switch to the same page of another project. */
+function ProjectBreadcrumb() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { projects, current, currentRef } = useProjects();
+  if (!currentRef || !current) return null;
+  return (
+    <nav aria-label="Breadcrumb" className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-text-secondary">
+      <Link href="/" className="shrink-0 hover:text-text-primary hover:underline">
+        Projects
+      </Link>
+      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <label className="min-w-0">
+        <span className="sr-only">Project (switch to another project)</span>
+        <select
+          value={current.slug}
+          onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
+          className="max-w-[16rem] truncate rounded-md border border-white/10 bg-white/5 py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-blue/50 focus:outline-none"
+        >
+          {(projects ?? [current]).map((p) => (
+            <option key={p.id} value={p.slug}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="truncate">
+        {current.lastAnalysis ? `analysed ${timeAgo(current.lastAnalysis)}` : "not analysed yet"}
+      </span>
+    </nav>
+  );
 }
 
 /** Role pill colours (text meets 4.5:1 on the pill background). */
@@ -42,9 +78,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { status, clientCount } = useWebSocket({ autoConnect: true });
   const { user, logout } = useAuth();
-  const pathname = usePathname();
-  const { active, selected } = useProjects();
-  const showProject = isProjectPage(pathname) && active;
+  const { current } = useProjects();
+  const inProject = Boolean(current);
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -71,8 +106,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const closePalette = useCallback(() => setShowCommandPalette(false), []);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && searchQuery.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+    if (e.key === "Enter" && searchQuery.trim() && current) {
+      router.push(`/projects/${encodeURIComponent(current.slug)}/system-map?tab=search&q=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
 
@@ -116,29 +151,25 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
       <header className="border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
+            <ProjectBreadcrumb />
             <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
             {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:hidden">{subtitle}</p>}
-            {showProject && (
-              <p className="mt-0.5 truncate text-xs text-text-secondary">
-                <span className="text-text-primary">{active.name}</span>
-                {selected ? "" : " (latest analysed)"}
-                {active.lastAnalysis ? ` · analysed ${timeAgo(active.lastAnalysis)}` : " · not analysed yet"}
-              </p>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
             <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition-colors focus-within:border-accent-blue/50 md:flex">
+              {inProject && (<>
               <Search className="h-4 w-4 text-text-secondary" aria-hidden="true" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
-                placeholder="Search findings, opportunities…"
-                aria-label="Search"
+                placeholder="Search this project…"
+                aria-label="Search this project's system map"
                 className="w-48 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
               />
+              </>)}
               <button
                 type="button"
                 onClick={() => setShowCommandPalette(true)}
@@ -194,13 +225,13 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                     </div>
                   )}
                   <Link
-                    href="/settings"
+                    href="/account"
                     onClick={() => setShowUserMenu(false)}
                     className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-white/5 focus:bg-white/5"
                     role="menuitem"
                   >
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                    Account &amp; settings
+                    <UserRound className="h-4 w-4" aria-hidden="true" />
+                    Your account
                   </Link>
                   <button
                     type="button"

@@ -5,19 +5,11 @@ import { Page, Section, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { SeverityBadge } from "@/components/category-badge";
 import { useApi } from "@/hooks/useApi";
-import { getOutcomes, getRules, setRuleEnabled, type Rule } from "@/lib/api";
+import { getRules, setRuleEnabled, type Rule } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
-import { formatDateTime, formatHours, formatPercent, humanize } from "@/lib/format";
-
-const OUTCOME_LABELS: Record<string, string> = {
-  validated: "Fixed and confirmed by re-analysis",
-  progress: "Fewer occurrences, not yet fixed",
-  regressed: "Came back after being validated",
-  resolved_untracked: "No longer detected without a tracked change (not counted as a fix)",
-  suppressed: "Every location suppressed in the repository (not counted as a fix)",
-};
+import { formatHours, formatPercent, humanize } from "@/lib/format";
 
 function RuleRow({ rule: r, canEdit }: { rule: Rule; canEdit: boolean }) {
   const [enabled, setEnabled] = useState(r.enabled);
@@ -97,7 +89,6 @@ export default function RulesPage() {
   const { user } = useAuth();
   const canEdit = hasRole(user?.role, "admin");
   const rules = useApi(() => getRules(), []);
-  const outcomes = useApi(() => getOutcomes(50), []);
   const [filter, setFilter] = useState("");
 
   const grouped = useMemo(() => {
@@ -111,29 +102,7 @@ export default function RulesPage() {
   }, [rules.data, filter]);
 
   return (
-    <Page title="Rules" subtitle="What the analysis checks, how precise each rule is, and what re-analysis confirmed">
-      <Section title="Verified outcomes" description="Recorded when a new analysis is compared with the previous one">
-        <DataView
-          state={outcomes}
-          loadingLabel="Loading outcomes…"
-          isEmpty={isEmptyList}
-          empty={<p className="text-sm text-text-secondary">No outcomes yet. They appear after a project is analysed again.</p>}
-        >
-          {(list) => (
-            <ul className="divide-y divide-white/5">
-              {list.map((o, i) => (
-                <li key={`${o.opportunityId}-${o.at}-${i}`} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                  <span className="text-text-primary">
-                    <code>{o.ruleId}</code> · {OUTCOME_LABELS[o.kind] ?? humanize(o.kind)} · occurrences {o.before} → {o.after}
-                  </span>
-                  <span className="text-xs text-text-secondary">{formatDateTime(o.at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DataView>
-      </Section>
-
+    <Page title="Rules" subtitle="What the analysis checks in every project, and how precise each rule is. What re-analysis confirmed is in each project's History.">
       <DataView state={rules} loadingLabel="Loading rules…" isEmpty={isEmptyList} empty={<EmptyState title="No rules reported by the server" />}>
         {() => (
           <div className="space-y-6">

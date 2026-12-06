@@ -2,26 +2,29 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Page, buttonClass, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { searchAll, type SearchResult } from "@/lib/api";
 import { humanize } from "@/lib/format";
+import { useProjectHref } from "@/lib/projects-context";
 
 const SCOPES = ["", "findings", "opportunities", "entities"] as const;
 
-function hrefFor(r: SearchResult): string {
+function hrefFor(r: SearchResult, href: (sub?: string) => string): string {
   const id = encodeURIComponent(r.id);
-  if (r.type === "finding") return `/findings/${id}`;
-  if (r.type === "opportunity") return `/opportunities/${id}`;
-  return `/system-map/${id}`;
+  if (r.type === "finding") return href(`/findings/${id}`);
+  if (r.type === "opportunity") return href(`/opportunities/${id}`);
+  return href(`/system-map/${id}`);
 }
 
 export default function SearchPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
+  const href = useProjectHref();
   const q = params.get("q") ?? "";
   const scope = params.get("scope") ?? "";
   const [input, setInput] = useState(q);
@@ -30,9 +33,10 @@ export default function SearchPage() {
   function submit(e: FormEvent) {
     e.preventDefault();
     const next = new URLSearchParams();
+    next.set("tab", "search"); // the Search tab of the System map
     if (input.trim()) next.set("q", input.trim());
     if (scope) next.set("scope", scope);
-    router.push(`/search?${next.toString()}`);
+    router.push(`${pathname}?${next.toString()}`);
   }
 
   return (
@@ -50,7 +54,7 @@ export default function SearchPage() {
               const next = new URLSearchParams(params.toString());
               if (e.target.value) next.set("scope", e.target.value);
               else next.delete("scope");
-              router.push(`/search?${next.toString()}`);
+              router.push(`${pathname}?${next.toString()}`);
             }}
             className={inputClass}
           >
@@ -81,7 +85,7 @@ export default function SearchPage() {
               {list.map((r) => (
                 <li key={`${r.type}-${r.id}`}>
                   <Link
-                    href={hrefFor(r)}
+                    href={hrefFor(r, href)}
                     className="block rounded-xl border border-white/10 bg-white/[0.03] p-3 hover:bg-white/[0.06]"
                   >
                     <p className="text-sm font-medium text-text-primary">{r.name}</p>

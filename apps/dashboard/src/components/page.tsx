@@ -1,12 +1,24 @@
+'use client';
+
 /**
  * @module Page shell
  *
  * Header + padded content area used by every dashboard page.
  */
 
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import clsx from 'clsx';
 import Header from './header';
+
+/**
+ * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
+ * own <Page> renders its content only: one header per screen.
+ */
+const EmbeddedContext = createContext(false);
+
+export function Embedded({ children }: { children: ReactNode }) {
+  return <EmbeddedContext.Provider value>{children}</EmbeddedContext.Provider>;
+}
 
 export function Page({
   title,
@@ -21,6 +33,15 @@ export function Page({
   children: ReactNode;
   className?: string;
 }) {
+  const embedded = useContext(EmbeddedContext);
+  if (embedded) {
+    return (
+      <div className={clsx('space-y-6', className)}>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />

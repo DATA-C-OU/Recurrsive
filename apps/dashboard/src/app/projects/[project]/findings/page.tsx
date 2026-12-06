@@ -9,11 +9,13 @@ import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useApi } from "@/hooks/useApi";
 import { getFindings, getFindingsSummary, getSuppressions } from "@/lib/api";
 import { formatPercent, humanize } from "@/lib/format";
+import { useProjectHref } from '@/lib/projects-context';
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 const PAGE_SIZE = 50;
 
 export default function FindingsPage() {
+  const href = useProjectHref();
   const [severity, setSeverity] = useState("");
   const [category, setCategory] = useState("");
   const [offset, setOffset] = useState(0);
@@ -89,7 +91,7 @@ export default function FindingsPage() {
               {page.data.map((f) => (
                 <li key={f.id}>
                   <Link
-                    href={`/findings/${encodeURIComponent(f.id)}`}
+                    href={href(`/findings/${encodeURIComponent(f.id)}`)}
                     className="group flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
                   >
                     <div className="min-w-0 flex-1">

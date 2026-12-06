@@ -8,8 +8,10 @@ import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { getGraphEntities, getGraphStats, searchGraphEntities } from "@/lib/api";
 import { humanize } from "@/lib/format";
+import { useProjectHref } from '@/lib/projects-context';
 
 export default function SystemMapPage() {
+  const href = useProjectHref();
   const [type, setType] = useState("");
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -75,7 +77,7 @@ export default function SystemMapPage() {
             <ul className="divide-y divide-white/5" aria-label="Entities">
               {list.map((e) => (
                 <li key={e.id}>
-                  <Link href={`/system-map/${encodeURIComponent(e.id)}`} className="flex items-center gap-3 py-2.5 hover:bg-white/[0.03]">
+                  <Link href={href(`/system-map/${encodeURIComponent(e.id)}`)} className="flex items-center gap-3 py-2.5 hover:bg-white/[0.03]">
                     <span className="w-24 shrink-0 text-xs text-text-secondary">{humanize(e.type)}</span>
                     <span className="min-w-0 flex-1 truncate text-sm text-text-primary">
                       {e.name}

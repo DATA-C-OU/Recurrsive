@@ -2,18 +2,20 @@
  * Tests for the OpportunitiesList component (overview's top opportunities).
  */
 
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import OpportunitiesList from '../../components/opportunities-list';
+import { goTo } from '../navigation';
 import { makeOpportunity } from '../fixtures';
 
 const LIST = Array.from({ length: 7 }, (_, i) => makeOpportunity({ id: `opp-${i}`, title: `Opportunity ${i}` }));
 
 describe('OpportunitiesList', () => {
+  beforeEach(() => goTo('/projects/app'));
   it('renders the section title and a link to all opportunities', () => {
     render(<OpportunitiesList opportunities={LIST} />);
     expect(screen.getByRole('heading', { name: 'Top opportunities' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /All opportunities/ })).toHaveAttribute('href', '/opportunities');
+    expect(screen.getByRole('link', { name: /All opportunities/ })).toHaveAttribute('href', '/projects/app/opportunities');
   });
 
   it('keeps the server order and shows five', () => {
@@ -34,7 +36,7 @@ describe('OpportunitiesList', () => {
 
   it('links each opportunity to its page', () => {
     render(<OpportunitiesList opportunities={LIST.slice(0, 1)} />);
-    expect(screen.getByRole('link', { name: /Opportunity 0/ })).toHaveAttribute('href', '/opportunities/opp-0');
+    expect(screen.getByRole('link', { name: /Opportunity 0/ })).toHaveAttribute('href', '/projects/app/opportunities/opp-0');
   });
 
   it('shows an empty state', () => {

@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from 'lucide-react';
 import type { ApiState } from '@/hooks/useApi';
 import { ApiError, errorMessage } from '@/lib/api/client';
+import { useProjectHref } from '@/lib/projects-context';
 
 export function LoadingState({ label = 'Loading…', compact = false }: { label?: string; compact?: boolean }) {
   return (
@@ -93,16 +94,17 @@ export function isNotAnalyzedError(err: unknown): boolean {
 }
 
 export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
+  const href = useProjectHref();
   return (
     <EmptyState
-      title="No analysis has run yet"
-      description={`Data for ${what} comes from an analysis run. Register a project and run an analysis to populate it.`}
+      title="Not analysed yet"
+      description={`Data for ${what} comes from an analysis of this project. Analyze it from its Overview.`}
       action={
         <Link
-          href="/projects"
+          href={href()}
           className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/30 bg-accent-blue/10 px-4 py-2 text-sm font-medium text-blue-200 hover:bg-accent-blue/20"
         >
-          Go to Projects
+          Go to the Overview
         </Link>
       }
     />

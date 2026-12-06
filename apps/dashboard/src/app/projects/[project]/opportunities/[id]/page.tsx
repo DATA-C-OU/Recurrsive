@@ -9,8 +9,10 @@ import OpportunityDetail from "@/components/opportunity-detail";
 import { useApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getOpportunity, type Opportunity } from "@/lib/api";
+import { useProjectHref } from '@/lib/projects-context';
 
 export default function OpportunityPage() {
+  const href = useProjectHref();
   const id = useRouteParam('id');
   const opportunity = useApi(() => getOpportunity(id), [id]);
   const [updated, setUpdated] = useState<Opportunity | null>(null);
@@ -19,7 +21,7 @@ export default function OpportunityPage() {
     <Page
       title="Opportunity"
       actions={
-        <Link href="/opportunities" className="inline-flex items-center gap-1.5 text-sm text-blue-300 hover:underline">
+        <Link href={href("/opportunities")} className="inline-flex items-center gap-1.5 text-sm text-blue-300 hover:underline">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           All opportunities
         </Link>

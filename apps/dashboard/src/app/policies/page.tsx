@@ -2,29 +2,16 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Page, Stat } from "@/components/page";
+import { Page } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
-import { getComplianceReport, getPolicies } from "@/lib/api";
+import { getPolicies } from "@/lib/api";
 
 export default function PoliciesPage() {
-  const compliance = useApi(() => getComplianceReport(), []);
   const policies = useApi(() => getPolicies(), []);
 
   return (
-    <Page title="Policies" subtitle="Policy sets evaluated against the current opportunities">
-      <DataView state={compliance} loadingLabel="Evaluating compliance…">
-        {(c) => (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-            <Stat label="Opportunities evaluated" value={c.total_opportunities} />
-            <Stat label="Compliant" value={c.compliant} />
-            <Stat label="Blocked" value={c.blocked} />
-            <Stat label="Opportunities passing every policy" value={`${c.compliance_rate}%`} />
-            <Stat label="Active policy sets" value={c.policy_sets_active} />
-          </div>
-        )}
-      </DataView>
-
+    <Page title="Policies" subtitle="Policy sets applied to every project's opportunities; each project's Overview shows how many pass">
       <DataView state={policies} loadingLabel="Loading policy sets…" isEmpty={isEmptyList} empty={<EmptyState title="No policy sets" />}>
         {(list) => (
           <ul className="space-y-2" aria-label="Policy sets">

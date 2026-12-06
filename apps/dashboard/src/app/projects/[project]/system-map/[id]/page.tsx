@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getEntityNeighbors, getEntityWithRelationships } from "@/lib/api";
 import { humanize } from "@/lib/format";
+import { useProjectHref } from '@/lib/projects-context';
 
 function formatValue(v: unknown): string {
   if (v === null || v === undefined) return "—";
@@ -16,6 +17,7 @@ function formatValue(v: unknown): string {
 }
 
 export default function EntityPage() {
+  const href = useProjectHref();
   const id = useRouteParam('id');
   const entity = useApi(() => getEntityWithRelationships(id), [id]);
   const neighbors = useApi(() => getEntityNeighbors(id), [id]);
@@ -26,7 +28,7 @@ export default function EntityPage() {
       title={entity.data?.entity.name ?? "Entity"}
       subtitle={entity.data ? humanize(entity.data.entity.type) : undefined}
       actions={
-        <Link href="/system-map" className="inline-flex items-center gap-1.5 text-sm text-blue-300 hover:underline">
+        <Link href={href("/system-map")} className="inline-flex items-center gap-1.5 text-sm text-blue-300 hover:underline">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           System map
         </Link>
@@ -66,7 +68,7 @@ export default function EntityPage() {
                           {outgoing ? humanize(r.type) : `${humanize(r.type)} (incoming)`}
                         </span>
                         <ArrowRight className={`h-3.5 w-3.5 shrink-0 text-text-secondary ${outgoing ? "" : "rotate-180"}`} aria-hidden="true" />
-                        <Link href={`/system-map/${encodeURIComponent(otherId)}`} className="min-w-0 truncate text-blue-300 hover:underline">
+                        <Link href={href(`/system-map/${encodeURIComponent(otherId)}`)} className="min-w-0 truncate text-blue-300 hover:underline">
                           {other ? `${other.name} (${humanize(other.type)})` : otherId}
                         </Link>
                       </li>

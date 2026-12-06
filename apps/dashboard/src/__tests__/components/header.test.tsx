@@ -1,11 +1,15 @@
 /**
- * Tests for the Header component.
+ * The page header: title, the project breadcrumb and switcher on a project's
+ * pages, project-scoped search, the account menu and the command palette.
  */
 
 import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import Header from '../../components/header';
+import Header, { switchProjectPath } from '../../components/header';
+import { goTo, nav } from '../navigation';
+import { PROJECT, answerProjects } from '../project-page';
+import { jsonResponse } from '../fixtures';
 
 vi.mock('../../hooks/useWebSocket', () => ({
   useWebSocket: () => ({ status: 'connected' as const, clientCount: 3, send: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }),
@@ -16,8 +20,7 @@ vi.mock('../../components/LiveIndicator', () => ({
 }));
 
 const logout = vi.fn();
-const replace = vi.fn();
-const push = vi.fn();
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
@@ -31,15 +34,14 @@ vi.mock('@/lib/auth-context', () => ({
   }),
 }));
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, replace, prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
-}));
 
 describe('Header', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(answerProjects(String(url), [PROJECT, { ...PROJECT, id: 'p2', name: 'Website', slug: 'website', branch: null }]) ?? jsonResponse({ data: [], total: 0 })),
+    );
   });
 
   it('renders title and subtitle', () => {
@@ -54,12 +56,39 @@ describe('Header', () => {
     expect(screen.queryByLabelText(/AI assistant/i)).not.toBeInTheDocument();
   });
 
-  it('searches on Enter', () => {
-    render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    const input = screen.getByLabelText('Search');
+  it("searches the project's system map on Enter, on a project's pages only", async () => {
+    render(<Header title="Projects" />, { wrapper: ProjectsProvider });
+    expect(screen.queryByLabelText("Search this project's system map")).not.toBeInTheDocument();
+
+    goTo(`/projects/${PROJECT.slug}/findings`);
+    render(<Header title="Findings" />, { wrapper: ProjectsProvider });
+    const input = await screen.findByLabelText("Search this project's system map");
     fireEvent.change(input, { target: { value: 'lockfile' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(push).toHaveBeenCalledWith('/search?q=lockfile');
+    expect(nav.push).toHaveBeenCalledWith(`/projects/${PROJECT.slug}/system-map?tab=search&q=lockfile`);
+  });
+
+  it("names the project in a breadcrumb, and switches to the same page of another project", async () => {
+    goTo(`/projects/${PROJECT.slug}/opportunities/opp-1`);
+    render(<Header title="Opportunity" />, { wrapper: ProjectsProvider });
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(crumbs).toHaveTextContent('Projects');
+    const select = screen.getByRole('combobox', { name: /Project \(switch to another project\)/ });
+    expect(select).toHaveValue(PROJECT.slug);
+    fireEvent.change(select, { target: { value: 'website' } });
+    // the same section, not the same record: an opportunity of one project is not in another
+    expect(nav.push).toHaveBeenCalledWith('/projects/website/opportunities');
+  });
+
+  it('shows no breadcrumb on workspace pages', () => {
+    render(<Header title="Rules" />, { wrapper: ProjectsProvider });
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+
+  it('switchProjectPath keeps the section and drops the record', () => {
+    expect(switchProjectPath('/projects/a/findings/f-1', 'a', 'b')).toBe('/projects/b/findings');
+    expect(switchProjectPath('/projects/a', 'a', 'b')).toBe('/projects/b');
+    expect(switchProjectPath('/projects/a/history', 'a', 'b')).toBe('/projects/b/history');
   });
 
   it('opens the account menu and moves focus into it', () => {
@@ -68,6 +97,7 @@ describe('Header', () => {
     const items = screen.getAllByRole('menuitem');
     expect(items).toHaveLength(2);
     expect(document.activeElement).toBe(items[0]);
+    expect(screen.getByRole('menuitem', { name: 'Your account' })).toHaveAttribute('href', '/account');
   });
 
   it('signs out through the server and returns to /login', async () => {
@@ -75,7 +105,7 @@ describe('Header', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login'));
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
@@ -84,11 +114,13 @@ describe('Header', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
   });
 
-  it('opens the command palette with Ctrl+K and closes it with Escape', () => {
+  it('opens the command palette with Ctrl+K and closes it with Escape', async () => {
+    goTo(`/projects/${PROJECT.slug}`);
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
+    await screen.findByRole('navigation', { name: 'Breadcrumb' });
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(screen.getByRole('dialog', { name: 'Go to page' })).toBeInTheDocument();
     const input = screen.getByRole('combobox', { name: 'Search pages' });
@@ -105,7 +137,7 @@ describe('Header', () => {
     const input = screen.getByRole('combobox', { name: 'Search pages' });
     fireEvent.change(input, { target: { value: 'rules' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(push).toHaveBeenCalledWith('/rules');
+    expect(nav.push).toHaveBeenCalledWith('/rules');
   });
 
   it('renders the live indicator', () => {

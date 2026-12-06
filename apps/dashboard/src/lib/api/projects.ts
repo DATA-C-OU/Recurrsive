@@ -5,8 +5,6 @@
  */
 
 import { apiFetch, apiFetchBody, apiFetchPage, apiSend, seg } from './client';
-import type { Finding } from './analysis';
-import type { Opportunity } from './opportunities';
 
 export interface Project {
   id: string;
@@ -62,11 +60,6 @@ export async function getProjects(): Promise<Project[]> {
   return (await apiFetchPage<Project>('/api/v1/projects')).data;
 }
 
-/** `GET /api/v1/projects/:id` */
-export function getProject(id: string): Promise<Project> {
-  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`);
-}
-
 /** `POST /api/v1/projects` */
 export function createProject(input: ProjectInput): Promise<Project> {
   return apiFetch<Project>('/api/v1/projects', { method: 'POST', body: input });
@@ -75,16 +68,6 @@ export function createProject(input: ProjectInput): Promise<Project> {
 /** `DELETE /api/v1/projects/:id` */
 export function deleteProject(id: string): Promise<void> {
   return apiSend(`/api/v1/projects/${seg(id)}`, { method: 'DELETE' });
-}
-
-/** `GET /api/v1/projects/:id/findings` — findings from the project's last analysis. */
-export async function getProjectFindings(id: string): Promise<Finding[]> {
-  return (await apiFetchPage<Finding>(`/api/v1/projects/${seg(id)}/findings`)).data;
-}
-
-/** `GET /api/v1/projects/:id/opportunities` — opportunities from the project's last analysis. */
-export async function getProjectOpportunities(id: string): Promise<Opportunity[]> {
-  return (await apiFetchPage<Opportunity>(`/api/v1/projects/${seg(id)}/opportunities`)).data;
 }
 
 // ─── Batch analysis ──────────────────────────────────────────────────────────

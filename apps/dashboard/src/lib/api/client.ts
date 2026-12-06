@@ -14,7 +14,7 @@
  *   Nothing here substitutes defaults for failed calls.
  */
 
-import { getSelectedProject, setSelectedProject, withProject } from '../project-selection';
+import { withProject } from '../project-selection';
 
 /** Paths (page routes) that are reachable without a session. */
 const PUBLIC_PAGES = ['/login', '/setup', '/invite'];
@@ -65,7 +65,8 @@ async function handleUnauthorized(): Promise<void> {
     // The redirect below still happens; the proxy will gate pages on the next request.
   }
   const redirect = encodeURIComponent(`${path}${window.location.search}`);
-  window.location.assign(`/login?redirect=${redirect}`);
+  // A full load, not a client navigation: nothing of the expired session stays in memory
+  window.location.replace(new URL(`/login?redirect=${redirect}`, window.location.origin).href);
 }
 
 async function parseError(res: Response, path: string): Promise<ApiError> {
@@ -115,8 +116,6 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
   if (!res.ok) {
     const error = await parseError(res, path);
     if (res.status === 401 && signOutOn401) void handleUnauthorized();
-    // The chosen project was deleted: fall back to the most recently analysed one
-    if (error.code === 'UNKNOWN_PROJECT' && getSelectedProject()) setSelectedProject(null);
     throw error;
   }
 

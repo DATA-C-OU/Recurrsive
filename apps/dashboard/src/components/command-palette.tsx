@@ -15,7 +15,8 @@ import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '@/lib/auth-context';
-import { navFor, type NavItem } from '@/lib/navigation';
+import { navFor, projectNavFor, type NavItem } from '@/lib/navigation';
+import { useProjects } from '@/lib/projects-context';
 
 interface PaletteItem extends NavItem {
   readonly group: string;
@@ -40,6 +41,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
 function PaletteDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { user } = useAuth();
+  const { current } = useProjects();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,8 +49,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const listId = useId();
 
   const allItems = useMemo<PaletteItem[]>(
-    () => navFor(user?.role).flatMap((s) => s.items.map((i) => ({ ...i, group: s.label }))),
-    [user?.role],
+    // The current project's pages first (when one is open), then the workspace's
+    () => [...(current ? projectNavFor(current.slug, current.name) : []), ...navFor(user?.role)].flatMap((s) => s.items.map((i) => ({ ...i, group: s.label }))),
+    [user?.role, current],
   );
   const items = useMemo(() => filterPaletteItems(allItems, query), [allItems, query]);
   const activeIndex = Math.min(active, Math.max(items.length - 1, 0));

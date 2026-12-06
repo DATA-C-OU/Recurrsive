@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const releases = [
   {
     version: 'Unreleased',
-    date: 'November 2026',
+    date: 'November–December 2026',
     title: 'Rebuilt on evidence',
     icon: Shield,
     color: 'var(--green)',
@@ -31,7 +31,8 @@ const releases = [
       'Outcome loop: decisions carry over; tracked fixes verified by re-analysis; regressions reopened; disappearances not counted as fixes',
       'SARIF 2.1.0 validated against the OASIS schema; --fail-on for CI gating',
       'Server: deny-by-default roles, SAML SSO, revocable sessions, setup token, SSRF protection, signed and retried webhooks, scheduled reports',
-      'Several repositories per server, each with its own results, decisions, outcomes and history; a project picker in the dashboard',
+      'Several repositories per server, each with its own results, decisions, outcomes and history',
+      'Dashboard in two levels: the workspace (projects, schedules, rules, policies, integrations, people) and each project on its own pages (/projects/<name>/…), with a breadcrumb that switches to the same page of another project; old addresses open the last project you used',
       'Private repositories by URL with per-host read-only tokens, encrypted and scoped to their host',
       'Re-analysis without a person: on every push to the branch a project tracks (signed GitHub webhook), and before each scheduled report',
       'Branches: a project can analyse the branch you deploy; each branch of a repository is its own project',

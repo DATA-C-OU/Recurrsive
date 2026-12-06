@@ -5,9 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import OpportunitiesPage from '../../app/opportunities/page';
-import { ProjectsProvider } from '@/lib/projects-context';
+import { screen, fireEvent, within } from '@testing-library/react';
+import OpportunitiesPage from '../../app/projects/[project]/opportunities/page';
+import { answerProjects, renderProjectPage } from '../project-page';
 import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus } from '../../lib/api';
 import { jsonResponse, makeOpportunity } from '../fixtures';
@@ -21,7 +21,7 @@ const opp = (id: string, title: string, status: OpportunityStatus) => makeOpport
 
 function serve(items: ReturnType<typeof makeOpportunity>[]) {
   fetchMock.mockReset();
-  fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: items, total: items.length, limit: 200, offset: 0, has_more: false })));
+  fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ data: items, total: items.length, limit: 200, offset: 0, has_more: false })));
 }
 
 describe('Opportunities page', () => {
@@ -31,7 +31,7 @@ describe('Opportunities page', () => {
 
   it('shows the open ones by default and the closed ones on request', async () => {
     serve([opp('11111111-1111-5111-8111-111111111111', 'Open one', 'proposed'), opp('22222222-2222-5222-8222-222222222222', 'Fixed one', 'validated'), opp('33333333-3333-5333-8333-333333333333', 'Turned down', 'rejected')]);
-    render(<OpportunitiesPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<OpportunitiesPage />, '/opportunities');
     const list = await screen.findByRole('list', { name: 'Opportunities' });
     expect(within(list).getByText('Open one')).toBeInTheDocument();
     expect(within(list).queryByText('Fixed one')).not.toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('Opportunities page', () => {
   it('after a decision the opportunity stays on screen, saying it left the list', async () => {
     const first = opp('11111111-1111-5111-8111-111111111111', 'Open one', 'proposed');
     serve([first, opp('44444444-4444-5444-8444-444444444444', 'Another open one', 'proposed')]);
-    render(<OpportunitiesPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<OpportunitiesPage />, '/opportunities');
     await screen.findByRole('list', { name: 'Opportunities' });
     fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ data: { ...first, status: 'rejected', false_positive: false } })));
     fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
@@ -61,7 +61,7 @@ describe('Opportunities page', () => {
 
   it('says when nothing is open rather than "no match"', async () => {
     serve([opp('22222222-2222-5222-8222-222222222222', 'Fixed one', 'validated')]);
-    render(<OpportunitiesPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<OpportunitiesPage />, '/opportunities');
     expect(await screen.findByText('Nothing open')).toBeInTheDocument();
   });
 });

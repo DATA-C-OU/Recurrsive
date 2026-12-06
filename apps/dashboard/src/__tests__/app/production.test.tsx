@@ -1,14 +1,14 @@
 /**
  * Production page: an admin connects the metrics and sees the read at once;
  * firing alerts, the AI spend and the series are shown as read; a failed read
- * says why; viewers see the read but no form; no project says where to start.
+ * says why; viewers see the read but no form; the project is the one in the address.
  * Only fetch (the network) is replaced.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import ProductionPage from '../../app/production/page';
-import { ProjectsProvider } from '@/lib/projects-context';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import ProductionPage from '../../app/projects/[project]/production/page';
+import { answerProjects, renderProjectPage } from '../project-page';
 import type { Role } from '../../lib/auth-context';
 import { jsonResponse } from '../fixtures';
 
@@ -39,7 +39,9 @@ describe('Production page', () => {
     auth.user = { userId: 'u1', username: 'ada', role: 'admin' };
     fetchMock.mockReset();
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      const u = String(url);
+      const listed = answerProjects(String(url));
+      if (listed) return Promise.resolve(listed);
+      const u = String(url).split('?')[0];
       if (u === '/api/v1/production/source' && init?.method === 'PUT') {
         saved = true;
         return Promise.resolve(jsonResponse({ data: { project: PROJECT, source: SOURCE, signals: SIGNALS } }));
@@ -52,14 +54,14 @@ describe('Production page', () => {
   });
 
   it('an admin connects the metrics and sees the first read', async () => {
-    render(<ProductionPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<ProductionPage />, '/production');
     const url = await screen.findByLabelText('Metrics URL');
     fireEvent.change(url, { target: { value: 'https://app.example.com/metrics' } });
     fireEvent.change(screen.getByLabelText(/Bearer token/), { target: { value: 'secret-token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
 
     await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/production/source' && init?.method === 'PUT');
+      const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/production/source?project=werhythm-production' && init?.method === 'PUT');
       expect(call && JSON.parse(String(call[1].body))).toEqual({ url: 'https://app.example.com/metrics', token: 'secret-token' });
     });
     expect(await screen.findByText('Saved. Read 3 series just now.')).toBeInTheDocument();
@@ -81,29 +83,31 @@ describe('Production page', () => {
   it('a failed read says why, and the analysis runs without it', async () => {
     saved = true;
     fetchMock.mockImplementation((url: string) => {
-      if (String(url) === '/api/v1/production') {
+      const listed = answerProjects(String(url));
+      if (listed) return Promise.resolve(listed);
+      if (String(url).split('?')[0] === '/api/v1/production') {
         return Promise.resolve(jsonResponse({ data: { project: PROJECT, source: SOURCE, signals: { ...SIGNALS, ok: false, error: 'The endpoint refused the request (HTTP 401): check the token.', alerts: [], series: [], series_count: 0 } } }));
       }
       return Promise.resolve(jsonResponse({ data: [], total: 0 }));
     });
-    render(<ProductionPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<ProductionPage />, '/production');
     expect(await screen.findByText(/check the token\. The analysis runs without production evidence/)).toBeInTheDocument();
   });
 
   it('viewers see the read without the form or the actions', async () => {
     saved = true;
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
-    render(<ProductionPage />, { wrapper: ProjectsProvider });
+    renderProjectPage(<ProductionPage />, '/production');
     expect(await screen.findByText('breaks_unanswered')).toBeInTheDocument();
     expect(screen.queryByLabelText('Metrics URL')).toBeNull();
     expect(screen.queryByRole('button', { name: /Read now/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove the metrics source' })).toBeNull();
   });
 
-  it('without a project, it says where to start', async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ error: 'Not Found', code: 'NO_PROJECT', message: 'Name the project with ?project=<id or slug>.' }, 404)));
-    render(<ProductionPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText('No project yet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to Projects' })).toHaveAttribute('href', '/projects');
+  it('asks for the production of the project in the address', async () => {
+    saved = true;
+    renderProjectPage(<ProductionPage />, '/production');
+    await screen.findByText('breaks_unanswered');
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/production?project=werhythm-production')).toBe(true);
   });
 });

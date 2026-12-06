@@ -161,6 +161,8 @@ export interface OpportunitiesQuery {
   severity?: string;
   /** A status, or `open` (still to act on) / `closed` (validated, rejected, archived). */
   status?: OpportunityStatus | 'open' | 'closed';
+  /** The project (slug or id); by default the project whose pages are shown. */
+  project?: string;
   limit?: number;
   offset?: number;
 }

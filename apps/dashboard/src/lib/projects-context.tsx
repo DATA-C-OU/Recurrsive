@@ -3,26 +3,24 @@
 /**
  * @module Projects context
  *
- * The list of projects and the one the dashboard shows, shared by the
- * sidebar switcher, the page header and the pages. Pages re-mount when the
- * choice changes, so every view reloads for the new project.
+ * The workspace's projects, shared by the sidebar, the page header (its
+ * project switcher) and the pages, and the project the address names
+ * (`/projects/<slug>/…`), if any.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { getProjects, type Project } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { getSelectedProject, getSelectionGeneration, setSelectedProject, subscribeToSelection } from '@/lib/project-selection';
+import { projectRefOf } from '@/lib/project-selection';
 
 interface ProjectsValue {
-  /** Every project, newest analysis first; undefined while loading. */
+  /** Every project, most recently analysed first; undefined while loading. */
   projects: Project[] | undefined;
-  /** The chosen project id, or null for "most recently analysed". */
-  selected: string | null;
-  /** The project being shown: the chosen one, or the most recently analysed. */
-  active: Project | null;
-  /** Changes whenever the choice changes (used to re-mount views). */
-  generation: number;
-  select: (id: string | null) => void;
+  /** The project segment of the address (slug or id), or null on workspace pages. */
+  currentRef: string | null;
+  /** The project the address names: undefined while loading, null when there is none (or no such project). */
+  current: Project | null | undefined;
   reload: () => void;
 }
 
@@ -32,10 +30,16 @@ function byRecentAnalysis(a: Project, b: Project): number {
   return (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '') || a.name.localeCompare(b.name);
 }
 
+/** The project a URL segment names: its slug, or (older links) its id. */
+export function findProject(projects: readonly Project[] | undefined, ref: string | null): Project | null | undefined {
+  if (!ref) return null;
+  if (!projects) return undefined;
+  return projects.find((p) => p.slug === ref) ?? projects.find((p) => p.id === ref) ?? null;
+}
+
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const selected = useSyncExternalStore(subscribeToSelection, getSelectedProject, () => null);
-  const generation = useSyncExternalStore(subscribeToSelection, getSelectionGeneration, () => 0);
+  const pathname = usePathname();
   const [projects, setProjects] = useState<Project[] | undefined>(undefined);
   const [tick, setTick] = useState(0);
 
@@ -44,16 +48,16 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     getProjects()
       .then((list) => { if (!cancelled) setProjects([...list].sort(byRecentAnalysis)); })
-      .catch(() => { if (!cancelled) setProjects([]); }); // the switcher hides; pages show their own errors
+      .catch(() => { if (!cancelled) setProjects([]); }); // pages show their own errors
     return () => { cancelled = true; };
   }, [user, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  const value = useMemo<ProjectsValue>(() => {
-    const chosen = selected ? projects?.find((p) => p.id === selected) : undefined;
-    const latest = projects?.find((p) => p.lastAnalysis) ?? null;
-    return { projects, selected, active: chosen ?? latest, generation, select: setSelectedProject, reload };
-  }, [projects, selected, generation, reload]);
+  const currentRef = projectRefOf(pathname);
+  const value = useMemo<ProjectsValue>(
+    () => ({ projects, currentRef, current: findProject(projects, currentRef), reload }),
+    [projects, currentRef, reload],
+  );
 
   return <ProjectsContext.Provider value={value}>{children}</ProjectsContext.Provider>;
 }
@@ -64,8 +68,17 @@ export function useProjects(): ProjectsValue {
   return value;
 }
 
-/** Re-mounts its children when the chosen project changes, so every view reloads. */
-export function ProjectScope({ children }: { children: ReactNode }) {
-  const { generation } = useProjects();
-  return <div key={generation} className="contents">{children}</div>;
+/** The project of the page being shown (inside `/projects/<slug>/…`); throws elsewhere. */
+export function useCurrentProject(): Project {
+  const { current } = useProjects();
+  if (!current) throw new Error('useCurrentProject is used on project pages only, once the project is loaded');
+  return current;
+}
+
+/** Addresses of the current project's pages: `href('/findings')`. */
+export function useProjectHref(): (sub?: string) => string {
+  const value = useContext(ProjectsContext);
+  const pathname = usePathname();
+  const ref = value?.current?.slug ?? projectRefOf(pathname) ?? '';
+  return useCallback((sub = '') => `/projects/${encodeURIComponent(ref)}${sub}`, [ref]);
 }

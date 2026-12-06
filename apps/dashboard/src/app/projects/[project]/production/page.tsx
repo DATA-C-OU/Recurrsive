@@ -10,12 +10,11 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Activity, AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
 import { Page, Section, Stat, buttonClass, inputClass } from "@/components/page";
-import { DataView, EmptyState } from "@/components/data-state";
+import { DataView } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {
-  ApiError,
   deleteProductionSource,
   errorMessage,
   getProduction,
@@ -27,6 +26,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { formatDateTime, plural } from "@/lib/format";
+import { useProjectHref } from '@/lib/projects-context';
 
 const SHOWN_SERIES = 200;
 
@@ -145,6 +145,7 @@ function SeriesTable({ signals }: { signals: ProductionSignals }) {
 }
 
 function LatestRead({ signals }: { signals: ProductionSignals }) {
+  const href = useProjectHref();
   if (!signals.ok) {
     return (
       <Section title="Latest read" description={`${signals.source} at ${formatDateTime(signals.read_at)}`}>
@@ -213,7 +214,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
           <li>Other impacts stay unquantified: aggregate metrics cannot be attributed to the code locations a finding names.</li>
         </ul>
         <p className="mt-3 text-sm">
-          <Link href="/opportunities" className="text-blue-300 underline-offset-2 hover:underline">See the opportunities</Link>
+          <Link href={href("/opportunities")} className="text-blue-300 underline-offset-2 hover:underline">See the opportunities</Link>
         </p>
       </Section>
 
@@ -231,7 +232,6 @@ export default function ProductionPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
 
-  const noProject = production.error instanceof ApiError && production.error.code === "NO_PROJECT";
   const state = override ? { ...production, data: override, error: null } : production;
 
   async function readNow() {
@@ -261,18 +261,6 @@ export default function ProductionPage() {
     }
   }
 
-  if (noProject) {
-    return (
-      <Page title="Production" subtitle="Runtime evidence from a project's deployment">
-        <EmptyState
-          icon={<Activity className="h-6 w-6" aria-hidden="true" />}
-          title="No project yet"
-          description="Production metrics belong to a project. Add one, then connect the metrics of the deployment it runs as."
-          action={<Link href="/projects" className={buttonClass("primary")}>Go to Projects</Link>}
-        />
-      </Page>
-    );
-  }
 
   return (
     <Page title="Production" subtitle="Runtime evidence from the project's deployment, read at every analysis">

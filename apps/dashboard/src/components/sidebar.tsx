@@ -1,25 +1,24 @@
 "use client";
 
-import { ProjectSwitcher } from "./project-switcher";
 import { useProjects } from "@/lib/projects-context";
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight, ChevronDown, Zap, Menu, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Zap, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/hooks/useApi";
 import { getOpportunities } from "@/lib/api";
-import { isActive, navFor } from "@/lib/navigation";
+import { isActive, navFor, projectNavFor } from "@/lib/navigation";
 
 // ─── Section expansion state (persisted per browser) ────────────────────────
 
-const STORAGE_KEY = "recurrsive-sidebar-sections";
+const STORAGE_KEY = "recurrsive-sidebar-sections-v2"; // v2: workspace and project sections
 const DEFAULT_EXPANDED: Record<string, boolean> = {
-  intelligence: true,
-  analysis: true,
-  operations: false,
-  administration: false,
+  project: true,
+  workspace: true,
+  integrations: true,
+  people: true,
 };
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
@@ -69,9 +68,14 @@ export default function Sidebar() {
   const expanded = useSyncExternalStore(subscribe, readExpanded, () => DEFAULT_EXPANDED);
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  // Open opportunities for the nav badge (one request per page load): closed ones need no work.
-  const { generation } = useProjects();
-  const opportunityTotal = useApi(() => getOpportunities({ status: 'open', limit: 1 }), [generation], { enabled: !isPublic && !!user });
+  // Inside a project: its pages, and the count of its open opportunities (closed ones need no work)
+  const { currentRef, current } = useProjects();
+  const projectRef = current?.slug ?? currentRef;
+  const opportunityTotal = useApi(
+    () => getOpportunities({ status: 'open', limit: 1, project: projectRef ?? '' }),
+    [projectRef],
+    { enabled: !isPublic && !!user && !!projectRef },
+  );
 
   // Escape closes the mobile drawer.
   useEffect(() => {
@@ -90,8 +94,9 @@ export default function Sidebar() {
 
   if (isPublic || !user) return null;
 
-  const sections = navFor(user.role);
-  const total = opportunityTotal.data?.total;
+  const sections = projectRef ? projectNavFor(projectRef) : navFor(user.role); // the project's name is shown above its pages
+  const total = projectRef ? opportunityTotal.data?.total : undefined;
+  const opportunitiesHref = projectRef ? `/projects/${encodeURIComponent(projectRef)}/opportunities` : null;
 
   return (
     <>
@@ -142,12 +147,30 @@ export default function Sidebar() {
           )}
         </div>
 
-        {!collapsed && <ProjectSwitcher />}
+        {projectRef && (
+          <div className={clsx("border-b border-border py-3", collapsed ? "px-3" : "px-4")}>
+            <Link
+              href="/"
+              onClick={() => setMobileOpen(false)}
+              title={collapsed ? "All projects" : undefined}
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-white/5 hover:text-text-primary"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {collapsed ? <span className="sr-only">All projects</span> : "All projects"}
+            </Link>
+            {!collapsed && current && (
+              <p className="mt-2 truncate px-2 text-sm font-semibold text-text-primary" title={current.repository}>
+                {current.name}
+                {current.branch && <span className="block truncate text-[11px] font-normal text-text-secondary">branch {current.branch}</span>}
+              </p>
+            )}
+          </div>
+        )}
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Pages">
           {sections.map((section) => {
             const isExpanded = collapsed || (expanded[section.key] ?? true);
-            const hasActiveItem = section.items.some(({ href }) => isActive(href, pathname));
+            const hasActiveItem = section.items.some(({ href, also }) => isActive(href, pathname, also));
             const listId = `nav-section-${section.key}`;
             return (
               <div key={section.key} className="mb-1">
@@ -175,8 +198,8 @@ export default function Sidebar() {
                 )}
 
                 <ul id={listId} hidden={!isExpanded} className="space-y-0.5">
-                  {section.items.map(({ href, label, icon: Icon }) => {
-                    const active = isActive(href, pathname);
+                  {section.items.map(({ href, label, icon: Icon, also }) => {
+                    const active = isActive(href, pathname, also);
                     return (
                       <li key={href}>
                         <Link
@@ -197,7 +220,7 @@ export default function Sidebar() {
                             aria-hidden="true"
                           />
                           {collapsed ? <span className="sr-only">{label}</span> : <span>{label}</span>}
-                          {!collapsed && href === "/opportunities" && total !== undefined && (
+                          {!collapsed && href === opportunitiesHref && total !== undefined && (
                             <span
                               className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500/20 px-1.5 text-[11px] font-semibold text-purple-100"
                               aria-label={`${total} open opportunities`}

@@ -1,12 +1,14 @@
 /**
- * First run: an analyst analyses a repository from the Overview itself and
- * the overview appears when the run completes. Only fetch (the network) is
- * replaced; the page, providers and API client are the real ones.
+ * First run: with no project yet, the workspace's home (Projects) lets an
+ * analyst analyse a repository there; when the run completes, its project
+ * opens. Only fetch (the network) is replaced; the page, providers and API
+ * client are the real ones.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import OverviewPage from '../../app/page';
+import ProjectsPage from '../../app/page';
+import { nav } from '../navigation';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Role } from '../../lib/auth-context';
 import { jsonResponse } from '../fixtures';
@@ -16,7 +18,7 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loadin
 
 const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
-describe('Overview on first run', () => {
+describe('Projects on first run', () => {
   let analysed = false;
   let statusCalls = 0;
 
@@ -43,7 +45,7 @@ describe('Overview on first run', () => {
   });
 
   it('analyses a pasted git URL and follows the run', async () => {
-    render(<OverviewPage />, { wrapper: ProjectsProvider });
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
     const input = await screen.findByLabelText('Git URL');
     fireEvent.change(input, { target: { value: 'https://github.com/org/repo' } });
     analysed = true;
@@ -53,17 +55,15 @@ describe('Overview on first run', () => {
       const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/analyze' && init?.method === 'POST');
       expect(call && JSON.parse(String(call[1].body))).toEqual({ gitUrl: 'https://github.com/org/repo' });
     });
-    // progress is shown, then the history is read again once the run completes
+    // progress is shown, then the new project opens when the run completes
     await screen.findByRole('progressbar', { name: 'Analysis progress' });
-    const historyCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/v1/analysis/history')).length;
-    const before = historyCalls();
-    await waitFor(() => expect(historyCalls()).toBeGreaterThan(before), { timeout: 8000 });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/projects/repo'), { timeout: 8000 });
   });
 
   it('tells viewers who runs the first analysis', async () => {
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
-    render(<OverviewPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/An analyst or admin runs the first analysis/)).toBeInTheDocument();
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+    expect(await screen.findByText(/An analyst or admin registers the first repository/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Git URL')).toBeNull();
   });
 });

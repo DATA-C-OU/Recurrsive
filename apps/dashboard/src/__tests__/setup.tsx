@@ -5,24 +5,36 @@
  * browser APIs not available in the test environment.
  */
 
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 // ── Mock next/navigation ──────────────────────────────────────────────────────
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
-    prefetch: vi.fn(),
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-  }),
-  usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({}),
-}));
+vi.mock('next/navigation', async () => {
+  const { nav } = await import('./navigation');
+  return {
+    useRouter: () => ({
+      push: nav.push,
+      replace: nav.replace,
+      prefetch: vi.fn(),
+      back: vi.fn(),
+      forward: vi.fn(),
+      refresh: vi.fn(),
+    }),
+    usePathname: () => nav.pathname,
+    useSearchParams: () => nav.search,
+    useParams: () => nav.params,
+    redirect: (to: string) => {
+      throw new Error(`redirect(${to})`);
+    },
+  };
+});
+
+// Every test starts on the workspace's home
+beforeEach(async () => {
+  const { resetNavigation } = await import('./navigation');
+  resetNavigation();
+});
 
 // ── Mock next/link ────────────────────────────────────────────────────────────
 

@@ -30,6 +30,7 @@ import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize } from '@/lib/format';
 import { SeverityBadge } from './category-badge';
 import { buttonClass, inputClass } from './page';
+import { useProjectHref } from '@/lib/projects-context';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */
 export function splitAssumptions(assumptions: readonly string[] | undefined): {
@@ -269,6 +270,7 @@ export default function OpportunityDetail({
   showTitle?: boolean;
 }) {
   const { user } = useAuth();
+  const href = useProjectHref();
   const o = opportunity;
   const { effort, confidence, other } = splitAssumptions(o.assumptions);
   const confidenceBasis = confidence ?? (o.reasoning.reasoning_trace ? `Detection basis: ${o.reasoning.reasoning_trace}` : undefined);
@@ -441,7 +443,7 @@ export default function OpportunityDetail({
             {o.related.map((id, i) => (
               <span key={id}>
                 {i > 0 && ', '}
-                <Link href={`/opportunities/${encodeURIComponent(id)}`} className="text-blue-300 hover:underline">
+                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-blue-300 hover:underline">
                   {id.slice(0, 8)}
                 </Link>
               </span>
