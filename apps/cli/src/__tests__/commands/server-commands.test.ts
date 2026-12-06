@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { startFakeApi, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
 
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_SERVER', 'RECURRSIVE_API_KEY', 'RECURRSIVE_TOKEN', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;

@@ -37,7 +37,7 @@ export default function CliReferencePage() {
         <p>
           Generated from the CLI&apos;s own <code>--help</code>, so it lists exactly what exists. Local commands work on the results{' '}
           <code>analyze</code> writes to <code>.recurrsive/</code>. Server commands talk to a Recurrsive server: sign in with{' '}
-          <code>recurrsive login --server &lt;url&gt;</code>, or set <code>RECURRSIVE_API_URL</code> and <code>RECURRSIVE_TOKEN</code>{' '}
+          <code>recurrsive login --server &lt;url&gt;</code>, or set <code>RECURRSIVE_API_URL</code> and <code>RECURRSIVE_API_TOKEN</code>{' '}
           (or <code>RECURRSIVE_API_KEY</code>) in CI.
         </p>
       }

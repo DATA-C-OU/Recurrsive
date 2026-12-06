@@ -115,7 +115,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     const cache = (await projectState(request)).getAnalysisCache();
     if (!cache) return sendNoAnalysis(reply);
     const s = cache.suppressions;
-    return reply.send({ data: { applied: s?.applied ?? [], unused: s?.unused ?? [], invalid: s?.invalid ?? [], recorded: !!s } });
+    return reply.send({ data: { applied: s.applied, unused: s.unused, invalid: s.invalid } });
   });
 
   app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (request, reply) => {

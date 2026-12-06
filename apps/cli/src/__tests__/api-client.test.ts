@@ -25,7 +25,7 @@ import {
 } from '../config.js';
 import { startFakeApi, unusedPort, type FakeApi } from './helpers/fake-api.js';
 
-const ENV_KEYS = ['RECURRSIVE_PROJECT', 'RECURRSIVE_API_URL', 'RECURRSIVE_SERVER', 'RECURRSIVE_API_KEY', 'RECURRSIVE_TOKEN', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+const ENV_KEYS = ['RECURRSIVE_PROJECT', 'RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;
@@ -121,8 +121,8 @@ describe('credentials', () => {
     expect(api.requests[0]!.headers['authorization']).toBeUndefined();
   });
 
-  it('sends RECURRSIVE_TOKEN as a bearer token', async () => {
-    process.env['RECURRSIVE_TOKEN'] = 'env-token';
+  it('sends RECURRSIVE_API_TOKEN as a bearer token', async () => {
+    process.env['RECURRSIVE_API_TOKEN'] = 'env-token';
     api.on('GET /api/v1/auth/me', { body: { data: { id: 'u' } } });
     await apiGet('/api/v1/auth/me');
     expect(api.requests[0]!.headers['authorization']).toBe('Bearer env-token');

@@ -6,13 +6,13 @@
  *
  * Server URL, in priority order:
  * 1. an explicit `--server` option (passed as `options.server`)
- * 2. `RECURRSIVE_API_URL` (or the legacy `RECURRSIVE_SERVER`)
+ * 2. `RECURRSIVE_API_URL`
  * 3. the `server` saved by `recurrsive login`
  * 4. `http://localhost:3000`
  *
  * Credentials, in priority order:
  * 1. `RECURRSIVE_API_KEY` → `X-API-Key` header
- * 2. `RECURRSIVE_TOKEN` / `RECURRSIVE_API_TOKEN` → `Authorization: Bearer`
+ * 2. `RECURRSIVE_API_TOKEN` → `Authorization: Bearer`
  * 3. the token saved by `recurrsive login` — sent only to the server it was
  *    issued by, so pointing the CLI at another server never leaks it.
  *
@@ -91,14 +91,13 @@ export function resolveServerUrl(override?: string): string {
   const url =
     override ??
     process.env['RECURRSIVE_API_URL'] ??
-    process.env['RECURRSIVE_SERVER'] ??
     readUserConfig().server ??
     DEFAULT_SERVER_URL;
   return normalizeServerUrl(url);
 }
 
 /** Where the credentials for a request came from. */
-export type AuthSource = 'RECURRSIVE_API_KEY' | 'RECURRSIVE_TOKEN' | 'login' | 'none';
+export type AuthSource = 'RECURRSIVE_API_KEY' | 'RECURRSIVE_API_TOKEN' | 'login' | 'none';
 
 /** Resolved authentication headers for a request. */
 export interface ResolvedAuth {
@@ -116,8 +115,8 @@ export function resolveAuth(serverUrl: string): ResolvedAuth {
   const apiKey = process.env['RECURRSIVE_API_KEY'];
   if (apiKey) return { headers: { 'X-API-Key': apiKey }, source: 'RECURRSIVE_API_KEY' };
 
-  const envToken = process.env['RECURRSIVE_TOKEN'] ?? process.env['RECURRSIVE_API_TOKEN'];
-  if (envToken) return { headers: { Authorization: `Bearer ${envToken}` }, source: 'RECURRSIVE_TOKEN' };
+  const envToken = process.env['RECURRSIVE_API_TOKEN'];
+  if (envToken) return { headers: { Authorization: `Bearer ${envToken}` }, source: 'RECURRSIVE_API_TOKEN' };
 
   const config = readUserConfig();
   if (typeof config.token === 'string' && config.token) {

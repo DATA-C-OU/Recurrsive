@@ -206,8 +206,6 @@ export interface Suppressions {
   unused: Array<{ rules: string[]; reason: string; at: string }>;
   /** Suppressions that cannot apply, and why. */
   invalid: Array<{ at: string; text: string; problem: string }>;
-  /** False for analyses recorded before suppressions were. */
-  recorded: boolean;
 }
 
 /** `GET /api/v1/findings/suppressed` */

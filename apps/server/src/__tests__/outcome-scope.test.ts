@@ -77,7 +77,7 @@ describe('what an analysis did not check', () => {
     expect(kinds).toContain('suppressed');
     expect(kinds).not.toContain('validated');
     const suppressed = (await app.inject({ method: 'GET', url: `/api/v1/findings/suppressed?project=${projectId}`, headers: admin })).json().data;
-    expect(suppressed).toMatchObject({ recorded: true, applied: [{ rule_id: RULE, file: 'src/token.ts', line: 2, reason: 'display-only nonce, never used for auth', by: 'src/token.ts:1' }], unused: [], invalid: [] });
+    expect(suppressed).toEqual({ applied: [{ rule_id: RULE, file: 'src/token.ts', line: 2, reason: 'display-only nonce, never used for auth', by: 'src/token.ts:1' }], unused: [], invalid: [] });
     const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
     expect(history[0].suppressed).toBe(1);
   });

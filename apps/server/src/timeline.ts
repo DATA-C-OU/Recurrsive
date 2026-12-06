@@ -3,8 +3,7 @@
  * history (each run's health score and findings per dimension, stored when
  * the run completed) and the outcomes ledger (fixes verified, progress,
  * regressions and findings no longer detected, appended during the run that
- * observed them). Nothing is estimated; a run recorded before scores were
- * stored has no score rather than an invented one.
+ * observed them). Nothing is estimated.
  */
 
 import { dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
@@ -37,12 +36,11 @@ export interface TimelineSnapshot {
   id: string;
   timestamp: string;
   duration_ms: number;
-  /** Null for runs recorded before the score was stored. */
-  overall_health: number | null;
+  overall_health: number;
   finding_count: number;
   /** Open opportunities after the run. */
   opportunity_count: number;
-  /** Per dimension, from the run's recorded finding counts; empty when not recorded. */
+  /** Per dimension, from the run's recorded finding counts. */
   maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
   changes: RunChanges;
 }
@@ -118,21 +116,18 @@ export function buildTimeline(
       id: run.id,
       timestamp: run.completedAt,
       duration_ms: run.durationMs,
-      overall_health: typeof run.healthScore === 'number' ? run.healthScore : null,
+      overall_health: run.healthScore,
       finding_count: run.findingCount,
       opportunity_count: run.opportunityCount,
-      maturity_scores: counts
-        ? HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: dimensionScore(counts[d] ?? 0), findings: counts[d] ?? 0 }))
-        : [],
+      maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: dimensionScore(counts[d] ?? 0), findings: counts[d] ?? 0 })),
       changes,
     });
 
-    const parts = [plural(run.findingCount, 'finding'), `${run.opportunityCount} open ${run.opportunityCount === 1 ? 'opportunity' : 'opportunities'}`];
-    if (typeof run.healthScore === 'number') parts.push(`health ${run.healthScore}`);
+    const parts = [plural(run.findingCount, 'finding'), `${run.opportunityCount} open ${run.opportunityCount === 1 ? 'opportunity' : 'opportunities'}`, `health ${run.healthScore}`];
     events.push({
       id: run.id, type: 'analysis', timestamp: run.completedAt, title: 'Analysis completed',
       description: `${parts.join(', ')}; took ${(run.durationMs / 1000).toFixed(1)} s.`,
-      metadata: { finding_count: run.findingCount, opportunity_count: run.opportunityCount, health_score: run.healthScore ?? null, duration_ms: run.durationMs, ...changes },
+      metadata: { finding_count: run.findingCount, opportunity_count: run.opportunityCount, health_score: run.healthScore, duration_ms: run.durationMs, ...changes },
     });
     for (const o of during) {
       const e = OUTCOME_EVENT[o.kind];
@@ -146,14 +141,13 @@ export function buildTimeline(
   }
 
   const trends: TrendSeries[] = [];
-  const health = snapshots.flatMap((s) => (s.overall_health === null ? [] : [{ timestamp: s.timestamp, value: s.overall_health }]));
-  if (health.length > 0) trends.push({ dimension: 'overall_health', data_points: health });
-  const withDimensions = snapshots.filter((s) => s.maturity_scores.length > 0);
-  if (withDimensions.length > 0) {
+  const health = snapshots.map((s) => ({ timestamp: s.timestamp, value: s.overall_health }));
+  if (snapshots.length > 0) {
+    trends.push({ dimension: 'overall_health', data_points: health });
     for (const d of HEALTH_DIMENSIONS) {
       trends.push({
         dimension: d,
-        data_points: withDimensions.map((s) => ({ timestamp: s.timestamp, value: s.maturity_scores.find((m) => m.dimension === d)?.score ?? 100 })),
+        data_points: snapshots.map((s) => ({ timestamp: s.timestamp, value: s.maturity_scores.find((m) => m.dimension === d)!.score })),
       });
     }
   }

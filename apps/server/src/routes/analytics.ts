@@ -13,6 +13,7 @@
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
+import type { SuccessfulRun } from '../state.js';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -25,8 +26,8 @@ export interface TrendPoint {
   date: string;
   findings: number;
   opportunities: number;
-  /** Health score recorded for that run (null for runs before scores were stored). */
-  health: number | null;
+  /** Health score recorded for that run. */
+  health: number;
 }
 
 export interface AnalyticsSummary {
@@ -79,7 +80,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const project = state.getProjectPath();
     const outcomes = (await store.all<{ kind: string; project?: string }>('outcomes')).filter((o) => !o.project || o.project === project);
     const history = state.getAnalysisHistory();
-    const successful = history.filter((h) => h.status === 'success');
+    const successful = history.filter((h): h is SuccessfulRun => h.status === 'success');
     const open = cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length;
 
     const summary: AnalyticsSummary = {
@@ -95,7 +96,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
         date: h.startedAt.split('T')[0]!,
         findings: h.findingCount,
         opportunities: h.opportunityCount,
-        health: h.healthScore ?? null,
+        health: h.healthScore,
       })),
     };
     return reply.status(200).send({ data: summary });

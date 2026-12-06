@@ -53,10 +53,8 @@ export interface WebhookRegistration {
   events: WebhookEvent[];
   /** Whether the webhook is active. */
   active: boolean;
-  /** HMAC signing secret, encrypted with SECRETS_ENCRYPTION_KEY. */
+  /** HMAC signing secret, encrypted with SECRETS_ENCRYPTION_KEY (absent: deliveries are unsigned). */
   secretEnc?: string;
-  /** Webhooks registered before secrets were encrypted kept the secret itself. */
-  secret?: string;
   /** ISO timestamp of creation. */
   created_at: string;
   /** ISO timestamp of last successful delivery. */
@@ -131,17 +129,15 @@ async function generateWebhookId(): Promise<string> {
 // HTTP delivery
 // ---------------------------------------------------------------------------
 
-/** The secret a webhook's deliveries are signed with (stored encrypted; older ones in clear). */
+/** The secret a webhook's deliveries are signed with, if it has one. */
 function signingSecret(hook: WebhookRegistration): string | undefined {
-  if (hook.secretEnc) {
-    try {
-      return decryptSecret(hook.secretEnc);
-    } catch {
-      // The key changed since the secret was saved: send unsigned rather than with a wrong signature
-      return undefined;
-    }
+  if (!hook.secretEnc) return undefined;
+  try {
+    return decryptSecret(hook.secretEnc);
+  } catch {
+    // The key changed since the secret was saved: send unsigned rather than with a wrong signature
+    return undefined;
   }
-  return hook.secret;
 }
 
 /**
@@ -324,7 +320,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(200).send({
       data: hooks.map((h) => ({
         ...h,
-        secret: h.secretEnc || h.secret ? '***' : undefined, // never expose secrets
+        secret: h.secretEnc ? '***' : undefined, // never expose secrets
       })),
       total: hooks.length,
     });
@@ -398,7 +394,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(201).send({
       data: {
         ...hook,
-        secret: hook.secretEnc || hook.secret ? '***' : undefined,
+        secret: hook.secretEnc ? '***' : undefined,
       },
     });
   });
@@ -482,7 +478,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(200).send({
       data: {
         ...hook,
-        secret: hook.secretEnc || hook.secret ? '***' : undefined,
+        secret: hook.secretEnc ? '***' : undefined,
       },
     });
   });

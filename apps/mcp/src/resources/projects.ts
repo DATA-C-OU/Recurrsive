@@ -112,7 +112,7 @@ export function registerProjectResources(server: McpServer): void {
           '| --- | --- | --- | --- | --- | --- | --- | --- |',
         );
         timeline.snapshots.forEach((s, i) => {
-          lines.push(`| ${i + 1} | ${cell(s.timestamp)} | ${s.overall_health === null ? 'not recorded' : `${s.overall_health}/100`} | ${s.finding_count} | ${s.opportunity_count} | ${s.changes.validated} | ${s.changes.regressed} | ${s.changes.no_longer_detected} |`);
+          lines.push(`| ${i + 1} | ${cell(s.timestamp)} | ${s.overall_health}/100 | ${s.finding_count} | ${s.opportunity_count} | ${s.changes.validated} | ${s.changes.regressed} | ${s.changes.no_longer_detected} |`);
         });
       }
       const events = timeline.events.slice(0, 10);

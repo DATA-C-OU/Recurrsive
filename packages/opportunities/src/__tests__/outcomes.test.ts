@@ -69,13 +69,6 @@ describe('reconcileOpportunities', () => {
     expect(r.outcomes).toEqual([]);
   });
 
-  it('reclassifies legacy "validated" records that were never tracked fixes', () => {
-    const legacy = { ...opp('a', 0, 'validated', 'Resolved without being tracked: the rule no longer fires.'), actual_impact: { summary: 'Verified by re-analysis: 3 → 0 occurrence(s).', metrics: [], affected_services: [] } };
-    const r = reconcileOpportunities([legacy], [], T1);
-    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-    expect(r.opportunities[0]!.actual_impact).toBeUndefined();
-  });
-
   it('reports genuinely new opportunities', () => {
     expect(reconcileOpportunities([], [opp('a', 1)], T1).outcomes[0]!.kind).toBe('new');
   });
@@ -123,11 +116,15 @@ describe('a person\'s rejection', () => {
 
 describe('calibration', () => {
   it('counts confirmations and false-positive rejections per rule', () => {
-    const fb = ruleFeedback([opp('a', 1, 'validated'), opp('a', 1, 'implemented'), opp('b', 1, 'rejected', 'False positive: generated code'), opp('b', 1, 'rejected', 'not now')]);
-    // an explicit answer wins over the reason's words
-    const explicit = ruleFeedback([{ ...opp('c', 1, 'rejected', 'not a false positive, just not now'), false_positive: false }, { ...opp('c', 1, 'rejected', 'wrong'), false_positive: true }]);
-    expect(explicit['c']).toEqual({ confirmed: 0, falsePositive: 1 });
-    expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 } });
+    const fb = ruleFeedback([
+      opp('a', 1, 'validated'),
+      opp('a', 1, 'implemented'),
+      { ...opp('b', 1, 'rejected', 'generated code'), false_positive: true },
+      { ...opp('b', 1, 'rejected', 'not now'), false_positive: false },
+      // the answer counts, not the reason's words
+      { ...opp('c', 1, 'rejected', 'a false positive? no, just not now'), false_positive: false },
+    ]);
+    expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 }, c: { confirmed: 0, falsePositive: 0 } });
   });
 
   it('moves precision towards observed outcomes, weighted against the prior', () => {

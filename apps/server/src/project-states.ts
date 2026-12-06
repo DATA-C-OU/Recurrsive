@@ -16,7 +16,7 @@ import type { FastifyRequest } from 'fastify';
 import { createLogger } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
-import { adoptLegacyGraph, cloneRepository, projectGraphPath, removeClone, ServerState, type CurrentProject } from './state.js';
+import { cloneRepository, projectGraphPath, removeClone, ServerState, type CurrentProject } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -183,8 +183,8 @@ export class ProjectStates {
 
   /**
    * Delete a project and everything recorded about it: results, history,
-   * outcomes, knowledge graph, exports and scheduled reports of it (its
-   * schedules are paused). Refused while it is being analysed.
+   * outcomes, knowledge graph, exports, and its schedules with their reports.
+   * Refused while it is being analysed.
    */
   async forget(record: ProjectRecord): Promise<void> {
     if (this.running?.projectId === record.id) {
@@ -215,14 +215,14 @@ export class ProjectStates {
       await store.delete('export_files', id);
       await store.delete('exports', id);
     }
-    for (const [id, run] of await store.entries<{ project?: { id: string | null }; files?: Array<{ format: string }> }>('schedule_runs')) {
-      if (run.project?.id !== record.id) continue;
-      for (const file of run.files ?? []) await store.delete('schedule_files', `${id}:${file.format}`);
-      await store.delete('schedule_runs', id);
+    // A schedule belongs to its project: it goes with it, with every report it wrote
+    for (const [id, schedule] of await store.entries<{ projectId: string }>('schedules')) {
+      if (schedule.projectId === record.id) await store.delete('schedules', id);
     }
-    // A schedule of it would fail every time: paused, kept for its owner to point elsewhere or delete
-    for (const [id, schedule] of await store.entries<{ projectId?: string | null; status: string }>('schedules')) {
-      if (schedule.projectId === record.id && schedule.status === 'active') await store.set('schedules', id, { ...schedule, status: 'paused', updatedAt: new Date().toISOString() });
+    for (const [id, run] of await store.entries<{ project: { id: string }; files: Array<{ format: string }> }>('schedule_runs')) {
+      if (run.project.id !== record.id) continue;
+      for (const file of run.files) await store.delete('schedule_files', `${id}:${file.format}`);
+      await store.delete('schedule_runs', id);
     }
     await store.delete('projects', record.id);
     logger.info(`Deleted project ${record.name} and its recorded data`);
@@ -246,7 +246,6 @@ export class ProjectStates {
   async restoreLast(): Promise<boolean> {
     const last = await store.get<CurrentProject>('server_state', 'current');
     if (!last || !(await store.has('analysis_cache', last.projectPath))) return false;
-    await adoptLegacyGraph(last.projectPath);
     const state = await this.openState(last.projectPath, last.projectName, last.repository);
     this.currentPath = last.projectPath;
     logger.info(`Restored the last analysed project: ${last.projectName} (${last.analyzedAt})`);

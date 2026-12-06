@@ -56,16 +56,12 @@ export default function SnapshotsPage() {
                   return (
                     <tr key={s.id}>
                       <td className="whitespace-nowrap px-4 py-3 text-text-primary">{formatDateTime(s.timestamp)}</td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health ?? <span className="text-text-secondary">not recorded</span>}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health}</td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
                       <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
                       <td className="px-4 py-3 text-text-secondary">
-                        {s.maturity_scores.length === 0
-                          ? "Not recorded"
-                          : dims.length === 0
-                            ? "None"
-                            : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
+                        {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
                       </td>
                     </tr>
                   );

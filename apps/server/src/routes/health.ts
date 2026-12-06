@@ -12,6 +12,7 @@ import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
 import { VERSION, createLogger } from '@recurrsive/core';
 import { projects, projectState } from '../project-states.js';
+import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 
@@ -121,9 +122,9 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const { overall, dimensions } = health;
-    // Score of the previous successful run of this project, when it was recorded
-    const scored = state.getAnalysisHistory().filter((r) => r.status === 'success' && typeof r.healthScore === 'number');
-    const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore! : null;
+    // Score of the previous successful run of this project
+    const scored = state.getAnalysisHistory().filter((r): r is SuccessfulRun => r.status === 'success');
+    const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore : null;
 
     // Compute dimension-specific scores
     const dimScores: Record<string, number> = {};
@@ -244,12 +245,11 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const history = state.getAnalysisHistory();
-    const successfulRuns = history.filter(h => h.status === 'success');
+    const successfulRuns = history.filter((h): h is SuccessfulRun => h.status === 'success');
 
     const scoreHistory = successfulRuns.map(entry => {
-      // The score recorded when the run completed (runs before scores were stored have none)
-      const score = entry.healthScore ?? null;
-      if (score === null) return null;
+      // The score recorded when the run completed
+      const score = entry.healthScore;
 
       // Assign letter grade
       const grade = score >= 90 ? 'A' :
@@ -264,6 +264,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       };
     });
 
-    return reply.status(200).send({ data: scoreHistory.filter((e) => e !== null) });
+    return reply.status(200).send({ data: scoreHistory });
   });
 }

@@ -133,17 +133,17 @@ export const costGovernance: PolicySet = {
 };
 
 // ---------------------------------------------------------------------------
-// 4. Compliance
+// 4. Data handling
 // ---------------------------------------------------------------------------
 
 /**
- * Data handling policy set (ID kept from when it was called Compliance).
+ * Data handling policy set.
  *
  * Warns on data-category risks. No rule emits compliance or privacy
  * findings, so no policy pretends to check them.
  */
-export const compliance: PolicySet = {
-  id: 'builtin:compliance',
+export const dataHandling: PolicySet = {
+  id: 'builtin:data-handling',
   name: 'Data Handling',
   description:
     'Warns on data risks that may touch regulated or personal data.',
@@ -238,7 +238,7 @@ export const BUILTIN_POLICIES: readonly PolicySet[] = [
   securityBaseline,
   changeManagement,
   costGovernance,
-  compliance,
+  dataHandling,
   qualityGates,
 ];
 

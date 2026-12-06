@@ -489,7 +489,8 @@ describe ('Scheduling endpoints', () => {
     expect(body.total).toBeGreaterThanOrEqual(0);
   });
 
-  it ('POST /api/v1/schedules creates a schedule', async () => {
+  it ('POST /api/v1/schedules creates a schedule of a project', async () => {
+    const project = (await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/projects' })).json().data[0];
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',
@@ -499,11 +500,13 @@ describe ('Scheduling endpoints', () => {
         schedule: '0 8 * * *',
         timezone: 'UTC',
         formats: ['json', 'html'],
+        projectId: project.id,
       },
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode, res.body).toBe(201);
     const body = res.json();
     expect(body.data).toHaveProperty('id');
+    expect(body.data.projectId).toBe(project.id);
     expect(body.data.name).toBe('Daily Security Scan Report');
     expect(body.data.schedule).toBe('0 8 * * *');
     expect(body.data.status).toBe('active');

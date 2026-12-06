@@ -99,8 +99,8 @@ docker compose -f docker/docker-compose.yml up --build -d
           deploy, to analyse that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyse on push</em> and add the GitHub webhook it describes (a push to
-          the branch a project tracks re-analyses it), or create a schedule under <em>Scheduling</em>: it re-analyses the project
-          before writing its report. CLI
+          the branch a project tracks re-analyses it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
+          re-analyses the project before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
         <p>

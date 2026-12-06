@@ -44,7 +44,7 @@ async function analyze(): Promise<void> {
 }
 
 /** "Run now" answers at once; wait for the run to finish. */
-async function runNow(scheduleId: string): Promise<{ id: string; status: string; error: string | null; files: Array<{ format: string; downloadUrl: string }>; opportunityCount: number; reanalyzed?: boolean; project?: { id: string | null; name: string } }> {
+async function runNow(scheduleId: string): Promise<{ id: string; status: string; error: string | null; files: Array<{ format: string; downloadUrl: string }>; opportunityCount: number; reanalyzed?: boolean; project: { id: string; name: string } }> {
   const res = await app.inject({ method: 'POST', url: `/api/v1/schedules/${scheduleId}/run`, headers: auth });
   expect(res.statusCode, res.body).toBe(202);
   expect(res.json().data.status).toBe('generating');
@@ -71,7 +71,8 @@ afterAll(async () => {
 });
 
 describe('scheduled reports', () => {
-  it('rejects invalid or impossible cron expressions and unsupported options', async () => {
+  it('rejects invalid or impossible cron expressions, unsupported options, and a schedule of no project', async () => {
+    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'cron checks', repository: dir } })).json().data;
     for (const payload of [
       { name: 'x', schedule: '0 9 * *' },
       { name: 'x', schedule: '61 9 * * *' },
@@ -80,27 +81,30 @@ describe('scheduled reports', () => {
       { name: 'x', schedule: '0 9 * * *', recipients: ['a@b.c'] },
       { name: 'x', schedule: '0 9 * * *', timezone: 'Europe/Paris' },
     ]) {
-      const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload });
+      const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { ...payload, projectId: project.id } });
       expect(res.statusCode, JSON.stringify(payload)).toBe(400);
     }
+    for (const projectId of [undefined, null, '', 'no-such-project']) {
+      const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'x', schedule: '0 9 * * 1', ...(projectId === undefined ? {} : { projectId }) } });
+      expect(res.statusCode, String(projectId)).toBe(400);
+    }
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
   });
 
-  it('fails a run honestly before any analysis, saying what to do', async () => {
-    const reanalyzing = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'early', schedule: '0 9 * * 1' } })).json().data;
-    expect(reanalyzing).toMatchObject({ reanalyze: true, projectId: null });
-    const run = await runNow(reanalyzing.id);
-    expect(run).toMatchObject({ status: 'failed', files: [] });
-    expect(run.error).toMatch(/Nothing to re-analyse/);
-
-    const reportOnly = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'early 2', schedule: '0 9 * * 1', reanalyze: false } })).json().data;
-    expect((await runNow(reportOnly.id)).error).toMatch(/has not been analysed yet/);
-
-    const unknown = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'x', schedule: '0 9 * * 1', projectId: 'no-such-project' } });
-    expect(unknown.statusCode).toBe(400);
+  it('fails a report-only run of a project never analysed, saying what to do', async () => {
+    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analysed', repository: dir } })).json().data;
+    const reportOnly = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'early', schedule: '0 9 * * 1', reanalyze: false, projectId: project.slug } })).json().data;
+    expect(reportOnly).toMatchObject({ reanalyze: false, projectId: project.id });
+    const run = await runNow(reportOnly.id);
+    expect(run).toMatchObject({ status: 'failed', files: [], project: { id: project.id, name: 'never analysed' } });
+    expect(run.error).toMatch(/has not been analysed yet/);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/${reportOnly.id}`, headers: auth })).statusCode).toBe(404);
   });
 
   it('generates every requested format, filtered by analyzer, and serves the files', async () => {
     await analyze();
+    const project = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data.find((p: { repository: string }) => p.repository === dir);
     const health = await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth });
     expect(health.statusCode).toBe(200);
     expect(health.json().data).not.toHaveProperty('tech_debt');
@@ -108,7 +112,7 @@ describe('scheduled reports', () => {
     await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: 'https://hooks.example.com/r', events: ['report.generated'] } });
     const created = await app.inject({
       method: 'POST', url: '/api/v1/schedules', headers: auth,
-      payload: { name: 'Weekly security', schedule: '0 9 * * 1', formats: ['json', 'sarif'], analyzers: ['security'] },
+      payload: { name: 'Weekly security', schedule: '0 9 * * 1', formats: ['json', 'sarif'], analyzers: ['security'], projectId: project.id },
     });
     expect(created.statusCode, created.body).toBe(201);
     const schedule = created.json().data;
@@ -118,7 +122,7 @@ describe('scheduled reports', () => {
     const run = await runNow(schedule.id);
     expect(run.status, run.error ?? '').toBe('completed');
     expect(run.reanalyzed).toBe(true);
-    expect(run.project?.name).toBe(dir.split('/').pop());
+    expect(run.project).toEqual({ id: project.id, name: project.name });
     expect(run.files.map((f: { format: string }) => f.format)).toEqual(['json', 'sarif']);
     expect(run.opportunityCount).toBeGreaterThan(0);
 
@@ -162,7 +166,8 @@ describe('scheduled reports', () => {
   });
 
   it('runs due schedules once and advances them', async () => {
-    const created = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'hourly', schedule: '0 * * * *', formats: ['markdown'] } })).json().data;
+    const project = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data.find((p: { repository: string }) => p.repository === dir);
+    const created = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'hourly', schedule: '0 * * * *', formats: ['markdown'], projectId: project.id } })).json().data;
     const due = { ...(await store.get<Record<string, unknown>>('schedules', created.id))!, nextRunAt: new Date(Date.now() - 60_000).toISOString() };
     await store.set('schedules', created.id, due);
 

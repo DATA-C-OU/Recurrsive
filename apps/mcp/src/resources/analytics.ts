@@ -76,7 +76,7 @@ export function registerAnalyticsResources(server: McpServer): void {
           '| --- | --- | --- | --- |',
         );
         for (const t of summary.trends) {
-          lines.push(`| ${cell(t.date)} | ${t.health === null ? 'not recorded' : `${t.health}/100`} | ${t.findings} | ${t.opportunities} |`);
+          lines.push(`| ${cell(t.date)} | ${t.health}/100 | ${t.findings} | ${t.opportunities} |`);
         }
       }
       return markdownContents(uri, lines);

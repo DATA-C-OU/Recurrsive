@@ -1,8 +1,8 @@
 /**
  * The project level: the project comes from the address (every request
- * names it), an old link by id shows the slug, an unknown project says so,
- * the project is remembered for old addresses, tabs are links, and deleting
- * the project takes typing its name. Only fetch (the network) is replaced.
+ * names it), a link by id shows the slug, an unknown project says so, tabs
+ * are links, and deleting the project takes typing its name. Only fetch (the
+ * network) is replaced.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -34,7 +34,6 @@ function Probe() {
 describe('the project layout', () => {
   beforeEach(() => {
     auth.user = { userId: 'u1', username: 'ada', role: 'admin' };
-    document.cookie = 'recurrsive_project=; max-age=0; path=/';
     serve();
   });
 
@@ -46,19 +45,13 @@ describe('the project layout', () => {
     expect(screen.queryByText('project page')).not.toBeInTheDocument();
   });
 
-  it('shows an older link by id under the project slug, keeping the page and its query', async () => {
+  it('shows a link by id under the project slug, keeping the page and its query', async () => {
     goTo(`/projects/${PROJECT.id}/findings`);
     window.history.replaceState(null, '', '/?severity=high');
     render(<ProjectLayout><Probe /></ProjectLayout>, { wrapper: ProjectsProvider });
     await screen.findByText('project page');
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith(`/projects/${PROJECT.slug}/findings?severity=high`));
     window.history.replaceState(null, '', '/');
-  });
-
-  it('remembers the project opened, for old addresses', async () => {
-    renderProjectPage(<Probe />);
-    await screen.findByText('project page');
-    expect(document.cookie).toContain(`recurrsive_project=${PROJECT.slug}`);
   });
 });
 

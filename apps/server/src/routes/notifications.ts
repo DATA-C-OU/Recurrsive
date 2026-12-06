@@ -27,8 +27,8 @@ export type NotificationChannel = 'slack';
 export interface NotificationRecord {
   /** Unique notification ID. */
   id: string;
-  /** Channel the notification was sent on ("console" or "http" in records kept from before Slack was the only one). */
-  channel: string;
+  /** Channel the notification was sent on. */
+  channel: NotificationChannel;
   /** Notification message content. */
   message: string;
   /** ISO timestamp of when the notification was sent. */

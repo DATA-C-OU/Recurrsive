@@ -44,7 +44,7 @@ export interface ApiKeyInfo {
 // ---------------------------------------------------------------------------
 
 /**
- * API keys are stored in the ServerStore keyed by their SHA-256 hash.
+ * API keys are stored in the server store keyed by their SHA-256 hash.
  * This enables O(1) validation lookups without exposing the raw key.
  */
 const API_KEY_TABLE = 'api_keys';

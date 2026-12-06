@@ -3,8 +3,9 @@
 /**
  * Every page of one project (`/projects/<slug>/…`). The project comes from the
  * address: the scope is set before the pages render, so each of their API
- * calls carries it; switching project re-mounts them. An address naming a
- * project by id is rewritten to its slug; an unknown project says so.
+ * calls carries it; switching project re-mounts them. A link by the project's
+ * id (which, unlike the slug, never changes) shows the slug; an unknown
+ * project says so.
  */
 
 import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
@@ -14,7 +15,7 @@ import { FolderX } from 'lucide-react';
 import { Page } from '@/components/page';
 import { EmptyState, LoadingState } from '@/components/data-state';
 import { findProject, useProjects } from '@/lib/projects-context';
-import { getProjectScope, rememberProject, setProjectScope, subscribeToProjectScope } from '@/lib/project-selection';
+import { getProjectScope, setProjectScope, subscribeToProjectScope } from '@/lib/project-selection';
 
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ project: string }>();
@@ -33,10 +34,8 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   }, [scopeRef]);
 
   useEffect(() => {
-    if (!project) return;
-    rememberProject(project.slug);
-    // An older link by id: show the slug, the project's name in addresses
-    if (ref !== project.slug) {
+    // A link by id: show the slug, the project's name in addresses
+    if (project && ref !== project.slug) {
       const rest = pathname.slice(`/projects/${params.project}`.length);
       router.replace(`/projects/${encodeURIComponent(project.slug)}${rest}${window.location.search}`);
     }
@@ -50,7 +49,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
           title={`No project “${ref}”`}
           description={
             <>
-              It may have been deleted or renamed. <Link href="/" className="text-blue-300 underline">See all projects</Link>
+              It may have been deleted, or its slug changed. <Link href="/" className="text-blue-300 underline">See all projects</Link>
             </>
           }
         />

@@ -41,7 +41,7 @@ These commands read those files:
 - Server URL: `--server` on `login`/`whoami`, else `RECURRSIVE_API_URL`, else the
   server saved by `login`, else `http://localhost:3000`.
 - Credentials: `RECURRSIVE_API_KEY` (sent as `X-API-Key`), else
-  `RECURRSIVE_TOKEN` (bearer), else the token saved by `recurrsive login` in
+  `RECURRSIVE_API_TOKEN` (bearer), else the token saved by `recurrsive login` in
   `~/.recurrsive/config` (mode 0600; only sent to the server that issued it).
 - `recurrsive login --password-stdin` reads the password from stdin for scripts.
 - `recurrsive logout` revokes the session on the server before deleting the

@@ -163,12 +163,11 @@ describe('explanations across analyses', () => {
     expect(three).toMatchObject({ explained: 1, reused: 0 });
   });
 
-  it('drops explanations whose input changed or that carry no fingerprint, and keeps the rest', async () => {
+  it('drops explanations whose input changed, and keeps the rest', async () => {
     const written = (await explainOpportunities([opp('a'), opp('b')], new RecordingAdapter(good))).opportunities;
     const moved = { ...written[1]!, locations: [{ file: 'src/ai.ts', start_line: 50 }] };
-    const legacy = { ...opp('c'), explanation: { summary: 'x'.repeat(30), steps: ['y'], caveats: [], model: 'm', generated_at: '2026-11-27T00:00:00.000Z' } };
-    const r = withoutStaleExplanations([written[0]!, moved, legacy]);
-    expect(r.dropped).toBe(2);
+    const r = withoutStaleExplanations([written[0]!, moved, opp('c')]);
+    expect(r.dropped).toBe(1);
     expect(r.opportunities.map((o) => !!o.explanation)).toEqual([true, false, false]);
   });
 

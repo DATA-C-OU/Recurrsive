@@ -341,7 +341,7 @@ export const OpportunityExplanationSchema = z.object({
    * excerpts). The explanation stands while the same input would be sent, and
    * is reused instead of asking again; once the input differs it is stale.
    */
-  input_hash: z.string().optional(),
+  input_hash: z.string(),
 });
 export type OpportunityExplanation = z.infer<typeof OpportunityExplanationSchema>;
 
@@ -390,7 +390,7 @@ export const OpportunitySchema = z.object({
    * Set on a rejected opportunity: `true` when the person rejected it because
    * the finding is wrong here (a false positive, which lowers the rule's
    * confidence for this project), `false` when it is real but not worth doing.
-   * Absent on rejections recorded before this was asked.
+   * Every rejection carries it; other statuses never do.
    */
   false_positive: z.boolean().optional(),
   /** Assumptions made during analysis — critical for trust and explainability. */

@@ -7,7 +7,7 @@ import {
   securityBaseline,
   changeManagement,
   costGovernance,
-  compliance,
+  dataHandling,
   qualityGates,
   BUILTIN_POLICIES,
   getBuiltinPolicySet,
@@ -30,7 +30,7 @@ describe('built-in policy sets', () => {
       expect(ids).toContain('builtin:security-baseline');
       expect(ids).toContain('builtin:change-management');
       expect(ids).toContain('builtin:cost-governance');
-      expect(ids).toContain('builtin:compliance');
+      expect(ids).toContain('builtin:data-handling');
       expect(ids).toContain('builtin:quality-gates');
     });
 
@@ -49,7 +49,7 @@ describe('built-in policy sets', () => {
     ['securityBaseline', securityBaseline],
     ['changeManagement', changeManagement],
     ['costGovernance', costGovernance],
-    ['compliance', compliance],
+    ['data handling', dataHandling],
     ['qualityGates', qualityGates],
   ] as const)('%s', (_name, policySet) => {
     it('has a non-empty id', () => {
@@ -145,11 +145,11 @@ describe('built-in policy sets', () => {
     });
   });
 
-  describe('compliance', () => {
+  describe('data handling', () => {
     it('checks data risks only: no rule emits compliance or privacy findings', () => {
-      expect(compliance.name).toBe('Data Handling');
-      expect(compliance.rules).toHaveLength(1);
-      expect(compliance.rules.some((r) => /compliance|privacy/.test(r.condition))).toBe(false);
+      expect(dataHandling.name).toBe('Data Handling');
+      expect(dataHandling.rules).toHaveLength(1);
+      expect(dataHandling.rules.some((r) => /compliance|privacy/.test(r.condition))).toBe(false);
     });
   });
 
@@ -183,7 +183,7 @@ describe('built-in policy sets', () => {
     it('returns each builtin policy set correctly', () => {
       expect(getBuiltinPolicySet('builtin:change-management')).toBe(changeManagement);
       expect(getBuiltinPolicySet('builtin:cost-governance')).toBe(costGovernance);
-      expect(getBuiltinPolicySet('builtin:compliance')).toBe(compliance);
+      expect(getBuiltinPolicySet('builtin:data-handling')).toBe(dataHandling);
       expect(getBuiltinPolicySet('builtin:quality-gates')).toBe(qualityGates);
     });
   });

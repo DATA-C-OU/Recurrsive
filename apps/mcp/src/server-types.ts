@@ -51,7 +51,7 @@ export interface TimelineSnapshot {
   id: string;
   timestamp: string;
   duration_ms: number;
-  overall_health: number | null;
+  overall_health: number;
   finding_count: number;
   opportunity_count: number;
   maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
@@ -77,7 +77,7 @@ export interface AnalyticsSummary {
   no_longer_detected: number;
   regressions: number;
   health_score: number | null;
-  trends: Array<{ date: string; findings: number; opportunities: number; health: number | null }>;
+  trends: Array<{ date: string; findings: number; opportunities: number; health: number }>;
 }
 
 /** GET /api/v1/health-score (apps/server/src/routes/health.ts). */

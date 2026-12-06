@@ -47,8 +47,8 @@ afterAll(async () => {
 
 describe('after a restart', () => {
   it('closes runs and batches the restart interrupted, and removes stale clones only', async () => {
-    await store.set('schedule_runs', 'run-int', { id: 'run-int', scheduleId: 's', status: 'generating', completedAt: null, error: null, files: [] });
-    await store.set('schedule_runs', 'run-done', { id: 'run-done', scheduleId: 's', status: 'completed', completedAt: '2026-12-01T00:00:00.000Z', error: null, files: [] });
+    await store.set('schedule_runs', 'run-int', { id: 'run-int', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'generating', format: 'html', completedAt: null, error: null, files: [] });
+    await store.set('schedule_runs', 'run-done', { id: 'run-done', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'completed', format: 'html', completedAt: '2026-12-01T00:00:00.000Z', error: null, files: [] });
     await store.set('batches', 'batch-int', {
       batch_id: 'batch-int', status: 'running', created_at: '2026-12-01T00:00:00.000Z', completed_at: null, options: {},
       projects: [
@@ -102,22 +102,32 @@ describe('batches', () => {
 });
 
 describe('schedules', () => {
+  let projectId = '';
+  beforeAll(async () => {
+    const created = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { name: 'ops-schedules', gitUrl: git.url, branch: 'schedules' } });
+    expect(created.statusCode, created.body).toBe(201);
+    projectId = created.json().data.id as string;
+  });
+  afterAll(async () => {
+    await app.inject({ method: 'DELETE', url: `/api/v1/projects/${projectId}`, headers: admin });
+  });
+
   it('run at most every 15 minutes', async () => {
     for (const expression of ['* * * * *', '*/5 * * * *', '0,5 * * * *']) {
-      const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'too often', schedule: expression, reanalyze: false } });
+      const res = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'too often', schedule: expression, projectId, reanalyze: false } });
       expect(res.statusCode, expression).toBe(400);
       expect(res.json().message).toMatch(/more often than every 15 minutes/);
     }
-    const ok = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'quarter', schedule: '*/15 * * * *', reanalyze: false } });
+    const ok = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'quarter', schedule: '*/15 * * * *', projectId, reanalyze: false } });
     expect(ok.statusCode, ok.body).toBe(201);
   });
 
   it('are capped', async () => {
     const existing = await store.count('schedules');
     for (let i = existing; i < MAX_SCHEDULES; i++) {
-      expect((await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: `s${i}`, schedule: '0 3 * * *', reanalyze: false } })).statusCode).toBe(201);
+      expect((await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: `s${i}`, schedule: '0 3 * * *', projectId, reanalyze: false } })).statusCode).toBe(201);
     }
-    const over = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'one more', schedule: '0 3 * * *', reanalyze: false } });
+    const over = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'one more', schedule: '0 3 * * *', projectId, reanalyze: false } });
     expect(over.statusCode).toBe(409);
     expect(over.json().message).toMatch(/delete one first/);
     for (const [id] of await store.entries('schedules')) await app.inject({ method: 'DELETE', url: `/api/v1/schedules/${id}`, headers: admin });
@@ -125,7 +135,7 @@ describe('schedules', () => {
 });
 
 describe('deleting a project', () => {
-  it('takes its exports and scheduled reports with it, and pauses its schedules', async () => {
+  it('takes its exports, its schedules and their reports with it', async () => {
     const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: 'main', include_reasoning: false } });
     expect(started.statusCode, started.body).toBe(202);
     const projectId = started.json().project.id as string;
@@ -149,8 +159,7 @@ describe('deleting a project', () => {
     expect(await store.get('export_files', exportId)).toBeNull();
     expect(await store.get('schedule_runs', runId)).toBeNull();
     expect((await store.all<{ runId: string }>('schedule_files')).some((f) => f.runId === runId)).toBe(false);
-    expect(await store.get('schedules', scheduleId)).toMatchObject({ status: 'paused' });
-    await app.inject({ method: 'DELETE', url: `/api/v1/schedules/${scheduleId}`, headers: admin });
+    expect(await store.get('schedules', scheduleId)).toBeNull();
   });
 });
 

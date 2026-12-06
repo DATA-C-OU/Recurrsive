@@ -561,16 +561,6 @@ export class PostgresServerStore implements IServerStore {
 }
 
 // ---------------------------------------------------------------------------
-// Backward-compatible ServerStore alias
-// ---------------------------------------------------------------------------
-
-/**
- * @deprecated Use {@link IServerStore} interface instead.
- * Kept for backward compatibility with existing imports.
- */
-export type ServerStore = IServerStore;
-
-// ---------------------------------------------------------------------------
 // Singleton
 // ---------------------------------------------------------------------------
 

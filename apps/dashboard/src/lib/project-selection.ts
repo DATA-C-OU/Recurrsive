@@ -37,18 +37,6 @@ export function withProject(path: string): string {
   return `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(scope)}`;
 }
 
-/** Cookie holding the last project opened, so an old address (`/findings`) can open it again. */
-export const LAST_PROJECT_COOKIE = 'recurrsive_project';
-
-/** Remember the project just opened (read by the route gate for old addresses). */
-export function rememberProject(slug: string): void {
-  try {
-    document.cookie = `${LAST_PROJECT_COOKIE}=${encodeURIComponent(slug)}; path=/; max-age=31536000; samesite=lax`;
-  } catch {
-    // cookies unavailable: old addresses open the project list instead
-  }
-}
-
 /** The project segment of a dashboard path (`/projects/<ref>/…`), or null on workspace pages. */
 export function projectRefOf(pathname: string | null | undefined): string | null {
   const m = /^\/projects\/([^/?#]+)/.exec(pathname ?? '');

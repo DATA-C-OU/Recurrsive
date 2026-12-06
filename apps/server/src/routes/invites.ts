@@ -32,9 +32,7 @@ interface Invite {
   role: 'admin' | 'analyst' | 'viewer';
   invitedBy: string;
   /** SHA-256 of the token; the token itself is returned once, when the invite is created. */
-  tokenHash?: string;
-  /** Invites created before tokens were hashed kept the token itself. */
-  token?: string;
+  tokenHash: string;
   status: 'pending' | 'accepted' | 'expired';
   createdAt: string;
   expiresAt: string;
@@ -42,17 +40,17 @@ interface Invite {
 }
 
 /** An invite as the API shows it: never its token or the token's hash. */
-function publicInvite(i: Invite): Omit<Invite, 'token' | 'tokenHash'> {
-  const { token: _token, tokenHash: _hash, ...rest } = i;
+function publicInvite(i: Invite): Omit<Invite, 'tokenHash'> {
+  const { tokenHash: _hash, ...rest } = i;
   return rest;
 }
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
-/** The invite a link's token opens (by its hash; invites from before hashing by the token). */
+/** The invite a link's token opens (found by the token's hash). */
 function findByToken(invites: Invite[], token: string): Invite | undefined {
   const hash = hashToken(token);
-  return invites.find((i) => (i.tokenHash ? i.tokenHash === hash : i.token === token));
+  return invites.find((i) => i.tokenHash === hash);
 }
 
 /** Store table name for invite records. */

@@ -119,14 +119,14 @@ export function explanationInputHash(input: string): string {
 
 /**
  * Drop explanations whose input changed since they were written (the code,
- * the locations, the evidence or the measured impact), or that carry no
- * fingerprint: they may describe what is no longer there.
+ * the locations, the evidence or the measured impact): they may describe what
+ * is no longer there.
  */
 export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?: ExplainOptions['excerpt']): { opportunities: Opportunity[]; dropped: number } {
   let dropped = 0;
   const out = opportunities.map((o) => {
     if (!o.explanation) return o;
-    if (o.explanation.input_hash && o.explanation.input_hash === explanationInputHash(explanationInput(o, excerpt))) return o;
+    if (o.explanation.input_hash === explanationInputHash(explanationInput(o, excerpt))) return o;
     dropped++;
     const { explanation: _stale, ...rest } = o;
     return rest;
@@ -221,7 +221,7 @@ export async function explainOpportunities(
     for (let next = queue.shift(); next; next = queue.shift()) {
       const input = explanationInput(next.o, options.excerpt);
       try {
-        if (next.o.explanation?.input_hash && next.o.explanation.input_hash === explanationInputHash(input)) {
+        if (next.o.explanation?.input_hash === explanationInputHash(input)) {
           reused++; // the same question was answered already
         } else {
           out[next.i] = { ...next.o, explanation: await explainOne(input) };

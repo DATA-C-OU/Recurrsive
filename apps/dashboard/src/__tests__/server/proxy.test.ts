@@ -20,9 +20,9 @@ function token(exp: number): string {
 const VALID = token(Math.floor(Date.now() / 1000) + 3600);
 const EXPIRED = token(Math.floor(Date.now() / 1000) - 10);
 
-function req(url: string, init: { method?: string; cookie?: string; site?: string; body?: unknown; auth?: string; lastProject?: string } = {}) {
+function req(url: string, init: { method?: string; cookie?: string; site?: string; body?: unknown; auth?: string } = {}) {
   const headers = new Headers({ 'sec-fetch-site': init.site ?? 'same-origin' });
-  if (init.cookie) headers.set('cookie', `${SESSION_COOKIE}=${init.cookie}; other=1${init.lastProject ? `; recurrsive_project=${init.lastProject}` : ''}`);
+  if (init.cookie) headers.set('cookie', `${SESSION_COOKIE}=${init.cookie}; other=1`);
   if (init.auth) headers.set('authorization', init.auth);
   if (init.body !== undefined) headers.set('content-type', 'application/json');
   return new NextRequest(new URL(url, 'http://dash.local'), {
@@ -113,26 +113,7 @@ describe('page gate (proxy.ts)', () => {
   it('lets a request with a usable session through', () => {
     expect(proxy(req('/', { cookie: VALID })).headers.get('location')).toBeNull();
     expect(proxy(req('/projects/web/findings', { cookie: VALID })).headers.get('location')).toBeNull();
-  });
-
-  it("sends an old address to the same page of the last project opened, or to the projects", () => {
-    const at = (url: string, lastProject?: string) => {
-      const location = proxy(req(url, { cookie: VALID, ...(lastProject ? { lastProject } : {}) })).headers.get('location');
-      return location ? location.replace('http://dash.local', '') : null;
-    };
-    expect(at('/findings?severity=high', 'web')).toBe('/projects/web/findings?severity=high');
-    expect(at('/opportunities/opp-1', 'web')).toBe('/projects/web/opportunities/opp-1');
-    expect(at('/timeline', 'web')).toBe('/projects/web/history');
-    expect(at('/comparisons', 'web')).toBe('/projects/web/history?tab=compare');
-    expect(at('/analytics', 'web')).toBe('/projects/web/health?tab=runs');
-    expect(at('/search?q=auth', 'web')).toBe('/projects/web/system-map?q=auth&tab=search');
-    expect(at('/findings')).toBe('/');
-    expect(at('/projects')).toBe('/');
-    // a cookie that is not a slug is not an address to go to
-    expect(at('/findings', '..%2F..%2Fevil')).toBe('/');
-    // workspace pages stay where they are
-    expect(at('/rules', 'web')).toBeNull();
-    expect(at('/settings', 'web')).toBeNull();
+    expect(proxy(req('/rules', { cookie: VALID })).headers.get('location')).toBeNull();
   });
 
   it('redirects to /login without a cookie, keeping the target', () => {

@@ -23,7 +23,7 @@ import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
-import { access, rename } from 'node:fs/promises';
+import { access, mkdir, rm } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
@@ -35,10 +35,8 @@ import type {
   OpportunityStatus,
 } from '@recurrsive/core';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { rm } from 'node:fs/promises';
 import { store } from './store.js';
 import { assertPublicUrl } from './security/outbound.js';
 
@@ -118,8 +116,7 @@ export interface ExplanationOutcome {
   error?: string;
 }
 
-/** A single record in the analysis history. */
-export interface AnalysisHistoryEntry {
+interface AnalysisRun {
   /** Unique run identifier. */
   id: string;
   /** ISO-8601 timestamp of when the analysis started. */
@@ -128,29 +125,42 @@ export interface AnalysisHistoryEntry {
   completedAt: string;
   /** Duration in milliseconds. */
   durationMs: number;
-  /** Number of findings produced. */
-  findingCount: number;
-  /** Number of opportunities produced. */
-  opportunityCount: number;
   /** Whether reasoning was included. */
   includeReasoning: boolean;
-  /** Health score of this run (successful runs recorded since the score was stored). */
-  healthScore?: number;
+}
+
+/** A run that completed: what it found, and the health it scored. */
+export interface SuccessfulRun extends AnalysisRun {
+  status: 'success';
+  error: null;
+  /** Number of findings produced. */
+  findingCount: number;
+  /** Open opportunities after the run. */
+  opportunityCount: number;
+  /** Health score of this run. */
+  healthScore: number;
   /** Findings per maturity dimension in this run (for trends). */
-  dimensionCounts?: Record<string, number>;
-  /** Project analysed. */
-  project?: string;
+  dimensionCounts: Record<string, number>;
+  /** Project analysed (its analysed path). */
+  project: string;
   /** The production metrics read for this run, when the project has a source. */
   production?: ProductionRunSummary;
   /** What the explanation step did in this run. */
-  explanations?: ExplanationOutcome;
+  explanations: ExplanationOutcome;
   /** Locations taken out by suppressions written in the repository. */
-  suppressed?: number;
-  /** Final status. */
-  status: 'success' | 'error';
-  /** Error message if status is 'error'. */
-  error: string | null;
+  suppressed: number;
 }
+
+/** A run that did not complete, and why. */
+export interface FailedRun extends AnalysisRun {
+  status: 'error';
+  error: string;
+  findingCount: 0;
+  opportunityCount: 0;
+}
+
+/** A single record in the analysis history. */
+export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
@@ -168,13 +178,13 @@ export interface AnalysisCache {
   /** The production metrics read this result used (projects with a source). */
   production?: ProductionRunSummary;
   /** What suppressions written in the repository took out, those that matched nothing and those that cannot apply. */
-  suppressions?: {
+  suppressions: {
     applied: SuppressedLocation[];
     unused: Array<{ rules: string[]; reason: string; at: string }>;
     invalid: Array<{ at: string; text: string; problem: string }>;
     byRule: Record<string, number>;
   };
-  stats?: ProjectFacts['stats'];
+  stats: ProjectFacts['stats'];
 }
 
 /** Which project the server last analysed, so a restart can restore it. */
@@ -240,12 +250,6 @@ function emit(event: WSEvent): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Centralized state container for the Fastify API server.
- *
- * Lazily initializes the graph client and opportunity manager on first
- * use, and caches analysis results between API calls.
- */
-/**
  * SQLite knowledge-graph file: GRAPH_DB_PATH, else next to the server store
  * (DATABASE_PATH's directory, default ./data/graph.db); in-memory for tests.
  */
@@ -275,22 +279,6 @@ async function exists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * Graphs were once one file for the whole server. The first time the last
- * analysed project opens its own graph, it takes that file over, so no
- * analysis has to run again after an upgrade.
- */
-export async function adoptLegacyGraph(projectPath: string): Promise<void> {
-  const legacy = graphDbPath();
-  const target = projectGraphPath(projectPath);
-  if (legacy === ':memory:' || (await exists(target)) || !(await exists(legacy))) return;
-  await mkdir(path.dirname(target), { recursive: true });
-  for (const suffix of ['', '-wal', '-shm']) {
-    if (await exists(legacy + suffix)) await rename(legacy + suffix, target + suffix);
-  }
-  logger.info(`Moved the knowledge graph to ${target}`);
 }
 
 /** Statuses that close an opportunity (kept for history, not counted as open). */
@@ -375,6 +363,12 @@ export async function removeClone(cloneDir: string): Promise<void> {
   }
 }
 
+/**
+ * Centralized state container for the Fastify API server.
+ *
+ * Lazily initializes the graph client and opportunity manager on first
+ * use, and caches analysis results between API calls.
+ */
 export class ServerState {
   /** What the caller asked to analyse: the git URL, or the local path. */
   private repositoryRef: string | null = null;
@@ -679,7 +673,7 @@ export class ServerState {
       for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
       const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO(), {
         rulesRun: new Set(run.rulesRun),
-        suppressed: { before: previousCache?.suppressions?.byRule ?? {}, after: suppressedByRule },
+        suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
       });
       for (const outcome of reconciled.outcomes) {
         if (outcome.kind === 'new') continue;
@@ -982,7 +976,7 @@ export class ServerState {
     const cache = this.analysisCache;
     if (!cache) return null;
     const { overall, counts } = scoreFindings(cache.findings);
-    const runs = this._analysisHistory.filter((h) => h.status === 'success' && h.dimensionCounts);
+    const runs = this._analysisHistory.filter((h): h is SuccessfulRun => h.status === 'success');
     const previous = runs.length >= 2 ? runs[runs.length - 2]!.dimensionCounts : undefined;
     const dimensions: MaturityScore[] = HEALTH_DIMENSIONS.map((dim) => {
       const count = counts[dim] ?? 0;

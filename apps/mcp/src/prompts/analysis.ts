@@ -200,7 +200,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
                 ``,
                 `## 2. Quality Drift`,
                 `From \`compare_analysis_runs\`:`,
-                `- Health score change, overall and per dimension (a score not recorded by an older run stays unknown)`,
+                `- Health score change, overall and per dimension`,
                 `- Net change in findings and open opportunities`,
                 `- Fixes verified, progress, regressions and findings no longer detected in between`,
                 ``,

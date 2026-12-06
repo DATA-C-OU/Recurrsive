@@ -43,7 +43,7 @@ function DangerZone() {
   }
 
   return (
-    <Section title="Danger zone" className="border-red-500/30" description="Deleting the project erases its results, decisions, history, knowledge graph, exports and scheduled reports for everyone. Its schedules are paused. It cannot be undone.">
+    <Section title="Danger zone" className="border-red-500/30" description="Deleting the project erases its results, decisions, history, knowledge graph, exports, schedules and their reports for everyone. It cannot be undone.">
       <form onSubmit={remove} className="flex flex-wrap items-end gap-2" aria-label="Delete this project">
         <label className="min-w-[220px] flex-1 text-xs text-text-secondary">
           <span className="mb-1 block">

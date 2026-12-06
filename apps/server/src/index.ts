@@ -123,8 +123,6 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
   await store.initialize();
-  // Earlier releases kept SSO session tokens in clear here; sessions live in auth_sessions now
-  await store.clear('sso_sessions');
 
   // SAML IdPs POST application/x-www-form-urlencoded to the ACS endpoint
   await app.register(formbody);
@@ -227,6 +225,8 @@ export type {
   AnalysisPhase,
   AnalysisStatus,
   AnalysisHistoryEntry,
+  SuccessfulRun,
+  FailedRun,
   AnalysisCache,
   WSEventType,
   WSEvent,

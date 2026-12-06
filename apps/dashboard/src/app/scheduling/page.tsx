@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { useProjects } from "@/lib/projects-context";
@@ -28,10 +29,11 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
   const [cron, setCron] = useState("0 6 * * 1");
   const [format, setFormat] = useState<string>("html");
   const { projects } = useProjects();
-  // A project's settings link here with ?project=<slug>; otherwise the most recently analysed project
+  // A project's settings link here with ?project=<slug>; a workspace of one project needs no choosing
   const wanted = useSearchParams().get("project");
-  const preset = projects?.find((p) => p.slug === wanted || p.id === wanted) ?? projects?.find((p) => p.lastAnalysis);
-  const [projectId, setProjectId] = useState<string>(preset?.id ?? "");
+  const preset = projects?.find((p) => p.slug === wanted) ?? (projects?.length === 1 ? projects[0] : undefined);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const projectId = chosen ?? preset?.id ?? "";
   const [reanalyze, setReanalyze] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,13 +43,23 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
     setSaving(true);
     setError(null);
     try {
-      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format], projectId: projectId || null, reanalyze });
+      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format], projectId, reanalyze });
       onCreated();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
+  }
+
+  if (projects?.length === 0) {
+    return (
+      <Section title="New schedule">
+        <p className="text-sm text-text-secondary">
+          A schedule reports on a project. <Link href="/" className="text-blue-200 underline underline-offset-2">Add a project</Link> first.
+        </p>
+      </Section>
+    );
   }
 
   return (
@@ -76,8 +88,8 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
         </label>
         <label className="text-xs text-text-secondary md:col-span-2">
           <span className="mb-1 block">Project</span>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={inputClass}>
-            <option value="">The most recently analysed, whichever it is</option>
+          <select required value={projectId} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
+            <option value="" disabled>Choose a project</option>
             {(projects ?? []).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -110,7 +122,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
 
 function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSchedule; canEdit: boolean; onChanged: () => void }) {
   const { projects } = useProjects();
-  const projectName = s.projectId ? projects?.find((p) => p.id === s.projectId)?.name ?? "a deleted project" : "the most recently analysed project";
+  const project = projects?.find((p) => p.id === s.projectId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,7 +147,8 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
             {s.name} <span className={s.status === "active" ? "text-green-200" : "text-amber-200"}>· {s.status}</span>
           </p>
           <p className="text-xs text-text-secondary">
-            {projectName}{s.reanalyze ? ", re-analysed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
+            {project ? <Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-blue-200 underline underline-offset-2">{project.name}</Link> : "…"}
+            {s.reanalyze ? ", re-analysed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
           </p>
         </div>
         {canEdit && (
@@ -232,10 +245,10 @@ export default function SchedulingPage() {
                 {page.data.map((r) => (
                   <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
                     <span className="text-text-primary">
-                      {names.get(r.scheduleId) ?? r.scheduleId}{r.project ? ` (${r.project.name})` : ""} · {r.status === "generating" ? "running…" : r.status}
+                      {names.get(r.scheduleId) ?? r.scheduleId} ({r.project.name}) · {r.status === "generating" ? "running…" : r.status}
                       {r.reanalyzed && <span className="text-text-secondary"> · re-analysed</span>}
                       {r.error && <span className="text-red-200"> · {r.error}</span>}
-                      {(r.files ?? []).map((f) => (
+                      {r.files.map((f) => (
                         <a
                           key={f.format}
                           href={f.downloadUrl}

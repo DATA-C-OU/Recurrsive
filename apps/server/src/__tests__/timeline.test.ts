@@ -1,22 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import { buildTimeline, type StoredOutcome } from '../timeline.js';
-import type { AnalysisHistoryEntry } from '../state.js';
+import type { FailedRun, SuccessfulRun } from '../state.js';
 
-const run = (id: string, start: string, end: string, extra: Partial<AnalysisHistoryEntry> = {}): AnalysisHistoryEntry => ({
+const EXPLANATIONS = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
+const run = (id: string, start: string, end: string, extra: Partial<SuccessfulRun> = {}): SuccessfulRun => ({
   id, startedAt: start, completedAt: end, durationMs: Date.parse(end) - Date.parse(start), findingCount: 4, opportunityCount: 3,
+  healthScore: 80, dimensionCounts: {}, project: '/repo', explanations: EXPLANATIONS, suppressed: 0,
   includeReasoning: false, status: 'success', error: null, ...extra,
+});
+const failed = (id: string, start: string, end: string, error: string): FailedRun => ({
+  id, startedAt: start, completedAt: end, durationMs: Date.parse(end) - Date.parse(start), findingCount: 0, opportunityCount: 0,
+  includeReasoning: false, status: 'error', error,
 });
 
 describe('buildTimeline', () => {
-  it('uses only recorded values: no score is invented for runs recorded before scores were stored', () => {
+  it("shows each run's recorded score and findings per dimension, and trends of both", () => {
     const t = buildTimeline([
-      run('old', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z'),
-      run('new', '2026-11-02T10:00:00.000Z', '2026-11-02T10:00:05.000Z', { healthScore: 81, dimensionCounts: { security: 2 } }),
+      run('first', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { healthScore: 74, dimensionCounts: { security: 5 } }),
+      run('second', '2026-11-02T10:00:00.000Z', '2026-11-02T10:00:05.000Z', { healthScore: 81, dimensionCounts: { security: 2 } }),
     ], [], () => undefined);
-    expect(t.snapshots.map((s) => s.overall_health)).toEqual([null, 81]);
-    expect(t.snapshots[0]!.maturity_scores).toEqual([]);
+    expect(t.snapshots.map((s) => s.overall_health)).toEqual([74, 81]);
     expect(t.snapshots[1]!.maturity_scores.find((m) => m.dimension === 'security')).toEqual({ dimension: 'security', score: 82, findings: 2 });
-    expect(t.trends.find((s) => s.dimension === 'overall_health')!.data_points).toEqual([{ timestamp: '2026-11-02T10:00:05.000Z', value: 81 }]);
+    expect(t.trends.find((s) => s.dimension === 'overall_health')!.data_points).toEqual([
+      { timestamp: '2026-11-01T10:00:05.000Z', value: 74 },
+      { timestamp: '2026-11-02T10:00:05.000Z', value: 81 },
+    ]);
+    expect(t.trends.find((s) => s.dimension === 'security')!.data_points.map((p) => p.value)).toEqual([61, 82]);
   });
 
   it('attributes each outcome to the run that observed it and lists events newest first', () => {
@@ -29,7 +38,7 @@ describe('buildTimeline', () => {
     const t = buildTimeline([
       run('b', '2026-11-02T10:00:00.000Z', '2026-11-02T10:00:05.000Z', { healthScore: 90 }),
       run('a', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { healthScore: 70 }),
-      run('f', '2026-11-04T10:00:00.000Z', '2026-11-04T10:00:01.000Z', { status: 'error', error: 'Could not clone' }),
+      failed('f', '2026-11-04T10:00:00.000Z', '2026-11-04T10:00:01.000Z', 'Could not clone'),
     ], outcomes, (id) => (id === 'o1' ? 'Insecure tokens' : undefined));
     expect(t.snapshots.map((s) => s.id)).toEqual(['a', 'b']);
     expect(t.snapshots[1]!.changes).toEqual({ validated: 1, progress: 0, regressed: 0, no_longer_detected: 1 });

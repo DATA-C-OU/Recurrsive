@@ -22,7 +22,11 @@ analysed most recently, and an unknown project answers
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
-recorded about it, its exports and scheduled reports included (its schedules are paused).
+recorded about it, its exports, schedules and their reports included.
+
+Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, analyzers?, reanalyze? }`
+reports on one project (`projectId` is its id or slug, required); `schedule` is a
+5-field cron expression in UTC, at most every 15 minutes, and a server keeps at most 50.
 
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.

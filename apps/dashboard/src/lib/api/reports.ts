@@ -15,12 +15,11 @@ export interface EvolutionSnapshot {
   id: string;
   timestamp: string;
   duration_ms: number;
-  /** Null for runs recorded before the score was stored. */
-  overall_health: number | null;
+  overall_health: number;
   finding_count: number;
   /** Open opportunities after the run. */
   opportunity_count: number;
-  /** Empty when the run did not record findings per dimension. */
+  /** Per dimension: its score and the run's findings in it. */
   maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
   /** Outcomes this run observed. */
   changes: { validated: number; progress: number; regressed: number; no_longer_detected: number };
@@ -98,8 +97,8 @@ export interface ReportSchedule {
   /** Analyzer IDs whose opportunities the report includes (empty = all). */
   analyzers: string[];
   includeExecutiveSummary: boolean;
-  /** The project reported on; null = the project analysed most recently. */
-  projectId: string | null;
+  /** The project reported on (its id). */
+  projectId: string;
   /** Re-analyse the project before writing the report. */
   reanalyze: boolean;
   status: 'active' | 'paused' | 'error';
@@ -114,17 +113,17 @@ export interface ScheduleRun {
   id: string;
   scheduleId: string;
   status: 'generating' | 'completed' | 'failed';
-  /** The project reported on. */
-  project?: { id: string | null; name: string };
+  /** The project reported on, as it was named when the run started. */
+  project: { id: string; name: string };
   /** Whether the run re-analysed the project first. */
-  reanalyzed?: boolean;
+  reanalyzed: boolean;
   format: string;
   startedAt: string;
   completedAt: string | null;
-  durationMs?: number;
-  sizeBytes?: number;
+  durationMs: number;
+  sizeBytes: number;
   /** Generated files, downloadable through the API proxy. */
-  files?: Array<{ format: string; sizeBytes: number; downloadUrl: string }>;
+  files: Array<{ format: string; sizeBytes: number; downloadUrl: string }>;
   error: string | null;
 }
 
@@ -136,7 +135,8 @@ export interface ScheduleInput {
   formats?: string[];
   analyzers?: string[];
   includeExecutiveSummary?: boolean;
-  projectId?: string | null;
+  /** The project reported on: its id or slug. */
+  projectId: string;
   reanalyze?: boolean;
 }
 

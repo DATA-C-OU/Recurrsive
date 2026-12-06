@@ -72,21 +72,9 @@ function impact(summary: string, before: number, after: number): Impact {
   };
 }
 
-/**
- * Records closed before `resolution` existed: an untracked disappearance was
- * stored as "validated" with this reason. It was never a verified fix.
- */
-function normalizeLegacy(o: Opportunity): Opportunity {
-  if (o.status === 'validated' && !o.resolution && o.decision_reason?.startsWith('Resolved without being tracked')) {
-    const { actual_impact: _claim, validated_at: _at, ...rest } = o;
-    return { ...rest, status: 'archived', resolution: 'no_longer_detected', decision_reason: 'No longer detected without a tracked change (recorded before fixes and disappearances were told apart). Not counted as a fix.' };
-  }
-  return o;
-}
-
 /** Merge the previous run's decisions into the current run and verify outcomes. */
 export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string, scope: ReconcileScope = {}): ReconcileResult {
-  const prev = new Map(previous.map((o) => [o.id, normalizeLegacy(o)]));
+  const prev = new Map(previous.map((o) => [o.id, o]));
   const suppressedNow = (rule: string) => scope.suppressed?.after[rule] ?? 0;
   /** Locations suppressed since the previous run: they left the count without a fix. */
   const newlySuppressed = (rule: string) => Math.max(0, suppressedNow(rule) - (scope.suppressed?.before?.[rule] ?? 0));
@@ -191,8 +179,8 @@ export function ruleFeedback(opportunities: readonly Opportunity[]): Record<stri
   for (const o of opportunities) {
     const rule = ruleOf(o);
     const fb = (out[rule] ??= { confirmed: 0, falsePositive: 0 });
-    // An explicit answer wins; rejections recorded before it was asked fall back to their reason's words
-    if (o.status === 'rejected' && (o.false_positive ?? /false[ _-]?positive/i.test(o.decision_reason ?? ''))) fb.falsePositive++;
+    // A rejection says whether the finding was wrong here (false_positive) or real but not worth doing
+    if (o.status === 'rejected' && o.false_positive === true) fb.falsePositive++;
     else if (o.status === 'accepted' || o.status === 'in_progress' || o.status === 'implemented' || o.status === 'validated') fb.confirmed++;
   }
   return out;

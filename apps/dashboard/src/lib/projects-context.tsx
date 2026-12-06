@@ -30,7 +30,7 @@ function byRecentAnalysis(a: Project, b: Project): number {
   return (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '') || a.name.localeCompare(b.name);
 }
 
-/** The project a URL segment names: its slug, or (older links) its id. */
+/** The project a URL segment names: its slug, or its id (a link that survives a change of slug). */
 export function findProject(projects: readonly Project[] | undefined, ref: string | null): Project | null | undefined {
   if (!ref) return null;
   if (!projects) return undefined;

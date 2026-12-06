@@ -43,26 +43,22 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
     outcomes.regressed += s.changes.regressed;
     outcomes.no_longer_detected += s.changes.no_longer_detected;
   }
-  const dimensions = baseline.maturity_scores.length > 0 && target.maturity_scores.length > 0
-    ? target.maturity_scores.map((t) => {
-      const b = baseline.maturity_scores.find((m) => m.dimension === t.dimension);
-      return {
-        dimension: t.dimension,
-        baseline_score: b?.score ?? null,
-        target_score: t.score,
-        score_change: b ? t.score - b.score : null,
-        baseline_findings: b?.findings ?? null,
-        target_findings: t.findings,
-      };
-    })
-    : [];
+  const dimensions = target.maturity_scores.map((t) => {
+    const b = baseline.maturity_scores.find((m) => m.dimension === t.dimension);
+    return {
+      dimension: t.dimension,
+      baseline_score: b?.score ?? null,
+      target_score: t.score,
+      score_change: b ? t.score - b.score : null,
+      baseline_findings: b?.findings ?? null,
+      target_findings: t.findings,
+    };
+  });
   return {
     baseline: runSummary(baseline, baselineRun),
     target: runSummary(target, targetRun),
     change: {
-      overall_health: baseline.overall_health !== null && target.overall_health !== null
-        ? target.overall_health - baseline.overall_health
-        : null,
+      overall_health: target.overall_health - baseline.overall_health,
       finding_count: target.finding_count - baseline.finding_count,
       opportunity_count: target.opportunity_count - baseline.opportunity_count,
     },
