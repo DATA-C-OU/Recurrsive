@@ -30,16 +30,16 @@ function withRun(explanations: Record<string, unknown> | undefined) {
 describe('Overview: the explanation step of the latest analysis', () => {
   beforeEach(() => localStorage.clear());
 
-  it('says how many of the top opportunities were explained, written or unchanged', async () => {
-    withRun({ requested: true, considered: 10, explained: 4, reused: 6, failed: 0, stale_dropped: 4, model: 'claude-opus-5-5' });
+  it('says how many open opportunities were explained, written or unchanged, and what the model read and wrote', async () => {
+    withRun({ requested: true, considered: 12, explained: 4, reused: 8, failed: 0, stale_dropped: 4, model: 'claude-opus-5-5', usage: { input_tokens: 52310, output_tokens: 4120 } });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText(/Explanations: 10 of the top 10 opportunities explained \(4 written by claude-opus-5-5, 6 unchanged since they were written\)\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Explanations: 12 of 12 open opportunities explained \(4 written by claude-opus-5-5, 8 unchanged since they were written\)\. The model read 52,310 tokens and wrote 4,120\./)).toBeInTheDocument();
   });
 
   it('a failure says why and points to Settings', async () => {
     withRun({ requested: true, considered: 10, explained: 0, reused: 0, failed: 10, stale_dropped: 0, error: 'The Anthropic API key was refused' });
     renderProjectPage(<OverviewPage />);
-    const line = await screen.findByText(/Explanations: 0 of the top 10 opportunities explained \(10 failed\)\. First failure: The Anthropic API key was refused\./);
+    const line = await screen.findByText(/Explanations: 0 of 10 open opportunities explained \(10 failed\)\. First failure: The Anthropic API key was refused\./);
     expect(line).toHaveAttribute('role', 'status');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
@@ -47,7 +47,7 @@ describe('Overview: the explanation step of the latest analysis', () => {
   it('a missing key says the step did not run', async () => {
     withRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText(/Not run: RECURRSIVE_LLM_API_KEY is not set\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Explanations were not written: RECURRSIVE_LLM_API_KEY is not set\./)).toBeInTheDocument();
   });
 
   it('says nothing when explanations were not asked for, or for runs recorded before this was stored', async () => {

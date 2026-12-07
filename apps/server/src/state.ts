@@ -101,7 +101,7 @@ export interface AnalysisStatus {
 export interface ExplanationOutcome {
   /** Whether the run asked for explanations (the request, or the analysis default). */
   requested: boolean;
-  /** Top opportunities the step covered (at most 10). */
+  /** Open opportunities the step covered (every one: decided opportunities are not asked about again). */
   considered: number;
   /** Written by the model in this run. */
   explained: number;
@@ -114,6 +114,10 @@ export interface ExplanationOutcome {
   model?: string;
   /** Why the step did not run, or the first failure. */
   error?: string;
+  /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
+  failures?: Array<{ opportunity_id: string; error: string }>;
+  /** Tokens the model was sent and wrote in this run (none when every explanation was reused). */
+  usage?: { input_tokens: number; output_tokens: number };
 }
 
 interface AnalysisRun {
@@ -484,7 +488,7 @@ export class ServerState {
   /**
    * The explanation step. Explanations whose input changed are dropped on
    * every run (they may describe code that is gone); when explanations are
-   * asked for, the top opportunities are explained, reusing those whose input
+   * asked for, every open opportunity is explained, reusing those whose input
    * is unchanged. Requires RECURRSIVE_LLM_API_KEY; without it the analysis
    * still completes and the run records why no explanations were written.
    */
@@ -503,9 +507,9 @@ export class ServerState {
       logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
       return fresh.opportunities;
     }
-    const limit = 10;
-    const total = Math.min(limit, fresh.opportunities.length);
-    this.updateStatus('reasoning', 80, `Explaining the top ${total} opportunities…`);
+    const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
+    const total = fresh.opportunities.filter(open).length;
+    this.updateStatus('reasoning', 80, `Explaining ${total} open ${total === 1 ? 'opportunity' : 'opportunities'}…`);
     const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
     const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
     const adapter = createLLMAdapter({
@@ -516,11 +520,11 @@ export class ServerState {
       temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
     });
     const result = await explainOpportunities(fresh.opportunities, adapter, {
-      limit,
+      select: open,
       model,
       excerpt,
       onProgress: (done, of) => {
-        const detail = `Explained ${done} of ${of} top opportunities`;
+        const detail = `Explained ${done} of ${of} open opportunities`;
         this.updateStatus('reasoning', 80 + Math.round((15 * done) / Math.max(1, of)), `${detail}…`);
         this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
       },
@@ -533,9 +537,16 @@ export class ServerState {
       failed: result.failed.length,
       ...(result.model ? { model: result.model } : {}),
       ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+      ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
+      ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
+        ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
+        : {}),
     };
     for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
-    logger.info(`Explanations: ${result.explained} written, ${result.reused} reused, ${result.failed.length} failed, ${fresh.dropped} stale dropped`);
+    logger.info(
+      `Explanations: ${result.explained} written, ${result.reused} reused, ${result.failed.length} failed, ${fresh.dropped} stale dropped ` +
+      `(${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`,
+    );
     return result.opportunities;
   }
 

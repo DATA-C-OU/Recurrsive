@@ -7,7 +7,8 @@ ranks or estimates anything.
 ## What it does
 
 `explainOpportunities(opportunities, adapter, options)` asks the model to
-explain the highest-ranked opportunities (ten by default, four at a time):
+explain the opportunities it is given (four at a time), or those `select`
+picks: the server and MCP explain every open one, in rank order:
 
 - **Input**: the opportunity's title, findings, rule rationale and guidance,
   up to forty locations, a few numbered lines of code around up to four of

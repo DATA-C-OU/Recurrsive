@@ -120,18 +120,20 @@ describe('the explanation step of an analysis', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('explains the top opportunities with the code at hand, shows its progress and records what it did', async () => {
+  it('explains every open opportunity with the code at hand, shows its progress and records what it did and used', async () => {
     first = await analyse(true);
-    const n = Math.min(10, first.opportunities.length);
+    const n = first.opportunities.length; // all open in a first analysis
     expect(n).toBeGreaterThanOrEqual(2);
     expect(calls).toHaveLength(n);
     expect(calls[0]!.body.model).toBe('claude-opus-5-5');
     expect(calls.some((c) => c.body.messages[0]!.content.includes('Code at src/token.ts:1:'))).toBe(true);
-    expect(first.messages.some((m) => /^Explained \d+ of \d+ top opportunities…$/.test(m))).toBe(true);
+    expect(first.messages).toContain(`Explaining ${n} open opportunities…`);
+    expect(first.messages.some((m) => /^Explained \d+ of \d+ open opportunities…$/.test(m))).toBe(true);
     expect(first.run).toMatchObject({
       status: 'success', includeReasoning: true,
-      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5' },
+      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', usage: { input_tokens: 400 * n, output_tokens: 120 * n } },
     });
+    expect(first.run.explanations.failures).toBeUndefined();
     const explained = first.opportunities.filter((o) => o.explanation);
     expect(explained).toHaveLength(n);
     expect(explained.every((o) => o.explanation!.model === 'claude-opus-5-5' && /^[0-9a-f]{64}$/.test(o.explanation!.input_hash ?? ''))).toBe(true);
@@ -142,6 +144,7 @@ describe('the explanation step of an analysis', () => {
     const again = await analyse(true);
     expect(calls).toHaveLength(0);
     expect(again.run.explanations).toMatchObject({ explained: 0, reused: first.run.explanations.considered, failed: 0 });
+    expect(again.run.explanations.usage).toBeUndefined(); // nothing was sent
     expect(again.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort())
       .toEqual(first.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort());
   });
@@ -174,6 +177,9 @@ describe('the explanation step of an analysis', () => {
     modelStatus = 200;
     expect(failing.run.status).toBe('success');
     expect(failing.run.explanations).toMatchObject({ requested: true, explained: 0, reused: first.run.explanations.considered - 1, failed: 1, error: 'The Anthropic API key was refused' });
+    const token = failing.opportunities.find((o) => o.tags.includes('security.insecure-random-token'))!;
+    expect(failing.run.explanations.failures).toEqual([{ opportunity_id: token.id, error: 'The Anthropic API key was refused' }]);
+    expect(token.explanation).toBeUndefined();
     expect(calls).toHaveLength(1); // only the changed one was asked
   });
 
@@ -186,5 +192,18 @@ describe('the explanation step of an analysis', () => {
     } finally {
       process.env['RECURRSIVE_LLM_API_KEY'] = key;
     }
+  });
+
+  it('a decided opportunity is not asked about again', async () => {
+    const before = await analyse(false);
+    const token = before.opportunities.find((o) => o.tags.includes('security.insecure-random-token'))!;
+    expect(token.explanation).toBeUndefined(); // its explanation failed above
+    const projectId = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: admin })).json().data[0].id as string;
+    const decided = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${token.id}?project=${projectId}`, headers: admin, payload: { status: 'rejected', reason: 'a test token' } });
+    expect(decided.statusCode, decided.body).toBe(200);
+    calls = [];
+    const after = await analyse(true);
+    expect(calls).toHaveLength(0);
+    expect(after.run.explanations).toMatchObject({ requested: true, considered: before.opportunities.length - 1, explained: 0, failed: 0 });
   });
 });

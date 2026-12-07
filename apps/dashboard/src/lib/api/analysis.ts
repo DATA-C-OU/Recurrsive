@@ -102,7 +102,7 @@ export interface AnalysisRun {
 
 export interface ExplanationOutcome {
   requested: boolean;
-  /** Top opportunities the step covered (at most 10). */
+  /** Open opportunities the step covered (every one). */
   considered: number;
   /** Written by the model in this run. */
   explained: number;
@@ -113,6 +113,10 @@ export interface ExplanationOutcome {
   stale_dropped: number;
   model?: string;
   error?: string;
+  /** Each opportunity a failure left without an explanation, and why. */
+  failures?: Array<{ opportunity_id: string; error: string }>;
+  /** Tokens sent to and written by the model in this run. */
+  usage?: { input_tokens: number; output_tokens: number };
 }
 
 export interface RunComparison {

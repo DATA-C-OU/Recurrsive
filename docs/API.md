@@ -89,11 +89,17 @@ Reads go through the outbound guard: public addresses only, no redirects, at
 most 4 MB, 10 s.
 
 Explanations: with `include_reasoning` (or the analysis setting
-`enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, the top ten opportunities
-get an `explanation` (`summary`, `steps`, `caveats`, `model`, `generated_at`,
-`input_hash`). Each run in `/api/v1/analysis/history` records what the step did:
+`enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
+gets an `explanation` (`summary`, `steps`, `caveats`, `model`, `generated_at`,
+`input_hash`); one whose input (evidence, locations, code at its first
+locations) is unchanged keeps its explanation without asking the model again.
+Each run in `/api/v1/analysis/history` records what the step did:
 `explanations: { requested, considered, explained, reused, failed,
-stale_dropped, model?, error? }`. A failed step never fails the analysis.
+stale_dropped, model?, error?, failures?, usage? }`, where `considered` is the
+number of open opportunities, `failures` lists each opportunity left without an
+explanation and why (the next run tries again), and `usage` the tokens the model
+read and wrote (`input_tokens`, `output_tokens`). A failed step never fails the
+analysis.
 
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.

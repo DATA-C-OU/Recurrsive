@@ -135,8 +135,12 @@ export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?:
 }
 
 export interface ExplainOptions {
-  /** Explain at most this many opportunities (highest ranked first). */
-  limit?: number;
+  /**
+   * Which opportunities to explain (default: every one), in the order given.
+   * An analysis explains the open ones: a decided opportunity keeps the
+   * explanation it has while its input is unchanged, and is not asked about again.
+   */
+  select?: (o: Opportunity) => boolean;
   /**
    * The source around a location (a few lines either side), when the analysed
    * code is at hand. Excerpts make the explanation specific; they are sent to
@@ -162,17 +166,16 @@ export interface ExplainResult {
   model?: string;
 }
 
-/** Attach validated explanations to the top opportunities; never alters their other fields. */
+/** Attach validated explanations to the selected opportunities; never alters their other fields. */
 export async function explainOpportunities(
   opportunities: Opportunity[],
   adapter: LLMAdapter,
   options: ExplainOptions = {},
 ): Promise<ExplainResult> {
-  const limit = options.limit ?? 10;
   const failed: ExplainResult['failed'] = [];
   const usage = { prompt_tokens: 0, completion_tokens: 0 };
   const out: Opportunity[] = [...opportunities];
-  const queue = opportunities.slice(0, limit).map((o, i) => ({ o, i }));
+  const queue = opportunities.flatMap((o, i) => (!options.select || options.select(o) ? [{ o, i }] : []));
   const total = queue.length;
   let explained = 0;
   let reused = 0;

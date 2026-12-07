@@ -158,7 +158,7 @@ describe('local tools on a real analysis', () => {
     }
   }, 60_000);
 
-  it('include_reasoning explains the top opportunities with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
+  it('include_reasoning explains every open opportunity with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
     const answer = JSON.stringify({ summary: 'The flagged code does what the rule describes, which matters for this project.', steps: ['Change it as the rule recommends.'], caveats: [] });
     const seen: string[] = [];
     const api = createHttpServer((req, res) => {
@@ -178,8 +178,9 @@ describe('local tools on a real analysis', () => {
     try {
       const first = await callTool('analyze_project', { path: dir, include_reasoning: true });
       expect(first.isError, first.text).toBe(false);
-      const n = Math.min(10, state.getAnalysisCache()!.opportunities.length);
-      expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of the top ${n}.`);
+      const n = state.getAnalysisCache()!.opportunities.length;
+      expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
+      expect(first.text).toContain(`The model read ${n * 10} tokens and wrote ${n * 10}.`);
       expect(seen).toHaveLength(n);
       expect(seen.some((c) => c.includes('Code at '))).toBe(true);
 

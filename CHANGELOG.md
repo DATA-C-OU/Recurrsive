@@ -24,6 +24,15 @@ they remain in the git history.
   verified when its findings are gone on re-analysis; regressions reopen;
   findings that disappear without a tracked change are archived as "no longer
   detected", not counted as fixes.
+- Explanations written by a language model (Claude by default) for every open
+  opportunity after an analysis that asks for them: what is wrong here and why
+  it matters, an ordered fix plan referring to its locations, and caveats,
+  from its evidence and the code at its first locations. The model never sets
+  a score, severity, effort or impact, and an answer with a figure the evidence
+  does not contain is rejected. An explanation is reused while its input is
+  unchanged and dropped once it changes; each run records what was written,
+  reused or failed (and why, per opportunity) and the tokens the model read
+  and wrote.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

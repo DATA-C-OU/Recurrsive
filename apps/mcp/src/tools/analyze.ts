@@ -103,7 +103,8 @@ export function registerAnalyzeTools(server: McpServer): void {
     return [
       '## Explanations',
       '',
-      `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of the top ${e.considered}.`,
+      `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
+      ...(e.usage ? [`The model read ${e.usage.input_tokens} tokens and wrote ${e.usage.output_tokens}.`] : []),
       ...(e.error ? [`First failure: ${e.error}`] : []),
       'Read one with get_opportunity_detail.',
     ];
@@ -128,8 +129,8 @@ export function registerAnalyzeTools(server: McpServer): void {
     'analyze_project',
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
-    'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the top ' +
-    'opportunities to an LLM, or metrics_url reads the deployment\'s metrics.',
+    'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
+    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, or metrics_url reads the deployment\'s metrics.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -140,8 +141,9 @@ export function registerAnalyzeTools(server: McpServer): void {
         .boolean()
         .optional()
         .describe(
-          'Whether to add LLM-written explanations to the top 10 opportunities (the findings and ranking ' +
-          'do not change). Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
+          'Whether to add LLM-written explanations to every open opportunity (the findings and ranking ' +
+          'do not change; an explanation whose evidence is unchanged since the previous run is reused). ' +
+          'Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
         ),
       metrics_url: z
         .string()
@@ -519,6 +521,10 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
         );
 
+        const failure = state.getAnalysisCache()?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
+        if (!opp.explanation && failure) {
+          detail.push('## Explanation', '', `Not written: the model's explanation failed (${failure.error}). Analysing again with include_reasoning tries again.`, '');
+        }
         if (opp.explanation) {
           detail.push(
             '## Explanation',

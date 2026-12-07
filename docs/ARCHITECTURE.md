@@ -102,7 +102,9 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 ### Explanations (`packages/reasoning`)
 
 Optional. `explainOpportunities` asks an LLM for a plain-language explanation of
-the ten highest-ranked opportunities (four at a time). The model sees the
+every open opportunity (four at a time; a decided one keeps the explanation it
+has and is not asked about again). There are at most as many opportunities as
+rules (41), one per rule. The model sees the
 rule's evidence, up to forty locations, a few lines of code around up to four of
 them and the impact measured from runtime evidence, so this text and these
 excerpts are sent to the provider. Excerpts come from `readSourceExcerpt`, which
@@ -121,8 +123,9 @@ the input is unchanged (the model is not asked again) and drops it once the
 input changes, even when explanations are off, so no explanation describes code
 that is no longer there. The server reports progress per explanation and records
 what the step did with each run (`explanations` in the analysis history:
-written, reused, failed, stale dropped, model, first error). Nothing else
-depends on it.
+written, reused, failed, stale dropped, model, first error, each failure with
+its opportunity, and the tokens the model read and wrote). An open opportunity
+without an explanation says why on its page. Nothing else depends on it.
 
 ## Server (`apps/server`)
 

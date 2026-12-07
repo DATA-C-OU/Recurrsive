@@ -12,7 +12,7 @@
 
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { OpportunityManager } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager } from '@recurrsive/opportunities';
 import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import { analyzeProject, productionEstimators, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
 import type {
@@ -35,7 +35,19 @@ export interface AnalysisCache {
   /** Ranked opportunities from the deterministic pipeline (with explanations when asked for). */
   opportunities: Opportunity[];
   /** What the explanation step did, when explanations were asked for. */
-  explanations?: { explained: number; reused: number; failed: number; considered: number; model?: string; error?: string };
+  explanations?: {
+    explained: number;
+    reused: number;
+    failed: number;
+    /** Open opportunities the step covered (every one). */
+    considered: number;
+    model?: string;
+    error?: string;
+    /** Each opportunity a failure left without an explanation, and why. */
+    failures?: Array<{ opportunity_id: string; error: string }>;
+    /** Tokens sent to and written by the model. */
+    usage?: { input_tokens: number; output_tokens: number };
+  };
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -159,16 +171,21 @@ export class ServerState {
       }
       const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
       const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
+      const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
       const result = await explainOpportunities(opportunities, createLLMAdapter({
         llm_provider: provider, llm_model: model, llm_api_key: apiKey,
         ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
         temperature: 0.2, // OpenAI-compatible providers only
-      }), { limit: 10, model, excerpt });
+      }), { select: open, model, excerpt });
       for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
       opportunities = result.opportunities;
       explanations = {
-        considered: Math.min(10, opportunities.length), explained: result.explained, reused: result.reused, failed: result.failed.length,
+        considered: opportunities.filter(open).length, explained: result.explained, reused: result.reused, failed: result.failed.length,
         ...(result.model ? { model: result.model } : {}), ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+        ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
+        ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
+          ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
+          : {}),
       };
     }
 

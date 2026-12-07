@@ -18,13 +18,17 @@ import Link from 'next/link';
 import { Bot, CheckCircle2, CircleSlash, FileCode2 } from 'lucide-react';
 import clsx from 'clsx';
 import {
+  CLOSED_STATUSES,
   STATUS_MOVES,
+  getAnalysisHistory,
   updateOpportunityStatus,
+  type AnalysisRun,
   type Opportunity,
   type OpportunityStatus,
   type ImpactQuantification,
 } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
+import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize } from '@/lib/format';
@@ -260,6 +264,34 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
   );
 }
 
+/** Why the latest analysis left this open opportunity without an explanation, from what that run recorded. */
+export function missingExplanationReason(run: AnalysisRun | undefined, opportunityId: string): { text: string; settings: boolean } {
+  const e = run?.explanations;
+  if (!run) return { text: 'This project has no successful analysis yet; explanations are written after one.', settings: false };
+  if (!e?.requested) {
+    return { text: 'The latest analysis did not ask the model for explanations. They are written after each analysis when language-model explanations are on in Workspace settings.', settings: true };
+  }
+  const failure = e.failures?.find((f) => f.opportunity_id === opportunityId);
+  if (failure) return { text: `The model's explanation failed in the latest analysis: ${failure.error}. The next analysis tries again.`, settings: false };
+  if (e.explained + e.reused === 0 && e.failed === 0 && e.error) return { text: `Explanations were not written in the latest analysis: ${e.error}.`, settings: true };
+  return { text: 'It was not open when the latest analysis explained the open opportunities; the next analysis explains it.', settings: false };
+}
+
+function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string; isAdmin: boolean }) {
+  const history = useApi(() => getAnalysisHistory(), []);
+  if (history.loading || history.error || !history.data) return null;
+  const reason = missingExplanationReason(history.data.find((r) => r.status === 'success'), opportunityId);
+  return (
+    <Block title="Explanation">
+      <p className="text-sm text-text-secondary" data-testid="explanation-missing">
+        <Bot className="mr-1.5 inline h-4 w-4" aria-hidden="true" />
+        No explanation yet. {reason.text}
+        {reason.settings && isAdmin ? <> <Link href="/settings" className="underline underline-offset-2">Workspace settings</Link></> : null}
+      </p>
+    </Block>
+  );
+}
+
 export default function OpportunityDetail({
   opportunity,
   onChanged,
@@ -425,7 +457,9 @@ export default function OpportunityDetail({
             </div>
           )}
         </Block>
-      ) : null}
+      ) : CLOSED_STATUSES.has(o.status) ? null : (
+        <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
+      )}
 
       <OutcomeBlock opportunity={o} />
 

@@ -107,12 +107,16 @@ describe('explainOpportunities', () => {
     expect(r.failed).toHaveLength(2);
   });
 
-  it('only explains up to the limit and keeps order', async () => {
-    const a = adapter([good]);
-    const r = await explainOpportunities([opp('a'), opp('b'), opp('c')], a, { limit: 2 });
-    expect(a.calls).toBe(2);
+  it('explains every opportunity unless told which, and keeps order', async () => {
+    const all = adapter([good]);
+    const every = await explainOpportunities(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map(opp), all);
+    expect(all.calls).toBe(12); // no cap: the 11th and 12th are explained too
+    expect(every.opportunities.every((o) => o.explanation)).toBe(true);
+    const some = adapter([good]);
+    const r = await explainOpportunities([opp('a'), { ...opp('b'), status: 'rejected' }, opp('c')], some, { select: (o) => o.status !== 'rejected' });
+    expect(some.calls).toBe(2);
     expect(r.opportunities.map((o) => o.id)).toEqual(['a', 'b', 'c']);
-    expect(r.opportunities[2]?.explanation).toBeUndefined();
+    expect(r.opportunities[1]?.explanation).toBeUndefined();
   });
 });
 

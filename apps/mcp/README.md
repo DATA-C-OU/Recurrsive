@@ -7,7 +7,8 @@ It works in two ways, and each tool says which one it uses:
 
 - **Local**: `analyze_project` runs the analysis engine (the same `analyzeProject()` as the CLI and the
   server) in the MCP process on a directory of your machine. The other local tools read that run. Nothing
-  leaves your machine, except the top opportunities sent to an LLM when you ask for explanations
+  leaves your machine, except the open opportunities (their evidence and a few lines of code at their first
+  locations) sent to an LLM when you ask for explanations
   (`include_reasoning`, `explain_entity` with `RECURRSIVE_LLM_API_KEY`) and one read of your deployment's
   metrics when you pass `metrics_url`.
 - **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
@@ -82,7 +83,7 @@ Local (run `analyze_project` first):
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to the top 10 opportunities |
+| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to every open opportunity |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity or category |

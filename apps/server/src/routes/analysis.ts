@@ -44,7 +44,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
           gitUrl: { type: 'string', minLength: 1, maxLength: 2048 },
           branch: { type: 'string', minLength: 1, maxLength: 255 },
           analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50 },
-          include_reasoning: { type: 'boolean', description: 'Explain the top opportunities with the configured model (default: the analysis setting enable_reasoning)' },
+          include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning)' },
         },
       },
     },

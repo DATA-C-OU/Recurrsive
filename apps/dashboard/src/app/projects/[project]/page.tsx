@@ -37,17 +37,25 @@ const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
   if (!outcome?.requested) return null;
   const covered = outcome.explained + outcome.reused;
+  const notRun = covered === 0 && outcome.failed === 0 && !!outcome.error;
   const parts = [
     outcome.explained > 0 ? `${outcome.explained} written${outcome.model ? ` by ${outcome.model}` : ''}` : null,
     outcome.reused > 0 ? `${outcome.reused} unchanged since they were written` : null,
     outcome.failed > 0 ? `${outcome.failed} failed` : null,
   ].filter(Boolean);
-  const failing = outcome.failed > 0 || (covered === 0 && !!outcome.error);
+  const failing = outcome.failed > 0 || notRun;
   return (
     <p className={`text-sm ${failing ? 'text-amber-200' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
-      Explanations: {covered} of the top {outcome.considered || covered} opportunities explained
-      {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
-      {outcome.error ? <> {outcome.failed > 0 ? 'First failure' : 'Not run'}: {outcome.error}.</> : null}
+      {notRun ? (
+        <>Explanations were not written: {outcome.error}.</>
+      ) : (
+        <>
+          Explanations: {covered} of {plural(outcome.considered, 'open opportunity', 'open opportunities')} explained
+          {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
+          {outcome.usage ? ` The model read ${outcome.usage.input_tokens.toLocaleString('en')} tokens and wrote ${outcome.usage.output_tokens.toLocaleString('en')}.` : null}
+          {outcome.error ? <> First failure: {outcome.error}.</> : null}
+        </>
+      )}
       {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
     </p>
   );

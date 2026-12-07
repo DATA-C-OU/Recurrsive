@@ -307,12 +307,13 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
               onChange={(e) => setReasoning(e.target.checked)}
             />
             <span className="text-text-primary">
-              Ask the model to explain the top opportunities after each analysis
+              Ask the model to explain every open opportunity after each analysis
               <span className="block text-xs text-text-secondary">
                 {config.reasoning.configured
                   ? `Provider ${config.reasoning.provider} is configured on the server.`
                   : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
-                Explanations never change scores, impact or effort.
+                Each opportunity&apos;s evidence and the code at its first locations are sent to the provider; an explanation whose
+                evidence has not changed is reused without asking again. Explanations never change scores, impact or effort.
               </span>
             </span>
           </label>
