@@ -89,7 +89,6 @@ export const EvidenceSchema = z.object({
     'ticket',
     'benchmark',
     'historical',
-    'simulation',
   ]),
   /** Human-readable source label (e.g. collector or analyzer ID). */
   source: z.string(),
@@ -289,33 +288,6 @@ export const SourceLocationSchema = z.object({
 /** Inferred TypeScript type for {@link SourceLocationSchema}. */
 export type SourceLocation = z.infer<typeof SourceLocationSchema>;
 
-/**
- * Result of a traffic-replay or shadow simulation that validates
- * expected impact before deployment.
- */
-export const SimulationResultSchema = z.object({
-  /** ISO-8601 timestamp of when the simulation was executed. */
-  ran_at: z.string().datetime(),
-  /** Number of traffic samples used. */
-  traffic_sample_size: z.number(),
-  /** Per-metric simulation outcomes. */
-  results: z.array(
-    z.object({
-      metric: z.string(),
-      baseline: z.number(),
-      simulated: z.number(),
-      change_percent: z.number(),
-    }),
-  ),
-  /** Overall confidence in the simulation result (0–1). */
-  confidence: z.number().min(0).max(1),
-  /** Description of the simulation methodology. */
-  methodology: z.string(),
-});
-
-/** Inferred TypeScript type for {@link SimulationResultSchema}. */
-export type SimulationResult = z.infer<typeof SimulationResultSchema>;
-
 // ---------------------------------------------------------------------------
 // THE OPPORTUNITY — the core output of the entire system
 // ---------------------------------------------------------------------------
@@ -330,8 +302,20 @@ export type SimulationResult = z.infer<typeof SimulationResultSchema>;
  *   proposed → accepted/rejected → in_progress → implemented → validated → archived
  */
 /** LLM-written narrative for an opportunity. Never carries scores or figures. */
+/** The model's reading of one location whose code it was shown: does the code there do what the rule says? */
+export const FindingVerdictSchema = z.enum(['confirmed', 'likely_false_positive', 'unclear']);
+export type FindingVerdict = z.infer<typeof FindingVerdictSchema>;
+
 export const OpportunityExplanationSchema = z.object({
+  /** What is wrong here and why it matters for this project. */
   summary: z.string(),
+  /** Each location whose code the model was shown, checked: a reading, never a change to the findings. */
+  findings: z.array(z.object({ location: z.string(), verdict: FindingVerdictSchema, reason: z.string() })),
+  /** What its priority is made of and whether this project makes it more or less urgent than its rank suggests (no new number). */
+  priority: z.string(),
+  /** What the work consists of here and whether the rule's estimate looks low or high for this code (no new number). */
+  effort: z.string(),
+  /** An ordered fix plan referring to its locations. */
   steps: z.array(z.string()),
   caveats: z.array(z.string()),
   model: z.string(),
@@ -344,6 +328,28 @@ export const OpportunityExplanationSchema = z.object({
   input_hash: z.string(),
 });
 export type OpportunityExplanation = z.infer<typeof OpportunityExplanationSchema>;
+
+/**
+ * The analysis brief: the model's reading of a whole analysis (the ranked open
+ * opportunities, their explanations and the health index together). It says
+ * where to start, what looks like noise here and what drives the health
+ * index; it changes no number or rank.
+ */
+export const ProjectBriefSchema = z.object({
+  /** The state of the project as the analysis shows it, and what changed since the previous one. */
+  summary: z.string(),
+  /** Where to start, in order, and why (an order that differs from the rank says why). */
+  start_with: z.array(z.object({ opportunity_id: z.string(), why: z.string() })),
+  /** Open opportunities whose findings look mostly like false positives here, and why. */
+  likely_noise: z.array(z.object({ opportunity_id: z.string(), why: z.string() })),
+  /** What drives the health index and what would move it most. */
+  health: z.string(),
+  model: z.string(),
+  generated_at: z.string().datetime(),
+  /** SHA-256 of everything the model was given; the brief is reused while it is unchanged. */
+  input_hash: z.string(),
+});
+export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
 export const OpportunitySchema = z.object({
   /** Globally unique identifier (UUID v4). */
@@ -378,8 +384,6 @@ export const OpportunitySchema = z.object({
   reasoning: AgentProvenanceSchema,
   /** Source locations relevant to this opportunity. */
   locations: z.array(SourceLocationSchema),
-  /** Optional simulation result. */
-  simulation: SimulationResultSchema.optional(),
   /** IDs of related opportunities. */
   related: z.array(z.string().uuid()),
   /** Current lifecycle status. */

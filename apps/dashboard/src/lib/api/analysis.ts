@@ -5,6 +5,7 @@
  */
 
 import { apiFetch, apiFetchBody, apiFetchPage, query, seg, type Page } from './client';
+import type { OpportunityStatus } from './opportunities';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -115,8 +116,10 @@ export interface ExplanationOutcome {
   error?: string;
   /** Each opportunity a failure left without an explanation, and why. */
   failures?: Array<{ opportunity_id: string; error: string }>;
-  /** Tokens sent to and written by the model in this run. */
+  /** Tokens sent to and written by the model in this run (explanations and brief). */
   usage?: { input_tokens: number; output_tokens: number };
+  /** What happened to the brief; `none` when no opportunity was open. */
+  brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
 }
 
 export interface RunComparison {
@@ -164,6 +167,30 @@ export function getAnalysisStatus(project?: string): Promise<AnalysisStatus> {
 /** `GET /api/v1/analysis/queue`: about the workspace, no project. */
 export function getAnalysisQueue(): Promise<AnalysisQueue> {
   return apiFetch<AnalysisQueue>('/api/v1/analysis/queue');
+}
+
+/** One opportunity the brief names, with its current title, rank and status. */
+export interface BriefItem {
+  opportunity_id: string;
+  why: string;
+  title: string;
+  status: OpportunityStatus;
+  rank: number | null;
+}
+
+/** The model's brief of the latest analysis: where to start, likely noise, what drives the health index. */
+export interface ProjectBrief {
+  summary: string;
+  start_with: BriefItem[];
+  likely_noise: BriefItem[];
+  health: string;
+  model: string;
+  generated_at: string;
+}
+
+/** `GET /api/v1/analysis/brief` — null when the latest analysis has no brief. */
+export function getAnalysisBrief(): Promise<ProjectBrief | null> {
+  return apiFetch<ProjectBrief | null>('/api/v1/analysis/brief');
 }
 
 /** `GET /api/v1/analysis/history` — newest run first. */

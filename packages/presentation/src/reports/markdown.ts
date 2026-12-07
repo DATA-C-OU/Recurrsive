@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-import type { Opportunity, Severity, MaturityScore } from '@recurrsive/core';
+import type { Opportunity, Severity, MaturityScore, ProjectBrief } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // Report options
@@ -25,6 +25,8 @@ export interface MarkdownReportOptions {
   maxDetailedOpportunities?: number;
   /** Whether to include action items section. */
   includeActionItems?: boolean;
+  /** The model's brief of the analysis, shown after the summary when there is one. */
+  brief?: ProjectBrief;
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +97,7 @@ export function generateMarkdownReport(
     maturityScores,
     maxDetailedOpportunities = 10,
     includeActionItems = true,
+    brief,
   } = options;
 
   const lines: string[] = [];
@@ -112,8 +115,31 @@ export function generateMarkdownReport(
     lines.push(`**Health Score:** ${healthScore}/100 ${healthLabel(healthScore)}`);
     lines.push('');
   }
-  lines.push(`**Total Findings:** ${opportunities.length}`);
+  lines.push(`**Opportunities:** ${opportunities.length}`);
   lines.push('');
+
+  // The model's brief: where to start, likely noise, what drives the health index
+  if (brief) {
+    const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
+    lines.push('## Brief');
+    lines.push('');
+    lines.push(`_Written by a language model (${brief.model}) on ${brief.generated_at} from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank._`);
+    lines.push('');
+    lines.push(brief.summary);
+    lines.push('');
+    lines.push('**Start with:**');
+    lines.push('');
+    brief.start_with.forEach((i, n) => lines.push(`${n + 1}. ${titled(i.opportunity_id)}: ${i.why}`));
+    lines.push('');
+    if (brief.likely_noise.length > 0) {
+      lines.push('**Probably noise here:**');
+      lines.push('');
+      for (const i of brief.likely_noise) lines.push(`- ${titled(i.opportunity_id)}: ${i.why}`);
+      lines.push('');
+    }
+    lines.push(`**Health score:** ${brief.health}`);
+    lines.push('');
+  }
 
   // Severity breakdown
   const sevCounts = countBy(opportunities, (o) => o.severity);
@@ -198,11 +224,21 @@ export function generateMarkdownReport(
 
       // The model's explanation, attributed: it rewrites the evidence and changes no score
       if (opp.explanation) {
-        lines.push(`**Explanation** _(written by a language model, ${opp.explanation.model}, from the evidence; it changes no score, effort or impact)_:`);
+        const e = opp.explanation;
+        lines.push(`**Explanation** _(written by a language model, ${e.model}, from the evidence; it changes no score, rank, effort or impact)_:`);
         lines.push('');
-        lines.push(`> ${opp.explanation.summary}`);
+        lines.push(`> ${e.summary}`);
         lines.push('');
-        opp.explanation.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+        if (e.findings.length > 0) {
+          lines.push(`_Findings checked (${e.findings.length} of ${opp.locations.length} locations, those whose code the model read):_`);
+          for (const f of e.findings) lines.push(`- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`);
+          lines.push('');
+        }
+        lines.push(`_Priority here:_ ${e.priority}`);
+        lines.push('');
+        lines.push(`_Effort here:_ ${e.effort}`);
+        lines.push('');
+        e.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
         lines.push('');
         if (opp.explanation.caveats.length > 0) {
           lines.push('_Caveats:_');

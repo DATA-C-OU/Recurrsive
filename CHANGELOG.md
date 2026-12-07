@@ -24,15 +24,25 @@ they remain in the git history.
   verified when its findings are gone on re-analysis; regressions reopen;
   findings that disappear without a tracked change are archived as "no longer
   detected", not counted as fixes.
-- Explanations written by a language model (Claude by default) for every open
-  opportunity after an analysis that asks for them: what is wrong here and why
-  it matters, an ordered fix plan referring to its locations, and caveats,
-  from its evidence and the code at its first locations. The model never sets
-  a score, severity, effort or impact, and an answer with a figure the evidence
-  does not contain is rejected. An explanation is reused while its input is
-  unchanged and dropped once it changes; each run records what was written,
-  reused or failed (and why, per opportunity) and the tokens the model read
-  and wrote.
+- Every opportunity shows where it ranks among the open ones and what its
+  priority is made of: severity weight × confidence × (1 + log2 occurrences) /
+  √effort hours, with its own numbers (API `ranking`, dashboard, CLI
+  `opportunities --detail`, MCP).
+- Reasoning by a language model (Claude by default), for every open
+  opportunity after an analysis that asks for it: what is wrong here and why
+  it matters; a reading of each location whose code it was shown (confirmed,
+  likely a false positive, or unclear, and why); what its priority is made of
+  and whether the project makes it more or less urgent than its rank; what the
+  effort consists of and whether the estimate looks low or high; a fix plan
+  and caveats. Then a brief of the whole analysis: where to start, what looks
+  like noise here, and what drives the health index (dashboard Overview, API,
+  MCP, Markdown, HTML and JSON reports). The model sets no score, rank,
+  severity, effort or impact; an answer with a figure the evidence does not
+  contain, an explanation that skips a shown location, or a brief naming an
+  opportunity it was not given is rejected. Explanations and briefs are reused
+  while their input is unchanged and dropped once it changes; each run records
+  what was written, reused or failed (and why, per opportunity) and the tokens
+  the model read and wrote.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a
@@ -63,6 +73,15 @@ they remain in the git history.
   works on phones.
 - MCP server-backed tools authenticate with an API key and read the server's
   real data, or say what to do when they cannot.
+
+### Fixed
+
+- A rule nobody had decided on said its confidence was "calibrated with this
+  project's decisions (0 confirmed, 0 false positive)" from the second
+  analysis on; only rules with a decision are calibrated, and say so.
+- Reports labelled the number of opportunities "Total Findings" (the CLI
+  relabelled it afterwards); they say "Opportunities". The JSON report no
+  longer links a schema at an address that serves none.
 
 ### Removed
 

@@ -58,6 +58,8 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
       'Confidence = detection precision of the rule (Manifest with dependencies and no lockfile), weighted by occurrences.',
     ],
     tags: ['dependency.missing-lockfile', 'security'],
+    // what the server computes for this opportunity: medium 3 × 0.95 × (1 + log2 1) / √1
+    ranking: { rank: 1, of: 4, severity_weight: 3, confidence: 0.95, occurrences: 1, effort_hours: 1, priority: 2.85, score: 0.248 },
     created_at: '2026-11-27T20:25:41.387Z',
     updated_at: '2026-11-27T20:25:41.387Z',
     ...overrides,

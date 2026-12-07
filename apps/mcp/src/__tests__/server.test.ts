@@ -26,7 +26,7 @@ const LOCAL_TOOLS = [
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
-  'list_projects', 'get_project', 'compare_project_health',
+  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief',
   'get_timeline', 'compare_analysis_runs',
   'search_codebase', 'get_audit_events',
   'export_report',

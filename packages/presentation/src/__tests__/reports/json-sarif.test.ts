@@ -99,10 +99,10 @@ describe('generateJsonReport', () => {
     expect(() => JSON.parse(output)).not.toThrow();
   });
 
-  it('includes $schema and version fields', () => {
+  it('states its format version and links no schema that is not published', () => {
     const output = generateJsonReport([]);
     const parsed = JSON.parse(output);
-    expect(parsed.$schema).toBe('https://recurrsive.dev/schemas/report-v1.json');
+    expect(parsed).not.toHaveProperty('$schema');
     expect(parsed.version).toBe('1.0.0');
   });
 
@@ -273,8 +273,8 @@ describe('generateReport', () => {
   it('returns JSON when format="json"', () => {
     const result = generateReport([makeOpp()], 'json');
     const parsed = JSON.parse(result);
-    expect(parsed.$schema).toBe('https://recurrsive.dev/schemas/report-v1.json');
     expect(parsed.version).toBe('1.0.0');
+    expect(parsed.brief).toBeNull();
   });
 
   it('returns SARIF when format="sarif"', () => {

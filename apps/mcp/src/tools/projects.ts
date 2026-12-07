@@ -7,6 +7,7 @@
  * - `list_projects` — every project with its language, frameworks and latest health score
  * - `get_project` — one project by ID
  * - `compare_project_health` — projects ranked by their latest health score
+ * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
  *
  * @packageDocumentation
  */
@@ -14,7 +15,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
-import type { ProjectRecord, ProjectHealthRow } from '../server-types.js';
+import type { ProjectRecord, ProjectHealthRow, ServerBrief } from '../server-types.js';
 import { jsonResult } from './result.js';
 
 /**
@@ -72,6 +73,24 @@ export function registerProjectTools(server: McpServer): void {
         });
       } catch (error) {
         return apiErrorResult(error, 'compare project health');
+      }
+    },
+  );
+
+  server.tool(
+    'get_analysis_brief',
+    'Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server\'s only project): where ' +
+    'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
+    'language model from the rule engine\'s numbers and the explanations; it changes no number or rank. Each ' +
+    'opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has ' +
+    'none (explanations off, no model configured on the server, or nothing open).',
+    {},
+    async () => {
+      try {
+        const brief = await apiGet<ServerBrief | null>('/api/v1/analysis/brief');
+        return jsonResult({ brief });
+      } catch (error) {
+        return apiErrorResult(error, 'get the analysis brief');
       }
     },
   );

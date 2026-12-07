@@ -11,12 +11,12 @@ export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, C
 export type { OpportunityFilters, ExportFormat } from './manager.js';
 
 // Ranking
-export { computeScore, priority, rankOpportunities, groupByDependency, SEVERITY_WEIGHT } from './ranking.js';
+export { computeScore, priority, priorityBreakdown, rankingOf, rankOpportunities, groupByDependency, SEVERITY_WEIGHT } from './ranking.js';
 
 // Deterministic builder (findings → opportunities)
 export { buildOpportunities, tShirt } from './builder.js';
 export type { BuildOptions, ImpactEstimator } from './builder.js';
-export type { DependencyGroup } from './ranking.js';
+export type { DependencyGroup, PriorityBreakdown, Ranking } from './ranking.js';
 
 // SARIF export
 export { exportToSarif } from './sarif.js';

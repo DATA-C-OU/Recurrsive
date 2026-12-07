@@ -47,6 +47,7 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
                   <CategoryBadge category={opp.category} />
+                  {opp.ranking.rank !== null && <span className="tabular-nums">rank {opp.ranking.rank}</span>}
                   <span>
                     effort {opp.effort.estimated_hours !== undefined ? formatHours(opp.effort.estimated_hours) : "not estimated"}
                   </span>

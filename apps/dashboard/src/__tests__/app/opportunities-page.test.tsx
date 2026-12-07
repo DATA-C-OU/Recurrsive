@@ -50,7 +50,10 @@ describe('Opportunities page', () => {
     serve([first, opp('44444444-4444-5444-8444-444444444444', 'Another open one', 'proposed')]);
     renderProjectPage(<OpportunitiesPage />, '/opportunities');
     await screen.findByRole('list', { name: 'Opportunities' });
-    fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ data: { ...first, status: 'rejected', false_positive: false } })));
+    // the decision's answer goes to the PATCH, whatever else the page reads meanwhile (the latest analysis, for one)
+    const reads = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'PATCH' ? Promise.resolve(jsonResponse({ data: { ...first, status: 'rejected', false_positive: false } })) : reads(url, init));
     fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
     fireEvent.click(screen.getByLabelText(/It is real, but not worth doing/));
     fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));

@@ -201,10 +201,7 @@ export function registerReportCommand(program: Command): void {
         let content: string;
 
         if (format === 'html') {
-          // The presentation generator counts opportunities but labels the
-          // stat "Total Findings"; relabel it so the number is not misread.
-          content = generateHtmlReport(opportunities, { title: reportTitle })
-            .replace('>Total Findings<', '>Total Opportunities<');
+          content = generateHtmlReport(opportunities, { title: reportTitle });
         } else {
           // Same exporter `recurrsive analyze` uses for its report.
           const manager = new OpportunityManager(opportunities);

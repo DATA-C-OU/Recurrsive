@@ -61,6 +61,8 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
         logger.warn('Could not fetch project info for report', { error: err instanceof Error ? err.message : String(err) });
       }
 
+      // The model's brief of the analysis, while it describes it (Markdown, HTML and JSON carry it)
+      const brief = state.getAnalysisCache()?.brief;
       logger.info(`Generating ${format} report`);
 
       try {
@@ -69,6 +71,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
           case 'md': {
             const report = generateReport(opportunities, 'markdown', {
               title: `Recurrsive Report — ${projectName}`,
+              ...(brief ? { brief } : {}),
             });
             return reply
               .header('Content-Type', 'text/markdown; charset=utf-8')
@@ -79,6 +82,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
           case 'html': {
             const report = generateReport(opportunities, 'html', {
               title: `Recurrsive Report — ${projectName}`,
+              ...(brief ? { brief } : {}),
             });
             return reply
               .header('Content-Type', 'text/html; charset=utf-8')
@@ -99,6 +103,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
           case 'json': {
             const jsonReport = generateReport(opportunities, 'json', {
               title: `Recurrsive Report — ${projectName}`,
+              ...(brief ? { brief } : {}),
             });
             return reply
               .header('Content-Type', 'application/json; charset=utf-8')

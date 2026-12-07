@@ -23,7 +23,10 @@ import {
   getAnalysisHistory,
   updateOpportunityStatus,
   type AnalysisRun,
+  type FindingVerdict,
   type Opportunity,
+  type OpportunityExplanation,
+  type Ranking,
   type OpportunityStatus,
   type ImpactQuantification,
 } from '@/lib/api';
@@ -31,7 +34,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { DASH, formatDateTime, formatHours, formatPercent, humanize } from '@/lib/format';
+import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
 import { SeverityBadge } from './category-badge';
 import { buttonClass, inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
@@ -264,6 +267,95 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
   );
 }
 
+const VERDICT: Record<FindingVerdict, { label: string; className: string }> = {
+  confirmed: { label: 'Confirmed', className: 'border-green-500/30 bg-green-500/10 text-green-100' },
+  likely_false_positive: { label: 'Likely false positive', className: 'border-amber-500/30 bg-amber-500/10 text-amber-100' },
+  unclear: { label: 'Unclear', className: 'border-white/15 bg-white/5 text-text-secondary' },
+};
+
+/** The model's reading of this opportunity: what is wrong here, each finding it checked, its priority and effort here, a fix plan. */
+export function ExplanationBlock({ explanation: e, locations }: { explanation: OpportunityExplanation; locations: number }) {
+  return (
+    <Block title="Explanation" className="border-purple-500/30 bg-purple-500/[0.06]">
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-purple-100" data-testid="explanation-label">
+        <Bot className="h-4 w-4" aria-hidden="true" />
+        Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
+        this project&apos;s context and changes none of them.
+      </p>
+      <p className="text-sm text-text-primary">{e.summary}</p>
+      {e.findings.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-medium text-text-primary">
+            Findings checked ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
+          </p>
+          <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
+            {e.findings.map((f) => (
+              <li key={f.location} className="text-sm">
+                <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[f.verdict].className)}>
+                  {VERDICT[f.verdict].label}
+                </span>
+                <code className="break-all text-text-primary">{f.location}</code>
+                <span className="block text-text-secondary sm:ml-2 sm:inline">{f.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="mt-3 text-sm text-text-primary" data-testid="explanation-priority">
+        <span className="font-medium">Priority here: </span>
+        {e.priority}
+      </p>
+      <p className="mt-2 text-sm text-text-primary" data-testid="explanation-effort">
+        <span className="font-medium">Effort here: </span>
+        {e.effort}
+      </p>
+      {e.steps.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-medium text-text-primary">Fix plan</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-text-primary">
+            {e.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {e.caveats.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-medium text-text-primary">Caveats</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+            {e.caveats.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Block>
+  );
+}
+
+/** Where it ranks and what its priority is made of: the rule engine's formula with this opportunity's numbers. */
+export function PriorityBlock({ ranking: r, severity }: { ranking: Ranking; severity: string }) {
+  return (
+    <Block title="Priority">
+      <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="priority-rank">
+        {r.rank !== null ? `Rank ${r.rank} of ${r.of} open` : 'Not ranked (decided)'}
+        {r.rank !== null && <> <span className="ml-1 text-sm font-normal text-text-secondary">score {r.score.toFixed(2)}</span></>}
+      </p>
+      {r.rank !== null ? (
+        <p className="mt-1 text-sm tabular-nums text-text-secondary" data-testid="priority-formula">
+          {severity} severity weight {r.severity_weight} × confidence {formatPercent(r.confidence)} × (1 + log₂ {plural(r.occurrences, 'occurrence')}) ÷ √
+          {formatHours(r.effort_hours)} of effort = {r.priority.toFixed(2)}
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-text-secondary">Decided opportunities need no more work, so they rank below every open one.</p>
+      )}
+      <p className="mt-1 text-xs text-text-secondary">
+        Open opportunities are ranked by this value (severity weights: critical 40, high 10, medium 3, low 1); the score is 1 − e^(−priority/10).
+      </p>
+    </Block>
+  );
+}
+
 /** Why the latest analysis left this open opportunity without an explanation, from what that run recorded. */
 export function missingExplanationReason(run: AnalysisRun | undefined, opportunityId: string): { text: string; settings: boolean } {
   const e = run?.explanations;
@@ -319,6 +411,11 @@ export default function OpportunityDetail({
             <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-blue-100">
               Status: {humanize(o.status)}
             </span>
+            {o.ranking.rank !== null && (
+              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
+                Rank {o.ranking.rank} of {o.ranking.of}
+              </span>
+            )}
           </div>
           <h2 className="text-xl font-bold leading-snug text-text-primary">{o.title}</h2>
           <p className="mt-1 text-xs text-text-secondary">
@@ -336,7 +433,15 @@ export default function OpportunityDetail({
         </Block>
       </div>
 
+      {o.explanation ? (
+        <ExplanationBlock explanation={o.explanation} locations={o.locations.length} />
+      ) : CLOSED_STATUSES.has(o.status) ? null : (
+        <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
+      )}
+
       <ImpactBlock opportunity={o} />
+
+      <PriorityBlock ranking={o.ranking} severity={o.severity} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="Effort">
@@ -430,36 +535,6 @@ export default function OpportunityDetail({
           </ul>
         )}
       </Block>
-
-      {o.explanation ? (
-        <Block title="Explanation" className="border-purple-500/30 bg-purple-500/[0.06]">
-          <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-purple-100" data-testid="explanation-label">
-            <Bot className="h-4 w-4" aria-hidden="true" />
-            Written by a language model ({o.explanation.model}) on {formatDateTime(o.explanation.generated_at)}. It explains
-            the rule finding; the figures above come from the rule engine, not the model.
-          </p>
-          <p className="text-sm text-text-primary">{o.explanation.summary}</p>
-          {o.explanation.steps.length > 0 && (
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-text-primary">
-              {o.explanation.steps.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-          )}
-          {o.explanation.caveats.length > 0 && (
-            <div className="mt-2">
-              <p className="text-sm font-medium text-text-primary">Caveats</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
-                {o.explanation.caveats.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Block>
-      ) : CLOSED_STATUSES.has(o.status) ? null : (
-        <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
-      )}
 
       <OutcomeBlock opportunity={o} />
 

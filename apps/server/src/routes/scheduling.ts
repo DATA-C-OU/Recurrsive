@@ -155,6 +155,8 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
         ...(health ? { healthScore: health.overall } : {}),
         title: schedule.name,
         includeActionItems: schedule.includeExecutiveSummary,
+        // the brief reads the whole analysis: a report filtered to some analyzers leaves it out
+        ...(cache.brief && !wanted ? { brief: cache.brief } : {}),
       });
       const sizeBytes = Buffer.byteLength(content, 'utf-8');
       await store.set('schedule_files', `${runId}:${format}`, { runId, format, content });

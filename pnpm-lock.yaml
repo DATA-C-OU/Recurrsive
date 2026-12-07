@@ -457,6 +457,9 @@ importers:
       '@recurrsive/core':
         specifier: workspace:*
         version: link:../core
+      '@recurrsive/opportunities':
+        specifier: workspace:*
+        version: link:../opportunities
       zod:
         specifier: ^3.24.0
         version: 3.25.76

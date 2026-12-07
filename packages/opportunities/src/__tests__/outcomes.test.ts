@@ -124,7 +124,9 @@ describe('calibration', () => {
       // the answer counts, not the reason's words
       { ...opp('c', 1, 'rejected', 'a false positive? no, just not now'), false_positive: false },
     ]);
-    expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 }, c: { confirmed: 0, falsePositive: 0 } });
+    // c has no decision that says anything about the rule: nothing to calibrate, and no claim that it was
+    expect(fb).toEqual({ a: { confirmed: 2, falsePositive: 0 }, b: { confirmed: 0, falsePositive: 1 } });
+    expect(ruleFeedback([opp('d', 3), opp('e', 1, 'archived')])).toEqual({});
   });
 
   it('moves precision towards observed outcomes, weighted against the prior', () => {

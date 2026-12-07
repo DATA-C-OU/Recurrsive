@@ -14,11 +14,18 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
-import { nowISO } from '@recurrsive/core';
+import { FindingVerdictSchema, nowISO } from '@recurrsive/core';
+import { priorityBreakdown, SEVERITY_WEIGHT } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
+
+/** Code excerpts sent per opportunity, at most: the locations whose findings the model checks. */
+const MAX_EXCERPTS = 6;
 
 export const ExplanationSchema = z.object({
   summary: z.string().min(20).max(1500),
+  findings: z.array(z.object({ location: z.string().min(3).max(400), verdict: FindingVerdictSchema, reason: z.string().min(3).max(600) })).max(MAX_EXCERPTS),
+  priority: z.string().min(20).max(1200),
+  effort: z.string().min(20).max(1200),
   steps: z.array(z.string().min(3).max(800)).min(1).max(8),
   caveats: z.array(z.string().max(500)).max(5).default([]),
 });
@@ -27,9 +34,25 @@ export const ExplanationSchema = z.object({
 const EXPLANATION_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'steps', 'caveats'],
+  required: ['summary', 'findings', 'priority', 'effort', 'steps', 'caveats'],
   properties: {
     summary: { type: 'string', description: '2-4 sentences (under 1200 characters): what is wrong here and why it matters for this project' },
+    findings: {
+      type: 'array',
+      description: 'One entry for each location whose code is shown, and no other',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['location', 'verdict', 'reason'],
+        properties: {
+          location: { type: 'string', description: 'The location exactly as written after "Code at", e.g. src/a.ts:42' },
+          verdict: { type: 'string', enum: FindingVerdictSchema.options },
+          reason: { type: 'string', description: 'One sentence (under 400 characters): what in the shown code makes it so' },
+        },
+      },
+    },
+    priority: { type: 'string', description: '1-3 sentences (under 900 characters): what its priority is made of and whether this project makes it more or less urgent than its rank suggests, and why; no new number or rank' },
+    effort: { type: 'string', description: '1-3 sentences (under 900 characters): what the work consists of here and whether the estimate looks low or high for this code, and why; no new number of hours' },
     steps: { type: 'array', items: { type: 'string' }, description: 'An ordered fix plan referring to the given locations: 1-8 steps, each under 400 characters' },
     caveats: { type: 'array', items: { type: 'string' }, description: 'What is uncertain (at most 5)' },
   },
@@ -43,11 +66,15 @@ const DEFAULT_MAX_TOKENS = 16_000;
 
 const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
+  'A rule engine found them and computed every number given (severity, confidence, priority and rank, effort, impact). You read them in the context of this project; you change none of them.',
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
-  'When some locations look like false positives, say which. A location can be accepted on purpose with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`), written with the rule id given; a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
+  '"findings": for each location whose code is shown (and only those), whether the code there does what the rule describes ("confirmed"), most likely does not ("likely_false_positive"), or cannot be told from the lines shown ("unclear"), with one sentence on why.',
+  '"priority": what its priority is made of, from the numbers given, and whether this project\'s context (where the locations are, what the code does) makes it more or less urgent than its rank suggests, and why. Never give another number or rank.',
+  '"effort": what the work consists of here, and whether the rule\'s estimate looks low or high for this code, and why. Never give another number of hours.',
   '"steps": an ordered fix plan referring to the given locations.',
+  'A location that is a false positive or accepted on purpose can be suppressed with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`), written with the rule id given; a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
 ].join('\n');
 
 /** Figures that must be grounded in the input: 2+ digit numbers, percentages, currency. */
@@ -71,14 +98,11 @@ export function ungroundedFigures(output: string, input: string): string[] {
   });
 }
 
-/** Code excerpts sent per opportunity, at most. */
-const MAX_EXCERPTS = 4;
-
 /** Locations listed per opportunity, at most: enough for a fix plan that covers them (they are short). */
 const MAX_LOCATIONS = 40;
 
 /** Changes when the prompt or the answer's shape changes, so explanations written for the old one are not reused. */
-const PROMPT_VERSION = 'explain-2';
+const PROMPT_VERSION = 'explain-3';
 
 /** The impact measured from runtime evidence, when there is one: the model may use these figures. */
 function measuredImpact(o: Opportunity): string[] {
@@ -96,25 +120,52 @@ function ruleIdOf(o: Opportunity): string {
   return o.reasoning.proposer.startsWith('rule:') ? o.reasoning.proposer.slice('rule:'.length) : (o.tags?.[0] ?? o.reasoning.proposer);
 }
 
+/** How the rule engine computed the priority that ranks it, with its own numbers (never its rank: that moves with other opportunities). */
+function priorityText(o: Opportunity): string {
+  // As computed while it is open: deciding it (priority 0) must not make its explanation stale
+  const p = priorityBreakdown({ ...o, status: 'proposed' });
+  const weights = Object.entries(SEVERITY_WEIGHT).filter(([s]) => s !== 'info').map(([s, w]) => `${s} ${w}`).join(', ');
+  return `Priority (rule engine; open opportunities are ranked by it): severity weight ${p.severity_weight} (${o.severity}) × confidence ${p.confidence} × (1 + log2 of ${p.occurrences} occurrences) ÷ √${p.effort_hours} effort hours = ${p.priority.toFixed(2)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${weights}.`;
+}
+
+/** The rule engine's effort estimate and how it was made. */
+function effortText(o: Opportunity): string {
+  const formula = (o.assumptions ?? []).find((a) => a.startsWith('Effort'));
+  const skills = o.effort.skills_required.length > 0 ? ` Skills: ${o.effort.skills_required.join(', ')}.` : '';
+  return `Effort (rule engine): ${o.effort.estimated_hours !== undefined ? `${o.effort.estimated_hours} hours` : 'not estimated in hours'}, size ${o.effort.t_shirt.toUpperCase()}.${formula ? ` ${formula}` : ''}${skills}`;
+}
+
+/** The code around the first locations that have it (at most {@link MAX_EXCERPTS}), each with the location as the model must name it. */
+function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']): Array<{ at: string; text: string }> {
+  if (!excerpt) return [];
+  return o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
+    const text = l.start_line ? excerpt(l.file, l.start_line) : null;
+    return text ? [{ at: `${l.file}:${l.start_line}`, text }] : [];
+  }).slice(0, MAX_EXCERPTS);
+}
+
 /** Everything the model is given about one opportunity (the user message). */
 export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string {
+  return inputWithExcerpts(o, excerptsOf(o, excerpt));
+}
+
+function inputWithExcerpts(o: Opportunity, code: Array<{ at: string; text: string }>): string {
   const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
-  const code = excerpt
-    ? o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
-      const text = l.start_line ? excerpt(l.file, l.start_line) : null;
-      return text ? [`Code at ${l.file}:${l.start_line}:\n\`\`\`\n${text}\n\`\`\``] : [];
-    }).slice(0, MAX_EXCERPTS)
-    : [];
   return [
     `Title: ${o.title}`,
     `Rule id: ${ruleIdOf(o)}`,
-    `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%`,
+    `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%${o.reasoning.reasoning_trace ? ` (basis: ${o.reasoning.reasoning_trace})` : ''}`,
     `What was found:\n${o.problem}`,
     `Why it matters (rule rationale): ${o.expected_impact.summary}`,
     ...measuredImpact(o),
     `Recommended fix (rule guidance): ${o.recommendation}`,
+    priorityText(o),
+    effortText(o),
+    `Risk of the change: ${o.risk.level}${o.risk.description ? `. ${o.risk.description}` : ''}`,
     `Locations (${o.locations.length} total${locations.length < o.locations.length ? `, first ${locations.length}` : ''}):\n${locations.join('\n')}`,
-    ...code,
+    ...(code.length > 0
+      ? code.map((c) => `Code at ${c.at}:\n\`\`\`\n${c.text}\n\`\`\``)
+      : ['No code is shown, so "findings" is an empty list.']),
   ].join('\n\n');
 }
 
@@ -188,18 +239,29 @@ export async function explainOpportunities(
   let done = 0;
   let answeredBy: string | undefined;
 
-  /** One answer, checked: valid against the schema and with every figure grounded in the input. */
-  const check = (content: string, input: string): z.infer<typeof ExplanationSchema> => {
+  /**
+   * One answer, checked: valid against the schema, one reading for each
+   * location whose code was shown (and no other), and every figure grounded
+   * in the input.
+   */
+  const check = (content: string, input: string, shown: readonly string[]): z.infer<typeof ExplanationSchema> => {
     const json = /\{[\s\S]*\}/.exec(content)?.[0];
     if (!json) throw new Error('response contained no JSON object');
     const parsed = ExplanationSchema.safeParse(JSON.parse(json));
     if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
-    const invented = ungroundedFigures([parsed.data.summary, ...parsed.data.steps, ...parsed.data.caveats].join('\n'), input);
+    const named = parsed.data.findings.map((f) => f.location);
+    const unknown = named.filter((l) => !shown.includes(l));
+    const missing = shown.filter((l) => !named.includes(l));
+    if (unknown.length > 0 || missing.length > 0 || new Set(named).size !== named.length) {
+      throw new Error(`"findings" must read each location whose code is shown exactly once (${shown.join(', ') || 'none'})${unknown.length > 0 ? `; not shown: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
+    }
+    const d = parsed.data;
+    const invented = ungroundedFigures([d.summary, d.priority, d.effort, ...d.findings.map((f) => f.reason), ...d.steps, ...d.caveats].join('\n'), input);
     if (invented.length > 0) throw new Error(`response introduced figures not present in the evidence: ${invented.join(', ')}`);
     return parsed.data;
   };
 
-  const explainOne = async (input: string): Promise<OpportunityExplanation> => {
+  const explainOne = async (input: string, shown: readonly string[]): Promise<OpportunityExplanation> => {
     const messages: LLMMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }];
     const ask = async () => {
       const res = await adapter.chat(messages, {
@@ -213,13 +275,13 @@ export async function explainOpportunities(
     let data: z.infer<typeof ExplanationSchema>;
     let model = first.model;
     try {
-      data = check(first.content, input);
+      data = check(first.content, input, shown);
     } catch (err) {
       // One more try, told exactly why the first answer was rejected; a second rejection is final
       const reason = err instanceof Error ? err.message : String(err);
-      messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${reason}. Answer again, keeping to the limits and using only figures that appear in the evidence or the code above.` });
+      messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${reason}. Answer again, keeping to the limits, reading each location whose code is shown exactly once, and using only figures that appear in the evidence or the code above.` });
       const second = await ask();
-      data = check(second.content, input);
+      data = check(second.content, input, shown);
       model = second.model;
     }
     answeredBy = model || options.model;
@@ -228,12 +290,13 @@ export async function explainOpportunities(
 
   const worker = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const input = explanationInput(next.o, options.excerpt);
+      const code = excerptsOf(next.o, options.excerpt);
+      const input = inputWithExcerpts(next.o, code);
       try {
         if (next.o.explanation?.input_hash === explanationInputHash(input)) {
           reused++; // the same question was answered already
         } else {
-          out[next.i] = { ...next.o, explanation: await explainOne(input) };
+          out[next.i] = { ...next.o, explanation: await explainOne(input, code.map((c) => c.at)) };
           explained++;
         }
       } catch (err) {

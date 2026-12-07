@@ -13,8 +13,9 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
-import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings, type SuppressedLocation } from '@recurrsive/engine';
+import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
+import type { BriefSource, LLMAdapter } from '@recurrsive/reasoning';
+import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, healthIndex, maturityLevel, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -29,6 +30,7 @@ import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
+  ProjectBrief,
   MaturityScore,
   ProjectInfo,
   ProjectFacts,
@@ -43,6 +45,22 @@ import { assertPublicUrl } from './security/outbound.js';
 const execFileAsync = promisify(execFile);
 
 const logger = createLogger({ context: { component: 'server:state' } });
+
+/** The model the server is configured with (RECURRSIVE_LLM_*), or null when no key is set. */
+function configuredModel(): { adapter: LLMAdapter; model: string } | null {
+  const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
+  if (!apiKey) return null;
+  const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+  const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
+  const adapter = createLLMAdapter({
+    llm_provider: provider,
+    llm_model: model,
+    llm_api_key: apiKey,
+    ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+    temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
+  });
+  return { adapter, model };
+}
 
 // ---------------------------------------------------------------------------
 // Persistent history helpers (backed by the KV store → PostgreSQL)
@@ -116,8 +134,10 @@ export interface ExplanationOutcome {
   error?: string;
   /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
   failures?: Array<{ opportunity_id: string; error: string }>;
-  /** Tokens the model was sent and wrote in this run (none when every explanation was reused). */
+  /** Tokens the model was sent and wrote in this run, explanations and brief together (none when everything was reused). */
   usage?: { input_tokens: number; output_tokens: number };
+  /** What happened to the analysis brief (requested runs only); `none` when no opportunity was open. */
+  brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
 }
 
 interface AnalysisRun {
@@ -174,11 +194,12 @@ export interface AnalysisCache {
   opportunities: Opportunity[];
   /** Outcome of the optional LLM explanation step. */
   explanations?: ExplanationOutcome;
+  /** The model's brief of this analysis, while it still describes it (see `briefProject`). */
+  brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
-  /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
   /** The production metrics read this result used (projects with a source). */
   production?: ProductionRunSummary;
   /** What suppressions written in the repository took out, those that matched nothing and those that cannot apply. */
@@ -188,6 +209,7 @@ export interface AnalysisCache {
     invalid: Array<{ at: string; text: string; problem: string }>;
     byRule: Record<string, number>;
   };
+  /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
   stats: ProjectFacts['stats'];
 }
 
@@ -501,31 +523,23 @@ export class ServerState {
       this.lastExplanation = base;
       return fresh.opportunities;
     }
-    const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-    if (!apiKey) {
+    const llm = configuredModel();
+    if (!llm) {
       this.lastExplanation = { ...base, error: 'RECURRSIVE_LLM_API_KEY is not set' };
       logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
       return fresh.opportunities;
     }
+    const { adapter, model } = llm;
     const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
     const total = fresh.opportunities.filter(open).length;
     this.updateStatus('reasoning', 80, `Explaining ${total} open ${total === 1 ? 'opportunity' : 'opportunities'}…`);
-    const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-    const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
-    const adapter = createLLMAdapter({
-      llm_provider: provider,
-      llm_model: model,
-      llm_api_key: apiKey,
-      ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-      temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
-    });
     const result = await explainOpportunities(fresh.opportunities, adapter, {
       select: open,
       model,
       excerpt,
       onProgress: (done, of) => {
         const detail = `Explained ${done} of ${of} open opportunities`;
-        this.updateStatus('reasoning', 80 + Math.round((15 * done) / Math.max(1, of)), `${detail}…`);
+        this.updateStatus('reasoning', 80 + Math.round((12 * done) / Math.max(1, of)), `${detail}…`);
         this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
       },
     });
@@ -548,6 +562,34 @@ export class ServerState {
       `(${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`,
     );
     return result.opportunities;
+  }
+
+  /**
+   * The brief step, after the explanations: the model reads the ranked open
+   * opportunities, their explanations and the health index together. With
+   * the step asked for, the brief is written, or reused while its input is
+   * unchanged; without it, the previous brief is kept only while it still
+   * describes this analysis. A failure never fails the analysis: the run
+   * records why.
+   */
+  private async briefAnalysis(source: BriefSource, previous: ProjectBrief | undefined, requested: boolean): Promise<ProjectBrief | undefined> {
+    const llm = requested ? configuredModel() : null;
+    if (!llm) return previous && briefStillStands(previous, source) ? previous : undefined;
+    this.updateStatus('reasoning', 93, 'Writing the brief of this analysis…');
+    const result = await briefProject(source, llm.adapter, { model: llm.model, ...(previous ? { previous } : {}) });
+    const status = result.brief ? (result.reused ? 'reused' : 'written') : result.error === 'no open opportunity to brief' ? 'none' : 'failed';
+    const spent = result.usage.prompt_tokens + result.usage.completion_tokens;
+    const before = this.lastExplanation.usage;
+    this.lastExplanation = {
+      ...this.lastExplanation,
+      brief: { status, ...(status === 'failed' && result.error ? { error: result.error } : {}) },
+      ...(spent > 0
+        ? { usage: { input_tokens: (before?.input_tokens ?? 0) + result.usage.prompt_tokens, output_tokens: (before?.output_tokens ?? 0) + result.usage.completion_tokens } }
+        : {}),
+    };
+    if (status === 'failed') logger.warn(`Brief failed: ${result.error}`);
+    else logger.info(`Brief ${status} (${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`);
+    return result.brief ?? undefined;
   }
 
   /**
@@ -686,6 +728,18 @@ export class ServerState {
       await store.trim('outcomes', 10_000);
       const ranked = rankOpportunities(reconciled.opportunities);
       const opportunities: Opportunity[] = await this.explainOpportunities(ranked, includeReasoning ?? false);
+      const index = healthIndex(run.findings);
+      const brief = await this.briefAnalysis(
+        {
+          project: run.facts.name,
+          opportunities,
+          findings: run.findings,
+          health: { overall: index.overall, dimensions: index.dimensions, ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}) },
+          severityPoints: SEVERITY_HEALTH_POINTS,
+        },
+        previousCache?.brief,
+        includeReasoning ?? false,
+      );
 
       // Seed the opportunity manager
       this.opportunityManager = new OpportunityManager(opportunities);
@@ -694,6 +748,7 @@ export class ServerState {
         findings: analysisResult.findings,
         opportunities,
         explanations: this.lastExplanation,
+        ...(brief ? { brief } : {}),
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
         stats: run.facts.stats,

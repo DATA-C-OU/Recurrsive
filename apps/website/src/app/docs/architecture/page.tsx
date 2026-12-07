@@ -66,16 +66,23 @@ export default function ArchitecturePage() {
         </p>
       </Section>
 
-      <Section title="Explanations">
+      <Section title="Reasoning">
         <p>
-          Optional. With a language model configured (Claude by default), every open opportunity gets a plain-language
-          explanation and fix plan. The model sees the rule&apos;s evidence, its locations, a few lines of code around up to four of them
+          Optional, and never the source of a number: findings, ranking, scores, effort and impact come from the rules. With a language
+          model configured (Claude by default), every open opportunity gets an explanation: what is wrong here, a reading of each
+          location whose code the model was shown (confirmed, likely a false positive, or unclear, with why), what its priority is made
+          of and whether the project makes it more or less urgent than its rank, what the effort consists of and whether the estimate
+          looks low or high, a fix plan and caveats. Then the model reads the whole analysis and writes a brief: where to start, what
+          looks like noise here, and what drives the health index.
+        </p>
+        <p>
+          The model sees the rule&apos;s evidence, its locations, a few lines of code around up to six of them, the rules&apos; numbers
           and any impact measured in production, so that text is sent to the model provider (only files inside the checkout; a symbolic
-          link is never followed). Answers follow a schema, and an explanation containing any figure that is not in its input is
-          rejected. An explanation is reused while what it explains is unchanged, so re-analysing does not ask the model again, and
-          dropped once the code changes; each analysis records how many were written, reused or failed, why each failure failed, and
-          the tokens the model read and wrote. Findings, ranking, effort and
-          impact never depend on a model.
+          link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
+          not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations and
+          briefs are reused while what they read is unchanged, so re-analysing does not ask the model again, and dropped once it changes;
+          each analysis records how many were written, reused or failed, why each failure failed, and the tokens the model read and
+          wrote.
         </p>
       </Section>
     </DocPage>

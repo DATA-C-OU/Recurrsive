@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import type { Opportunity, MaturityScore, Severity } from '@recurrsive/core';
+import type { Opportunity, MaturityScore, OpportunityExplanation, ProjectBrief, Severity } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -30,6 +30,8 @@ export interface JsonReportOptions {
   includeEvidence?: boolean;
   /** Whether to pretty-print the output (default: true). */
   prettyPrint?: boolean;
+  /** The model's brief of the analysis, carried as written. */
+  brief?: ProjectBrief;
 }
 
 /** Severity distribution counts. */
@@ -48,7 +50,6 @@ interface CategoryDistribution {
 
 /** The top-level JSON report structure. */
 interface JsonReport {
-  $schema: string;
   version: string;
   generated_at: string;
   title: string;
@@ -59,11 +60,15 @@ interface JsonReport {
     category_distribution: CategoryDistribution;
   };
   maturity: MaturityScore[] | null;
+  /** The model's brief of the analysis (it changes no number or rank), or null. */
+  brief: ProjectBrief | null;
   opportunities: JsonOpportunity[];
 }
 
 /** A single opportunity in JSON format. */
 interface JsonOpportunity {
+  /** The model's reading of it, when it has one (it changes no number or rank). */
+  explanation?: OpportunityExplanation;
   id: string;
   title: string;
   type: string;
@@ -181,6 +186,8 @@ export function generateJsonReport(
       created_at: opp.created_at,
     };
 
+    if (opp.explanation) result.explanation = opp.explanation;
+
     if (includeEvidence) {
       result.evidence = opp.evidence.map((e) => ({
         type: e.type,
@@ -192,7 +199,6 @@ export function generateJsonReport(
   });
 
   const report: JsonReport = {
-    $schema: 'https://recurrsive.dev/schemas/report-v1.json',
     version: '1.0.0',
     generated_at: new Date().toISOString(),
     title,
@@ -203,6 +209,7 @@ export function generateJsonReport(
       category_distribution: countCategories(opportunities),
     },
     maturity: maturityScores ?? null,
+    brief: options.brief ?? null,
     opportunities: jsonOpps,
   };
 

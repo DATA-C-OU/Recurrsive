@@ -60,12 +60,42 @@ export interface ValidationPlan {
 }
 
 /** LLM-written narrative; never carries scores or figures. */
+/** The model's reading of one location whose code it was shown. */
+export type FindingVerdict = 'confirmed' | 'likely_false_positive' | 'unclear';
+
+/** Written by a language model from the rule's evidence; it changes no number or rank. */
 export interface OpportunityExplanation {
   summary: string;
+  /** Each location whose code the model read, and whether the code there does what the rule says. */
+  findings: Array<{ location: string; verdict: FindingVerdict; reason: string }>;
+  /** What its priority is made of and whether this project makes it more or less urgent than its rank. */
+  priority: string;
+  /** What the work consists of here and whether the estimate looks low or high for this code. */
+  effort: string;
   steps: string[];
   caveats: string[];
   model: string;
   generated_at: string;
+}
+
+/**
+ * Where an opportunity ranks among the project's open ones and what its
+ * priority is made of (the rule engine's numbers):
+ * severity_weight × confidence × (1 + log2(occurrences)) / √effort_hours.
+ */
+export interface Ranking {
+  /** 1 for the highest priority open opportunity; null when closed. */
+  rank: number | null;
+  /** How many are open. */
+  of: number;
+  severity_weight: number;
+  confidence: number;
+  occurrences: number;
+  /** Effort hours as the formula uses them (at least 1). */
+  effort_hours: number;
+  priority: number;
+  /** 1 − e^(−priority/10), in [0, 1). */
+  score: number;
 }
 
 export type OpportunityStatus =
@@ -151,6 +181,8 @@ export interface Opportunity {
   /** Effort formula and confidence basis, as stated by the engine. */
   assumptions?: string[];
   explanation?: OpportunityExplanation;
+  /** Where it ranks and why (computed by the server on every read). */
+  ranking: Ranking;
   tags: string[];
   created_at: string;
   updated_at: string;

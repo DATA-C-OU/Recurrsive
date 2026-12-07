@@ -159,15 +159,32 @@ describe('local tools on a real analysis', () => {
   }, 60_000);
 
   it('include_reasoning explains every open opportunity with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
-    const answer = JSON.stringify({ summary: 'The flagged code does what the rule describes, which matters for this project.', steps: ['Change it as the rule recommends.'], caveats: [] });
+    // an explanation reads each location whose code it was shown; the brief starts with the first open opportunity
+    const answer = (input: string) => JSON.stringify({
+      summary: 'The flagged code does what the rule describes, which matters for this project.',
+      findings: [...input.matchAll(/^Code at (\S+):$/gm)].map((m) => ({ location: m[1], verdict: 'confirmed', reason: 'The shown line does what the rule says.' })),
+      priority: 'Its weight comes from its severity and confidence; nothing here changes its urgency.',
+      effort: 'One change per location; the estimate fits the code shown.',
+      steps: ['Change it as the rule recommends.'], caveats: [],
+    });
+    const brief = (input: string) => JSON.stringify({
+      summary: 'One local analysis; its open opportunities are listed in rank order with their readings.',
+      start_with: [{ opportunity: /^#1 \[([0-9a-f-]+)\]/m.exec(input)?.[1] ?? 'none', why: 'Ranked first and confirmed where its code was read.' }],
+      likely_noise: [],
+      health: 'The findings of the first opportunity carry the most health points here.',
+    });
     const seen: string[] = [];
+    const briefs: string[] = [];
     const api = createHttpServer((req, res) => {
       let raw = '';
       req.on('data', (c: Buffer) => (raw += c.toString()));
       req.on('end', () => {
-        seen.push((JSON.parse(raw) as { messages: Array<{ content: string }> }).messages[0]!.content);
+        const body = JSON.parse(raw) as { system?: string; messages: Array<{ content: string }> };
+        const input = body.messages[0]!.content;
+        const isBrief = String(body.system ?? '').startsWith('You brief');
+        (isBrief ? briefs : seen).push(input);
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: answer }],
+          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: isBrief ? brief(input) : answer(input) }],
           stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
         }));
       });
@@ -180,21 +197,29 @@ describe('local tools on a real analysis', () => {
       expect(first.isError, first.text).toBe(false);
       const n = state.getAnalysisCache()!.opportunities.length;
       expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
-      expect(first.text).toContain(`The model read ${n * 10} tokens and wrote ${n * 10}.`);
+      expect(first.text).toContain(`The model read ${(n + 1) * 10} tokens and wrote ${(n + 1) * 10}.`); // n explanations and the brief
       expect(seen).toHaveLength(n);
       expect(seen.some((c) => c.includes('Code at '))).toBe(true);
-
       const top = state.getAnalysisCache()!.opportunities[0]!;
+      expect(first.text).toContain('## Brief');
+      expect(first.text).toContain(`1. ${top.title} (\`${top.id}\`): Ranked first and confirmed where its code was read.`);
+      expect(briefs[0]).toMatch(/^Health index \(rule engine\): \d+ of 100/m);
+
       const detail = await callTool('get_opportunity_detail', { id: top.id });
       expect(detail.text).toContain('## How it was found');
+      expect(detail.text).toMatch(/## Priority\n\nRank 1 of \d+ open, score \d\.\d\d: \w+ severity weight \d+ × confidence \d+% × \(1 \+ log2 \d+ occurrences?\) \/ √[\d.]+ h of effort = [\d.]+\./);
       expect(detail.text).toContain('## Explanation');
       expect(detail.text).toContain('Written by a language model (claude-opus-5-5)');
+      expect(detail.text).toContain('**Priority here:** Its weight comes from its severity and confidence');
+      expect(detail.text).toContain('**Effort here:** One change per location');
       expect(detail.text).toContain('1. Change it as the rule recommends.');
       expect(detail.text).not.toMatch(/Consensus|Supporters|Provenance/);
 
       const again = await callTool('analyze_project', { path: dir, include_reasoning: true });
-      expect(again.text).toContain(`0 written by claude-opus-5-5`.replace('0 written by claude-opus-5-5', `0 written, ${n} reused`));
+      expect(again.text).toContain(`0 written, ${n} reused`);
       expect(seen).toHaveLength(n); // nothing asked again
+      expect(state.getAnalysisCache()!.explanations?.brief).toEqual({ status: 'reused' });
+      expect(briefs).toHaveLength(1);
     } finally {
       for (const k of Object.keys(env)) delete process.env[k];
       api.closeAllConnections();

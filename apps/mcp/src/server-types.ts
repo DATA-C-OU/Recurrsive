@@ -127,3 +127,22 @@ export const WEBHOOK_EVENTS = [
   'outcome.regressed',
   'report.generated',
 ] as const;
+
+/** One opportunity the brief names, with its current title, rank and status (GET /api/v1/analysis/brief). */
+export interface ServerBriefItem {
+  opportunity_id: string;
+  why: string;
+  title: string;
+  status: string;
+  rank: number | null;
+}
+
+/** The model's brief of a project's latest analysis (GET /api/v1/analysis/brief; null when there is none). */
+export interface ServerBrief {
+  summary: string;
+  start_with: ServerBriefItem[];
+  likely_noise: ServerBriefItem[];
+  health: string;
+  model: string;
+  generated_at: string;
+}
