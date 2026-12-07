@@ -13,11 +13,13 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { CLOSED_STATUSES, OpportunityManager } from '@recurrsive/opportunities';
-import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
-import { analyzeProject, productionEstimators, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
+import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
+import type { BriefSource } from '@recurrsive/reasoning';
+import { analyzeProject, healthIndex, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
+  ProjectBrief,
   ProjectInfo,
 } from '@recurrsive/core';
 import { createLogger, nowISO } from '@recurrsive/core';
@@ -45,9 +47,13 @@ export interface AnalysisCache {
     error?: string;
     /** Each opportunity a failure left without an explanation, and why. */
     failures?: Array<{ opportunity_id: string; error: string }>;
-    /** Tokens sent to and written by the model. */
+    /** Tokens sent to and written by the model (explanations and brief). */
     usage?: { input_tokens: number; output_tokens: number };
+    /** What happened to the brief; `none` when nothing was open. */
+    brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
   };
+  /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
+  brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -164,6 +170,15 @@ export class ServerState {
       excerpt,
     ).opportunities;
     let explanations: AnalysisCache['explanations'];
+    let brief: ProjectBrief | undefined;
+    const index = healthIndex(run.findings);
+    const briefSource = (opps: Opportunity[]): BriefSource => ({
+      project: run.facts.name,
+      opportunities: opps,
+      findings: run.findings,
+      health: { overall: index.overall, dimensions: index.dimensions, ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}) },
+      severityPoints: SEVERITY_HEALTH_POINTS,
+    });
     if (includeReasoning) {
       const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
       if (!apiKey) {
@@ -172,21 +187,32 @@ export class ServerState {
       const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
       const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
       const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
-      const result = await explainOpportunities(opportunities, createLLMAdapter({
+      const adapter = createLLMAdapter({
         llm_provider: provider, llm_model: model, llm_api_key: apiKey,
         ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
         temperature: 0.2, // OpenAI-compatible providers only
-      }), { select: open, model, excerpt });
+      });
+      const result = await explainOpportunities(opportunities, adapter, { select: open, model, excerpt });
       for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
       opportunities = result.opportunities;
       explanations = {
         considered: opportunities.filter(open).length, explained: result.explained, reused: result.reused, failed: result.failed.length,
         ...(result.model ? { model: result.model } : {}), ...(result.failed[0] ? { error: result.failed[0].error } : {}),
         ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
-        ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
-          ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
-          : {}),
       };
+      // The brief reads the whole analysis: the ranked opportunities with their explanations and the health index
+      const briefed = await briefProject(briefSource(opportunities), adapter, { model, ...(this.analysisCache?.brief ? { previous: this.analysisCache.brief } : {}) });
+      if (briefed.error && briefed.brief === null) logger.warn(`Brief not written: ${briefed.error}`);
+      brief = briefed.brief ?? undefined;
+      const input = result.usage.prompt_tokens + briefed.usage.prompt_tokens;
+      const output = result.usage.completion_tokens + briefed.usage.completion_tokens;
+      explanations = {
+        ...explanations,
+        brief: { status: briefed.brief ? (briefed.reused ? 'reused' : 'written') : briefed.error === 'no open opportunity to brief' ? 'none' : 'failed', ...(briefed.brief === null && briefed.error && briefed.error !== 'no open opportunity to brief' ? { error: briefed.error } : {}) },
+        ...(input + output > 0 ? { usage: { input_tokens: input, output_tokens: output } } : {}),
+      };
+    } else if (this.analysisCache?.brief && briefStillStands(this.analysisCache.brief, briefSource(opportunities))) {
+      brief = this.analysisCache.brief; // still describes this analysis
     }
 
     // Seed the opportunity manager
@@ -196,6 +222,7 @@ export class ServerState {
       findings: analysisResult.findings,
       opportunities,
       ...(explanations ? { explanations } : {}),
+      ...(brief ? { brief } : {}),
       suppressions: {
         applied: run.suppressions.applied.length,
         unused: run.suppressions.unused.map((u) => `${u.loc.file}:${u.loc.line}`),

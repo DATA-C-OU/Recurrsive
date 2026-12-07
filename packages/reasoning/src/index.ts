@@ -1,9 +1,12 @@
 /**
  * @module @recurrsive/reasoning
  *
- * LLM access for Recurrsive, limited to explanation. Opportunities, scores,
- * effort and impact come from the deterministic pipeline (`@recurrsive/engine`);
- * models only write validated, evidence-grounded prose on top.
+ * LLM access for Recurrsive, limited to reading what the rules found.
+ * Findings, ranking, scores, effort and impact come from the deterministic
+ * pipeline (`@recurrsive/engine`); models write validated, evidence-grounded
+ * readings on top: per opportunity (is each checked finding real here, what
+ * its priority and effort mean here, a fix plan) and per analysis (the brief:
+ * where to start, likely noise, what drives the health index).
  *
  * @packageDocumentation
  */
@@ -32,3 +35,5 @@ export {
 } from './explain.js';
 export type { ExplainOptions, ExplainResult, EntityExplanation } from './explain.js';
 export { readSourceExcerpt } from './excerpt.js';
+export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';
+export type { BriefSource, BriefOptions, BriefResult } from './brief.js';

@@ -100,6 +100,12 @@ describe('OpportunityDetail', () => {
         opportunity={makeOpportunity({
           explanation: {
             summary: 'Installs are not reproducible.',
+            findings: [
+              { location: 'package.json:1', verdict: 'confirmed', reason: 'Dependencies with ranges and no lockfile beside it.' },
+              { location: 'examples/package.json:1', verdict: 'likely_false_positive', reason: 'An example never installed in CI.' },
+            ],
+            priority: 'Medium and certain, and a minute to fix: it ranks first on ease.',
+            effort: 'One install and one commit; the estimate fits.',
             steps: ['Run npm install', 'Commit package-lock.json'],
             caveats: ['Monorepos keep one lockfile at the root'],
             model: 'claude-sonnet-5-5',
@@ -109,13 +115,36 @@ describe('OpportunityDetail', () => {
       />,
     );
     expect(screen.getByTestId('explanation-label')).toHaveTextContent('Written by a language model (claude-sonnet-5-5)');
+    expect(screen.getByTestId('explanation-label')).toHaveTextContent('changes none of them');
     expect(screen.getByText('Installs are not reproducible.')).toBeInTheDocument();
     expect(screen.getByText('Monorepos keep one lockfile at the root')).toBeInTheDocument();
+    const checked = screen.getByTestId('explanation-findings');
+    expect(within(checked).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Confirmedpackage.json:1Dependencies with ranges and no lockfile beside it.',
+      'Likely false positiveexamples/package.json:1An example never installed in CI.',
+    ]);
+    expect(screen.getByText(/Findings checked \(2 of 1 location/)).toBeInTheDocument();
+    expect(screen.getByTestId('explanation-priority')).toHaveTextContent('Priority here: Medium and certain');
+    expect(screen.getByTestId('explanation-effort')).toHaveTextContent('Effort here: One install and one commit');
   });
 
-  it('shows no invented score, ROI or risk number', () => {
+  it('shows where it ranks and its priority with the rule engine\'s numbers', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open score 0.25');
+    expect(screen.getByTestId('priority-formula')).toHaveTextContent('medium severity weight 3 × confidence 95% × (1 + log₂ 1 occurrence) ÷ √1 h of effort = 2.85');
+    expect(screen.getByText('Rank 1 of 4')).toBeInTheDocument();
+  });
+
+  it('a decided opportunity is not ranked, and says why', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'rejected', ranking: { ...makeOpportunity().ranking, rank: null, priority: 0, score: 0 } })} />);
+    expect(screen.getByTestId('priority-rank')).toHaveTextContent('Not ranked (decided)');
+    expect(screen.queryByTestId('priority-formula')).not.toBeInTheDocument();
+  });
+
+  it('shows no invented score, ROI or risk number: the one score is the rule engine\'s priority, with its formula', () => {
     const { container } = render(<OpportunityDetail opportunity={makeOpportunity()} />);
-    expect(container).not.toHaveTextContent(/ROI|score/i);
+    expect(container).not.toHaveTextContent(/ROI|risk score|business value/i);
+    expect(container.textContent!.match(/score/gi)).toHaveLength(2); // "score 0.25" and the formula's "the score is 1 − e^(−priority/10)"
   });
 
   it('a rejection asks whether the finding is a false positive and sends the answer', async () => {

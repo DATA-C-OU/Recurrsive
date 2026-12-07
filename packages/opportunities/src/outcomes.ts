@@ -174,6 +174,12 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
   return { opportunities: out, outcomes };
 }
 
+/**
+ * What this project's decisions say about each rule: confirmed (accepted or
+ * further) and rejected as a false positive. Only rules with at least one
+ * such decision are returned; the analyzers calibrate those rules' confidence
+ * with them and say so in the detection basis.
+ */
 export function ruleFeedback(opportunities: readonly Opportunity[]): Record<string, RuleFeedback> {
   const out: Record<string, RuleFeedback> = {};
   for (const o of opportunities) {
@@ -183,5 +189,6 @@ export function ruleFeedback(opportunities: readonly Opportunity[]): Record<stri
     if (o.status === 'rejected' && o.false_positive === true) fb.falsePositive++;
     else if (o.status === 'accepted' || o.status === 'in_progress' || o.status === 'implemented' || o.status === 'validated') fb.confirmed++;
   }
-  return out;
+  // A rule nobody has decided on has nothing to calibrate with: it keeps its stated precision and basis
+  return Object.fromEntries(Object.entries(out).filter(([, fb]) => fb.confirmed + fb.falsePositive > 0));
 }

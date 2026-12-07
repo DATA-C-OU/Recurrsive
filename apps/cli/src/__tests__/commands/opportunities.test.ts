@@ -60,7 +60,8 @@ const mockManagerInstance = {
   export: vi.fn().mockReturnValue('exported content'),
 };
 
-vi.mock('@recurrsive/opportunities', () => ({
+vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@recurrsive/opportunities')>()),
   OpportunityManager: vi.fn().mockImplementation(() => mockManagerInstance),
 }));
 
@@ -368,6 +369,10 @@ describe('registerOpportunitiesCommand', () => {
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('Test Opportunity'),
       );
+      // where it ranks among the open ones, and the formula with its numbers
+      const printed = consoleSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
+      expect(printed).toMatch(/Priority: {3}rank 1 of 1 open, score \d\.\d\d/);
+      expect(printed).toMatch(/weight \d+ × confidence \d+% × \(1 \+ log2 \d+\) \/ √[\d.]+h = [\d.]+/);
     });
 
     it('tries partial match when exact ID not found', async () => {

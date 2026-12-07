@@ -17,6 +17,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type {
   Opportunity,
+  ProjectBrief,
   Entity,
   Relationship,
   Finding,
@@ -30,7 +31,7 @@ import {
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -62,20 +63,6 @@ function formatOpportunitySummary(opp: Opportunity): string {
   ].join('\n');
 }
 
-/**
- * Compute a synthetic health score from graph stats and opportunities.
- *
- * The score is a weighted blend of:
- * - Base score of 100
- * - Penalties for critical/high/medium severity issues
- * - Bonus for low issue density relative to graph size
- *
- * @param opportunities - Current opportunities.
- * @param stats - Graph statistics.
- * @returns A health score between 0 and 100.
- */
-// computeHealthScore is imported from ../health.js
-
 /** Each dimension of the health index, with the open opportunities behind it. */
 function computeMaturityScores(
   findings: readonly Finding[],
@@ -106,7 +93,27 @@ export function registerAnalyzeTools(server: McpServer): void {
       `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
       ...(e.usage ? [`The model read ${e.usage.input_tokens} tokens and wrote ${e.usage.output_tokens}.`] : []),
       ...(e.error ? [`First failure: ${e.error}`] : []),
+      ...(e.brief?.status === 'failed' ? [`The brief was not written: ${e.brief.error ?? 'no reason given'}.`] : []),
       'Read one with get_opportunity_detail.',
+    ];
+  }
+
+  /** The model's brief of the analysis: where to start, likely noise, what drives the health index. */
+  function briefLines(b: ProjectBrief, opportunities: readonly Opportunity[]): string[] {
+    const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
+    return [
+      '## Brief',
+      '',
+      `_Written by a language model (${b.model}) on ${b.generated_at} from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank._`,
+      '',
+      b.summary,
+      '',
+      '**Start with:**',
+      '',
+      ...b.start_with.map((i, n) => `${n + 1}. ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`),
+      ...(b.likely_noise.length > 0 ? ['', '**Probably noise here:**', '', ...b.likely_noise.map((i) => `- ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`)] : []),
+      '',
+      `**Health score:** ${b.health}`,
     ];
   }
 
@@ -175,6 +182,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Analyzed at:** ${cache.analyzedAt}`,
           ...(cache.production ? ['', ...productionLines(cache.production)] : []),
           ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
+          ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
           ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
             ? ['', '## Suppressions', '',
               `${cache.suppressions.applied} location(s) suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
@@ -521,6 +529,19 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
         );
 
+        // Where it ranks: the rule engine's formula with this opportunity's numbers
+        const r = rankingOf(state.getOpportunities().list()).get(opp.id);
+        if (r) {
+          detail.push(
+            '## Priority',
+            '',
+            r.rank !== null
+              ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${opp.severity} severity weight ${r.severity_weight} × confidence ${Math.round(r.confidence * 100)}% × (1 + log2 ${r.occurrences} occurrence${r.occurrences === 1 ? '' : 's'}) / √${r.effort_hours} h of effort = ${r.priority.toFixed(2)}.`
+              : 'Not ranked: decided opportunities need no more work, so they rank below every open one.',
+            '',
+          );
+        }
+
         const failure = state.getAnalysisCache()?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
         if (!opp.explanation && failure) {
           detail.push('## Explanation', '', `Not written: the model's explanation failed (${failure.error}). Analysing again with include_reasoning tries again.`, '');
@@ -529,9 +550,19 @@ export function registerAnalyzeTools(server: McpServer): void {
           detail.push(
             '## Explanation',
             '',
-            `_Written by a language model (${opp.explanation.model}) on ${opp.explanation.generated_at} from the evidence above; it changes no score, effort or impact._`,
+            `_Written by a language model (${opp.explanation.model}) on ${opp.explanation.generated_at} from the evidence above; it changes no score, rank, effort or impact._`,
             '',
             opp.explanation.summary,
+            '',
+            ...(opp.explanation.findings.length > 0
+              ? [`**Findings checked** (${opp.explanation.findings.length} of ${opp.locations.length} locations, those whose code the model read):`, '',
+                ...opp.explanation.findings.map((f) => `- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`), '']
+              : []),
+            `**Priority here:** ${opp.explanation.priority}`,
+            '',
+            `**Effort here:** ${opp.explanation.effort}`,
+            '',
+            '**Fix plan:**',
             '',
             ...opp.explanation.steps.map((s, i) => `${i + 1}. ${s}`),
             '',

@@ -12,12 +12,13 @@ import { jsonResponse } from '../fixtures';
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
-function withRun(explanations: Record<string, unknown> | undefined) {
+function withRun(explanations: Record<string, unknown> | undefined, brief: unknown = null) {
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string) => {
     const u = String(url);
     const listed = answerProjects(u);
     if (listed) return Promise.resolve(listed);
+    if (u.startsWith('/api/v1/analysis/brief')) return Promise.resolve(jsonResponse({ data: brief }));
     if (u.startsWith('/api/v1/analysis/history')) {
       return Promise.resolve(jsonResponse({ data: [{ id: 'r1', startedAt: '2026-11-28T07:00:00.000Z', completedAt: '2026-11-28T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: true, status: 'success', error: null, ...(explanations ? { explanations } : {}) }], total: 1 }));
     }
@@ -60,5 +61,36 @@ describe('Overview: the explanation step of the latest analysis', () => {
     renderProjectPage(<OverviewPage />);
     await screen.findByText(/Latest analysis/);
     expect(screen.queryByText(/Explanations:/)).toBeNull();
+  });
+
+  it('shows the brief: where to start, what looks like noise and what drives the health index, linked and labelled', async () => {
+    const brief = {
+      summary: 'Health 90, up from 88; one high-severity risk is left open.',
+      start_with: [{ opportunity_id: 'o1', why: 'High severity, three queries, a small fix.', title: 'SQL built from request input', status: 'proposed', rank: 1 }],
+      likely_noise: [{ opportunity_id: 'o2', why: 'Both locations are generated files.', title: 'Oversized source files', status: 'rejected', rank: null }],
+      health: 'The SQL findings carry 15 of 19.5 points.',
+      model: 'claude-opus-5-5', generated_at: '2026-12-07T21:00:00.000Z',
+    };
+    withRun({ requested: true, considered: 2, explained: 2, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', brief: { status: 'written' } }, brief);
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByRole('heading', { name: 'Brief' })).toBeInTheDocument();
+    expect(screen.getByTestId('brief-label')).toHaveTextContent('Written by a language model (claude-opus-5-5)');
+    expect(screen.getByTestId('brief-label')).toHaveTextContent('It changes no number or rank.');
+    expect(screen.getByText('Health 90, up from 88; one high-severity risk is left open.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/werhythm-production/opportunities/o1');
+    expect(screen.getByTestId('brief-start')).toHaveTextContent('rank 1');
+    expect(screen.getByTestId('brief-noise')).toHaveTextContent('decided since: Rejected');
+    expect(screen.getByText('The SQL findings carry 15 of 19.5 points.')).toBeInTheDocument();
+  });
+
+  it('a brief that failed says why; no brief and no failure shows nothing', async () => {
+    withRun({ requested: true, considered: 2, explained: 2, reused: 0, failed: 0, stale_dropped: 0, brief: { status: 'failed', error: 'response failed validation: summary: too short' } });
+    const { unmount } = renderProjectPage(<OverviewPage />);
+    expect(await screen.findByText('The brief of this analysis was not written: response failed validation: summary: too short.')).toBeInTheDocument();
+    unmount();
+    withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
+    renderProjectPage(<OverviewPage />);
+    await screen.findByText(/Latest analysis/);
+    expect(screen.queryByRole('heading', { name: 'Brief' })).toBeNull();
   });
 });

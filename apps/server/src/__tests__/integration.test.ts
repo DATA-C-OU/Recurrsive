@@ -63,7 +63,9 @@ vi.mock('@recurrsive/graph', () => ({
   }),
 }));
 
-vi.mock('@recurrsive/opportunities', () => ({
+// the ranking is the real one; only the manager's store is replaced
+vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   OpportunityManager: vi.fn().mockImplementation(() => ({
     list: vi.fn().mockReturnValue([
       {
@@ -72,8 +74,10 @@ vi.mock('@recurrsive/opportunities', () => ({
         description: 'Auth module has high cyclomatic complexity.',
         category: 'architecture',
         severity: 'high',
-        status: 'open',
-        score: 85,
+        status: 'proposed',
+        confidence: 0.9,
+        locations: [{ file: 'src/auth.ts', start_line: 1 }],
+        effort: { t_shirt: 's', estimated_hours: 2, skills_required: [], dependencies: [] },
       },
       {
         id: 'opp-2',
@@ -81,8 +85,10 @@ vi.mock('@recurrsive/opportunities', () => ({
         description: 'Public API lacks rate limiting.',
         category: 'security',
         severity: 'critical',
-        status: 'open',
-        score: 92,
+        status: 'proposed',
+        confidence: 0.9,
+        locations: [{ file: 'src/api.ts', start_line: 1 }],
+        effort: { t_shirt: 's', estimated_hours: 2, skills_required: [], dependencies: [] },
       },
     ]),
     getTopN: vi.fn().mockReturnValue([]),

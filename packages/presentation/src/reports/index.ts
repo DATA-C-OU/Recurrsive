@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import type { Opportunity, MaturityScore } from '@recurrsive/core';
+import type { Opportunity, MaturityScore, ProjectBrief } from '@recurrsive/core';
 import { generateMarkdownReport, type MarkdownReportOptions } from './markdown.js';
 import { generateHtmlReport, type HtmlReportOptions } from './html.js';
 import { generateJsonReport, type JsonReportOptions } from './json.js';
@@ -35,6 +35,8 @@ export interface ReportOptions {
   includeEvidence?: boolean;
   /** Whether to pretty-print output (JSON only, default: true). */
   prettyPrint?: boolean;
+  /** The model's brief of the analysis (Markdown and HTML show it; JSON carries it). */
+  brief?: ProjectBrief;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,6 +76,7 @@ export function generateReport(
         maturityScores: options.maturityScores,
         maxDetailedOpportunities: options.maxItems,
         includeActionItems: options.includeActionItems,
+        ...(options.brief ? { brief: options.brief } : {}),
       };
       return generateMarkdownReport(opportunities, mdOpts);
     }
@@ -83,6 +86,7 @@ export function generateReport(
         healthScore: options.healthScore,
         maturityScores: options.maturityScores,
         maxCards: options.maxItems,
+        ...(options.brief ? { brief: options.brief } : {}),
       };
       return generateHtmlReport(opportunities, htmlOpts);
     }
@@ -94,6 +98,7 @@ export function generateReport(
         maxItems: options.maxItems,
         includeEvidence: options.includeEvidence,
         prettyPrint: options.prettyPrint,
+        ...(options.brief ? { brief: options.brief } : {}),
       };
       return generateJsonReport(opportunities, jsonOpts);
     }

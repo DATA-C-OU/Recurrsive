@@ -105,6 +105,9 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                       <SeverityBadge severity={o.severity} />
                       <CategoryBadge category={o.category} />
                       <span className="text-[11px] text-text-secondary">{humanize(o.status)}</span>
+                      {o.ranking.rank !== null && (
+                        <span className="text-[11px] tabular-nums text-text-secondary">· rank {o.ranking.rank} of {o.ranking.of}</span>
+                      )}
                     </div>
                     <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-text-secondary">
                       <div>

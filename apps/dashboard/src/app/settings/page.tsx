@@ -307,7 +307,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
               onChange={(e) => setReasoning(e.target.checked)}
             />
             <span className="text-text-primary">
-              Ask the model to explain every open opportunity after each analysis
+              After each analysis, ask the model to explain every open opportunity and write a brief of the analysis
               <span className="block text-xs text-text-secondary">
                 {config.reasoning.configured
                   ? `Provider ${config.reasoning.provider} is configured on the server.`

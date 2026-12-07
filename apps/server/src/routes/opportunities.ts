@@ -7,7 +7,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { InvalidTransitionError, OpportunityNotFoundError } from '@recurrsive/opportunities';
+import { InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
+import type { OpportunityManager, Ranking } from '@recurrsive/opportunities';
+import type { Opportunity } from '@recurrsive/core';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { createLogger } from '@recurrsive/core';
@@ -15,6 +17,16 @@ import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:opportunities' } });
+
+/**
+ * Each opportunity with where it ranks among the project's open ones and what
+ * its priority is made of (the rules' numbers, computed on read so they always
+ * match the current decisions).
+ */
+function withRanking(manager: OpportunityManager, opportunities: Opportunity[]): Array<Opportunity & { ranking: Ranking }> {
+  const ranking = rankingOf(manager.list());
+  return opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id)! }));
+}
 
 // ---------------------------------------------------------------------------
 // Query / Param schemas (type-safe request typing)
@@ -92,7 +104,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
       results = results.slice(offset, offset + limit);
 
       return reply.status(200).send({
-        data: results,
+        data: withRanking(manager, results),
         total,
         limit,
         offset,
@@ -122,12 +134,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         });
       }
 
-      const score = manager.getScore(id);
-
-      return reply.status(200).send({
-        data: opportunity,
-        score: score ?? null,
-      });
+      return reply.status(200).send({ data: withRanking(manager, [opportunity])[0] });
     },
   );
 
@@ -170,7 +177,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
 
       try {
         const updated = await state.updateOpportunityStatus(id, status, reason, falsePositive);
-        return reply.status(200).send({ data: updated });
+        return reply.status(200).send({ data: withRanking(state.getOpportunities(), [updated])[0] });
       } catch (err) {
         if (err instanceof InvalidTransitionError) {
           return reply.status(409).send({ error: 'Conflict', message: err.message, allowed: err.allowed });

@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { computeScore, rankOpportunities, groupByDependency } from '../ranking.js';
+import { computeScore, rankOpportunities, groupByDependency, priorityBreakdown, rankingOf } from '../ranking.js';
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -287,5 +287,27 @@ describe('groupByDependency', () => {
     const groups = groupByDependency([a, b]);
 
     expect(groups[0]!.memberIds).toContain(groups[0]!.rootId);
+  });
+});
+
+describe('priorityBreakdown and rankingOf', () => {
+  it('states the inputs priority used and its result', () => {
+    const o = makeOpp({ severity: 'high', confidence: 0.9, occurrences: 4, estimated_hours: 16 });
+    // 10 × 0.9 × (1 + log2 4) / √16 = 6.75
+    expect(priorityBreakdown(o)).toEqual({ severity_weight: 10, confidence: 0.9, occurrences: 4, effort_hours: 16, priority: 6.75, score: computeScore(o) });
+  });
+
+  it('floors effort at one hour, as priority does', () => {
+    expect(priorityBreakdown(makeOpp({ estimated_hours: 0.25 })).effort_hours).toBe(1);
+  });
+
+  it('ranks the open ones 1..n in rank order and gives closed ones no rank', () => {
+    const top = makeOpp({ id: '00000000-0000-0000-0000-00000000000a', severity: 'critical' });
+    const next = makeOpp({ id: '00000000-0000-0000-0000-00000000000b', severity: 'low' });
+    const done = makeOpp({ id: '00000000-0000-0000-0000-00000000000c', severity: 'critical', status: 'rejected' });
+    const r = rankingOf([next, done, top]);
+    expect(r.get(top.id)).toMatchObject({ rank: 1, of: 2 });
+    expect(r.get(next.id)).toMatchObject({ rank: 2, of: 2 });
+    expect(r.get(done.id)).toMatchObject({ rank: null, of: 2, priority: 0 });
   });
 });

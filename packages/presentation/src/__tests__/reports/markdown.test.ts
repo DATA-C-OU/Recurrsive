@@ -109,7 +109,7 @@ describe('generateMarkdownReport', () => {
     it('shows total findings count', () => {
       const opps = [makeOpp(), makeOpp()];
       const md = generateMarkdownReport(opps);
-      expect(md).toContain('**Total Findings:** 2');
+      expect(md).toContain('**Opportunities:** 2');
     });
   });
 
@@ -229,7 +229,7 @@ describe('generateMarkdownReport', () => {
       const md = generateMarkdownReport([]);
 
       expect(md).toContain('# Recurrsive Analysis Report');
-      expect(md).toContain('**Total Findings:** 0');
+      expect(md).toContain('**Opportunities:** 0');
       expect(md).not.toContain('## Top Opportunities');
     });
   });
@@ -311,12 +311,32 @@ describe('generateMarkdownReport', () => {
   });
 
   it('includes an explanation, attributed to its model, under the recommendation', () => {
-    const opp = { ...makeOpp({ title: 'Explained' }), explanation: { summary: 'What is wrong here.', steps: ['First step.', 'Second step.'], caveats: ['Only the shown lines were read.'], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z' } };
+    const explanation = {
+      summary: 'What is wrong here.',
+      findings: [{ location: 'src/a.ts:3', verdict: 'likely_false_positive', reason: 'A generated file.' }],
+      priority: 'High weight from severity, little else.', effort: 'One change; the estimate fits.',
+      steps: ['First step.', 'Second step.'], caveats: ['Only the shown lines were read.'], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z',
+    };
+    const opp = { ...makeOpp({ title: 'Explained' }), explanation };
     const md = generateMarkdownReport([opp as never]);
-    expect(md).toContain('**Explanation** _(written by a language model, claude-opus-5-5, from the evidence; it changes no score, effort or impact)_:');
+    expect(md).toContain('**Explanation** _(written by a language model, claude-opus-5-5, from the evidence; it changes no score, rank, effort or impact)_:');
     expect(md).toContain('> What is wrong here.');
+    expect(md).toContain('- likely false positive: `src/a.ts:3`: A generated file.');
+    expect(md).toContain('_Priority here:_ High weight from severity, little else.');
+    expect(md).toContain('_Effort here:_ One change; the estimate fits.');
     expect(md).toContain('1. First step.\n2. Second step.');
     expect(md).toContain('- Only the shown lines were read.');
     expect(generateMarkdownReport([makeOpp() as never])).not.toContain('**Explanation**');
+  });
+
+  it('shows the brief after the summary, naming opportunities by title, attributed to its model', () => {
+    const a = makeOpp({ title: 'SQL from request input' }) as never as { id: string };
+    const brief = { summary: 'One risk dominates.', start_with: [{ opportunity_id: a.id, why: 'High and small.' }], likely_noise: [], health: 'Its findings carry most points.', model: 'claude-opus-5-5', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'x' };
+    const md = generateMarkdownReport([a as never], { brief });
+    expect(md).toContain("## Brief\n\n_Written by a language model (claude-opus-5-5) on 2026-12-08T00:00:00.000Z from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank._");
+    expect(md).toContain('1. SQL from request input: High and small.');
+    expect(md).toContain('**Health score:** Its findings carry most points.');
+    expect(md).not.toContain('Probably noise');
+    expect(generateMarkdownReport([a as never])).not.toContain('## Brief');
   });
 });

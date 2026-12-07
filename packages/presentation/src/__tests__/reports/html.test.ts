@@ -259,7 +259,7 @@ describe('generateHtmlReport', () => {
       const opps = [makeOpp(), makeOpp(), makeOpp()];
       const html = generateHtmlReport(opps);
       expect(html).toContain('>3<');
-      expect(html).toContain('Total Findings');
+      expect(html).toContain('>Opportunities<');
     });
 
     it('shows severity counts with colors', () => {
@@ -329,7 +329,7 @@ describe('generateHtmlReport', () => {
       expect(html).toContain('<!DOCTYPE html>');
       expect(html).toContain('<html');
       expect(html).toContain('</html>');
-      expect(html).toContain('Total Findings');
+      expect(html).toContain('>Opportunities<');
     });
 
     it('does not render Opportunities heading for empty input', () => {
@@ -364,10 +364,22 @@ describe('generateHtmlReport — hostile input', () => {
 
   it('shows an explanation, attributed to its model, with its text escaped', () => {
     const evil = '<script>alert(3)</script>';
-    const opp = { ...makeOpp({ title: 'Explained' }), explanation: { summary: `Summary ${evil}`, steps: ['First step', `Second ${evil}`], caveats: [], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z' } };
+    const opp = {
+      ...makeOpp({ title: 'Explained' }),
+      explanation: {
+        summary: `Summary ${evil}`, steps: ['First step', `Second ${evil}`], caveats: [], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z',
+        findings: [{ location: `src/${evil}.ts:1`, verdict: 'confirmed', reason: `Reason ${evil}` }], priority: `Priority ${evil}`, effort: `Effort ${evil}`,
+      },
+    };
     const html = generateHtmlReport([opp as never]);
-    expect(html).toContain('Explanation written by a language model (claude-opus-5-5) from the evidence; it changes no score.');
+    expect(html).toContain('Explanation written by a language model (claude-opus-5-5) from the evidence; it changes no score, rank, effort or impact.');
     expect(html).toContain('<li>First step</li>');
+    expect(html).toContain('<em>Priority here:</em> Priority &lt;script&gt;');
     expect(html).not.toContain('<script>alert(3)');
+    // a brief is escaped like the rest
+    const brief = { summary: `Brief ${evil}`, start_with: [{ opportunity_id: 'x', why: `Why ${evil}` }], likely_noise: [], health: `Health ${evil}`, model: 'm', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h' };
+    const withBrief = generateHtmlReport([opp as never], { brief });
+    expect(withBrief).toContain('<h2>Brief</h2>');
+    expect(withBrief).not.toContain('<script>alert(3)');
   });
 });

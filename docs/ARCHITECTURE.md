@@ -99,33 +99,56 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
   schema in tests.
 
-### Explanations (`packages/reasoning`)
+### Reasoning (`packages/reasoning`)
 
-Optional. `explainOpportunities` asks an LLM for a plain-language explanation of
-every open opportunity (four at a time; a decided one keeps the explanation it
-has and is not asked about again). There are at most as many opportunities as
-rules (41), one per rule. The model sees the
-rule's evidence, up to forty locations, a few lines of code around up to four of
-them and the impact measured from runtime evidence, so this text and these
-excerpts are sent to the provider. Excerpts come from `readSourceExcerpt`, which
-reads only regular files inside the checkout and never follows a symbolic link
-(the engine's inventory does not follow them either, and server clones check
-them out as plain files). Claude is called through the official SDK
+Optional, and never the source of a number: findings, ranking, scores, effort
+and impact come from the rules. A language model reads them, at two levels.
+
+**Per opportunity.** `explainOpportunities` asks the model about every open
+opportunity (four at a time; a decided one keeps the explanation it has and is
+not asked about again). There are at most as many opportunities as rules (41),
+one per rule. The model is given the rule id, the evidence, up to forty
+locations, a few lines of code around up to six of them, the impact measured
+from runtime evidence, and the rules' numbers: the priority formula with this
+opportunity's inputs (severity weight, confidence, occurrences, effort hours),
+the effort estimate and how it was made, and the risk of the change. Its rank
+is not given: it moves with other opportunities and would make every
+explanation stale. It answers with a summary; a reading of each location whose
+code it was shown (`confirmed`, `likely_false_positive`, `unclear`, with a
+reason), which is how a person triages findings; what the priority is made of
+and whether this project makes it more or less urgent than its rank; what the
+effort consists of here and whether the estimate looks low or high; a fix plan
+and caveats.
+
+**Per analysis.** `briefProject` then reads the whole analysis: the open
+opportunities in rank order with their numbers and the health points their
+findings add, each explanation's summary and findings check, the decided ones
+counted, and the health index with the previous one. The brief says where to
+start (an order that differs from the rank says why), which opportunities look
+like noise here, and what drives the health index. It may name only the open
+opportunities it was given.
+
+Excerpts come from `readSourceExcerpt`, which reads only regular files inside
+the checkout and never follows a symbolic link (the engine's inventory does not
+follow them either, and server clones check them out as plain files), and are
+sent to the provider with the rest. Claude is called through the official SDK
 (`claude-opus-5-5` by default, explicit effort, no sampling parameters), with
 structured outputs for the answer's shape and server-side refusal fallbacks; a
-declined or cut-off answer is a failure, never a partial explanation. The answer
-is validated with zod, and `ungroundedFigures` rejects any explanation that
-contains a number not present in the input; a rejected answer gets one more
-try, told why.
+declined or cut-off answer is a failure, never a partial one. Every answer is
+validated with zod; `ungroundedFigures` rejects one that contains a number not
+present in its input, an explanation must read each shown location exactly
+once, and a brief must name only open opportunities; a rejected answer gets one
+more try, told why.
 
-Each explanation carries the SHA-256 of its input. A later run reuses it while
-the input is unchanged (the model is not asked again) and drops it once the
-input changes, even when explanations are off, so no explanation describes code
-that is no longer there. The server reports progress per explanation and records
-what the step did with each run (`explanations` in the analysis history:
-written, reused, failed, stale dropped, model, first error, each failure with
-its opportunity, and the tokens the model read and wrote). An open opportunity
-without an explanation says why on its page. Nothing else depends on it.
+Each explanation and brief carries the SHA-256 of its input. A later run reuses
+it while the input is unchanged (the model is not asked again) and drops it
+once the input changes, even when the step is off, so nothing describes code or
+numbers that are no longer there. The server reports progress and records what
+the step did with each run (`explanations` in the analysis history: written,
+reused, failed, stale dropped, model, first error, each failure with its
+opportunity, the brief's status, and the tokens the model read and wrote). An
+open opportunity without an explanation says why on its page. Nothing else
+depends on it.
 
 ## Server (`apps/server`)
 

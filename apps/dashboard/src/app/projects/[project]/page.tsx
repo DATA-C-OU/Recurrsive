@@ -7,12 +7,12 @@
  */
 
 import Link from 'next/link';
-import { Rocket } from 'lucide-react';
+import { Bot, Rocket } from 'lucide-react';
 import { Page, Section, Stat } from '@/components/page';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { useCurrentProject, useProjects } from '@/lib/projects-context';
+import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
 import HealthChart from '@/components/health-chart';
@@ -20,6 +20,7 @@ import OpportunitiesList from '@/components/opportunities-list';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
 import { useApi } from '@/hooks/useApi';
 import {
+  getAnalysisBrief,
   getAnalysisHistory,
   getFindingsSummary,
   getHealthScore,
@@ -27,6 +28,7 @@ import {
   getOpportunities,
   getComplianceReport,
   getPerformanceMetrics,
+  type BriefItem,
   type ExplanationOutcome,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
@@ -61,6 +63,68 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
   );
 }
 
+/**
+ * The model's brief of the latest analysis: where to start, what looks like
+ * noise here and what drives the health index, read from the rule engine's
+ * numbers and the explanations. Shown only when the analysis has one; a brief
+ * that failed says why.
+ */
+function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) {
+  const brief = useApi(() => getAnalysisBrief(), []);
+  const href = useProjectHref();
+  if (brief.loading || brief.error) return null;
+  const b = brief.data;
+  if (!b) {
+    return outcome?.brief?.status === 'failed' ? (
+      <p className="text-sm text-amber-200" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
+    ) : null;
+  }
+  const item = (i: BriefItem) => (
+    <>
+      <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-blue-300 hover:underline">
+        {i.title}
+      </Link>
+      <span className="ml-2 text-xs text-text-secondary">
+        {i.rank !== null ? `rank ${i.rank}` : `decided since: ${humanize(i.status)}`}
+      </span>
+      <span className="block text-text-secondary">{i.why}</span>
+    </>
+  );
+  return (
+    <Section
+      title="Brief"
+      className="border border-purple-500/30 bg-purple-500/[0.06]"
+      description={
+        <span className="inline-flex flex-wrap items-center gap-1" data-testid="brief-label">
+          <Bot className="h-4 w-4" aria-hidden="true" />
+          Written by a language model ({b.model}) on {formatDateTime(b.generated_at)} from this analysis: the rule engine&apos;s numbers and the
+          explanations read together. It changes no number or rank.
+        </span>
+      }
+    >
+      <p className="text-sm text-text-primary">{b.summary}</p>
+      <h3 className="mt-4 text-sm font-semibold text-text-primary">Start with</h3>
+      <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm" data-testid="brief-start">
+        {b.start_with.map((i) => (
+          <li key={i.opportunity_id}>{item(i)}</li>
+        ))}
+      </ol>
+      {b.likely_noise.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-semibold text-text-primary">Probably noise here</h3>
+          <ul className="mt-1 list-disc space-y-2 pl-5 text-sm" data-testid="brief-noise">
+            {b.likely_noise.map((i) => (
+              <li key={i.opportunity_id}>{item(i)}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 className="mt-4 text-sm font-semibold text-text-primary">Health score</h3>
+      <p className="mt-1 text-sm text-text-primary">{b.health}</p>
+    </Section>
+  );
+}
+
 function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
   const health = useApi(() => getHealthScore(), []);
   const summary = useApi(() => getFindingsSummary(), []);
@@ -75,6 +139,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
         {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
       </p>
       <ExplanationsLine outcome={lastRun.explanations} />
+      <BriefSection outcome={lastRun.explanations} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <DataView state={health} loadingLabel="Loading health score…">

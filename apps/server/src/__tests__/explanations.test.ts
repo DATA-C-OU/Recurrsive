@@ -24,20 +24,42 @@ import { startGitServer, type GitServer } from './helpers/git-server.js';
 let app: FastifyInstance;
 let git: GitServer;
 let model: Server;
-let calls: Array<{ path: string; body: { model: string; messages: Array<{ content: string }> } }> = [];
+type ModelRequest = { path: string; body: { model: string; system?: string; messages: Array<{ content: string }> } };
+/** Explanation requests (one per opportunity asked about). */
+let calls: ModelRequest[] = [];
+/** Brief requests (one per analysis that writes one). */
+const briefCalls: ModelRequest[] = [];
 let modelStatus = 200;
 const admin = { authorization: `Bearer ${createToken('reason-admin', 'admin')}` };
 
-const ANSWER = JSON.stringify({
-  summary: 'The code at the given location does what the rule describes, which matters for this project.',
-  steps: ['Change the call at the given location as the rule recommends.', 'Re-run the analysis to confirm it is gone.'],
-  caveats: ['Only the lines shown were read.'],
-});
+/** An explanation that reads each location whose code it was shown, as the step requires. */
+function answer(input: string): string {
+  const shown = [...input.matchAll(/^Code at (\S+):$/gm)].map((m) => m[1]!);
+  return JSON.stringify({
+    summary: 'The code at the given location does what the rule describes, which matters for this project.',
+    findings: shown.map((location) => ({ location, verdict: 'confirmed', reason: 'The shown line does what the rule describes.' })),
+    priority: 'Its weight comes from its severity and confidence; nothing here makes it more urgent than its rank.',
+    effort: 'A change at each location and a re-run; the estimate fits the code shown.',
+    steps: ['Change the call at the given location as the rule recommends.', 'Re-run the analysis to confirm it is gone.'],
+    caveats: ['Only the lines shown were read.'],
+  });
+}
 
-function message() {
+/** A brief naming the first open opportunity it was given. */
+function brief(input: string): string {
+  const first = /^#1 \[([0-9a-f-]+)\]/m.exec(input)?.[1] ?? 'none';
+  return JSON.stringify({
+    summary: 'One analysis of a small repository; its open opportunities are listed in rank order with their readings.',
+    start_with: [{ opportunity: first, why: 'Ranked first and confirmed where its code was read.' }],
+    likely_noise: [],
+    health: 'The findings of the first opportunity carry the most health points of this analysis.',
+  });
+}
+
+function message(text: string) {
   return {
     id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5',
-    content: [{ type: 'text', text: ANSWER }], stop_reason: 'end_turn', stop_sequence: null,
+    content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null,
     usage: { input_tokens: 400, output_tokens: 120 },
   };
 }
@@ -55,7 +77,7 @@ async function analyse(includeReasoning: boolean) {
   }
   const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
   const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; tags: string[]; explanation?: { model: string; input_hash?: string; summary: string } }>;
-  return { run: history[0], opportunities, messages: [...messages] };
+  return { run: history[0], opportunities, messages: [...messages], projectId };
 }
 
 beforeAll(async () => {
@@ -63,14 +85,17 @@ beforeAll(async () => {
     let raw = '';
     req.on('data', (c: Buffer) => (raw += c.toString()));
     req.on('end', () => {
-      calls.push({ path: req.url ?? '', body: JSON.parse(raw || '{}') });
+      const request: ModelRequest = { path: req.url ?? '', body: JSON.parse(raw || '{}') };
+      const isBrief = String(request.body.system ?? '').startsWith('You brief');
+      (isBrief ? briefCalls : calls).push(request);
+      const input = request.body.messages[0]?.content ?? '';
       // a little latency, so the progress of the step can be seen
       setTimeout(() => {
         if (modelStatus !== 200) {
           res.writeHead(modelStatus, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
           return;
         }
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message()));
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message(isBrief ? brief(input) : answer(input))));
       }, 40);
     });
   });
@@ -131,9 +156,11 @@ describe('the explanation step of an analysis', () => {
     expect(first.messages.some((m) => /^Explained \d+ of \d+ open opportunities…$/.test(m))).toBe(true);
     expect(first.run).toMatchObject({
       status: 'success', includeReasoning: true,
-      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', usage: { input_tokens: 400 * n, output_tokens: 120 * n } },
+      // n explanations and one brief
+      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', usage: { input_tokens: 400 * (n + 1), output_tokens: 120 * (n + 1) }, brief: { status: 'written' } },
     });
     expect(first.run.explanations.failures).toBeUndefined();
+    expect(first.messages).toContain('Writing the brief of this analysis…');
     const explained = first.opportunities.filter((o) => o.explanation);
     expect(explained).toHaveLength(n);
     expect(explained.every((o) => o.explanation!.model === 'claude-opus-5-5' && /^[0-9a-f]{64}$/.test(o.explanation!.input_hash ?? ''))).toBe(true);
@@ -144,9 +171,28 @@ describe('the explanation step of an analysis', () => {
     const again = await analyse(true);
     expect(calls).toHaveLength(0);
     expect(again.run.explanations).toMatchObject({ explained: 0, reused: first.run.explanations.considered, failed: 0 });
-    expect(again.run.explanations.usage).toBeUndefined(); // nothing was sent
+    // the brief is written once more: it now has a previous analysis to compare with (the health index, unchanged)
+    expect(again.run.explanations.brief).toEqual({ status: 'written' });
+    expect(briefCalls.at(-1)!.body.messages[0]!.content).toMatch(/of 100; previous analysis \d+\./);
+    const briefsSent = briefCalls.length;
+    const third = await analyse(true);
+    expect(calls).toHaveLength(0);
+    expect(third.run.explanations).toMatchObject({ explained: 0, failed: 0, brief: { status: 'reused' } });
+    expect(briefCalls).toHaveLength(briefsSent); // same input: not asked again
+    expect(third.run.explanations.usage).toBeUndefined(); // nothing was sent
     expect(again.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort())
       .toEqual(first.opportunities.filter((o) => o.explanation).map((o) => o.explanation!.input_hash).sort());
+  });
+
+  it('the brief names the opportunities it starts with, with their current title, rank and status', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/analysis/brief?project=${first.projectId}`, headers: admin });
+    expect(res.statusCode).toBe(200);
+    const brief = res.json().data;
+    const top = first.opportunities[0]!;
+    expect(brief).toMatchObject({ model: 'claude-opus-5-5', start_with: [{ opportunity_id: top.id, rank: 1, status: 'proposed', title: (top as unknown as { title: string }).title }], likely_noise: [] });
+    expect(briefCalls[0]!.body.messages[0]!.content).toMatch(/^Health index \(rule engine\): \d+ of 100/m);
+    // the rules' ranking reaches the API too
+    expect((first.opportunities[0] as unknown as { ranking: { rank: number } }).ranking.rank).toBe(1);
   });
 
   it('only the opportunity whose code changed is explained again', async () => {
@@ -164,6 +210,9 @@ describe('the explanation step of an analysis', () => {
     const off = await analyse(false);
     expect(calls).toHaveLength(0);
     expect(off.run.explanations).toMatchObject({ requested: false, explained: 0, stale_dropped: 1 });
+    expect(off.run.explanations.brief).toBeUndefined();
+    // the analysis changed and nothing rewrote the brief: it no longer describes it, so it is not served
+    expect((await app.inject({ method: 'GET', url: `/api/v1/analysis/brief?project=${off.projectId}`, headers: admin })).json().data).toBeNull();
     const token = off.opportunities.find((o) => o.tags.includes('security.insecure-random-token'));
     expect(token?.explanation).toBeUndefined();
     expect(off.opportunities.filter((o) => o.explanation)).toHaveLength(first.run.explanations.considered - 1);

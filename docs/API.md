@@ -37,6 +37,11 @@ reports on one project (`projectId` is its id or slug, required); `schedule` is 
 
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.
+Every opportunity the API returns (list, detail, a decision's answer) carries
+`ranking`: `{ rank, of, severity_weight, confidence, occurrences, effort_hours,
+priority, score }`, its rank among the open ones (`null` when closed) and the
+inputs of the one ranking formula, severity weight × confidence × (1 +
+log2(occurrences)) / √max(1, effort hours), with score = 1 − e^(−priority/10).
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next
@@ -90,16 +95,35 @@ most 4 MB, 10 s.
 
 Explanations: with `include_reasoning` (or the analysis setting
 `enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
-gets an `explanation` (`summary`, `steps`, `caveats`, `model`, `generated_at`,
-`input_hash`); one whose input (evidence, locations, code at its first
-locations) is unchanged keeps its explanation without asking the model again.
+gets an `explanation` (`summary`, `findings`, `priority`, `effort`, `steps`,
+`caveats`, `model`, `generated_at`, `input_hash`): `findings` reads each
+location whose code the model was shown (`confirmed`, `likely_false_positive`
+or `unclear`, with a reason), `priority` says what its priority is made of and
+whether the project makes it more or less urgent than its rank, `effort` what
+the work consists of and whether the estimate looks low or high. The model
+changes no number or rank; an answer with a figure that is not in its input,
+or that does not read each shown location exactly once, is rejected. One whose
+input (evidence, locations, code at its first locations, the rules' numbers)
+is unchanged keeps its explanation without asking the model again.
+
+The brief: after the explanations, the model reads the whole analysis (the
+ranked open opportunities, their explanations, the health index and the points
+each opportunity's findings add to it) and writes a brief, which
+`GET /api/v1/analysis/brief` returns: `{ summary, start_with, likely_noise,
+health, model, generated_at, input_hash }`, each item `{ opportunity_id, why,
+title, status, rank }` with the opportunity's current title, rank and status,
+or `null` when the latest analysis has none. It is reused while its input is
+unchanged; without explanations asked for, the previous brief is kept only
+while it still describes the analysis.
+
 Each run in `/api/v1/analysis/history` records what the step did:
 `explanations: { requested, considered, explained, reused, failed,
-stale_dropped, model?, error?, failures?, usage? }`, where `considered` is the
-number of open opportunities, `failures` lists each opportunity left without an
-explanation and why (the next run tries again), and `usage` the tokens the model
-read and wrote (`input_tokens`, `output_tokens`). A failed step never fails the
-analysis.
+stale_dropped, model?, error?, failures?, usage?, brief? }`, where `considered`
+is the number of open opportunities, `failures` lists each opportunity left
+without an explanation and why (the next run tries again), `usage` the tokens
+the model read and wrote for explanations and brief together (`input_tokens`,
+`output_tokens`), and `brief` `{ status: written | reused | failed | none,
+error? }`. A failed step never fails the analysis.
 
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.

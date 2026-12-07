@@ -31,7 +31,7 @@ export const SEVERITY_WEIGHT: Record<Severity, number> = {
  * need no more work, so they rank below every open one.
  */
 export function priority(opp: Opportunity): number {
-  if (opp.status === 'validated' || opp.status === 'rejected' || opp.status === 'archived') return 0;
+  if (isClosed(opp)) return 0;
   const occurrences = Math.max(1, opp.locations.length);
   const hours = Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8);
   return (SEVERITY_WEIGHT[opp.severity] * opp.confidence * (1 + Math.log2(occurrences))) / Math.sqrt(hours);
@@ -40,6 +40,54 @@ export function priority(opp: Opportunity): number {
 /** Display score in [0, 1) derived from {@link priority}. */
 export function computeScore(opp: Opportunity): number {
   return Math.round((1 - Math.exp(-priority(opp) / 10)) * 1000) / 1000;
+}
+
+/** What an opportunity's priority is made of: the inputs of {@link priority} as it used them, and the result. */
+export interface PriorityBreakdown {
+  /** {@link SEVERITY_WEIGHT} of its severity. */
+  severity_weight: number;
+  /** Detection confidence, 0–1. */
+  confidence: number;
+  /** Its locations (at least 1). */
+  occurrences: number;
+  /** Effort in hours, floored at one hour. */
+  effort_hours: number;
+  /** {@link priority}, to two decimals (0 when closed). */
+  priority: number;
+  /** {@link computeScore}, in [0, 1). */
+  score: number;
+}
+
+/** Where an opportunity ranks and why: its rank among the open ones (none when closed) and its priority's inputs. */
+export interface Ranking extends PriorityBreakdown {
+  /** 1 for the highest priority open opportunity; null for a closed one. */
+  rank: number | null;
+  /** How many opportunities are open. */
+  of: number;
+}
+
+/** The inputs and result of {@link priority} for one opportunity. */
+export function priorityBreakdown(opp: Opportunity): PriorityBreakdown {
+  return {
+    severity_weight: SEVERITY_WEIGHT[opp.severity],
+    confidence: opp.confidence,
+    occurrences: Math.max(1, opp.locations.length),
+    effort_hours: Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8),
+    priority: Math.round(priority(opp) * 100) / 100,
+    score: computeScore(opp),
+  };
+}
+
+/** Each opportunity's {@link Ranking}, by ID, ranked as {@link rankOpportunities} ranks them. */
+export function rankingOf(opportunities: readonly Opportunity[]): Map<string, Ranking> {
+  const ranked = rankOpportunities(opportunities);
+  const of = ranked.filter((o) => !isClosed(o)).length;
+  let rank = 0;
+  return new Map(ranked.map((o) => [o.id, { ...priorityBreakdown(o), rank: isClosed(o) ? null : ++rank, of }]));
+}
+
+function isClosed(opp: Opportunity): boolean {
+  return opp.status === 'validated' || opp.status === 'rejected' || opp.status === 'archived';
 }
 
 /**

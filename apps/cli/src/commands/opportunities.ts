@@ -14,7 +14,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { OpportunityManager, type ExportFormat } from '@recurrsive/opportunities';
+import { OpportunityManager, rankingOf, type ExportFormat, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
   header,
@@ -84,7 +84,7 @@ async function saveOpportunities(
  *
  * @param opp - The opportunity to format.
  */
-function printDetail(opp: Opportunity): void {
+function printDetail(opp: Opportunity, ranking?: Ranking): void {
   console.log('');
   console.log(bold(`  ${opp.title}`));
   console.log(`  ${dim(opp.id)}`);
@@ -103,6 +103,17 @@ function printDetail(opp: Opportunity): void {
   const effortAssumption = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
   if (effortAssumption) console.log(dim(`              ${effortAssumption}`));
   console.log(`  ${bold('Risk:')}       ${opp.risk.level}`);
+  if (ranking) {
+    console.log(
+      `  ${bold('Priority:')}   ` +
+        (ranking.rank !== null
+          ? `rank ${ranking.rank} of ${ranking.of} open, score ${ranking.score.toFixed(2)}`
+          : 'not ranked (decided)'),
+    );
+    if (ranking.rank !== null) {
+      console.log(dim(`              ${opp.severity} weight ${ranking.severity_weight} × confidence ${Math.round(ranking.confidence * 100)}% × (1 + log2 ${ranking.occurrences}) / √${ranking.effort_hours}h = ${ranking.priority.toFixed(2)}`));
+    }
+  }
   console.log('');
 
   header('Problem');
@@ -303,12 +314,12 @@ export function registerOpportunitiesCommand(program: Command): void {
                 o.title.toLowerCase().includes(opts.detail!.toLowerCase()),
             );
             if (match) {
-              printDetail(match);
+              printDetail(match, rankingOf(manager.list()).get(match.id));
             } else {
               error(`Opportunity not found: ${opts.detail}`);
             }
           } else {
-            printDetail(opp);
+            printDetail(opp, rankingOf(manager.list()).get(opp.id));
           }
           return;
         }

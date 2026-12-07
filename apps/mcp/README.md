@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 27 tools, 11 resources and 14 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 28 tools, 11 resources and 14 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -83,7 +83,7 @@ Local (run `analyze_project` first):
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to every open opportunity |
+| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity or category |
@@ -104,6 +104,7 @@ Server-backed (role needed on the server):
 | `list_projects` | Projects with repository, language, frameworks, latest health score and last analysis | viewer |
 | `get_project` | One project by ID | viewer |
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analysed ones | viewer |
+| `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |

@@ -34,9 +34,16 @@ function opp(id: string): Opportunity {
 
 const good = JSON.stringify({
   summary: 'The calls in src/ai.ts wait up to the SDK default of 10 minutes, so a stalled response blocks the request.',
+  findings: [],
+  priority: 'Medium severity at high confidence in one place, with a small fix: it ranks on breadth and ease rather than risk.',
+  effort: 'One constructor option and its error handling; the estimate fits a single call site.',
   steps: ['Construct the client with a timeout.', 'Handle the timeout error in src/ai.ts line 42.'],
   caveats: [],
 });
+
+/** A valid answer with some parts replaced. */
+const answer = (parts: Record<string, unknown>) => JSON.stringify({ ...JSON.parse(good), ...parts });
+const READ_42 = [{ location: 'src/ai.ts:42', verdict: 'confirmed', reason: 'The client call passes no timeout option.' }];
 
 /** Records what the explanation step sends (the model's side is a fixed answer). */
 class RecordingAdapter implements LLMAdapter {
@@ -70,13 +77,12 @@ describe('explanations that are rejected once', () => {
 
 describe('explanations with the code at hand', () => {
   it('sends excerpts of the code with the evidence and asks for the schema, with no sampling parameters', async () => {
-    const answer = JSON.stringify({ summary: 'The call at src/ai.ts line 42 passes no timeout, so it can wait up to 600000 ms on a stalled response.', steps: ['Pass a timeout.'], caveats: [] });
-    const recording = new RecordingAdapter(answer);
+    const recording = new RecordingAdapter(answer({ summary: 'The call at src/ai.ts line 42 passes no timeout, so it can wait up to 600000 ms on a stalled response.', findings: READ_42 }));
     const r = await explainOpportunities([opp('a')], recording, { excerpt: (file, line) => `   42 | await client.messages.create({ timeout: 600000 }) // ${file}:${line}` });
     expect(r.explained).toBe(1); // 600000 is grounded: it is in the excerpt
     const { messages, options } = recording.sent[0]!;
     expect(messages[1]!.content).toContain('Code at src/ai.ts:42:');
-    expect(options).toMatchObject({ response_format: 'json', json_schema: { type: 'object', required: ['summary', 'steps', 'caveats'] } });
+    expect(options).toMatchObject({ response_format: 'json', json_schema: { type: 'object', required: ['summary', 'findings', 'priority', 'effort', 'steps', 'caveats'] } });
     expect(options).not.toHaveProperty('temperature');
   });
 });
@@ -94,7 +100,7 @@ describe('explainOpportunities', () => {
   });
 
   it('rejects explanations that invent figures', async () => {
-    const invented = JSON.stringify({ summary: 'Fixing this saves $40,000 per year and cuts latency by 35% for users.', steps: ['Do it.'], caveats: [] });
+    const invented = answer({ summary: 'Fixing this saves $40,000 per year and cuts latency by 35% for users.' });
     const r = await explainOpportunities([opp('a')], adapter([invented]));
     expect(r.explained).toBe(0);
     expect(r.failed[0]?.error).toMatch(/figures not present/);
@@ -148,7 +154,7 @@ describe('explanations across analyses', () => {
   const code = (body: string) => (_file: string, line: number) => `   ${line} | ${body}`;
 
   it('reuses an explanation while its input is unchanged, and asks again once the code changes', async () => {
-    const first = new RecordingAdapter(good);
+    const first = new RecordingAdapter(answer({ findings: READ_42 }));
     const one = await explainOpportunities([opp('a')], first, { excerpt: code('await client.messages.create({})') });
     expect(one).toMatchObject({ explained: 1, reused: 0, model: 'recorded' });
     expect(one.opportunities[0]!.explanation!.input_hash).toMatch(/^[0-9a-f]{64}$/);
@@ -161,7 +167,7 @@ describe('explanations across analyses', () => {
     expect(two.opportunities[0]!.explanation).toEqual(one.opportunities[0]!.explanation);
 
     // the code at the location changed → asked again
-    const third = new RecordingAdapter(good);
+    const third = new RecordingAdapter(answer({ findings: READ_42 }));
     const three = await explainOpportunities(one.opportunities, third, { excerpt: code('await client.messages.create({ timeout: 60_000 })') });
     expect(third.sent).toHaveLength(1);
     expect(three).toMatchObject({ explained: 1, reused: 0 });
@@ -191,7 +197,51 @@ describe('explanations across analyses', () => {
   });
 });
 
+describe('the findings the model checks', () => {
+  const excerpt = (_file: string, line: number) => `   ${line} | await client.messages.create({})`;
+
+  it('reads each location whose code is shown exactly once; an answer that skips one or names another gets one more try, told which', async () => {
+    const two = { ...opp('a'), locations: [{ file: 'src/ai.ts', start_line: 42 }, { file: 'src/chat.ts', start_line: 7 }] };
+    const both = [...READ_42, { location: 'src/chat.ts:7', verdict: 'likely_false_positive', reason: 'The call is in a test fixture that never runs in production.' }];
+    const recording = new RecordingAdapter('unused');
+    const answers = [answer({ findings: [READ_42[0], { location: 'src/other.ts:1', verdict: 'confirmed', reason: 'Not shown at all.' }] }), answer({ findings: both })];
+    recording.chat = async (messages, options) => {
+      recording.sent.push({ messages: [...messages], options });
+      return { content: answers[recording.sent.length - 1]!, model: 'recorded', finish_reason: 'end_turn', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
+    };
+    const r = await explainOpportunities([two], recording, { excerpt });
+    expect(r.explained).toBe(1);
+    expect(recording.sent[1]!.messages.at(-1)!.content).toMatch(/not shown: src\/other\.ts:1; missing: src\/chat\.ts:7/);
+    expect(r.opportunities[0]!.explanation!.findings.map((f) => `${f.location} ${f.verdict}`)).toEqual(['src/ai.ts:42 confirmed', 'src/chat.ts:7 likely_false_positive']);
+  });
+
+  it('with no code shown, reads no location', async () => {
+    const r = await explainOpportunities([opp('a')], adapter([answer({ findings: READ_42 })]));
+    expect(r.failed[0]?.error).toMatch(/exactly once \(none\); not shown: src\/ai\.ts:42/);
+  });
+
+  it('holds the priority and effort readings to the evidence like the rest', async () => {
+    const r = await explainOpportunities([opp('a')], adapter([answer({ effort: 'Realistically this takes about 300 hours of work.' })]));
+    expect(r.failed[0]?.error).toMatch(/figures not present in the evidence: 300/);
+  });
+});
+
 describe('what the model is given', () => {
+  it('the priority as the rules computed it, and the effort and how it was estimated', () => {
+    const o = { ...opp('a'), assumptions: ['Effort = 1h + 0.75h × 1 occurrence(s) = 1.75h (rule estimate, not measured).'] };
+    const input = explanationInput(o);
+    // medium weight 3 × 0.85 × (1 + log2 1) ÷ √1.75 = 1.93
+    expect(input).toContain('Priority (rule engine; open opportunities are ranked by it): severity weight 3 (medium) × confidence 0.85 × (1 + log2 of 1 occurrences) ÷ √1.75 effort hours = 1.93; score 0.175');
+    expect(input).toContain('Effort (rule engine): 1.75 hours, size XS. Effort = 1h + 0.75h × 1 occurrence(s) = 1.75h (rule estimate, not measured).');
+    expect(input).toContain('Risk of the change: medium');
+    expect(input).not.toMatch(/rank \d+ of/i); // its rank moves with other opportunities: never part of its input
+  });
+
+  it('deciding an opportunity does not change its input, so its explanation stays', () => {
+    const o = opp('a');
+    expect(explanationInput({ ...o, status: 'rejected' })).toBe(explanationInput(o));
+  });
+
   it('names the rule, so a suppression it suggests can be used as written', () => {
     const o = { ...opp('a'), reasoning: { ...opp('a').reasoning, proposer: 'rule:ai.llm-call-without-timeout' } };
     expect(explanationInput(o)).toContain('Rule id: ai.llm-call-without-timeout');
@@ -215,7 +265,7 @@ describe('what the model is given', () => {
       },
     };
     expect(explanationInput(quantified)).toContain('Measured impact (from runtime evidence): AI spend these calls are part of: 0–4.98 USD per day');
-    const answer = JSON.stringify({ summary: 'These calls are part of an AI spend measured at up to $4.98 per day, so a runaway answer costs money.', steps: ['Cap the output.'], caveats: [] });
-    expect((await explainOpportunities([quantified], new RecordingAdapter(answer))).explained).toBe(1);
+    const spend = answer({ summary: 'These calls are part of an AI spend measured at up to $4.98 per day, so a runaway answer costs money.' });
+    expect((await explainOpportunities([quantified], new RecordingAdapter(spend))).explained).toBe(1);
   });
 });

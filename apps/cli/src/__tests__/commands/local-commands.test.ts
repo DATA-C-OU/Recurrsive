@@ -89,7 +89,7 @@ describe('commands on real analyze output', () => {
 
     expect((await run(dir, 'report', '--format', 'html')).exitCode).toBe(0);
     const html = await readFile(join(dir, '.recurrsive', 'reports', 'report.html'), 'utf-8');
-    expect(html).toContain('Total Opportunities');
+    expect(html).toContain('<div class="stat-label">Opportunities</div>');
     expect(html).not.toContain('Total Findings');
 
     expect((await run(dir, 'report', '--format', 'sarif')).exitCode).toBe(0);

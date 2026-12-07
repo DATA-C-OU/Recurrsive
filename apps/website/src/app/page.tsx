@@ -231,7 +231,7 @@ export default function HomePage() {
               ['Confidence you can check', 'Every finding carries the rule’s stated precision and the basis for it, adjusted by your team’s own accept and reject decisions.'],
               ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence), shown next to the estimate and labelled as an estimate.'],
               ['Impact only from evidence', 'When there is no data to measure an effect, the opportunity says “not quantified” and names the data that would quantify it.'],
-              ['Language models are optional', 'With a key configured they write plain-language explanations; any explanation containing a figure not found in the evidence is rejected.'],
+              ['A model that reads, never invents', 'With a key configured, a language model checks each finding against the code, says what each priority and effort mean in your project, and writes a brief of where to start. It changes no number; any answer with a figure not in the evidence is rejected.'],
             ].map(([title, text]) => (
               <div key={title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
                 <h3 style={{ marginBottom: 'var(--space-sm)' }}>{title}</h3>

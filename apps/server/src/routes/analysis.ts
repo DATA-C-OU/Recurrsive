@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { rankingOf } from '@recurrsive/opportunities';
 import { projects, projectState, HttpError } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -108,5 +109,26 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   app.get('/api/v1/analysis/history', { preHandler: [authMiddleware] }, async (request, reply) => {
     const history = (await projectState(request)).getAnalysisHistory();
     return reply.send({ data: [...history].reverse(), total: history.length });
+  });
+
+  /**
+   * GET /api/v1/analysis/brief
+   *
+   * The model's brief of the selected project's latest analysis (where to
+   * start, likely noise, what drives the health index), or null when there is
+   * none; each opportunity it names comes with its current title, rank and
+   * status (a person may have decided it since).
+   */
+  app.get('/api/v1/analysis/brief', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
+    const brief = state.getAnalysisCache()?.brief;
+    if (!brief) return reply.send({ data: null });
+    const manager = state.getOpportunities();
+    const ranking = rankingOf(manager.list());
+    const named = (items: Array<{ opportunity_id: string; why: string }>) => items.flatMap((i) => {
+      const o = manager.get(i.opportunity_id);
+      return o ? [{ ...i, title: o.title, status: o.status, rank: ranking.get(o.id)?.rank ?? null }] : [];
+    });
+    return reply.send({ data: { ...brief, start_with: named(brief.start_with), likely_noise: named(brief.likely_noise) } });
   });
 }

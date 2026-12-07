@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from '@recurrsive/core';
-import type { Opportunity, Severity, MaturityScore } from '@recurrsive/core';
+import type { Opportunity, Severity, MaturityScore, ProjectBrief } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // Report options
@@ -24,6 +24,8 @@ export interface HtmlReportOptions {
   maturityScores?: MaturityScore[];
   /** Maximum number of detailed opportunity cards. */
   maxCards?: number;
+  /** The model's brief of the analysis, shown after the health score when there is one. */
+  brief?: ProjectBrief;
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +212,7 @@ export function generateHtmlReport(
     healthScore,
     maturityScores,
     maxCards = 20,
+    brief,
   } = options;
 
   // Compute severity counts
@@ -257,7 +260,7 @@ export function generateHtmlReport(
 
   // Stats grid
   parts.push('<div class="stat-grid">');
-  parts.push(`<div class="stat"><div class="stat-value">${opportunities.length}</div><div class="stat-label">Total Findings</div></div>`);
+  parts.push(`<div class="stat"><div class="stat-value">${opportunities.length}</div><div class="stat-label">Opportunities</div></div>`);
   for (const sev of SEVERITY_ORDER) {
     if (sevCounts[sev] > 0) {
       parts.push(`<div class="stat"><div class="stat-value" style="color:${SEVERITY_COLOR[sev]}">${sevCounts[sev]}</div><div class="stat-label">${sev}</div></div>`);
@@ -275,6 +278,21 @@ export function generateHtmlReport(
     parts.push(`<h3 style="font-size:1.3rem">${label}</h3>`);
     parts.push(`<p style="color:var(--text-secondary)">Your project health score is <strong>${healthScore}/100</strong>.</p>`);
     parts.push('</div></div>');
+  }
+
+  // The model's brief: where to start, likely noise, what drives the health index
+  if (brief && typeof brief.summary === 'string' && Array.isArray(brief.start_with)) {
+    const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
+    parts.push('<h2>Brief</h2>');
+    parts.push('<div class="card explanation">');
+    parts.push(`<p class="explanation-by">Written by a language model (${esc(brief.model)}) from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank.</p>`);
+    parts.push(`<p>${esc(brief.summary)}</p>`);
+    parts.push(`<p><strong>Start with</strong></p><ol>${brief.start_with.map((i) => `<li><strong>${esc(titled(i.opportunity_id))}</strong>: ${esc(i.why)}</li>`).join('')}</ol>`);
+    if (Array.isArray(brief.likely_noise) && brief.likely_noise.length > 0) {
+      parts.push(`<p><strong>Probably noise here</strong></p><ul>${brief.likely_noise.map((i) => `<li><strong>${esc(titled(i.opportunity_id))}</strong>: ${esc(i.why)}</li>`).join('')}</ul>`);
+    }
+    parts.push(`<p><strong>Health score:</strong> ${esc(brief.health)}</p>`);
+    parts.push('</div>');
   }
 
   // Category breakdown chart
@@ -314,8 +332,13 @@ export function generateHtmlReport(
       const ex = opp.explanation;
       if (ex && typeof ex.summary === 'string' && Array.isArray(ex.steps)) {
         parts.push('<div class="explanation">');
-        parts.push(`<p class="explanation-by">Explanation written by a language model (${esc(ex.model)}) from the evidence; it changes no score.</p>`);
+        parts.push(`<p class="explanation-by">Explanation written by a language model (${esc(ex.model)}) from the evidence; it changes no score, rank, effort or impact.</p>`);
         parts.push(`<p>${esc(ex.summary)}</p>`);
+        if (Array.isArray(ex.findings) && ex.findings.length > 0) {
+          parts.push(`<ul>${ex.findings.map((f) => `<li>${esc(String(f.verdict).replace(/_/g, ' '))}: <code>${esc(f.location)}</code>: ${esc(f.reason)}</li>`).join('')}</ul>`);
+        }
+        if (typeof ex.priority === 'string') parts.push(`<p><em>Priority here:</em> ${esc(ex.priority)}</p>`);
+        if (typeof ex.effort === 'string') parts.push(`<p><em>Effort here:</em> ${esc(ex.effort)}</p>`);
         if (ex.steps.length > 0) parts.push(`<ol>${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`);
         parts.push('</div>');
       }
