@@ -62,6 +62,7 @@ What the code does today:
 ## Security Scanning
 
 CI analyses this repository with Recurrsive itself and keeps the SARIF report
-as a build artifact. Dependabot, secret scanning and code scanning are not
-configured for this repository yet; dependencies are checked with
-`pnpm audit --prod` when they are upgraded (docs/ROADMAP.md, "Dependencies").
+as a build artifact. GitHub's Dependabot alerts and security updates are on
+for this repository (they open pull requests against `main`); dependencies are
+also checked with `pnpm audit --prod` when they are upgraded (docs/ROADMAP.md,
+"Dependencies"). Code scanning is not configured.
