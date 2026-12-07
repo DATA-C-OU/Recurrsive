@@ -10,7 +10,8 @@ ranks or estimates anything.
 explain the opportunities it is given (four at a time), or those `select`
 picks: the server and MCP explain every open one, in rank order:
 
-- **Input**: the opportunity's title, findings, rule rationale and guidance,
+- **Input**: the opportunity's title, rule id (so a suppression it suggests
+  names the rule), findings, rule rationale and guidance,
   up to forty locations, a few numbered lines of code around up to four of
   them (`readSourceExcerpt`, which reads only regular files inside the
   checkout and never follows a symbolic link), and the impact measured from

@@ -192,6 +192,11 @@ describe('explanations across analyses', () => {
 });
 
 describe('what the model is given', () => {
+  it('names the rule, so a suppression it suggests can be used as written', () => {
+    const o = { ...opp('a'), reasoning: { ...opp('a').reasoning, proposer: 'rule:ai.llm-call-without-timeout' } };
+    expect(explanationInput(o)).toContain('Rule id: ai.llm-call-without-timeout');
+  });
+
   it('every location up to forty, so the fix plan can cover them all', () => {
     const many = { ...opp('a'), locations: Array.from({ length: 45 }, (_, i) => ({ file: `src/f${i}.ts`, start_line: i + 1 })) };
     const input = explanationInput(many);

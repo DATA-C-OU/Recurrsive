@@ -45,7 +45,7 @@ const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
-  'When some locations look like false positives, say which. A location can be accepted on purpose with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`); a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
+  'When some locations look like false positives, say which. A location can be accepted on purpose with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`), written with the rule id given; a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
   '"steps": an ordered fix plan referring to the given locations.',
 ].join('\n');
@@ -91,6 +91,11 @@ function measuredImpact(o: Opportunity): string[] {
   ].join('\n')];
 }
 
+/** The rule that found it (what a suppression names): opportunities are proposed as `rule:<id>`. */
+function ruleIdOf(o: Opportunity): string {
+  return o.reasoning.proposer.startsWith('rule:') ? o.reasoning.proposer.slice('rule:'.length) : (o.tags?.[0] ?? o.reasoning.proposer);
+}
+
 /** Everything the model is given about one opportunity (the user message). */
 export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excerpt']): string {
   const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
@@ -102,6 +107,7 @@ export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excer
     : [];
   return [
     `Title: ${o.title}`,
+    `Rule id: ${ruleIdOf(o)}`,
     `Category: ${o.category}; severity: ${o.severity}; detection confidence: ${Math.round(o.confidence * 100)}%`,
     `What was found:\n${o.problem}`,
     `Why it matters (rule rationale): ${o.expected_impact.summary}`,
