@@ -1,20 +1,15 @@
 /**
  * @module @recurrsive/server/routes
  *
- * Route registration aggregator. Registers all route groups on the
- * Fastify app instance, organized into two tiers:
- *
- * - **Tier 1 (OSS Core)** — Always registered.
- * - **Tier 2 (Enterprise)** — Gated by `ENABLE_ENTERPRISE` env var.
+ * Route registration aggregator. Registers every route group on the
+ * Fastify app instance. Every route is part of the open-source server
+ * (Apache-2.0): no feature is held back for a paid tier (docs/STRATEGY.md).
  *
  * @packageDocumentation
  */
 
 import type { FastifyInstance } from 'fastify';
 
-// ---------------------------------------------------------------------------
-// Tier 1 — OSS Core
-// ---------------------------------------------------------------------------
 import { registerHealthRoutes } from './health.js';
 import { registerSetupRoutes } from './setup.js';
 import { registerAuthRoutes } from './auth.js';
@@ -44,17 +39,11 @@ import { registerOpportunityRoutes } from './opportunities.js';
 import { registerActivityRoutes } from './activity.js';
 import { registerRuleRoutes } from './rules.js';
 import { registerProductionRoutes } from './production.js';
-
-// ---------------------------------------------------------------------------
-// Tier 2 — Enterprise
-// ---------------------------------------------------------------------------
 import { registerSSORoutes } from './sso.js';
 /**
  * Register all REST API routes on the Fastify application.
  *
- * Route groups are organized into three tiers:
- *
- * **Tier 1 (OSS Core)** — always registered:
+ * Route groups:
  * - `/health` — Liveness probe
  * - `/api/v1/auth/*` — Authentication, API keys, and sessions
  * - `/api/v1/opportunities` — Opportunity CRUD and export
@@ -77,18 +66,11 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/scheduling/*` — Scheduled analysis and cron jobs
  * - `/api/v1/openapi` — OpenAPI specification and docs
  * - `/api/v1/rules`, `/api/v1/outcomes` — Rule catalogue/configuration and verified outcomes
- *
- * **Tier 2 (Enterprise)** — gated by `ENABLE_ENTERPRISE`:
- * - `/api/v1/sso/*` — Single sign-on integration
+ * - `/api/v1/sso/*` — SAML single sign-on (admins configure providers)
  *
  * @param app - The Fastify application instance.
  */
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
-  const enableEnterprise = process.env['ENABLE_ENTERPRISE'] !== 'false';
-
-  app.log.info(`Route tiers: Tier 1 (OSS Core) = enabled, Tier 2 (Enterprise) = ${enableEnterprise ? 'enabled' : 'disabled'}`);
-
-  // ── Tier 1 — OSS Core ───────────────────────────────────────────────────
   await registerHealthRoutes(app);
   await registerSetupRoutes(app);
   await registerAuthRoutes(app);
@@ -118,9 +100,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerActivityRoutes(app);
   await registerRuleRoutes(app);
   await registerProductionRoutes(app);
-
-  // ── Tier 2 — Enterprise ─────────────────────────────────────────────────
-  if (enableEnterprise) {
-    await registerSSORoutes(app);
-  }
+  await registerSSORoutes(app);
 }

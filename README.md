@@ -1,5 +1,10 @@
 # Recurrsive
 
+**What to fix first, with the evidence, and proof that the fix landed.** For
+TypeScript, JavaScript and Python teams, sharpest for teams shipping features
+that call language models and teams that work with coding agents. Apache-2.0,
+self-hosted, nothing held back for a paid plan.
+
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
 41 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
@@ -8,9 +13,13 @@ evidence or explicitly marked as not quantified. When you act on an opportunity
 and re-analyse, Recurrsive verifies the outcome: fixed, partly fixed or
 regressed.
 
-Findings, ranking and impact are deterministic and never depend on a language
-model. An LLM, if you configure one, only writes plain-language explanations,
-and they are rejected if they contain figures that are not in the evidence.
+Findings, ranking, scores, effort and impact are deterministic and never
+depend on a language model. A model, if you configure one, reads them: it
+checks each finding against its code, says what each opportunity's priority
+and effort mean in your project, writes a fix plan, and briefs the whole
+analysis (where to start, what looks like noise, what drives the health
+index). It changes no number, and an answer with a figure that is not in the
+evidence is rejected.
 
 ## What it does, measured
 
@@ -154,4 +163,8 @@ Development setup: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## License
 
-Apache-2.0
+Apache-2.0, all of it: the engine, the rules, the CLI, the GitHub Action, the
+MCP server, the API server and the dashboard, SAML SSO and the audit trail
+included. No feature is held back for a paid plan, and there is no paid plan
+today; what would be paid later is hosting and support, never features
+([docs/STRATEGY.md](docs/STRATEGY.md)).

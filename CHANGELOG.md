@@ -74,6 +74,16 @@ they remain in the git history.
 - MCP server-backed tools authenticate with an API key and read the server's
   real data, or say what to do when they cannot.
 
+### Open source
+
+- Everything in the repository is and stays Apache-2.0, SAML SSO and the audit
+  trail included; no feature is held back for a paid plan (docs/STRATEGY.md).
+  The server's `ENABLE_ENTERPRISE` switch, which could turn SSO off as a
+  "tier", is removed: the SSO routes are always registered (admin-only, and
+  inactive until an admin configures a provider).
+- The EasyPanel template defaults to Claude (`RECURRSIVE_LLM_PROVIDER=anthropic`),
+  as the documentation says.
+
 ### Fixed
 
 - A rule nobody had decided on said its confidence was "calibrated with this

@@ -41,7 +41,7 @@
           "type": "dockerfile",
           "file": "docker/Dockerfile"
         },
-        "env": "DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@recurrsive_postgres:5432/postgres\nPORT=3000\nHOST=0.0.0.0\nNODE_ENV=production\nJWT_SECRET=\nSECRETS_ENCRYPTION_KEY=\nSETUP_TOKEN=\nPUBLIC_URL=https://recurrsive-server.easypanel.host\nTRUST_PROXY=1\nCORS_ORIGIN=https://recurrsive-dashboard.easypanel.host\nENABLE_ENTERPRISE=true\nRECURRSIVE_LLM_PROVIDER=openai\nRECURRSIVE_LLM_MODEL=gpt-4.1-mini\nRECURRSIVE_LLM_API_KEY=\nRECURRSIVE_WEBHOOK_TIMEOUT_MS=5000\nRECURRSIVE_WEBHOOK_MAX_RETRIES=2\nDATABASE_PATH=/app/data/recurrsive.db",
+        "env": "DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@recurrsive_postgres:5432/postgres\nPORT=3000\nHOST=0.0.0.0\nNODE_ENV=production\nJWT_SECRET=\nSECRETS_ENCRYPTION_KEY=\nSETUP_TOKEN=\nPUBLIC_URL=https://recurrsive-server.easypanel.host\nTRUST_PROXY=1\nCORS_ORIGIN=https://recurrsive-dashboard.easypanel.host\nRECURRSIVE_LLM_PROVIDER=anthropic\nRECURRSIVE_LLM_API_KEY=\nRECURRSIVE_WEBHOOK_TIMEOUT_MS=5000\nRECURRSIVE_WEBHOOK_MAX_RETRIES=2\nDATABASE_PATH=/app/data/recurrsive.db",
         "deploy": {
           "command": null,
           "replicas": 1,

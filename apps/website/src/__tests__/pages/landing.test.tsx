@@ -21,6 +21,18 @@ describe('Landing page', () => {
     expect(h1.textContent).toMatch(/prove it got fixed/);
   });
 
+  it('says what it costs: free and Apache-2.0 with nothing held back, the model provider measured, and no paid plan today', () => {
+    const { container } = render(<HomePage />);
+    const view = within(container);
+    expect(view.getByRole('heading', { level: 2, name: 'Open source, with nothing held back' })).toBeInTheDocument();
+    const text = container.textContent ?? '';
+    expect(text).toContain('Nothing is held back for a paid plan.');
+    expect(text).toContain('SAML SSO and the audit trail included, are Apache-2.0');
+    expect(text).toContain('There is no hosted service and no support contract yet.');
+    // no price for something that cannot be bought
+    expect(text).not.toMatch(/\$\d+\s*(per|\/)\s*(contributor|seat|user|month)/i);
+  });
+
   it('links to getting started and the source', () => {
     const { container } = render(<HomePage />);
     const hrefs = within(container).getAllByRole('link').map((a) => a.getAttribute('href'));

@@ -47,7 +47,6 @@ async function call(method: string, path: string, token?: string) {
 }
 
 beforeAll(async () => {
-  process.env['ENABLE_ENTERPRISE'] = 'true';
   delete process.env['DATABASE_URL'];
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
