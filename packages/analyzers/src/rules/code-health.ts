@@ -30,7 +30,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: empty catch block or `.catch(() => {})` with no explanatory comment',
+    basis: 'AST: empty catch block or `.catch(() => {})` with no explanatory comment; a best-effort cleanup (`rollback().catch(() => {})`) inside a catch that rethrows or uses its error, or inside finally, is not counted',
     rationale: 'Failures disappear without a log, metric or fallback, so incidents are invisible and debugging starts from nothing.',
     fix: 'Handle the error (retry/fallback), or at least log it with context; if ignoring is intended, say why in a comment.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },

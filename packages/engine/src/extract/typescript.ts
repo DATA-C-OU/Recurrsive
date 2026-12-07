@@ -124,8 +124,30 @@ interface Scope {
   async: boolean;
   /** Function node, for local text checks (JSON.parse, schema validation). */
   node: ts.Node | undefined;
-  /** Local names assigned from request input (`const name = req.body.name`). */
-  tainted: Set<string>;
+  /** Names assigned from request input, with where each starts to hold it (its declaration's end). */
+  tainted: Map<string, number>;
+  /**
+   * Depth of code that runs while an error is already being handled: a catch
+   * that rethrows or uses its error, or a finally. A best-effort cleanup there
+   * (`rollback().catch(() => {})`) ignores only its own failure.
+   */
+  cleanup: number;
+}
+
+/** A catch clause that rethrows, or reads the error it caught (to log, wrap or record it). */
+function handlesCaughtError(clause: ts.CatchClause, sf: ts.SourceFile): boolean {
+  const name = clause.variableDeclaration && ts.isIdentifier(clause.variableDeclaration.name) ? clause.variableDeclaration.name.text : null;
+  let handles = false;
+  const visit = (n: ts.Node) => {
+    if (handles || ts.isFunctionLike(n)) return; // a callback's throw is not this clause's
+    if (ts.isThrowStatement(n) || (name && ts.isIdentifier(n) && n.text === name && n.getStart(sf) > clause.block.getStart(sf))) {
+      handles = true;
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(clause.block);
+  return handles;
 }
 
 function scriptKind(path: string): ts.ScriptKind {
@@ -238,7 +260,38 @@ function interpolations(node: ts.Node): ts.Expression[] {
   return [node as ts.Expression];
 }
 
-function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlySet<string> = new Set()): boolean {
+/** The code of an expression with the contents of its string literals blanked: what they say is not code. */
+function codeText(e: ts.Expression, sf: ts.SourceFile): string {
+  const start = e.getStart(sf);
+  const chars = e.getText(sf).split('');
+  const blank = (n: ts.Node) => {
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
+      for (let i = n.getStart(sf) + 1 - start; i < n.end - 1 - start; i++) chars[i] = ' ';
+      return;
+    }
+    ts.forEachChild(n, blank);
+  };
+  blank(e);
+  return chars.join('');
+}
+
+/** The variables an expression reads: identifiers in the syntax tree, not property names (`x.req`) or string contents. */
+function variablesRead(e: ts.Expression): ts.Identifier[] {
+  const out: ts.Identifier[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isIdentifier(n)) {
+      const parent = n.parent;
+      const isPropertyName = parent && ts.isPropertyAccessExpression(parent) && parent.name === n;
+      if (!isPropertyName) out.push(n);
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(e);
+  return out;
+}
+
+function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<string, number> = new Map()): boolean {
   // `$${params.length + 1}` builds a placeholder index, not a value.
   const placeholderSpans = new Set<ts.Expression>();
   if (ts.isTemplateExpression(node)) {
@@ -252,9 +305,12 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlySet<s
     if (placeholderSpans.has(e)) return false;
     const text = e.getText(sf);
     if (/^[\w.]+\.length(\s*[-+]\s*\d+)?$/.test(text)) return false;
-    if (INPUT_NAME.test(text)) return true;
-    // variables assigned from request input earlier in the same function
-    return [...text.matchAll(/[A-Za-z_$][\w$]*/g)].some((m) => tainted.has(m[0]));
+    if (INPUT_NAME.test(codeText(e, sf))) return true;
+    // variables assigned from request input earlier in the same function (not within their own declaration)
+    return variablesRead(e).some((id) => {
+      const from = tainted.get(id.text);
+      return from !== undefined && id.getStart(sf) >= from;
+    });
   });
 }
 
@@ -389,7 +445,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Set() }];
+  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), cleanup: 0 }];
   const scope = (): Scope => scopes[scopes.length - 1]!;
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
@@ -517,7 +573,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       if (name) {
         pushSymbol(node, kind, name, q, (node as ts.SignatureDeclaration).parameters.length);
       }
-      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Set() });
+      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(), cleanup: 0 });
       pushed = true;
     }
 
@@ -536,9 +592,16 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
             ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
           });
         }
+        const handles = handlesCaughtError(node.catchClause, sf);
+        if (handles) scope().cleanup++;
         visit(node.catchClause, nextQualifier);
+        if (handles) scope().cleanup--;
       }
-      if (node.finallyBlock) visit(node.finallyBlock, nextQualifier);
+      if (node.finallyBlock) {
+        scope().cleanup++;
+        visit(node.finallyBlock, nextQualifier);
+        scope().cleanup--;
+      }
       if (pushed) scopes.pop();
       return;
     }
@@ -686,8 +749,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         });
       }
 
-      // Empty .catch(() => {})
-      if (last === 'catch' && node.arguments.length === 1) {
+      // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
+      if (last === 'catch' && node.arguments.length === 1 && scope().cleanup === 0) {
         const h = node.arguments[0]!;
         if ((ts.isArrowFunction(h) || ts.isFunctionExpression(h)) && ts.isBlock(h.body) && h.body.statements.length === 0 && !/\/\/|\/\*/.test(h.body.getText(sf))) {
           out.errorHandling.push({
@@ -767,8 +830,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
 
     // const x = req.body.x / const { a } = req.query → x, a are request-derived
-    if (ts.isVariableDeclaration(node) && node.initializer && INPUT_NAME.test(node.initializer.getText(sf))) {
-      for (const n of bindingNames(node.name)) scope().tainted.add(n);
+    if (ts.isVariableDeclaration(node) && node.initializer && INPUT_NAME.test(codeText(node.initializer, sf))) {
+      for (const n of bindingNames(node.name)) scope().tainted.set(n, node.end);
     }
 
     // token = Math.random()…

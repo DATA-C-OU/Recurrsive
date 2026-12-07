@@ -19,6 +19,7 @@ interface TSNode {
   startPosition: { row: number; column: number };
   endPosition: { row: number; column: number };
   startIndex: number;
+  endIndex: number;
   namedChildren: TSNode[];
   children: TSNode[];
   parent: TSNode | null;
@@ -77,10 +78,43 @@ function isDynamic(n: TSNode | null | undefined): boolean {
 }
 
 const PY_INPUT = /\brequest\.(json|form|args|values|data|files|get_json|query_params|path_params|body|headers|cookies|GET|POST)\b|\bsys\.argv\b|\binput\(/;
-function pyInput(n: TSNode | null | undefined, tainted: ReadonlySet<string> = new Set()): boolean {
+/** The code of a node with the contents of its string literals blanked (an f-string's interpolations stay). */
+function pyCode(n: TSNode): string {
+  const chars = n.text.split('');
+  const blank = (c: TSNode) => {
+    if (c.type === 'string_content') {
+      for (let i = c.startIndex - n.startIndex; i < c.endIndex - n.startIndex; i++) chars[i] = ' ';
+      return;
+    }
+    for (const child of c.children) blank(child);
+  };
+  blank(n);
+  return chars.join('');
+}
+
+/** The variables a node reads: identifiers in the tree, not attribute names (`x.request`) or string contents. */
+function pyVariablesRead(n: TSNode): TSNode[] {
+  const out: TSNode[] = [];
+  const visit = (c: TSNode) => {
+    if (c.type === 'identifier') {
+      const parent = c.parent;
+      if (!(parent && parent.type === 'attribute' && parent.childForFieldName('attribute') === c)) out.push(c);
+      return;
+    }
+    if (c.type === 'string_content') return;
+    for (const child of c.children) visit(child);
+  };
+  visit(n);
+  return out;
+}
+
+function pyInput(n: TSNode | null | undefined, tainted: ReadonlyMap<string, number> = new Map()): boolean {
   if (!n) return false;
   const parts = n.type === 'string' ? n.namedChildren.filter((c) => c.type === 'interpolation') : [n];
-  return parts.some((p) => PY_INPUT.test(p.text) || [...p.text.matchAll(/[A-Za-z_]\w*/g)].some((m) => tainted.has(m[0])));
+  return parts.some((p) => PY_INPUT.test(pyCode(p)) || pyVariablesRead(p).some((id) => {
+    const from = tainted.get(id.text);
+    return from !== undefined && id.startIndex >= from;
+  }));
 }
 
 function kwargs(call: TSNode): Map<string, TSNode> {
@@ -109,7 +143,7 @@ export function extractPython(path: string, content: string): TsFileFacts {
   const loc = (n: TSNode): FactLocation => ({ file: path, line: n.startPosition.row + 1, column: n.startPosition.column + 1, endLine: n.endPosition.row + 1 });
   const importedFrom = new Map<string, string>();
   const clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
-  const stack: Array<{ name: string; tryDepth: number; node: TSNode | null; async: boolean; tainted: Set<string> }> = [{ name: '<module>', tryDepth: 0, node: null, async: false, tainted: new Set() }];
+  const stack: Array<{ name: string; tryDepth: number; node: TSNode | null; async: boolean; tainted: Map<string, number> }> = [{ name: '<module>', tryDepth: 0, node: null, async: false, tainted: new Map() }];
   const top = () => stack[stack.length - 1]!;
   const enclosing = (): { enclosingSymbol?: string } => (top().name !== '<module>' ? { enclosingSymbol: top().name } : {});
 
@@ -212,7 +246,7 @@ export function extractPython(path: string, content: string): TsFileFacts {
             }
           }
         }
-        stack.push({ name: q, tryDepth: 0, node: n, async: isFn && n.children[0]?.type === 'async', tainted: new Set() });
+        stack.push({ name: q, tryDepth: 0, node: n, async: isFn && n.children[0]?.type === 'async', tainted: new Map() });
         pushed = true;
         break;
       }
@@ -339,7 +373,7 @@ export function extractPython(path: string, content: string): TsFileFacts {
       case 'assignment': {
         const left = n.childForFieldName('left')?.text ?? '';
         const right = n.childForFieldName('right');
-        if (right && PY_INPUT.test(right.text)) for (const id of left.split(',').map((x) => x.trim())) if (/^[A-Za-z_]\w*$/.test(id)) top().tainted.add(id);
+        if (right && PY_INPUT.test(pyCode(right))) for (const id of left.split(',').map((x) => x.trim())) if (/^[A-Za-z_]\w*$/.test(id)) top().tainted.set(id, n.endIndex);
         const lit = strValue(right);
         if (lit && SECRET_NAME.test(left.split('.').pop() ?? '') && looksLikeRealSecret(lit)) {
           out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: loc(n) });
