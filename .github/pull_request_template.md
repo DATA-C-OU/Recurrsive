@@ -15,9 +15,8 @@
 <!-- Check all that apply -->
 
 - [ ] `@recurrsive/core`
+- [ ] `@recurrsive/engine`
 - [ ] `@recurrsive/graph`
-- [ ] `@recurrsive/collectors`
-- [ ] `@recurrsive/parsers`
 - [ ] `@recurrsive/analyzers`
 - [ ] `@recurrsive/reasoning`
 - [ ] `@recurrsive/opportunities`
