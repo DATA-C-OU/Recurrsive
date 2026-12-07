@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { VERSION } from '@recurrsive/core';
 import type { Opportunity, Severity, MaturityScore } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
@@ -45,8 +46,21 @@ const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
  * @param str - Raw string
  * @returns HTML-safe string
  */
+const SEVERITIES = new Set(['critical', 'high', 'medium', 'low', 'info']);
+const T_SHIRTS = new Set(['xs', 's', 'm', 'l', 'xl']);
+
+/** Constrain enum-like values used in attributes/class names (imported data may be hostile). */
+function oneOf(value: unknown, allowed: Set<string>, fallback: string): string {
+  return typeof value === 'string' && allowed.has(value) ? value : fallback;
+}
+
+function num(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 function esc(str: string): string {
-  return str
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -161,6 +175,9 @@ th, td { padding: 0.6rem 1rem; text-align: left; border-bottom: 1px solid var(--
 th { color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .problem { color: var(--text-secondary); font-size: 0.9rem; margin: 0.5rem 0; }
 .rec { background: var(--surface-2); padding: 0.75rem; border-radius: 6px; font-size: 0.9rem; margin: 0.5rem 0; }
+.explanation { font-size: 0.85rem; margin: 0.5rem 0; }
+.explanation ol { margin: 0.25rem 0 0 1.25rem; }
+.explanation-by { color: var(--text-secondary); font-style: italic; margin-bottom: 0.25rem; }
 .meta { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.75rem; }
 .meta span { background: var(--surface-2); padding: 2px 8px; border-radius: 4px; }
 @media (max-width: 768px) { body { padding: 1rem; } .health-section { flex-direction: column; } }
@@ -285,23 +302,36 @@ export function generateHtmlReport(
     parts.push('<div class="grid">');
 
     for (const opp of cards) {
-      const badgeClass = `badge-${opp.severity}`;
+      const severity = oneOf(opp.severity, SEVERITIES, 'info');
+      const badgeClass = `badge-${severity}`;
       parts.push('<div class="card">');
       parts.push('<div class="card-header">');
       parts.push(`<h3>${esc(opp.title)}</h3>`);
-      parts.push(`<span class="badge ${badgeClass}">${esc(opp.severity)}</span>`);
+      parts.push(`<span class="badge ${badgeClass}">${esc(severity)}</span>`);
       parts.push('</div>');
       parts.push(`<p class="problem">${esc(opp.problem.slice(0, 200))}${opp.problem.length > 200 ? '…' : ''}</p>`);
       parts.push(`<div class="rec"><strong>Recommendation:</strong> ${esc(opp.recommendation.slice(0, 200))}${opp.recommendation.length > 200 ? '…' : ''}</div>`);
+      const ex = opp.explanation;
+      if (ex && typeof ex.summary === 'string' && Array.isArray(ex.steps)) {
+        parts.push('<div class="explanation">');
+        parts.push(`<p class="explanation-by">Explanation written by a language model (${esc(ex.model)}) from the evidence; it changes no score.</p>`);
+        parts.push(`<p>${esc(ex.summary)}</p>`);
+        if (ex.steps.length > 0) parts.push(`<ol>${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`);
+        parts.push('</div>');
+      }
       parts.push('<div class="meta">');
       parts.push(`<span>${esc(opp.category)}</span>`);
       parts.push(`<span>${esc(opp.type)}</span>`);
-      parts.push(`<span>${Math.round(opp.confidence * 100)}% confidence</span>`);
-      parts.push(`<span>${opp.effort.t_shirt.toUpperCase()} effort</span>`);
-      parts.push(`<span>${opp.evidence.length} evidence</span>`);
+      parts.push(`<span>${Math.round(num(opp.confidence) * 100)}% confidence</span>`);
+      parts.push(`<span>${oneOf(opp.effort?.t_shirt, T_SHIRTS, '?').toUpperCase()} effort${opp.effort?.estimated_hours ? ` (~${num(opp.effort.estimated_hours)}h)` : ''}</span>`);
+      parts.push(`<span>${num(opp.evidence?.length)} evidence</span>`);
       parts.push('</div>');
 
       // Impact summary
+      const q = opp.expected_impact?.quantification;
+      parts.push(`<p style="margin-top:0.5rem;font-size:0.85rem">${q?.status === 'quantified'
+        ? `Impact: ${num(q.low)}–${num(q.high)} ${esc(q.unit)} <span style="color:var(--text-secondary)">(${esc(q.formula)})</span>`
+        : `Impact not quantified${q?.missing_data?.length ? ` — needs ${esc(q.missing_data.join('; '))}` : ''}`}</p>`);
       if (opp.expected_impact.summary) {
         parts.push(`<p style="margin-top:0.75rem;font-size:0.85rem;color:var(--text-secondary)"><em>Impact: ${esc(opp.expected_impact.summary.slice(0, 150))}${opp.expected_impact.summary.length > 150 ? '…' : ''}</em></p>`);
       }
@@ -313,7 +343,7 @@ export function generateHtmlReport(
   }
 
   // Footer
-  parts.push(`<p style="text-align:center;color:var(--text-secondary);margin-top:3rem;font-size:0.8rem">Generated by Recurrsive v0.1.0</p>`);
+  parts.push(`<p style="text-align:center;color:var(--text-secondary);margin-top:3rem;font-size:0.8rem">Generated by Recurrsive v${esc(VERSION)}</p>`);
   parts.push('</div></body></html>');
 
   return parts.join('\n');

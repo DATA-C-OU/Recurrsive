@@ -1,18 +1,20 @@
 /**
  * @module Dashboard API — Barrel Export
  *
- * Re-exports all domain modules so consumers can import from a single path.
+ * Every call to the Recurrsive API server lives in these modules and goes
+ * through `apiFetch` (see client.ts). `pnpm check:api` verifies each call
+ * against the server's OpenAPI document.
  */
 
-export { apiFetch, ApiError, BASE_URL } from './client';
-export * from './health';
+export { apiFetch, apiFetchPage, ApiError, errorMessage, type Page } from './client';
 export * from './analysis';
 export * from './opportunities';
+export * from './health';
 export * from './graph';
 export * from './projects';
-export * from './intelligence';
-export * from './platform';
 export * from './governance';
-export * from './experiments';
 export * from './reports';
 export * from './settings';
+export * from './platform';
+export * from './users';
+export * from './production';

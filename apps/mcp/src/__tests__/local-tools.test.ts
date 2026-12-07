@@ -1,0 +1,204 @@
+/**
+ * The local tools and resources on a real analysis (no mocks): a real MCP
+ * client drives the server over an in-memory transport, `analyze_project`
+ * runs the shared engine on a copy of the engine's sample app, and the other
+ * local tools read that run. No Recurrsive server is involved.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { VERSION } from '@recurrsive/core';
+import { analyzeProject, scoreFindings } from '@recurrsive/engine';
+import { createServer } from '../server.js';
+import { state } from '../state.js';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+
+let client: Client;
+let dir: string;
+
+async function callTool(name: string, args: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean }> {
+  const result = await client.callTool({ name, arguments: args });
+  return { text: (result.content as Array<{ text: string }>)[0]!.text, isError: result.isError === true };
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-local-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  const server = createServer();
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  client = new Client({ name: 'local-tools-test', version: '1.0.0' });
+  await client.connect(clientTransport);
+}, 30_000);
+
+afterAll(async () => {
+  await client.close();
+  await state.dispose();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('local tools on a real analysis', () => {
+  it('analyze_project runs the shared engine: the same findings and opportunities as analyzeProject()', async () => {
+    const { text, isError } = await callTool('analyze_project', { path: dir });
+    expect(isError, text).toBe(false);
+    const run = await analyzeProject(dir);
+    expect(text).toContain(`**Findings:** ${run.findings.length}`);
+    expect(text).toContain(`**Opportunities:** ${run.opportunities.length}`);
+    expect(text).toContain(run.opportunities[0]!.title);
+  }, 60_000);
+
+  it('get_opportunities and get_opportunity_detail read that run', async () => {
+    const list = await callTool('get_opportunities', { top_n: 3 });
+    expect(list.text).toMatch(/^# Opportunities \(3 of \d+ total\)/);
+    const id = /\*\*ID:\*\* (\S+)/.exec(list.text)![1]!;
+    const detail = await callTool('get_opportunity_detail', { id });
+    expect(detail.isError).toBe(false);
+    expect(detail.text).toContain(`**ID:** ${id}`);
+    expect(detail.text).toContain('## Evidence');
+  });
+
+  it('list_findings, query_graph and search_graph read the run\'s findings and graph', async () => {
+    expect((await callTool('list_findings', { severity: 'high' })).text).toMatch(/Findings|No findings/);
+    const graph = await callTool('query_graph', { query: 'file' });
+    expect(graph.text).toMatch(/^# Graph Query Results/);
+    expect(graph.text).toContain('server.ts');
+    const search = await callTool('search_graph', { query: 'server' });
+    expect(search.isError).toBe(false);
+  });
+
+  it('get_health_score and evaluate_policies answer from the run', async () => {
+    // The same index the server and dashboard show for these findings (one formula, in the engine)
+    const expected = scoreFindings(state.getAnalysisCache()!.findings).overall;
+    expect((await callTool('get_health_score')).text).toMatch(new RegExp(`^# Health index: ${expected}/100`));
+    const policies = JSON.parse((await callTool('evaluate_policies')).text);
+    expect(policies.summary.total).toBeGreaterThan(0);
+  });
+
+  it('export_snapshot and import_snapshot round-trip the graph; an invalid record imports nothing', async () => {
+    const snapshot = JSON.parse((await callTool('export_snapshot')).text);
+    expect(snapshot.version).toBe(VERSION);
+    expect(snapshot.stats.entity_count).toBe(snapshot.entities.length);
+    expect(snapshot.entities.length).toBeGreaterThan(0);
+
+    const file = join(dir, 'snapshot.json');
+    await writeFile(file, JSON.stringify(snapshot));
+    const imported = JSON.parse((await callTool('import_snapshot', { snapshot_path: file })).text);
+    expect(imported).toMatchObject({ entities_imported: snapshot.entities.length, relationships_imported: snapshot.relationships.length });
+
+    const bad = join(dir, 'bad-snapshot.json');
+    await writeFile(bad, JSON.stringify({ ...snapshot, entities: [{ id: 'x' }] }));
+    const refused = await callTool('import_snapshot', { snapshot_path: bad });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('entities[0] does not match the entity schema. Nothing was imported.');
+  });
+
+  it('analyze_impact lists who imports a file, and answers for a function\'s file, saying so', async () => {
+    const graph = state.getGraph();
+    const rows = (await graph.query(`SELECT id, name, type, qualified_name FROM entities`, [])) as Array<{ id: string; name: string; type: string; qualified_name: string }>;
+    const db = rows.find((r) => r.type === 'file' && r.qualified_name.endsWith('src/db.ts'))!;
+    expect(db).toBeDefined();
+    const impact = await callTool('analyze_impact', { entity_id: db.id });
+    expect(impact.isError, impact.text).toBe(false);
+    expect(impact.text).toMatch(/Direct dependents:\*\* [1-9]/);
+    expect(impact.text).toContain('server.ts');
+    expect(impact.text).not.toMatch(/risk level|blast radius|dead code/i);
+
+    const fn = (await graph.query(
+      `SELECT e.id, e.name FROM relationships r JOIN entities e ON e.id = r.target_id WHERE r.source_id = ? AND r.type = 'contains' AND e.type IN ('function', 'class')`,
+      [db.id],
+    ))[0] as { id: string; name: string } | undefined;
+    if (fn) {
+      const forFn = await callTool('analyze_impact', { entity_id: fn.id });
+      expect(forFn.text).toContain('calls between functions are not extracted');
+      expect(forFn.text).toContain('server.ts');
+    }
+  });
+
+  it('the local resources render the run', async () => {
+    const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
+    expect(await read('recurrsive://health/latest')).toMatch(new RegExp(`\\*\\*Health index:\\*\\* ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`));
+    expect(await read('recurrsive://opportunities/top')).toMatch(/^# Top \d+ Opportunities/);
+    expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
+    expect(await read('recurrsive://policies/active')).toContain('## Compliance Summary');
+  });
+
+  it('analyze_project reads production metrics with the token from the environment and quantifies what they bound', async () => {
+    const metrics = createHttpServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer mcp-metrics-token') return void res.writeHead(401).end();
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('svc_llm_cost_usd_24h 2.5\nsvc_alert{label="mail_failing"} 1\n');
+    });
+    await new Promise<void>((r) => metrics.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(metrics.address() as AddressInfo).port}/metrics`;
+    try {
+      process.env['RECURRSIVE_METRICS_TOKEN'] = 'mcp-metrics-token';
+      const { text, isError } = await callTool('analyze_project', { path: dir, metrics_url: url });
+      expect(isError, text).toBe(false);
+      expect(text).toContain('## Production');
+      expect(text).toContain('- **Alerts firing:** mail_failing');
+      expect(text).toContain('$2.50 (measured by the service: svc_llm_cost_usd_24h)');
+      expect(text).not.toContain('mcp-metrics-token');
+      const uncapped = state.getAnalysisCache()!.opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'));
+      expect(uncapped?.expected_impact.quantification).toMatchObject({ status: 'quantified', low: 0, high: 2.5, unit: 'USD' });
+
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      const failed = await callTool('analyze_project', { path: dir, metrics_url: url });
+      expect(failed.isError).toBe(false);
+      expect(failed.text).toMatch(/Not read: The endpoint refused the request \(HTTP 401\): it needs a token\. The analysis ran without production evidence\./);
+    } finally {
+      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      metrics.closeAllConnections();
+      await new Promise<void>((r) => metrics.close(() => r()));
+    }
+  }, 60_000);
+
+  it('include_reasoning explains every open opportunity with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
+    const answer = JSON.stringify({ summary: 'The flagged code does what the rule describes, which matters for this project.', steps: ['Change it as the rule recommends.'], caveats: [] });
+    const seen: string[] = [];
+    const api = createHttpServer((req, res) => {
+      let raw = '';
+      req.on('data', (c: Buffer) => (raw += c.toString()));
+      req.on('end', () => {
+        seen.push((JSON.parse(raw) as { messages: Array<{ content: string }> }).messages[0]!.content);
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: answer }],
+          stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
+        }));
+      });
+    });
+    await new Promise<void>((r) => api.listen(0, '127.0.0.1', r));
+    const env = { RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_PROVIDER: 'anthropic', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}` };
+    Object.assign(process.env, env);
+    try {
+      const first = await callTool('analyze_project', { path: dir, include_reasoning: true });
+      expect(first.isError, first.text).toBe(false);
+      const n = state.getAnalysisCache()!.opportunities.length;
+      expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
+      expect(first.text).toContain(`The model read ${n * 10} tokens and wrote ${n * 10}.`);
+      expect(seen).toHaveLength(n);
+      expect(seen.some((c) => c.includes('Code at '))).toBe(true);
+
+      const top = state.getAnalysisCache()!.opportunities[0]!;
+      const detail = await callTool('get_opportunity_detail', { id: top.id });
+      expect(detail.text).toContain('## How it was found');
+      expect(detail.text).toContain('## Explanation');
+      expect(detail.text).toContain('Written by a language model (claude-opus-5-5)');
+      expect(detail.text).toContain('1. Change it as the rule recommends.');
+      expect(detail.text).not.toMatch(/Consensus|Supporters|Provenance/);
+
+      const again = await callTool('analyze_project', { path: dir, include_reasoning: true });
+      expect(again.text).toContain(`0 written by claude-opus-5-5`.replace('0 written by claude-opus-5-5', `0 written, ${n} reused`));
+      expect(seen).toHaveLength(n); // nothing asked again
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+      api.closeAllConnections();
+      await new Promise<void>((r) => api.close(() => r()));
+    }
+  }, 60_000);
+});

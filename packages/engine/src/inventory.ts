@@ -1,0 +1,200 @@
+/**
+ * Repository inventory: which files exist, what language they are in and
+ * what role they play (source, test, fixture, generated, …).
+ *
+ * Inside a git work tree the file list comes from `git ls-files`, so
+ * `.gitignore` is honoured exactly; elsewhere the tree is walked with the
+ * same default exclusions.
+ */
+
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstat, readdir, readFile } from 'node:fs/promises';
+import { join, posix, relative, sep } from 'node:path';
+import { promisify } from 'node:util';
+import ignore from 'ignore';
+import type { FileFact, FileRole, Language } from '@recurrsive/core';
+
+const exec = promisify(execFile);
+
+/** Files above this size are inventoried but not parsed. */
+export const MAX_PARSE_BYTES = 1_000_000;
+
+const ALWAYS_IGNORED_DIRS = new Set([
+  '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', 'coverage',
+  '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', 'target', '.gradle',
+  '.recurrsive', '.svelte-kit', '.vercel', '.output', 'bower_components',
+]);
+
+const EXT_LANGUAGE: Record<string, Language> = {
+  '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
+  '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
+  '.py': 'python', '.pyi': 'python',
+  '.go': 'go',
+  '.sql': 'sql',
+  '.md': 'markdown', '.mdx': 'markdown', '.rst': 'markdown', '.txt': 'other',
+  '.json': 'json', '.jsonc': 'json',
+  '.yml': 'yaml', '.yaml': 'yaml',
+  '.toml': 'toml',
+  '.sh': 'shell', '.bash': 'shell', '.zsh': 'shell',
+};
+
+const BINARY_EXT = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.svg', '.bmp', '.avif', '.pdf', '.zip', '.gz', '.tgz',
+  '.woff', '.woff2', '.ttf', '.otf', '.eot', '.mp3', '.mp4', '.webm', '.mov', '.wasm', '.node', '.so',
+  '.dylib', '.dll', '.exe', '.bin', '.jar', '.class', '.pyc', '.db', '.sqlite', '.lockb',
+]);
+
+const CODE_LANGS = new Set<Language>(['typescript', 'javascript', 'python', 'go']);
+
+export interface InventoryEntry extends FileFact {
+  /** Absolute path on disk. */
+  absPath: string;
+  /** Content for text files within MAX_PARSE_BYTES; undefined otherwise. */
+  content?: string;
+}
+
+export function languageOf(path: string): Language {
+  const base = posix.basename(path).toLowerCase();
+  if (base === 'dockerfile' || base.startsWith('dockerfile.') || base.endsWith('.dockerfile')) return 'dockerfile';
+  const dot = base.lastIndexOf('.');
+  if (dot < 0) return 'other';
+  return EXT_LANGUAGE[base.slice(dot)] ?? 'other';
+}
+
+const TEST_PATTERNS = [
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|cypress|playwright|integration-tests)\//i,
+  /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
+  /(^|\/)test_[^/]+\.py$/i,
+  /_test\.(py|go)$/i,
+  /(^|\/)conftest\.py$/i,
+];
+const FIXTURE_PATTERNS = [
+  /(^|\/)(__fixtures__|fixtures?|__mocks__|testdata|__snapshots__|mocks?|stubs?|examples?\/fixtures)\//i,
+  /\.snap$/i,
+];
+const EXAMPLE_PATTERNS = [/(^|\/)(examples?|samples?|demos?)\//i];
+const GENERATED_PATTERNS = [
+  /\.min\.(js|css)$/i,
+  /\.generated\.[a-z]+$/i,
+  /(^|\/)generated\//i,
+  /\.pb\.go$/i,
+  /_pb2(_grpc)?\.py$/i,
+  /(^|\/)next-env\.d\.ts$/i,
+  /\.d\.ts$/i,
+];
+const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i];
+const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
+const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.json|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
+const LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
+
+export function roleOf(path: string, language: Language, head = ''): FileRole {
+  if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
+  if (GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)) {
+    return 'generated';
+  }
+  if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
+  if (TEST_PATTERNS.some((p) => p.test(path))) return 'test';
+  if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
+  if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
+  if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
+  if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
+  if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !CODE_LANGS.has(language)) return 'docs';
+  if (CODE_LANGS.has(language) && /(^|\/)(scripts?|tools|bin|hack)\//.test(path)) return 'script';
+  if (language === 'shell') return 'script';
+  if (CODE_LANGS.has(language) || language === 'sql') return 'source';
+  if (language === 'json' || language === 'yaml' || language === 'toml') return 'config';
+  return 'asset';
+}
+
+async function gitFiles(root: string): Promise<string[] | null> {
+  try {
+    const { stdout } = await exec('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    return stdout.split('\0').filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+async function walk(root: string): Promise<string[]> {
+  const ig = ignore();
+  try {
+    ig.add(await readFile(join(root, '.gitignore'), 'utf8'));
+  } catch {
+    // no .gitignore
+  }
+  const out: string[] = [];
+  async function visit(dir: string): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const e of entries) {
+      const abs = join(dir, e.name);
+      const rel = relative(root, abs).split(sep).join('/');
+      if (e.isDirectory()) {
+        if (ALWAYS_IGNORED_DIRS.has(e.name) || ig.ignores(`${rel}/`)) continue;
+        await visit(abs);
+      } else if (e.isFile() && !ig.ignores(rel)) {
+        out.push(rel);
+      }
+    }
+  }
+  await visit(root);
+  return out;
+}
+
+/** HEAD commit of the work tree, if `root` is inside a git repository. */
+export async function gitHead(root: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await exec('git', ['-C', root, 'rev-parse', 'HEAD']);
+    return stdout.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Inventory every tracked or untracked-but-not-ignored file under `root`.
+ * Directories that are never source (node_modules, dist, …) are excluded
+ * even when not git-ignored.
+ */
+export async function inventory(root: string): Promise<InventoryEntry[]> {
+  const listed = (await gitFiles(root)) ?? (await walk(root));
+  const paths = listed
+    .filter((p) => !p.split('/').some((seg) => ALWAYS_IGNORED_DIRS.has(seg)))
+    .sort();
+
+  const entries: InventoryEntry[] = [];
+  await Promise.all(
+    paths.map(async (path) => {
+      const absPath = join(root, ...path.split('/'));
+      let size: number;
+      try {
+        // lstat: a symbolic link is never followed. A repository can commit one
+        // pointing anywhere (/proc/self/environ, the server's data); reading it
+        // would analyse, store and send to a model what is outside the checkout.
+        const st = await lstat(absPath);
+        if (!st.isFile()) return;
+        size = st.size;
+      } catch {
+        return; // deleted since listing
+      }
+      const language = languageOf(path);
+      const ext = posix.extname(path).toLowerCase();
+      let content: string | undefined;
+      let hash = '';
+      let lines = 0;
+      if (!BINARY_EXT.has(ext) && size <= MAX_PARSE_BYTES) {
+        const buf = await readFile(absPath);
+        hash = createHash('sha256').update(buf).digest('hex');
+        if (!buf.subarray(0, 8000).includes(0)) {
+          content = buf.toString('utf8');
+          lines = content.length === 0 ? 0 : content.split('\n').length;
+        }
+      }
+      const role = roleOf(path, language, content?.slice(0, 400) ?? '');
+      entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}) });
+    }),
+  );
+  return entries.sort((a, b) => a.path.localeCompare(b.path));
+}

@@ -40,7 +40,7 @@ describe('CategoryBadge', () => {
   it('defaults to sm size', () => {
     render(<CategoryBadge category="Security" />);
     const badge = screen.getByText('Security');
-    expect(badge.className).toContain('text-[10px]');
+    expect(badge.className).toContain('text-[11px]');
   });
 });
 

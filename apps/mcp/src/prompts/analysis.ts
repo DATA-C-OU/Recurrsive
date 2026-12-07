@@ -7,7 +7,7 @@
  * guide conversations about deep analysis workflows:
  *
  * - `deep_dive_finding` — Investigate a specific finding in depth
- * - `compare_snapshots` — Compare two project snapshots to identify drift
+ * - `compare_snapshots` — Compare the analyses a server recorded over a timeframe
  * - `generate_action_items` — Generate prioritized action items from analysis results
  *
  * @packageDocumentation
@@ -163,9 +163,9 @@ export function registerAnalysisPrompts(server: McpServer): void {
 
   server.prompt(
     'compare_snapshots',
-    'Compare two project snapshots to identify drift. ' +
-    'Guides a systematic comparison over a specified timeframe to detect ' +
-    'architectural, dependency, and quality changes.',
+    'Compare the analysis snapshots a Recurrsive server recorded over a timeframe to ' +
+    'identify drift: health score, findings, open opportunities, dimension ' +
+    'scores and the fixes verified or regressed in between.',
     {
       timeframe: z
         .enum(['week', 'month', 'quarter'])
@@ -185,44 +185,35 @@ export function registerAnalysisPrompts(server: McpServer): void {
             content: {
               type: 'text' as const,
               text: [
-                `Please compare project snapshots over the last **${timeframeLabels[timeframe]}** `,
+                `Please compare the project's recorded analyses over the last **${timeframeLabels[timeframe]}** `,
                 `to identify drift and changes.`,
                 ``,
+                `The Recurrsive server records one snapshot per completed analysis of each project (the tools read the one RECURRSIVE_PROJECT names). `,
+                `Use \`get_timeline\` to list them (run numbers, times, scores, counts and outcomes) and `,
+                `\`compare_analysis_runs\` to compare two of them.`,
+                ``,
                 `## 1. Snapshot Selection`,
-                `Identify the two snapshots to compare:`,
-                `- **Baseline**: The snapshot from ${timeframeLabels[timeframe]} ago`,
-                `- **Current**: The most recent snapshot`,
+                `Identify the two runs to compare:`,
+                `- **Baseline**: the last run completed at least ${timeframeLabels[timeframe]} ago (or the oldest run, if the `,
+                `  timeline is shorter; say so)`,
+                `- **Current**: the latest run`,
                 ``,
-                `## 2. Entity Changes`,
-                `Analyze changes in the knowledge graph:`,
-                `- New entities added since the baseline`,
-                `- Entities removed or renamed`,
-                `- Changes in entity relationships and coupling`,
-                `- Module growth or consolidation patterns`,
+                `## 2. Quality Drift`,
+                `From \`compare_analysis_runs\`:`,
+                `- Health score change, overall and per dimension`,
+                `- Net change in findings and open opportunities`,
+                `- Fixes verified, progress, regressions and findings no longer detected in between`,
                 ``,
-                `## 3. Quality Metrics Drift`,
-                `Compare quality indicators:`,
-                `- Health score changes (overall and per dimension)`,
-                `- New findings introduced vs. findings resolved`,
-                `- Severity distribution shifts`,
-                `- Code complexity trends`,
+                `## 3. Events`,
+                `From the timeline's events: failed analyses, regressions and verified fixes in the period, with their dates.`,
                 ``,
-                `## 4. Dependency Evolution`,
-                `Track dependency changes:`,
-                `- New dependencies added`,
-                `- Dependencies removed or upgraded`,
-                `- Changes in dependency graph depth`,
-                `- Circular dependency changes`,
-                ``,
-                `## 5. Risk Assessment`,
-                `Evaluate the overall drift:`,
-                `- Is the project trending toward or away from its goals?`,
-                `- Are there concerning patterns that need attention?`,
+                `## 4. Assessment`,
+                `- Is the project trending toward or away from better health?`,
                 `- What are the top 3 areas of positive change?`,
                 `- What are the top 3 areas of concern?`,
                 ``,
-                `Use the \`compare_analyses\` and \`export_snapshot\` tools `,
-                `to retrieve the data needed for this comparison.`,
+                `Base every statement on the recorded runs; the timeline holds no graph snapshots, so do not claim `,
+                `which entities or dependencies were added or removed.`,
               ].join('\n'),
             },
           },
@@ -237,7 +228,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
     'generate_action_items',
     'Generate prioritized action items from analysis results. ' +
     'Creates a structured list of actionable improvements sorted by ' +
-    'impact and effort, with clear ownership and deadlines.',
+    'impact and effort, each resting on an opportunity and its evidence.',
     {
       focus: z
         .enum(['security', 'performance', 'all'])
@@ -317,7 +308,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
                 `- **Avoid**: Low impact, high effort → Deprioritize or eliminate`,
                 ``,
                 `## Output`,
-                `Generate at least 5 action items, organized by priority tier.`,
+                `One action item per open opportunity, organized by priority tier; add none without evidence.`,
                 `Include a summary table at the top with total counts per priority level.`,
                 ``,
                 `Use the \`get_opportunities\`, \`list_findings\`, and \`get_health_score\` `,

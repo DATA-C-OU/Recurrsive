@@ -7,7 +7,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { state } from '../state.js';
+import { sendNoAnalysis } from './errors.js';
+import { projectState } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -49,13 +50,11 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {
-          return reply.status(404).send({
-            error: 'No analysis results available',
-            message: 'Run an analysis first via POST /api/v1/analyze',
-          });
+          return sendNoAnalysis(reply);
         }
 
         let findings = [...cache.findings];
@@ -105,13 +104,26 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    *
    * Get a summary of findings grouped by severity and category.
    */
-  app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  /**
+   * GET /api/v1/findings/suppressed
+   *
+   * What the latest analysis took out because the repository says so
+   * (`recurrsive-ignore` comments, `.recurrsiveignore`), with each reason; the
+   * suppressions that matched nothing (stale); those that cannot apply.
+   */
+  app.get('/api/v1/findings/suppressed', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const cache = (await projectState(request)).getAnalysisCache();
+    if (!cache) return sendNoAnalysis(reply);
+    const s = cache.suppressions;
+    return reply.send({ data: { applied: s.applied, unused: s.unused, invalid: s.invalid } });
+  });
+
+  app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(404).send({
-          error: 'No analysis results available',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { findings } = cache;
@@ -155,14 +167,12 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
   // Dashboard findings page — returns findings with severity stats.
   // Maps core Finding objects to the FindingsPageItem shape.
 
-  app.get('/api/v1/findings/page', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/findings/page', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(503).send({
-          error: 'Not ready',
-          message: 'No analysis has been run yet. Use POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { findings } = cache;
@@ -200,7 +210,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    *
    * Return categories of findings with counts and highest severity per category.
    */
-  app.get('/api/v1/findings/categories', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/findings/categories', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
@@ -255,12 +266,11 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings/:id',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       try {
         const cache = state.getAnalysisCache();
         if (!cache) {
-          return reply.status(404).send({
-            error: 'No analysis results available',
-          });
+          return sendNoAnalysis(reply);
         }
 
         const finding = cache.findings.find((f) => f.id === request.params.id);

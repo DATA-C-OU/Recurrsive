@@ -49,5 +49,6 @@ data/
 .cache/
 tmp/
 
-# GitHub Actions workflows (requires OAuth workflow scope to push)
-.github/
+
+# Local agent worktrees
+.claude/worktrees/

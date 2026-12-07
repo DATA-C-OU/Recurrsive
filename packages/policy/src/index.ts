@@ -19,7 +19,7 @@ export {
   securityBaseline,
   changeManagement,
   costGovernance,
-  compliance,
+  dataHandling,
   qualityGates,
   BUILTIN_POLICIES,
   getBuiltinPolicySet,

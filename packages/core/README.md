@@ -14,12 +14,12 @@ pnpm add @recurrsive/core
 
 | Export | Description |
 |--------|-------------|
-| `Entity` | Knowledge graph entity (43 types: file, function, class, agent, prompt, tool, model, etc.) |
-| `Relationship` | Graph edge (43 types: calls, imports, defines, uses, extends, etc.) |
+| `Entity` | Knowledge graph entity (43 types are defined; the engine creates repository, file, module, function, class, endpoint, model, dependency, pipeline and infrastructure_resource) |
+| `Relationship` | Graph edge (43 types are defined; the engine creates contains, imports, depends_on and uses_model) |
 | `Finding` | Analysis result from an analyzer |
 | `Opportunity` | Improvement suggestion with impact, effort, and validation plan |
-| `Analyzer` | Interface for analysis plugins |
-| `Collector` | Interface for data collection plugins |
+| `Analyzer` | Interface the rule analyzers implement |
+| `ProjectFacts` | The typed facts the engine extracts and every rule reads |
 | `EvolutionSnapshot` | Point-in-time system health snapshot |
 | `MaturityScore` | Per-dimension maturity assessment |
 | `RecurrsiveConfig` | Full platform configuration schema |
@@ -36,8 +36,6 @@ pnpm add @recurrsive/core
 | `FindingSchema` | Analysis finding validation |
 | `SeveritySchema` | Severity levels (critical, high, medium, low, info) |
 | `AnalyzerMetadataSchema` | Analyzer configuration metadata |
-| `CollectorMetadataSchema` | Collector configuration metadata |
-| `SpecialistRoleSchema` | Reasoning specialist role validation |
 | `PolicyActionSchema` | Policy action literals |
 | `RecurrsiveConfigSchema` | Full platform configuration |
 

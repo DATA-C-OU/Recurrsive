@@ -5,7 +5,8 @@
  *
  * Registers a Fastify `onResponse` hook that captures request metadata,
  * authenticated user info, action classification, and timing for every
- * request. Events are stored in an in-memory circular buffer (last 1000).
+ * request. Events are persisted (newest AUDIT_MAX_EVENTS kept); credentials in
+ * query strings are redacted before storage.
  *
  * @packageDocumentation
  */
@@ -94,7 +95,44 @@ export interface AuditStats {
 // In-memory circular buffer
 // ---------------------------------------------------------------------------
 
-const MAX_EVENTS = 1000;
+/** Events kept (oldest trimmed first). AUDIT_MAX_EVENTS, default 20,000. */
+const MAX_EVENTS = Math.max(1000, Number(process.env['AUDIT_MAX_EVENTS'] ?? 20_000) || 20_000);
+
+const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key|key|secret|password|code|signature|sig)$/i;
+
+/**
+ * A request URL with credentials taken out, as stored and logged: sensitive
+ * query values (the WebSocket ?token=) and path segments that carry a secret
+ * (an invite link's /invites/<token>/…).
+ */
+export function redactRequestUrl(url: string, params?: unknown): string {
+  let out = url;
+  if (params && typeof params === 'object') {
+    for (const [name, value] of Object.entries(params)) {
+      if (SENSITIVE_PARAM.test(name) && typeof value === 'string' && value.length >= 8) {
+        out = out.split(encodeURIComponent(value)).join('[REDACTED]').split(value).join('[REDACTED]');
+      }
+    }
+  }
+  // Before routing (a request log line), a known secret-bearing path is redacted by its shape
+  out = out.replace(/(\/invites\/)[^/?#]+(\/(?:validate|accept))/, '$1[REDACTED]$2');
+  return redactUrl(out);
+}
+
+/** Remove credentials from a request URL before it is stored (e.g. the WebSocket ?token=). */
+export function redactUrl(url: string): string {
+  const q = url.indexOf('?');
+  if (q < 0) return url;
+  const params = new URLSearchParams(url.slice(q + 1));
+  let changed = false;
+  for (const key of [...params.keys()]) {
+    if (SENSITIVE_PARAM.test(key)) {
+      params.set(key, '[REDACTED]');
+      changed = true;
+    }
+  }
+  return changed ? `${url.slice(0, q)}?${params.toString()}` : url;
+}
 
 /** Debounce trim — only run trim every N events instead of on every request. */
 const TRIM_INTERVAL = 50;
@@ -223,15 +261,19 @@ export function extractResource(url: string): { resourceType?: string; resourceI
  */
 export function registerAuditMiddleware(app: FastifyInstance): void {
   app.addHook('onResponse', async (request: FastifyRequest, reply: FastifyReply) => {
+    // Health probes (a container checks every few seconds) would push real events out of the capped trail
+    const path = request.url.split('?')[0];
+    if (path === '/health' || path === '/api/v1/health') return;
     const user = (request as FastifyRequest & { user?: AuthUser }).user;
 
-    const { resourceType, resourceId } = extractResource(request.url);
+    const url = redactRequestUrl(request.url, request.params);
+    const { resourceType, resourceId } = extractResource(url);
 
     const event: AuditEvent = {
       id: generateId(),
       timestamp: nowISO(),
       method: request.method,
-      url: request.url,
+      url,
       statusCode: reply.statusCode,
       action: classifyAction(request.method, request.url),
       duration_ms: Math.round(reply.elapsedTime),

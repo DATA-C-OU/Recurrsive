@@ -2,6 +2,7 @@
  * Tests for JSON and SARIF report generation.
  */
 
+import { exportToSarif } from '@recurrsive/opportunities';
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
 import { generateJsonReport } from '../../reports/json.js';
@@ -254,136 +255,19 @@ describe('generateJsonReport', () => {
 // ---------------------------------------------------------------------------
 
 describe('generateSarifReport', () => {
-  it('generates valid SARIF JSON', () => {
+  it('delegates to the single SARIF 2.1.0 implementation', () => {
     const opps = [makeOpp()];
-    const output = generateSarifReport(opps);
-    expect(() => JSON.parse(output)).not.toThrow();
-  });
-
-  it('has correct $schema for SARIF v2.1.0', () => {
-    const parsed = JSON.parse(generateSarifReport([]));
-    expect(parsed.$schema).toBe(
-      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json',
-    );
-    expect(parsed.version).toBe('2.1.0');
-  });
-
-  describe('severity to SARIF level mapping', () => {
-    it('maps critical to error', () => {
-      const parsed = JSON.parse(generateSarifReport([makeOpp({ severity: 'critical' })]));
-      expect(parsed.runs[0].results[0].level).toBe('error');
-    });
-
-    it('maps high to error', () => {
-      const parsed = JSON.parse(generateSarifReport([makeOpp({ severity: 'high' })]));
-      expect(parsed.runs[0].results[0].level).toBe('error');
-    });
-
-    it('maps medium to warning', () => {
-      const parsed = JSON.parse(generateSarifReport([makeOpp({ severity: 'medium' })]));
-      expect(parsed.runs[0].results[0].level).toBe('warning');
-    });
-
-    it('maps low to note', () => {
-      const parsed = JSON.parse(generateSarifReport([makeOpp({ severity: 'low' })]));
-      expect(parsed.runs[0].results[0].level).toBe('note');
-    });
-
-    it('maps info to note', () => {
-      const parsed = JSON.parse(generateSarifReport([makeOpp({ severity: 'info' })]));
-      expect(parsed.runs[0].results[0].level).toBe('note');
-    });
-  });
-
-  it('includes tool driver info', () => {
-    const parsed = JSON.parse(generateSarifReport([]));
-    const driver = parsed.runs[0].tool.driver;
-    expect(driver.name).toBe('Recurrsive');
-    expect(driver.version).toBeDefined();
-    expect(driver.informationUri).toBe('https://github.com/Talomia/Recurrsive');
-  });
-
-  it('creates locations from opportunity locations', () => {
-    const opp = makeOpp({
-      locations: [{ file: 'src/app.ts', start_line: 5, end_line: 15 }],
-    });
-    const parsed = JSON.parse(generateSarifReport([opp]));
-    const locs = parsed.runs[0].results[0].locations;
-
-    expect(locs).toHaveLength(1);
-    expect(locs[0].physicalLocation.artifactLocation.uri).toBe('src/app.ts');
-    expect(locs[0].physicalLocation.region.startLine).toBe(5);
-    expect(locs[0].physicalLocation.region.endLine).toBe(15);
-  });
-
-  it('handles opportunities with no locations', () => {
-    const opp = makeOpp({ locations: [] });
-    const parsed = JSON.parse(generateSarifReport([opp]));
-    const locs = parsed.runs[0].results[0].locations;
-
-    // Should fall back to a generic 'project' location
-    expect(locs).toHaveLength(1);
-    expect(locs[0].physicalLocation.artifactLocation.uri).toBe('project');
-  });
-
-  it('handles empty opportunities array', () => {
-    const parsed = JSON.parse(generateSarifReport([]));
-    expect(parsed.runs).toHaveLength(1);
-    expect(parsed.runs[0].results).toHaveLength(0);
-    expect(parsed.runs[0].tool.driver.rules).toHaveLength(0);
-  });
-
-  it('includes invocation info', () => {
-    const parsed = JSON.parse(generateSarifReport([]));
-    const invocations = parsed.runs[0].invocations;
-    expect(invocations).toHaveLength(1);
-    expect(invocations[0].executionSuccessful).toBe(true);
-    expect(invocations[0].startTimeUtc).toBeDefined();
-    expect(invocations[0].endTimeUtc).toBeDefined();
-  });
-
-  it('creates rule descriptors for each opportunity', () => {
-    const opps = [
-      makeOpp({ title: 'Rule A', category: 'security' }),
-      makeOpp({ title: 'Rule B', category: 'performance' }),
-    ];
+    expect(generateSarifReport(opps)).toBe(exportToSarif(opps));
     const parsed = JSON.parse(generateSarifReport(opps));
-    const rules = parsed.runs[0].tool.driver.rules;
-    expect(rules).toHaveLength(2);
-    expect(rules[0].shortDescription.text).toBe('This is a test problem description.');
-    expect(rules[0].properties.category).toBe('security');
-    expect(rules[1].properties.category).toBe('performance');
+    expect(parsed.version).toBe('2.1.0');
+    expect(parsed.runs[0].tool.driver.name).toBe('Recurrsive');
   });
 
-  it('includes message with problem and recommendation', () => {
-    const parsed = JSON.parse(generateSarifReport([makeOpp()]));
-    const message = parsed.runs[0].results[0].message.text;
-    expect(message).toContain('This is a test problem description.');
-    expect(message).toContain('Apply the recommended fix.');
-  });
-
-  it('respects maxItems option', () => {
-    const opps = Array.from({ length: 10 }, () => makeOpp());
-    const parsed = JSON.parse(generateSarifReport(opps, { maxItems: 3 }));
-    expect(parsed.runs[0].results).toHaveLength(3);
-    expect(parsed.runs[0].tool.driver.rules).toHaveLength(3);
-  });
-
-  it('handles location with start_line but no end_line', () => {
-    const opp = makeOpp({
-      locations: [{ file: 'src/utils.ts', start_line: 42 }],
-    });
-    const parsed = JSON.parse(generateSarifReport([opp]));
-    const region = parsed.runs[0].results[0].locations[0].physicalLocation.region;
-    expect(region.startLine).toBe(42);
-    // end_line should fall back to start_line
-    expect(region.endLine).toBe(42);
+  it('respects maxItems', () => {
+    const many = Array.from({ length: 5 }, (_, i) => makeOpp({ id: `opp-${i}` } as never));
+    expect(generateSarifReport(many, { maxItems: 2 })).toBe(exportToSarif(many.slice(0, 2)));
   });
 });
-
-// ---------------------------------------------------------------------------
-// generateReport factory
-// ---------------------------------------------------------------------------
 
 describe('generateReport', () => {
   it('returns JSON when format="json"', () => {
@@ -396,7 +280,7 @@ describe('generateReport', () => {
   it('returns SARIF when format="sarif"', () => {
     const result = generateReport([makeOpp()], 'sarif');
     const parsed = JSON.parse(result);
-    expect(parsed.$schema).toContain('sarif-schema-2.1.0.json');
+    expect(parsed.$schema).toContain('sarif-2.1.0.json');
     expect(parsed.version).toBe('2.1.0');
   });
 

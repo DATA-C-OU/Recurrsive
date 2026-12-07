@@ -8,7 +8,9 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import { state } from '../state.js';
+import type { EntityType } from '@recurrsive/core';
+import { projectState } from '../project-states.js';
+import type { ServerState } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:search' } });
@@ -41,7 +43,7 @@ interface SearchResult {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function getSearchableItems(): Promise<SearchItem[]> {
+async function getSearchableItems(state: ServerState): Promise<SearchItem[]> {
   const cache = state.isInitialized() ? state.getAnalysisCache() : null;
   const items: SearchItem[] = [];
 
@@ -76,7 +78,7 @@ async function getSearchableItems(): Promise<SearchItem[]> {
       const stats = await graph.getStats();
       for (const entityType of Object.keys(stats.entityCountsByType)) {
         try {
-          const entities = await graph.getEntities(entityType as import('@recurrsive/core').EntityType);
+          const entities = await graph.getEntities(entityType as EntityType);
           for (const entity of entities.slice(0, 50)) {
             items.push({
               type: 'entity',
@@ -97,10 +99,10 @@ async function getSearchableItems(): Promise<SearchItem[]> {
   return items;
 }
 
-async function searchItems(query: string, scope: string): Promise<SearchResult[]> {
+async function searchItems(state: ServerState, query: string, scope: string): Promise<SearchResult[]> {
   const q = query.toLowerCase();
 
-  let items = await getSearchableItems();
+  let items = await getSearchableItems(state);
   if (scope !== 'all') {
     // Map plural scope names to singular type names
     const scopeMap: Record<string, string> = {
@@ -174,7 +176,7 @@ export async function registerSearchRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
-      const results = await searchItems(q.trim(), scope);
+      const results = await searchItems(await projectState(request), q.trim(), scope);
 
       logger.debug(`Search for "${q}" (scope=${scope}) returned ${results.length} results`);
 

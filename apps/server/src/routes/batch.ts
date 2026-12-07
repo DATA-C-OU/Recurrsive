@@ -8,10 +8,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import path from 'node:path';
 import { store } from '../store.js';
-import { state } from '../state.js';
-import { createLogger } from '@recurrsive/core';
+import { projects } from '../project-states.js';
+import { createLogger, generateId } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
 // ---------------------------------------------------------------------------
@@ -60,22 +59,13 @@ export interface BatchRun {
 
 const MAX_HISTORY = 50;
 
-async function generateBatchId(): Promise<string> {
-  const count = await store.count('batches') + 1;
-  return `batch_${String(count).padStart(6, '0')}`;
+/** Unique for good: a count would hand out an ID again once old batches are trimmed. */
+function generateBatchId(): string {
+  return `batch_${generateId()}`;
 }
 
 const batchLogger = createLogger({ context: { component: 'server:routes:batch' } });
 
-/**
- * Path traversal safety check — rejects paths outside allowed prefixes.
- */
-const envPrefixes = process.env['RECURRSIVE_ALLOWED_PATHS']?.split(',').map(p => p.trim()).filter(Boolean);
-const ALLOWED_PREFIXES = envPrefixes ?? ['/app', '/tmp/recurrsive-repos/'];
-function isSafePath(projectPath: string): boolean {
-  const resolved = path.resolve(projectPath);
-  return ALLOWED_PREFIXES.some((prefix) => resolved.startsWith(prefix));
-}
 
 /**
  * Run real sequential analysis on each project in a batch.
@@ -107,17 +97,11 @@ async function runBatchAnalysis(batchId: string): Promise<void> {
     await store.set<BatchRun>('batches', batchId, currentBatch);
 
     try {
-      // Validate path safety
-      if (!isSafePath(project.path)) {
-        throw new Error(`Path "${project.path}" is not in the allowed directories.`);
-      }
-
-      // Initialize state for this project and run analysis
-      if (state.isInitialized()) {
-        await state.dispose();
-      }
-      await state.initialize(project.path);
-      await state.runAnalysis();
+      // Same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
+      const started = await projects.start({ path: project.path, trigger: 'batch' });
+      await started.done;
+      const status = started.state.getAnalysisStatus();
+      if (status.phase === 'error') throw new Error(status.error ?? 'Analysis failed');
 
       // Mark success
       const afterBatch = await store.get<BatchRun>('batches', batchId);
@@ -244,7 +228,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    const batchId = await generateBatchId();
+    const batchId = generateBatchId();
     const now = new Date().toISOString();
 
     const batchRun: BatchRun = {

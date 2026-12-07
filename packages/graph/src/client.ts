@@ -11,8 +11,7 @@
 
 import type { GraphClient } from '@recurrsive/core';
 import { GraphError } from '@recurrsive/core';
-import type { ExtendedGraphClient } from './providers/age.js';
-import { createAgeClient } from './providers/age.js';
+import type { ExtendedGraphClient } from './providers/types.js';
 import { createSqliteClient } from './providers/sqlite.js';
 
 // ---------------------------------------------------------------------------
@@ -21,22 +20,8 @@ import { createSqliteClient } from './providers/sqlite.js';
 
 /** Configuration for creating a graph client. */
 export interface GraphConfig {
-  /**
-   * Backend provider to use.
-   *
-   * - `'postgresql_age'` — PostgreSQL with Apache AGE extension
-   *   (production).
-   * - `'sqlite'` — Embedded SQLite via `better-sqlite3` (local / CLI).
-   */
-  provider: 'postgresql_age' | 'sqlite';
-
-  /**
-   * PostgreSQL connection string.
-   * Required when `provider` is `'postgresql_age'`.
-   *
-   * @example `'postgresql://user:pass@localhost:5432/recurrsive'`
-   */
-  connectionString?: string;
+  /** Backend provider: embedded SQLite via `better-sqlite3`. */
+  provider: 'sqlite';
 
   /**
    * File path for the SQLite database.
@@ -46,11 +31,6 @@ export interface GraphConfig {
    * @example `'./data/recurrsive.db'`
    */
   sqlitePath?: string;
-
-  /**
-   * Maximum connection pool size (AGE only, default `10`).
-   */
-  poolSize?: number;
 
   /**
    * Whether to automatically run schema migrations on creation
@@ -79,39 +59,16 @@ export interface GraphConfig {
  * ```ts
  * import { createGraphClient } from '@recurrsive/graph';
  *
- * // SQLite for local development
  * const client = await createGraphClient({
  *   provider: 'sqlite',
  *   sqlitePath: './data/recurrsive.db',
- * });
- *
- * // PostgreSQL + AGE for production
- * const prodClient = await createGraphClient({
- *   provider: 'postgresql_age',
- *   connectionString: process.env.DATABASE_URL,
  * });
  * ```
  */
 export async function createGraphClient(config: GraphConfig): Promise<ExtendedGraphClient> {
   const autoMigrate = config.autoMigrate ?? true;
 
-  switch (config.provider) {
-    case 'postgresql_age': {
-      if (!config.connectionString) {
-        throw new GraphError(
-          'connectionString is required for the postgresql_age provider',
-          'CONFIG_MISSING',
-        );
-      }
-      return createAgeClient(
-        {
-          connectionString: config.connectionString,
-          poolSize: config.poolSize,
-        },
-        autoMigrate,
-      );
-    }
-
+  switch (config.provider as string) {
     case 'sqlite': {
       if (!config.sqlitePath) {
         throw new GraphError(
@@ -125,13 +82,13 @@ export async function createGraphClient(config: GraphConfig): Promise<ExtendedGr
       );
     }
 
-    default: {
-      const _exhaustive: never = config.provider;
+    default:
+      // Only SQLite is supported. (An Apache AGE backend existed but was never
+      // verified against a real database; it was removed rather than shipped.)
       throw new GraphError(
-        `Unknown graph provider: "${String(_exhaustive)}"`,
+        `Unknown graph provider: "${String(config.provider)}" (supported: "sqlite")`,
         'UNKNOWN_PROVIDER',
       );
-    }
   }
 }
 

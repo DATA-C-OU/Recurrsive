@@ -8,7 +8,6 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerRateLimit } from '../middleware/rate-limit.js';
 import { registerErrorHandler } from '../middleware/error-handler.js';
-import { validateBody, ANALYZE_REQUEST_FIELDS } from '../middleware/validate.js';
 
 // Suppress Fastify logs during tests
 vi.mock('@recurrsive/core', () => ({
@@ -85,7 +84,7 @@ describe('registerErrorHandler', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = Fastify({ logger: false });
+    app = Fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
     registerErrorHandler(app);
 
     app.get('/error/500', async () => {
@@ -95,6 +94,8 @@ describe('registerErrorHandler', () => {
     app.get('/error/400', async (_req, reply) => {
       reply.code(400).send({ error: 'Bad Request', message: 'Invalid param' });
     });
+
+    app.post('/strict', { schema: { body: { type: 'object', additionalProperties: false, properties: { gitUrl: { type: 'string' } } } } }, async () => ({ ok: true }));
 
     await app.ready();
   });
@@ -123,106 +124,10 @@ describe('registerErrorHandler', () => {
     // Should NOT leak the actual error message
     expect(body.message).toBe('An unexpected error occurred');
   });
-});
 
-// ---------------------------------------------------------------------------
-// Validation Tests
-// ---------------------------------------------------------------------------
-
-describe('validateBody', () => {
-  let app: FastifyInstance;
-
-  beforeAll(async () => {
-    app = Fastify({ logger: false });
-
-    app.post('/validate', {
-      preHandler: validateBody(ANALYZE_REQUEST_FIELDS),
-    }, async (req) => {
-      return { ok: true, body: req.body };
-    });
-
-    await app.ready();
-  });
-
-  afterAll (async () => {
-    await app.close();
-  });
-
-  it ('passes valid request body', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: { path: '/my/project' },
-    });
-    expect(res.statusCode).toBe(200);
-  });
-
-  it ('passes body with optional fields', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: {
-        path: '/my/project',
-        analyzers: ['security', 'cost'],
-        include_reasoning: true,
-      },
-    });
-    expect(res.statusCode).toBe(200);
-  });
-
-  it ('rejects body with wrong type for "path" field', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: { path: 12345 },
-    });
+  it('names the unknown field a body schema refuses', async () => {
+    const res = await app.inject({ method: 'POST', url: '/strict', payload: { gitUrl: 'x', includeReasoning: true } });
     expect(res.statusCode).toBe(400);
-
-    const body = JSON.parse(res.body);
-    expect(body.error).toBe('Validation Error');
-    expect(body.issues).toBeDefined();
-    expect(body.issues.length).toBeGreaterThan(0);
-    expect(body.issues[0].field).toBe('path');
-  });
-
-  it ('rejects body with empty "path" string', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: { path: '' },
-    });
-    expect(res.statusCode).toBe(400);
-  });
-
-  it ('rejects body with wrong type for "analyzers"', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: { path: '/project', analyzers: 'not-an-array' },
-    });
-    expect(res.statusCode).toBe(400);
-
-    const body = JSON.parse(res.body);
-    expect(body.issues.some((i: { field: string }) => i.field === 'analyzers')).toBe(true);
-  });
-
-  it ('rejects non-JSON body', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      headers: { 'content-type': 'text/plain' },
-      payload: 'not json',
-    });
-    // Fastify will either return 400 or 415 for invalid content type
-    expect(res.statusCode).toBeGreaterThanOrEqual(400);
-  });
-
-  it ('rejects body with wrong type for "include_reasoning"', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/validate',
-      payload: { path: '/project', include_reasoning: 'yes' },
-    });
-    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body)).toMatchObject({ error: 'Validation Error', message: 'Unknown field "includeReasoning" in the body.' });
   });
 });

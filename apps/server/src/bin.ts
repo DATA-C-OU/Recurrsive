@@ -12,6 +12,7 @@
  */
 
 import { createServer } from './index.js';
+import { recoverAfterRestart } from './boot-recovery.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
@@ -22,6 +23,13 @@ async function main(): Promise<void> {
     host: HOST,
     logger: true,
   });
+
+  // Close what the restart interrupted (runs, batches, clones) before anything new starts
+  try {
+    await recoverAfterRestart();
+  } catch (err) {
+    app.log.warn(`Could not close the work the restart interrupted: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   // Handle graceful shutdown
   const shutdown = async (signal: string): Promise<void> => {

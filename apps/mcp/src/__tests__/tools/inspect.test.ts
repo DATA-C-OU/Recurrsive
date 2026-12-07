@@ -216,9 +216,9 @@ describe('registerInspectTools', () => {
       expect((call![1] as string).toLowerCase()).toContain('dependency');
     });
 
-    it('analyze_impact description mentions impact', () => {
+    it('analyze_impact description says what it follows', () => {
       const call = mockTool.mock.calls.find((c: unknown[]) => c[0] === 'analyze_impact');
-      expect((call![1] as string).toLowerCase()).toContain('impact');
+      expect((call![1] as string).toLowerCase()).toContain('depends on');
     });
 
     it('search_graph description mentions search', () => {

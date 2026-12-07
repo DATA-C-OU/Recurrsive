@@ -10,8 +10,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
 import { OpportunityManager, type ExportFormat } from '@recurrsive/opportunities';
@@ -93,10 +93,15 @@ function printDetail(opp: Opportunity): void {
   console.log(`  ${bold('Category:')}   ${opp.category}`);
   console.log(`  ${bold('Severity:')}   ${severityColor(opp.severity)}`);
   console.log(`  ${bold('Status:')}     ${formatStatus(opp.status)}`);
+  const confidenceBasis = opp.reasoning?.reasoning_trace;
   console.log(
-    `  ${bold('Confidence:')} ${Math.round(opp.confidence * 100)}%`,
+    `  ${bold('Confidence:')} ${Math.round(opp.confidence * 100)}%` +
+      (confidenceBasis ? dim(` — basis: ${confidenceBasis}`) : ''),
   );
-  console.log(`  ${bold('Effort:')}     ${opp.effort.t_shirt.toUpperCase()}`);
+  const hours = opp.effort.estimated_hours;
+  console.log(`  ${bold('Effort:')}     ${opp.effort.t_shirt.toUpperCase()}${hours !== undefined ? ` (~${hours}h)` : ''}`);
+  const effortAssumption = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
+  if (effortAssumption) console.log(dim(`              ${effortAssumption}`));
   console.log(`  ${bold('Risk:')}       ${opp.risk.level}`);
   console.log('');
 
@@ -108,6 +113,17 @@ function printDetail(opp: Opportunity): void {
 
   header('Expected Impact');
   console.log(`  ${opp.expected_impact.summary}`);
+  const q = opp.expected_impact.quantification;
+  console.log('');
+  if (q?.status === 'quantified') {
+    console.log(`  ${bold('Quantified:')} ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''} (${q.metric})`);
+    console.log(`  ${bold('Formula:')}    ${q.formula}`);
+    for (const a of q.assumptions) console.log(`  ${dim('•')} ${a}`);
+  } else {
+    console.log(`  ${bold('Quantified:')} ${yellow('no')}`);
+    const missing = q?.status === 'not_quantified' ? q.missing_data : [];
+    if (missing.length > 0) console.log(`  ${bold('Missing data:')} ${missing.join('; ')}`);
+  }
   if (opp.expected_impact.metrics.length > 0) {
     console.log('');
     for (const metric of opp.expected_impact.metrics) {
@@ -215,6 +231,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--accept <id>', 'Accept an opportunity')
     .option('--reject <id>', 'Reject an opportunity')
     .option('--reason <reason>', 'Reason for accept/reject')
+    .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--export <format>', 'Export to json/markdown/sarif')
     .action(
       async (opts: {
@@ -225,6 +242,7 @@ export function registerOpportunitiesCommand(program: Command): void {
         accept?: string;
         reject?: string;
         reason?: string;
+        falsePositive?: boolean;
         export?: string;
       }) => {
         // Load config and opportunities
@@ -238,32 +256,37 @@ export function registerOpportunitiesCommand(program: Command): void {
         }
 
         // ── Accept/Reject ──────────────────────────────────────────
-        if (opts.accept) {
-          try {
-            const opp = manager.updateStatus(
-              opts.accept,
-              'accepted',
-              opts.reason ?? 'Accepted via CLI',
-            );
-            await saveOpportunities(manager, projectRoot, config.output.directory);
-            success(`Accepted: ${bold(opp.title)}`);
-          } catch (err: unknown) {
-            error(err instanceof Error ? err.message : String(err));
-          }
+        if (opts.falsePositive && !opts.reject) {
+          error('--false-positive goes with --reject <id>.');
+          process.exitCode = 1;
           return;
         }
-
-        if (opts.reject) {
+        for (const [idArg, status, verb] of [
+          [opts.accept, 'accepted', 'Accepted'],
+          [opts.reject, 'rejected', 'Rejected'],
+        ] as const) {
+          if (!idArg) continue;
+          // Accept the 8-character IDs shown in the list as well as full IDs.
+          const matches = manager.get(idArg) ? [idArg] : manager.list().filter((o) => o.id.startsWith(idArg)).map((o) => o.id);
+          if (matches.length !== 1) {
+            error(matches.length === 0
+              ? `Opportunity not found: ${idArg}`
+              : `ID prefix "${idArg}" matches ${matches.length} opportunities; use more characters.`);
+            process.exitCode = 1;
+            return;
+          }
           try {
             const opp = manager.updateStatus(
-              opts.reject,
-              'rejected',
-              opts.reason ?? 'Rejected via CLI',
+              matches[0]!,
+              status,
+              opts.reason ?? `${verb} via CLI`,
+              status === 'rejected' ? { falsePositive: opts.falsePositive === true } : {},
             );
             await saveOpportunities(manager, projectRoot, config.output.directory);
-            success(`Rejected: ${bold(opp.title)}`);
+            success(`${verb}: ${bold(opp.title)}`);
           } catch (err: unknown) {
             error(err instanceof Error ? err.message : String(err));
+            process.exitCode = 1;
           }
           return;
         }
@@ -307,6 +330,7 @@ export function registerOpportunitiesCommand(program: Command): void {
             `opportunities.${ext}`,
           );
 
+          await mkdir(dirname(outputPath), { recursive: true });
           await writeFile(outputPath, content, 'utf-8');
           success(`Exported to ${dim(outputPath)}`);
           return;

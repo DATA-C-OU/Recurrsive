@@ -1,71 +1,76 @@
 # Recurrsive Dashboard
 
-**Engineering Intelligence Dashboard** — 46 pages, dark theme with glassmorphism design, built on Next.js App Router with real-time WebSocket updates.
+The web interface for the Recurrsive API server (`apps/server`): each
+project's findings, opportunities and decisions, history and production
+signals, and the workspace's projects, schedules, rules, integrations and
+people. Next.js App Router, React 19, Tailwind CSS.
 
-## Overview
+Everything shown comes from the API. When a call fails the page shows the
+server's message; it never substitutes zeros or sample data.
 
-The Recurrsive Dashboard is the visual interface for the Engineering Intelligence Platform. It provides real-time visibility into project health, analysis results, improvement opportunities, and system intelligence — all in a modern dark-themed UI with glassmorphism design elements.
+## Pages
 
-### Key Features
+Two levels, as in Sentry, Vercel or GitHub: the workspace, and each project on
+its own pages. The project comes from the address only (`/projects/<slug>/…`);
+every request a project page makes names it.
 
-| Feature | Description |
-|---------|-------------|
-| 📊 **Analytics** | Health scores, trend charts, maturity radar, and comparative dashboards |
-| 🔍 **Analysis Explorer** | Browse findings, filter by severity, drill into evidence |
-| 💡 **Opportunities** | Prioritized improvements with impact estimates and action plans |
-| 🗺️ **System Map** | Interactive knowledge graph visualization |
-| 🧠 **Intelligence** | AI-powered insights, forecasting, and what-if analysis |
-| ⚙️ **Settings** | Project configuration, notification preferences, API keys |
-| 🔔 **Notifications** | Real-time alerts for analysis events and policy violations |
-| 🛡️ **Policies** | Governance rule management and compliance tracking |
-| 📋 **Batch Analysis** | Multi-project batch runs with progress tracking |
-| 🧪 **Experiments** | Engineering experiment management and A/B test tracking |
+| Level | Pages |
+| --- | --- |
+| Workspace | Projects (home, `/`), Batch, Schedules, Rules, Policies, Workspace settings (analysis, repository access, re-analyse on push, every API key, deployment, API server) |
+| Integrations | Webhooks, Notifications (Slack) |
+| People (admin) | Users and invites, SSO, Audit trail |
+| Your account (avatar menu) | Password, sessions, your API keys |
+| Each project | Overview, Opportunities, Findings, Health (score, runs), History (timeline, outcomes, compare, snapshots), System map (map, search), Production, Reports, Project settings (repository, its schedules, delete) |
+| Public | Login, first-run Setup, Invite acceptance |
 
-### Tech Stack
+Opportunities show the engine's model as stated: impact as a quantified range
+with its formula and assumptions, or "Impact not quantified" with the data
+that would be needed; effort in hours with the effort assumption; confidence
+with its basis; the validation plan; and, when the server has one, an
+explanation written by a language model, labelled with the model's name.
 
-- **Next.js 16** with App Router
-- **React 19** with Server Components
-- **TypeScript 5.7+**
-- **Tailwind CSS** with custom dark theme and glassmorphism utilities
-- **Real-time WebSocket** for live analysis progress and updates
-- **Recharts** for data visualization
+## Authentication
 
-## Getting Started
+The server's session token is kept in an HttpOnly, SameSite=Lax cookie
+(Secure when the dashboard is served over HTTPS). Browser code never reads it.
+
+- `app/api/auth/login`, `setup`, `invites/[token]/accept` exchange
+  credentials with the server and set the cookie; `logout` revokes the
+  session on the server (`POST /api/v1/auth/logout`) and clears it;
+  `session` returns the signed-in user.
+- `app/api/v1/[...path]` proxies API calls and sends the cookie upstream as
+  `Authorization: Bearer`. It never forwards browser cookies and refuses
+  cross-site writes.
+- `src/proxy.ts` (Next.js 16's name for middleware) sends requests without a
+  usable session to `/login`.
+- The WebSocket: the server accepts the token only as `?token=` and route
+  handlers cannot proxy an upgrade, so `app/api/auth/ws-token` hands the
+  token to same-origin requests only (see `lib/server/auth-handlers.ts`).
+
+## Development
 
 ```bash
 # From the monorepo root
-pnpm install
-pnpm build
-
-# Start the dashboard in development mode
-pnpm --filter @recurrsive/dashboard dev
+pnpm install && pnpm build
+NODE_ENV=development ALLOW_DEMO_USERS=true PORT=3000 node apps/server/dist/bin.js
+pnpm --filter @recurrsive/dashboard dev     # http://localhost:3100
 ```
 
-Open [http://localhost:3100](http://localhost:3100) to view the dashboard.
+The dashboard reaches the API at `INTERNAL_API_URL` (or `NEXT_PUBLIC_API_URL`,
+default `http://localhost:3000`). Browsers open the WebSocket at
+`RECURRSIVE_WS_URL` (read at runtime, e.g. `wss://api.example.com/ws`), else at
+`NEXT_PUBLIC_API_URL` + `/ws` as fixed at build time.
 
-## Pages (40)
+```bash
+pnpm --filter @recurrsive/dashboard lint
+pnpm --filter @recurrsive/dashboard typecheck
+pnpm --filter @recurrsive/dashboard test
+pnpm --filter @recurrsive/dashboard check:api [openapi-url]   # every client call against the server's OpenAPI
+```
 
-The dashboard includes 46 pages organized across these sections:
-
-- **Dashboard** — Overview, health summary, recent activity
-- **Analysis** — Run history, findings, detail views
-- **Opportunities** — Prioritized list, detail, roadmap view
-- **System Map** — Knowledge graph explorer, entity detail
-- **Intelligence** — Insights, forecasting, evolution, what-if
-- **Analytics** — Trends, comparisons, benchmarks
-- **Batch** — Multi-project analysis runs, status, detail
-- **Experiments** — Experiment list, detail, results
-- **Policies** — Policy list, detail, compliance
-- **Notifications** — Channels, history, detail
-- **Settings** — General, appearance, API keys, integrations
-- **Reports** — Generated reports, scheduling, export
-
-## Design System
-
-- **Dark theme** with CSS custom properties for consistent theming
-- **Glassmorphism** — Frosted glass cards with `backdrop-filter: blur()` and subtle borders
-- **Consistent spacing** using Tailwind's spacing scale
-- **Accessible** — WCAG 2.1 AA contrast ratios maintained in dark mode
+Data loading goes through one hook, `useApi(fn, deps)` → `{ data, error,
+loading, reload }`, rendered with `DataView` (loading, error with the server's
+message, empty, content).
 
 ## License
 

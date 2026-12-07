@@ -11,10 +11,12 @@
  * @packageDocumentation
  */
 
+import { decryptSecret, encryptSecret } from '../secret-box.js';
 import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes } from 'node:crypto';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { assertPublicUrl, safeFetch } from '../security/outbound.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -26,9 +28,20 @@ export type WebhookEvent =
   | 'analysis.failed'
   | 'opportunity.created'
   | 'opportunity.updated'
-  | 'policy.violation'
-  | 'health.degraded'
-  | 'snapshot.created';
+  | 'outcome.validated'
+  | 'outcome.regressed'
+  | 'report.generated';
+
+/** Every event the server emits (see events/dispatch.ts). */
+export const WEBHOOK_EVENTS: readonly WebhookEvent[] = [
+  'analysis.complete',
+  'analysis.failed',
+  'opportunity.created',
+  'opportunity.updated',
+  'outcome.validated',
+  'outcome.regressed',
+  'report.generated',
+];
 
 /** A registered webhook configuration. */
 export interface WebhookRegistration {
@@ -40,8 +53,8 @@ export interface WebhookRegistration {
   events: WebhookEvent[];
   /** Whether the webhook is active. */
   active: boolean;
-  /** Optional secret for HMAC signing. */
-  secret?: string;
+  /** HMAC signing secret, encrypted with SECRETS_ENCRYPTION_KEY (absent: deliveries are unsigned). */
+  secretEnc?: string;
   /** ISO timestamp of creation. */
   created_at: string;
   /** ISO timestamp of last successful delivery. */
@@ -72,10 +85,15 @@ export interface DeliveryResult {
   duration_ms: number;
   /** Error message when the delivery failed. */
   error?: string;
+  /** Seconds the receiver asked us to wait (Retry-After). */
+  retry_after_s?: number;
+  /** Attempts made (1 = no retry). */
+  attempts?: number;
 }
 
 /** A single webhook delivery log entry. */
 interface DeliveryLogEntry {
+  attempts?: number;
   webhook_id: string;
   event: WebhookEvent;
   timestamp: string;
@@ -95,6 +113,10 @@ interface DeliveryLogEntry {
 const rawTimeout = Number(process.env['RECURRSIVE_WEBHOOK_TIMEOUT_MS']);
 const WEBHOOK_TIMEOUT_MS = Number.isNaN(rawTimeout) || rawTimeout <= 0 ? 5000 : rawTimeout;
 
+/** Extra attempts after a retryable failure (network, timeout, 408, 429, 5xx). */
+const rawRetries = Number(process.env['RECURRSIVE_WEBHOOK_MAX_RETRIES'] ?? 2);
+export const WEBHOOK_MAX_RETRIES = Number.isInteger(rawRetries) && rawRetries >= 0 ? Math.min(rawRetries, 10) : 2;
+
 // ---------------------------------------------------------------------------
 // ID generation
 // ---------------------------------------------------------------------------
@@ -106,6 +128,17 @@ async function generateWebhookId(): Promise<string> {
 // ---------------------------------------------------------------------------
 // HTTP delivery
 // ---------------------------------------------------------------------------
+
+/** The secret a webhook's deliveries are signed with, if it has one. */
+function signingSecret(hook: WebhookRegistration): string | undefined {
+  if (!hook.secretEnc) return undefined;
+  try {
+    return decryptSecret(hook.secretEnc);
+  } catch {
+    // The key changed since the secret was saved: send unsigned rather than with a wrong signature
+    return undefined;
+  }
+}
 
 /**
  * Deliver a webhook payload via HTTP POST.
@@ -126,11 +159,14 @@ export async function deliverWebhook(
   secret: string | undefined,
   payload: WebhookPayload,
   timeoutMs: number = WEBHOOK_TIMEOUT_MS,
+  deliveryId?: string,
 ): Promise<DeliveryResult> {
   const body = JSON.stringify(payload);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': 'Recurrsive-Webhooks/1.0',
+    'X-Recurrsive-Event': payload.event,
+    ...(deliveryId ? { 'X-Recurrsive-Delivery': deliveryId } : {}),
   };
 
   // HMAC-SHA256 signature
@@ -144,7 +180,7 @@ export async function deliverWebhook(
   const start = performance.now();
 
   try {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       method: 'POST',
       headers,
       body,
@@ -153,12 +189,14 @@ export async function deliverWebhook(
 
     const duration_ms = Math.round(performance.now() - start);
     const success = response.status >= 200 && response.status < 300;
+    const retryAfter = Number(response.headers.get('retry-after'));
 
     return {
       success,
       status_code: response.status,
       duration_ms,
       ...(!success ? { error: `HTTP ${response.status} ${response.statusText}` } : {}),
+      ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retry_after_s: retryAfter } : {}),
     };
   } catch (err: unknown) {
     const duration_ms = Math.round(performance.now() - start);
@@ -173,6 +211,37 @@ export async function deliverWebhook(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Network errors, timeouts, 408, 429 and 5xx are worth retrying; other 4xx are not. */
+function retryable(result: DeliveryResult): boolean {
+  if (result.success) return false;
+  const code = result.status_code;
+  return code === undefined || code === 408 || code === 429 || code >= 500;
+}
+
+/**
+ * Deliver with retries: exponential backoff (1 s, 4 s, 16 s …, capped at
+ * 30 s), honouring Retry-After. The same delivery ID is sent on every
+ * attempt so receivers can de-duplicate.
+ */
+export async function deliverWithRetry(
+  url: string,
+  secret: string | undefined,
+  payload: WebhookPayload,
+  options: { maxRetries?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<DeliveryResult> {
+  const maxRetries = options.maxRetries ?? WEBHOOK_MAX_RETRIES;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const deliveryId = `whd_${randomBytes(8).toString('hex')}`;
+  let result: DeliveryResult = { success: false, duration_ms: 0 };
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    result = await deliverWebhook(url, secret, payload, WEBHOOK_TIMEOUT_MS, deliveryId);
+    if (!retryable(result) || attempt === maxRetries) return { ...result, attempts: attempt + 1 };
+    const backoff = Math.min(30_000, 1000 * 4 ** attempt);
+    await sleep(Math.min(30_000, Math.max(backoff, (result.retry_after_s ?? 0) * 1000)));
+  }
+  return { ...result, attempts: maxRetries + 1 };
 }
 
 /**
@@ -202,16 +271,16 @@ export async function dispatchWebhookEvent(
 
   await Promise.allSettled(
     active.map(async (hook) => {
-      const result = await deliverWebhook(hook.url, hook.secret, payload);
+      const result = await deliverWithRetry(hook.url, signingSecret(hook), payload);
 
-      // Update counters
-      hook.delivery_count++;
-      if (result.success) {
-        hook.last_delivery_at = new Date().toISOString();
-      } else {
-        hook.failure_count++;
+      // Update counters on the current record (it may have changed meanwhile)
+      const current = await store.get<WebhookRegistration>('webhooks', hook.id);
+      if (current) {
+        current.delivery_count++;
+        if (result.success) current.last_delivery_at = new Date().toISOString();
+        else current.failure_count++;
+        await store.set('webhooks', current.id, current);
       }
-      await store.set('webhooks', hook.id, hook);
 
       // Record delivery log
       const logEntry: DeliveryLogEntry = {
@@ -222,8 +291,10 @@ export async function dispatchWebhookEvent(
         response_code: result.status_code,
         duration_ms: result.duration_ms,
         error: result.error,
+        attempts: result.attempts,
       };
       await store.append('webhook_deliveries', logEntry);
+      await store.trim('webhook_deliveries', 5_000);
     }),
   );
 }
@@ -249,7 +320,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(200).send({
       data: hooks.map((h) => ({
         ...h,
-        secret: h.secret ? '***' : undefined, // never expose secrets
+        secret: h.secretEnc ? '***' : undefined, // never expose secrets
       })),
       total: hooks.length,
     });
@@ -281,44 +352,11 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       });
     }
 
-    // Validate URL format and prevent SSRF
-    let parsed: URL;
+    // Validate URL and prevent SSRF (resolves the host; rejects non-public addresses)
     try {
-      parsed = new URL(url);
-    } catch {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must be a valid URL.',
-      });
-    }
-
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must use http or https protocol.',
-      });
-    }
-
-    // Block requests to private/internal networks (SSRF prevention)
-    const hostname = parsed.hostname.toLowerCase();
-    const blockedPatterns = [
-      /^127\./,              // Loopback
-      /^10\./,               // Private class A
-      /^172\.(1[6-9]|2\d|3[01])\./, // Private class B
-      /^192\.168\./,         // Private class C
-      /^169\.254\./,         // Link-local / cloud metadata
-      /^0\./,                // Current network
-      /^fc00:/i,             // IPv6 unique local
-      /^fe80:/i,             // IPv6 link-local
-      /^::1$/,               // IPv6 loopback
-    ];
-    const blockedHosts = ['localhost', 'metadata.google.internal', 'metadata.internal'];
-
-    if (blockedHosts.includes(hostname) || blockedPatterns.some((p) => p.test(hostname))) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url must not point to a private or internal network address.',
-      });
+      await assertPublicUrl(url);
+    } catch (err) {
+      return reply.status(400).send({ error: 'Invalid request', message: `url rejected: ${err instanceof Error ? err.message : String(err)}` });
     }
 
     if (!events || !Array.isArray(events) || events.length === 0) {
@@ -328,15 +366,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       });
     }
 
-    const validEvents: WebhookEvent[] = [
-      'analysis.complete',
-      'analysis.failed',
-      'opportunity.created',
-      'opportunity.updated',
-      'policy.violation',
-      'health.degraded',
-      'snapshot.created',
-    ];
+    const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
 
     const invalidEvents = events.filter((e) => !validEvents.includes(e));
     if (invalidEvents.length > 0) {
@@ -353,7 +383,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       url,
       events,
       active: true,
-      secret,
+      ...(secret ? { secretEnc: encryptSecret(secret) } : {}),
       created_at: new Date().toISOString(),
       delivery_count: 0,
       failure_count: 0,
@@ -364,7 +394,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     return reply.status(201).send({
       data: {
         ...hook,
-        secret: hook.secret ? '***' : undefined,
+        secret: hook.secretEnc ? '***' : undefined,
       },
     });
   });
@@ -421,7 +451,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     const { active, events, url } = request.body ?? {};
 
     if (events) {
-      const validEvents: WebhookEvent[] = ['analysis.complete', 'analysis.failed', 'opportunity.created', 'opportunity.updated', 'policy.violation', 'health.degraded', 'snapshot.created'];
+      const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
       const invalidEvents = events.filter((e: string) => !validEvents.includes(e as WebhookEvent));
       if (invalidEvents.length > 0) {
         return reply.status(400).send({
@@ -434,14 +464,21 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
 
     if (active !== undefined) hook.active = active;
     if (events !== undefined) hook.events = events;
-    if (url !== undefined) hook.url = url;
+    if (url !== undefined) {
+      try {
+        await assertPublicUrl(url);
+      } catch (err) {
+        return reply.status(400).send({ error: 'Invalid request', message: `url rejected: ${err instanceof Error ? err.message : String(err)}` });
+      }
+      hook.url = url;
+    }
 
     await store.set('webhooks', id, hook);
 
     return reply.status(200).send({
       data: {
         ...hook,
-        secret: hook.secret ? '***' : undefined,
+        secret: hook.secretEnc ? '***' : undefined,
       },
     });
   });
@@ -476,7 +513,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       };
 
       // Actually deliver the payload over HTTP
-      const result = await deliverWebhook(hook.url, hook.secret, testPayload);
+      const result = await deliverWebhook(hook.url, signingSecret(hook), testPayload);
 
       // Update webhook counters
       hook.delivery_count++;
@@ -546,13 +583,13 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
   app.get('/api/v1/webhooks/events', { preHandler: [authMiddleware] }, async (_request, reply) => {
     return reply.status(200).send({
       data: [
-        { event: 'analysis.complete', description: 'Triggered when an analysis run completes successfully' },
-        { event: 'analysis.failed', description: 'Triggered when an analysis run fails' },
-        { event: 'opportunity.created', description: 'Triggered when a new opportunity is identified' },
-        { event: 'opportunity.updated', description: 'Triggered when an opportunity status changes' },
-        { event: 'policy.violation', description: 'Triggered when a policy check finds a violation' },
-        { event: 'health.degraded', description: 'Triggered when the project health score drops below threshold' },
-        { event: 'snapshot.created', description: 'Triggered when a new knowledge graph snapshot is saved' },
+        { event: 'analysis.complete', description: 'An analysis run completed (counts, duration)' },
+        { event: 'analysis.failed', description: 'An analysis run failed (error message)' },
+        { event: 'opportunity.created', description: 'An analysis found opportunities that were not there before (one event per run, listing them)' },
+        { event: 'opportunity.updated', description: 'Someone changed an opportunity\'s status (from, to, reason)' },
+        { event: 'outcome.validated', description: 'Re-analysis confirmed an opportunity is fixed' },
+        { event: 'outcome.regressed', description: 'A validated opportunity came back' },
+        { event: 'report.generated', description: 'A scheduled report run produced its files (download URLs)' },
       ],
     });
   });

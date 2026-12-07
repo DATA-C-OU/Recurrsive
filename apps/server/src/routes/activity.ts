@@ -11,7 +11,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger, nowISO } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { getAuditEvents } from '../middleware/audit.js';
 
@@ -42,6 +42,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
     '/api/v1/activity/feed',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       const limit = Math.min(200, Math.max(1, parseInt(request.query.limit ?? '50', 10) || 50));
       const offset = Math.max(0, parseInt(request.query.offset ?? '0', 10) || 0);
       const typeFilter = request.query.type;
@@ -80,7 +81,9 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
       }
 
       // 2. Audit events (config changes, user actions)
-      if (!typeFilter || typeFilter === 'config' || typeFilter === 'user') {
+      // The audit trail (who did what, from where) is the admins' to read, as GET /api/v1/audit is
+      const isAdmin = (request as typeof request & { user?: { role?: string } }).user?.role === 'admin';
+      if (isAdmin && (!typeFilter || typeFilter === 'config' || typeFilter === 'user')) {
         try {
           const { events: auditEvents } = await getAuditEvents({ limit: 100 });
           for (const event of auditEvents) {
@@ -131,7 +134,8 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
    * Return activity statistics: counts by type, recent activity rate,
    * and peak activity periods.
    */
-  app.get('/api/v1/activity/stats', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/activity/stats', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const history = state.isInitialized() ? state.getAnalysisHistory() : [];
     const successfulRuns = history.filter(h => h.status === 'success');
     const failedRuns = history.filter(h => h.status === 'error');

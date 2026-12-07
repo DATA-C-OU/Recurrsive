@@ -29,50 +29,6 @@ const ROLE_LEVELS: Record<Role, number> = {
   viewer: 1,
 } as const;
 
-/**
- * Permission map documenting which roles can perform which actions.
- *
- * This is informational — actual enforcement happens via {@link requireRole}.
- */
-export const PERMISSIONS: Record<string, Role> = {
-  // Analysis
-  'analysis:trigger': 'analyst',
-  'analysis:view': 'viewer',
-  'analysis:history': 'viewer',
-
-  // API keys
-  'api-keys:create': 'admin',
-  'api-keys:list': 'viewer',
-  'api-keys:revoke': 'admin',
-
-  // Graph
-  'graph:read': 'viewer',
-
-  // Opportunities
-  'opportunities:read': 'viewer',
-  'opportunities:update': 'analyst',
-  'opportunities:export': 'viewer',
-
-  // Reports
-  'reports:read': 'viewer',
-  'reports:generate': 'analyst',
-
-  // Policies
-  'policies:read': 'viewer',
-  'policies:evaluate': 'analyst',
-
-  // Configuration
-  'config:read': 'viewer',
-  'config:write': 'admin',
-
-  // Webhooks
-  'webhooks:read': 'viewer',
-  'webhooks:manage': 'admin',
-
-  // Server admin
-  'server:admin': 'admin',
-} as const;
-
 // ---------------------------------------------------------------------------
 // Role check helpers
 // ---------------------------------------------------------------------------

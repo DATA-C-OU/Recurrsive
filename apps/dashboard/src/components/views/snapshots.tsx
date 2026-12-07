@@ -1,0 +1,76 @@
+"use client";
+
+import { Download } from "lucide-react";
+import { Page } from "@/components/page";
+import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { buttonClass } from "@/components/page";
+import { useApi } from "@/hooks/useApi";
+import { getTimelineSnapshots } from "@/lib/api";
+import { formatDateTime, humanize } from "@/lib/format";
+import { withProject } from "@/lib/project-selection";
+
+export default function SnapshotsPage() {
+  const snapshots = useApi(() => getTimelineSnapshots(), []);
+
+  return (
+    <Page
+      title="Snapshots"
+      subtitle="What each completed analysis recorded, newest first"
+      actions={
+        <a href={withProject("/api/v1/snapshots/export")} download className={buttonClass("secondary", "sm")}>
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          Export current analysis (JSON)
+        </a>
+      }
+    >
+      <DataView
+        state={snapshots}
+        loadingLabel="Loading snapshots…"
+        isEmpty={isEmptyList}
+        empty={<EmptyState title="No snapshots yet" description="A snapshot is recorded each time an analysis completes." />}
+      >
+        {(list) => (
+          <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">One row per completed analysis, newest first</caption>
+              <thead className="border-b border-white/10 text-xs text-text-secondary">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-medium">Analysed</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Health</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Findings</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Open opportunities</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Outcomes observed</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Findings by dimension</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {list.map((s) => {
+                  const c = s.changes;
+                  const outcomes = [
+                    c.validated > 0 && `${c.validated} fix${c.validated === 1 ? "" : "es"} verified`,
+                    c.progress > 0 && `${c.progress} in progress`,
+                    c.regressed > 0 && `${c.regressed} regressed`,
+                    c.no_longer_detected > 0 && `${c.no_longer_detected} no longer detected`,
+                  ].filter(Boolean);
+                  const dims = s.maturity_scores.filter((m) => m.findings > 0);
+                  return (
+                    <tr key={s.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-text-primary">{formatDateTime(s.timestamp)}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
+                      <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
+                      <td className="px-4 py-3 text-text-secondary">
+                        {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </DataView>
+    </Page>
+  );
+}

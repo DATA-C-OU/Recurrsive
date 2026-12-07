@@ -1,186 +1,146 @@
 /**
  * @module @recurrsive/cli/commands/comparisons
  *
- * `recurrsive comparisons` — Compare analysis runs side-by-side.
+ * `recurrsive comparisons` — compare the server's analysis runs.
  *
- * Provides subcommands for listing past analysis runs and
- * generating diffs between two runs showing health score deltas,
- * findings added/removed, and category breakdowns.
+ * Server endpoints:
+ * - `GET /api/v1/analysis/history`  — runs, newest first
+ * - `GET /api/v1/analysis/compare`  — latest run vs a baseline run
+ *   (`?baseline=<0-based index, oldest first>`; default: the previous run)
+ *
+ * The server compares finding/opportunity counts of the two runs, so the
+ * output shows count changes, not which individual findings changed.
  *
  * @packageDocumentation
  */
 
-import { apiRequest } from '../config.js';
 import type { Command } from 'commander';
-import {
-  header,
-  info,
-  error,
-  dim,
-  table,
-  bold,
-  cyan,
-  green,
-  red,
-  yellow,
-} from '../output/terminal.js';
+import { apiGet } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, error, dim, table, bold, green, red } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** A single analysis run entry. */
+/** `GET /api/v1/analysis/history` item. */
 interface AnalysisRun {
   id: string;
-  label: string;
-  date: string;
-  health_score: number;
-  findings: number;
-  resolved: number;
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number;
+  findingCount: number;
+  opportunityCount: number;
+  includeReasoning: boolean;
+  status: 'success' | 'error' | string;
+  error: string | null;
 }
 
-/** Category breakdown within a finding. */
-interface CategoryDelta {
-  name: string;
-  baseline: number;
-  target: number;
-  delta: number;
+interface RunCounts {
+  run?: number;
+  finding_count: number;
+  opportunity_count: number;
+  analyzed_at: string;
 }
 
-/** Comparison diff between two analysis runs. */
-interface ComparisonDiff {
-  baseline: AnalysisRun;
-  target: AnalysisRun;
-  health_delta: number;
-  findings_delta: number;
-  resolution_rate_baseline: number;
-  resolution_rate_target: number;
-  resolution_rate_delta: number;
-  new_findings: number;
-  findings_resolved: number;
-  categories: CategoryDelta[];
+/** `GET /api/v1/analysis/compare` data. */
+interface CompareResult {
+  comparison: { summary: string; [k: string]: unknown };
+  is_first_run: boolean;
+  current: RunCounts;
+  baseline?: RunCounts;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
+function delta(n: number): string {
+  if (n > 0) return red(`+${n}`);
+  if (n < 0) return green(String(n));
+  return dim('±0');
+}
 
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `comparisons` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `comparisons` command on the Commander program. */
 export function registerComparisonsCommand(program: Command): void {
   const comparisons = program
     .command('comparisons')
-    .description('Compare analysis runs side-by-side');
+    .description('Compare the server\'s analysis runs');
 
   // ── comparisons list ───────────────────────────────────────────────
   comparisons
     .command('list')
-    .description('List available analysis runs')
+    .description('List the server\'s analysis runs (run 1 is the oldest)')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
+      let runs: AnalysisRun[];
       try {
-        let runs: AnalysisRun[];
-        try {
-          const data = await apiRequest('/api/v1/analysis/history') as { data: AnalysisRun[] };
-          runs = data.data;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(runs, null, 2));
-          return;
-        }
-
-        header('Analysis Runs');
-
-        if (runs.length === 0) {
-          info(dim('No analysis runs found.'));
-          return;
-        }
-
-        const rows = runs.map(r => [
-          r.id,
-          r.label,
-          r.date.replace('T', ' ').replace(/\.\d+Z$/, 'Z'),
-          String(r.health_score),
-          String(r.findings),
-          String(r.resolved),
-        ]);
-
-        table(['ID', 'Label', 'Date', 'Health', 'Findings', 'Resolved'], rows);
-
-        info(`\n${dim(`Showing ${runs.length} run(s)`)}`);
+        runs = await apiGet<AnalysisRun[]>('/api/v1/analysis/history');
       } catch (err) {
-        error(`Failed to list analysis runs: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not list analysis runs', err);
+        return;
       }
+      if (opts.json) {
+        console.log(JSON.stringify(runs, null, 2));
+        return;
+      }
+      header('Analysis Runs');
+      if (runs.length === 0) {
+        info('The server has no analysis runs yet.');
+        return;
+      }
+      console.log(table(
+        ['Run', 'Started', 'Status', 'Findings', 'Opportunities', 'Duration'],
+        runs.map((r, i) => [
+          String(runs.length - i),
+          dim(r.startedAt),
+          r.status === 'success' ? r.status : red(r.status),
+          String(r.findingCount),
+          String(r.opportunityCount),
+          `${r.durationMs} ms`,
+        ]),
+      ));
+      console.log('');
+      info(dim(`${runs.length} run(s) · compare with \`recurrsive comparisons diff --baseline <run>\``));
     });
 
-  // ── comparisons diff <run1> <run2> ─────────────────────────────────
+  // ── comparisons diff ───────────────────────────────────────────────
   comparisons
-    .command('diff <run1> <run2>')
-    .description('Show diff between two analysis runs')
+    .command('diff')
+    .description('Compare the latest run with a baseline run (default: the previous run)')
+    .option('--baseline <run>', 'Baseline run number as shown by `comparisons list`')
     .option('--json', 'Output as JSON')
-    .action(async (run1: string, run2: string, opts: { json?: boolean }) => {
-      try {
-        let diff: ComparisonDiff;
-        try {
-          diff = await apiRequest(
-            `/api/v1/analysis/compare?baseline=${encodeURIComponent(run1)}&target=${encodeURIComponent(run2)}`,
-          ) as ComparisonDiff;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(diff, null, 2));
+    .action(async (opts: { baseline?: string; json?: boolean }) => {
+      let query = '';
+      if (opts.baseline !== undefined) {
+        const run = parseInt(opts.baseline, 10);
+        if (!Number.isInteger(run) || run < 1) {
+          error('--baseline must be a run number (1 = oldest).');
+          process.exitCode = 1;
           return;
         }
-
-        header(`Comparison: ${diff.baseline.label} → ${diff.target.label}`);
-
-        // Health score delta
-        const healthSign = diff.health_delta >= 0 ? '+' : '';
-        info(`  ${bold('Health Score:')}  ${diff.baseline.health_score} → ${diff.target.health_score}  (${green(`${healthSign}${diff.health_delta}`)})`);
-
-        // Findings delta
-        const findingsSign = diff.findings_delta >= 0 ? '+' : '';
-        info(`  ${bold('Findings:')}     ${diff.baseline.findings} → ${diff.target.findings}  (${cyan(`${findingsSign}${diff.findings_delta}`)})`);
-
-        // Resolution rates
-        info(`  ${bold('Res. Rate:')}    ${diff.resolution_rate_baseline}% → ${diff.resolution_rate_target}%  (${diff.resolution_rate_delta >= 0 ? green(`+${diff.resolution_rate_delta}%`) : red(`${diff.resolution_rate_delta}%`)})`);
-
-        info('');
-        info(`  ${bold('New Findings:')}      ${cyan(String(diff.new_findings))}`);
-        info(`  ${bold('Findings Resolved:')} ${green(String(diff.findings_resolved))}`);
-
-        // Category breakdown
-        if (diff.categories.length > 0) {
-          info('');
-          info(bold('  Category Breakdown:'));
-
-          const catRows = diff.categories.map(c => {
-            const sign = c.delta >= 0 ? '+' : '';
-            return [c.name, String(c.baseline), String(c.target), `${sign}${c.delta}`];
-          });
-
-          table(['Category', 'Baseline', 'Target', 'Delta'], catRows);
-        }
-
-        info(`\n${dim(`Baseline: ${diff.baseline.id}  |  Target: ${diff.target.id}`)}`);
-      } catch (err) {
-        error(`Failed to compare runs: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        query = `?baseline=${run - 1}`;
       }
+      let result: CompareResult;
+      try {
+        result = await apiGet<CompareResult>(`/api/v1/analysis/compare${query}`);
+      } catch (err) {
+        reportApiError('Could not compare runs', err);
+        return;
+      }
+      if (opts.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+      header('Run Comparison');
+      if (result.is_first_run || !result.baseline) {
+        info(`Only one run so far: ${result.current.finding_count} findings, ${result.current.opportunity_count} opportunities (${dim(result.current.analyzed_at)}).`);
+        return;
+      }
+      const b = result.baseline;
+      const c = result.current;
+      console.log(table(
+        ['', `Run ${b.run ?? '?'} (baseline)`, `Run ${c.run ?? '?'} (latest)`, 'Change'],
+        [
+          ['Findings', String(b.finding_count), String(c.finding_count), delta(c.finding_count - b.finding_count)],
+          ['Opportunities', String(b.opportunity_count), String(c.opportunity_count), delta(c.opportunity_count - b.opportunity_count)],
+          ['Analyzed at', dim(b.analyzed_at), dim(c.analyzed_at), ''],
+        ],
+      ));
+      console.log('');
+      info(`${bold('Server summary:')} ${result.comparison.summary}`);
+      info(dim('Counts are compared per run; individual findings are not matched across runs.'));
     });
 }

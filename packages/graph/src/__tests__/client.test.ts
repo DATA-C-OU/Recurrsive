@@ -32,29 +32,11 @@ vi.mock('../providers/sqlite.js', () => ({
   }),
 }));
 
-vi.mock('../providers/age.js', () => ({
-  createAgeClient: vi.fn().mockResolvedValue({
-    getEntity: vi.fn(),
-    getEntities: vi.fn(),
-    getRelationships: vi.fn(),
-    getNeighbors: vi.fn(),
-    query: vi.fn(),
-    upsertEntity: vi.fn(),
-    upsertRelationship: vi.fn(),
-    deleteEntity: vi.fn(),
-    deleteRelationship: vi.fn(),
-    getStats: vi.fn(),
-    dispose: vi.fn(),
-    initialize: vi.fn(),
-  }),
-}));
-
 // ── Import after mocks ──────────────────────────────────────────────────────
 
 import { createGraphClient, createReadOnlyGraphClient } from '../client.js';
 import type { GraphConfig } from '../client.js';
 import { createSqliteClient } from '../providers/sqlite.js';
-import { createAgeClient } from '../providers/age.js';
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
@@ -106,52 +88,13 @@ describe('createGraphClient', () => {
     });
   });
 
-  // ── AGE provider ─────────────────────────────────────────────────────────
+  // ── Removed provider ─────────────────────────────────────────────────
 
-  describe('postgresql_age provider', () => {
-    it('creates an AGE client with valid config', async () => {
-      const config: GraphConfig = {
-        provider: 'postgresql_age',
-        connectionString: 'postgresql://localhost:5432/recurrsive',
-      };
-
-      const client = await createGraphClient(config);
-      expect(client).toBeDefined();
-      expect(createAgeClient).toHaveBeenCalledWith(
-        {
-          connectionString: 'postgresql://localhost:5432/recurrsive',
-          poolSize: undefined,
-        },
-        true,
-      );
-    });
-
-    it('passes poolSize through to the AGE provider', async () => {
-      const config: GraphConfig = {
-        provider: 'postgresql_age',
-        connectionString: 'postgresql://localhost/db',
-        poolSize: 20,
-      };
-
-      await createGraphClient(config);
-      expect(createAgeClient).toHaveBeenCalledWith(
-        {
-          connectionString: 'postgresql://localhost/db',
-          poolSize: 20,
-        },
-        true,
-      );
-    });
-
-    it('throws GraphError when connectionString is missing', async () => {
-      const config: GraphConfig = {
-        provider: 'postgresql_age',
-      };
-
+  describe('unsupported providers', () => {
+    it('rejects anything other than sqlite with a clear error', async () => {
+      const config = { provider: 'postgresql_age' } as unknown as GraphConfig;
       await expect(createGraphClient(config)).rejects.toThrow(GraphError);
-      await expect(createGraphClient(config)).rejects.toThrow(
-        /connectionString is required/,
-      );
+      await expect(createGraphClient(config)).rejects.toThrow(/supported: "sqlite"/);
     });
   });
 

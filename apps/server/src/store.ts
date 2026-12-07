@@ -60,6 +60,9 @@ export interface ListResult<T> {
  * asynchronous (PostgreSQL) backends.
  */
 export interface IServerStore {
+  /** Which persistence backend this store uses. */
+  readonly backend: 'sqlite' | 'postgres';
+
   /** Async initialization (e.g. create tables). No-op for SQLite. */
   initialize(): Promise<void>;
 
@@ -99,8 +102,12 @@ export interface IServerStore {
   /** Trim a table to keep only the most recent N records. */
   trim(table: string, keepCount: number): Promise<number>;
 
-  /** Execute operations atomically. For PostgreSQL, the callback receives the transaction client. */
-  transaction(fn: (client?: unknown) => void | Promise<void>): Promise<void>;
+  /**
+   * Atomically insert a record only if `id` is not already present.
+   * Returns true when this call created it. Use for uniqueness claims
+   * (setup, usernames) where check-then-set would race.
+   */
+  insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean>;
 
   /** Close the connection. */
   close(): Promise<void>;
@@ -116,9 +123,11 @@ export interface IServerStore {
 /**
  * SQLite-backed implementation using `better-sqlite3`.
  *
- * Used for tests (`NODE_ENV=test`) and local development without PostgreSQL.
+ * Used when `DATABASE_URL` is unset: single-node deployments (a file on a
+ * persistent volume), local development and tests.
  */
 export class SqliteServerStore implements IServerStore {
+  readonly backend = 'sqlite' as const;
   private db: DatabaseType;
   private readonly dbPath: string;
 
@@ -231,6 +240,14 @@ export class SqliteServerStore implements IServerStore {
     this.stmtSet.run(table, id, json, now, now);
   }
 
+  async insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean> {
+    const now = nowISO();
+    const result = this.db
+      .prepare('INSERT OR IGNORE INTO kv_store (table_name, id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(table, id, JSON.stringify(value), now, now);
+    return result.changes > 0;
+  }
+
   async delete(table: string, id: string): Promise<boolean> {
     const result = this.stmtDelete.run(table, id);
     return result.changes > 0;
@@ -255,7 +272,7 @@ export class SqliteServerStore implements IServerStore {
 
     const rows = this.db
       .prepare(
-        `SELECT data FROM kv_store WHERE table_name = ? ORDER BY ${safeOrderBy} ${safeOrder} LIMIT ? OFFSET ?`,
+        `SELECT data FROM kv_store WHERE table_name = ? ORDER BY ${safeOrderBy} ${safeOrder}, rowid ${safeOrder} LIMIT ? OFFSET ?`,
       )
       .all(table, limit, offset) as Array<{ data: string }>;
 
@@ -266,7 +283,7 @@ export class SqliteServerStore implements IServerStore {
 
   async all<T>(table: string): Promise<T[]> {
     const rows = this.db
-      .prepare('SELECT data FROM kv_store WHERE table_name = ? ORDER BY created_at ASC')
+      .prepare('SELECT data FROM kv_store WHERE table_name = ? ORDER BY created_at ASC, rowid ASC')
       .all(table) as Array<{ data: string }>;
     return rows.map((row) => JSON.parse(row.data) as T);
   }
@@ -281,7 +298,7 @@ export class SqliteServerStore implements IServerStore {
 
   async entries<T>(table: string): Promise<Array<[string, T]>> {
     const rows = this.db
-      .prepare('SELECT id, data FROM kv_store WHERE table_name = ? ORDER BY created_at ASC')
+      .prepare('SELECT id, data FROM kv_store WHERE table_name = ? ORDER BY created_at ASC, rowid ASC')
       .all(table) as Array<{ id: string; data: string }>;
     return rows.map((row) => [row.id, JSON.parse(row.data) as T]);
   }
@@ -295,7 +312,7 @@ export class SqliteServerStore implements IServerStore {
   async recent<T>(table: string, limit: number = 100): Promise<T[]> {
     const rows = this.db
       .prepare(
-        'SELECT data FROM kv_store WHERE table_name = ? ORDER BY created_at DESC LIMIT ?',
+        'SELECT data FROM kv_store WHERE table_name = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
       )
       .all(table, limit) as Array<{ data: string }>;
     return rows.map((row) => JSON.parse(row.data) as T);
@@ -305,22 +322,11 @@ export class SqliteServerStore implements IServerStore {
     const result = this.db
       .prepare(
         `DELETE FROM kv_store WHERE table_name = ? AND rowid NOT IN (
-          SELECT rowid FROM kv_store WHERE table_name = ? ORDER BY created_at DESC LIMIT ?
+          SELECT rowid FROM kv_store WHERE table_name = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
         )`,
       )
       .run(table, table, keepCount);
     return result.changes;
-  }
-
-  async transaction(fn: (client?: unknown) => void | Promise<void>): Promise<void> {
-    const result = fn();
-    if (result && typeof (result as Promise<void>).then === 'function') {
-      throw new Error(
-        'SQLite transactions do not support async callbacks. ' +
-        'Use synchronous operations within SQLite transactions.',
-      );
-    }
-    this.db.transaction(() => fn())();
   }
 
   async close(): Promise<void> {
@@ -343,7 +349,14 @@ export class SqliteServerStore implements IServerStore {
  * Used in production when `DATABASE_URL` is set. Stores data in a `kv_store`
  * table using JSONB for efficient querying.
  */
+/** JSON for a jsonb column: jsonb cannot hold U+0000, so it becomes U+FFFD. */
+function toJsonb(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    typeof v === 'string' && v.includes('\u0000') ? v.replaceAll('\u0000', '\uFFFD') : v);
+}
+
 export class PostgresServerStore implements IServerStore {
+  readonly backend = 'postgres' as const;
   private readonly pool: pg.Pool;
   private readonly connectionString: string;
   private _initialized = false;
@@ -378,6 +391,8 @@ export class PostgresServerStore implements IServerStore {
           PRIMARY KEY (table_name, id)
         );
       `);
+      // Insertion sequence: a stable tie-break when timestamps collide.
+      await client.query('ALTER TABLE kv_store ADD COLUMN IF NOT EXISTS seq BIGSERIAL');
       await client.query(`
         CREATE INDEX IF NOT EXISTS idx_kv_table_created
           ON kv_store (table_name, created_at);
@@ -403,7 +418,7 @@ export class PostgresServerStore implements IServerStore {
   }
 
   async set<T>(table: string, id: string, value: T): Promise<void> {
-    const json = JSON.stringify(value);
+    const json = toJsonb(value);
     await this.pool.query(
       `INSERT INTO kv_store (table_name, id, data, created_at, updated_at)
        VALUES ($1, $2, $3::jsonb, NOW(), NOW())
@@ -411,6 +426,16 @@ export class PostgresServerStore implements IServerStore {
        DO UPDATE SET data = $3::jsonb, updated_at = NOW()`,
       [table, id, json],
     );
+  }
+
+  async insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO kv_store (table_name, id, data, created_at, updated_at)
+       VALUES ($1, $2, $3::jsonb, NOW(), NOW())
+       ON CONFLICT (table_name, id) DO NOTHING`,
+      [table, id, toJsonb(value)],
+    );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async delete(table: string, id: string): Promise<boolean> {
@@ -447,7 +472,7 @@ export class PostgresServerStore implements IServerStore {
     const total = parseInt(countResult.rows[0].count, 10);
 
     const result = await this.pool.query(
-      `SELECT data FROM kv_store WHERE table_name = $1 ORDER BY ${safeOrderBy} ${safeOrder} LIMIT $2 OFFSET $3`,
+      `SELECT data FROM kv_store WHERE table_name = $1 ORDER BY ${safeOrderBy} ${safeOrder}, seq ${safeOrder} LIMIT $2 OFFSET $3`,
       [table, limit, offset],
     );
 
@@ -458,7 +483,7 @@ export class PostgresServerStore implements IServerStore {
 
   async all<T>(table: string): Promise<T[]> {
     const result = await this.pool.query(
-      'SELECT data FROM kv_store WHERE table_name = $1 ORDER BY created_at ASC',
+      'SELECT data FROM kv_store WHERE table_name = $1 ORDER BY created_at ASC, seq ASC',
       [table],
     );
     return result.rows.map((row: { data: unknown }) => row.data as T);
@@ -481,7 +506,7 @@ export class PostgresServerStore implements IServerStore {
 
   async entries<T>(table: string): Promise<Array<[string, T]>> {
     const result = await this.pool.query(
-      'SELECT id, data FROM kv_store WHERE table_name = $1 ORDER BY created_at ASC',
+      'SELECT id, data FROM kv_store WHERE table_name = $1 ORDER BY created_at ASC, seq ASC',
       [table],
     );
     return result.rows.map((row: { id: string; data: unknown }) => [row.id, row.data as T]);
@@ -495,7 +520,7 @@ export class PostgresServerStore implements IServerStore {
 
   async recent<T>(table: string, limit: number = 100): Promise<T[]> {
     const result = await this.pool.query(
-      'SELECT data FROM kv_store WHERE table_name = $1 ORDER BY created_at DESC LIMIT $2',
+      'SELECT data FROM kv_store WHERE table_name = $1 ORDER BY created_at DESC, seq DESC LIMIT $2',
       [table, limit],
     );
     return result.rows.map((row: { data: unknown }) => row.data as T);
@@ -504,29 +529,15 @@ export class PostgresServerStore implements IServerStore {
   async trim(table: string, keepCount: number): Promise<number> {
     const result = await this.pool.query(
       `DELETE FROM kv_store WHERE table_name = $1
-       AND (table_name, id) NOT IN (
-         SELECT table_name, id FROM kv_store
+       AND seq NOT IN (
+         SELECT seq FROM kv_store
          WHERE table_name = $1
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, seq DESC
          LIMIT $2
        )`,
       [table, keepCount],
     );
     return result.rowCount ?? 0;
-  }
-
-  async transaction(fn: (client: pg.PoolClient) => void | Promise<void>): Promise<void> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      await fn(client);
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
   }
 
   async close(): Promise<void> {
@@ -548,16 +559,6 @@ export class PostgresServerStore implements IServerStore {
     }
   }
 }
-
-// ---------------------------------------------------------------------------
-// Backward-compatible ServerStore alias
-// ---------------------------------------------------------------------------
-
-/**
- * @deprecated Use {@link IServerStore} interface instead.
- * Kept for backward compatibility with existing imports.
- */
-export type ServerStore = IServerStore;
 
 // ---------------------------------------------------------------------------
 // Singleton

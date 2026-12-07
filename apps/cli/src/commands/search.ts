@@ -9,14 +9,10 @@
  * @packageDocumentation
  */
 
-import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import type { SqliteGraphClient } from '@recurrsive/graph';
-import {
-  createGraphClient,
-  type ExtendedGraphClient,
-} from '@recurrsive/graph';
+import type { SqliteGraphClient, ExtendedGraphClient } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
+import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
   banner,
   header,
@@ -37,23 +33,12 @@ import {
  * @returns The graph client and project root.
  */
 async function getGraphClient(): Promise<{
-  client: ExtendedGraphClient;
+  client: ExtendedGraphClient | null;
   projectRoot: string;
 }> {
   const { config, projectRoot } = await loadConfig();
-  const dbPath =
-    config.graph.connection_string ??
-    resolve(projectRoot, '.recurrsive', 'graph.db');
-
-  const client = await createGraphClient({
-    provider: config.graph.provider,
-    sqlitePath: config.graph.provider === 'sqlite' ? dbPath : undefined,
-    connectionString:
-      config.graph.provider === 'postgresql_age'
-        ? config.graph.connection_string
-        : undefined,
-    autoMigrate: false,
-  });
+  // Opened with schema migration so the FTS index exists and the connection is live.
+  const client = await openProjectGraph(outputDirOf(config, projectRoot));
 
   return { client, projectRoot };
 }
@@ -100,10 +85,9 @@ export function registerSearchCommand(program: Command): void {
         try {
           const result = await getGraphClient();
           client = result.client;
-
-          // searchEntities is available on SqliteGraphClient
-          if (typeof (client as SqliteGraphClient).searchEntities !== 'function') {
-            error('Full-text search is only supported with the SQLite graph provider.');
+          if (!client) {
+            error('No knowledge graph found. Run `recurrsive analyze` first.');
+            process.exitCode = 1;
             return;
           }
 
@@ -158,9 +142,7 @@ export function registerSearchCommand(program: Command): void {
           error(
             `Search error: ${err instanceof Error ? err.message : String(err)}`,
           );
-          info(
-            `Ensure you have run ${bold(cyan('recurrsive analyze'))} first.`,
-          );
+          process.exitCode = 1;
         } finally {
           if (client) {
             await client.dispose();

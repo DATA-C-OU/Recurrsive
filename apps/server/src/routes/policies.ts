@@ -10,9 +10,13 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { state } from '../state.js';
+import { createLogger } from '@recurrsive/core';
+import { sendNoAnalysis } from './errors.js';
+import { projectState } from '../project-states.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { authMiddleware } from '../middleware/auth.js';
+
+const logger = createLogger({ context: { component: 'server:routes:policies' } });
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -39,7 +43,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    *
    * List all active policy sets and their rules.
    */
-  app.get('/api/v1/policies', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/policies', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const pe = getEngine();
       const policySets = pe.getPolicies();
@@ -64,6 +68,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         builtin_count: BUILTIN_POLICIES.length,
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });
@@ -105,6 +110,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });
@@ -121,13 +127,24 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    */
   app.post<{ Body: { opportunity_ids?: string[] } }>(
     '/api/v1/policies/evaluate',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        body: {
+          anyOf: [
+            { type: 'null' },
+            {
+              type: 'object', additionalProperties: false,
+              properties: { opportunity_ids: { type: 'array', maxItems: 10_000, items: { type: 'string', maxLength: 128 } } },
+            },
+          ],
+        },
+      },
+    },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       try {
@@ -181,6 +198,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
           },
         });
       } catch (err) {
+        logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
         return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
       }
     },
@@ -192,12 +210,10 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
    * Quick compliance check — returns the overall compliance rate
    * without full evaluation details.
    */
-  app.get('/api/v1/policies/compliance', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/policies/compliance', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {
@@ -225,6 +241,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
+      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
     }
   });

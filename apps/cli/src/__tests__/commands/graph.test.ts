@@ -44,6 +44,17 @@ vi.mock('@recurrsive/graph', () => ({
   }),
 }));
 
+// The graph is opened through the shared helper; route it to the mocked client
+// (the real helper first checks that the SQLite file exists).
+vi.mock('../../local/analysis-output.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
+  const graph = await import('@recurrsive/graph');
+  return {
+    ...actual,
+    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' })),
+  };
+});
+
 vi.mock('../../output/terminal.js', () => ({
   header: vi.fn(),
   error: vi.fn(),
@@ -411,9 +422,41 @@ describe('registerGraphCommand', () => {
       expect(termError).toHaveBeenCalledWith(
         expect.stringContaining('Graph error'),
       );
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('recurrsive analyze'),
-      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+    });
+
+    it('tells the user to run analyze when no graph database exists', async () => {
+      const { openProjectGraph } = await import('../../local/analysis-output.js');
+      (openProjectGraph as Mock).mockResolvedValueOnce(null);
+
+      const { runAction } = createFakeProgram();
+      await runAction({ stats: true });
+
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+    });
+
+    it('resolves an 8-character ID prefix for --neighbors', async () => {
+      (createGraphClient as Mock).mockResolvedValue({
+        getStats: mockGetStats,
+        getEntities: mockGetEntities,
+        getEntity: mockGetEntity,
+        getNeighbors: mockGetNeighbors,
+        dispose: mockDispose,
+      });
+      const entity = sampleEntities[0]!;
+      mockGetEntity.mockImplementation(async (id: string) => (id === entity.id ? entity : null));
+      mockGetStats.mockResolvedValue(sampleStats);
+      mockGetEntities.mockImplementation(async (type: string) => (type === 'class' ? sampleEntities : []));
+      mockGetNeighbors.mockResolvedValue({ entities: [entity], relationships: [] });
+
+      const { runAction } = createFakeProgram();
+      await runAction({ neighbors: entity.id.slice(0, 8) });
+
+      expect(mockGetNeighbors).toHaveBeenCalledWith(entity.id, 1);
+      expect(termError).not.toHaveBeenCalled();
     });
 
     it('disposes graph client even after errors', async () => {

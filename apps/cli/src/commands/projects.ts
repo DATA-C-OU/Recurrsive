@@ -1,124 +1,94 @@
 /**
  * @module @recurrsive/cli/commands/projects
  *
- * `recurrsive projects` — Manage and compare projects.
+ * `recurrsive projects` — projects registered on the server.
  *
- * Provides subcommands for listing projects, viewing details with
- * analyzer/collector settings, and comparing health across projects.
+ * Server endpoints:
+ * - `GET /api/v1/projects`                — list
+ * - `GET /api/v1/projects/{id}`           — detail
+ * - `GET /api/v1/projects/compare/health` — health scores side by side
+ *
+ * Health scores are the server's values; a project that has never been
+ * analysed is shown as "not analysed" rather than with a score.
  *
  * @packageDocumentation
  */
 
 import type { Command } from 'commander';
-import { apiRequest } from '../config.js';
-import {
-  header,
-  info,
-  bold,
-  cyan,
-  dim,
-  green,
-  yellow,
-  red,
-  magenta,
-  progressBar,
-  table,
-} from '../output/terminal.js';
+import { apiGet, apiGetEnvelope } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, bold, cyan, dim, progressBar, table } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface ProjectSummary {
+/** Project as returned by the server. */
+interface Project {
   id: string;
   name: string;
-  health: number;
-  status: string;
-  language: string;
-  lastAnalyzed: string;
-}
-
-interface ProjectDetail extends ProjectSummary {
+  slug: string;
   description: string;
-  repoUrl: string;
-  framework: string;
-  analyzers: { name: string; enabled: boolean }[];
-  collectors: { name: string; interval: string }[];
+  repository: string;
+  /** The branch analysed; null = the repository's default. */
+  branch?: string | null;
+  language: string | null;
+  frameworks?: string[];
+  healthScore: number | null;
+  lastAnalysis: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
-interface HealthComparison {
-  project: string;
-  health: number;
-  complexity: number;
-  security: number;
-  performance: number;
-  trend: 'improving' | 'declining' | 'stable';
+/** Row of `GET /api/v1/projects/compare/health`. */
+interface HealthRow {
+  id: string;
+  name: string;
+  slug: string;
+  healthScore: number | null;
+  language: string | null;
+  frameworks?: string[];
+  lastAnalysis: string | null;
 }
 
-function formatTrend(trend: string): string {
-  switch (trend) {
-    case 'improving': return green('▲');
-    case 'declining': return red('▼');
-    default:          return dim('─');
-  }
+function health(p: { healthScore: number | null }, width = 15): string {
+  return p.healthScore === null ? dim('not analysed') : progressBar(p.healthScore, 100, width);
 }
 
-function statusBadge(status: string): string {
-  switch (status) {
-    case 'active':   return green('● active');
-    case 'warning':  return yellow('● warning');
-    case 'critical': return red('● critical');
-    default:         return dim('● unknown');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `projects` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `projects` command on the Commander program. */
 export function registerProjectsCommand(program: Command): void {
   const projects = program
     .command('projects')
-    .description('Manage and compare projects');
+    .description('Projects registered on the Recurrsive server');
 
   // ── projects list ────────────────────────────────────────────────────
   projects
     .command('list')
-    .description('List all projects with health scores')
+    .description('List projects')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
-      let data: ProjectSummary[];
+      let data: Project[];
       try {
-        data = await apiRequest('/api/v1/projects') as ProjectSummary[];
-      } catch {
-        console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-        process.exit(1);
+        data = await apiGet<Project[]>('/api/v1/projects');
+      } catch (err) {
+        reportApiError('Could not list projects', err);
+        return;
       }
-
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
         return;
       }
-
       header('Projects');
-
+      if (data.length === 0) {
+        info('No projects registered on the server.');
+        return;
+      }
       const rows = data.map((p) => [
         bold(p.name),
-        progressBar(p.health, 100, 15),
-        statusBadge(p.status),
-        cyan(p.language),
-        dim(p.lastAnalyzed),
+        dim(p.id.slice(0, 8)),
+        health(p),
+        cyan(p.language ?? '–'),
+        dim(p.lastAnalysis ?? 'never'),
       ]);
-
-      console.log(table(['Name', 'Health', 'Status', 'Language', 'Last Analyzed'], rows));
+      console.log(table(['Name', 'ID', 'Health', 'Language', 'Last Analysis'], rows));
       console.log('');
-      info(dim(`${data.length} projects`));
-      console.log('');
+      info(dim(`${data.length} project(s)`));
     });
 
   // ── projects show ────────────────────────────────────────────────────
@@ -127,76 +97,61 @@ export function registerProjectsCommand(program: Command): void {
     .description('Show project details')
     .option('--json', 'Output as JSON')
     .action(async (id: string, opts: { json?: boolean }) => {
-      let detail: ProjectDetail;
+      let p: Project;
       try {
-        detail = await apiRequest(`/api/v1/projects/${id}`) as ProjectDetail;
-      } catch {
-        console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-        process.exit(1);
-      }
-
-      if (opts.json) {
-        console.log(JSON.stringify(detail, null, 2));
+        p = await apiGet<Project>(`/api/v1/projects/${encodeURIComponent(id)}`);
+      } catch (err) {
+        reportApiError(`Could not load project ${id}`, err);
         return;
       }
-
-      header(`Project: ${detail.name}`);
-
-      info(`  ${bold('ID:')}          ${cyan(detail.id)}`);
-      info(`  ${bold('Description:')} ${detail.description}`);
-      info(`  ${bold('Repository:')}  ${dim(detail.repoUrl)}`);
-      info(`  ${bold('Language:')}    ${cyan(detail.language)}`);
-      info(`  ${bold('Framework:')}   ${detail.framework}`);
-      info(`  ${bold('Health:')}      ${progressBar(detail.health, 100, 20)}`);
-
-      header('Analyzers');
-      for (const a of detail.analyzers) {
-        const badge = a.enabled ? green('● enabled') : dim('○ disabled');
-        info(`  ${badge}  ${bold(a.name)}`);
+      if (opts.json) {
+        console.log(JSON.stringify(p, null, 2));
+        return;
       }
-
-      header('Collectors');
-      for (const c of detail.collectors) {
-        info(`  ${magenta('◈')} ${bold(c.name)}  ${dim(`every ${c.interval}`)}`);
-      }
-      console.log('');
+      header(`Project: ${p.name}`);
+      info(`${bold('ID:')}          ${cyan(p.id)}`);
+      if (p.description) info(`${bold('Description:')} ${p.description}`);
+      info(`${bold('Repository:')}  ${dim(p.repository)}${p.branch ? dim(` (branch ${p.branch})`) : ''}`);
+      info(`${bold('Language:')}    ${p.language ?? dim('detected on first analysis')}`);
+      if (p.frameworks?.length) info(`${bold('Frameworks:')}  ${p.frameworks.join(', ')}`);
+      info(`${bold('Health:')}      ${health(p, 20)}`);
+      info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
     });
 
   // ── projects health-compare ──────────────────────────────────────────
   projects
     .command('health-compare')
-    .description('Side-by-side health comparison')
+    .description('Compare health scores across projects')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
-      let data: HealthComparison[];
+      let rows: HealthRow[];
+      let meta: Record<string, unknown>;
       try {
-        data = await apiRequest('/api/v1/projects/comparisons') as HealthComparison[];
-      } catch {
-        console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-        process.exit(1);
-      }
-
-      if (opts.json) {
-        console.log(JSON.stringify(data, null, 2));
+        ({ data: rows, meta } = await apiGetEnvelope<HealthRow[]>('/api/v1/projects/compare/health'));
+      } catch (err) {
+        reportApiError('Could not compare project health', err);
         return;
       }
-
+      if (opts.json) {
+        console.log(JSON.stringify({ projects: rows, ...meta }, null, 2));
+        return;
+      }
       header('Health Comparison');
-
-      const rows = data.map((c) => [
-        bold(c.project),
-        progressBar(c.health, 100, 12),
-        String(c.complexity),
-        String(c.security),
-        String(c.performance),
-        formatTrend(c.trend),
-      ]);
-
-      console.log(table(['Project', 'Health', 'Complexity', 'Security', 'Performance', 'Trend'], rows));
+      if (rows.length === 0) {
+        info('No projects registered on the server.');
+        return;
+      }
+      console.log(table(
+        ['Project', 'Health', 'Language', 'Frameworks', 'Last Analysis'],
+        rows.map((r) => [bold(r.name), health(r, 12), r.language ?? '–', (r.frameworks ?? []).join(', ') || '–', dim(r.lastAnalysis ?? 'never')]),
+      ));
+      const analysed = rows.filter((r): r is HealthRow & { healthScore: number } => r.healthScore !== null);
       console.log('');
-
-      const avg = Math.round(data.reduce((s, c) => s + c.health, 0) / data.length);
-      info(`  ${bold('Average Health:')} ${progressBar(avg, 100, 20)}`);
-      console.log('');
+      if (analysed.length > 0) {
+        const avg = Math.round(analysed.reduce((s, r) => s + r.healthScore, 0) / analysed.length);
+        info(`${bold('Average health')} (${analysed.length} analysed project(s)): ${progressBar(avg, 100, 20)}`);
+      } else {
+        info('No project has been analysed yet, so there are no health scores to compare.');
+      }
     });
 }

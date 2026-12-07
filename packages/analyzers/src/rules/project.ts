@@ -1,0 +1,367 @@
+/**
+ * Project-level rules: dependencies, documentation, developer workflow,
+ * data migrations, accessibility and API contracts.
+ */
+
+import type { EndpointFact, PackageFact, ProjectFacts } from '@recurrsive/core';
+import type { Rule, RuleHit } from './framework.js';
+import { fileLoc, perFile, SERVER_FRAMEWORKS } from './framework.js';
+
+const IMPLICIT_RUNTIME_DEPS = new Set([
+  'react-dom', 'next', 'typescript', 'tslib', '@swc/helpers', 'regenerator-runtime', 'core-js', 'reflect-metadata',
+  'pino-pretty', 'sharp', 'pg', 'pg-native', 'mysql2', 'sqlite3', 'better-sqlite3', 'tedious', 'oracledb', 'prisma',
+  '@prisma/client', 'dotenv', 'source-map-support', 'tailwindcss', 'postcss', 'autoprefixer', 'server-only', 'client-only',
+]);
+
+const STANDARD_ENV = /^(NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR)$/;
+
+function declaredIn(chain: PackageFact[], name: string): boolean {
+  return chain.some((p) => name in p.dependencies || name in p.devDependencies || name in p.peerDependencies
+    || `@types/${name.replace(/^@/, '').replace('/', '__')}` in p.devDependencies);
+}
+
+const normalizePath = (p: string): string =>
+  p.replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
+
+/** A package published for others to depend on (a library), rather than an application that is deployed. */
+function isPublishedLibrary(p: PackageFact, facts: ProjectFacts): boolean {
+  if (p.private || !p.name || !p.version) return false;
+  if (facts.containers.length > 0 || 'start' in p.scripts) return false;
+  const deps = Object.keys(p.dependencies).map((d) => d.toLowerCase());
+  return !deps.some((d) => SERVER_FRAMEWORKS.has(d));
+}
+
+export const dependencyRules: Rule[] = [
+  {
+    id: 'dependency.undeclared-import',
+    title: 'Packages imported but not declared',
+    category: 'reliability',
+    severity: 'high',
+    precision: 0.85,
+    basis: 'Every non-type import resolved against the importing package\'s manifest and its ancestors (workspace root); tsconfig path aliases excluded',
+    rationale: 'The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with "module not found".',
+    fix: 'Add each package to the dependencies of the package that imports it.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => {
+      if (!facts.packages.some((p) => p.ecosystem === 'npm')) return [];
+      const aliases = facts.pathAliases;
+      const missing = new Map<string, { pkg: string; locs: typeof facts.imports }>();
+      for (const imp of facts.imports) {
+        if ((imp.kind !== 'package' && imp.kind !== 'workspace') || imp.typeOnly || !imp.packageName) continue;
+        if (!ix.isProduct(imp.file) || ix.files.get(imp.file)?.language === 'python') continue;
+        if (aliases.some((a) => a && imp.specifier.startsWith(a)) || /^(#|~\/|@\/|\$|virtual:|astro:|bun:|cloudflare:)/.test(imp.specifier)) continue;
+        const chain = ix.manifestChain(imp.file);
+        if (chain.length === 0 || declaredIn(chain, imp.packageName)) continue;
+        if (chain[0]!.name === imp.packageName) continue; // self-reference
+        const owner = chain[0]!.manifest;
+        const key = `${owner}:${imp.packageName}`;
+        const entry = missing.get(key) ?? { pkg: imp.packageName, locs: [] };
+        entry.locs.push(imp);
+        missing.set(key, entry);
+      }
+      const byManifest = new Map<string, Array<{ pkg: string; locs: typeof facts.imports }>>();
+      for (const [key, v] of missing) {
+        const manifest = key.slice(0, key.lastIndexOf(':'));
+        byManifest.set(manifest, [...(byManifest.get(manifest) ?? []), v]);
+      }
+      return [...byManifest.entries()].map(([manifest, list]) => ({
+        key: manifest,
+        message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size} file(s).`,
+        locations: list.flatMap((x) => x.locs.map((l) => l.loc)),
+        data: { manifest, packages: list.map((x) => x.pkg) },
+      }));
+    },
+  },
+  {
+    id: 'dependency.unused-runtime-dependency',
+    title: 'Runtime dependencies that nothing imports',
+    category: 'developer_experience',
+    severity: 'low',
+    precision: 0.6,
+    basis: 'Declared in `dependencies` but never imported by any file of the package and not referenced by its scripts; packages loaded implicitly by frameworks/drivers are excluded',
+    rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
+    fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => {
+      const used = new Map<string, Set<string>>();
+      for (const imp of facts.imports) {
+        if (!imp.packageName) continue;
+        const dir = ix.files.get(imp.file)?.packageDir ?? '';
+        used.set(dir, (used.get(dir) ?? new Set()).add(imp.packageName));
+      }
+      const hits: RuleHit[] = [];
+      for (const p of facts.packages) {
+        if (p.ecosystem !== 'npm' || p.isWorkspaceRoot) continue;
+        const u = used.get(p.dir) ?? new Set<string>();
+        const scripts = Object.values(p.scripts).join(' ');
+        const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
+          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:'));
+        if (unused.length && u.size > 0) {
+          hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: [fileLoc(p.manifest)], data: { packages: unused } });
+        }
+      }
+      return hits;
+    },
+  },
+  {
+    id: 'dependency.version-drift',
+    title: 'Same dependency at different versions across packages',
+    category: 'developer_experience',
+    severity: 'low',
+    precision: 0.95,
+    basis: 'Exact comparison of declared version ranges across workspace manifests',
+    rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.',
+    fix: 'Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
+    check: (facts) => {
+      const ranges = new Map<string, Map<string, string[]>>();
+      for (const p of facts.packages.filter((x) => x.ecosystem === 'npm')) {
+        for (const [d, r] of Object.entries({ ...p.dependencies, ...p.devDependencies })) {
+          if (/^(workspace:|catalog:|\*|link:|file:)/.test(r)) continue;
+          const m = ranges.get(d) ?? new Map<string, string[]>();
+          m.set(r, [...(m.get(r) ?? []), p.manifest]);
+          ranges.set(d, m);
+        }
+      }
+      return [...ranges.entries()].filter(([, m]) => m.size > 1).map(([dep, m]) => ({
+        key: dep,
+        message: `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}.`,
+        locations: [...m.values()].flat().map((mf) => fileLoc(mf)),
+        data: { dependency: dep, ranges: Object.fromEntries(m) },
+      }));
+    },
+  },
+  {
+    id: 'dependency.missing-lockfile',
+    title: 'Dependencies without a lockfile',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.95,
+    basis: 'Manifest with dependencies and no lockfile in its directory or any ancestor (workspace root); published libraries (not private, named and versioned, with no container, server framework or start script) are exempt, since their consumers resolve versions anyway',
+    rationale: 'Without a lockfile every install resolves versions anew: builds are not reproducible and a compromised or broken release is picked up automatically.',
+    fix: 'Commit the lockfile your package manager produces and install with the frozen/ci mode in CI and Docker.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
+    check: (facts) => facts.packages
+      .filter((p) => !p.lockfile && Object.keys(p.dependencies).length + Object.keys(p.devDependencies).length > 0)
+      .filter((p) => !isPublishedLibrary(p, facts))
+      .map((p) => ({ key: p.manifest, message: `${p.manifest} has dependencies and no lockfile.`, locations: [fileLoc(p.manifest)] })),
+  },
+];
+
+export const docsRules: Rule[] = [
+  {
+    id: 'docs.missing-readme',
+    title: 'No README at the repository root',
+    category: 'documentation',
+    severity: 'medium',
+    precision: 0.99,
+    basis: 'No README file at the repository root',
+    rationale: 'The README is where every new contributor and evaluator starts; without it the setup steps and purpose live in people\'s heads.',
+    fix: 'Add a README with what the project does, how to run it locally, how to test it and how it is deployed.',
+    effort: { baseHours: 2, perOccurrenceHours: 0 },
+    check: (facts) => (facts.docs.some((d) => d.kind === 'readme' && !d.path.includes('/')) ? [] : [{ key: 'root', message: 'The repository root has no README.', locations: [fileLoc('README.md')] }]),
+  },
+  {
+    id: 'docs.missing-security-policy',
+    title: 'No security policy',
+    category: 'documentation',
+    severity: 'low',
+    precision: 0.95,
+    basis: 'No SECURITY.md at the root, .github/ or docs/, in a repository with 10+ source files or a published library',
+    rationale: 'Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.',
+    fix: 'Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.',
+    effort: { baseHours: 1, perOccurrenceHours: 0 },
+    check: (facts) => (facts.docs.some((d) => d.kind === 'security') || (facts.stats.sourceFiles < 10 && !facts.packages.some((p) => isPublishedLibrary(p, facts))) ? [] : [{ key: 'root', message: 'No SECURITY.md found.', locations: [fileLoc('SECURITY.md')] }]),
+  },
+  {
+    id: 'docs.undocumented-env-vars',
+    title: 'Environment variables missing from the env example',
+    category: 'documentation',
+    severity: 'low',
+    precision: 0.85,
+    basis: 'Names read via process.env / os.environ in product code compared with the keys of every .env example file',
+    rationale: 'Configuration the example does not mention is discovered at runtime, usually as a production incident or a broken local setup.',
+    fix: 'Add each variable to the env example with a comment saying what it does and whether it is required.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => {
+      const examples = facts.docs.filter((d) => d.kind === 'env_example');
+      const reads = facts.envVars.filter((e) => ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name));
+      if (reads.length === 0) return [];
+      const names = [...new Set(reads.map((r) => r.name))];
+      if (examples.length === 0) {
+        if (names.length < 3) return [];
+        return [{ key: 'no-example', message: `${names.length} environment variables are read and there is no .env example: ${names.slice(0, 15).join(', ')}${names.length > 15 ? ', …' : ''}.`, locations: reads.map((r) => r.loc), data: { variables: names } }];
+      }
+      const documented = new Set(examples.flatMap((e) => e.keys ?? []));
+      const missing = names.filter((n) => !documented.has(n));
+      if (missing.length === 0) return [];
+      return [{
+        key: 'undocumented',
+        message: `${missing.length} variable(s) read in code are not in ${examples.map((e) => e.path).join(', ')}: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', …' : ''}.`,
+        locations: reads.filter((r) => missing.includes(r.name)).map((r) => r.loc),
+        data: { variables: missing },
+      }];
+    },
+  },
+];
+
+export const devexRules: Rule[] = [
+  {
+    id: 'devex.no-ci',
+    title: 'No continuous integration',
+    category: 'developer_experience',
+    severity: 'medium',
+    precision: 0.95,
+    basis: 'No CI configuration (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket, Jenkins)',
+    rationale: 'Nothing checks a change before it merges, so breakage is found by users or the next developer.',
+    fix: 'Add a CI workflow that installs with the lockfile and runs lint, typecheck and tests on every pull request.',
+    effort: { baseHours: 3, perOccurrenceHours: 0 },
+    check: (facts) => (facts.ci.length === 0 && facts.stats.sourceFiles >= 10 ? [{ key: 'root', message: 'No CI configuration was found.', locations: [fileLoc('.github/workflows')] }] : []),
+  },
+  {
+    id: 'devex.no-tests',
+    title: 'No automated tests',
+    category: 'reliability',
+    severity: 'high',
+    precision: 0.9,
+    basis: 'Zero test files (by path/name conventions) alongside 20+ source files',
+    rationale: 'Every change is verified by hand or not at all; refactoring and dependency upgrades become risky enough that they stop happening.',
+    fix: 'Start with tests around the most business-critical paths and run them in CI.',
+    effort: { baseHours: 8, perOccurrenceHours: 0 },
+    check: (facts) => (facts.stats.testFiles === 0 && facts.stats.sourceFiles >= 20 ? [{ key: 'root', message: `${facts.stats.sourceFiles} source files and no test files.`, locations: [fileLoc('.')] }] : []),
+  },
+  {
+    id: 'devex.ci-skips-tests',
+    title: 'CI does not run the tests',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.75,
+    basis: 'No CI step (including package scripts it calls) runs a test command while test files exist',
+    rationale: 'Tests that CI does not run rot: they break silently and stop protecting anything.',
+    fix: 'Run the test suite in CI on every pull request and make it a required check.',
+    effort: { baseHours: 1, perOccurrenceHours: 0 },
+    check: (facts) => (facts.ci.length > 0 && facts.stats.testFiles > 0 && !facts.ci.some((c) => c.runsTests)
+      ? [{ key: 'root', message: `${facts.ci.length} CI file(s), none runs tests.`, locations: facts.ci.map((c) => fileLoc(c.path)) }] : []),
+  },
+];
+
+export const dataRules: Rule[] = [
+  {
+    id: 'data.destructive-migration',
+    title: 'Destructive schema migrations',
+    category: 'data',
+    severity: 'low',
+    precision: 0.9,
+    basis: 'Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE',
+    rationale: 'Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.',
+    fix: 'Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts) => facts.migrations.filter((m) => m.destructive.length > 0).map((m) => ({
+      key: m.path,
+      message: `${m.path}: ${m.destructive.map((d) => d.statement).slice(0, 3).join('; ')}.`,
+      locations: m.destructive.map((d) => ({ file: m.path, line: d.line, column: 1 })),
+    })),
+  },
+];
+
+export const uxRules: Rule[] = [
+  {
+    id: 'ux.image-without-alt',
+    title: 'Images without alternative text',
+    category: 'accessibility',
+    severity: 'medium',
+    precision: 0.9,
+    basis: 'JSX <img> without an alt attribute (elements with spread props excluded)',
+    rationale: 'Screen-reader users get the file name or nothing; this fails WCAG 2.2 SC 1.1.1.',
+    fix: 'Add alt text that describes the image, or alt="" for purely decorative images.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'img_without_alt' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} image(s) in ${file} have no alt attribute.`),
+  },
+  {
+    id: 'ux.click-handler-not-keyboard-accessible',
+    title: 'Clickable elements that keyboards cannot reach',
+    category: 'accessibility',
+    severity: 'medium',
+    precision: 0.85,
+    basis: 'JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler',
+    rationale: 'Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.',
+    fix: 'Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'click_on_non_interactive' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} clickable ${[...new Set(l.map((a) => `<${a.element}>`))].join('/')} element(s) in ${file} lack keyboard support.`),
+  },
+  {
+    id: 'ux.anchor-without-href',
+    title: 'Links without a destination',
+    category: 'accessibility',
+    severity: 'low',
+    precision: 0.8,
+    basis: 'JSX <a> without href (elements with spread props excluded)',
+    rationale: 'An anchor without href is not focusable and not announced as a link; it is usually a button in disguise.',
+    fix: 'Give it an href, or use a <button> for actions.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'anchor_without_href' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} <a> element(s) in ${file} have no href.`),
+  },
+];
+
+export const apiRules: Rule[] = [
+  {
+    id: 'api.mutating-endpoint-without-validation',
+    title: 'Write endpoints without input validation',
+    category: 'security',
+    severity: 'medium',
+    precision: 0.55,
+    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced',
+    rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
+    fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => perFile(
+      facts.endpoints.filter((e) => ['POST', 'PUT', 'PATCH'].includes(e.method) && !e.hasValidation && e.readsBody === 'present' && ix.isProduct(e.loc.file)),
+      (file, l) => `${l.length} write endpoint(s) in ${file} have no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
+    ),
+  },
+  {
+    id: 'api.duplicate-route',
+    title: 'Same route registered twice',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.9,
+    basis: 'Identical method + path registered more than once in the same file',
+    rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono), so one handler is dead code that looks live.',
+    fix: 'Remove or merge the duplicate registration.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => {
+      const seen = new Map<string, EndpointFact[]>();
+      for (const e of facts.endpoints.filter((x) => ix.isProduct(x.loc.file))) {
+        const k = `${e.loc.file}|${e.method}|${e.path}`;
+        seen.set(k, [...(seen.get(k) ?? []), e]);
+      }
+      return [...seen.entries()].filter(([, l]) => l.length > 1).map(([k, l]) => ({ key: k, message: `${l[0]!.method} ${l[0]!.path} is registered ${l.length} times in ${l[0]!.loc.file}.`, locations: l.map((e) => e.loc) }));
+    },
+  },
+  {
+    id: 'api.spec-drift',
+    title: 'API description out of sync with the code',
+    category: 'documentation',
+    severity: 'medium',
+    precision: 0.7,
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalised, prefix differences tolerated by suffix match)',
+    rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
+    fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
+    effort: { baseHours: 2, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => {
+      if (facts.apiSpecs.length === 0) return [];
+      const ops = facts.apiSpecs.flatMap((s) => s.operations.map((o) => ({ ...o, norm: normalizePath(o.path), spec: s.path })));
+      const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL');
+      const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
+      const undocumented = code.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
+      const stale = ops.filter((o) => !code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path))));
+      if (undocumented.length === 0 && stale.length === 0) return [];
+      return [{
+        key: facts.apiSpecs.map((s) => s.path).join('|'),
+        message: `${undocumented.length} of ${code.length} routes in code are missing from ${facts.apiSpecs.map((s) => s.path).join(', ')}, and ${stale.length} documented operation(s) have no route.`,
+        locations: [...undocumented.map((e) => e.loc), ...facts.apiSpecs.map((s) => fileLoc(s.path))],
+        data: { undocumented: undocumented.slice(0, 50).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, 50).map((o) => `${o.method} ${o.path}`) },
+      }];
+    },
+  },
+];

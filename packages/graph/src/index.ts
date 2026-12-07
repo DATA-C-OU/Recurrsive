@@ -4,11 +4,8 @@
  * Knowledge Graph engine for Recurrsive — the digital twin storage
  * layer.
  *
- * Supports two backends:
- * - **PostgreSQL + Apache AGE** for production graph storage with
- *   native Cypher support.
- * - **SQLite** for local / CLI usage with recursive CTE-based graph
- *   traversal.
+ * Storage is SQLite (a persistent file, or `:memory:`), with recursive
+ * CTE-based traversal and transactional snapshot sync.
  *
  * ## Quick Start
  *
@@ -39,9 +36,6 @@ export {
 // ─── Providers ───────────────────────────────────────────────────────────────
 
 export {
-  AgeGraphClient,
-  createAgeClient,
-  type AgeConfig,
   type ExtendedGraphClient,
   type GraphStats,
   SqliteGraphClient,
@@ -70,5 +64,4 @@ export {
   findAllPromptsForAgent,
   findModelUsage,
   findEntitiesByPattern,
-  type QueryDialect,
 } from './queries/index.js';

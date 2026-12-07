@@ -22,22 +22,24 @@
     "test": "vitest run",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "check:api": "node scripts/check-api-contract.mjs --src src"
   },
   "dependencies": {
-    "@recurrsive/core": "workspace:*",
-    "@recurrsive/graph": "workspace:*",
-    "@recurrsive/collectors": "workspace:*",
-    "@recurrsive/parsers": "workspace:*",
     "@recurrsive/analyzers": "workspace:*",
-    "@recurrsive/reasoning": "workspace:*",
+    "@recurrsive/core": "workspace:*",
+    "@recurrsive/engine": "workspace:*",
+    "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/policy": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
-    "commander": "^12.0.0"
+    "@recurrsive/reasoning": "workspace:*",
+    "commander": "^12.0.0",
+    "js-yaml": "^4.3.2"
   },
   "devDependencies": {
-    "typescript": "^5.7.0",
-    "vitest": "^2.0.0"
+    "@types/js-yaml": "^4.0.9",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.6"
   }
 }

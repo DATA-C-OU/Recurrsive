@@ -11,11 +11,12 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { authMiddleware, createToken } from '../middleware/auth.js';
+import { authMiddleware, issueSessionToken } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import { store } from '../store.js';
+import * as S from '../schemas.js';
 import { createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
 
 const logger = createLogger({ context: { component: 'server:routes:invites' } });
@@ -30,11 +31,26 @@ interface Invite {
   email: string;
   role: 'admin' | 'analyst' | 'viewer';
   invitedBy: string;
-  token: string;
+  /** SHA-256 of the token; the token itself is returned once, when the invite is created. */
+  tokenHash: string;
   status: 'pending' | 'accepted' | 'expired';
   createdAt: string;
   expiresAt: string;
   acceptedAt?: string;
+}
+
+/** An invite as the API shows it: never its token or the token's hash. */
+function publicInvite(i: Invite): Omit<Invite, 'tokenHash'> {
+  const { tokenHash: _hash, ...rest } = i;
+  return rest;
+}
+
+const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+/** The invite a link's token opens (found by the token's hash). */
+function findByToken(invites: Invite[], token: string): Invite | undefined {
+  const hash = hashToken(token);
+  return invites.find((i) => i.tokenHash === hash);
 }
 
 /** Store table name for invite records. */
@@ -82,6 +98,9 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
    */
   app.post<{ Body: CreateInviteBody }>('/api/v1/invites', {
     preHandler: [authMiddleware, requireRole('admin')],
+    schema: {
+      body: { type: 'object', required: ['email', 'role'], additionalProperties: false, properties: { email: S.email, role: S.role } },
+    },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: { id: string } }).user;
     const { email, role } = request.body ?? {};
@@ -123,12 +142,13 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const now = nowISO();
+    const token = randomBytes(32).toString('hex');
     const invite: Invite = {
       id: generateId(),
       email,
       role,
       invitedBy: user.id,
-      token: randomBytes(32).toString('hex'),
+      tokenHash: hashToken(token),
       status: 'pending',
       createdAt: now,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
@@ -137,7 +157,8 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     await store.set<Invite>(INVITES_TABLE, invite.id, invite);
 
     logger.info(`Admin '${user.id}' created invite for '${email}' with role '${role}'`);
-    return reply.status(201).send({ data: invite });
+    // The token, once: only its hash is kept
+    return reply.status(201).send({ data: { ...publicInvite(invite), token } });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -150,7 +171,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
   app.get('/api/v1/invites', {
     preHandler: [authMiddleware, requireRole('admin')],
   }, async (_request, reply) => {
-    const invites = await store.all<Invite>(INVITES_TABLE);
+    const invites = (await store.all<Invite>(INVITES_TABLE)).map(publicInvite);
     return reply.status(200).send({
       data: invites,
       total: invites.length,
@@ -206,7 +227,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     const { token } = request.params;
 
     const allInvites = await store.all<Invite>(INVITES_TABLE);
-    const invite = allInvites.find((i) => i.token === token);
+    const invite = findByToken(allInvites, token);
 
     if (!invite) {
       return reply.status(404).send({
@@ -251,7 +272,14 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
    * Body: `{ username, password, displayName }`.
    * Returns a JWT token for the newly created user.
    */
-  app.post<{ Params: { token: string }; Body: AcceptInviteBody }>('/api/v1/invites/:token/accept', async (request, reply) => {
+  app.post<{ Params: { token: string }; Body: AcceptInviteBody }>('/api/v1/invites/:token/accept', {
+    schema: {
+      body: {
+        type: 'object', required: ['username', 'password'], additionalProperties: false,
+        properties: { username: S.username, password: S.newPassword, displayName: S.displayName },
+      },
+    },
+  }, async (request, reply) => {
     const { token } = request.params;
     const { username, password, displayName } = request.body ?? {};
 
@@ -262,16 +290,16 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
       });
     }
 
-    if (password.length < 6) {
+    if (password.length < S.PASSWORD_MIN_LENGTH) {
       return reply.status(400).send({
         error: 'Bad Request',
-        message: 'Password must be at least 6 characters',
+        message: `Password must be at least ${S.PASSWORD_MIN_LENGTH} characters`,
       });
     }
 
     // Find the invite by token
     const allInvites = await store.all<Invite>(INVITES_TABLE);
-    const invite = allInvites.find((i) => i.token === token);
+    const invite = findByToken(allInvites, token);
 
     if (!invite) {
       return reply.status(404).send({
@@ -322,7 +350,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
       await store.set<Invite>(INVITES_TABLE, invite.id, invite);
 
       // Generate a JWT token for the new user
-      const jwtToken = createToken(newUser.id, invite.role, undefined, username);
+      const { token: jwtToken } = await issueSessionToken({ id: newUser.id, role: invite.role, username }, request, 'invite');
 
       logger.info(`Invite '${invite.id}' accepted by '${username}'`);
       return reply.status(201).send({

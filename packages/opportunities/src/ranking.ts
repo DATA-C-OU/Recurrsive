@@ -8,140 +8,38 @@
 
 import type { Opportunity, Severity } from '@recurrsive/core';
 
-// ---------------------------------------------------------------------------
-// Score weights
-// ---------------------------------------------------------------------------
-
-/** Weight configuration for the composite scoring formula. */
-interface ScoreWeights {
-  readonly confidence: number;
-  readonly impact: number;
-  readonly effortInverse: number;
-  readonly riskInverse: number;
-  readonly evidenceNormalized: number;
-}
-
-/** Default weights used by {@link computeScore}. */
-const DEFAULT_WEIGHTS: ScoreWeights = {
-  confidence: 0.2,
-  impact: 0.3,
-  effortInverse: 0.2,
-  riskInverse: 0.15,
-  evidenceNormalized: 0.15,
-} as const;
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Map severity to a 0–1 numeric impact score. */
-const SEVERITY_IMPACT: Record<Severity, number> = {
-  critical: 1.0,
-  high: 0.8,
-  medium: 0.6,
-  low: 0.4,
-  info: 0.2,
+/** Relative weight of a severity level (a critical issue ≈ 10 low ones). */
+export const SEVERITY_WEIGHT: Record<Severity, number> = {
+  critical: 40,
+  high: 10,
+  medium: 3,
+  low: 1,
+  info: 0.3,
 };
 
-/** Map t-shirt size to a 0–1 numeric effort value (higher = more effort). */
-const EFFORT_MAP: Record<string, number> = {
-  xs: 0.1,
-  s: 0.25,
-  m: 0.5,
-  l: 0.75,
-  xl: 1.0,
-};
-
-/** Map risk level to a 0–1 numeric risk value. */
-const RISK_MAP: Record<string, number> = {
-  negligible: 0.1,
-  low: 0.25,
-  medium: 0.5,
-  high: 0.75,
-  critical: 1.0,
-};
-
-/** Maximum number of evidence items used for normalization. */
-const MAX_EVIDENCE_COUNT = 20;
-
 /**
- * Compute a normalised impact score (0–1) for an opportunity.
+ * Priority of an opportunity — the single ranking formula used everywhere:
  *
- * @param opp - The opportunity to score
- * @returns Numeric impact score between 0 and 1
+ *   priority = severity_weight × confidence × (1 + log2(occurrences)) / √max(1, effort_hours)
+ *   score    = 1 − e^(−priority / 10)        (display value in [0, 1))
+ *
+ * Severity weights grow roughly 3–4× per level so a critical issue outranks
+ * any number of cheap high ones; breadth grows logarithmically (64
+ * occurrences matter more than 1, but not 64×); effort discounts by its
+ * square root, floored at one hour so trivial fixes cannot dominate.
+ * Closed opportunities (validated, rejected, archived) have priority 0: they
+ * need no more work, so they rank below every open one.
  */
-function impactScore(opp: Opportunity): number {
-  const severityScore = SEVERITY_IMPACT[opp.severity];
-  const metricCount = opp.expected_impact.metrics.length;
-  const metricBonus = Math.min(metricCount / 5, 1) * 0.2;
-  return Math.min(severityScore + metricBonus, 1.0);
+export function priority(opp: Opportunity): number {
+  if (opp.status === 'validated' || opp.status === 'rejected' || opp.status === 'archived') return 0;
+  const occurrences = Math.max(1, opp.locations.length);
+  const hours = Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8);
+  return (SEVERITY_WEIGHT[opp.severity] * opp.confidence * (1 + Math.log2(occurrences))) / Math.sqrt(hours);
 }
 
-/**
- * Compute an inverse effort score (0–1). Lower effort → higher score.
- *
- * @param opp - The opportunity to score
- * @returns Inverse effort score between 0 and 1
- */
-function effortInverse(opp: Opportunity): number {
-  const effort = EFFORT_MAP[opp.effort.t_shirt] ?? 0.5;
-  return 1.0 - effort;
-}
-
-/**
- * Compute an inverse risk score (0–1). Lower risk → higher score.
- *
- * @param opp - The opportunity to score
- * @returns Inverse risk score between 0 and 1
- */
-function riskInverse(opp: Opportunity): number {
-  const risk = RISK_MAP[opp.risk.level] ?? 0.5;
-  return 1.0 - risk;
-}
-
-/**
- * Normalise the evidence count to a 0–1 scale, capped at
- * {@link MAX_EVIDENCE_COUNT}.
- *
- * @param opp - The opportunity to score
- * @returns Normalised evidence count between 0 and 1
- */
-function evidenceNormalized(opp: Opportunity): number {
-  return Math.min(opp.evidence.length / MAX_EVIDENCE_COUNT, 1.0);
-}
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-/**
- * Compute the composite score for a single opportunity.
- *
- * Formula:
- * ```
- * (confidence × 0.20) +
- * (impact_score × 0.30) +
- * (effort_inverse × 0.20) +
- * (risk_inverse × 0.15) +
- * (evidence_count_normalized × 0.15)
- * ```
- *
- * @param opp - The opportunity to score
- * @param weights - Optional custom weights (must sum to 1.0)
- * @returns A composite score between 0 and 1
- */
-export function computeScore(
-  opp: Opportunity,
-  weights: ScoreWeights = DEFAULT_WEIGHTS,
-): number {
-  const score =
-    opp.confidence * weights.confidence +
-    impactScore(opp) * weights.impact +
-    effortInverse(opp) * weights.effortInverse +
-    riskInverse(opp) * weights.riskInverse +
-    evidenceNormalized(opp) * weights.evidenceNormalized;
-
-  return Math.round(score * 1000) / 1000;
+/** Display score in [0, 1) derived from {@link priority}. */
+export function computeScore(opp: Opportunity): number {
+  return Math.round((1 - Math.exp(-priority(opp) / 10)) * 1000) / 1000;
 }
 
 /**
@@ -151,7 +49,7 @@ export function computeScore(
  * @returns A new array sorted by composite score (highest first)
  */
 export function rankOpportunities(opportunities: readonly Opportunity[]): Opportunity[] {
-  return [...opportunities].sort((a, b) => computeScore(b) - computeScore(a));
+  return [...opportunities].sort((a, b) => priority(b) - priority(a) || a.id.localeCompare(b.id));
 }
 
 /** A group of interdependent opportunities. */

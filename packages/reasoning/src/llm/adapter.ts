@@ -60,12 +60,22 @@ export interface LLMResponse {
  * Options that control LLM generation behaviour.
  */
 export interface LLMOptions {
-  /** Sampling temperature (0–2). Lower = more deterministic. */
+  /**
+   * Sampling temperature (0–2), for OpenAI-compatible providers. The Anthropic
+   * adapter never sends it: current Claude models reject sampling parameters.
+   */
   temperature?: number;
-  /** Maximum number of tokens to generate. */
+  /** Maximum number of tokens to generate (for Claude, thinking counts toward it). */
   max_tokens?: number;
   /** Response format: 'text' for free-form, 'json' for JSON mode. */
   response_format?: 'text' | 'json';
+  /**
+   * JSON Schema the response must follow. The Anthropic adapter enforces it
+   * with structured outputs; other providers receive JSON mode.
+   */
+  json_schema?: Record<string, unknown>;
+  /** How much effort the model puts in (Claude: output_config.effort). */
+  effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /** Request timeout in milliseconds. */
   timeout_ms?: number;
 }

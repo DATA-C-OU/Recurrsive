@@ -1,131 +1,185 @@
 /**
  * @module API Client
  *
- * Shared base for all dashboard API modules.
- * Exports the `apiFetch` helper and `BASE_URL` constant.
+ * Every dashboard call to the Recurrsive API goes through `apiFetch`.
+ *
+ * - Requests go to the same-origin proxy (`/api/v1/*`), which attaches the
+ *   HttpOnly session cookie upstream as a Bearer token. Browser code never
+ *   sees the token.
+ * - Responses use the server's `{ data: ... }` envelope; `apiFetch` returns
+ *   `data`, `apiFetchPage` returns the whole envelope (list endpoints add
+ *   `total`, `limit`, `offset`, ...), `apiFetchBody` returns a body that has
+ *   no envelope.
+ * - Non-2xx responses throw `ApiError` carrying the server's own message.
+ *   Nothing here substitutes defaults for failed calls.
  */
 
-/**
- * Base URL for API requests.
- *
- * Client-side (browser): Uses empty string so requests go to `/api/v1/*`
- * which the Next.js rewrite proxy forwards to the API server.
- *
- * Server-side (SSR): Uses `NEXT_PUBLIC_API_URL` for direct server-to-server
- * calls where the proxy isn't available.
- */
-export const BASE_URL =
-  typeof window !== 'undefined'
-    ? ''  // Browser: use relative URLs → Next.js rewrite proxy
-    : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000');
+import { withProject } from '../project-selection';
 
-/**
- * API error class for non-OK responses.
- */
+/** Paths (page routes) that are reachable without a session. */
+const PUBLIC_PAGES = ['/login', '/setup', '/invite'];
+
+/** Error raised for any failed API call. `message` is the server's message when it sent one. */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
-    public readonly statusText: string,
+    message: string,
     public readonly path: string,
+    public readonly code?: string,
   ) {
-    super(`API ${status} ${statusText} — ${path}`);
+    super(message);
     this.name = 'ApiError';
   }
 }
 
-/**
- * Fetch JSON from the API, unwrapping the `{ data }` envelope.
- *
- * - On success: returns the `data` field from the response
- * - On error: throws `ApiError`
- *
- * For endpoints that don't use the `{ data }` envelope, pass
- * `{ unwrap: false }` in options to get the raw response body.
- *
- * @param path - API path (e.g. `/api/v1/projects`)
- * @param options - Optional fetch options and unwrap flag
- * @returns The unwrapped data from the API response
- */
-export async function apiFetch<T>(
-  path: string,
-  options?: RequestInit & { unwrap?: boolean },
-): Promise<T> {
-  const { unwrap = true, ...fetchOpts } = options ?? {};
-
-  const headers: Record<string, string> = {
-    ...(fetchOpts.headers as Record<string, string> || {}),
-  };
-
-  // Attach JWT token from localStorage (client) or cookie (SSR)
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('recurrsive_token');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  } else {
-    // Server-side: read token from the incoming request cookies
-    try {
-      // Dynamic import to avoid bundling issues in client code
-      const { cookies } = await import('next/headers');
-      const cookieStore = await cookies();
-      const token = cookieStore.get('recurrsive_token')?.value;
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-    } catch {
-      // cookies() may fail outside of request context — skip auth
-    }
-  }
-
-  if (fetchOpts.body) headers['Content-Type'] = 'application/json';
-  
-  // Scoped project query parameter auto-appending
-  let finalPath = path;
-  if (typeof window !== 'undefined') {
-    const method = fetchOpts.method?.toUpperCase() || 'GET';
-    if (method === 'GET') {
-      const searchParams = new URLSearchParams(window.location.search);
-      const projectId = searchParams.get('projectId');
-      if (projectId && !path.includes('projectId=')) {
-        const separator = path.includes('?') ? '&' : '?';
-        finalPath = `${path}${separator}projectId=${encodeURIComponent(projectId)}`;
-      }
-    }
-  }
-
-  const res = await fetch(`${BASE_URL}${finalPath}`, {
-    ...fetchOpts,
-    headers,
-    cache: 'no-store',
-  } as RequestInit);
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      // Clear stored auth on token expiry
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('recurrsive_token');
-        localStorage.removeItem('recurrsive_user');
-        document.cookie = 'recurrsive_token=; path=/; max-age=0';
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
-      }
-    }
-    throw new ApiError(res.status, res.statusText, path);
-  }
-
-  if (res.status === 204) {
-    return null as unknown as T;
-  }
-
-  const body = await res.json();
-
-  if (unwrap && body && typeof body === 'object' && 'data' in body) {
-    return body.data as T;
-  }
-
-  return body as T;
+/** Human-readable message for any thrown value (used by error states). */
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.message;
+  if (err instanceof Error) return err.message;
+  return String(err);
 }
 
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** JSON-serialised request body. */
+  body?: unknown;
+  signal?: AbortSignal;
+  /**
+   * Sign out and go to /login when the server answers 401 (default true).
+   * Disable for endpoints that use 401 for a wrong password.
+   */
+  signOutOn401?: boolean;
+}
 
+let redirectingToLogin = false;
 
+/** Session ended server-side (expired or revoked): clear the cookie and go to /login once. */
+async function handleUnauthorized(): Promise<void> {
+  if (typeof window === 'undefined' || redirectingToLogin) return;
+  const path = window.location.pathname;
+  if (PUBLIC_PAGES.some((p) => path === p || path.startsWith(`${p}/`))) return;
+  redirectingToLogin = true;
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(45_000) });
+  } catch {
+    // The redirect below still happens; the proxy will gate pages on the next request.
+  }
+  const redirect = encodeURIComponent(`${path}${window.location.search}`);
+  // A full load, not a client navigation: nothing of the expired session stays in memory
+  window.location.replace(new URL(`/login?redirect=${redirect}`, window.location.origin).href);
+}
+
+async function parseError(res: Response, path: string): Promise<ApiError> {
+  let message = `${res.status} ${res.statusText || 'Request failed'}`;
+  let code: string | undefined;
+  try {
+    const text = await res.text();
+    if (text) {
+      try {
+        const body = JSON.parse(text) as { message?: unknown; error?: unknown; code?: unknown };
+        if (typeof body.code === 'string') code = body.code;
+        else if (typeof body.error === 'string') code = body.error;
+        if (typeof body.message === 'string' && body.message) message = body.message;
+        else if (typeof body.error === 'string' && body.error) message = body.error;
+      } catch {
+        message = text.slice(0, 300);
+      }
+    }
+  } catch {
+    // keep the status-line message
+  }
+  return new ApiError(res.status, message, path, code);
+}
+
+/** Perform a request and return the parsed JSON body (`null` for 204/empty). */
+export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
+  const { method = 'GET', body, signal, signOutOn401 = true } = options;
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+
+  const url = withProject(path);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new ApiError(0, `Network error: ${errorMessage(err)}`, path);
+  }
+
+  if (!res.ok) {
+    const error = await parseError(res, path);
+    if (res.status === 401 && signOutOn401) void handleUnauthorized();
+    throw error;
+  }
+
+  if (res.status === 204) return null;
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError(res.status, 'The server returned a response that is not JSON.', path);
+  }
+}
+
+function hasData(body: unknown): body is { data: unknown } {
+  return typeof body === 'object' && body !== null && 'data' in body;
+}
+
+/** Request an enveloped endpoint and return its `data`. */
+export async function apiFetch<T>(path: string, options?: RequestOptions): Promise<T> {
+  const body = await apiRequest(path, options);
+  if (!hasData(body)) {
+    throw new ApiError(200, 'The server response is missing its "data" field.', path);
+  }
+  return body.data as T;
+}
+
+/** A list endpoint's full envelope. */
+export interface Page<T> {
+  data: T[];
+  total: number;
+  limit?: number;
+  offset?: number;
+  has_more?: boolean;
+}
+
+/** Request a list endpoint and return the whole envelope (`data` plus paging fields). */
+export async function apiFetchPage<T>(path: string, options?: RequestOptions): Promise<Page<T>> {
+  const body = await apiRequest(path, options);
+  if (!hasData(body) || !Array.isArray(body.data)) {
+    throw new ApiError(200, 'The server response is missing its "data" list.', path);
+  }
+  const page = body as Page<T>;
+  return { ...page, total: typeof page.total === 'number' ? page.total : page.data.length };
+}
+
+/** Request an endpoint whose body is not enveloped (e.g. `POST /api/v1/analyze`, `GET /api/v1/health`). */
+export async function apiFetchBody<T>(path: string, options?: RequestOptions): Promise<T> {
+  return (await apiRequest(path, options)) as T;
+}
+
+/** Request an endpoint that answers 204 or an ignorable body (deletes, toggles). */
+export async function apiSend(path: string, options: RequestOptions): Promise<void> {
+  await apiRequest(path, options);
+}
+
+/** Build `?a=1&b=2` from defined values. */
+export function query(params: Record<string, string | number | boolean | undefined | null>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+/** Encode one path segment. */
+export const seg = encodeURIComponent;

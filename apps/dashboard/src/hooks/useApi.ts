@@ -1,0 +1,94 @@
+/**
+ * @module useApi
+ *
+ * The dashboard's one data-fetching hook.
+ *
+ * ```tsx
+ * const findings = useApi(() => getFindings({ severity }), [severity]);
+ * // findings.data / findings.error / findings.loading / findings.reload()
+ * ```
+ *
+ * - `fn` runs on mount and whenever `deps` change (or `reload()` is called).
+ * - `loading` is true until the call for the current deps settles.
+ * - `error` is the thrown error for the current deps, never swallowed.
+ * - `data` keeps the last successful value while a reload is in flight so
+ *   views do not flash; it is `undefined` until the first success and after
+ *   a failure.
+ * - Results of superseded calls are discarded.
+ *
+ * State only changes inside the promise callbacks, so the hook does not set
+ * state synchronously inside an effect.
+ */
+
+'use client';
+
+import { useCallback, useEffect, useState, type DependencyList } from 'react';
+
+export interface ApiState<T> {
+  data: T | undefined;
+  error: Error | null;
+  loading: boolean;
+  reload: () => void;
+}
+
+export interface UseApiOptions {
+  /** When false the call is not made; `loading` is false and `data` stays as it was. */
+  enabled?: boolean;
+}
+
+interface Settled<T> {
+  key: readonly unknown[];
+  data: T | undefined;
+  error: Error | null;
+}
+
+function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+}
+
+function toError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+export function useApi<T>(
+  fn: () => Promise<T>,
+  deps: DependencyList = [],
+  options: UseApiOptions = {},
+): ApiState<T> {
+  const enabled = options.enabled ?? true;
+  const [nonce, setNonce] = useState(0);
+  const [settled, setSettled] = useState<Settled<T> | null>(null);
+  const key: readonly unknown[] = [...deps, nonce, enabled];
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const requestKey = key;
+    fn().then(
+      (data) => {
+        if (!cancelled) setSettled({ key: requestKey, data, error: null });
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        // Drop earlier data so a failed refresh is never shown as current numbers.
+        setSettled({ key: requestKey, data: undefined, error: toError(err) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // `key` spreads the caller's deps; `fn` is intentionally read from the render that changed them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, key);
+
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+
+  const current = settled !== null && sameKey(settled.key, key);
+  return {
+    data: settled?.data,
+    error: current ? settled.error : null,
+    loading: enabled && !current,
+    reload,
+  };
+}

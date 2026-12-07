@@ -8,9 +8,10 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { createLogger } from '@recurrsive/core';
-import { state } from '../state.js';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:graph' } });
@@ -49,12 +50,10 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * Return aggregate statistics about the knowledge graph: entity and
    * relationship counts, grouped by type.
    */
-  app.get('/api/v1/graph/stats', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/graph/stats', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {
@@ -89,11 +88,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/entities',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { type, search, limit: limitStr } = request.query;
@@ -181,11 +178,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/entities/:id',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { id } = request.params;
@@ -230,11 +225,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/entities/:id/neighbors',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { id } = request.params;
@@ -292,11 +285,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/entities/:id/relationships',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { id } = request.params;
@@ -357,11 +348,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/relationships',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { type, limit: limitStr, offset: offsetStr } = request.query;
@@ -447,11 +436,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
     '/api/v1/graph/search',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const { q, type, limit: limitStr } = request.query;

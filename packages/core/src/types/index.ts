@@ -32,6 +32,8 @@ export {
   OpportunityStatusSchema,
   EvidenceSchema,
   ImpactSchema,
+  ImpactQuantificationSchema,
+  OpportunityExplanationSchema,
   EffortEstimateSchema,
   RiskAssessmentSchema,
   ValidationPlanSchema,
@@ -46,6 +48,8 @@ export {
   type OpportunityStatus,
   type Evidence,
   type Impact,
+  type ImpactQuantification,
+  type OpportunityExplanation,
   type EffortEstimate,
   type RiskAssessment,
   type ValidationPlan,
@@ -70,37 +74,6 @@ export {
   type Analyzer,
   type AnalyzerMetadata,
 } from './analyzers.js';
-
-// Collectors
-export {
-  CollectorTypeSchema,
-  CollectorStatusSchema,
-  CollectorMetadataSchema,
-  type CollectorType,
-  type CollectorStatus,
-  type CollectorError,
-  type CollectorRunMetadata,
-  type CollectorResult,
-  type CollectorCredentials,
-  type DataGovernance,
-  type CollectorSchedule,
-  type CollectorConfig,
-  type Collector,
-  type CollectorMetadata,
-} from './collectors.js';
-
-// Reasoning
-export {
-  SpecialistRoleSchema,
-  type SpecialistRole,
-  type Hypothesis,
-  type DebateChallenge,
-  type DebateResponse,
-  type DebateRound,
-  type HypothesisRanking,
-  type ConsensusResult,
-  type ReasoningConfig,
-} from './reasoning.js';
 
 // Evolution
 export {
@@ -141,3 +114,5 @@ export {
 
 // Config
 export { RecurrsiveConfigSchema, type RecurrsiveConfig } from './config.js';
+
+export type * from './facts.js';

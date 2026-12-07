@@ -38,16 +38,6 @@ export { FindingSchema } from '../types/findings.js';
 // Analyzers
 export { AnalyzerMetadataSchema } from '../types/analyzers.js';
 
-// Collectors
-export {
-  CollectorTypeSchema,
-  CollectorStatusSchema,
-  CollectorMetadataSchema,
-} from '../types/collectors.js';
-
-// Reasoning
-export { SpecialistRoleSchema } from '../types/reasoning.js';
-
 // Evolution
 export { MaturityDimensionSchema, MaturityLevelSchema } from '../types/evolution.js';
 

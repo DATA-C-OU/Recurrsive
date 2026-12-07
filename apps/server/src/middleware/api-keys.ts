@@ -44,7 +44,7 @@ export interface ApiKeyInfo {
 // ---------------------------------------------------------------------------
 
 /**
- * API keys are stored in the ServerStore keyed by their SHA-256 hash.
+ * API keys are stored in the server store keyed by their SHA-256 hash.
  * This enables O(1) validation lookups without exposing the raw key.
  */
 const API_KEY_TABLE = 'api_keys';
@@ -152,6 +152,15 @@ export async function validateApiKey(key: string): Promise<ApiKeyInfo | null> {
   }
 
   return info;
+}
+
+/** Keys one person keeps: enough for every pipeline and editor, bounded so the store is. */
+export const MAX_API_KEYS_PER_USER = 20;
+
+/** The metadata of a key by its ID (never the key itself), or null. */
+export async function findApiKey(id: string): Promise<ApiKeyInfo | null> {
+  const hashed = await store.get<string>(API_KEY_ID_INDEX, id);
+  return hashed ? await store.get<ApiKeyInfo>(API_KEY_TABLE, hashed) : null;
 }
 
 /**

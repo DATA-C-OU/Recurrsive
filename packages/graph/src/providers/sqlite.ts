@@ -12,10 +12,12 @@
  */
 
 import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { GraphError } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
-import type { ExtendedGraphClient, GraphStats } from './age.js';
+import type { ExtendedGraphClient, GraphStats } from './types.js';
 import { migrate } from '../migrations/001_initial_schema.js';
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   private getDb(): Database.Database {
     if (this.db) return this.db;
     try {
+      if (this.dbPath !== ':memory:') mkdirSync(dirname(this.dbPath), { recursive: true });
       this.db = new Database(this.dbPath);
       if (this.walMode) {
         this.db.pragma('journal_mode = WAL');
@@ -270,37 +273,29 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   /**
    * Execute a raw SQL query.
    *
-   * Because SQLite does not support Cypher natively, this method
-   * accepts SQL strings. Pass the query exactly as you would pass
-   * it to `better-sqlite3`.
-   *
    * @param sqlQuery - SQL query string.
-   * @param _params - Ignored in this implementation (use `?` placeholders in the SQL).
-   * @returns Array of result rows.
+   * @param params - Positional values for `?` placeholders (array) or named
+   *   values for `$name` placeholders (record; keys with or without `$`).
+   * @returns Array of result rows (or `{ changes, lastInsertRowid }` for writes).
    * @throws {GraphError} If the query fails.
    */
-  async query(sqlQuery: string, _params?: Record<string, unknown>): Promise<unknown[]> {
+  async query(sqlQuery: string, params?: readonly unknown[] | Record<string, unknown>): Promise<unknown[]> {
     try {
       const db = this.getDb();
-
-      // Convert named params to SQLite named bindings ($key format)
-      const bindParams = _params
-        ? Object.fromEntries(
-            Object.entries(_params).map(([k, v]) => [
-              k.startsWith('$') ? k : `$${k}`,
-              v,
-            ]),
-          )
-        : {};
+      const bindParams: unknown[] = Array.isArray(params)
+        ? [...params]
+        : params
+          ? [Object.fromEntries(Object.entries(params).map(([k, v]) => [k.replace(/^[$:@]/, ''), v]))]
+          : [];
 
       // Detect if it's a read (SELECT) or write statement
       const trimmed = sqlQuery.trim().toUpperCase();
       if (trimmed.startsWith('SELECT') || trimmed.startsWith('WITH')) {
-        return db.prepare(sqlQuery).all(bindParams) as unknown[];
+        return db.prepare(sqlQuery).all(...bindParams) as unknown[];
       }
 
       // For mutations, run and return info
-      const result = db.prepare(sqlQuery).run(bindParams);
+      const result = db.prepare(sqlQuery).run(...bindParams);
       return [{ changes: result.changes, lastInsertRowid: result.lastInsertRowid }];
     } catch (error) {
       throw new GraphError(
@@ -395,6 +390,50 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * @returns The upserted entity.
    * @throws {GraphError} If the upsert fails.
    */
+  async syncSnapshot(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }> {
+    const db = this.getDb();
+    const upsertE = db.prepare(`
+      INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET type = excluded.type, name = excluded.name, qualified_name = excluded.qualified_name,
+        description = excluded.description, source = excluded.source, source_location = excluded.source_location,
+        properties = excluded.properties, tags = excluded.tags, updated_at = excluded.updated_at, last_seen_at = excluded.last_seen_at`);
+    const upsertR = db.prepare(`
+      INSERT INTO relationships (id, type, source_id, target_id, properties, confidence, source, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET type = excluded.type, source_id = excluded.source_id, target_id = excluded.target_id,
+        properties = excluded.properties, confidence = excluded.confidence, source = excluded.source, updated_at = excluded.updated_at`);
+    try {
+      return db.transaction(() => {
+        for (const e of entities) {
+          upsertE.run(e.id, e.type, e.name, e.qualified_name, e.description ?? null, e.source,
+            e.source_location != null ? JSON.stringify(e.source_location) : null, JSON.stringify(e.properties),
+            JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at);
+        }
+        for (const r of relationships) {
+          upsertR.run(r.id, r.type, r.source_id, r.target_id, JSON.stringify(r.properties), r.confidence, r.source, r.created_at, r.updated_at);
+        }
+        db.exec('CREATE TEMP TABLE IF NOT EXISTS keep_ids (id TEXT PRIMARY KEY)');
+        db.exec('DELETE FROM keep_ids');
+        const keep = db.prepare('INSERT OR IGNORE INTO keep_ids (id) VALUES (?)');
+        for (const e of entities) keep.run(e.id);
+        for (const r of relationships) keep.run(r.id);
+        const relRemoved = db.prepare('DELETE FROM relationships WHERE source = ? AND id NOT IN (SELECT id FROM keep_ids)').run(source).changes;
+        const stale = db.prepare('SELECT id FROM entities WHERE source = ? AND id NOT IN (SELECT id FROM keep_ids)').all(source) as Array<{ id: string }>;
+        const delRels = db.prepare('DELETE FROM relationships WHERE source_id = ? OR target_id = ?');
+        const delEnt = db.prepare('DELETE FROM entities WHERE id = ?');
+        for (const { id } of stale) {
+          delRels.run(id, id);
+          delEnt.run(id);
+        }
+        db.exec('DELETE FROM keep_ids');
+        return { upserted: entities.length + relationships.length, removed: Number(relRemoved) + stale.length };
+      })();
+    } catch (error) {
+      throw new GraphError(`Failed to sync graph snapshot for "${source}"`, 'MUTATION_FAILED', error);
+    }
+  }
+
   async upsertEntity(entity: Entity): Promise<Entity> {
     try {
       const db = this.getDb();

@@ -32,6 +32,8 @@ export {
   OpportunityStatusSchema,
   EvidenceSchema,
   ImpactSchema,
+  ImpactQuantificationSchema,
+  OpportunityExplanationSchema,
   EffortEstimateSchema,
   RiskAssessmentSchema,
   ValidationPlanSchema,
@@ -46,6 +48,8 @@ export {
   type OpportunityStatus,
   type Evidence,
   type Impact,
+  type ImpactQuantification,
+  type OpportunityExplanation,
   type EffortEstimate,
   type RiskAssessment,
   type ValidationPlan,
@@ -66,31 +70,6 @@ export {
   type ProjectInfo,
   type Analyzer,
   type AnalyzerMetadata,
-  // Collectors
-  CollectorTypeSchema,
-  CollectorStatusSchema,
-  CollectorMetadataSchema,
-  type CollectorType,
-  type CollectorStatus,
-  type CollectorError as CollectorErrorType,
-  type CollectorRunMetadata,
-  type CollectorResult,
-  type CollectorCredentials,
-  type DataGovernance,
-  type CollectorSchedule,
-  type CollectorConfig,
-  type Collector,
-  type CollectorMetadata,
-  // Reasoning
-  SpecialistRoleSchema,
-  type SpecialistRole,
-  type Hypothesis,
-  type DebateChallenge,
-  type DebateResponse,
-  type DebateRound,
-  type HypothesisRanking,
-  type ConsensusResult,
-  type ReasoningConfig,
   // Evolution
   MaturityDimensionSchema,
   MaturityLevelSchema,
@@ -123,11 +102,16 @@ export {
   RecurrsiveConfigSchema,
   type RecurrsiveConfig,
 } from './types/index.js';
+export type * from './types/facts.js';
+export type { RuleFeedback } from './utils/calibration.js';
 
 // ─── Utilities ───────────────────────────────────────────────────────────────
 
 export {
   generateId,
+  stableId,
+  calibratedPrecision,
+  RECURRSIVE_ID_NAMESPACE,
   isValidId,
   qualifiedName,
   nowISO,
@@ -142,7 +126,6 @@ export {
   type LogEntry,
   type LoggerOptions,
   RecurrsiveError,
-  CollectorError,
   AnalyzerError,
   ReasoningError,
   GraphError,

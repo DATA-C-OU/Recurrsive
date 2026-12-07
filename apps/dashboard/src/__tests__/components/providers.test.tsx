@@ -14,7 +14,6 @@ vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
     user: { id: '1', username: 'admin', role: 'admin' },
     loading: false,
-    token: 'mock-token',
     error: null,
     login: vi.fn(),
     logout: vi.fn(),

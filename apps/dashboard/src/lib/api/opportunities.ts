@@ -1,126 +1,200 @@
 /**
  * @module Opportunities API
  *
- * Opportunity CRUD operations.
+ * Opportunities are produced deterministically from rule findings. Their
+ * shape is the server's, unchanged: the dashboard does not derive or invent
+ * scores. Impact is either a quantified range with its formula and
+ * assumptions, or explicitly not quantified with the missing data listed.
  */
 
-import { apiFetch } from './client';
+import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
+import type { Evidence, Severity, SourceLocation } from './analysis';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export interface EvidenceItem {
-  type: string;
-  description: string;
-  source: string;
-  value: string;
+export type ImpactQuantification =
+  | {
+      status: 'quantified';
+      metric: string;
+      unit: string;
+      low: number;
+      high: number;
+      period?: string;
+      formula: string;
+      assumptions: string[];
+      evidence_ids?: string[];
+    }
+  | {
+      status: 'not_quantified';
+      /** Data that would allow quantification. */
+      missing_data: string[];
+    };
+
+export interface OpportunityImpact {
+  summary: string;
+  quantification?: ImpactQuantification;
+  metrics: Array<{
+    name: string;
+    current_value?: string | number;
+    expected_value?: string | number;
+    change_percent?: number;
+    direction?: 'increase' | 'decrease' | 'unchanged';
+  }>;
+  affected_services: string[];
+  affected_users?: string;
+  business_value?: string;
 }
 
-export interface SolutionStep {
-  step: number;
-  title: string;
-  description: string;
-  effort: string;
+export interface OpportunityEffort {
+  t_shirt: 'xs' | 's' | 'm' | 'l' | 'xl';
+  estimated_hours?: number;
+  estimated_days?: number;
+  skills_required: string[];
+  dependencies: string[];
 }
+
+export interface ValidationPlan {
+  steps: Array<{ description: string; type: string; duration?: string }>;
+  success_criteria: string[];
+  monitoring_duration?: string;
+}
+
+/** LLM-written narrative; never carries scores or figures. */
+export interface OpportunityExplanation {
+  summary: string;
+  steps: string[];
+  caveats: string[];
+  model: string;
+  generated_at: string;
+}
+
+export type OpportunityStatus =
+  | 'proposed'
+  | 'accepted'
+  | 'rejected'
+  | 'in_progress'
+  | 'implemented'
+  | 'validated'
+  | 'archived';
+
+/** Statuses that need no more work. */
+export const CLOSED_STATUSES: ReadonlySet<OpportunityStatus> = new Set<OpportunityStatus>(['validated', 'rejected', 'archived']);
+
+export const OPPORTUNITY_STATUSES: readonly OpportunityStatus[] = [
+  'proposed',
+  'accepted',
+  'rejected',
+  'in_progress',
+  'implemented',
+  'validated',
+  'archived',
+];
+
+/**
+ * The moves a person can make from each status, as the server allows them
+ * (`STATUS_TRANSITIONS` in @recurrsive/opportunities; a test holds the two
+ * equal). "Validated" is never one: only a re-analysis in which the rule no
+ * longer fires validates.
+ */
+export const STATUS_MOVES: Readonly<Record<OpportunityStatus, readonly OpportunityStatus[]>> = {
+  proposed: ['accepted', 'rejected', 'archived'],
+  accepted: ['in_progress', 'rejected', 'archived', 'proposed'],
+  in_progress: ['implemented', 'rejected', 'archived', 'accepted'],
+  implemented: ['in_progress', 'rejected'],
+  validated: [],
+  rejected: ['proposed'],
+  archived: ['proposed'],
+};
 
 export interface Opportunity {
   id: string;
   title: string;
-  description: string;
-  categories: string[];
-  severity: "critical" | "high" | "medium" | "low";
-  score: number;
-  impact: number;
-  confidence: number;
-  effort: number;
-  risk: number;
-  roi: number;
-  rootCauses: string[];
-  evidence: EvidenceItem[];
-  affectedComponents: string[];
-  solution: SolutionStep[];
-  createdAt: string;
-}
-
-// ─── Internal Types ──────────────────────────────────────────────────────────
-
-/**
- * Server shape for opportunities (snake_case from the API).
- */
-interface ServerOpportunity {
-  id: string;
-  title: string;
-  description: string;
+  type: 'opportunity' | 'risk' | 'debt' | string;
   category: string;
-  severity: string;
-  status: string;
-  score?: number;
-  impact?: number;
-  confidence?: number;
-  effort_estimate?: string;
-  risk_assessment?: { risk_level?: string };
-  root_causes?: string[];
-  evidence?: Array<{ type: string; description: string; source: string; value?: string }>;
-  affected_entities?: string[];
-  recommendations?: Array<{ title: string; description: string; effort?: string }>;
-  created_at?: string;
+  severity: Severity;
+  problem: string;
+  evidence: Evidence[];
+  recommendation: string;
+  expected_impact: OpportunityImpact;
+  /** Detection precision of the rule (0–1), weighted by occurrences. */
+  confidence: number;
+  effort: OpportunityEffort;
+  risk: {
+    level: string;
+    description: string;
+    mitigations: string[];
+    cost_of_inaction?: string;
+  };
+  validation: ValidationPlan;
+  rollback: { strategy: string; steps: string[]; estimated_duration?: string; data_impact?: string };
+  reasoning: {
+    proposer: string;
+    supporters: string[];
+    dissenters: Array<{ agent_id: string; reason: string }>;
+    consensus_score: number;
+    /** Detection basis of the rule. */
+    reasoning_trace?: string;
+  };
+  locations: SourceLocation[];
+  related: string[];
+  status: OpportunityStatus;
+  /** Why it was decided (a person's words), or how re-analysis closed it. */
+  decision_reason?: string;
+  /** On a rejection: true when rejected as a false positive, false when real but not worth doing. */
+  false_positive?: boolean;
+  /** How re-analysis closed it; absent when a person closed it. */
+  resolution?: 'verified' | 'no_longer_detected' | 'suppressed';
+  /** What re-analysis measured after the change. */
+  actual_impact?: OpportunityImpact;
+  implemented_at?: string;
+  validated_at?: string;
+  /** Effort formula and confidence basis, as stated by the engine. */
+  assumptions?: string[];
+  explanation?: OpportunityExplanation;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
 }
 
-/** Transform a server opportunity into the dashboard shape. */
-function transformOpportunity(raw: ServerOpportunity, idx: number): Opportunity {
-  const severityMap: Record<string, Opportunity["severity"]> = {
-    critical: "critical", high: "high", medium: "medium", low: "low",
-  };
-  return {
-    id: raw.id || `OPP-${1000 + idx}`,
-    title: raw.title,
-    description: raw.description,
-    categories: [raw.category].filter(Boolean),
-    severity: severityMap[raw.severity] ?? "medium",
-    score: raw.score ?? 70,
-    impact: raw.impact ?? 70,
-    confidence: raw.confidence ?? 80,
-    effort: parseInt(raw.effort_estimate ?? "50", 10) || 50,
-    risk: raw.risk_assessment?.risk_level === "high" ? 70 : raw.risk_assessment?.risk_level === "medium" ? 40 : 20,
-    roi: Math.round(((raw.impact ?? 70) * (raw.confidence ?? 80)) / 100),
-    rootCauses: raw.root_causes ?? [],
-    evidence: (raw.evidence ?? []).map((e) => ({
-      type: e.type,
-      description: e.description,
-      source: e.source,
-      value: e.value ?? "",
-    })),
-    affectedComponents: raw.affected_entities ?? [],
-    solution: (raw.recommendations ?? []).map((r, i) => ({
-      step: i + 1,
-      title: r.title,
-      description: r.description,
-      effort: r.effort ?? "TBD",
-    })),
-    createdAt: raw.created_at ?? new Date().toISOString(),
-  };
+export interface OpportunitiesQuery {
+  category?: string;
+  severity?: string;
+  /** A status, or `open` (still to act on) / `closed` (validated, rejected, archived). */
+  status?: OpportunityStatus | 'open' | 'closed';
+  /** The project (slug or id); by default the project whose pages are shown. */
+  project?: string;
+  limit?: number;
+  offset?: number;
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────────
 
-/**
- * Get opportunities from `GET /api/v1/opportunities`.
- *
- * Server returns: `{ data: Opportunity[], total, limit, offset, has_more }`
- */
-export async function getOpportunities(): Promise<Opportunity[]> {
-  try {
-    const raw = await apiFetch<ServerOpportunity[]>("/api/v1/opportunities?limit=50");
-    return raw.map(transformOpportunity);
-  } catch {
-    return [];
-  }
+/** `GET /api/v1/opportunities` */
+export function getOpportunities(params: OpportunitiesQuery = {}): Promise<Page<Opportunity>> {
+  return apiFetchPage<Opportunity>(`/api/v1/opportunities${query({ ...params })}`);
 }
 
-export async function getOpportunity(id: string): Promise<Opportunity | undefined> {
-  try {
-    const raw = await apiFetch<ServerOpportunity>(`/api/v1/opportunities/${encodeURIComponent(id)}`);
-    return transformOpportunity(raw, 0);
-  } catch {
-    return undefined;
-  }
+/** `GET /api/v1/opportunities/:id` */
+export function getOpportunity(id: string): Promise<Opportunity> {
+  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`);
+}
+
+/**
+ * `PATCH /api/v1/opportunities/:id` — move an opportunity through its
+ * lifecycle. `falsePositive` goes with a rejection only.
+ */
+export function updateOpportunityStatus(
+  id: string,
+  status: OpportunityStatus,
+  reason?: string,
+  falsePositive?: boolean,
+): Promise<Opportunity> {
+  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`, {
+    method: 'PATCH',
+    body: {
+      status,
+      ...(reason ? { reason } : {}),
+      ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}),
+    },
+  });
 }

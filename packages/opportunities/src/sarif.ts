@@ -1,244 +1,153 @@
 /**
- * @module @recurrsive/opportunities/sarif
+ * SARIF 2.1.0 export (the single implementation used by every surface).
  *
- * Full SARIF v2.1.0 compliant export for opportunities.
+ * - one reporting descriptor per Recurrsive rule (stable `ruleId`),
+ * - one result per location, with 1-based regions,
+ * - artifact URIs relative to `%SRCROOT%`, percent-encoded per RFC 3986,
+ * - `security-severity` for security results (GitHub code scanning),
+ * - confidence, effort and impact quantification status as properties.
  *
- * @packageDocumentation
+ * Validated against the official OASIS schema in the test suite.
  */
 
-import type { Opportunity, Severity } from '@recurrsive/core';
-import { computeScore } from './ranking.js';
+import type { Opportunity, Severity, SourceLocation } from '@recurrsive/core';
+import { VERSION } from '@recurrsive/core';
 
-// ---------------------------------------------------------------------------
-// SARIF types (subset needed for export)
-// ---------------------------------------------------------------------------
-
-/** SARIF notification/result level. */
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
-/** SARIF physical location. */
-interface SarifPhysicalLocation {
-  artifactLocation: { uri: string };
-  region?: {
-    startLine?: number;
-    endLine?: number;
-    startColumn?: number;
-    endColumn?: number;
+interface SarifRegion {
+  startLine: number;
+  startColumn?: number;
+  endLine?: number;
+}
+
+interface SarifLocation {
+  physicalLocation: {
+    artifactLocation: { uri: string; uriBaseId: '%SRCROOT%' };
+    region?: SarifRegion;
   };
 }
 
-/** SARIF location wrapper. */
-interface SarifLocation {
-  physicalLocation: SarifPhysicalLocation;
-}
-
-/** A single SARIF result. */
-interface SarifResult {
-  ruleId: string;
-  level: SarifLevel;
-  message: { text: string };
-  locations: SarifLocation[];
-  properties: Record<string, unknown>;
-}
-
-/** SARIF rule descriptor. */
-interface SarifReportingDescriptor {
+interface SarifRule {
   id: string;
   name: string;
   shortDescription: { text: string };
   fullDescription: { text: string };
-  helpUri?: string;
+  help: { text: string; markdown: string };
+  defaultConfiguration: { level: SarifLevel };
   properties: Record<string, unknown>;
 }
 
-/** SARIF tool component. */
-interface SarifToolComponent {
-  name: string;
-  version: string;
-  informationUri: string;
-  rules: SarifReportingDescriptor[];
+interface SarifResult {
+  ruleId: string;
+  ruleIndex: number;
+  level: SarifLevel;
+  message: { text: string };
+  locations: SarifLocation[];
+  partialFingerprints: Record<string, string>;
+  properties: Record<string, unknown>;
 }
 
-/** A full SARIF run. */
-interface SarifRun {
-  tool: { driver: SarifToolComponent };
-  results: SarifResult[];
-  invocations: Array<{
-    executionSuccessful: boolean;
-    startTimeUtc: string;
+export interface SarifLog {
+  $schema: string;
+  version: '2.1.0';
+  runs: Array<{
+    tool: { driver: { name: string; version: string; semanticVersion: string; informationUri: string; rules: SarifRule[] } };
+    originalUriBaseIds: Record<string, { description: { text: string } }>;
+    results: SarifResult[];
   }>;
 }
 
-/** Top-level SARIF log. */
-interface SarifLog {
-  $schema: string;
-  version: string;
-  runs: SarifRun[];
+const LEVEL: Record<Severity, SarifLevel> = { critical: 'error', high: 'error', medium: 'warning', low: 'note', info: 'note' };
+/** GitHub code scanning maps 9.0+ critical, 7.0–8.9 high, 4.0–6.9 medium, 0.1–3.9 low. */
+const SECURITY_SEVERITY: Record<Severity, string> = { critical: '9.5', high: '8.0', medium: '5.5', low: '3.0', info: '1.0' };
+
+/** Repository-relative path → RFC 3986 relative reference (each segment percent-encoded). */
+export function toSarifUri(path: string): string {
+  return path
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
 }
 
-// ---------------------------------------------------------------------------
-// Level mapping
-// ---------------------------------------------------------------------------
-
-/**
- * Map an opportunity severity to a SARIF result level.
- *
- * - critical / high → error
- * - medium → warning
- * - low / info → note
- *
- * @param severity - The Recurrsive severity level
- * @returns The corresponding SARIF level
- */
-function severityToLevel(severity: Severity): SarifLevel {
-  switch (severity) {
-    case 'critical':
-    case 'high':
-      return 'error';
-    case 'medium':
-      return 'warning';
-    case 'low':
-    case 'info':
-      return 'note';
-  }
+function ruleIdOf(o: Opportunity): string {
+  return o.tags?.[0] ?? `${o.category}.${o.type}`;
 }
 
-// ---------------------------------------------------------------------------
-// Location conversion
-// ---------------------------------------------------------------------------
-
-/**
- * Convert opportunity source locations to SARIF locations.
- *
- * @param opp - The opportunity whose locations to convert
- * @returns Array of SARIF location objects
- */
-function toSarifLocations(opp: Opportunity): SarifLocation[] {
-  if (opp.locations.length === 0) {
-    return [];
-  }
-
-  return opp.locations.map((loc) => {
-    const sarifLoc: SarifLocation = {
-      physicalLocation: {
-        artifactLocation: { uri: loc.file },
-      },
-    };
-
-    if (loc.start_line !== undefined) {
-      sarifLoc.physicalLocation.region = {
-        startLine: loc.start_line,
-        endLine: loc.end_line,
-        startColumn: loc.start_column,
-        endColumn: loc.end_column,
-      };
-    }
-
-    return sarifLoc;
-  });
+function region(loc: SourceLocation): SarifRegion | undefined {
+  if (!loc.start_line || loc.start_line < 1) return undefined;
+  const r: SarifRegion = { startLine: loc.start_line };
+  if (loc.start_column && loc.start_column >= 1) r.startColumn = loc.start_column;
+  if (loc.end_line && loc.end_line >= loc.start_line) r.endLine = loc.end_line;
+  return r;
 }
 
-// ---------------------------------------------------------------------------
-// Rule extraction
-// ---------------------------------------------------------------------------
+export function exportToSarif(opportunities: readonly Opportunity[]): string {
+  const rules: SarifRule[] = [];
+  const ruleIndex = new Map<string, number>();
+  const results: SarifResult[] = [];
 
-/**
- * Extract unique SARIF rule descriptors from a set of opportunities.
- *
- * Each opportunity produces one rule keyed by `category/type`.
- *
- * @param opportunities - Source opportunities
- * @returns Array of unique rule descriptors
- */
-function extractRules(opportunities: readonly Opportunity[]): SarifReportingDescriptor[] {
-  const seen = new Map<string, SarifReportingDescriptor>();
-
-  for (const opp of opportunities) {
-    const ruleId = `recurrsive/${opp.category}/${opp.type}`;
-    if (!seen.has(ruleId)) {
-      seen.set(ruleId, {
-        id: ruleId,
-        name: `${opp.category}-${opp.type}`,
-        shortDescription: { text: `${opp.category} ${opp.type} finding` },
-        fullDescription: {
-          text: `Opportunities, risks, and debt items in the ${opp.category} category.`,
-        },
+  for (const o of opportunities) {
+    if (o.status === 'rejected' || o.status === 'archived' || o.status === 'validated') continue;
+    const id = ruleIdOf(o);
+    if (!ruleIndex.has(id)) {
+      ruleIndex.set(id, rules.length);
+      const title = o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
+      rules.push({
+        id,
+        name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
+        shortDescription: { text: title },
+        fullDescription: { text: o.expected_impact.summary || title },
+        help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}` },
+        defaultConfiguration: { level: LEVEL[o.severity] },
         properties: {
-          category: opp.category,
-          type: opp.type,
+          tags: [...new Set([o.category, ...(o.category === 'security' ? ['security'] : [])])],
+          precision: o.confidence >= 0.85 ? 'high' : o.confidence >= 0.65 ? 'medium' : 'low',
+          ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
+        },
+      });
+    }
+    const quant = o.expected_impact.quantification;
+    // Project-level opportunities without a location still produce one result.
+    const locations: Array<SourceLocation | undefined> = o.locations.length > 0 ? o.locations : [undefined];
+    for (const loc of locations) {
+      const r = loc ? region(loc) : undefined;
+      results.push({
+        ruleId: id,
+        ruleIndex: ruleIndex.get(id)!,
+        level: LEVEL[o.severity],
+        message: { text: `${o.title}: ${o.recommendation}` },
+        locations: loc ? [{ physicalLocation: { artifactLocation: { uri: toSarifUri(loc.file), uriBaseId: '%SRCROOT%' }, ...(r ? { region: r } : {}) } }] : [],
+        partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
+        properties: {
+          opportunityId: o.id,
+          confidence: o.confidence,
+          effortHours: o.effort.estimated_hours,
+          impact: quant?.status === 'quantified' ? `${quant.low}–${quant.high} ${quant.unit}` : 'not quantified',
+          ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
         },
       });
     }
   }
 
-  return Array.from(seen.values());
-}
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-/**
- * Export an array of opportunities as a SARIF v2.1.0 JSON string.
- *
- * Produces a fully compliant SARIF log with:
- * - `$schema` pointing to the official SARIF JSON schema
- * - `version` set to `"2.1.0"`
- * - A single `run` containing all results
- * - `tool.driver.rules` with de-duplicated rule descriptors
- * - Per-result `locations`, `level`, and `properties`
- *
- * @param opportunities - The opportunities to export
- * @returns A formatted SARIF JSON string
- */
-export function exportToSarif(opportunities: readonly Opportunity[]): string {
-  const results: SarifResult[] = opportunities.map((opp) => ({
-    ruleId: `recurrsive/${opp.category}/${opp.type}`,
-    level: severityToLevel(opp.severity),
-    message: {
-      text: `${opp.title}\n\nProblem: ${opp.problem}\n\nRecommendation: ${opp.recommendation}`,
-    },
-    locations: toSarifLocations(opp),
-    properties: {
-      id: opp.id,
-      severity: opp.severity,
-      category: opp.category,
-      type: opp.type,
-      status: opp.status,
-      confidence: opp.confidence,
-      compositeScore: computeScore(opp),
-      effort: opp.effort.t_shirt,
-      riskLevel: opp.risk.level,
-      evidenceCount: opp.evidence.length,
-      affectedServices: opp.expected_impact.affected_services,
-      createdAt: opp.created_at,
-      updatedAt: opp.updated_at,
-    },
-  }));
-
-  const sarifLog: SarifLog = {
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json',
+  const log: SarifLog = {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
-    runs: [
-      {
-        tool: {
-          driver: {
-            name: 'Recurrsive',
-            version: '0.1.0',
-            informationUri: 'https://github.com/recurrsive/recurrsive',
-            rules: extractRules(opportunities),
-          },
+    runs: [{
+      tool: {
+        driver: {
+          name: 'Recurrsive',
+          version: VERSION,
+          semanticVersion: VERSION,
+          informationUri: 'https://github.com/Talomia/Recurrsive',
+          rules,
         },
-        results,
-        invocations: [
-          {
-            executionSuccessful: true,
-            startTimeUtc: new Date().toISOString(),
-          },
-        ],
       },
-    ],
+      originalUriBaseIds: { '%SRCROOT%': { description: { text: 'Root of the analysed repository' } } },
+      results,
+    }],
   };
-
-  return JSON.stringify(sarifLog, null, 2);
+  return JSON.stringify(log, null, 2);
 }

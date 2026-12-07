@@ -1,4 +1,4 @@
-import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5, validate as uuidValidate } from 'uuid';
 
 /**
  * Generate a new UUID v4 string.
@@ -27,6 +27,18 @@ export function generateId(): string {
  * isValidId('not-a-uuid');                            // false
  * ```
  */
+/** Namespace for Recurrsive's deterministic (name-based) identifiers. */
+export const RECURRSIVE_ID_NAMESPACE = '5b0d6f0e-7a51-4c1e-9a49-2f3c8e1d4b77';
+
+/**
+ * Deterministic UUID (v5) for a stable key, e.g. `function:src/a.ts:foo`.
+ * The same fact gets the same ID on every analysis run, so graph entities,
+ * findings and opportunities can be diffed and tracked over time.
+ */
+export function stableId(...parts: Array<string | number>): string {
+  return uuidv5(parts.map(String).join('\u0000'), RECURRSIVE_ID_NAMESPACE);
+}
+
 export function isValidId(id: string): boolean {
   return uuidValidate(id);
 }

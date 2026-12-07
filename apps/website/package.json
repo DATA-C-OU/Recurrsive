@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/website",
   "version": "0.5.7",
-  "description": "Recurrsive marketing website — 23 pages with SEO, glassmorphism design, and documentation",
+  "description": "Recurrsive marketing website \u2014 23 pages with SEO, glassmorphism design, and documentation",
   "license": "Apache-2.0",
   "private": true,
   "repository": {
@@ -14,26 +14,27 @@
     "build": "next build",
     "start": "next start --port 3200",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "clsx": "^2.1.1",
     "lucide-react": "^0.525.0",
-    "next": "16.2.9",
+    "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@recurrsive/analyzers": "workspace:*",
     "@testing-library/jest-dom": "^6",
     "@testing-library/react": "^16",
-    "@types/node": "^20",
+    "@types/node": "^22.0.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4.7.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.4.6",
     "jsdom": "^26",
-    "typescript": "^5",
-    "vitest": "^2.1.9"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.6"
   }
 }

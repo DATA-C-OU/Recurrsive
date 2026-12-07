@@ -9,16 +9,11 @@ import {
   ChevronDown,
   ExternalLink,
   Sparkles,
-  Store,
-  Cloud,
-  Users,
   BookOpen,
   DollarSign,
   Rocket,
   Terminal,
   Code,
-  Shield,
-  Award,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -26,39 +21,24 @@ const NAV_ITEMS = [
     label: 'Product',
     href: '/product',
     items: [
-      { label: 'Features', href: '/product', icon: Sparkles, desc: 'Full-system engineering intelligence' },
-      { label: 'Marketplace', href: '/marketplace', icon: Store, desc: 'Analyzers, collectors & more' },
-      { label: 'Cloud', href: '/cloud', icon: Cloud, desc: 'Managed SaaS deployment' },
-    ],
-  },
-  { label: 'Pricing', href: '/pricing' },
-  {
-    label: 'Partners',
-    href: '/partners',
-    items: [
-      { label: 'Partner Program', href: '/partners', icon: Users, desc: 'Join our partner ecosystem' },
-      { label: 'Directory', href: '/partners/directory', icon: Shield, desc: 'Find a certified partner' },
-      { label: 'Certification', href: '/partners/certification', icon: Award, desc: 'Get certified on Recurrsive' },
+      { label: 'Features', href: '/product', icon: Sparkles, desc: 'What you get, and how the outcome loop works' },
     ],
   },
   {
     label: 'Docs',
     href: '/docs',
     items: [
-      { label: 'Getting Started', href: '/docs/getting-started', icon: Rocket, desc: '5-minute quickstart guide' },
-      { label: 'API Reference', href: '/docs/api-reference', icon: Code, desc: '160+ REST endpoints' },
-      { label: 'CLI Reference', href: '/docs/cli-reference', icon: Terminal, desc: '28 CLI commands' },
-      { label: 'Plugin SDK', href: '/docs/plugin-sdk', icon: Store, desc: 'Build custom extensions' },
-      { label: 'All Documentation', href: '/docs', icon: BookOpen, desc: 'Guides, API & architecture' },
+      { label: 'Getting Started', href: '/docs/getting-started', icon: Rocket, desc: 'Your first analysis, CI and the server' },
+      { label: 'API Reference', href: '/docs/api-reference', icon: Code, desc: 'REST API for self-hosted servers' },
+      { label: 'CLI Reference', href: '/docs/cli-reference', icon: Terminal, desc: 'Command-line usage' },
+      { label: 'All Documentation', href: '/docs', icon: BookOpen, desc: 'Guides, references and how it works' },
     ],
   },
   {
     label: 'Community',
-    href: '/blog',
+    href: '/changelog',
     items: [
-      { label: 'Blog', href: '/blog', icon: ExternalLink, desc: 'Technical articles & updates' },
       { label: 'Changelog', href: '/changelog', icon: ExternalLink, desc: 'Release notes & history' },
-      { label: 'About', href: '/about', icon: Users, desc: 'Our team & mission' },
       { label: 'Contact', href: '/contact', icon: ExternalLink, desc: 'Get in touch' },
     ],
   },
@@ -285,7 +265,7 @@ export function Navbar() {
           >
             GitHub
           </Link>
-          <Link href="/cloud" className="btn btn-primary btn-sm">
+          <Link href="/docs/getting-started" className="btn btn-primary btn-sm">
             Get Started
           </Link>
         </div>
@@ -367,7 +347,7 @@ export function Navbar() {
             <Link href="https://github.com/Talomia/Recurrsive" className="btn btn-secondary" target="_blank">
               GitHub
             </Link>
-            <Link href="/cloud" className="btn btn-primary">
+            <Link href="/docs/getting-started" className="btn btn-primary">
               Get Started
             </Link>
           </div>

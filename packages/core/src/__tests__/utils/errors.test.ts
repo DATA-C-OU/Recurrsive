@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   RecurrsiveError,
-  CollectorError,
   AnalyzerError,
   ReasoningError,
   GraphError,
@@ -91,45 +90,6 @@ describe('RecurrsiveError', () => {
       const err = new RecurrsiveError('no cause', 'NC');
       expect(err.toJSON()['cause']).toBeUndefined();
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// CollectorError
-// ---------------------------------------------------------------------------
-describe('CollectorError', () => {
-  it('constructs with message, code, and collectorId', () => {
-    const err = new CollectorError('rate limited', 'RATE_LIMIT', 'github');
-    expect(err.message).toBe('rate limited');
-    expect(err.code).toBe('RATE_LIMIT');
-    expect(err.collectorId).toBe('github');
-  });
-
-  it('has name "CollectorError"', () => {
-    const err = new CollectorError('fail', 'ERR', 'git');
-    expect(err.name).toBe('CollectorError');
-  });
-
-  it('is instanceof CollectorError, RecurrsiveError, and Error', () => {
-    const err = new CollectorError('fail', 'ERR', 'git');
-    expect(err).toBeInstanceOf(CollectorError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
-    expect(err).toBeInstanceOf(Error);
-  });
-
-  it('supports cause chaining', () => {
-    const cause = new Error('network');
-    const err = new CollectorError('fail', 'NET', 'http', cause);
-    expect(err.cause).toBe(cause);
-  });
-
-  it('toJSON includes collectorId', () => {
-    const err = new CollectorError('fail', 'ERR', 'github');
-    const json = err.toJSON();
-    expect(json).toHaveProperty('collectorId', 'github');
-    expect(json).toHaveProperty('name', 'CollectorError');
-    expect(json).toHaveProperty('code', 'ERR');
-    expect(json).toHaveProperty('message', 'fail');
   });
 });
 
@@ -329,7 +289,6 @@ describe('ValidationError', () => {
 describe('Error hierarchy cross-checks', () => {
   it('all subclasses are instances of RecurrsiveError', () => {
     const errors = [
-      new CollectorError('m', 'c', 'id'),
       new AnalyzerError('m', 'c', 'id'),
       new ReasoningError('m', 'c'),
       new GraphError('m', 'c'),
@@ -341,11 +300,6 @@ describe('Error hierarchy cross-checks', () => {
       expect(err).toBeInstanceOf(RecurrsiveError);
       expect(err).toBeInstanceOf(Error);
     }
-  });
-
-  it('CollectorError is not instanceof AnalyzerError', () => {
-    const err = new CollectorError('m', 'c', 'id');
-    expect(err).not.toBeInstanceOf(AnalyzerError);
   });
 
   it('AnalyzerError is not instanceof GraphError', () => {

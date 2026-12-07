@@ -187,34 +187,9 @@ async function detectProject(dir: string): Promise<DetectedProject> {
 function buildConfig(project: DetectedProject): RecurrsiveConfig {
   return RecurrsiveConfigSchema.parse({
     version: '1',
-    project: {
-      name: project.name,
-      description: `Recurrsive analysis for ${project.name}`,
-    },
-    graph: {
-      provider: 'sqlite',
-    },
-    collectors: [
-      { type: 'git', enabled: true, config: {} },
-      { type: 'documentation', enabled: true, config: {} },
-    ],
-    analyzers: {
-      enabled: ['*'],
-      disabled: [],
-      config: {},
-    },
-    governance: {
-      pii_detection: true,
-      masked_fields: [],
-      excluded_patterns: ['node_modules/**', 'dist/**', '.git/**', 'coverage/**', '__pycache__/**'],
-      audit_log: true,
-      retention_days: 90,
-    },
-    policies: [],
-    output: {
-      format: 'markdown',
-      directory: '.recurrsive',
-    },
+    project: { name: project.name },
+    analyzers: { enabled: ['*'], disabled: [] },
+    output: { format: 'markdown', directory: '.recurrsive' },
   });
 }
 
@@ -308,15 +283,15 @@ export function registerInitCommand(program: Command): void {
       console.log(`     ${bold(cyan('recurrsive graph --stats'))}`);
       console.log('');
       console.log(
-        dim('  Edit .recurrsive/config.json to customize analyzers, ') +
-          dim('governance, and LLM settings.'),
+        dim('  Edit .recurrsive/config.json to choose the analyzers and the output directory. ') +
+          dim('Explanations by a language model are written by the server, not the CLI.'),
       );
       console.log('');
 
       if (project.aiProviders.length > 0) {
         info(
-          `AI providers detected! Set ${bold('RECURRSIVE_LLM_API_KEY')} ` +
-            `to enable multi-agent reasoning.`,
+          `AI providers detected (${project.aiProviders.join(', ')}): ` +
+            `the ${bold('ai')} analyzer checks their model call sites.`,
         );
       }
 

@@ -10,9 +10,10 @@
 
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
+import { sendNoAnalysis } from './errors.js';
 import type { Entity, Relationship, EntityType } from '@recurrsive/core';
-import { nowISO, createLogger } from '@recurrsive/core';
-import { state } from '../state.js';
+import { nowISO, createLogger, EntitySchema, RelationshipSchema } from '@recurrsive/core';
+import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const PKG_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version as string;
@@ -70,12 +71,10 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    * Export the current knowledge graph state as a portable JSON snapshot.
    * Returns a full dump of all entities and relationships with metadata.
    */
-  app.get('/api/v1/snapshots/export', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/snapshots/export', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     try {
@@ -139,12 +138,22 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    * Import a previously exported snapshot into the knowledge graph.
    * Upserts all entities and relationships from the snapshot file.
    */
-  app.post<{ Body: Snapshot }>('/api/v1/snapshots/import', { preHandler: [authMiddleware] }, async (request, reply) => {
+  app.post<{ Body: Snapshot }>('/api/v1/snapshots/import', {
+    preHandler: [authMiddleware],
+    bodyLimit: 50 * 1024 * 1024,
+    schema: {
+      body: {
+        type: 'object', required: ['entities', 'relationships'],
+        properties: {
+          entities: { type: 'array', maxItems: 500_000, items: { type: 'object' } },
+          relationships: { type: 'array', maxItems: 2_000_000, items: { type: 'object' } },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const state = await projectState(request);
     if (!state.isInitialized()) {
-      return reply.status(503).send({
-        error: 'Server not initialized',
-        message: 'Run POST /api/v1/analyze first to initialize the graph.',
-      });
+      return sendNoAnalysis(reply);
     }
 
     const body = request.body;
@@ -154,6 +163,16 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       return reply.status(400).send({
         error: 'Bad request',
         message: 'Invalid snapshot format. Must contain "entities" and "relationships" arrays.',
+      });
+    }
+
+    // Every record must match the graph schema before anything is written.
+    const badEntity = body.entities.findIndex((e) => !EntitySchema.safeParse(e).success);
+    const badRel = body.relationships.findIndex((r) => !RelationshipSchema.safeParse(r).success);
+    if (badEntity >= 0 || badRel >= 0) {
+      return reply.status(400).send({
+        error: 'Bad request',
+        message: badEntity >= 0 ? `entities[${badEntity}] does not match the entity schema` : `relationships[${badRel}] does not match the relationship schema`,
       });
     }
 
@@ -208,19 +227,14 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     '/api/v1/analysis/compare',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const state = await projectState(request);
       if (!state.isInitialized()) {
-        return reply.status(503).send({
-          error: 'Server not initialized',
-          message: 'Run POST /api/v1/analyze first.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const cache = state.getAnalysisCache();
       if (!cache) {
-        return reply.status(404).send({
-          error: 'No analysis results',
-          message: 'No cached analysis results available for comparison.',
-        });
+        return sendNoAnalysis(reply);
       }
 
       const history = state.getAnalysisHistory();

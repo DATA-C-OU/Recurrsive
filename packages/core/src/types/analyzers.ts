@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Finding } from './findings.js';
 import type { Entity, EntityType } from './entities.js';
 import type { Relationship } from './relationships.js';
+import type { ProjectFacts } from './facts.js';
 import type { OpportunityCategory, Severity } from './opportunities.js';
 import { OpportunityCategorySchema } from './opportunities.js';
 
@@ -44,12 +45,13 @@ export interface GraphClient {
   ): Promise<Relationship[]>;
 
   /**
-   * Execute a raw graph query (Cypher-style).
-   * @param cypher - Query string.
-   * @param params - Optional bind parameters.
+   * Execute a raw read query against the graph store (SQL for SQLite).
+   * @param sql - Query string.
+   * @param params - Positional values for `?` placeholders (array) or named
+   *   values for `$name` placeholders (record).
    * @returns Array of result rows.
    */
-  query(cypher: string, params?: Record<string, unknown>): Promise<unknown[]>;
+  query(sql: string, params?: readonly unknown[] | Record<string, unknown>): Promise<unknown[]>;
 
   /**
    * Walk the graph outward from `entityId` up to `depth` hops.
@@ -148,6 +150,11 @@ export interface AnalysisContext {
    * @param finding - The finding to emit.
    */
   emit: (finding: Finding) => void;
+  /**
+   * Typed facts extracted from the project snapshot. Rule-based analyzers
+   * read these instead of untyped graph properties.
+   */
+  facts?: ProjectFacts;
 }
 
 // ---------------------------------------------------------------------------

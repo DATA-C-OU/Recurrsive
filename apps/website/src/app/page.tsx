@@ -1,1026 +1,283 @@
 import type { Metadata } from 'next';
 import {
-  Zap,
-  Brain,
-  Shield,
-  Puzzle,
-  Globe,
-  GitBranch,
   ArrowRight,
-  Terminal,
-  ChevronRight,
-  Network,
-  Eye,
+  BadgeCheck,
+  Brain,
+  CheckCircle2,
   Code2,
-  MessageSquare,
+  FileSearch,
+  GitBranch,
   Layers,
-  Search,
-  Lightbulb,
+  ListOrdered,
+  Network,
+  RefreshCw,
+  Server,
+  Shield,
+  Terminal,
   Workflow,
-  Star,
-  ExternalLink,
-  BarChart3,
-  Award,
-  TrendingUp,
 } from 'lucide-react';
 
+const DESCRIPTION =
+  'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, ' +
+  'and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. ' +
+  'Re-analysis verifies the fix.';
+
 export const metadata: Metadata = {
-  title: 'Recurrsive — Engineering Intelligence Platform',
-  description:
-    'Understand your entire software system. 13 analyzers, knowledge graph, ' +
-    'multi-agent reasoning, and evidence-based recommendations ranked by business impact.',
-  openGraph: {
-    title: 'Recurrsive — Engineering Intelligence Platform',
-    description:
-      'From code and architecture to AI components, infrastructure, and costs — ' +
-      'get a living digital twin of your software system.',
-    type: 'website',
-    url: 'https://recurrsive.dev',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Recurrsive — Engineering Intelligence Platform',
-    description:
-      'Evidence-based engineering recommendations powered by knowledge graphs and multi-agent reasoning.',
-  },
+  title: 'Recurrsive: know what to fix next, and prove it got fixed',
+  description: DESCRIPTION,
+  openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: 'https://recurrsive.dev' },
+  twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
 };
 
-/* ─────────────────────────────────────────────────────────────────────────── */
-/*  Recurrsive Landing Page — Server Component                               */
-/* ─────────────────────────────────────────────────────────────────────────── */
+/* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
+const STATS = [
+  { value: '41', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
+  { value: '1.3 s', label: 'to analyse 587 files (this repository, 6 December 2026)', icon: RefreshCw },
+  { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
+  { value: 'SARIF 2.1.0', label: 'validated against the OASIS schema', icon: BadgeCheck },
+];
+
+const STEPS = [
+  {
+    icon: FileSearch,
+    title: 'Read the code as it is',
+    text: 'Every git-tracked file gets a role (product code, tests, examples, generated, vendored). TypeScript and JavaScript are parsed with the TypeScript compiler, Python with tree-sitter.',
+  },
+  {
+    icon: Network,
+    title: 'Build a knowledge graph',
+    text: 'Files, modules, functions, classes, endpoints, models and dependencies become a graph with stable IDs, so every run is comparable with the last.',
+  },
+  {
+    icon: Shield,
+    title: 'Check it against stated rules',
+    text: 'Each rule states how precise it is and why. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+  },
+  {
+    icon: ListOrdered,
+    title: 'Rank what is worth doing',
+    text: 'One opportunity per rule, ranked by severity, confidence, spread and effort, with the formula shown. Impact is quantified only when evidence exists; otherwise it says what data is missing.',
+  },
+  {
+    icon: CheckCircle2,
+    title: 'Verify the outcome',
+    text: 'Accept, implement, re-analyse: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes.',
+  },
+];
+
+const ANALYZERS = [
+  { name: 'AI systems', rules: 7, examples: 'model calls without a timeout or output cap, JSON parsed without validation, retired models, no observability' },
+  { name: 'Security', rules: 10, examples: 'committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
+  { name: 'Reliability', rules: 2, examples: 'outbound HTTP without a timeout, errors swallowed silently' },
+  { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking I/O where requests are served' },
+  { name: 'Architecture', rules: 3, examples: 'import cycles, functions too complex to change safely, oversized modules' },
+  { name: 'Dependencies', rules: 4, examples: 'imports not declared, unused runtime dependencies, version drift, no lockfile' },
+  { name: 'Documentation', rules: 3, examples: 'no README, no security policy, environment variables nobody documented' },
+  { name: 'Delivery', rules: 3, examples: 'no CI, no tests, CI that never runs the tests' },
+  { name: 'Data', rules: 1, examples: 'destructive schema migrations' },
+  { name: 'Accessibility', rules: 3, examples: 'images without alt text, click handlers keyboards cannot reach' },
+  { name: 'API contracts', rules: 3, examples: 'write endpoints without validation, duplicate routes, drift from the OpenAPI description' },
+];
+
+const SURFACES = [
+  {
+    icon: Terminal,
+    title: 'CLI and CI',
+    text: 'recurrsive analyze runs locally in seconds. --fail-on high gates a pull request; SARIF output feeds GitHub code scanning.',
+  },
+  {
+    icon: Layers,
+    title: 'Dashboard',
+    text: 'Opportunities with their evidence, decisions that carry over between runs, the rule catalogue, outcomes, scheduled reports and webhooks.',
+  },
+  {
+    icon: Workflow,
+    title: 'MCP server',
+    text: 'Gives AI assistants such as Claude Code the same analysis, graph and opportunities, so suggestions start from evidence.',
+  },
+  {
+    icon: Server,
+    title: 'Self-hosted API',
+    text: 'REST and WebSocket with a generated OpenAPI description, roles, SAML SSO, revocable sessions, API keys and an audit trail.',
+  },
+];
+
+const NOT_YET = [
+  'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
+  'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
+];
+
+function SectionHeading({ badge, title, text }: { badge: string; title: React.ReactNode; text?: string }) {
+  return (
+    <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)', maxWidth: 760, marginInline: 'auto' }}>
+      <span className="badge badge-accent" style={{ marginBottom: 'var(--space-md)' }}>{badge}</span>
+      <h2>{title}</h2>
+      {text && <p style={{ color: 'var(--text-secondary)', marginTop: 'var(--space-md)', lineHeight: 1.7 }}>{text}</p>}
+    </div>
+  );
+}
 
 export default function HomePage() {
   return (
     <>
       {/* ──────────── HERO ──────────── */}
-      <section
-        style={{
-          position: 'relative',
-          overflow: 'hidden',
-          paddingTop: '120px',
-          paddingBottom: '80px',
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-        }}
-      >
-        {/* Animated glow orbs */}
-        <div
-          className="glow-orb glow-purple"
-          style={{ width: 600, height: 600, top: '-10%', left: '-8%' }}
-        />
-        <div
-          className="glow-orb glow-blue"
-          style={{ width: 500, height: 500, top: '20%', right: '-10%' }}
-        />
-        <div
-          className="glow-orb glow-cyan"
-          style={{ width: 400, height: 400, bottom: '-5%', left: '30%' }}
-        />
-
+      <section style={{ position: 'relative', overflow: 'hidden', paddingTop: '120px', paddingBottom: '80px' }}>
+        <div className="glow-orb glow-purple" style={{ width: 600, height: 600, top: '-10%', left: '-8%' }} />
+        <div className="glow-orb glow-blue" style={{ width: 500, height: 500, top: '20%', right: '-10%' }} />
         <div className="container" style={{ position: 'relative', zIndex: 1 }}>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              textAlign: 'center',
-              maxWidth: 820,
-              margin: '0 auto',
-            }}
-          >
-            {/* Badge */}
-            <span
-              className="badge badge-accent animate-fade-in"
-              style={{ marginBottom: 'var(--space-lg)' }}
-            >
-              <Zap size={14} />
-              Engineering Intelligence Platform
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 820, margin: '0 auto' }}>
+            <span className="badge badge-accent animate-fade-in" style={{ marginBottom: 'var(--space-lg)' }}>
+              <Code2 size={14} />
+              Evidence-based engineering intelligence · Apache-2.0
             </span>
-
-            {/* H1 */}
-            <h1
-              className="animate-fade-in stagger-1"
-              style={{ marginBottom: 'var(--space-lg)' }}
-            >
-              Understand Your{' '}
-              <span className="text-gradient">Entire System</span>
+            <h1 className="animate-fade-in stagger-1" style={{ marginBottom: 'var(--space-lg)' }}>
+              Know what to fix next, <span className="text-gradient">and prove it got fixed</span>
             </h1>
-
-            {/* Subtext */}
             <p
               className="animate-fade-in stagger-2"
-              style={{
-                fontSize: 'clamp(1.05rem, 2vw, 1.25rem)',
-                color: 'var(--text-secondary)',
-                maxWidth: 640,
-                lineHeight: 1.7,
-                marginBottom: 'var(--space-xl)',
-              }}
+              style={{ fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', color: 'var(--text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}
             >
-              Instead of dashboards that surface symptoms, get{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
-                evidence-backed recommendations
-              </strong>{' '}
-              ranked by business impact — across code, architecture, AI
-              components, infrastructure, and costs.
+              {DESCRIPTION}
             </p>
-
-            {/* CTAs */}
-            <div
-              className="animate-fade-in stagger-3"
-              style={{
-                display: 'flex',
-                gap: 'var(--space-md)',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-              }}
-            >
+            <div className="animate-fade-in stagger-3" style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', justifyContent: 'center' }}>
               <a href="/docs/getting-started" className="btn btn-primary btn-lg">
-                Get Started Free
-                <ArrowRight size={18} />
+                Get started <ArrowRight size={18} />
               </a>
-              <a
-                href="https://github.com/Talomia/Recurrsive"
-                className="btn btn-secondary btn-lg"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <GitBranch size={18} />
-                View on GitHub
+              <a href="https://github.com/Talomia/Recurrsive" className="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">
+                <GitBranch size={18} /> Source on GitHub
               </a>
             </div>
-          </div>
-
-          {/* Mock Terminal */}
-          <div
-            className="animate-fade-in-up stagger-4"
-            style={{
-              marginTop: 'var(--space-4xl)',
-              maxWidth: 780,
-              marginLeft: 'auto',
-              marginRight: 'auto',
-            }}
-          >
-            <div
-              style={{
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-lg)',
-                overflow: 'hidden',
-                boxShadow: 'var(--shadow-lg), var(--shadow-glow)',
-              }}
+            <pre
+              className="animate-fade-in stagger-4"
+              aria-label="Example command"
+              style={{ marginTop: 'var(--space-2xl)', textAlign: 'left', padding: 'var(--space-md) var(--space-lg)', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border)', fontSize: '0.9rem', overflowX: 'auto', maxWidth: '100%' }}
             >
-              {/* Terminal header */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-sm)',
-                  padding: '12px var(--space-lg)',
-                  borderBottom: '1px solid var(--border-subtle)',
-                  background: 'rgba(255,255,255,0.02)',
-                }}
-              >
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: '#ef4444',
-                  }}
-                />
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: '#f59e0b',
-                  }}
-                />
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: '#22c55e',
-                  }}
-                />
-                <span
-                  style={{
-                    flex: 1,
-                    textAlign: 'center',
-                    fontSize: '0.8rem',
-                    color: 'var(--text-tertiary)',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                >
-                  recurrsive analyze
-                </span>
-              </div>
-              {/* Terminal body */}
-              <div className="code-block" style={{ border: 'none', borderRadius: 0 }}>
-                <div>
-                  <span className="comment">$ recurrsive analyze --depth full</span>
-                </div>
-                <br />
-                <div>
-                  <span className="keyword">{'▸'} Discovery</span>{'   '}
-                  <span className="string">160+ endpoints</span>{' · '}
-                  <span className="string">42 MCP tools</span>{' · '}
-                  <span className="string">13 analyzers</span>
-                </div>
-                <div>
-                  <span className="keyword">{'▸'} Knowledge</span>{'   '}
-                  <span className="string">2,847 entities</span>{' · '}
-                  <span className="string">5,129 relationships</span>
-                </div>
-                <div>
-                  <span className="keyword">{'▸'} Reasoning</span>{'   '}
-                  <span className="function">19 agents deliberating...</span>
-                </div>
-                <br />
-                <div>
-                  <span className="keyword">{'✦'} Top Recommendation</span>
-                </div>
-                <div>
-                  {'  '}
-                  <span className="string">
-                    &quot;Consolidate 3 overlapping auth middlewares into a
-                  </span>
-                </div>
-                <div>
-                  {'   '}
-                  <span className="string">
-                    unified policy layer&quot;
-                  </span>
-                </div>
-                <div>
-                  {'  '}Confidence: <span className="number">0.94</span>
-                  {'  '}Impact: <span className="number">HIGH</span>
-                  {'  '}Evidence: <span className="number">7 sources</span>
-                </div>
-              </div>
-            </div>
+              <code>recurrsive analyze . --format sarif --fail-on high</code>
+            </pre>
           </div>
         </div>
       </section>
 
-      {/* ──────────── SOCIAL PROOF / STATS ──────────── */}
+      {/* ──────────── MEASURED ──────────── */}
       <section className="section-sm">
         <div className="container">
           <div className="divider-gradient" />
-          <div
-            className="grid-4"
-            style={{
-              paddingTop: 'var(--space-3xl)',
-              paddingBottom: 'var(--space-3xl)',
-            }}
-          >
-            {[
-              { value: '160+', label: 'API Endpoints', icon: Globe },
-              { value: '42', label: 'MCP Tools', icon: Puzzle },
-              { value: '13', label: 'Analyzers', icon: Search },
-              { value: '25', label: 'CLI Commands', icon: Terminal },
-            ].map((stat, i) => (
-              <div
-                key={stat.label}
-                className={`animate-fade-in stagger-${i + 1}`}
-                style={{ textAlign: 'center' }}
-              >
-                <stat.icon
-                  size={24}
-                  style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }}
-                />
-                <div
-                  style={{
-                    fontSize: 'clamp(2rem, 4vw, 2.8rem)',
-                    fontWeight: 800,
-                    letterSpacing: '-0.03em',
-                  }}
-                >
+          <div className="grid-4" style={{ paddingTop: 'var(--space-3xl)', paddingBottom: 'var(--space-3xl)' }}>
+            {STATS.map((stat) => (
+              <div key={stat.label} style={{ textAlign: 'center' }}>
+                <stat.icon size={24} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
+                <div style={{ fontSize: 'clamp(1.8rem, 4vw, 2.6rem)', fontWeight: 800, letterSpacing: '-0.03em' }}>
                   <span className="text-gradient">{stat.value}</span>
                 </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-                  {stat.label}
-                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{stat.label}</div>
               </div>
             ))}
           </div>
           <div className="divider-gradient" />
-        </div>
-      </section>
-
-      {/* ──────────── THE PROBLEM ──────────── */}
-      <section className="section">
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            <span
-              className="badge badge-accent"
-              style={{ marginBottom: 'var(--space-md)' }}
-            >
-              The Problem
-            </span>
-            <h2>
-              Your tools see <span className="text-gradient">fragments</span>,
-              not the full picture
-            </h2>
-            <p
-              style={{
-                color: 'var(--text-secondary)',
-                maxWidth: 600,
-                margin: 'var(--space-md) auto 0',
-                fontSize: '1.05rem',
-              }}
-            >
-              Each tool captures one dimension. No single tool reasons across all
-              of them.
-            </p>
-          </div>
-
-          <div className="grid-2">
-            {[
-              {
-                icon: Code2,
-                tool: 'Code Assistants',
-                flaw: 'See code only',
-                detail:
-                  'They autocomplete syntax but can\'t reason about runtime behavior, infrastructure constraints, or business impact.',
-                color: 'var(--purple)',
-              },
-              {
-                icon: Eye,
-                tool: 'Observability Platforms',
-                flaw: 'See runtime only',
-                detail:
-                  'They surface metrics and traces but can\'t connect production anomalies back to architectural root causes.',
-                color: 'var(--blue)',
-              },
-              {
-                icon: Search,
-                tool: 'Static Analyzers',
-                flaw: 'Catch syntax only',
-                detail:
-                  'They find linting violations but miss semantic drift, design decay, and cross-system coupling.',
-                color: 'var(--cyan)',
-              },
-              {
-                icon: MessageSquare,
-                tool: 'AI Evaluators',
-                flaw: 'Track prompts only',
-                detail:
-                  'They score LLM outputs but can\'t tell you if your AI components are well-integrated or creating hidden tech debt.',
-                color: 'var(--amber)',
-              },
-            ].map((item, i) => (
-              <div
-                key={item.tool}
-                className={`glass-card animate-fade-in-up stagger-${i + 1}`}
-                style={{ display: 'flex', gap: 'var(--space-lg)' }}
-              >
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 'var(--radius-md)',
-                    background: `${item.color}15`,
-                    border: `1px solid ${item.color}30`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <item.icon size={22} style={{ color: item.color }} />
-                </div>
-                <div>
-                  <h4 style={{ marginBottom: 'var(--space-xs)' }}>
-                    {item.tool}{' '}
-                    <span
-                      style={{
-                        color: 'var(--text-tertiary)',
-                        fontWeight: 400,
-                        fontSize: '0.9em',
-                      }}
-                    >
-                      — {item.flaw}
-                    </span>
-                  </h4>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-                    {item.detail}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div
-            className="animate-fade-in"
-            style={{
-              textAlign: 'center',
-              marginTop: 'var(--space-3xl)',
-              padding: 'var(--space-xl)',
-              background: 'var(--gradient-subtle)',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <p style={{ fontSize: '1.15rem', fontWeight: 600 }}>
-              Recurrsive connects{' '}
-              <span className="text-gradient">all dimensions</span> into a
-              single knowledge graph — then reasons across them.
-            </p>
-          </div>
         </div>
       </section>
 
       {/* ──────────── HOW IT WORKS ──────────── */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            <span
-              className="badge badge-accent"
-              style={{ marginBottom: 'var(--space-md)' }}
-            >
-              How It Works
-            </span>
-            <h2>
-              From raw signals to{' '}
-              <span className="text-gradient">actionable intelligence</span>
-            </h2>
-          </div>
-
-          <div className="grid-4">
-            {[
-              {
-                step: '01',
-                icon: Layers,
-                title: 'Collect',
-                desc: 'Ingest code, APIs, configs, runtime traces, AI prompts, cost data, and more through 13 specialized analyzers.',
-                color: 'var(--purple)',
-              },
-              {
-                step: '02',
-                icon: Network,
-                title: 'Understand',
-                desc: 'Build a rich knowledge graph with 43 entity types and 43 relationship types. Map every connection in your system.',
-                color: 'var(--blue)',
-              },
-              {
-                step: '03',
-                icon: Brain,
-                title: 'Reason',
-                desc: '19 specialist agents debate findings using structured argumentation. Consensus emerges from evidence, not heuristics.',
-                color: 'var(--cyan)',
-              },
-              {
-                step: '04',
-                icon: TrendingUp,
-                title: 'Evolve',
-                desc: 'Get ranked recommendations with confidence scores, evidence chains, and expected business impact. Track outcomes over time.',
-                color: 'var(--green)',
-              },
-            ].map((item, i) => (
-              <div
-                key={item.title}
-                className={`glass-card animate-fade-in-up stagger-${i + 1}`}
-                style={{
-                  textAlign: 'center',
-                  position: 'relative',
-                  paddingTop: 'var(--space-2xl)',
-                }}
-              >
-                {/* Step number watermark */}
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 12,
-                    right: 16,
-                    fontSize: '0.75rem',
-                    fontFamily: 'var(--font-mono)',
-                    color: 'var(--text-tertiary)',
-                    fontWeight: 600,
-                  }}
-                >
-                  {item.step}
-                </span>
-                <div
-                  style={{
-                    width: 56,
-                    height: 56,
-                    borderRadius: 'var(--radius-md)',
-                    background: `${item.color}15`,
-                    border: `1px solid ${item.color}30`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto var(--space-md)',
-                  }}
-                >
-                  <item.icon size={26} style={{ color: item.color }} />
-                </div>
-                <h3
-                  style={{
-                    fontSize: '1.2rem',
-                    marginBottom: 'var(--space-sm)',
-                  }}
-                >
-                  {item.title}
-                </h3>
-                <p
-                  style={{
-                    color: 'var(--text-secondary)',
-                    fontSize: '0.9rem',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {item.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ──────────── KEY FEATURES ──────────── */}
       <section className="section">
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            <span
-              className="badge badge-accent"
-              style={{ marginBottom: 'var(--space-md)' }}
-            >
-              Capabilities
-            </span>
-            <h2>
-              Built for <span className="text-gradient">serious engineering</span>
-            </h2>
-            <p
-              style={{
-                color: 'var(--text-secondary)',
-                maxWidth: 560,
-                margin: 'var(--space-md) auto 0',
-                fontSize: '1.05rem',
-              }}
-            >
-              Every feature is designed to surface understanding — not just data.
-            </p>
-          </div>
-
+          <SectionHeading
+            badge="How it works"
+            title={<>From code to a <span className="text-gradient">verified outcome</span></>}
+            text="The same input always gives the same findings, ranking and IDs, so decisions carry over from one analysis to the next."
+          />
           <div className="grid-3">
-            {[
-              {
-                icon: Network,
-                title: 'Knowledge Graph',
-                desc: '43 entity types and 43 relationship types model your entire system topology — from functions to infrastructure.',
-                stat: '43 entity types',
-                color: 'var(--purple)',
-              },
-              {
-                icon: Brain,
-                title: 'Multi-Agent Reasoning',
-                desc: '19 specialist agents use structured debate protocols to reach consensus. Arguments are weighted by evidence quality.',
-                stat: '19 specialists',
-                color: 'var(--blue)',
-              },
-              {
-                icon: Award,
-                title: 'Evidence-Backed Recs',
-                desc: 'Every recommendation includes confidence scores, evidence chains, and expected impact. No hand-waving.',
-                stat: 'Confidence scored',
-                color: 'var(--cyan)',
-              },
-              {
-                icon: Shield,
-                title: 'Policy Engine',
-                desc: 'Define governance-as-code. Enforce architectural constraints, security policies, and quality gates programmatically.',
-                stat: 'Governance-as-code',
-                color: 'var(--green)',
-              },
-              {
-                icon: Puzzle,
-                title: 'Plugin SDK',
-                desc: 'Build custom analyzers and collectors. Extend the platform with your domain-specific logic and data sources.',
-                stat: 'Fully extensible',
-                color: 'var(--amber)',
-              },
-              {
-                icon: Globe,
-                title: 'Full API Surface',
-                desc: 'REST, WebSocket, GraphQL, MCP protocol, and a full CLI. Integrate with anything in your existing toolchain.',
-                stat: '5 interfaces',
-                color: 'var(--red)',
-              },
-            ].map((feature, i) => (
-              <div
-                key={feature.title}
-                className={`glass-card animate-fade-in-up stagger-${(i % 6) + 1}`}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 'var(--space-md)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 'var(--radius-md)',
-                      background: `${feature.color}15`,
-                      border: `1px solid ${feature.color}30`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <feature.icon size={22} style={{ color: feature.color }} />
-                  </div>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      fontFamily: 'var(--font-mono)',
-                      color: 'var(--text-tertiary)',
-                      background: 'rgba(255,255,255,0.04)',
-                      padding: '4px 10px',
-                      borderRadius: 'var(--radius-full)',
-                    }}
-                  >
-                    {feature.stat}
-                  </span>
+            {STEPS.map((step, i) => (
+              <div key={step.title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)', marginBottom: 'var(--space-md)' }}>
+                  <step.icon size={22} style={{ color: 'var(--text-accent)' }} aria-hidden="true" />
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Step {i + 1}</span>
                 </div>
-                <h4 style={{ marginBottom: 'var(--space-sm)' }}>{feature.title}</h4>
-                <p
-                  style={{
-                    color: 'var(--text-secondary)',
-                    fontSize: '0.9rem',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {feature.desc}
-                </p>
+                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{step.title}</h3>
+                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{step.text}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ──────────── SAMPLE OUTPUT ──────────── */}
+      {/* ──────────── WHAT IT CHECKS ──────────── */}
       <section className="section" style={{ background: 'var(--bg-secondary)' }}>
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            <span
-              className="badge badge-accent"
-              style={{ marginBottom: 'var(--space-md)' }}
-            >
-              <Lightbulb size={14} />
-              Sample Output
-            </span>
-            <h2>
-              See what a{' '}
-              <span className="text-gradient">recommendation</span> looks like
-            </h2>
-          </div>
-
-          <div
-            className="glass-card animate-fade-in-up"
-            style={{
-              maxWidth: 720,
-              margin: '0 auto',
-              padding: 'var(--space-2xl)',
-              borderColor: 'var(--border-accent)',
-              boxShadow: 'var(--shadow-glow)',
-            }}
-          >
-            {/* Header row */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 'var(--space-sm)',
-                marginBottom: 'var(--space-lg)',
-              }}
-            >
-              <span className="badge badge-accent">
-                <BarChart3 size={13} /> Architecture
-              </span>
-              <div style={{ display: 'flex', gap: 'var(--space-sm)' }}>
-                <span
-                  className="badge"
-                  style={{
-                    background: 'rgba(239,68,68,0.15)',
-                    color: '#f87171',
-                    border: '1px solid rgba(239,68,68,0.25)',
-                  }}
-                >
-                  Severity: High
-                </span>
-                <span className="badge badge-green">Confidence: 0.94</span>
-              </div>
-            </div>
-
-            {/* Title */}
-            <h3
-              style={{
-                fontSize: '1.3rem',
-                marginBottom: 'var(--space-md)',
-                lineHeight: 1.35,
-              }}
-            >
-              Consolidate overlapping authentication middlewares into a unified
-              policy layer
-            </h3>
-
-            {/* Description */}
-            <p
-              style={{
-                color: 'var(--text-secondary)',
-                marginBottom: 'var(--space-lg)',
-                lineHeight: 1.7,
-              }}
-            >
-              Three separate auth middlewares (
-              <code
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.85em',
-                  background: 'rgba(255,255,255,0.06)',
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                }}
-              >
-                jwt-validator
-              </code>
-              ,{' '}
-              <code
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.85em',
-                  background: 'rgba(255,255,255,0.06)',
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                }}
-              >
-                rbac-checker
-              </code>
-              ,{' '}
-              <code
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.85em',
-                  background: 'rgba(255,255,255,0.06)',
-                  padding: '2px 6px',
-                  borderRadius: 4,
-                }}
-              >
-                api-key-guard
-              </code>
-              ) contain duplicated logic and inconsistent error handling, creating
-              security surface area and maintenance overhead.
-            </p>
-
-            {/* Evidence */}
-            <div
-              style={{
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: 'var(--space-md)',
-                marginBottom: 'var(--space-lg)',
-              }}
-            >
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  marginBottom: 'var(--space-sm)',
-                }}
-              >
-                Evidence Chain · 7 sources
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 'var(--space-xs)',
-                  fontSize: '0.88rem',
-                  color: 'var(--text-secondary)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                <span>
-                  <span className="text-gradient" style={{ fontWeight: 600 }}>
-                    ▸
-                  </span>{' '}
-                  Static analysis: 73% code overlap across 3 modules
-                </span>
-                <span>
-                  <span className="text-gradient" style={{ fontWeight: 600 }}>
-                    ▸
-                  </span>{' '}
-                  Runtime trace: 12ms redundant auth check per request
-                </span>
-                <span>
-                  <span className="text-gradient" style={{ fontWeight: 600 }}>
-                    ▸
-                  </span>{' '}
-                  Security scan: 2 inconsistent token validation paths
-                </span>
-                <span>
-                  <span className="text-gradient" style={{ fontWeight: 600 }}>
-                    ▸
-                  </span>{' '}
-                  Knowledge graph: 14 downstream dependents affected
-                </span>
-              </div>
-            </div>
-
-            {/* Impact */}
-            <div
-              style={{
-                display: 'flex',
-                gap: 'var(--space-lg)',
-                flexWrap: 'wrap',
-              }}
-            >
-              {[
-                { label: 'Latency', value: '-12ms/req' },
-                { label: 'Security surface', value: '-40%' },
-                { label: 'Maintenance', value: '-200 LoC' },
-              ].map((impact) => (
-                <div key={impact.label}>
-                  <div
-                    style={{
-                      fontSize: '0.75rem',
-                      color: 'var(--text-tertiary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                    }}
-                  >
-                    {impact.label}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '1.15rem',
-                      fontWeight: 700,
-                      color: 'var(--green)',
-                      fontFamily: 'var(--font-mono)',
-                    }}
-                  >
-                    {impact.value}
-                  </div>
+          <SectionHeading
+            badge="What it checks"
+            title={<>41 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            text="The full catalogue, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
+          />
+          <div className="grid-3">
+            {ANALYZERS.map((a) => (
+              <div key={a.name} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-sm)' }}>
+                  <h3 style={{ fontSize: '1.05rem' }}>{a.name}</h3>
+                  <span className="badge">{a.rules} {a.rules === 1 ? 'rule' : 'rules'}</span>
                 </div>
-              ))}
-            </div>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{a.examples}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ──────────── OPEN SOURCE CTA ──────────── */}
+      {/* ──────────── TRUST ──────────── */}
       <section className="section">
         <div className="container">
-          <div
-            className="glass-card animate-fade-in"
-            style={{
-              textAlign: 'center',
-              padding: 'var(--space-4xl) var(--space-2xl)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Background glow */}
-            <div
-              className="glow-orb glow-purple"
-              style={{
-                width: 300,
-                height: 300,
-                top: '-30%',
-                left: '10%',
-                opacity: 0.25,
-              }}
-            />
-            <div
-              className="glow-orb glow-blue"
-              style={{
-                width: 250,
-                height: 250,
-                bottom: '-30%',
-                right: '10%',
-                opacity: 0.2,
-              }}
-            />
-
-            <div style={{ position: 'relative', zIndex: 1 }}>
-              <span
-                className="badge badge-green"
-                style={{ marginBottom: 'var(--space-lg)' }}
-              >
-                <Star size={14} />
-                Apache 2.0
-              </span>
-              <h2 style={{ marginBottom: 'var(--space-md)' }}>
-                Fully <span className="text-gradient">open source</span>
-              </h2>
-              <p
-                style={{
-                  color: 'var(--text-secondary)',
-                  maxWidth: 540,
-                  margin: '0 auto var(--space-xl)',
-                  fontSize: '1.05rem',
-                  lineHeight: 1.7,
-                }}
-              >
-                Recurrsive is open source under the Apache 2.0 license. Inspect
-                every analyzer, extend every agent, and self-host with full
-                control. No vendor lock-in. No black boxes.
-              </p>
-              <a
-                href="https://github.com/Talomia/Recurrsive"
-                className="btn btn-secondary btn-lg"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <GitBranch size={18} />
-                Star on GitHub
-                <ExternalLink size={14} />
-              </a>
-            </div>
+          <SectionHeading badge="Built to be trusted" title={<>No invented numbers, <span className="text-gradient">anywhere</span></>} />
+          <div className="grid-2">
+            {[
+              ['Confidence you can check', 'Every finding carries the rule’s stated precision and the basis for it, adjusted by your team’s own accept and reject decisions.'],
+              ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence), shown next to the estimate and labelled as an estimate.'],
+              ['Impact only from evidence', 'When there is no data to measure an effect, the opportunity says “not quantified” and names the data that would quantify it.'],
+              ['Language models are optional', 'With a key configured they write plain-language explanations; any explanation containing a figure not found in the evidence is rejected.'],
+            ].map(([title, text]) => (
+              <div key={title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
+                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{title}</h3>
+                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{text}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ──────────── FINAL CTA ──────────── */}
-      <section
-        className="section"
-        style={{
-          background: 'var(--bg-secondary)',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          className="glow-orb glow-purple"
-          style={{
-            width: 500,
-            height: 500,
-            top: '-40%',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            opacity: 0.2,
-          }}
-        />
-        <div
-          className="container"
-          style={{
-            textAlign: 'center',
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
-          <h2
-            className="animate-fade-in"
-            style={{ marginBottom: 'var(--space-md)' }}
-          >
-            Ready to understand{' '}
-            <span className="text-gradient">your system</span>?
-          </h2>
-          <p
-            className="animate-fade-in stagger-1"
-            style={{
-              color: 'var(--text-secondary)',
-              maxWidth: 480,
-              margin: '0 auto var(--space-xl)',
-              fontSize: '1.05rem',
-            }}
-          >
-            Get started in minutes. One command to install, one command to
-            analyze.
-          </p>
-          <div
-            className="animate-fade-in stagger-2"
-            style={{
-              display: 'flex',
-              gap: 'var(--space-md)',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
-            <a href="/docs/getting-started" className="btn btn-primary btn-lg">
-              Get Started
-              <ArrowRight size={18} />
-            </a>
-            <a href="/docs" className="btn btn-secondary btn-lg">
-              Read the Docs
-              <ChevronRight size={18} />
-            </a>
+      {/* ──────────── WHERE IT FITS ──────────── */}
+      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+        <div className="container">
+          <SectionHeading badge="Where it fits" title={<>One analysis, <span className="text-gradient">every surface</span></>} text="The CLI, the server and the MCP server run the same pipeline, so a finding means the same thing everywhere." />
+          <div className="grid-4">
+            {SURFACES.map((s) => (
+              <div key={s.title} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
+                <s.icon size={22} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
+                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-sm)' }}>{s.title}</h3>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
+              </div>
+            ))}
           </div>
+        </div>
+      </section>
+
+      {/* ──────────── NOT YET ──────────── */}
+      <section className="section">
+        <div className="container" style={{ maxWidth: 820 }}>
+          <SectionHeading badge="Honest limits" title="What it does not do yet" />
+          <ul style={{ display: 'grid', gap: 'var(--space-md)', color: 'var(--text-secondary)', lineHeight: 1.7, paddingLeft: '1.2rem' }}>
+            {NOT_YET.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      </section>
+
+      {/* ──────────── CTA ──────────── */}
+      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+        <div className="container" style={{ textAlign: 'center', maxWidth: 720 }}>
+          <h2 style={{ marginBottom: 'var(--space-md)' }}>Try it on your own repository</h2>
+          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}>
+            Install, run one command, and read the ranked list. Nothing leaves your machine unless you configure a language model, or point it at your deployment's metrics.
+          </p>
+          <a href="/docs/getting-started" className="btn btn-primary btn-lg">
+            Read the getting-started guide <ArrowRight size={18} />
+          </a>
         </div>
       </section>
     </>

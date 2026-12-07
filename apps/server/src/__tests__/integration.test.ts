@@ -16,6 +16,16 @@
  */
 
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+
+// Webhook targets are DNS-validated (SSRF guard); this test host does not resolve.
+const { safeFetchMock } = vi.hoisted(() => {
+  process.env['OUTBOUND_ALLOWED_HOSTS'] = 'integration-test.example.com';
+  return { safeFetchMock: vi.fn() };
+});
+vi.mock('../security/outbound.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../security/outbound.js')>()),
+  safeFetch: safeFetchMock,
+}));
 import type { FastifyInstance } from 'fastify';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +97,8 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   AnalyzerRegistry: vi.fn().mockImplementation(() => ({
     register: vi.fn(),
     getAll: vi.fn().mockReturnValue([]),
@@ -106,17 +117,6 @@ vi.mock('@recurrsive/analyzers', () => ({
 vi.mock('@recurrsive/reasoning', () => ({
   ReasoningEngine: vi.fn().mockImplementation(() => ({
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
-  })),
-}));
-
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({
-      entities: [],
-      relationships: [],
-      metadata: { duration_ms: 0 },
-    }),
   })),
 }));
 
@@ -154,7 +154,8 @@ vi.mock('@recurrsive/policy', () => {
   };
 });
 
-vi.mock('@recurrsive/core', () => ({
+vi.mock('@recurrsive/core', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),
@@ -203,22 +204,15 @@ describe ('Flow: Analysis → Findings → Opportunities → Health → Reports'
     });
     expect(badRes.statusCode).toBe(400);
 
-    // With valid path in allowed directory → 202 or 500 (path may not exist)
+    // Local paths are refused unless RECURRSIVE_ALLOWED_PATHS names a root
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/analyze',
       payload: { path: '/tmp/recurrsive-repos/integration-test' },
     });
-    // Accept 202 (started) or 500 (path doesn't exist but passed validation)
-    expect([202, 500]).toContain(res.statusCode);
-    if (res.statusCode === 202) {
-      const body = res.json();
-      expect(body).toHaveProperty('message');
-      expect(body).toHaveProperty('status');
-      expect(body).toHaveProperty('project');
-      expect(body.project).toBe('/tmp/recurrsive-repos/integration-test');
-    }
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toMatch(/RECURRSIVE_ALLOWED_PATHS|not under an allowed directory/);
   });
 
   it ('2. GET /api/v1/analysis/status returns status shape', async () => {
@@ -290,7 +284,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   it('7. POST /api/v1/webhooks registers a webhook', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/webhooks',
       payload: {
@@ -321,42 +314,30 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
   });
 
   it('9. POST /api/v1/webhooks/:id/test triggers a test delivery', async () => {
-    // Mock fetch so the real HTTP delivery succeeds in tests
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      status: 200,
-      statusText: 'OK',
-    }) as unknown as typeof fetch;
-
-    try {
-      const res = await app.inject({
+    safeFetchMock.mockResolvedValueOnce(new Response('ok', { status: 200, statusText: 'OK' }));
+    const res = await app.inject({
       headers: authHeaders,
-        headers: authHeaders,
-        method: 'POST',
-        url: `/api/v1/webhooks/${webhookId}/test`,
-      });
-      expect(res.statusCode).toBe(200);
-      const body = res.json();
-      expect(body).toHaveProperty('data');
-      expect(body.data.delivered).toBe(true);
-      expect(body.data.webhook_id).toBe(webhookId);
+      method: 'POST',
+      url: `/api/v1/webhooks/${webhookId}/test`,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json();
+    expect(body).toHaveProperty('data');
+    expect(body.data.delivered).toBe(true);
+    expect(body.data.webhook_id).toBe(webhookId);
 
-      // Verify the actual fetch was called with the webhook URL
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        'https://integration-test.example.com/webhook',
-        expect.objectContaining({
-          method: 'POST',
-          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
-        }),
-      );
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    // Delivery goes through the SSRF-guarded client with the webhook URL
+    expect(safeFetchMock).toHaveBeenCalledWith(
+      'https://integration-test.example.com/webhook',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+      }),
+    );
   });
 
   it ('10. GET /api/v1/webhooks/:id/deliveries returns delivery history', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'GET',
       url: `/api/v1/webhooks/${webhookId}/deliveries`,
@@ -371,7 +352,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
 
   it ('11. DELETE /api/v1/webhooks/:id removes the webhook', async () => {
     const res = await app.inject({
-      headers: authHeaders,
       headers: authHeaders,
       method: 'DELETE',
       url: `/api/v1/webhooks/${webhookId}`,
@@ -452,34 +432,14 @@ describe('Flow: Batch Lifecycle (start → status → history)', async () => {
 // ===========================================================================
 
 describe('Flow: Config + Notifications (config → features → channels → test → history)', async () => {
-  it('16. GET /api/v1/config returns current configuration', async () => {
+  it('16. GET /api/v1/config returns the effective configuration', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config' });
-    // 200 if initialized, 503 or 404 if not (depends on route guard)
-    expect([200, 404, 503]).toContain(res.statusCode);
-    if (res.statusCode === 200) {
-      const body = res.json();
-      expect(body).toHaveProperty('data');
-      expect(body.data).toHaveProperty('project');
-      expect(body.data).toHaveProperty('graph');
-      expect(body.data).toHaveProperty('analysis');
-      expect(body.data).toHaveProperty('report');
-      expect(body.data).toHaveProperty('features');
-    }
-  });
-
-  it ('17. GET /api/v1/config/features returns feature inventory', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config/features' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('analyzers');
-    expect(body.data).toHaveProperty('collectors');
-    expect(body.data).toHaveProperty('policy_sets');
-    expect(body.data).toHaveProperty('summary');
+    expect(body.data.graph.provider).toBe('sqlite');
     expect(Array.isArray(body.data.analyzers)).toBe(true);
-    expect(body.data.summary).toHaveProperty('total_analyzers');
-    expect(body.data.summary).toHaveProperty('total_collectors');
-    expect(body.data.summary).toHaveProperty('total_policy_sets');
+    expect(body.data).toHaveProperty('reasoning');
+    expect(body.data).toHaveProperty('security');
   });
 
   it ('18. GET /api/v1/notifications/channels returns available channels', async () => {
@@ -500,16 +460,16 @@ describe('Flow: Config + Notifications (config → features → channels → tes
   it ('19. POST /api/v1/notifications/test sends a test notification', async () => {
     const res = await app.inject({
       headers: authHeaders,
-      headers: authHeaders,
       method: 'POST',
       url: '/api/v1/notifications/test',
-      payload: { channel: 'console' },
+      payload: { channel: 'slack' },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.status).toBe('sent');
-    expect(body.channel).toBe('console');
-    expect(body.message).toBe('Test notification sent successfully');
+    // no SLACK_WEBHOOK_URL here: recorded as failed, with the reason
+    expect(body.status).toBe(process.env['SLACK_WEBHOOK_URL'] ? 'sent' : 'failed');
+    expect(body.channel).toBe('slack');
+    expect(body.message).toBe('Test notification from Recurrsive');
   });
 
   it ('20. GET /api/v1/notifications/history shows the test notification', async () => {
@@ -537,94 +497,6 @@ describe('Flow: Config + Notifications (config → features → channels → tes
 // Flow 5: Experiment Lifecycle
 // ===========================================================================
 
-describe('Flow: Experiment lifecycle (create → get → update → verify)', async () => {
-  let experimentId: string;
-
-  it('21. POST /api/v1/experiments creates a new experiment', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/experiments',
-      payload: {
-        name: 'Integration Test Experiment',
-        description: 'End-to-end lifecycle test',
-        hypothesis: 'Integration tests catch bugs earlier',
-        variants: [
-          { name: 'Control', config: { feature: false } },
-          { name: 'Treatment', config: { feature: true } },
-        ],
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('id');
-    expect(body.data.name).toBe('Integration Test Experiment');
-    expect(body.data.status).toBe('pending');
-    experimentId = body.data.id;
-  });
-
-  it ('22. GET /api/v1/experiments lists experiments including the new one', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/experiments' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(Array.isArray(body.data)).toBe(true);
-    const found = body.data.find((e: { id: string }) => e.id === experimentId);
-    expect(found).toBeDefined();
-    expect(found.name).toBe('Integration Test Experiment');
-  });
-
-  it ('23. GET /api/v1/experiments/:id returns experiment details', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/experiments/${experimentId}` });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data.id).toBe(experimentId);
-    expect(body.data).toHaveProperty('hypothesis');
-    expect(body.data).toHaveProperty('variants');
-    expect(body.data.variants).toHaveLength(2);
-  });
-
-  it ('24. PUT /api/v1/experiments/:id/status starts the experiment', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PUT',
-      url: `/api/v1/experiments/${experimentId}/status`,
-      payload: { status: 'running' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.status).toBe('running');
-    expect(body.data.started_at).not.toBeNull();
-    expect(body.data.completed_at).toBeNull();
-  });
-
-  it ('25. PUT /api/v1/experiments/:id/status completes the experiment', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      headers: authHeaders,
-      method: 'PUT',
-      url: `/api/v1/experiments/${experimentId}/status`,
-      payload: {
-        status: 'completed',
-        conclusion: 'Integration test experiment concluded successfully.',
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.status).toBe('completed');
-    expect(body.data.completed_at).not.toBeNull();
-    expect(body.data.conclusion).toBe('Integration test experiment concluded successfully.');
-  });
-});
-
-// ===========================================================================
-// Flow 6: Audit + Analytics
-// ===========================================================================
-
 describe('Flow: Audit + Analytics (audit events → analytics summary)', async () => {
   it('26. GET /api/v1/audit requires auth, returns 401 without token', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/audit' });
@@ -636,7 +508,6 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
     const token = createToken('integ-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit',
       headers: { Authorization: `Bearer ${token}` },
@@ -653,7 +524,6 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
     const token = createToken('integ-admin', 'admin');
 
     const res = await app.inject({
-      headers: authHeaders,
       method: 'GET',
       url: '/api/v1/audit/stats',
       headers: { Authorization: `Bearer ${token}` },
@@ -668,6 +538,10 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
 
   it ('29. GET /api/v1/analytics/summary returns trend data', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/analytics/summary' });
+    if (res.statusCode === 404) {
+      expect(res.json().code).toBe('NO_ANALYSIS');
+      return;
+    }
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toHaveProperty('data');

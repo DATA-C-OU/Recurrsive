@@ -223,7 +223,7 @@ export function registerPromptTemplates(server: McpServer): void {
           audienceGuidance = [
             'The audience is C-level executives.',
             'Focus on business impact, cost implications, and strategic alignment.',
-            'Avoid technical jargon. Use metrics and dollar amounts where possible.',
+            'Avoid technical jargon. Use the figures in the opportunity\'s evidence and expected impact; where the impact is not quantified, say so rather than estimating amounts.',
             'Keep the explanation concise (1-2 pages max).',
           ].join(' ');
           break;
@@ -266,7 +266,7 @@ export function registerPromptTemplates(server: McpServer): void {
                 ``,
                 `## Why It Matters`,
                 `Explain the business impact — what happens if we don't act?`,
-                `Quantify the impact where possible using the expected_impact data.`,
+                `Quantify the impact only with the expected_impact data; if it is not quantified, say so and do not invent figures.`,
                 ``,
                 `## What We Recommend`,
                 `Clearly state the recommended action.`,

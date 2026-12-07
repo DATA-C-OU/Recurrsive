@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-export { generateId, isValidId, qualifiedName } from './id.js';
+export { generateId, stableId, RECURRSIVE_ID_NAMESPACE, isValidId, qualifiedName } from './id.js';
 
 export { nowISO, toISO, fromISO, durationMs, formatDuration, isOlderThan } from './datetime.js';
 
@@ -20,7 +20,6 @@ export {
 
 export {
   RecurrsiveError,
-  CollectorError,
   AnalyzerError,
   ReasoningError,
   GraphError,
@@ -46,3 +45,5 @@ export {
 } from './validation.js';
 
 export { LRUCache } from './cache.js';
+export { calibratedPrecision } from './calibration.js';
+export type { RuleFeedback } from './calibration.js';

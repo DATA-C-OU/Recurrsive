@@ -1,0 +1,129 @@
+/**
+ * @module @recurrsive/mcp/server-types
+ *
+ * The Recurrsive server's response shapes that the MCP tools and resources
+ * read (the `data` of each envelope). They mirror apps/server/src (the route
+ * named on each type) and are exercised against the real server by
+ * `__tests__/server-backed.test.ts`.
+ *
+ * @packageDocumentation
+ */
+
+/** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  /** Git URL or local path, as given. */
+  repository: string;
+  /** Dominant language of the latest analysis; null before one. */
+  language: string | null;
+  frameworks: string[];
+  /** Health score of the latest analysis; null before one. */
+  healthScore: number | null;
+  lastAnalysis: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/v1/projects/compare/health (one row per project, best first). */
+export interface ProjectHealthRow {
+  id: string;
+  name: string;
+  slug: string;
+  healthScore: number | null;
+  language: string | null;
+  frameworks: string[];
+  lastAnalysis: string | null;
+}
+
+/** Outcomes a run recorded (apps/server/src/timeline.ts, RunChanges). */
+export interface RunChanges {
+  validated: number;
+  progress: number;
+  regressed: number;
+  no_longer_detected: number;
+}
+
+/** One completed analysis on the timeline. */
+export interface TimelineSnapshot {
+  id: string;
+  timestamp: string;
+  duration_ms: number;
+  overall_health: number;
+  finding_count: number;
+  opportunity_count: number;
+  maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
+  changes: RunChanges;
+}
+
+/** GET /api/v1/timeline (apps/server/src/timeline.ts, Timeline). */
+export interface Timeline {
+  /** Completed analyses, oldest first. */
+  snapshots: TimelineSnapshot[];
+  trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number }> }>;
+  /** Newest first. */
+  events: Array<{ id: string; type: string; timestamp: string; title: string; description: string; metadata: Record<string, unknown> }>;
+}
+
+/** GET /api/v1/analytics/summary (apps/server/src/routes/analytics.ts). */
+export interface AnalyticsSummary {
+  analysis_runs: number;
+  successful_runs: number;
+  total_findings: number;
+  open_opportunities: number;
+  opportunities_validated: number;
+  no_longer_detected: number;
+  regressions: number;
+  health_score: number | null;
+  trends: Array<{ date: string; findings: number; opportunities: number; health: number }>;
+}
+
+/** GET /api/v1/health-score (apps/server/src/routes/health.ts). */
+export interface HealthScore {
+  overall: number;
+  dimensions: Record<string, number>;
+  dimension_details: Array<{ dimension: string; level: string; score: number; trend: string; evidence: string[] }>;
+  previous_score: number | null;
+  change: number | null;
+  finding_count: number;
+  opportunity_count: number;
+  analyzed_at: string;
+}
+
+/** GET /api/v1/health/dashboard (apps/server/src/routes/health.ts). */
+export interface ServerHealth {
+  overall_score: number | null;
+  analysis: { phase: string; completed_at: string | null; error: string | null };
+  graph: { entities: number; relationships: number } | null;
+  store: string;
+  memory_usage_percent: number;
+  load_average: number[];
+  uptime_seconds: number;
+  version: string;
+}
+
+/** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts; the secret is masked). */
+export interface Webhook {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+  secret?: string;
+  created_at: string;
+  last_delivery_at?: string;
+  delivery_count: number;
+  failure_count: number;
+}
+
+/** Events a webhook can subscribe to (apps/server/src/routes/webhooks.ts, WEBHOOK_EVENTS). */
+export const WEBHOOK_EVENTS = [
+  'analysis.complete',
+  'analysis.failed',
+  'opportunity.created',
+  'opportunity.updated',
+  'outcome.validated',
+  'outcome.regressed',
+  'report.generated',
+] as const;

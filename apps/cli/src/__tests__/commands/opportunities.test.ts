@@ -25,6 +25,7 @@ vi.mock('node:fs', () => ({
 
 vi.mock('node:fs/promises', () => ({
   writeFile: vi.fn().mockResolvedValue(undefined),
+  mkdir: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../config/loader.js', () => ({
@@ -411,6 +412,7 @@ describe('registerOpportunitiesCommand', () => {
         'opp-001',
         'accepted',
         expect.any(String),
+        {},
       );
       expect(mockManagerInstance.save).toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith(
@@ -429,6 +431,7 @@ describe('registerOpportunitiesCommand', () => {
         'opp-001',
         'rejected',
         'Not needed',
+        { falsePositive: false },
       );
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('Rejected'),

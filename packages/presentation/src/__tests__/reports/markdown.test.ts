@@ -309,4 +309,14 @@ describe('generateMarkdownReport', () => {
       }
     });
   });
+
+  it('includes an explanation, attributed to its model, under the recommendation', () => {
+    const opp = { ...makeOpp({ title: 'Explained' }), explanation: { summary: 'What is wrong here.', steps: ['First step.', 'Second step.'], caveats: ['Only the shown lines were read.'], model: 'claude-opus-5-5', generated_at: '2026-11-28T00:00:00.000Z' } };
+    const md = generateMarkdownReport([opp as never]);
+    expect(md).toContain('**Explanation** _(written by a language model, claude-opus-5-5, from the evidence; it changes no score, effort or impact)_:');
+    expect(md).toContain('> What is wrong here.');
+    expect(md).toContain('1. First step.\n2. Second step.');
+    expect(md).toContain('- Only the shown lines were read.');
+    expect(generateMarkdownReport([makeOpp() as never])).not.toContain('**Explanation**');
+  });
 });

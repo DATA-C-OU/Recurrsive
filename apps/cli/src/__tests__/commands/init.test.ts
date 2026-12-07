@@ -447,20 +447,6 @@ describe('registerInitCommand', () => {
   // ── Config Content ─────────────────────────────────────────────────────
 
   describe('generated config content', () => {
-    it('includes graph provider set to sqlite', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
-      const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      expect(writtenConfig.graph.provider).toBe('sqlite');
-      consoleSpy.mockRestore();
-    });
-
     it('includes version "1"', async () => {
       const { runAction } = createFakeProgram();
       const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -475,35 +461,16 @@ describe('registerInitCommand', () => {
       consoleSpy.mockRestore();
     });
 
-    it('includes default governance excluded_patterns', async () => {
+    it('writes only what analyze reads: the project name, the analyzers and the output', async () => {
       const { runAction } = createFakeProgram();
       const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       await runAction();
 
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
+      const configCall = (writeFile as Mock).mock.calls.find((call: unknown[]) => (call[0] as string).endsWith('config.json'));
       const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      expect(writtenConfig.governance.excluded_patterns).toContain('node_modules/**');
-      consoleSpy.mockRestore();
-    });
-
-    it('includes git and documentation collectors', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
-      const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      const collectorTypes = writtenConfig.collectors.map(
-        (c: { type: string }) => c.type,
-      );
-      expect(collectorTypes).toContain('git');
-      expect(collectorTypes).toContain('documentation');
+      expect(Object.keys(writtenConfig).sort()).toEqual(['analyzers', 'output', 'project', 'version']);
+      expect(writtenConfig.analyzers).toEqual({ enabled: ['*'], disabled: [] });
+      expect(writtenConfig.output).toEqual({ format: 'markdown', directory: '.recurrsive' });
       consoleSpy.mockRestore();
     });
   });

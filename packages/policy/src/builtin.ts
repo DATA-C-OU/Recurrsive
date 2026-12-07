@@ -77,17 +77,6 @@ export const changeManagement: PolicySet = {
   enabled: true,
   rules: [
     {
-      id: 'chg-001',
-      name: 'Require Approval for Critical Risk',
-      description: 'Require human approval for any opportunity with critical risk.',
-      scope: 'global',
-      condition: 'risk.level == "critical"',
-      action: 'require_approval',
-      message:
-        'This change has critical risk. Manual approval is required.',
-      metadata: { approvers: ['tech-lead', 'security-team'] },
-    },
-    {
       id: 'chg-002',
       name: 'Require Approval for XL Effort',
       description: 'Require approval for very large effort items.',
@@ -119,90 +108,47 @@ export const changeManagement: PolicySet = {
 /**
  * Cost Governance policy set.
  *
- * Warns or blocks on changes that may increase operational costs.
+ * Warns on opportunities in the cost category. The rules emit cost findings
+ * at medium severity only, so there is nothing here to block.
  */
 export const costGovernance: PolicySet = {
   id: 'builtin:cost-governance',
   name: 'Cost Governance',
   description:
-    'Controls and monitors changes that could impact operational costs.',
+    'Flags opportunities that change what the system costs to run.',
   enabled: true,
   rules: [
     {
       id: 'cost-001',
-      name: 'Warn on Cost-Related Risks',
-      description: 'Warn when a cost-category risk is identified.',
+      name: 'Warn on Cost Opportunities',
+      description: 'Warn on opportunities that change what the system costs to run (model calls without an output cap).',
       scope: 'global',
-      condition: 'category == "cost" && type == "risk"',
+      condition: 'category == "cost"',
       action: 'warn',
       message:
-        'Potential cost increase detected. Review the cost impact assessment.',
-      metadata: { threshold: 'any' },
-    },
-    {
-      id: 'cost-002',
-      name: 'Block Critical Cost Increases',
-      description: 'Block changes with critical cost impact.',
-      scope: 'global',
-      condition: 'category == "cost" && severity == "critical"',
-      action: 'block',
-      message:
-        'Critical cost impact detected. Finance team review required.',
-      metadata: { approvers: ['finance', 'engineering-lead'] },
-    },
-    {
-      id: 'cost-003',
-      name: 'Require Approval for High Cost Impact',
-      description: 'Require approval for high-severity cost items.',
-      scope: 'global',
-      condition: 'category == "cost" && severity == "high"',
-      action: 'require_approval',
-      message:
-        'High cost impact change requires budget owner approval.',
-      metadata: { approvers: ['budget-owner'] },
+        'Changes what the system costs to run. With production metrics connected, the impact states the measured spend it is part of.',
+      metadata: {},
     },
   ],
 };
 
 // ---------------------------------------------------------------------------
-// 4. Compliance
+// 4. Data handling
 // ---------------------------------------------------------------------------
 
 /**
- * Compliance policy set.
+ * Data handling policy set.
  *
- * Blocks changes affecting regulated data without proper review, and
- * warns on privacy-related findings.
+ * Warns on data-category risks. No rule emits compliance or privacy
+ * findings, so no policy pretends to check them.
  */
-export const compliance: PolicySet = {
-  id: 'builtin:compliance',
-  name: 'Compliance',
+export const dataHandling: PolicySet = {
+  id: 'builtin:data-handling',
+  name: 'Data Handling',
   description:
-    'Ensures changes affecting regulated data undergo proper review and approval.',
+    'Warns on data risks that may touch regulated or personal data.',
   enabled: true,
   rules: [
-    {
-      id: 'comp-001',
-      name: 'Block Unreviewed Compliance Changes',
-      description: 'Block compliance-category items that have not been approved.',
-      scope: 'global',
-      condition: 'category == "compliance" && status == "proposed"',
-      action: 'block',
-      message:
-        'Compliance-impacting change requires legal and compliance review before proceeding.',
-      metadata: { reviewTeams: ['legal', 'compliance'] },
-    },
-    {
-      id: 'comp-002',
-      name: 'Require Approval for Privacy Changes',
-      description: 'Require approval for any privacy-related findings.',
-      scope: 'global',
-      condition: 'category == "privacy"',
-      action: 'require_approval',
-      message:
-        'Privacy-impacting change requires Data Protection Officer review.',
-      metadata: { approvers: ['dpo', 'legal'] },
-    },
     {
       id: 'comp-003',
       name: 'Warn on Data Category Risks',
@@ -292,7 +238,7 @@ export const BUILTIN_POLICIES: readonly PolicySet[] = [
   securityBaseline,
   changeManagement,
   costGovernance,
-  compliance,
+  dataHandling,
   qualityGates,
 ];
 

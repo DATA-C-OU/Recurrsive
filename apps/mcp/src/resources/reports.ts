@@ -15,12 +15,10 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type {
-  Opportunity,
-  MaturityDimension,
-} from '@recurrsive/core';
+import type { Opportunity } from '@recurrsive/core';
 import { state } from '../state.js';
-import { computeHealthScore } from '../health.js';
+import { computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
+import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -52,7 +50,7 @@ export function registerReportResources(server: McpServer): void {
     'recurrsive://health/latest',
     {
       description: 'Latest health score report for the analyzed project. ' +
-        'Includes overall score, per-dimension maturity, and top risks.',
+        'The health index with its formula, and open opportunities per dimension by severity.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
@@ -68,26 +66,17 @@ export function registerReportResources(server: McpServer): void {
 
       const opportunities = state.getOpportunities().list();
       const stats = await state.getGraph().getStats();
-      const health = computeHealthScore(opportunities, stats);
-
-      const dimensions: MaturityDimension[] = [
-        'architecture', 'ai', 'security', 'operational', 'product',
-        'developer_experience', 'reliability', 'data', 'documentation', 'testing',
-      ];
-
-      const categoryToDimension: Record<string, string> = {
-        architecture: 'architecture', ai_quality: 'ai', security: 'security',
-        infrastructure: 'operational', product: 'product',
-        developer_experience: 'developer_experience', reliability: 'reliability',
-        data: 'data', documentation: 'documentation', performance: 'operational',
-        cost: 'operational', ux: 'product', accessibility: 'product',
-        privacy: 'security', compliance: 'security',
-      };
+      const health = computeHealthScore(state.getAnalysisCache()?.findings ?? []);
+      const dimensions = HEALTH_DIMENSIONS;
+      const categoryToDimension = CATEGORY_DIMENSION;
 
       const lines = [
         `# Health Report`,
         '',
-        `**Overall Health Score:** ${health}/100`,
+        `**Health index:** ${health}/100`,
+        '',
+        HEALTH_INDEX_EXPLANATION,
+        '',
         `**Project:** ${state.getProjectInfo().name}`,
         `**Total Entities:** ${stats.totalEntities}`,
         `**Total Relationships:** ${stats.totalRelationships}`,
@@ -283,9 +272,8 @@ export function registerReportResources(server: McpServer): void {
       }
 
       const cache = state.getAnalysisCache();
-      const opportunities = state.getOpportunities().list();
       const stats = await state.getGraph().getStats();
-      const health = computeHealthScore(opportunities, stats);
+      const health = computeHealthScore(cache?.findings ?? []);
 
       const lines = [
         `# Intelligence Snapshot`,

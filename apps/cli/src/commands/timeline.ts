@@ -1,351 +1,137 @@
 /**
  * @module @recurrsive/cli/commands/timeline
  *
- * `recurrsive timeline` — Show evolution over time.
+ * `recurrsive timeline` — how findings changed across `recurrsive analyze` runs.
  *
- * Displays maturity score trends, health score history, and allows
- * comparison between snapshots stored in `.recurrsive/snapshots/`.
+ * Every analyze run appends one record to `<output dir>/history.jsonl`
+ * (counts by severity and by rule). Projects analysed before history was
+ * recorded show only their latest run, taken from `analysis.json` and
+ * `findings.json`.
  *
  * @packageDocumentation
  */
 
-import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { Command } from 'commander';
-import type { EvolutionSnapshot } from '@recurrsive/core';
 import { loadConfig } from '../config/loader.js';
 import {
-  header,
-  info,
-  error,
-  bold,
-  cyan,
-  dim,
-  green,
-  red,
-  table,
-  progressBar,
-  scoreBar,
-} from '../output/terminal.js';
+  outputDirOf,
+  readRunHistory,
+  readAnalysisSummary,
+  readFindings,
+  loadOpportunityManager,
+  buildRunRecord,
+  SEVERITY_ORDER,
+  type RunRecord,
+} from '../local/analysis-output.js';
+import { header, info, error, bold, cyan, dim, green, red, table } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Snapshot Loading
-// ---------------------------------------------------------------------------
-
-/**
- * Load all evolution snapshots from the snapshots directory.
- *
- * @param snapshotsDir - Path to the snapshots directory.
- * @returns Array of snapshots sorted by timestamp (newest first).
- */
-async function loadSnapshots(snapshotsDir: string): Promise<EvolutionSnapshot[]> {
-  if (!existsSync(snapshotsDir)) {
-    return [];
-  }
-
-  const files = await readdir(snapshotsDir);
-  const snapshots: EvolutionSnapshot[] = [];
-
-  for (const file of files) {
-    if (!file.endsWith('.json')) continue;
-    try {
-      const raw = await readFile(join(snapshotsDir, file), 'utf-8');
-      const snapshot = JSON.parse(raw) as EvolutionSnapshot;
-      snapshots.push(snapshot);
-    } catch {
-      // Skip malformed snapshots
-    }
-  }
-
-  // Sort by timestamp descending (newest first)
-  snapshots.sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  );
-
-  return snapshots;
+function signed(n: number): string {
+  if (n > 0) return red(`+${n}`);
+  if (n < 0) return green(String(n));
+  return dim('±0');
 }
 
-/**
- * Format a trend indicator.
- *
- * @param trend - 'improving', 'stable', or 'declining'.
- * @returns Coloured trend string with arrow.
- */
-function formatTrend(trend: string): string {
-  switch (trend) {
-    case 'improving':
-      return green('↑ improving');
-    case 'declining':
-      return red('↓ declining');
-    case 'stable':
-    default:
-      return dim('→ stable');
-  }
-}
-
-/**
- * Render a mini sparkline for a series of values.
- *
- * @param values - Numeric values to display.
- * @param width - Character width of the sparkline.
- * @returns Sparkline string.
- */
-function sparkline(values: number[], _width?: number): string {
-  if (values.length === 0) return '';
-  const blocks = '▁▂▃▄▅▆▇█';
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = max - min || 1;
-
-  return values
-    .map((v) => {
-      const idx = Math.round(((v - min) / range) * (blocks.length - 1));
-      return blocks[idx] ?? blocks[0]!;
-    })
-    .join('');
-}
-
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `timeline` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `timeline` command on the Commander program. */
 export function registerTimelineCommand(program: Command): void {
   program
     .command('timeline')
-    .description('Show intelligence timeline')
-    .option('--limit <n>', 'Number of snapshots to show', parseInt)
-    .option('--compare <ids>', 'Compare two snapshot IDs (comma-separated)')
-    .option('--dimension <dim>', 'Focus on a specific maturity dimension')
-    .action(
-      async (opts: {
-        limit?: number;
-        compare?: string;
-        dimension?: string;
-      }) => {
-        const { config, projectRoot } = await loadConfig();
-        const snapshotsDir = join(
-          projectRoot,
-          config.output.directory,
-          'snapshots',
-        );
+    .description('Show how findings changed across analyze runs')
+    .option('--limit <n>', 'Number of most recent runs to show', '10')
+    .option('--compare <runs>', 'Compare two run numbers, e.g. "1,3" (per-rule changes)')
+    .option('--json', 'Output as JSON')
+    .action(async (opts: { limit: string; compare?: string; json?: boolean }) => {
+      const { config, projectRoot } = await loadConfig();
+      const outputDir = outputDirOf(config, projectRoot);
 
-        const snapshots = await loadSnapshots(snapshotsDir);
+      let runs: RunRecord[] = await readRunHistory(outputDir);
+      let fromHistory = true;
+      if (runs.length === 0) {
+        const summary = await readAnalysisSummary(outputDir);
+        const findings = await readFindings(outputDir);
+        const manager = await loadOpportunityManager(outputDir);
+        if (summary && findings) {
+          runs = [buildRunRecord(summary, findings, manager?.list() ?? [])];
+          fromHistory = false;
+        }
+      }
+      if (runs.length === 0) {
+        error(`No analysis results in ${outputDir}. Run \`recurrsive analyze\` first.`);
+        process.exitCode = 1;
+        return;
+      }
 
-        if (snapshots.length === 0) {
-          info('No intelligence snapshots found.');
-          info(
-            `Run ${bold(cyan('recurrsive analyze'))} to generate your first snapshot.`,
-          );
+      // ── Compare two runs ─────────────────────────────────────────────
+      if (opts.compare) {
+        const nums = opts.compare.split(',').map((s) => parseInt(s.trim(), 10));
+        const [a, b] = nums.map((n) => runs[n - 1]);
+        if (nums.length !== 2 || !a || !b) {
+          error(`--compare needs two run numbers between 1 and ${runs.length}, e.g. --compare 1,${runs.length}`);
+          process.exitCode = 1;
           return;
         }
-
-        const limit = opts.limit ?? 10;
-        const displayed = snapshots.slice(0, limit);
-
-        // ── Compare Mode ─────────────────────────────────────────
-        if (opts.compare) {
-          const ids = opts.compare.split(',').map((s) => s.trim());
-          if (ids.length !== 2) {
-            error('Provide exactly two snapshot IDs separated by a comma.');
-            return;
-          }
-
-          const [snap1, snap2] = ids.map((id) =>
-            snapshots.find(
-              (s) => s.id === id || s.id.startsWith(id),
-            ),
-          );
-
-          if (!snap1 || !snap2) {
-            error('One or both snapshots not found.');
-            return;
-          }
-
-          header('Snapshot Comparison');
-
-          console.log(
-            `  ${bold('Old:')} ${dim(snap1.id.slice(0, 8))} — ${dim(snap1.timestamp)}`,
-          );
-          console.log(
-            `  ${bold('New:')} ${dim(snap2.id.slice(0, 8))} — ${dim(snap2.timestamp)}`,
-          );
-          console.log('');
-
-          // Health score comparison
-          const healthDelta = snap2.overall_health - snap1.overall_health;
-          const healthColor = healthDelta > 0 ? green : healthDelta < 0 ? red : dim;
-          console.log(
-            `  ${bold('Health:')} ${snap1.overall_health} → ${snap2.overall_health} ` +
-              healthColor(`(${healthDelta >= 0 ? '+' : ''}${healthDelta})`),
-          );
-          console.log('');
-
-          // Maturity comparison table
-          const maturityRows: string[][] = [];
-          for (const score2 of snap2.maturity_scores) {
-            const score1 = snap1.maturity_scores.find(
-              (s) => s.dimension === score2.dimension,
-            );
-            const prev = score1?.score ?? 0;
-            const delta = score2.score - prev;
-            const deltaStr = delta > 0 ? green(`+${delta}`) : delta < 0 ? red(String(delta)) : dim('0');
-
-            maturityRows.push([
-              score2.dimension,
-              String(prev),
-              String(score2.score),
-              deltaStr,
-              score2.level,
-            ]);
-          }
-
-          console.log(
-            table(
-              ['Dimension', 'Before', 'After', 'Δ', 'Level'],
-              maturityRows,
-            ),
-          );
-          console.log('');
-
-          // Delta summary
-          const delta = snap2.changes_since_last;
-          console.log(bold('  Changes:'));
-          console.log(
-            `    ${green('+')} ${delta.new_opportunities} new opportunities`,
-          );
-          console.log(
-            `    ${green('✔')} ${delta.resolved_opportunities} resolved`,
-          );
-          console.log(
-            `    ${red('!')} ${delta.new_risks} new risks`,
-          );
-          console.log(
-            `    ${green('✔')} ${delta.resolved_risks} resolved risks`,
-          );
-          console.log('');
-
+        const rules = [...new Set([...Object.keys(a.by_rule), ...Object.keys(b.by_rule)])]
+          .map((rule) => ({ rule, before: a.by_rule[rule] ?? 0, after: b.by_rule[rule] ?? 0 }))
+          .filter((r) => r.before !== r.after)
+          .sort((x, y) => Math.abs(y.after - y.before) - Math.abs(x.after - x.before));
+        if (opts.json) {
+          console.log(JSON.stringify({ baseline: a, target: b, changed_rules: rules }, null, 2));
           return;
         }
-
-        // ── Dimension Focus ──────────────────────────────────────
-        if (opts.dimension) {
-          const dim_ = opts.dimension;
-
-          header(`Timeline: ${dim_}`);
-
-          const values: Array<{ timestamp: string; score: number; level: string }> = [];
-          for (const snap of [...displayed].reverse()) {
-            const score = snap.maturity_scores.find(
-              (s) => s.dimension === dim_,
-            );
-            if (score) {
-              values.push({
-                timestamp: snap.timestamp.slice(0, 10),
-                score: score.score,
-                level: score.level,
-              });
-            }
-          }
-
-          if (values.length === 0) {
-            info(`No data for dimension "${dim_}".`);
-            return;
-          }
-
-          // Show sparkline
-          const scores = values.map((v) => v.score);
-          console.log(
-            `  ${bold('Trend:')} ${sparkline(scores)}  ${dim(String(scores[0]))} → ${bold(String(scores[scores.length - 1]))}`,
-          );
-          console.log('');
-
-          // Show data points
-          const rows = values.map((v) => [
-            v.timestamp,
-            String(v.score),
-            v.level,
-            progressBar(v.score, 100, 15),
-          ]);
-
-          console.log(
-            table(['Date', 'Score', 'Level', 'Progress'], rows),
-          );
-          console.log('');
-
-          return;
+        header(`Run ${nums[0]} → Run ${nums[1]}`);
+        info(`${dim(a.analyzed_at)} → ${dim(b.analyzed_at)}`);
+        console.log('');
+        console.log(table(
+          ['', `Run ${nums[0]}`, `Run ${nums[1]}`, 'Change'],
+          [
+            ['Findings', String(a.findings), String(b.findings), signed(b.findings - a.findings)],
+            ...SEVERITY_ORDER.map((s) => [`  ${s}`, String(a.by_severity[s] ?? 0), String(b.by_severity[s] ?? 0), signed((b.by_severity[s] ?? 0) - (a.by_severity[s] ?? 0))]),
+            ['Opportunities', String(a.opportunities), String(b.opportunities), signed(b.opportunities - a.opportunities)],
+          ],
+        ));
+        console.log('');
+        if (rules.length === 0) {
+          info('Every rule reported the same number of findings in both runs.');
+        } else {
+          header('Rules with Changed Finding Counts');
+          console.log(table(['Rule', 'Before', 'After', 'Change'], rules.map((r) => [r.rule, String(r.before), String(r.after), signed(r.after - r.before)])));
         }
+        return;
+      }
 
-        // ── Default: Timeline Overview ───────────────────────────
-        header('Intelligence Timeline');
-
-        const latest = displayed[0]!;
-        console.log(
-          `  ${bold('Latest snapshot:')} ${dim(latest.timestamp)}`,
-        );
-        console.log(
-          `  ${bold('Overall health:')}  ${progressBar(latest.overall_health, 100, 25)}`,
-        );
-        console.log('');
-
-        // Current maturity scores
-        console.log(bold('  Current Maturity Scores:'));
-        console.log('');
-
-        for (const score of latest.maturity_scores) {
-          console.log(
-            `  ${scoreBar(score.dimension, score.score)} ${formatTrend(score.trend)} ${dim(`(${score.level})`)}`,
-          );
-        }
-        console.log('');
-
-        // Health score history
-        if (displayed.length > 1) {
-          console.log(bold('  Health History:'));
-          console.log('');
-
-          const healthValues = [...displayed]
-            .reverse()
-            .map((s) => s.overall_health);
-          console.log(
-            `  ${sparkline(healthValues)}  ${dim(String(healthValues[0]))} → ${bold(String(healthValues[healthValues.length - 1]))}`,
-          );
-          console.log('');
-
-          const historyRows = displayed.slice(0, 8).map((snap) => [
-            snap.timestamp.slice(0, 16),
-            String(snap.overall_health),
-            String(snap.opportunity_count),
-            String(snap.risk_count),
-            String(snap.debt_count),
-            snap.id.slice(0, 8),
-          ]);
-
-          console.log(
-            table(
-              ['Timestamp', 'Health', 'Opps', 'Risks', 'Debt', 'ID'],
-              historyRows,
-            ),
-          );
-          console.log('');
-        }
-
-        console.log(
-          dim('  Use ') +
-            cyan('recurrsive timeline --compare <id1>,<id2>') +
-            dim(' to compare snapshots.'),
-        );
-        console.log(
-          dim('  Use ') +
-            cyan('recurrsive timeline --dimension <dim>') +
-            dim(' to focus on a dimension.'),
-        );
-        console.log('');
-      },
-    );
+      // ── List runs ────────────────────────────────────────────────────
+      const limit = Math.max(1, parseInt(opts.limit, 10) || 10);
+      const firstShown = Math.max(0, runs.length - limit);
+      const shown = runs.slice(firstShown);
+      if (opts.json) {
+        console.log(JSON.stringify({ source: fromHistory ? 'history.jsonl' : 'analysis.json', runs: shown }, null, 2));
+        return;
+      }
+      header('Analysis Timeline');
+      console.log(table(
+        ['Run', 'Analyzed at', 'Commit', 'Files', 'Findings', 'Δ', 'Crit', 'High', 'Med', 'Low', 'Opps'],
+        shown.map((r, i) => {
+          const idx = firstShown + i;
+          const prev = idx > 0 ? runs[idx - 1] : undefined;
+          return [
+            String(idx + 1),
+            dim(r.analyzed_at),
+            r.commit ? r.commit.slice(0, 8) : dim('—'),
+            String(r.files),
+            bold(String(r.findings)),
+            prev ? signed(r.findings - prev.findings) : dim('—'),
+            String(r.by_severity.critical ?? 0),
+            String(r.by_severity.high ?? 0),
+            String(r.by_severity.medium ?? 0),
+            String(r.by_severity.low ?? 0),
+            String(r.opportunities),
+          ];
+        }),
+      ));
+      console.log('');
+      if (!fromHistory) {
+        info('Only the latest run is available: run history is recorded from the next `recurrsive analyze` on.');
+      } else {
+        info(dim(`${runs.length} run(s) recorded · per-rule changes: ${cyan(`recurrsive timeline --compare 1,${runs.length}`)}`));
+      }
+    });
 }

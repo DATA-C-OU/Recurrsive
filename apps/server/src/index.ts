@@ -9,16 +9,22 @@
  * @packageDocumentation
  */
 
+import { projects } from './project-states.js';
+import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
+import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { registerRoutes } from './routes/index.js';
 import { registerWebSocket } from './ws/index.js';
 import { registerRateLimit } from './middleware/rate-limit.js';
 import { registerErrorHandler } from './middleware/error-handler.js';
-import { registerAuditMiddleware } from './middleware/audit.js';
+import { redactRequestUrl, registerAuditMiddleware } from './middleware/audit.js';
 import { optionalAuth } from './middleware/auth.js';
+import { registerAccessControl } from './middleware/access.js';
+import { assertSecureConfig } from './config/security.js';
 import { store } from './store.js';
+import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
 
 // ---------------------------------------------------------------------------
 // Server options
@@ -59,14 +65,67 @@ export interface ServerOptions {
  * await app.listen({ port: 3000, host: '0.0.0.0' });
  * ```
  */
+/** Loopback, link-local and private (RFC 1918, unique-local) networks: where a reverse proxy in front of the server lives. */
+const PRIVATE_NETWORKS = (() => {
+  const list = new BlockList();
+  for (const [net, prefix] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['127.0.0.0', 8], ['169.254.0.0', 16], ['100.64.0.0', 10]] as const) list.addSubnet(net, prefix, 'ipv4');
+  for (const [net, prefix] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) list.addSubnet(net, prefix, 'ipv6');
+  return list;
+})();
+
+/** Whether an address (IPv4, IPv6 or IPv4-mapped IPv6) is on a loopback, link-local or private network. */
+export function isPrivateAddress(address: string): boolean {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  const ip = mapped ? mapped[1]! : address;
+  const family = isIP(ip);
+  return family !== 0 && PRIVATE_NETWORKS.check(ip, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+/**
+ * `TRUST_PROXY`: unset/false → trust no proxy; an integer N → trust up to N
+ * proxy hops, each only if it is on a private network (a hop count alone would
+ * let a client that reaches the server directly forge X-Forwarded-For, which
+ * is why Fastify ≥ 5.12 refuses a bare number); otherwise a comma-separated
+ * list of proxy addresses or CIDRs.
+ */
+export function parseTrustProxy(value: string | undefined): false | string[] | ((address: string, hop: number) => boolean) {
+  if (!value || value === 'false' || value === '0') return false;
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    return (address: string, hop: number) => hop < hops && isPrivateAddress(address);
+  }
+  if (value === 'true') {
+    throw new Error('TRUST_PROXY=true would let any client spoof its IP; set the number of proxy hops (e.g. 1) or the proxy addresses');
+  }
+  return value.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
+  // Refuse to start in production with default/weak secrets or demo users.
+  assertSecureConfig();
+
   const app = Fastify({
-    logger: options?.logger ?? true,
-    trustProxy: true, // Behind EasyPanel reverse proxy — trust X-Forwarded-* headers
+    logger: options?.logger === false ? false : {
+      serializers: {
+        // Credentials never reach the logs: the WebSocket ?token=, an invite link's token
+        req: (req: { method?: string; url?: string; hostname?: string; ip?: string }) => ({
+          method: req.method, url: redactRequestUrl(req.url ?? ''), hostname: req.hostname, remoteAddress: req.ip,
+        }),
+      },
+    },
+    // Which X-Forwarded-* hops to believe. Unset: none (direct exposure).
+    // Behind one reverse proxy (EasyPanel/Traefik, nginx): TRUST_PROXY=1.
+    trustProxy: parseTrustProxy(process.env['TRUST_PROXY']),
+    // Reject unknown body fields where a schema says additionalProperties:false
+    // (Fastify's default silently strips them, so typos "succeed" doing nothing).
+    ajv: { customOptions: { removeAdditional: false } },
   });
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
   await store.initialize();
+
+  // SAML IdPs POST application/x-www-form-urlencoded to the ACS endpoint
+  await app.register(formbody);
 
   // Register global error handler
   registerErrorHandler(app);
@@ -81,12 +140,37 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   });
 
   // Register security headers (X-Frame-Options, CSP, etc.)
+  // JSON API: nothing should ever be rendered or framed. Routes that serve
+  // HTML (the API docs page) set their own, narrower policy.
   await app.register(helmet, {
-    contentSecurityPolicy: false, // Allow Swagger UI inline scripts
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+  });
+
+  // An empty body sent with Content-Type: application/json (common in HTTP
+  // clients for bodiless POST/DELETE) means "no body", not a 400. Everything
+  // else goes through Fastify's own parser (prototype-poisoning protection).
+  const defaultJsonParser = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    const text = typeof body === 'string' ? body : body.toString('utf8');
+    if (text.trim() === '') {
+      done(null, undefined);
+      return;
+    }
+    defaultJsonParser(request, text, done);
   });
 
   // Register rate limiting (skip if explicitly disabled)
-  const rateLimitMax = options?.rateLimitMax ?? 100;
+  const envLimit = Number(process.env['RATE_LIMIT_MAX'] ?? '');
+  const rateLimitMax = options?.rateLimitMax ?? (Number.isInteger(envLimit) && envLimit >= 0 && process.env['RATE_LIMIT_MAX'] ? envLimit : 100);
   if (rateLimitMax > 0) {
     await registerRateLimit(app, { max: rateLimitMax });
   }
@@ -95,7 +179,24 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   registerAuditMiddleware(app);
 
   // Register optional auth (populates request.user if token present, never rejects)
-  app.addHook('preHandler', optionalAuth);
+  // Runs in onRequest so the access check below precedes body parsing and
+  // validation: unauthenticated callers get 401, never a 400 leaking schema.
+  app.addHook('onRequest', optionalAuth);
+
+  // `?project=<id or slug>` selects the project an analysis-scoped route reads.
+  // It is taken out of the query here, so route schemas never see it.
+  app.decorateRequest('projectSelector', undefined);
+  app.addHook('onRequest', async (request) => {
+    const query = request.query as Record<string, unknown> | undefined;
+    const selector = query?.['project'];
+    if (query && selector !== undefined) {
+      delete query['project'];
+      if (typeof selector === 'string' && selector.length > 0) request.projectSelector = selector;
+    }
+  });
+
+  // Deny by default: attach an access check to every route registered below
+  registerAccessControl(app);
 
   // Register all REST routes
   await registerRoutes(app);
@@ -103,8 +204,14 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Register WebSocket handler
   await registerWebSocket(app);
 
+  // Outbound events: webhooks and notifications for analyses, outcomes and decisions
+  const stopEventDispatch = registerEventDispatch();
+
   // Register close hook to cleanly shut down the store
   app.addHook('onClose', async () => {
+    stopEventDispatch();
+    await flushEventDispatch();
+    await projects.closeAll();
     await store.close();
   });
 
@@ -113,11 +220,13 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
 // Re-export types for consumers
 export type { ServerOptions as RecurrsiveServerOptions };
-export { state } from './state.js';
+export { projects } from './project-states.js';
 export type {
   AnalysisPhase,
   AnalysisStatus,
   AnalysisHistoryEntry,
+  SuccessfulRun,
+  FailedRun,
   AnalysisCache,
   WSEventType,
   WSEvent,

@@ -24,21 +24,21 @@ export {
   type CreateEvidenceOptions,
 } from './base/index.js';
 
-// ─── Built-in Analyzers ───────────────────────────────────────────────────────
+// ─── Built-in Analyzers (rules over typed project facts) ─────────────────────
 
-export { ArchitectureAnalyzer } from './architecture/index.js';
-export { AIAnalyzer } from './ai/index.js';
-export { PerformanceAnalyzer } from './performance/index.js';
-export { CostAnalyzer } from './cost/index.js';
-export { ReliabilityAnalyzer } from './reliability/index.js';
-export { SecurityAnalyzer } from './security/index.js';
-export { DataAnalyzer } from './data/index.js';
-export { DocsAnalyzer } from './docs/index.js';
-export { UXAnalyzer } from './ux/index.js';
-export { ProductAnalyzer } from './product/index.js';
-export { DependencyAnalyzer } from './dependency/index.js';
-export { APIContractAnalyzer } from './api-contract/index.js';
-export { AIRuntimeAnalyzer } from './ai-runtime/index.js';
+export {
+  RuleAnalyzer,
+  FactIndex,
+  hitToFinding,
+  perFile,
+  fileLoc,
+  importCycles,
+  createRuleAnalyzers,
+  allRules,
+  ANALYZER_DEFINITIONS,
+  type Rule,
+  type RuleHit,
+} from './rules/index.js';
 
 // ─── Factory ──────────────────────────────────────────────────────────────────
 

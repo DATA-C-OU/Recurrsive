@@ -1,108 +1,143 @@
+/**
+ * The sidebar shows the level the page belongs to: the workspace's pages
+ * (projects, schedules, rules, policies, integrations, people), or one
+ * project's pages with the way back to all projects. Only fetch is replaced.
+ */
+
+import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Sidebar from '../../components/sidebar';
+import type { Role } from '../../lib/auth-context';
+import { jsonResponse } from '../fixtures';
+import { goTo } from '../navigation';
+import { PROJECT, answerProjects } from '../project-page';
 
-// Mock useActiveProject
-vi.mock('../../components/active-project-context', () => ({
-  useActiveProject: () => ({
-    projects: [
-      { id: 'proj-1', name: 'Service A', slug: 'service-a', language: 'TypeScript' },
-      { id: 'proj-2', name: 'Service B', slug: 'service-b', language: 'Python' }
-    ],
-    activeProject: { id: 'proj-1', name: 'Service A', slug: 'service-a', language: 'TypeScript' },
-    loading: false,
-    switchProject: vi.fn(),
-  }),
-}));
+const auth: { user: { userId: string; username: string; role: Role } | null } = {
+  user: { userId: 'u1', username: 'admin', role: 'admin' },
+};
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-describe('Sidebar', () => {
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+
+describe('Sidebar on workspace pages', () => {
   beforeEach(() => {
     localStorage.clear();
+    auth.user = { userId: 'u1', username: 'admin', role: 'admin' };
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ data: [], total: 7, limit: 1, offset: 0 })));
   });
 
-  it('renders the Recurrsive brand', () => {
-    render(<Sidebar />);
+  it('shows the workspace sections as operable headers, and no project page', () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
+    for (const label of ['Workspace', 'Integrations', 'People']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    for (const label of ['Projects', 'Schedules', 'Rules', 'Policies', 'Settings', 'Webhooks', 'Notifications', 'Users', 'SSO', 'Audit trail']) {
+      expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
+    }
+    for (const projectPage of ['Overview', 'Findings', 'Opportunities', 'History', 'System map']) {
+      expect(screen.queryByRole('link', { name: new RegExp(`^${projectPage}`) })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('renders consolidated section headers', () => {
-    render(<Sidebar />);
-    expect(screen.getByText('Intelligence')).toBeInTheDocument();
-    expect(screen.getByText('Analysis')).toBeInTheDocument();
-    expect(screen.getByText('Operations')).toBeInTheDocument();
-    expect(screen.getByText('Administration')).toBeInTheDocument();
+  it('collapses and expands a section from its header button', () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    const header = screen.getByRole('button', { name: 'People' });
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
   });
 
-  it('renders navigation items within default expanded sections', () => {
-    render(<Sidebar />);
-    // Intelligence section (expanded by default)
-    expect(screen.getByText('Overview')).toBeInTheDocument();
-    expect(screen.getByText('Forecasting')).toBeInTheDocument();
-    expect(screen.getByText('Health')).toBeInTheDocument();
-    expect(screen.getByText('Timeline')).toBeInTheDocument();
-    expect(screen.getByText('Comparisons')).toBeInTheDocument();
-
-    // Analysis section (expanded by default)
-    expect(screen.getByText('Projects')).toBeInTheDocument();
-    expect(screen.getByText('Opportunities')).toBeInTheDocument();
-    expect(screen.getByText('Findings')).toBeInTheDocument();
-    expect(screen.getByText('System Map')).toBeInTheDocument();
-    expect(screen.getByText('Analytics')).toBeInTheDocument();
+  it('counts Batch as part of Projects', () => {
+    goTo('/batch');
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('renders operations and administration pages when expanded', () => {
-    render(<Sidebar />);
-
-    // Expand Operations
-    const operationsButton = screen.getByRole('button', { name: /Operations/i });
-    fireEvent.click(operationsButton);
-
-    expect(screen.getByText('Batch')).toBeInTheDocument();
-    expect(screen.getByText('Scheduling')).toBeInTheDocument();
-    expect(screen.getByText('Reports')).toBeInTheDocument();
-    expect(screen.getByText('Search')).toBeInTheDocument();
-    expect(screen.getByText('Experiments')).toBeInTheDocument();
-    expect(screen.getByText('Simulation')).toBeInTheDocument();
-    expect(screen.getByText('Snapshots')).toBeInTheDocument();
-
-    // Expand Administration
-    const adminButton = screen.getByRole('button', { name: /Administration/i });
-    fireEvent.click(adminButton);
-
-    expect(screen.getByText('Users')).toBeInTheDocument();
-    expect(screen.getByText('Policies')).toBeInTheDocument();
-    expect(screen.getByText('Audit Trail')).toBeInTheDocument();
-    expect(screen.getByText('Settings')).toBeInTheDocument();
-    expect(screen.getByText('Secrets')).toBeInTheDocument();
-    expect(screen.getByText('Data Masking')).toBeInTheDocument();
-    expect(screen.getByText('Webhooks')).toBeInTheDocument();
-    expect(screen.getByText('Notifications')).toBeInTheDocument();
-    expect(screen.getByText('Marketplace')).toBeInTheDocument();
-    expect(screen.getByText('Plugins')).toBeInTheDocument();
-    expect(screen.getByText('SSO')).toBeInTheDocument();
-    expect(screen.getByText('Tenants')).toBeInTheDocument();
+  it('does not link to removed surfaces', () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    for (const removed of ['/tenants', '/data-masking', '/insights', '/executive', '/cloud', '/marketplace', '/findings', '/timeline']) {
+      expect(hrefs).not.toContain(removed);
+    }
   });
 
-  it('renders navigation links as anchor elements', () => {
-    render(<Sidebar />);
-    // By default, only expanded section links are visible (10 links)
-    const links = screen.getAllByRole('link');
-    expect(links.length).toBe(10);
+  it('hides admin-only pages from viewers', () => {
+    auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Audit trail' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('renders all links when all sections are expanded', () => {
-    render(<Sidebar />);
+  it('asks for no opportunity count outside a project', async () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(false);
+  });
 
-    const operationsButton = screen.getByRole('button', { name: /Operations/i });
-    const adminButton = screen.getByRole('button', { name: /Administration/i });
+  it('renders nothing when signed out', () => {
+    auth.user = null;
+    const { container } = render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(container).toBeEmptyDOMElement();
+  });
 
-    fireEvent.click(operationsButton);
-    fireEvent.click(adminButton);
-
-    const links = screen.getAllByRole('link');
-    // 5 (Intelligence) + 5 (Analysis) + 7 (Operations) + 12 (Administration) = 29 items
-    expect(links.length).toBe(29);
+  it('has an operable close control for the mobile drawer', () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    expect(screen.getAllByRole('button', { name: 'Close navigation' }).length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
   });
 });
 
+describe('Sidebar on a project page', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    auth.user = { userId: 'u1', username: 'admin', role: 'admin' };
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ data: [], total: 7, limit: 1, offset: 0 })));
+    goTo(`/projects/${PROJECT.slug}/findings`);
+  });
 
+  it("shows the project's pages, its name, and the way back to all projects", async () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(screen.getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '/');
+    expect(await screen.findByText(PROJECT.name)).toBeInTheDocument();
+    const base = `/projects/${PROJECT.slug}`;
+    for (const [label, href] of [['Overview', base], ['Findings', `${base}/findings`], ['Health', `${base}/health`], ['History', `${base}/history`], ['System map', `${base}/system-map`], ['Production', `${base}/production`], ['Reports', `${base}/reports`], ['Project settings', `${base}/settings`]] as const) {
+      expect(screen.getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('href', href);
+    }
+    expect(screen.getByRole('link', { name: 'Findings' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+    // workspace pages are one step away, not mixed in
+    expect(screen.queryByRole('link', { name: 'Webhooks' })).not.toBeInTheDocument();
+  });
+
+  it("counts the project's open opportunities, asking for that project", async () => {
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    const link = screen.getByRole('link', { name: /^Opportunities/ });
+    await waitFor(() => expect(within(link).getByLabelText('7 open opportunities')).toBeInTheDocument());
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === `/api/v1/opportunities?status=open&limit=1&project=${PROJECT.slug}`)).toBe(true);
+  });
+
+  it('shows the workspace, and asks for no count, when the address names no project', async () => {
+    goTo('/projects/no-such-project');
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(await screen.findByRole('link', { name: 'Webhooks' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All projects' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(false);
+  });
+
+  it('shows no badge when the count cannot be loaded', async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ error: 'Internal', message: 'boom' }, 500)));
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(true));
+    expect(screen.queryByLabelText(/open opportunities$/)).not.toBeInTheDocument();
+  });
+});

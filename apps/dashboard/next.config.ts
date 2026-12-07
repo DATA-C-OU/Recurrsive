@@ -16,6 +16,16 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
 
+  /** Former duplicate pages: /insights was the findings list, /executive the overview, /invites a tab of /users. */
+  async redirects() {
+    return [
+      { source: "/invites", destination: "/users", permanent: false },
+      { source: "/insights", destination: "/findings", permanent: false },
+      { source: "/insights/:id", destination: "/findings/:id", permanent: false },
+      { source: "/executive", destination: "/", permanent: false },
+    ];
+  },
+
   /** Security and caching headers. */
   async headers() {
     return [

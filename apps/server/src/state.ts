@@ -13,27 +13,32 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { AnalyzerRegistry, AnalyzerRunner, createDefaultAnalyzers } from '@recurrsive/analyzers';
-import { ReasoningEngine } from '@recurrsive/reasoning';
-import { GitCollector, DocumentationCollector, EnvironmentCollector, CICDCollector, DatabaseCollector } from '@recurrsive/collectors';
-import { ParsingPipeline } from '@recurrsive/parsers';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
+import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, maturityLevel, productionEstimators, scoreFindings, type SuppressedLocation } from '@recurrsive/engine';
+import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
+import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
+import type { Outcome } from '@recurrsive/opportunities';
+import { getRuleConfig } from './rule-config.js';
+import { cloneRoot, isWithin } from './security/paths.js';
+import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
+import { analysedPathOf, analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
+import { createHash } from 'node:crypto';
+import { access, mkdir, rm } from 'node:fs/promises';
+import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
+import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
-  EvolutionSnapshot,
-  EvolutionTimeline,
   MaturityScore,
-  AnalysisContext,
   ProjectInfo,
-  ConsensusResult,
+  ProjectFacts,
+  OpportunityStatus,
 } from '@recurrsive/core';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { readFile, mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { store } from './store.js';
+import { assertPublicUrl } from './security/outbound.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -92,8 +97,30 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
-/** A single record in the analysis history. */
-export interface AnalysisHistoryEntry {
+/** What the explanation (reasoning) step of a run did. */
+export interface ExplanationOutcome {
+  /** Whether the run asked for explanations (the request, or the analysis default). */
+  requested: boolean;
+  /** Open opportunities the step covered (every one: decided opportunities are not asked about again). */
+  considered: number;
+  /** Written by the model in this run. */
+  explained: number;
+  /** Kept from an earlier run: the same input, so the model was not asked again. */
+  reused: number;
+  failed: number;
+  /** Explanations dropped because what they described changed. */
+  stale_dropped: number;
+  /** The model that answered. */
+  model?: string;
+  /** Why the step did not run, or the first failure. */
+  error?: string;
+  /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
+  failures?: Array<{ opportunity_id: string; error: string }>;
+  /** Tokens the model was sent and wrote in this run (none when every explanation was reused). */
+  usage?: { input_tokens: number; output_tokens: number };
+}
+
+interface AnalysisRun {
   /** Unique run identifier. */
   id: string;
   /** ISO-8601 timestamp of when the analysis started. */
@@ -102,30 +129,66 @@ export interface AnalysisHistoryEntry {
   completedAt: string;
   /** Duration in milliseconds. */
   durationMs: number;
-  /** Number of findings produced. */
-  findingCount: number;
-  /** Number of opportunities produced. */
-  opportunityCount: number;
   /** Whether reasoning was included. */
   includeReasoning: boolean;
-  /** Final status. */
-  status: 'success' | 'error';
-  /** Error message if status is 'error'. */
-  error: string | null;
 }
+
+/** A run that completed: what it found, and the health it scored. */
+export interface SuccessfulRun extends AnalysisRun {
+  status: 'success';
+  error: null;
+  /** Number of findings produced. */
+  findingCount: number;
+  /** Open opportunities after the run. */
+  opportunityCount: number;
+  /** Health score of this run. */
+  healthScore: number;
+  /** Findings per maturity dimension in this run (for trends). */
+  dimensionCounts: Record<string, number>;
+  /** Project analysed (its analysed path). */
+  project: string;
+  /** The production metrics read for this run, when the project has a source. */
+  production?: ProductionRunSummary;
+  /** What the explanation step did in this run. */
+  explanations: ExplanationOutcome;
+  /** Locations taken out by suppressions written in the repository. */
+  suppressed: number;
+}
+
+/** A run that did not complete, and why. */
+export interface FailedRun extends AnalysisRun {
+  status: 'error';
+  error: string;
+  findingCount: 0;
+  opportunityCount: 0;
+}
+
+/** A single record in the analysis history. */
+export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
   /** Raw findings from analyzers. */
   findings: Finding[];
-  /** Opportunities produced by reasoning. */
+  /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
   opportunities: Opportunity[];
-  /** Consensus result from the reasoning engine. */
-  consensus: ConsensusResult | null;
+  /** Outcome of the optional LLM explanation step. */
+  explanations?: ExplanationOutcome;
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
+  /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
+  /** The production metrics read this result used (projects with a source). */
+  production?: ProductionRunSummary;
+  /** What suppressions written in the repository took out, those that matched nothing and those that cannot apply. */
+  suppressions: {
+    applied: SuppressedLocation[];
+    unused: Array<{ rules: string[]; reason: string; at: string }>;
+    invalid: Array<{ at: string; text: string; problem: string }>;
+    byRule: Record<string, number>;
+  };
+  stats: ProjectFacts['stats'];
 }
 
 // ---------------------------------------------------------------------------
@@ -138,21 +201,163 @@ export type WSEventType =
   | 'analysis:progress'
   | 'analysis:finding'
   | 'analysis:complete'
-  | 'analysis:error';
+  | 'analysis:error'
+  | 'opportunity:updated';
 
 /** Shape of a WebSocket event payload. */
 export interface WSEvent {
   type: WSEventType;
   timestamp: string;
   data: Record<string, unknown>;
+  /** The project the event is about (its record id once registered). */
+  project?: { id: string | null; name: string };
 }
 
 /** Callback for broadcasting WebSocket events. */
 export type WSBroadcast = (event: WSEvent) => void;
 
+let wsBroadcast: WSBroadcast | null = null;
+const eventListeners = new Set<(event: WSEvent) => void>();
+
+/** Set the WebSocket broadcast function (one for the whole server). */
+export function setWSBroadcast(broadcast: WSBroadcast | null): void {
+  wsBroadcast = broadcast;
+}
+
+/** Subscribe to every event any project emits (webhooks, notifications). Returns an unsubscribe function. */
+export function onServerEvent(listener: (event: WSEvent) => void): () => void {
+  eventListeners.add(listener);
+  return () => eventListeners.delete(listener);
+}
+
+function emit(event: WSEvent): void {
+  if (wsBroadcast) wsBroadcast(event);
+  for (const listener of eventListeners) {
+    try {
+      listener(event);
+    } catch (err) {
+      logger.warn(`Event listener failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ServerState
 // ---------------------------------------------------------------------------
+
+/**
+ * SQLite knowledge-graph file: GRAPH_DB_PATH, else next to the server store
+ * (DATABASE_PATH's directory, default ./data/graph.db); in-memory for tests.
+ */
+export function graphDbPath(): string {
+  if (process.env['GRAPH_DB_PATH']) return process.env['GRAPH_DB_PATH'];
+  if (process.env['NODE_ENV'] === 'test') return ':memory:';
+  const storePath = process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
+  return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
+}
+
+/**
+ * The knowledge graph of one project: `graphs/<hash of its path>.db` next to
+ * GRAPH_DB_PATH (or the store), so every project keeps its own graph.
+ */
+export function projectGraphPath(projectPath: string): string {
+  const base = graphDbPath();
+  if (base === ':memory:') return base;
+  const key = createHash('sha256').update(projectPath).digest('hex').slice(0, 16);
+  return path.join(path.dirname(base), 'graphs', `${key}.db`);
+}
+
+/** Whether a path exists, without blocking the event loop. */
+async function exists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Statuses that close an opportunity (kept for history, not counted as open). */
+
+/** The health index is the engine's (one formula for every surface). */
+export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+
+// ---------------------------------------------------------------------------
+// Cloning
+// ---------------------------------------------------------------------------
+
+/**
+ * Clone a git repository to a temporary directory for analysis.
+ *
+ * Uses shallow clone (--depth 50) to minimize disk usage and time.
+ * Returns the local path where the repo was cloned.
+ */
+export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
+  // Validate URL to prevent SSRF and injection
+  if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
+    throw new Error('Git URL contains invalid control characters');
+  }
+  // Credentials never travel in the URL (it is logged and stored with the project);
+  // private repositories use a per-host token from Settings → Repository access.
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
+    throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
+  }
+  await assertPublicUrl(gitUrl);
+
+  // The directory each project is analysed in (one per repository and branch)
+  const cloneDir = analysedPathOf(gitUrl, branch);
+
+  // If directory already exists from a previous clone, remove it
+  if (await exists(cloneDir)) {
+    logger.info(`Removing previous clone at ${cloneDir}`);
+    await rm(cloneDir, { recursive: true, force: true });
+  }
+
+  await mkdir(path.dirname(cloneDir), { recursive: true });
+
+  logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
+  const startTime = Date.now();
+  const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
+
+  try {
+    await execFileAsync(
+      'git',
+      [
+        // https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts
+        '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+        '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
+        '-c', 'http.followRedirects=false',
+        // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
+        '-c', 'core.symlinks=false',
+        'clone', '--depth', '50', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
+      ],
+      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
+    );
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error(`Git clone failed: ${message}`);
+    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined); // a timed-out clone leaves a partial checkout
+    throw new Error(explainCloneFailure(gitUrl, message));
+  }
+
+  return cloneDir;
+}
+
+/**
+ * Clean up a previously cloned repository.
+ */
+export async function removeClone(cloneDir: string): Promise<void> {
+  if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && (await exists(cloneDir))) {
+    try {
+      await rm(cloneDir, { recursive: true, force: true });
+      logger.info(`Cleaned up clone at ${cloneDir}`);
+    } catch (err) {
+      logger.warn(`Failed to clean up clone: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
 
 /**
  * Centralized state container for the Fastify API server.
@@ -161,11 +366,16 @@ export type WSBroadcast = (event: WSEvent) => void;
  * use, and caches analysis results between API calls.
  */
 export class ServerState {
+  /** What the caller asked to analyse: the git URL, or the local path. */
+  private repositoryRef: string | null = null;
   private graphClient: ExtendedGraphClient | null = null;
   private opportunityManager: OpportunityManager = new OpportunityManager();
   private projectPath: string | null = null;
   private projectInfo: ProjectInfo | null = null;
   private analysisCache: AnalysisCache | null = null;
+  /** Facts from the most recent analysis (typed project model). */
+  private lastFacts: ProjectFacts | null = null;
+  private lastExplanation: ExplanationOutcome = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
   private _analysisStatus: AnalysisStatus = {
     phase: 'idle',
     progress: 0,
@@ -176,103 +386,38 @@ export class ServerState {
   };
   private _analysisHistory: AnalysisHistoryEntry[] = [];
   private _analysisLock = false;
-  private _evolutionTimeline: EvolutionTimeline | null = null;
-  private _wsBroadcast: WSBroadcast | null = null;
+  /** The project record this state belongs to (null until registered). */
+  private projectId: string | null = null;
 
-  /**
-   * Set the WebSocket broadcast function.
-   *
-   * @param broadcast - Callback to broadcast events to all connected WS clients.
-   */
-  setWSBroadcast(broadcast: WSBroadcast): void {
-    this._wsBroadcast = broadcast;
-  }
-
-  /**
-   * Broadcast a WebSocket event if a broadcast function is registered.
-   *
-   * @param event - The event to broadcast.
-   */
+  /** Broadcast an event about this project to WebSocket clients and listeners. */
   broadcast(event: WSEvent): void {
-    if (this._wsBroadcast) {
-      this._wsBroadcast(event);
-    }
+    emit({ ...event, project: { id: this.projectId, name: this.projectInfo?.name ?? (this.projectPath ? path.basename(this.projectPath) : 'unknown') } });
   }
 
   /**
    * Initialize the server state for a given project directory.
    *
-   * Creates a graph client (SQLite by default, AGE if DATABASE_URL set)
+   * Opens the persistent SQLite knowledge graph
    * and seeds an empty opportunity manager.
    *
    * @param projectPath - Absolute path to the project root.
    * @param projectName - Optional human-readable project name (defaults to path basename).
    * @throws {Error} If graph client creation fails.
    */
-  async initialize(projectPath: string, projectName?: string): Promise<void> {
+  async initialize(projectPath: string, projectName?: string, repository?: string): Promise<void> {
     logger.info(`Initializing server state for project: ${projectPath}`);
 
     this.projectPath = projectPath;
+    this.repositoryRef = repository ?? projectPath;
 
-    const provider = (process.env['GRAPH_PROVIDER'] ?? 'sqlite') as 'sqlite' | 'postgresql_age';
-    const connectionString = process.env['DATABASE_URL'];
-
-    if (provider === 'postgresql_age' && connectionString) {
-      // Retry connection with exponential backoff — postgres may not be ready
-      // immediately in Docker/container environments.
-      const MAX_RETRIES = 5;
-      let lastError: unknown;
-
-      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        try {
-          this.graphClient = await createGraphClient({
-            provider: 'postgresql_age',
-            connectionString,
-            autoMigrate: true,
-          });
-          logger.info(`Connected to PostgreSQL/AGE (attempt ${attempt}/${MAX_RETRIES})`);
-          lastError = undefined;
-          break;
-        } catch (err) {
-          lastError = err;
-          const message = err instanceof Error ? err.message : String(err);
-          if (attempt < MAX_RETRIES) {
-            const delay = Math.pow(2, attempt - 1) * 1000; // 1s, 2s, 4s, 8s, 16s
-            logger.warn(
-              `Database connection attempt ${attempt}/${MAX_RETRIES} failed: ${message}. ` +
-              `Retrying in ${delay / 1000}s…`,
-            );
-            await new Promise((resolve) => setTimeout(resolve, delay));
-          }
-        }
-      }
-
-      // If all retries failed, fall back to in-memory SQLite
-      if (lastError) {
-        const message = lastError instanceof Error ? lastError.message : String(lastError);
-        logger.error(
-          `All ${MAX_RETRIES} database connection attempts failed: ${message}. ` +
-          `Falling back to in-memory SQLite.`,
-        );
-        this.graphClient = await createGraphClient({
-          provider: 'sqlite',
-          sqlitePath: ':memory:',
-          autoMigrate: true,
-        });
-      }
-    } else {
-      if (provider === 'postgresql_age' && !connectionString) {
-        logger.warn(
-          'GRAPH_PROVIDER is set to "postgresql_age" but DATABASE_URL is not configured. ' +
-          'Falling back to in-memory SQLite.',
-        );
-      }
-      this.graphClient = await createGraphClient({
-        provider: 'sqlite',
-        sqlitePath: ':memory:',
-        autoMigrate: true,
-      });
+    const provider = process.env['GRAPH_PROVIDER'] ?? 'sqlite';
+    if (provider !== 'sqlite') {
+      throw new Error(`GRAPH_PROVIDER=${provider} is not supported; the knowledge graph is stored in SQLite (GRAPH_DB_PATH)`);
     }
+    const sqlitePath = projectGraphPath(projectPath);
+    if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
+    this.graphClient = await createGraphClient({ provider: 'sqlite', sqlitePath, autoMigrate: true });
+    this.projectId = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === projectPath)?.id ?? null;
 
     this.opportunityManager = new OpportunityManager();
 
@@ -301,66 +446,6 @@ export class ServerState {
     logger.info('Server state initialized successfully');
   }
 
-  /**
-   * Clone a git repository to a temporary directory for analysis.
-   *
-   * Uses shallow clone (--depth 50) to minimize disk usage and time.
-   * Returns the local path where the repo was cloned.
-   */
-  async cloneRepo(gitUrl: string): Promise<string> {
-    // Validate URL to prevent SSRF and injection
-    if (!/^https?:\/\//i.test(gitUrl)) {
-      throw new Error('Only HTTP(S) git URLs are allowed');
-    }
-    if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
-      throw new Error('Git URL contains invalid control characters');
-    }
-
-    const crypto = await import('node:crypto');
-    const hash = crypto.createHash('sha256').update(gitUrl).digest('hex').slice(0, 12);
-    const cloneDir = path.join('/tmp', 'recurrsive-repos', hash);
-
-    // If directory already exists from a previous clone, remove it
-    if (existsSync(cloneDir)) {
-      logger.info(`Removing previous clone at ${cloneDir}`);
-      await rm(cloneDir, { recursive: true, force: true });
-    }
-
-    await mkdir(path.dirname(cloneDir), { recursive: true });
-
-    logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
-    const startTime = Date.now();
-
-    try {
-      await execFileAsync(
-        'git',
-        ['clone', '--depth', '50', '--single-branch', gitUrl, cloneDir],
-        { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
-      );
-      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-      logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error(`Git clone failed: ${message}`);
-      throw new Error(`Failed to clone repository: ${message}`);
-    }
-
-    return cloneDir;
-  }
-
-  /**
-   * Clean up a previously cloned repository.
-   */
-  async cleanupClone(cloneDir: string): Promise<void> {
-    if (cloneDir.startsWith('/tmp/recurrsive-repos/') && existsSync(cloneDir)) {
-      try {
-        await rm(cloneDir, { recursive: true, force: true });
-        logger.info(`Cleaned up clone at ${cloneDir}`);
-      } catch (err) {
-        logger.warn(`Failed to clean up clone: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-  }
 
   /**
    * Mark analysis as starting to prevent race conditions.
@@ -395,6 +480,76 @@ export class ServerState {
     };
   }
 
+  /** Typed facts from the most recent analysis, or null before the first run. */
+  getFacts(): ProjectFacts | null {
+    return this.lastFacts;
+  }
+
+  /**
+   * The explanation step. Explanations whose input changed are dropped on
+   * every run (they may describe code that is gone); when explanations are
+   * asked for, every open opportunity is explained, reusing those whose input
+   * is unchanged. Requires RECURRSIVE_LLM_API_KEY; without it the analysis
+   * still completes and the run records why no explanations were written.
+   */
+  private async explainOpportunities(opportunities: Opportunity[], requested: boolean): Promise<Opportunity[]> {
+    const root = this.projectPath!;
+    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const fresh = withoutStaleExplanations(opportunities, excerpt);
+    const base = { requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: fresh.dropped };
+    if (!requested) {
+      this.lastExplanation = base;
+      return fresh.opportunities;
+    }
+    const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
+    if (!apiKey) {
+      this.lastExplanation = { ...base, error: 'RECURRSIVE_LLM_API_KEY is not set' };
+      logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
+      return fresh.opportunities;
+    }
+    const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
+    const total = fresh.opportunities.filter(open).length;
+    this.updateStatus('reasoning', 80, `Explaining ${total} open ${total === 1 ? 'opportunity' : 'opportunities'}…`);
+    const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+    const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
+    const adapter = createLLMAdapter({
+      llm_provider: provider,
+      llm_model: model,
+      llm_api_key: apiKey,
+      ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+      temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
+    });
+    const result = await explainOpportunities(fresh.opportunities, adapter, {
+      select: open,
+      model,
+      excerpt,
+      onProgress: (done, of) => {
+        const detail = `Explained ${done} of ${of} open opportunities`;
+        this.updateStatus('reasoning', 80 + Math.round((15 * done) / Math.max(1, of)), `${detail}…`);
+        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
+      },
+    });
+    this.lastExplanation = {
+      ...base,
+      considered: total,
+      explained: result.explained,
+      reused: result.reused,
+      failed: result.failed.length,
+      ...(result.model ? { model: result.model } : {}),
+      ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+      ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
+      ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
+        ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
+        : {}),
+    };
+    for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
+    logger.info(
+      `Explanations: ${result.explained} written, ${result.reused} reused, ${result.failed.length} failed, ${fresh.dropped} stale dropped ` +
+      `(${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`,
+    );
+    return result.opportunities;
+  }
+
   /**
    * Run the full analysis pipeline on the current project.
    *
@@ -416,6 +571,17 @@ export class ServerState {
       throw new Error('Analysis already in progress. Wait for the current run to complete.');
     }
     this._analysisLock = true;
+
+    // Request values win; otherwise the admin-configured defaults apply.
+    let defaults: AnalysisSettings;
+    try {
+      defaults = await getAnalysisSettings();
+    } catch (err) {
+      this._analysisLock = false;
+      throw err;
+    }
+    if (!analyzerIds || analyzerIds.length === 0) analyzerIds = defaults.enabled_analyzers;
+    includeReasoning = includeReasoning ?? defaults.enable_reasoning ?? false;
 
     const runId = generateId();
     const start = Date.now();
@@ -440,324 +606,86 @@ export class ServerState {
       },
     });
 
-    // Declare collectors outside try for cleanup in finally
-    let collector: InstanceType<typeof GitCollector> | null = null;
-    let docsCollector: InstanceType<typeof DocumentationCollector> | null = null;
-    let envCollector: InstanceType<typeof EnvironmentCollector> | null = null;
-    let cicdCollector: InstanceType<typeof CICDCollector> | null = null;
-    let dbCollector: InstanceType<typeof DatabaseCollector> | null = null;
-
     try {
-      // ── Step 0: Clear stale graph data ────────────────────────────────
-      // Prevent entity duplication across runs — each collector generates
-      // new UUIDs, so old entities would accumulate without clearing.
-      this.updateStatus('collecting', 5, 'Clearing previous analysis data…');
-      await this.graphClient!.clearAll();
-
-      // ── Step 1: Collect ──────────────────────────────────────────────────
-      this.updateStatus('collecting', 10, 'Running git collector…');
-
-      collector = new GitCollector(this.projectPath!);
-      await collector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
+      // ── Shared pipeline: facts → graph → analyzers → opportunities ──────
+      const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
+      const previousCache = this.analysisCache ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!));
+      const previous = previousCache?.opportunities ?? [];
+      const ruleConfig = await getRuleConfig();
+      // Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal)
+      let production: ProductionRunSummary | undefined;
+      let estimators: ReturnType<typeof productionEstimators> = [];
+      if (this.projectId) {
+        this.updateStatus('collecting', 5, 'Reading production metrics…');
+        const signals = await readProduction(this.projectId);
+        if (signals) {
+          production = summarizeRun(signals);
+          estimators = productionEstimators(signals);
+        }
+      }
+      const run = await analyzeProject(this.projectPath!, {
+        estimators,
+        ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+        disabledRules: ruleConfig.disabled,
+        ruleFeedback: ruleFeedback(previous),
+        onStage: (stage, detail) => {
+          const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
+          this.updateStatus(phase, progressOf[stage], detail);
+          this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
         },
-        custom: { root_path: this.projectPath! },
       });
-
-      const collectorResult = await collector.collect();
-
-      // Ingest entities and relationships into the graph
-      let skippedRels = 0;
-      for (const entity of collectorResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
+      for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
+      if (run.facts.stats.parseErrors.length > 0) {
+        logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
       }
-      for (const rel of collectorResult.relationships) {
-        try {
-          await this.graphClient!.upsertRelationship(rel);
-        } catch {
-          skippedRels++;
-        }
-      }
-      if (skippedRels > 0) logger.warn(`Skipped ${skippedRels} relationships (missing entity refs)`);
-
-      this.updateStatus(
-        'collecting',
-        12,
-        `Collected ${collectorResult.entities.length} entities and ${collectorResult.relationships.length} relationships`,
-      );
-
-      logger.info(
-        `Collected ${collectorResult.entities.length} entities and ` +
-        `${collectorResult.relationships.length} relationships`,
-      );
-
-      // ── Step 1b: Documentation collector ─────────────────────────────
-      this.updateStatus('collecting', 15, 'Running documentation collector…');
-      docsCollector = new DocumentationCollector(this.projectPath!);
-      await docsCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const docsResult = await docsCollector.collect();
-      for (const entity of docsResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of docsResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Documentation: ${docsResult.entities.length} entities`);
-
-      // ── Step 1c: Environment collector ───────────────────────────────
-      this.updateStatus('collecting', 18, 'Running environment collector…');
-      envCollector = new EnvironmentCollector(this.projectPath!);
-      await envCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const envResult = await envCollector.collect();
-      for (const entity of envResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of envResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Environment: ${envResult.entities.length} entities`);
-
-      // ── Step 1d: CI/CD collector ────────────────────────────────────
-      this.updateStatus('collecting', 21, 'Running CI/CD collector…');
-      cicdCollector = new CICDCollector(this.projectPath!);
-      await cicdCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: [],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const cicdResult = await cicdCollector.collect();
-      for (const entity of cicdResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of cicdResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`CI/CD: ${cicdResult.entities.length} entities`);
-
-      // ── Step 1e: Database collector ──────────────────────────────────
-      this.updateStatus('collecting', 24, 'Running database collector…');
-      dbCollector = new DatabaseCollector(this.projectPath!);
-      await dbCollector.initialize({
-        governance: {
-          masked_fields: [],
-          excluded_patterns: [],
-          pii_detection: false,
-          audit_log: false,
-          retention_days: 90,
-        },
-        custom: {},
-      });
-      const dbResult = await dbCollector.collect();
-      for (const entity of dbResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of dbResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch { /* skip */ }
-      }
-      logger.info(`Database: ${dbResult.entities.length} entities`);
-
-      // ── Step 2: Parse source code ──────────────────────────────────────
-      this.updateStatus('collecting', 28, 'Parsing source code…');
-
-      const detectedLanguages = new Set<string>();
-      for (const entity of collectorResult.entities) {
-        if (entity.type === 'file') {
-          const lang = entity.properties['language'];
-          if (typeof lang === 'string' && lang !== 'unknown') {
-            detectedLanguages.add(lang);
-          }
-        }
+      for (const finding of run.findings) {
+        this.broadcast({
+          type: 'analysis:finding',
+          timestamp: nowISO(),
+          data: { findingId: finding.id, title: finding.title, severity: finding.severity, category: finding.category, analyzer_id: finding.analyzer_id },
+        });
       }
 
-      const parsingPipeline = new ParsingPipeline();
-      await parsingPipeline.initialize([...detectedLanguages]);
-
-      // Read source files from file entities
-      const sourceFiles: Array<{ path: string; content: string; language: string }> = [];
-      const fileEntities = collectorResult.entities.filter(
-        (e) => e.type === 'file' && e.properties['is_source'] === true,
-      );
-      for (const entity of fileEntities) {
-        const filePath = entity.properties['absolute_path'];
-        if (typeof filePath !== 'string') continue;
-        const language = entity.properties['language'];
-        if (typeof language !== 'string') continue;
-        try {
-          const content = await readFile(filePath, 'utf-8');
-          const relativePath = filePath.startsWith(this.projectPath!)
-            ? filePath.slice(this.projectPath!.length + 1)
-            : filePath;
-          sourceFiles.push({ path: relativePath, content, language });
-        } catch {
-          // Skip unreadable files
-        }
+      // ── Persist the knowledge graph (deterministic IDs: upsert + prune) ──
+      this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
+      if (this.graphClient!.syncSnapshot) {
+        await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+      } else {
+        await this.graphClient!.clearAll();
+        for (const entity of run.entities) await this.graphClient!.upsertEntity(entity);
+        for (const rel of run.relationships) await this.graphClient!.upsertRelationship(rel);
       }
 
-      if (sourceFiles.length > 0) {
-        const parseResult = await parsingPipeline.parseProject(sourceFiles);
-        for (const entity of parseResult.entities) {
-          await this.graphClient!.upsertEntity(entity);
-        }
-        let skippedParserRels = 0;
-        for (const rel of parseResult.relationships) {
-          try {
-            await this.graphClient!.upsertRelationship(rel);
-          } catch {
-            skippedParserRels++;
-          }
-        }
-        if (skippedParserRels > 0) {
-          logger.warn(`Skipped ${skippedParserRels} parser relationships (FK constraint violations)`);
-        }
-        logger.info(`Parsed ${sourceFiles.length} files → ${parseResult.entities.length} code entities`);
-      }
-
-      // ── Enrich project info ────────────────────────────────────────────
-      const aiProviders: string[] = [];
-      const detectedFrameworks: string[] = [];
-      for (const entity of collectorResult.entities) {
-        if (entity.type === 'repository') {
-          const providers = entity.properties['ai_providers'];
-          if (Array.isArray(providers)) aiProviders.push(...(providers as string[]));
-          const fws = entity.properties['frameworks'];
-          if (Array.isArray(fws)) detectedFrameworks.push(...(fws as string[]));
-        }
-      }
       this.projectInfo = {
         ...this.projectInfo!,
-        languages: [...detectedLanguages],
-        frameworks: detectedFrameworks,
-        ai_providers: aiProviders,
+        languages: Object.keys(run.facts.languages),
+        frameworks: run.facts.frameworks,
+        ai_providers: run.facts.aiProviders,
       };
-
-      // ── Step 3: Analyze ──────────────────────────────────────────────────
-      this.updateStatus('analyzing', 35, 'Running analyzers…');
-
-      const defaultAnalyzers = createDefaultAnalyzers();
-      const registry = new AnalyzerRegistry();
-      for (const analyzer of defaultAnalyzers) {
-        registry.register(analyzer);
-      }
-      const runner = new AnalyzerRunner(registry);
-
-      const analysisContext: AnalysisContext = {
-        graph: this.graphClient!,
-        config: {
-          enabled: true,
-          severity_threshold: 'info' as const,
-          custom: {},
-        },
-        history: {
-          getPreviousFindings: async () => [],
-          getAcceptedOpportunities: async () => [],
-          getRejectedOpportunities: async () => [],
-        },
-        project: this.projectInfo!,
-        emit: (finding: Finding) => {
-          this.broadcast({
-            type: 'analysis:finding',
-            timestamp: nowISO(),
-            data: {
-              findingId: finding.id,
-              title: finding.title,
-              severity: finding.severity,
-              category: finding.category,
-              analyzer_id: finding.analyzer_id,
-            },
-          });
-        },
-      };
-
-      const idsToRun = analyzerIds ?? ('*' as const);
-      const analysisResult = await runner.run(idsToRun, analysisContext, {
-        parallel: true,
-        timeout_ms: 60_000,
-        on_progress: (analyzerId: string, status: string) => {
-          this.broadcast({
-            type: 'analysis:progress',
-            timestamp: nowISO(),
-            data: { analyzerId, status, phase: 'analyzing' },
-          });
-        },
-      });
-
-      this.updateStatus(
-        'analyzing',
-        70,
-        `Analysis produced ${analysisResult.findings.length} findings`,
-      );
+      this.lastFacts = run.facts;
 
       logger.info(
-        `Analysis produced ${analysisResult.findings.length} findings ` +
-        `(${analysisResult.analyzers_run.length} analyzers ran, ` +
-        `${analysisResult.analyzers_failed.length} failed)`,
+        `Analysis: ${run.facts.stats.files} files, ${run.entities.length} entities, ${run.findings.length} findings, ` +
+        `${run.opportunities.length} opportunities (${run.analyzers.run.length} analyzers ran, ${run.analyzers.failed.length} failed)`,
       );
 
-      // ── Step 4: Reason (optional) ────────────────────────────────────────
-      let consensus: ConsensusResult | null = null;
-      let opportunities: Opportunity[] = [];
-
-      if (includeReasoning && analysisResult.findings.length > 0) {
-        this.updateStatus('reasoning', 70, 'Running reasoning engine…');
-
-        try {
-          const reasoningConfig = {
-            llm_provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'openai',
-            llm_model: process.env['RECURRSIVE_LLM_MODEL'] ?? 'gpt-4.1-mini',
-            llm_api_key: process.env['RECURRSIVE_LLM_API_KEY'],
-            max_debate_rounds: 3,
-            min_consensus_score: 0.6,
-            specialists: [
-              'architecture_engineer' as const,
-              'security_engineer' as const,
-              'performance_engineer' as const,
-              'cost_optimizer' as const,
-            ],
-            temperature: 0.3,
-          };
-
-          const engine = new ReasoningEngine(reasoningConfig);
-          consensus = await engine.process(
-            analysisResult.findings,
-            this.graphClient!,
-          );
-          opportunities = consensus.opportunities;
-          logger.info(`Reasoning produced ${opportunities.length} opportunities`);
-        } catch (err) {
-          logger.error(
-            `Reasoning engine failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
-          // Fall through — we still have raw findings
-        }
+      const analysisResult = { findings: run.findings };
+      // Verify outcomes: carry decisions over, validate what was fixed, reopen regressions.
+      // Only rules that ran were checked, and suppressed locations are not fixes
+      const suppressedByRule: Record<string, number> = {};
+      for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+      const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO(), {
+        rulesRun: new Set(run.rulesRun),
+        suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
+      });
+      for (const outcome of reconciled.outcomes) {
+        if (outcome.kind === 'new') continue;
+        await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
+        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome } });
       }
+      await store.trim('outcomes', 10_000);
+      const ranked = rankOpportunities(reconciled.opportunities);
+      const opportunities: Opportunity[] = await this.explainOpportunities(ranked, includeReasoning ?? false);
 
       // Seed the opportunity manager
       this.opportunityManager = new OpportunityManager(opportunities);
@@ -765,36 +693,30 @@ export class ServerState {
       const cache: AnalysisCache = {
         findings: analysisResult.findings,
         opportunities,
-        consensus,
+        explanations: this.lastExplanation,
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
+        stats: run.facts.stats,
+        ...(production ? { production } : {}),
+        suppressions: {
+          applied: run.suppressions.applied,
+          unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
+          invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
+          byRule: suppressedByRule,
+        },
       };
       this.analysisCache = cache;
 
       // Find the matching project in the store using our path-matching logic
-      let matchingProject: any = null;
-      try {
-        const crypto = await import('node:crypto');
-        const projects = await store.all<any>('projects');
-        for (const p of projects) {
-          const isGitUrl = /^https?:\/\//i.test(p.repository) || p.repository.includes('github.com') || p.repository.startsWith('git@');
-          if (isGitUrl) {
-            const hash = crypto.createHash('sha256').update(p.repository).digest('hex').slice(0, 12);
-            const expectedCloneDir = path.join('/tmp/recurrsive-repos', hash);
-            if (this.projectPath === expectedCloneDir || this.projectPath === p.repository) {
-              matchingProject = p;
-              break;
-            }
-          } else {
-            if (this.projectPath === p.repository) {
-              matchingProject = p;
-              break;
-            }
-          }
-        }
-      } catch (err) {
-        logger.warn(`Failed to identify matching project: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      // The project record for this repository; analyses started by URL or
+      // path register one, so every analysed repository appears in Projects.
+      const matchingProject = await upsertProjectForAnalysis({
+        repository: this.repositoryRef ?? this.projectPath!,
+        analysedPath: this.projectPath!,
+        name: this.projectInfo?.name ?? path.basename(this.projectPath!),
+        facts: run.facts,
+      });
+      this.projectId = matchingProject.id;
 
       // Persist analysis cache to database so it survives restarts
       await store.set('analysis_cache', this.projectPath!, cache);
@@ -803,18 +725,24 @@ export class ServerState {
         logger.info(`Persisted analysis cache under project ID: ${matchingProject.id}`);
       }
 
-      this.updateStatus('complete', 100, 'Analysis complete');
-
       const completedAt = nowISO();
-      this._analysisStatus.completedAt = completedAt;
 
+      const health = scoreFindings(cache.findings);
+      // Open opportunities: closed ones (validated, rejected, archived) stay in the cache for history
+      const openOpportunities = cache.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
       this._analysisHistory.push({
         id: runId,
         startedAt,
         completedAt,
         durationMs: cache.durationMs,
         findingCount: cache.findings.length,
-        opportunityCount: cache.opportunities.length,
+        opportunityCount: openOpportunities,
+        healthScore: health.overall,
+        dimensionCounts: health.counts,
+        project: this.projectPath!,
+        ...(production ? { production } : {}),
+        suppressed: run.suppressions.applied.length,
+        explanations: this.lastExplanation,
         includeReasoning: includeReasoning ?? false,
         status: 'success',
         error: null,
@@ -831,10 +759,26 @@ export class ServerState {
         try {
           await saveHistory(matchingProject.id, this._analysisHistory);
         } catch (err) {
-          // ignore if directory doesn't exist
+          logger.warn(`Could not save the history under the project id: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
 
+
+      // Record the result on the project
+      try {
+        await store.set('projects', matchingProject.id, {
+          ...matchingProject,
+          healthScore: health.overall,
+          lastAnalysis: completedAt,
+          updatedAt: completedAt,
+        });
+      } catch (err) {
+        logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
+      }
+
+      // Complete only once everything is persisted, so a reader never sees a half-saved run
+      this.updateStatus('complete', 100, 'Analysis complete');
+      this._analysisStatus.completedAt = completedAt;
       this.broadcast({
         type: 'analysis:complete',
         timestamp: completedAt,
@@ -842,40 +786,9 @@ export class ServerState {
           runId,
           durationMs: cache.durationMs,
           findingCount: cache.findings.length,
-          opportunityCount: cache.opportunities.length,
+          opportunityCount: openOpportunities,
         },
       });
-
-      // Update project record(s) in the store with the new health score
-      // so the projects list reflects "Analyzed" status with the real score.
-      try {
-        const { overall } = this.getHealthScore();
-        if (matchingProject) {
-          await store.set('projects', matchingProject.id, {
-            ...matchingProject,
-            healthScore: overall,
-            lastAnalysis: completedAt,
-            updatedAt: completedAt,
-          });
-          logger.info(`Updated project ${matchingProject.id} with health score ${overall}`);
-        } else {
-          // Fallback: update all projects to preserve old behavior
-          const projects = await store.all<{ id: string; healthScore: number; lastAnalysis: string | null; updatedAt: string }>('projects');
-          for (const project of projects) {
-            await store.set('projects', project.id, {
-              ...project,
-              healthScore: overall,
-              lastAnalysis: completedAt,
-              updatedAt: completedAt,
-            });
-          }
-          if (projects.length > 0) {
-            logger.info(`Fallback: Updated ${projects.length} project(s) with health score ${overall}`);
-          }
-        }
-      } catch (err) {
-        logger.warn(`Failed to update project records after analysis: ${err instanceof Error ? err.message : String(err)}`);
-      }
 
       return cache;
     } catch (err) {
@@ -919,11 +832,6 @@ export class ServerState {
       // Always release the analysis lock
       this._analysisLock = false;
 
-      // Always dispose collectors to prevent resource leaks
-      const disposals = [collector, docsCollector, envCollector, cicdCollector, dbCollector];
-      for (const c of disposals) {
-        if (c) { try { await c.dispose(); } catch { /* already cleaned up */ } }
-      }
     }
   }
 
@@ -993,6 +901,42 @@ export class ServerState {
    *
    * @returns The analysis cache or null if no analysis has been run.
    */
+  /**
+   * Record a decision on an opportunity and persist it, so it survives
+   * restarts and carries over to the next analysis.
+   */
+  /** What was analysed: the git URL, or the local path. */
+  getRepository(): string {
+    this.assertInitialized();
+    return this.repositoryRef ?? this.projectPath!;
+  }
+
+  /** The project record this state belongs to, once registered by an analysis. */
+  getProjectId(): string | null {
+    return this.projectId;
+  }
+
+  async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Opportunity> {
+    this.assertInitialized();
+    const previousStatus = this.opportunityManager!.get(id)?.status;
+    const updated = this.opportunityManager!.updateStatus(id, status, reason, falsePositive === undefined ? {} : { falsePositive });
+    this.broadcast({
+      type: 'opportunity:updated',
+      timestamp: nowISO(),
+      data: { id, title: updated.title, severity: updated.severity, from: previousStatus, to: status, ...(reason ? { reason } : {}) },
+    });
+    if (this.analysisCache) {
+      this.analysisCache = {
+        ...this.analysisCache,
+        opportunities: this.analysisCache.opportunities.map((o) => (o.id === id ? updated : o)),
+      };
+      // Both copies: the project's pages read the one under its ID
+      await store.set('analysis_cache', this.projectPath!, this.analysisCache);
+      if (this.projectId) await store.set('analysis_cache', this.projectId, this.analysisCache);
+    }
+    return updated;
+  }
+
   getAnalysisCache(): AnalysisCache | null {
     return this.analysisCache;
   }
@@ -1015,105 +959,38 @@ export class ServerState {
     return [...this._analysisHistory];
   }
 
-  /**
-   * Return the evolution timeline.
-   *
-   * @returns Evolution timeline or a default empty timeline.
-   */
-  getEvolutionTimeline(): EvolutionTimeline {
-    if (this._evolutionTimeline) {
-      return this._evolutionTimeline;
-    }
-
-    // Build a basic timeline from analysis cache
-    const cache = this.analysisCache;
-    const now = nowISO();
-
-    const snapshot: EvolutionSnapshot = {
-      id: generateId(),
-      timestamp: now,
-      maturity_scores: [],
-      overall_health: cache ? Math.max(0, 100 - cache.findings.length * 2) : 50,
-      opportunity_count: cache?.opportunities.length ?? 0,
-      debt_count: cache?.opportunities.filter((o) => o.type === 'debt').length ?? 0,
-      risk_count: cache?.opportunities.filter((o) => o.type === 'risk').length ?? 0,
-      top_opportunities: cache?.opportunities.slice(0, 5).map((o) => o.id) ?? [],
-      changes_since_last: {
-        new_opportunities: cache?.opportunities.length ?? 0,
-        resolved_opportunities: 0,
-        new_risks: cache?.opportunities.filter((o) => o.type === 'risk').length ?? 0,
-        resolved_risks: 0,
-        maturity_changes: [],
-      },
-    };
-
-    return {
-      project_id: this.projectPath ?? 'unknown',
-      snapshots: [snapshot],
-      trends: [],
-    };
-  }
 
   /**
-   * Compute the project health score from analysis data.
+   * Health of the latest analysis, or null before the first one.
    *
-   * @returns Health score (0–100) and maturity dimension scores.
+   * overall = round(100 · e^(−w/200)), w = Σ severity weights of the findings
+   * (critical 10, high 5, medium 2, low 0.5, info 0). Each dimension scores
+   * round(100 · e^(−n/10)) for its n findings, and its trend compares n with
+   * the previous successful run of the same project.
    */
-  getHealthScore(): { overall: number; dimensions: MaturityScore[] } {
+  getHealthScore(): { overall: number; dimensions: MaturityScore[] } | null {
     const cache = this.analysisCache;
-    if (!cache) {
-      return { overall: 50, dimensions: [] };
-    }
-
-    // Derive a health score from findings using weighted severity.
-    // Uses diminishing-returns formula so many low-severity findings
-    // don't immediately zero out the score.
-    const severityWeight: Record<string, number> = {
-      critical: 10,
-      high: 5,
-      medium: 2,
-      low: 0.5,
-      info: 0,
-    };
-
-    let weightedCount = 0;
-    for (const finding of cache.findings) {
-      weightedCount += severityWeight[finding.severity] ?? 0;
-    }
-
-    // Exponential decay: score = 100 * e^(-weightedCount / 200)
-    // This gives graceful degradation:
-    //   0 findings → 100, 50 low → ~88, 140 low → ~70,
-    //   10 critical → ~61, 20 critical → ~37
-    const overall = Math.round(100 * Math.exp(-weightedCount / 200));
-
-    // Group findings by category to derive dimension scores
-    const categoryFindings = new Map<string, number>();
-    for (const finding of cache.findings) {
-      const count = categoryFindings.get(finding.category) ?? 0;
-      categoryFindings.set(finding.category, count + 1);
-    }
-
-    const dimensions: MaturityScore[] = [
-      'architecture',
-      'security',
-      'reliability',
-      'data',
-      'documentation',
-      'testing',
-    ].map((dim) => {
-      const count = categoryFindings.get(dim) ?? 0;
-      const score = Math.round(100 * Math.exp(-count / 10));
+    if (!cache) return null;
+    const { overall, counts } = scoreFindings(cache.findings);
+    const runs = this._analysisHistory.filter((h): h is SuccessfulRun => h.status === 'success');
+    const previous = runs.length >= 2 ? runs[runs.length - 2]!.dimensionCounts : undefined;
+    const dimensions: MaturityScore[] = HEALTH_DIMENSIONS.map((dim) => {
+      const count = counts[dim] ?? 0;
+      const score = dimensionScore(count);
+      const before = previous?.[dim];
+      const trend = before === undefined || before === count ? 'stable' : count < before ? 'improving' : 'declining';
       return {
-        dimension: dim as MaturityScore['dimension'],
-        level: score >= 80 ? 'optimizing' : score >= 60 ? 'managed' : score >= 40 ? 'defined' : score >= 20 ? 'developing' : 'initial',
+        dimension: dim,
+        level: maturityLevel(score),
         score,
-        trend: 'stable' as const,
-        evidence: [`${count} findings in ${dim} category`],
-        recommendations: count > 0 ? [`Address ${count} ${dim} findings`] : [],
+        trend,
+        evidence: [
+          `${count} finding(s) in ${dim}`,
+          before === undefined ? 'no earlier run to compare with' : `${before} in the previous run`,
+        ],
+        recommendations: count > 0 ? [`Address the ${count} ${dim} finding(s)`] : [],
       };
     });
-
     return { overall, dimensions };
   }
 
@@ -1136,6 +1013,7 @@ export class ServerState {
     }
     this.opportunityManager = new OpportunityManager();
     this.projectPath = null;
+    this.projectId = null;
     this.projectInfo = null;
     this.analysisCache = null;
     this._analysisStatus = {
@@ -1148,7 +1026,6 @@ export class ServerState {
     };
     this._analysisHistory = [];
     this._analysisLock = false;
-    this._evolutionTimeline = null;
     logger.info('Server state disposed');
   }
 
@@ -1165,9 +1042,3 @@ export class ServerState {
     }
   }
 }
-
-/**
- * Singleton server state instance shared across all route handlers
- * in the API server.
- */
-export const state = new ServerState();

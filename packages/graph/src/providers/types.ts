@@ -1,0 +1,92 @@
+/**
+ * Graph client interfaces shared by every storage backend.
+ */
+
+import type { Entity, GraphClient, Relationship } from '@recurrsive/core';
+
+/** Summary statistics for the knowledge graph. */
+export interface GraphStats {
+  /** Number of entities grouped by type. */
+  entityCountsByType: Record<string, number>;
+  /** Total entity count. */
+  totalEntities: number;
+  /** Number of relationships grouped by type. */
+  relationshipCountsByType: Record<string, number>;
+  /** Total relationship count. */
+  totalRelationships: number;
+}
+
+// ---------------------------------------------------------------------------
+// Extended Graph Client Interface
+// ---------------------------------------------------------------------------
+
+/**
+ * Extended graph client that adds mutation and lifecycle methods on top
+ * of the read-only {@link GraphClient} from `@recurrsive/core`.
+ */
+export interface ExtendedGraphClient extends GraphClient {
+  /**
+   * Create or update an entity (upsert by ID).
+   * @param entity - The entity to upsert.
+   * @returns The upserted entity.
+   */
+  upsertEntity(entity: Entity): Promise<Entity>;
+
+  /**
+   * Create or update a relationship (upsert by ID).
+   * @param relationship - The relationship to upsert.
+   * @returns The upserted relationship.
+   */
+  upsertRelationship(relationship: Relationship): Promise<Relationship>;
+
+  /**
+   * Delete an entity and all of its relationships.
+   * @param id - UUID of the entity to remove.
+   * @returns `true` if the entity was found and deleted.
+   */
+  deleteEntity(id: string): Promise<boolean>;
+
+  /**
+   * Delete a single relationship.
+   * @param id - UUID of the relationship to remove.
+   * @returns `true` if the relationship was found and deleted.
+   */
+  deleteRelationship(id: string): Promise<boolean>;
+
+  /**
+   * Return aggregate statistics about the graph.
+   * @returns Graph statistics.
+   */
+  getStats(): Promise<GraphStats>;
+
+  /**
+   * Make the graph contain exactly this snapshot for `source`: upsert every
+   * entity and relationship, then delete entities/relationships of that
+   * source that are no longer present. Atomic where the backend supports it.
+   */
+  syncSnapshot?(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }>;
+
+  /**
+   * Close all connections and release resources.
+   */
+  dispose(): Promise<void>;
+
+  /**
+   * Delete all entities and relationships from the graph.
+   * Used to reset the graph before a fresh analysis run.
+   */
+  clearAll(): Promise<void>;
+
+  /**
+   * Full-text search across entities by name, description, and type.
+   * Returns entities ordered by relevance.
+   *
+   * @param query - Search query string (space-separated terms).
+   * @param options - Optional type filter and result limit.
+   * @returns Matching entities.
+   */
+  searchEntities?(
+    query: string,
+    options?: { type?: string; limit?: number },
+  ): Promise<Entity[]>;
+}

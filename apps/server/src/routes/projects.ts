@@ -11,35 +11,21 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { generateId, nowISO } from '@recurrsive/core';
+import { createLogger } from '@recurrsive/core';
+import { analysedPathOf, analysedPathOfProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { projects, HttpError } from '../project-states.js';
+import type { AnalysisCache } from '../state.js';
+
+const logger = createLogger({ context: { component: 'server:routes:projects' } });
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-interface Project {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  repository: string;
-  language: string;
-  framework: string;
-  healthScore: number;
-  lastAnalysis: string | null;
-  createdAt: string;
-  updatedAt: string;
-  settings: {
-    analyzers: string[];
-    collectors: string[];
-    autoAnalyze: boolean;
-    notifyOnCritical: boolean;
-  };
-}
-
-// No seed data — projects are created by the user via the API.
+type Project = ProjectRecord;
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -47,7 +33,7 @@ interface Project {
 
 export async function registerProjectRoutes(app: FastifyInstance): Promise<void> {
   // List all projects
-  app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const list = (await store.all<Project>('projects'))
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -57,6 +43,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         total: list.length,
       });
     } catch (err) {
+      logger.error('Failed to list projects.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to list projects.' });
     }
   });
@@ -67,26 +54,27 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // `:id` is registered before the static path.
 
   // Get project health comparison (across all projects)
-  app.get('/api/v1/projects/compare/health', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/projects/compare/health', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const comparison = (await store.all<Project>('projects')).map(p => ({
         id: p.id,
         name: p.name,
         slug: p.slug,
-        healthScore: p.healthScore,
-        language: p.language,
-        framework: p.framework,
+        healthScore: p.healthScore ?? null,
+        language: p.language ?? null,
+        frameworks: p.frameworks ?? [],
         lastAnalysis: p.lastAnalysis,
       }));
+      const scored = comparison.filter((p): p is typeof p & { healthScore: number } => typeof p.healthScore === 'number');
 
       return reply.status(200).send({
-        data: comparison.sort((a, b) => b.healthScore - a.healthScore),
+        data: comparison.sort((a, b) => (b.healthScore ?? -1) - (a.healthScore ?? -1)),
         total: comparison.length,
-        avgHealth: comparison.length > 0
-          ? Math.round(comparison.reduce((s, p) => s + p.healthScore, 0) / comparison.length)
-          : 0,
+        /** Average over analysed projects only; null when none has been analysed. */
+        avgHealth: scored.length > 0 ? Math.round(scored.reduce((sum, p) => sum + p.healthScore, 0) / scored.length) : null,
       });
     } catch (err) {
+      logger.error('Failed to compare projects.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to compare projects.' });
     }
   });
@@ -100,6 +88,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       return reply.status(200).send({ data: project });
     } catch (err) {
+      logger.error('Failed to get project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project.' });
     }
   });
@@ -112,16 +101,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      let cache = await store.get<any>('analysis_cache', project.id);
-      if (!cache) {
-        cache = await store.get<any>('analysis_cache', project.repository);
-      }
+      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
 
       return reply.status(200).send({
         data: cache?.findings ?? [],
         total: cache?.findings?.length ?? 0,
       });
     } catch (err) {
+      logger.error('Failed to get project findings.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project findings.' });
     }
   });
@@ -134,16 +122,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      let cache = await store.get<any>('analysis_cache', project.id);
-      if (!cache) {
-        cache = await store.get<any>('analysis_cache', project.repository);
-      }
+      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
+        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
 
       return reply.status(200).send({
         data: cache?.opportunities ?? [],
         total: cache?.opportunities?.length ?? 0,
       });
     } catch (err) {
+      logger.error('Failed to get project opportunities.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to get project opportunities.' });
     }
   });
@@ -160,11 +147,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           name: { type: 'string', minLength: 1 },
           repository: { type: 'string', minLength: 1 },
           gitUrl: { type: 'string', minLength: 1 },
+          branch: { type: 'string', minLength: 1, maxLength: 200 },
           slug: { type: 'string' },
           description: { type: 'string' },
-          language: { type: 'string' },
-          framework: { type: 'string' },
-          settings: { type: 'object' },
         },
         additionalProperties: false,
       },
@@ -173,6 +158,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     try {
       const body = request.body as Partial<Project> & { gitUrl?: string };
       const repository = body.repository ?? body.gitUrl;
+      const branch = body.branch?.trim() || null;
 
       if (!body.name || !repository) {
         return reply.status(400).send({
@@ -181,33 +167,26 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         });
       }
 
-      const id = generateId();
-      const now = nowISO();
-      const slug = body.slug ?? body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-
-      const project: Project = {
-        id,
-        name: body.name,
-        slug,
-        description: body.description ?? '',
-        repository: repository,
-        language: body.language ?? 'Unknown',
-        framework: body.framework ?? 'Unknown',
-        healthScore: 0,
-        lastAnalysis: null,
-        createdAt: now,
-        updatedAt: now,
-        settings: body.settings ?? {
-          analyzers: ['architecture', 'ai', 'performance', 'security', 'reliability'],
-          collectors: ['git'],
-          autoAnalyze: false,
-          notifyOnCritical: true,
-        },
-      };
-
-      await store.set('projects', id, project);
+      if (hasEmbeddedCredentials(repository)) {
+        return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
+      }
+      const all = await store.all<ProjectRecord>('projects');
+      if (branch && (!isGitUrl(repository) || !isValidBranch(branch))) {
+        return reply.status(400).send({ error: 'Bad Request', message: isGitUrl(repository) ? `"${branch}" is not a branch name.` : 'A branch applies to git URLs only.' });
+      }
+      const same = all.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch));
+      if (same) {
+        return reply.status(409).send({ error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
+      }
+      const slugs = all.map((p) => p.slug);
+      if (body.slug && slugs.includes(slugify(body.slug))) {
+        return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
+      }
+      const project = newProjectRecord({ name: body.name, repository, branch, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
+      await store.set('projects', project.id, project);
       return reply.status(201).send({ data: project });
     } catch (err) {
+      logger.error('Failed to create project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to create project.' });
     }
   });
@@ -219,13 +198,11 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       body: {
         type: 'object',
         properties: {
-          name: { type: 'string' },
-          slug: { type: 'string' },
+          name: { type: 'string', minLength: 1, maxLength: 200 },
+          slug: { type: 'string', minLength: 1, maxLength: 100 },
           description: { type: 'string' },
           repository: { type: 'string' },
-          language: { type: 'string' },
-          framework: { type: 'string' },
-          settings: { type: 'object' },
+          branch: { type: ['string', 'null'], maxLength: 200 },
         },
         additionalProperties: false,
       },
@@ -238,34 +215,53 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const body = request.body as Partial<Project>;
+      const branchChanged = body.branch !== undefined && (body.branch || null) !== (project.branch ?? null);
+      if (branchChanged && project.lastAnalysis) {
+        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its branch; add the other branch as a new project instead.', code: 'REPOSITORY_ANALYSED' });
+      }
+      if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
+        return reply.status(400).send({ error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` });
+      }
+      if (body.repository !== undefined && body.repository !== project.repository && project.lastAnalysis) {
+        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its repository; add the other repository as a new project instead.', code: 'REPOSITORY_ANALYSED' });
+      }
+      if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
+        return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
+      }
+      if (body.slug !== undefined && slugify(body.slug) !== project.slug
+        && (await store.all<ProjectRecord>('projects')).some((p) => p.id !== project.id && p.slug === slugify(body.slug!))) {
+        return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
+      }
       const updated: Project = {
         ...project,
         name: body.name ?? project.name,
-        slug: body.slug ?? project.slug,
+        slug: body.slug !== undefined ? slugify(body.slug) : project.slug,
         description: body.description ?? project.description,
         repository: body.repository ?? project.repository,
-        language: body.language ?? project.language,
-        framework: body.framework ?? project.framework,
-        settings: body.settings ?? project.settings,
+        branch: body.branch !== undefined ? body.branch || null : project.branch ?? null,
         updatedAt: nowISO(),
       };
 
       await store.set('projects', updated.id, updated);
       return reply.status(200).send({ data: updated });
     } catch (err) {
+      logger.error('Failed to update project.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to update project.' });
     }
   });
 
   // Delete project
-  app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
+  // Erases the project's results, decisions and history for everyone: admin only
+  app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware], config: { access: 'admin' } }, async (request, reply) => {
     try {
-      if (!await store.has('projects', request.params.id)) {
+      const record = await store.get<ProjectRecord>('projects', request.params.id);
+      if (!record) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
-      await store.delete('projects', request.params.id);
+      await projects.forget(record);
       return reply.status(204).send();
     } catch (err) {
+      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Conflict', message: err.message, code: err.code });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to delete project.' });
     }
   });

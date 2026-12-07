@@ -1,176 +1,126 @@
 /**
  * @module @recurrsive/mcp/resources/projects
  *
- * MCP resource definitions for project-level data.
+ * Project data from the Recurrsive server, as Markdown. Server-backed: needs
+ * RECURRSIVE_API_URL and credentials; a read that fails says why.
  *
- * Resources are identified by URIs and provide structured data that
- * AI assistants can read without side effects:
- *
- * - `recurrsive://projects/list` — List of all projects with health
- * - `recurrsive://projects/comparison` — Cross-project health comparison
- * - `recurrsive://projects/timeline` — Project evolution timeline
+ * - `recurrsive://projects/list` — every project with its latest health score
+ * - `recurrsive://projects/comparison` — projects ranked by health
+ * - `recurrsive://projects/timeline` — the recorded runs of the project RECURRSIVE_PROJECT names (or the only one)
  *
  * @packageDocumentation
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiRequest } from '../api.js';
+import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '../api.js';
+import type { ProjectHealthRow, ProjectRecord, Timeline } from '../server-types.js';
+import { cell, markdownContents as markdown } from './markdown.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface Project {
-  name: string;
-  health: number;
-  opportunities: number;
-  lastAnalyzed: string;
+function health(score: number | null): string {
+  return score === null ? 'not analysed' : `${score}/100`;
 }
-
-interface Comparison {
-  name: string;
-  architecture: number;
-  security: number;
-  testing: number;
-  docs: number;
-  reliability: number;
-}
-
-interface TimelineEvent {
-  week: string;
-  [project: string]: string | number;
-}
-
-// ---------------------------------------------------------------------------
-// Resource Registration
-// ---------------------------------------------------------------------------
 
 /**
- * Register project MCP resources with the server.
+ * Register the project resources with the MCP server.
  *
  * @param server - The MCP server instance to register resources on.
  */
 export function registerProjectResources(server: McpServer): void {
-  // ── recurrsive://projects/list ──────────────────────────────────────────
-
   server.resource(
     'projects-list',
     'recurrsive://projects/list',
     {
-      description: 'List of all tracked projects with current health scores, ' +
-        'last analysis dates, and active opportunity counts.',
+      description: 'The projects registered on the Recurrsive server, with repository, language, frameworks, ' +
+        'latest health score and last analysis time.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
-      let projects: Project[] = [];
-
+      let projects: ProjectRecord[];
       try {
-        projects = await apiGet<Project[]>('/api/v1/projects');
-      } catch {
-        // API unavailable — fall back to empty list
+        projects = (await apiGetList<ProjectRecord>('/api/v1/projects')).items;
+      } catch (error) {
+        throw apiResourceError(error, uri.href);
       }
-
-      const lines = [
-        '# Projects Overview',
-        '',
-        `**Total Projects:** ${projects.length}`,
-        `**Average Health:** ${projects.length > 0 ? Math.round(projects.reduce((s, p) => s + p.health, 0) / projects.length) : 0}/100`,
-        '',
-        '| Project | Health | Opportunities | Last Analyzed |',
-        '| --- | --- | --- | --- |',
-      ];
-
+      const lines = ['# Projects', '', `**Projects:** ${projects.length}`, ''];
+      if (projects.length === 0) {
+        lines.push('No projects yet. A project is registered when it is added in the dashboard or first analysed.');
+        return markdown(uri, lines);
+      }
+      lines.push(
+        '| Project | Repository | Language | Frameworks | Health | Last analysis |',
+        '| --- | --- | --- | --- | --- | --- |',
+      );
       for (const p of projects) {
-        lines.push(`| ${p.name} | ${p.health}/100 | ${p.opportunities} | ${p.lastAnalyzed} |`);
+        lines.push(`| ${cell(p.name)} | ${cell(p.repository)} | ${cell(p.language)} | ${cell(p.frameworks.join(', '))} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')} |`);
       }
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
+      return markdown(uri, lines);
     },
   );
-
-  // ── recurrsive://projects/comparison ────────────────────────────────────
 
   server.resource(
     'projects-comparison',
     'recurrsive://projects/comparison',
     {
-      description: 'Cross-project health comparison with dimension-level ' +
-        'breakdowns and relative rankings.',
+      description: 'The projects on the Recurrsive server ranked by the health score of their latest analysis, ' +
+        'with the average over the analysed ones.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
-      let comparisons: Comparison[] = [];
-
+      let rows: ProjectHealthRow[];
+      let avgHealth: unknown;
       try {
-        comparisons = await apiGet<Comparison[]>('/api/v1/comparisons');
-      } catch {
-        // API unavailable — fall back to empty list
+        const { data, meta } = await apiGetEnvelope<ProjectHealthRow[]>('/api/v1/projects/compare/health');
+        rows = data;
+        avgHealth = meta['avgHealth'];
+      } catch (error) {
+        throw apiResourceError(error, uri.href);
       }
-
-      const lines = [
-        '# Cross-Project Health Comparison',
-        '',
-        '| Project | Architecture | Security | Testing | Documentation | Reliability |',
-        '| --- | --- | --- | --- | --- | --- |',
-      ];
-
-      for (const c of comparisons) {
-        lines.push(`| ${c.name} | ${c.architecture} | ${c.security} | ${c.testing} | ${c.docs} | ${c.reliability} |`);
+      const analysed = rows.filter((r) => r.healthScore !== null).length;
+      const lines = ['# Project health comparison', ''];
+      lines.push(typeof avgHealth === 'number'
+        ? `**Average health of the ${analysed} analysed project${analysed === 1 ? '' : 's'}:** ${avgHealth}/100`
+        : '**No project has been analysed yet.**');
+      if (rows.length > 0) {
+        lines.push('', '| Rank | Project | Health | Language | Last analysis |', '| --- | --- | --- | --- | --- |');
+        rows.forEach((r, i) => {
+          lines.push(`| ${r.healthScore === null ? '—' : i + 1} | ${cell(r.name)} | ${health(r.healthScore)} | ${cell(r.language)} | ${cell(r.lastAnalysis, 'never')} |`);
+        });
       }
-
-      lines.push('', '> Use `analyze_project` to refresh scores for a specific project.');
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
+      return markdown(uri, lines);
     },
   );
-
-  // ── recurrsive://projects/timeline ──────────────────────────────────────
 
   server.resource(
     'projects-timeline',
     'recurrsive://projects/timeline',
     {
-      description: 'Project evolution timeline showing health score changes ' +
-        'over the last 4 weeks across all tracked projects.',
+      description: 'The timeline of the project RECURRSIVE_PROJECT names (or the server\'s only project): one row per completed ' +
+        'analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
-      let events: TimelineEvent[] = [];
-
+      let timeline: Timeline;
       try {
-        const response = await apiRequest<{ events: TimelineEvent[] }>('/api/v1/timeline');
-        events = response.events ?? [];
-      } catch {
-        // API unavailable — fall back to empty list
+        timeline = await apiGet<Timeline>('/api/v1/timeline');
+      } catch (error) {
+        throw apiResourceError(error, uri.href);
       }
-
-      if (events.length === 0) {
-        const lines = [
-          '# Project Evolution Timeline',
-          '',
-          'No timeline data available. Ensure the Recurrsive server is running and projects have been analyzed.',
-        ];
-        return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
+      const lines = ['# Timeline', '', `**Completed analyses:** ${timeline.snapshots.length}`, ''];
+      if (timeline.snapshots.length > 0) {
+        lines.push(
+          '| Run | Completed | Health | Findings | Open opportunities | Fixes verified | Regressions | No longer detected |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- |',
+        );
+        timeline.snapshots.forEach((s, i) => {
+          lines.push(`| ${i + 1} | ${cell(s.timestamp)} | ${s.overall_health}/100 | ${s.finding_count} | ${s.opportunity_count} | ${s.changes.validated} | ${s.changes.regressed} | ${s.changes.no_longer_detected} |`);
+        });
       }
-
-      // Dynamically build header from the keys of the first event (excluding 'week')
-      const projectKeys = Object.keys(events[0]!).filter(k => k !== 'week');
-
-      const lines = [
-        '# Project Evolution Timeline',
-        '',
-        `| Week | ${projectKeys.join(' | ')} |`,
-        `| --- | ${projectKeys.map(() => '---').join(' | ')} |`,
-      ];
-
-      for (const t of events) {
-        const values = projectKeys.map(k => String(t[k] ?? ''));
-        lines.push(`| ${t.week} | ${values.join(' | ')} |`);
+      const events = timeline.events.slice(0, 10);
+      if (events.length > 0) {
+        lines.push('', `## Newest events (${events.length} of ${timeline.events.length})`, '');
+        for (const e of events) lines.push(`- ${cell(e.timestamp)} **${cell(e.title)}**: ${cell(e.description)}`);
       }
-
-      lines.push('', '> All projects show positive health trends over the observed period.');
-
-      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: lines.join('\n') }] };
+      return markdown(uri, lines);
     },
   );
 }

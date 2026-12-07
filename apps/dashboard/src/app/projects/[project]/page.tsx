@@ -1,0 +1,219 @@
+'use client';
+
+/**
+ * A project's Overview: its latest successful analysis at a glance, a newer
+ * failed run and why, its policy pass rate, and Analyze. Every number comes
+ * from the API; a project never analysed says how to start.
+ */
+
+import Link from 'next/link';
+import { Rocket } from 'lucide-react';
+import { Page, Section, Stat } from '@/components/page';
+import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole } from '@/lib/navigation';
+import { useCurrentProject, useProjects } from '@/lib/projects-context';
+import { DataView, EmptyState } from '@/components/data-state';
+import ScoreGauge from '@/components/score-gauge';
+import HealthChart from '@/components/health-chart';
+import OpportunitiesList from '@/components/opportunities-list';
+import { FailedRunBanner, latestRuns } from '@/components/failed-run';
+import { useApi } from '@/hooks/useApi';
+import {
+  getAnalysisHistory,
+  getFindingsSummary,
+  getHealthScore,
+  getHealthScoreHistory,
+  getOpportunities,
+  getComplianceReport,
+  getPerformanceMetrics,
+  type ExplanationOutcome,
+} from '@/lib/api';
+import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+
+/** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
+function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
+  if (!outcome?.requested) return null;
+  const covered = outcome.explained + outcome.reused;
+  const notRun = covered === 0 && outcome.failed === 0 && !!outcome.error;
+  const parts = [
+    outcome.explained > 0 ? `${outcome.explained} written${outcome.model ? ` by ${outcome.model}` : ''}` : null,
+    outcome.reused > 0 ? `${outcome.reused} unchanged since they were written` : null,
+    outcome.failed > 0 ? `${outcome.failed} failed` : null,
+  ].filter(Boolean);
+  const failing = outcome.failed > 0 || notRun;
+  return (
+    <p className={`text-sm ${failing ? 'text-amber-200' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
+      {notRun ? (
+        <>Explanations were not written: {outcome.error}.</>
+      ) : (
+        <>
+          Explanations: {covered} of {plural(outcome.considered, 'open opportunity', 'open opportunities')} explained
+          {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
+          {outcome.usage ? ` The model read ${outcome.usage.input_tokens.toLocaleString('en')} tokens and wrote ${outcome.usage.output_tokens.toLocaleString('en')}.` : null}
+          {outcome.error ? <> First failure: {outcome.error}.</> : null}
+        </>
+      )}
+      {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
+    </p>
+  );
+}
+
+function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
+  const health = useApi(() => getHealthScore(), []);
+  const summary = useApi(() => getFindingsSummary(), []);
+  const opportunities = useApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
+  const history = useApi(() => getHealthScoreHistory(), []);
+  const metrics = useApi(() => getPerformanceMetrics(), []);
+
+  return (
+    <>
+      <p className="text-sm text-text-secondary">
+        Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
+        {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
+      </p>
+      <ExplanationsLine outcome={lastRun.explanations} />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <DataView state={health} loadingLabel="Loading health score…">
+          {(h) => (
+            <Section title="Health score" description="From the latest analysis, 0–100">
+              <div className="flex items-center gap-6">
+                <ScoreGauge value={h.overall_health} size={110} label="Health" />
+                <dl className="flex-1 space-y-1.5 text-sm">
+                  {Object.entries(h.dimensions).map(([dim, score]) => (
+                    <div key={dim} className="flex justify-between gap-2">
+                      <dt className="text-text-secondary">{humanize(dim)}</dt>
+                      <dd className="font-medium tabular-nums text-text-primary">{score}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </Section>
+          )}
+        </DataView>
+
+        <div className="lg:col-span-2">
+          <DataView state={summary} loadingLabel="Loading findings…">
+            {(s) => (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                <Stat label="Findings" value={s.total} />
+                {SEVERITIES.map((sev) => (
+                  <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />
+                ))}
+              </div>
+            )}
+          </DataView>
+          <div className="mt-4">
+            <DataView state={metrics} loadingLabel="Loading analysis metrics…">
+              {(list) =>
+                list.length === 0 ? null : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {list.map((m) => (
+                      <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />
+                    ))}
+                  </div>
+                )
+              }
+            </DataView>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-5">
+        <div className="xl:col-span-3">
+          <DataView state={history} loadingLabel="Loading history…">
+            {(points) => <HealthChart data={points} />}
+          </DataView>
+        </div>
+        <div className="xl:col-span-2">
+          <DataView state={opportunities} loadingLabel="Loading opportunities…">
+            {(page) => <OpportunitiesList opportunities={page.data} />}
+          </DataView>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** How the project's opportunities fare against the workspace's policy sets. */
+function PoliciesLine() {
+  const compliance = useApi(() => getComplianceReport(), []);
+  if (!compliance.data || compliance.data.total_opportunities === 0) return null;
+  const c = compliance.data;
+  return (
+    <Section title="Policies" description="The workspace's policy sets, applied to this project's opportunities">
+      <p className="text-sm text-text-primary">
+        {c.compliant} of {c.total_opportunities} opportunities pass every policy ({c.compliance_rate}%)
+        {c.blocked > 0 ? ` · ${c.blocked} blocked` : ''} ·{' '}
+        <Link href="/policies" className="text-blue-300 hover:underline">
+          {c.policy_sets_active} active policy {c.policy_sets_active === 1 ? 'set' : 'sets'}
+        </Link>
+      </p>
+    </Section>
+  );
+}
+
+export default function OverviewPage() {
+  const project = useCurrentProject();
+  const { user } = useAuth();
+  const canAnalyze = hasRole(user?.role, 'analyst');
+  const status = useAnalysisStatus();
+  const { reload: reloadProjects } = useProjects();
+  // Reload when a run completes, so a new analysis appears without a page reload
+  const runs = useApi(() => getAnalysisHistory(), [status.data?.completedAt]);
+
+  return (
+    <Page
+      title="Overview"
+      subtitle={`${project.repository}${project.branch ? ` · branch ${project.branch}` : ''}`}
+      actions={
+        canAnalyze ? (
+          <AnalyzeButton
+            repository={project.repository}
+            branch={project.branch ?? null}
+            disabled={status.running}
+            onStarted={() => {
+              status.reload();
+              reloadProjects();
+            }}
+            size="sm"
+          />
+        ) : undefined
+      }
+    >
+      <AnalysisStatusBar status={status.data} />
+      <DataView
+        state={runs}
+        loadingLabel="Loading analysis history…"
+        isEmpty={(r) => r.length === 0}
+        empty={
+          <EmptyState
+            icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
+            title="Not analysed yet"
+            description={canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'}
+          />
+        }
+      >
+        {(r) => {
+          const { lastSuccess, failedSince } = latestRuns(r);
+          return (
+            <>
+              {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
+              {lastSuccess ? (
+                <>
+                  <AnalysisOverview lastRun={lastSuccess} />
+                  <PoliciesLine />
+                </>
+              ) : (
+                <EmptyState title="No successful analysis yet" description="Fix what the error above names, then analyze again." />
+              )}
+            </>
+          );
+        }}
+      </DataView>
+    </Page>
+  );
+}

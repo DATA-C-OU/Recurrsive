@@ -11,6 +11,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import yaml from 'js-yaml';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { RecurrsiveConfigSchema, type RecurrsiveConfig } from '@recurrsive/core';
@@ -27,16 +28,7 @@ import { ConfigError } from '@recurrsive/core';
  * @returns A valid {@link RecurrsiveConfig} with sensible defaults.
  */
 function createDefaultConfig(projectName: string): RecurrsiveConfig {
-  return RecurrsiveConfigSchema.parse({
-    version: '1',
-    project: { name: projectName },
-    graph: { provider: 'sqlite' },
-    collectors: [],
-    analyzers: { enabled: ['*'], disabled: [], config: {} },
-    governance: {},
-    policies: [],
-    output: { format: 'markdown', directory: '.recurrsive' },
-  });
+  return RecurrsiveConfigSchema.parse({ version: '1', project: { name: projectName } });
 }
 
 // ---------------------------------------------------------------------------
@@ -77,12 +69,12 @@ function findConfigFile(startDir: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// YAML-lite Parser (JSON-only; YAML requires external dep)
+// Parsing
 // ---------------------------------------------------------------------------
 
 /**
- * Parse a configuration file. Supports JSON. For YAML files, a
- * best-effort JSON-subset parser is used (YAML that is also valid JSON).
+ * Parse a configuration file: JSON, or YAML (core schema: plain data) for
+ * `.yaml` / `.yml`.
  *
  * @param filePath - Absolute path to the config file.
  * @returns Parsed config object.
@@ -106,7 +98,8 @@ async function parseConfigFile(filePath: string): Promise<unknown> {
     // If .yaml/.yml, parse as YAML
     if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
       try {
-        return parseSimpleYaml(raw);
+        // The YAML core schema: plain data, no custom types or code
+        return yaml.load(raw, { schema: yaml.CORE_SCHEMA, filename: filePath }) ?? {};
       } catch (yamlErr: unknown) {
         throw new ConfigError(
           `Failed to parse YAML config file: ${filePath}`,
@@ -120,113 +113,6 @@ async function parseConfigFile(filePath: string): Promise<unknown> {
       'CONFIG_PARSE_ERROR',
     );
   }
-}
-
-/**
- * Lightweight YAML parser for config files.
- *
- * Supports:
- * - Key-value pairs (`key: value`)
- * - Nested objects via indentation
- * - Array items (`- item`)
- * - Booleans, numbers, null
- * - Single and double quoted strings
- * - Comments (`# ...`)
- * - Empty values (treated as empty string)
- *
- * Does NOT support:
- * - Multi-line strings (`|`, `>`)
- * - Anchors and aliases (`&`, `*`)
- * - Flow syntax (`{a: 1}`, `[1, 2]`)
- * - Tags (`!!str`, `!!int`)
- *
- * This is sufficient for Recurrsive config files.
- */
-function parseSimpleYaml(text: string): unknown {
-  const lines = text.split('\n');
-  const result: Record<string, unknown> = {};
-  const stack: Array<{ indent: number; obj: Record<string, unknown> }> = [
-    { indent: -1, obj: result },
-  ];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-
-    // Skip empty lines and comments
-    const trimmed = line.replace(/#.*$/, '').trimEnd();
-    if (trimmed.trim() === '') continue;
-
-    const indent = line.search(/\S/);
-    if (indent < 0) continue;
-
-    // Pop stack to find parent
-    while (stack.length > 1 && stack[stack.length - 1]!.indent >= indent) {
-      stack.pop();
-    }
-
-    const parent = stack[stack.length - 1]!.obj;
-
-    // Array item
-    if (trimmed.trim().startsWith('- ')) {
-      const arrValue = trimmed.trim().slice(2).trim();
-      // Find which key this array belongs to (last key in parent)
-      const keys = Object.keys(parent);
-      const lastKey = keys[keys.length - 1];
-      if (lastKey && Array.isArray(parent[lastKey])) {
-        (parent[lastKey] as unknown[]).push(parseYamlValue(arrValue));
-      }
-      continue;
-    }
-
-    // Key-value pair
-    const colonIdx = trimmed.indexOf(':');
-    if (colonIdx > 0) {
-      const key = trimmed.slice(0, colonIdx).trim();
-      const rawVal = trimmed.slice(colonIdx + 1).trim();
-
-      if (rawVal === '' || rawVal === undefined) {
-        // Check if next line is indented more (nested object) or starts with '- ' (array)
-        const nextLine = i + 1 < lines.length ? lines[i + 1]! : '';
-        const nextTrimmed = nextLine.replace(/#.*$/, '').trimEnd();
-        const nextIndent = nextLine.search(/\S/);
-
-        if (nextIndent > indent && nextTrimmed.trim().startsWith('- ')) {
-          // Array
-          parent[key] = [];
-        } else if (nextIndent > indent) {
-          // Nested object
-          const nested: Record<string, unknown> = {};
-          parent[key] = nested;
-          stack.push({ indent, obj: nested });
-        } else {
-          parent[key] = '';
-        }
-      } else {
-        parent[key] = parseYamlValue(rawVal);
-      }
-    }
-  }
-
-  return result;
-}
-
-/** Parse a YAML scalar value into a JS primitive. */
-function parseYamlValue(val: string): unknown {
-  if (val === 'true' || val === 'True' || val === 'TRUE') return true;
-  if (val === 'false' || val === 'False' || val === 'FALSE') return false;
-  if (val === 'null' || val === 'Null' || val === 'NULL' || val === '~') return null;
-
-  // Quoted string
-  if ((val.startsWith("'") && val.endsWith("'")) ||
-      (val.startsWith('"') && val.endsWith('"'))) {
-    return val.slice(1, -1);
-  }
-
-  // Number
-  const num = Number(val);
-  if (!isNaN(num) && val !== '') return num;
-
-  return val;
 }
 
 // ---------------------------------------------------------------------------
@@ -315,35 +201,30 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
     );
   }
 
-  const config = result.data;
-
-  // Resolve relative paths
-  if (!config.graph.connection_string && config.graph.provider === 'sqlite') {
-    // Default SQLite path within .recurrsive directory
-    config.graph.connection_string = resolve(projectRoot, '.recurrsive', 'graph.db');
-  }
-
   return {
-    config,
+    config: result.data,
     configPath: configFilePath,
     projectRoot,
   };
 }
 
+/** Where `init` writes the config, and where it is written when none exists yet. */
+export function defaultConfigPath(projectRoot: string): string {
+  return join(projectRoot, '.recurrsive', 'config.json');
+}
+
 /**
- * Save a configuration object to the specified path.
+ * Save a configuration in the format its file name says: YAML for `.yaml` /
+ * `.yml`, JSON otherwise.
  *
  * @param config - The configuration object to save.
  * @param configPath - Absolute path to write the config file.
  */
 export async function saveConfig(config: RecurrsiveConfig, configPath: string): Promise<void> {
-  const { writeFile: fsWrite } = await import('node:fs/promises');
-  const { dirname: pathDirname } = await import('node:path');
-  const { mkdir } = await import('node:fs/promises');
-
-  // Ensure the directory exists
-  await mkdir(pathDirname(configPath), { recursive: true });
-  await fsWrite(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  await mkdir(dirname(configPath), { recursive: true });
+  const text = /\.ya?ml$/.test(configPath) ? yaml.dump(config, { schema: yaml.CORE_SCHEMA }) : `${JSON.stringify(config, null, 2)}\n`;
+  await writeFile(configPath, text, 'utf-8');
 }
 
 /**

@@ -1,21 +1,19 @@
 /**
  * @module migrations/001_initial_schema
  *
- * Initial schema migration for both PostgreSQL + Apache AGE and SQLite
- * graph backends. Creates all required tables, labels, indexes, and
- * constraints.
+ * Initial schema migration for the SQLite graph store. Creates all
+ * required tables, indexes, and constraints.
  *
  * @packageDocumentation
  */
 
-import { EntityTypeSchema, RelationTypeSchema } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
 /** Supported migration provider targets. */
-export type MigrationProvider = 'postgresql_age' | 'sqlite';
+export type MigrationProvider = 'sqlite';
 
 /** Result of a migration run. */
 export interface MigrationResult {
@@ -23,103 +21,6 @@ export interface MigrationResult {
   applied: boolean;
   /** Human-readable summary of what was done. */
   summary: string;
-}
-
-// ---------------------------------------------------------------------------
-// AGE SQL Generators
-// ---------------------------------------------------------------------------
-
-/**
- * Build the full set of SQL statements needed to initialize a
- * PostgreSQL + Apache AGE graph schema.
- *
- * @returns Array of SQL statements to execute sequentially.
- */
-function buildAgeStatements(): string[] {
-  const stmts: string[] = [];
-
-  // Ensure the AGE extension is available
-  stmts.push(`CREATE EXTENSION IF NOT EXISTS age;`);
-  stmts.push(`LOAD 'age';`);
-  stmts.push(`SET search_path = ag_catalog, "$user", public;`);
-
-  // Create the graph (idempotent — AGE raises if it already exists,
-  // so we guard with a DO block)
-  stmts.push(`
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM ag_catalog.ag_graph WHERE name = 'recurrsive'
-  ) THEN
-    PERFORM create_graph('recurrsive');
-  END IF;
-END
-$$;
-  `.trim());
-
-  // Create vertex labels for every entity type
-  for (const entityType of EntityTypeSchema.options) {
-    stmts.push(`
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM ag_catalog.ag_label
-    WHERE graph = (SELECT graphid FROM ag_catalog.ag_graph WHERE name = 'recurrsive')
-      AND name = '${entityType}'
-      AND kind = 'v'
-  ) THEN
-    PERFORM create_vlabel('recurrsive', '${entityType}');
-  END IF;
-END
-$$;
-    `.trim());
-  }
-
-  // Create edge labels for every relation type
-  for (const relationType of RelationTypeSchema.options) {
-    stmts.push(`
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM ag_catalog.ag_label
-    WHERE graph = (SELECT graphid FROM ag_catalog.ag_graph WHERE name = 'recurrsive')
-      AND name = '${relationType}'
-      AND kind = 'e'
-  ) THEN
-    PERFORM create_elabel('recurrsive', '${relationType}');
-  END IF;
-END
-$$;
-    `.trim());
-  }
-
-  // Create GIN indexes on the properties column of every vertex label
-  // so that Cypher property-match patterns like {id: '...'} use an index
-  // scan instead of a full sequential scan across the entire label table.
-  for (const entityType of EntityTypeSchema.options) {
-    stmts.push(
-      `CREATE INDEX IF NOT EXISTS idx_recurrsive_${entityType}_props ON recurrsive."${entityType}" USING GIN (properties);`,
-    );
-  }
-
-  // Create GIN indexes on edge label properties too — required for
-  // relationship lookups by {id: '...'}, {source_id: '...'}, etc.
-  for (const relationType of RelationTypeSchema.options) {
-    stmts.push(
-      `CREATE INDEX IF NOT EXISTS idx_recurrsive_${relationType}_props ON recurrsive."${relationType}" USING GIN (properties);`,
-    );
-  }
-
-  // Create an auxiliary metadata table for tracking migrations
-  stmts.push(`
-CREATE TABLE IF NOT EXISTS recurrsive_migrations (
-  id SERIAL PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-  `.trim());
-
-  return stmts;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,13 +149,11 @@ export const MIGRATION_NAME = '001_initial_schema';
  * This is useful when the caller wants to run the statements through
  * their own connection management rather than through {@link migrate}.
  *
- * @param provider - Target backend (`'postgresql_age'` or `'sqlite'`).
+ * @param provider - Target backend (`'sqlite'`).
  * @returns Array of SQL strings.
  */
 export function getMigrationStatements(provider: MigrationProvider): string[] {
   switch (provider) {
-    case 'postgresql_age':
-      return buildAgeStatements();
     case 'sqlite':
       return buildSqliteStatements();
   }
@@ -278,8 +177,8 @@ export function getMigrationStatements(provider: MigrationProvider): string[] {
  * import { migrate } from '@recurrsive/graph';
  *
  * await migrate(
- *   async (sql) => { await pool.query(sql); },
- *   'postgresql_age',
+ *   (sql) => { db.exec(sql); },
+ *   'sqlite',
  * );
  * ```
  */
@@ -294,15 +193,9 @@ export async function migrate(
   }
 
   // Record that the migration was applied
-  if (provider === 'postgresql_age') {
-    await exec(
-      `INSERT INTO recurrsive_migrations (name) VALUES ('${MIGRATION_NAME}') ON CONFLICT (name) DO NOTHING;`,
-    );
-  } else {
-    await exec(
-      `INSERT OR IGNORE INTO recurrsive_migrations (name) VALUES ('${MIGRATION_NAME}');`,
-    );
-  }
+  await exec(
+    `INSERT OR IGNORE INTO recurrsive_migrations (name) VALUES ('${MIGRATION_NAME}');`,
+  );
 
   return {
     applied: true,

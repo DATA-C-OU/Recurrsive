@@ -7,7 +7,7 @@ import {
   securityBaseline,
   changeManagement,
   costGovernance,
-  compliance,
+  dataHandling,
   qualityGates,
   BUILTIN_POLICIES,
   getBuiltinPolicySet,
@@ -30,7 +30,7 @@ describe('built-in policy sets', () => {
       expect(ids).toContain('builtin:security-baseline');
       expect(ids).toContain('builtin:change-management');
       expect(ids).toContain('builtin:cost-governance');
-      expect(ids).toContain('builtin:compliance');
+      expect(ids).toContain('builtin:data-handling');
       expect(ids).toContain('builtin:quality-gates');
     });
 
@@ -49,7 +49,7 @@ describe('built-in policy sets', () => {
     ['securityBaseline', securityBaseline],
     ['changeManagement', changeManagement],
     ['costGovernance', costGovernance],
-    ['compliance', compliance],
+    ['data handling', dataHandling],
     ['qualityGates', qualityGates],
   ] as const)('%s', (_name, policySet) => {
     it('has a non-empty id', () => {
@@ -126,8 +126,9 @@ describe('built-in policy sets', () => {
   });
 
   describe('changeManagement', () => {
-    it('has 3 rules', () => {
-      expect(changeManagement.rules).toHaveLength(3);
+    it('has 2 rules (no rule for critical change risk: the change risk is at most high)', () => {
+      expect(changeManagement.rules).toHaveLength(2);
+      expect(changeManagement.rules.some((r) => r.condition.includes('"critical"'))).toBe(false);
     });
 
     it('all rules use require_approval action', () => {
@@ -138,21 +139,17 @@ describe('built-in policy sets', () => {
   });
 
   describe('costGovernance', () => {
-    it('has 3 rules', () => {
-      expect(costGovernance.rules).toHaveLength(3);
-    });
-
-    it('includes warn, block, and require_approval actions', () => {
-      const actions = costGovernance.rules.map((r) => r.action);
-      expect(actions).toContain('warn');
-      expect(actions).toContain('block');
-      expect(actions).toContain('require_approval');
+    it('warns on cost opportunities, the only kind the rules emit (medium)', () => {
+      expect(costGovernance.rules).toHaveLength(1);
+      expect(costGovernance.rules[0]).toMatchObject({ condition: 'category == "cost"', action: 'warn' });
     });
   });
 
-  describe('compliance', () => {
-    it('has 3 rules', () => {
-      expect(compliance.rules).toHaveLength(3);
+  describe('data handling', () => {
+    it('checks data risks only: no rule emits compliance or privacy findings', () => {
+      expect(dataHandling.name).toBe('Data Handling');
+      expect(dataHandling.rules).toHaveLength(1);
+      expect(dataHandling.rules.some((r) => /compliance|privacy/.test(r.condition))).toBe(false);
     });
   });
 
@@ -186,7 +183,7 @@ describe('built-in policy sets', () => {
     it('returns each builtin policy set correctly', () => {
       expect(getBuiltinPolicySet('builtin:change-management')).toBe(changeManagement);
       expect(getBuiltinPolicySet('builtin:cost-governance')).toBe(costGovernance);
-      expect(getBuiltinPolicySet('builtin:compliance')).toBe(compliance);
+      expect(getBuiltinPolicySet('builtin:data-handling')).toBe(dataHandling);
       expect(getBuiltinPolicySet('builtin:quality-gates')).toBe(qualityGates);
     });
   });

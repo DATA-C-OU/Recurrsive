@@ -22,8 +22,8 @@ Thank you for your interest in contributing to Recurrsive! This guide will help 
 |------|---------|-------|
 | **Node.js** | ≥ 20.0.0 | Required for ESM support |
 | **pnpm** | ≥ 9.0.0 | Workspace-aware package manager |
-| **Git** | ≥ 2.30 | For the Git collector |
-| **Docker** | (optional) | For PostgreSQL + Apache AGE |
+| **Git** | ≥ 2.30 | The inventory reads `git ls-files`; the server clones repositories |
+| **Docker** | (optional) | Docker Compose runs the server with PostgreSQL, the dashboard and the website |
 
 ### Setup
 
@@ -54,12 +54,12 @@ pnpm typecheck
 # Graph backend (default: sqlite)
 GRAPH_PROVIDER=sqlite
 
-# LLM for the reasoning engine
-RECURRSIVE_LLM_PROVIDER=openai
-RECURRSIVE_LLM_MODEL=gpt-4.1-mini
-RECURRSIVE_LLM_API_KEY=sk-...
+# Optional plain-language explanations of opportunities (never used for findings or ranking)
+RECURRSIVE_LLM_PROVIDER=anthropic        # or an OpenAI-compatible provider
+RECURRSIVE_LLM_MODEL=                    # empty: the provider's default (claude-opus-5-5)
+RECURRSIVE_LLM_API_KEY=
 
-# PostgreSQL (if using Apache AGE)
+# PostgreSQL store for the server (default: SQLite at DATABASE_PATH)
 DATABASE_URL=postgresql://user:pass@localhost:5432/recurrsive
 ```
 
@@ -106,92 +106,60 @@ pnpm lint
 
 ### Build Order
 
-Turborepo handles build ordering automatically. The dependency graph is:
+Turborepo orders the builds from the workspace dependencies:
 
 ```
-core → graph → collectors → parsers → analyzers → reasoning
-                                          ↓
-                               opportunities → policy → presentation
-                                          ↓
-                               cli / server / mcp / dashboard
+core ─┬─► analyzers ──┐
+      ├─► opportunities ─┼─► engine ─┐
+      ├─► graph · policy · reasoning · presentation (presentation also uses opportunities)
+      └──────────────────────────────┴─► cli · server · mcp
+dashboard and website talk to the server over HTTP only
 ```
 
-Always build from the root with `pnpm build` — Turborepo will parallelize and cache correctly.
+Always build from the root with `pnpm build`; Turborepo parallelises and caches.
 
 ---
 
 ## Project Structure
 
-```
-Recurrsive/
-├── packages/                    # Core libraries (9 packages)
-│   ├── core/                    # Type system — 43 entity types, 43 relationship types,
-│   │                            #   Zod schemas, structured logger, 7 error classes
-│   ├── graph/                   # Knowledge graph — dual-backend (SQLite + Apache AGE)
-│   ├── collectors/              # Data ingestion — 14 collectors with PII detection
-│   │                            #   (Git, Docs, Environment, CICD, Database, GitHub, GitLab, OpenTelemetry, CloudCost, ErrorTracking, APM, Langfuse, Arize, Helicone)
-│   ├── parsers/                 # Code analysis — Tree-sitter + AI pattern detection
-│   ├── analyzers/               # 13 built-in analyzers, 89+ rules
-│   ├── reasoning/               # Multi-agent reasoning — 19 specialists, debate protocol
-│   ├── opportunities/           # Opportunity lifecycle — SARIF export, roadmap generation
-│   ├── policy/                  # Policy engine — 5 built-in policy sets (16 rules)
-│   └── presentation/            # Reports — Markdown, HTML, JSON, SARIF + notifications
-├── apps/                        # Applications (5 apps)
-│   ├── cli/                     # Commander.js CLI — 28 commands
-│   ├── server/                  # Fastify REST API — 160+ endpoints + WebSocket + GraphQL
-│   ├── mcp/                     # MCP server — 42 tools, 16 resources, 21 prompts
-│   ├── dashboard/               # Next.js 16 dashboard — 46 pages
-│   └── website/                 # Marketing website — 23 pages + SEO
-├── docker/                      # Dockerfiles + docker-compose (4 services)
-├── docs/                        # Documentation
-│   ├── PRD.md                   # Product Requirements (2,096 lines)
-│   ├── ARCHITECTURE.md          # Technical Architecture (2,304 lines)
-│   ├── STRATEGY.md              # Product Strategy & Business Model
-│   ├── ROADMAP.md               # Phased Roadmap
-│   ├── API.md                   # API Reference (REST, MCP, CLI)
-│   ├── DEVELOPMENT.md           # Developer Setup Guide
-│   └── GETTING_STARTED.md       # Step-by-step tutorial
-├── examples/                    # Configuration examples (basic, AI, enterprise, CI)
-├── turbo.json                   # Turborepo build orchestration
-├── CHANGELOG.md                 # Version history
-└── CONTRIBUTING.md              # ← You are here
-```
-
-### Package Overview
-
-| Package | Purpose | Key Exports |
-|---------|---------|-------------|
-| `@recurrsive/core` | Foundation types and utilities | `Entity`, `Relationship`, schemas, logger |
-| `@recurrsive/graph` | Knowledge graph engine | `createGraphClient`, `SqliteGraphClient` |
-| `@recurrsive/collectors` | Data ingestion | `GitCollector`, `DocumentationCollector`, etc. |
-| `@recurrsive/parsers` | Code parsing | `ParsingPipeline`, `TypeScriptExtractor` |
-| `@recurrsive/analyzers` | Analysis rules | `AnalyzerRegistry`, `AnalyzerRunner` |
-| `@recurrsive/reasoning` | AI reasoning | `ReasoningEngine`, specialists |
-| `@recurrsive/opportunities` | Lifecycle management | `OpportunityManager`, SARIF export |
-| `@recurrsive/policy` | Governance rules | `PolicyEngine`, built-in policy sets |
-| `@recurrsive/presentation` | Reports and output | Report generators, terminal formatter |
+| Path | What |
+| --- | --- |
+| `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
+| `packages/engine` | The pipeline: inventory, extraction (TypeScript compiler, tree-sitter for Python), graph build, suppressions, `analyzeProject()`, production metrics |
+| `packages/analyzers` | The rule framework and the 41 rules in 11 analyzers |
+| `packages/opportunities` | Opportunity building, ranking, decisions and outcome reconciliation, SARIF |
+| `packages/graph` | The SQLite knowledge graph and its tested query builders |
+| `packages/reasoning` | Optional language-model explanations with a grounding guard |
+| `packages/presentation` | Markdown, HTML and JSON reports |
+| `packages/policy` | Policy evaluation over opportunities (5 built-in sets) |
+| `apps/server` | Fastify API (REST and WebSocket), PostgreSQL or SQLite store |
+| `apps/dashboard` | Next.js dashboard |
+| `apps/cli` | Command-line interface |
+| `apps/mcp` | MCP server (local tools and tools backed by a Recurrsive server) |
+| `apps/website` | Public website and documentation |
+| `docker/` | Dockerfile and Docker Compose |
+| `docs/` | Architecture, API, deployment, roadmap (the record of what is verified) |
+| `examples/` | Configuration files and a GitHub Actions workflow |
 
 ---
 
 ## Architecture Overview
 
-Recurrsive follows a four-phase pipeline where the LLM is **never the source of truth** — it reasons only over structured evidence in the knowledge graph.
+Every surface (CLI, server, MCP) runs one pipeline, `analyzeProject()` in
+`packages/engine`:
 
 ```
-   ┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-   │   COLLECT     │────▶│  UNDERSTAND   │────▶│    REASON     │────▶│    EVOLVE     │
-   │              │     │              │     │              │     │              │
-   │ 14 Collectors│     │ Graph Engine │     │ 19 Specialists│     │ CLI · Server │
-   │ Governance   │     │ 13 Analyzers │     │ Debate Proto. │     │ MCP · Dash   │
-   │ PII Detection│     │ 89+ Rules    │     │ Judge · Memory│     │ Reports      │
-   └──────────────┘     └──────────────┘     └──────────────┘     └──────────────┘
+git ls-files ─► facts ─► knowledge graph ─► rules ─► findings ─► opportunities ─► outcomes
+               (AST)     (SQLite)                                (ranked)        (verified on re-analysis)
 ```
 
-**Key Design Principles:**
-1. **Evidence-first** — Every recommendation traces back to graph entities
-2. **No `eval()`** — Policy expressions use a recursive descent parser
-3. **Dual graph backends** — SQLite for dev, PostgreSQL + Apache AGE for production
-4. **Zero external runtime deps** for core analysis — YAML, rate limiter, validation all built in-house
+**Design principles:**
+1. **Deterministic.** The same code gives the same findings, IDs and ranking; no model is involved.
+2. **Evidence-first.** Every finding has locations and evidence; every confidence and effort states its basis.
+3. **The language model explains, never decides.** Explanations are optional and labelled with their model.
+4. **No `eval()`.** Policy expressions use a recursive-descent parser.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for each stage.
 
 ---
 
@@ -322,21 +290,12 @@ describe('MyAnalyzer', () => {
 3. Address review feedback with additional commits
 4. Once approved, a maintainer will merge
 
-### Adding New Analyzers
+### Adding a Rule
 
-1. Create `packages/analyzers/src/your-analyzer/analyzer.ts`
-2. Extend `BaseAnalyzer` and implement `analyze()`
-3. Register in `packages/analyzers/src/create-defaults.ts`
-4. Export from `packages/analyzers/src/index.ts`
-5. Write comprehensive tests in `packages/analyzers/src/__tests__/`
-
-### Adding New Collectors
-
-1. Create `packages/collectors/src/your-collector/collector.ts`
-2. Implement the `Collector` interface from `@recurrsive/core`
-3. Support `DataGovernance` configuration for PII and field masking
-4. Register in all three pipelines (CLI, Server, MCP)
-5. Write tests
+1. Add it to the rule list of its domain in `packages/analyzers/src/rules/` (`ai.ts`, `security.ts`, `code-health.ts`, `project.ts`).
+2. State its precision and the basis for it, the rationale, the fix and the effort model; read only `ProjectFacts`.
+3. If it needs a fact that is not extracted yet, add it to `ProjectFacts` (`packages/core/src/types/facts.ts`) and to the extractor in `packages/engine/src/extract/`.
+4. Test it on facts that should and should not fire (`packages/analyzers/src/__tests__/`), and run `node apps/cli/dist/bin.js analyze .` on this repository.
 
 ### Adding New Server Routes
 

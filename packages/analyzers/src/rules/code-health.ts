@@ -1,0 +1,184 @@
+/**
+ * Reliability, performance and architecture rules.
+ */
+
+import type { ProjectFacts } from '@recurrsive/core';
+import type { FactIndex, Rule, RuleHit } from './framework.js';
+import { fileLoc, perFile } from './framework.js';
+
+export const reliabilityRules: Rule[] = [
+  {
+    id: 'reliability.http-call-without-timeout',
+    title: 'Outbound HTTP calls without a timeout',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.85,
+    basis: 'AST: fetch/axios/requests call with an options object that has no timeout or abort signal',
+    rationale: 'Python requests and axios wait indefinitely by default, Node\'s fetch for up to 5 minutes (undici\'s header and body timeouts), and a browser\'s fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
+    fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
+    quantifiableWith: ['Dependency latency and error rates from APM or traces'],
+    check: (facts, ix) => perFile(
+      facts.outbound.filter((o) => o.timeout === 'absent' && ix.isProduct(o.loc.file)),
+      (file, l) => `${l.length} outbound call(s) in ${file} have no timeout${l.some((o) => o.target) ? ` (${[...new Set(l.map((o) => o.target).filter(Boolean))].slice(0, 3).join(', ')})` : ''}.`,
+      (file) => (ix.isClientCode(file) ? { severity: 'low' } : {}),
+    ),
+  },
+  {
+    id: 'reliability.swallowed-error',
+    title: 'Errors silently swallowed',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.85,
+    basis: 'AST: empty catch block or `.catch(() => {})` with no explanatory comment; a best-effort cleanup (`rollback().catch(() => {})`) inside a catch that rethrows or uses its error, or inside finally, is not counted',
+    rationale: 'Failures disappear without a log, metric or fallback, so incidents are invisible and debugging starts from nothing.',
+    fix: 'Handle the error (retry/fallback), or at least log it with context; if ignoring is intended, say why in a comment.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => perFile(
+      facts.errorHandling.filter((e) => e.kind === 'empty_catch' && ix.isProduct(e.loc.file)),
+      (file, l) => `${l.length} empty error handler(s) in ${file}${l[0]?.enclosingSymbol ? ` (e.g. in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
+    ),
+  },
+];
+
+export const performanceRules: Rule[] = [
+  {
+    id: 'performance.sequential-await-in-loop',
+    title: 'Independent async calls awaited one at a time',
+    category: 'performance',
+    severity: 'low',
+    precision: 0.6,
+    basis: 'AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)',
+    rationale: 'Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.',
+    fix: 'Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    quantifiableWith: ['Endpoint latency traces showing the loop span'],
+    check: (facts, ix) => perFile(
+      facts.performance.filter((p) => p.kind === 'await_in_loop' && ix.isProduct(p.loc.file)),
+      (file, l) => `${l.length} loop(s) in ${file} await each iteration sequentially.`,
+    ),
+  },
+  {
+    id: 'performance.blocking-io-in-async',
+    title: 'Blocking I/O inside async functions',
+    category: 'performance',
+    severity: 'medium',
+    precision: 0.8,
+    basis: 'AST: synchronous fs/child_process call (readFileSync, execSync, …) or open()/time.sleep inside an async function, in a package that serves requests (registers endpoints or depends on a server framework)',
+    rationale: 'Synchronous I/O blocks the event loop: every concurrent request on the process waits until it finishes.',
+    fix: 'Use the async API (fs/promises, execFile with a promise, aiofiles/asyncio.sleep), or move the work to startup.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => perFile(
+      facts.performance.filter((p) => p.kind === 'sync_io_in_async' && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc.file) && ix.servesRequests(p.loc.file)),
+      (file, l) => `${l.length} blocking call(s) in async code in ${file}: ${[...new Set(l.map((p) => p.detail))].join(', ')}.`,
+    ),
+  },
+];
+
+/** Strongly connected components of the runtime import graph (Tarjan). */
+export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
+  const graph = new Map<string, Set<string>>();
+  for (const imp of facts.imports) {
+    if (imp.kind !== 'relative' || imp.typeOnly || imp.dynamic || !imp.resolved) continue;
+    if (!ix.isProduct(imp.file) || !ix.isProduct(imp.resolved)) continue;
+    if (imp.file === imp.resolved) continue;
+    graph.set(imp.file, (graph.get(imp.file) ?? new Set()).add(imp.resolved));
+  }
+  let counter = 0;
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const out: string[][] = [];
+  const strong = (v: string): void => {
+    // iterative Tarjan to avoid stack overflows on large graphs
+    const work: Array<{ v: string; it: Iterator<string> }> = [];
+    const enter = (n: string): void => {
+      index.set(n, counter);
+      low.set(n, counter);
+      counter++;
+      stack.push(n);
+      onStack.add(n);
+      work.push({ v: n, it: (graph.get(n) ?? new Set<string>()).values() });
+    };
+    enter(v);
+    while (work.length) {
+      const top = work[work.length - 1]!;
+      const next = top.it.next();
+      if (!next.done) {
+        const w = next.value;
+        if (!index.has(w)) enter(w);
+        else if (onStack.has(w)) low.set(top.v, Math.min(low.get(top.v)!, index.get(w)!));
+        continue;
+      }
+      work.pop();
+      if (work.length) {
+        const parent = work[work.length - 1]!.v;
+        low.set(parent, Math.min(low.get(parent)!, low.get(top.v)!));
+      }
+      if (low.get(top.v) === index.get(top.v)) {
+        const comp: string[] = [];
+        for (;;) {
+          const w = stack.pop()!;
+          onStack.delete(w);
+          comp.push(w);
+          if (w === top.v) break;
+        }
+        if (comp.length > 1) out.push(comp.sort());
+      }
+    }
+  };
+  for (const v of [...graph.keys()].sort()) if (!index.has(v)) strong(v);
+  return out;
+}
+
+export const architectureRules: Rule[] = [
+  {
+    id: 'architecture.import-cycle',
+    title: 'Circular dependencies between modules',
+    category: 'architecture',
+    severity: 'medium',
+    precision: 0.95,
+    basis: 'Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded)',
+    rationale: 'Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.',
+    fix: 'Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).',
+    effort: { baseHours: 2, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => importCycles(facts, ix).map((comp) => ({
+      key: comp.join('|'),
+      message: `${comp.length} modules import each other in a cycle: ${comp.slice(0, 8).join(' → ')}${comp.length > 8 ? ' → …' : ''}.`,
+      locations: comp.map((f) => fileLoc(f)),
+      severity: comp.length >= 10 ? 'high' : 'medium',
+      data: { modules: comp },
+    })),
+  },
+  {
+    id: 'architecture.complex-function',
+    title: 'Functions too complex to change safely',
+    category: 'architecture',
+    severity: 'medium',
+    precision: 0.9,
+    basis: 'Cyclomatic complexity (decision points + 1) ≥ 25, computed from the AST',
+    rationale: 'Complexity this high means more paths than tests usually cover; defects and review misses concentrate in these functions.',
+    fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
+    effort: { baseHours: 1, perOccurrenceHours: 3 },
+    check: (facts, ix) => perFile(
+      facts.symbols.filter((s) => (s.kind === 'function' || s.kind === 'method') && s.complexity >= 25 && ix.isProduct(s.loc.file)),
+      (file, l) => `${file}: ${l.sort((a, b) => b.complexity - a.complexity).slice(0, 5).map((s) => `${s.name} (complexity ${s.complexity}, ${s.lineCount} lines)`).join(', ')}.`,
+      (_f, l) => ({ severity: l.some((s) => s.complexity >= 50) ? 'high' : 'medium', data: { functions: l.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) } }),
+    ),
+  },
+  {
+    id: 'architecture.oversized-module',
+    title: 'Oversized source files',
+    category: 'architecture',
+    severity: 'low',
+    precision: 0.9,
+    basis: 'Line count ≥ 1,500 for a product source file',
+    rationale: 'Very large files usually hold several responsibilities; they are hard to review, cause merge conflicts and hide dead code.',
+    fix: 'Split along the responsibilities the file already has (routes, data access, mapping, validation).',
+    effort: { baseHours: 2, perOccurrenceHours: 4 },
+    check: (facts, ix) => facts.files
+      .filter((f) => f.lines >= 1500 && ix.isProduct(f.path) && f.language !== 'sql')
+      .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${f.lines.toLocaleString('en-US')} lines.`, locations: [fileLoc(f.path)], data: { lines: f.lines } })),
+  },
+];

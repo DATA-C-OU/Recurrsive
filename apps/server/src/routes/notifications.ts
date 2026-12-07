@@ -7,16 +7,21 @@
  * @packageDocumentation
  */
 
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { safeFetch } from '../security/outbound.js';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-/** Supported notification channel names. */
-export type NotificationChannel = 'console' | 'slack' | 'http';
+/**
+ * The notification channel: Slack, where analysis events are posted
+ * (events/dispatch.ts). Custom HTTP endpoints are webhooks (routes/webhooks.ts).
+ */
+export type NotificationChannel = 'slack';
 
 /** A record of a sent notification. */
 export interface NotificationRecord {
@@ -53,8 +58,22 @@ export interface ChannelInfo {
 const MAX_HISTORY = 50;
 
 async function generateNotificationId(): Promise<string> {
-  const count = await store.count('notifications') + 1;
-  return `notif_${String(count).padStart(6, '0')}`;
+  return `notif_${randomBytes(8).toString('hex')}`;
+}
+
+/** Record a sent (or failed) notification in the history shown by the API. */
+export async function recordNotification(channel: NotificationChannel, message: string, delivery: { success: boolean; error?: string }): Promise<NotificationRecord> {
+  const record: NotificationRecord = {
+    id: await generateNotificationId(),
+    channel,
+    message,
+    sent_at: new Date().toISOString(),
+    status: delivery.success ? 'sent' : 'failed',
+    ...(delivery.error ? { error: delivery.error } : {}),
+  };
+  await store.append<NotificationRecord>('notifications', record);
+  await store.trim('notifications', MAX_HISTORY);
+  return record;
 }
 
 // ---------------------------------------------------------------------------
@@ -72,29 +91,19 @@ interface DeliveryResult {
 }
 
 /**
- * Deliver a notification message to a remote channel.
+ * Post a message to a Slack incoming webhook (`{ text }`), through the
+ * outbound guard, with a 5-second timeout.
  *
- * - For `webhook` / `http` channels: POSTs a JSON body to the given URL.
- * - For `slack` channels: POSTs a Slack-formatted payload (`{ text }`).
- * - For `console` channels: no-op (always succeeds).
- *
- * Uses native `fetch` with a 5-second timeout via `AbortController`.
- *
- * @param channel - The notification channel type.
+ * @param _channel - The channel (Slack).
  * @param message - The message to deliver.
- * @param url     - The remote URL to POST to (ignored for console).
+ * @param url     - The Slack incoming-webhook URL.
  * @returns A DeliveryResult indicating success or failure.
  */
-async function deliverNotification(
-  channel: NotificationChannel,
+export async function deliverNotification(
+  _channel: NotificationChannel,
   message: string,
   url?: string,
 ): Promise<DeliveryResult> {
-  // Console channel: always succeeds, no HTTP needed.
-  if (channel === 'console') {
-    return { success: true };
-  }
-
   if (!url) {
     return { success: false, error: 'No URL configured for channel' };
   }
@@ -103,12 +112,9 @@ async function deliverNotification(
   const timeout = setTimeout(() => controller.abort(), 5_000);
 
   try {
-    const isSlack = channel === 'slack';
-    const body = isSlack
-      ? JSON.stringify({ text: message })
-      : JSON.stringify({ message, channel, timestamp: new Date().toISOString() });
+    const body = JSON.stringify({ text: message });
 
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -148,22 +154,10 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   app.get('/api/v1/notifications/channels', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const channels: ChannelInfo[] = [
       {
-        channel: 'console',
-        description: 'Log notifications to the server console',
-        configured: true,
-        config_hint: 'Always available — no configuration needed.',
-      },
-      {
         channel: 'slack',
-        description: 'Send notifications to a Slack channel via webhook',
+        description: 'Failed analyses, regressions and new critical or high opportunities, posted to Slack through an incoming webhook',
         configured: !!process.env['SLACK_WEBHOOK_URL'],
-        config_hint: 'Set SLACK_WEBHOOK_URL environment variable.',
-      },
-      {
-        channel: 'http',
-        description: 'Send notifications to a custom HTTP endpoint',
-        configured: false,
-        config_hint: 'Provide a url in the config when sending a test notification.',
+        config_hint: 'Set SLACK_WEBHOOK_URL on the server. For any other HTTP endpoint, add a webhook under Integrations → Webhooks.',
       },
     ];
 
@@ -179,13 +173,13 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
    * Send a test notification on a specified channel.
    *
    * Body:
-   * - channel: 'console' | 'slack' | 'http' (required)
-   * - config: { webhookUrl?: string, url?: string } (optional)
+   * - channel: 'slack' (required)
+   * - config: { webhookUrl?: string } (optional; defaults to SLACK_WEBHOOK_URL)
    */
   app.post<{
     Body: {
       channel: NotificationChannel;
-      config?: { webhookUrl?: string; url?: string };
+      config?: { webhookUrl?: string };
     };
   }>('/api/v1/notifications/test', {
     preHandler: [authMiddleware],
@@ -194,12 +188,12 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         type: 'object',
         required: ['channel'],
         properties: {
-          channel: { type: 'string', enum: ['console', 'slack', 'http'] },
+          channel: { type: 'string', enum: ['slack'] },
           config: {
             type: 'object',
+            additionalProperties: false,
             properties: {
-              webhookUrl: { type: 'string' },
-              url: { type: 'string' },
+              webhookUrl: { type: 'string', maxLength: 2000 },
             },
           },
         },
@@ -216,7 +210,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     }
 
     const channel = body['channel'] as string | undefined;
-    const validChannels: NotificationChannel[] = ['console', 'slack', 'http'];
+    const validChannels: NotificationChannel[] = ['slack'];
 
     if (!channel || typeof channel !== 'string') {
       return reply.status(400).send({
@@ -234,20 +228,12 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
     }
 
     const id = await generateNotificationId();
-    const testMessage = 'Test notification sent successfully';
+    const testMessage = 'Test notification from Recurrsive';
     const now = new Date().toISOString();
 
     // Resolve the URL for delivery
     const config = body['config'] as Record<string, unknown> | undefined;
-    let deliveryUrl: string | undefined;
-
-    if (channel === 'slack') {
-      deliveryUrl =
-        (config?.['webhookUrl'] as string | undefined) ??
-        process.env['SLACK_WEBHOOK_URL'];
-    } else if (channel === 'http') {
-      deliveryUrl = config?.['url'] as string | undefined;
-    }
+    const deliveryUrl = (config?.['webhookUrl'] as string | undefined) ?? process.env['SLACK_WEBHOOK_URL'];
 
     // Attempt delivery
     const delivery = await deliverNotification(

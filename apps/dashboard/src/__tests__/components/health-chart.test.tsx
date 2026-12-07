@@ -1,77 +1,57 @@
 /**
- * Tests for the HealthChart component.
- *
- * Mocks recharts to test data handling and series rendering.
+ * HealthChart plots the health score recorded at each analysis, and says so
+ * plainly when there is not enough history for a trend.
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import HealthChart from '../../components/health-chart';
-import type { TimelinePoint } from '../../lib/api';
+import HealthChart, { type HealthPoint } from '../../components/health-chart';
 
-// Mock recharts
 vi.mock('recharts', () => ({
-  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="responsive-container">{children}</div>
-  ),
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div data-testid="responsive-container">{children}</div>,
   AreaChart: ({ children, data }: { children: React.ReactNode; data: unknown[] }) => (
-    <div data-testid="area-chart" data-points={data.length}>{children}</div>
+    <div data-testid="area-chart" data-points={data.length}>
+      {children}
+    </div>
   ),
-  Area: ({ dataKey, stroke }: { dataKey: string; stroke: string }) => (
-    <div data-testid={`area-${dataKey}`} data-stroke={stroke} />
-  ),
+  Area: ({ dataKey }: { dataKey: string }) => <div data-testid={`area-${dataKey}`} />,
   XAxis: () => <div data-testid="x-axis" />,
   YAxis: () => <div data-testid="y-axis" />,
-  CartesianGrid: () => <div data-testid="grid" />,
-  Tooltip: () => <div data-testid="tooltip" />,
+  CartesianGrid: () => <div />,
+  Tooltip: () => <div />,
 }));
 
-const SAMPLE_DATA: TimelinePoint[] = [
-  { date: '2024-01-01', healthScore: 85, quality: 80, reliability: 90, performance: 75 },
-  { date: '2024-01-02', healthScore: 87, quality: 82, reliability: 88, performance: 78 },
-  { date: '2024-01-03', healthScore: 90, quality: 85, reliability: 92, performance: 80 },
+const POINTS: HealthPoint[] = [
+  { timestamp: '2026-11-20T10:00:00.000Z', score: 85 },
+  { timestamp: '2026-11-24T10:00:00.000Z', score: 88 },
+  { timestamp: '2026-11-27T10:00:00.000Z', score: 92 },
 ];
 
 describe('HealthChart', () => {
-  it('renders chart container', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    expect(screen.getByTestId('responsive-container')).toBeInTheDocument();
+  it('plots one series of the recorded scores', () => {
+    render(<HealthChart data={POINTS} />);
+    expect(screen.getByTestId('area-chart')).toHaveAttribute('data-points', '3');
+    expect(screen.getByTestId('area-score')).toBeInTheDocument();
   });
 
-  it('renders area chart with data', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    const chart = screen.getByTestId('area-chart');
-    expect(chart).toHaveAttribute('data-points', '3');
+  it('summarises the data in text for screen readers', () => {
+    render(<HealthChart data={POINTS} />);
+    expect(screen.getByText(/3 analyses from .* latest score 92\./)).toBeInTheDocument();
   });
 
-  it('renders all four series areas', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    expect(screen.getByTestId('area-healthScore')).toBeInTheDocument();
-    expect(screen.getByTestId('area-quality')).toBeInTheDocument();
-    expect(screen.getByTestId('area-reliability')).toBeInTheDocument();
-    expect(screen.getByTestId('area-performance')).toBeInTheDocument();
+  it('does not draw a trend from a single analysis', () => {
+    render(<HealthChart data={POINTS.slice(0, 1)} />);
+    expect(screen.queryByTestId('area-chart')).not.toBeInTheDocument();
+    expect(screen.getByText('A trend appears after the second analysis.')).toBeInTheDocument();
   });
 
-  it('uses correct colors for each series', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    expect(screen.getByTestId('area-healthScore')).toHaveAttribute('data-stroke', '#3b82f6');
-    expect(screen.getByTestId('area-quality')).toHaveAttribute('data-stroke', '#8b5cf6');
-    expect(screen.getByTestId('area-reliability')).toHaveAttribute('data-stroke', '#22c55e');
-    expect(screen.getByTestId('area-performance')).toHaveAttribute('data-stroke', '#22d3ee');
+  it('says when there is no history', () => {
+    render(<HealthChart data={[]} />);
+    expect(screen.getAllByText('No analyses recorded yet.').length).toBeGreaterThan(0);
   });
 
-  it('renders grid and axes', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    expect(screen.getByTestId('grid')).toBeInTheDocument();
-    expect(screen.getByTestId('x-axis')).toBeInTheDocument();
-    expect(screen.getByTestId('y-axis')).toBeInTheDocument();
-  });
-
-  it('renders legend labels', () => {
-    render(<HealthChart data={SAMPLE_DATA} />);
-    expect(screen.getByText('Health Score')).toBeInTheDocument();
-    expect(screen.getByText('Quality')).toBeInTheDocument();
-    expect(screen.getByText('Reliability')).toBeInTheDocument();
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+  it('uses the given title', () => {
+    render(<HealthChart data={POINTS} title="Security" />);
+    expect(screen.getByRole('heading', { name: 'Security' })).toBeInTheDocument();
   });
 });

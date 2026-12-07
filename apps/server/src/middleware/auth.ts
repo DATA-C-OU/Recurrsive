@@ -14,11 +14,14 @@
  * @packageDocumentation
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { FastifyRequest, FastifyReply, preHandlerHookHandler } from 'fastify';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHookHandler } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import type { Role } from './rbac.js';
+import { hasMinRole, type Role } from './rbac.js';
+import { findUserById } from './users.js';
 import { validateApiKey } from './api-keys.js';
+import { activeSession, startSession } from './sessions.js';
+import type { Session } from './sessions.js';
 
 const logger = createLogger({ context: { component: 'server:middleware:auth' } });
 
@@ -26,19 +29,26 @@ const logger = createLogger({ context: { component: 'server:middleware:auth' } }
 // Configuration
 // ---------------------------------------------------------------------------
 
-/** Secret used for HMAC-SHA256 signing. Never rotated in dev mode. */
-const JWT_SECRET = process.env['JWT_SECRET'] ?? 'recurrsive-dev-secret';
+let jwtSecret: string | undefined;
 
-if (JWT_SECRET === 'recurrsive-dev-secret') {
-  if (process.env['NODE_ENV'] === 'production') {
-    logger.error(
-      'CRITICAL: JWT_SECRET is using the default insecure value in production. ' +
-      'Set a strong JWT_SECRET environment variable before deploying.',
-    );
-    process.exit(1);
+/**
+ * HMAC-SHA256 signing secret. Production requires a strong `JWT_SECRET`
+ * (enforced at startup by `assertSecureConfig`). Outside production an unset
+ * secret becomes a random per-process value, so no two instances ever share
+ * a guessable key; tokens then last until the process restarts.
+ */
+function getJwtSecret(): string {
+  if (jwtSecret) return jwtSecret;
+  const configured = process.env['JWT_SECRET'];
+  if (configured) {
+    jwtSecret = configured;
+  } else if (process.env['NODE_ENV'] === 'production') {
+    throw new Error('JWT_SECRET must be set in production');
   } else {
-    logger.warn('JWT_SECRET is using the default dev-only value. Set JWT_SECRET in production.');
+    jwtSecret = randomBytes(32).toString('hex');
+    logger.warn('JWT_SECRET not set: using a random per-process secret (tokens are invalidated on restart).');
   }
+  return jwtSecret;
 }
 
 /** Default token lifetime in seconds (1 hour). */
@@ -60,6 +70,8 @@ export interface TokenPayload {
   exp: number;
   /** Optional username (present for local/SSO users, absent for API keys). */
   username?: string;
+  /** Server-side session id; tokens with a sid are valid only while the session is. */
+  sid?: string;
 }
 
 /** Shape of the `user` object decorated onto Fastify requests. */
@@ -72,6 +84,8 @@ export interface AuthUser {
   authMethod: 'jwt' | 'api-key';
   /** Username (present when authenticated via JWT with a username claim). */
   username?: string;
+  /** Session id for session-backed JWTs. */
+  sessionId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,7 +125,7 @@ function base64UrlDecode(input: string): string {
  * @returns The HMAC-SHA256 signature as a base64url string.
  */
 function sign(headerPayload: string): string {
-  const sig = createHmac('sha256', JWT_SECRET).update(headerPayload).digest();
+  const sig = createHmac('sha256', getJwtSecret()).update(headerPayload).digest();
   return base64UrlEncode(sig);
 }
 
@@ -124,14 +138,22 @@ function sign(headerPayload: string): string {
  * @param username - Optional username to embed in the token.
  * @returns A signed `header.payload.signature` JWT string.
  */
-export function createToken(userId: string, role: Role, ttlSeconds?: number, username?: string): string {
+export function createToken(
+  userId: string,
+  role: Role,
+  ttlSeconds?: number,
+  username?: string,
+  options: { sid?: string; notAfterMs?: number } = {},
+): string {
   const now = Math.floor(Date.now() / 1000);
-  const exp = now + (ttlSeconds ?? TOKEN_TTL_SECONDS);
+  let exp = now + (ttlSeconds ?? TOKEN_TTL_SECONDS);
+  if (options.notAfterMs !== undefined) exp = Math.min(exp, Math.floor(options.notAfterMs / 1000));
 
   const tokenPayload: TokenPayload = { sub: userId, role, iat: now, exp };
   if (username) {
     tokenPayload.username = username;
   }
+  if (options.sid) tokenPayload.sid = options.sid;
 
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(JSON.stringify(tokenPayload));
@@ -210,6 +232,8 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
     const token = authHeader.slice(7);
     const payload = verifyToken(token);
     if (payload) {
+      // Session-backed tokens die with their session (logout, revocation, expiry).
+      if (payload.sid && !(await activeSession(payload.sid))) return null;
       const user: AuthUser = {
         id: payload.sub,
         role: payload.role,
@@ -218,6 +242,7 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
       if (payload.username) {
         user.username = payload.username;
       }
+      if (payload.sid) user.sessionId = payload.sid;
       return user;
     }
     // Invalid token — fall through (don't try API key if Bearer was provided)
@@ -228,14 +253,18 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
   const apiKey = request.headers['x-api-key'];
   if (typeof apiKey === 'string' && apiKey.length > 0) {
     const keyInfo = await validateApiKey(apiKey);
-    if (keyInfo) {
-      return {
-        id: keyInfo.userId,
-        role: keyInfo.role,
-        authMethod: 'api-key',
-      };
-    }
-    return null;
+    if (!keyInfo) return null;
+    // A key acts for its owner, as the owner is now: not at all once the owner is
+    // deleted or disabled, and never above the owner's current role.
+    const owner = await findUserById(keyInfo.userId);
+    if (!owner || owner.status === 'disabled') return null;
+    const ownerRole = owner.role as Role;
+    return {
+      id: keyInfo.userId,
+      role: hasMinRole(ownerRole, keyInfo.role) ? keyInfo.role : ownerRole,
+      ...(owner.username ? { username: owner.username } : {}),
+      authMethod: 'api-key',
+    };
   }
 
   return null;
@@ -260,6 +289,9 @@ export const authMiddleware: preHandlerHookHandler = async (
   request: FastifyRequest,
   reply: FastifyReply,
 ) => {
+  // Already authenticated by the global onRequest hook.
+  if ((request as FastifyRequest & { user?: AuthUser }).user) return;
+
   const user = await authenticateRequest(request);
 
   if (!user) {
@@ -287,7 +319,7 @@ export const authMiddleware: preHandlerHookHandler = async (
  * app.get('/api/v1/public', { preHandler: optionalAuth }, handler);
  * ```
  */
-export const optionalAuth: preHandlerHookHandler = async (
+export const optionalAuth: preHandlerHookHandler & onRequestHookHandler = async (
   request: FastifyRequest,
   _reply: FastifyReply,
 ) => {
@@ -297,3 +329,26 @@ export const optionalAuth: preHandlerHookHandler = async (
     (request as FastifyRequest & { user: AuthUser }).user = user;
   }
 };
+
+/**
+ * Start a server-side session for a person and return its first token.
+ * Use for every interactive sign-in (password, SSO, setup, invite).
+ */
+export async function issueSessionToken(
+  user: { id: string; role: Role; username?: string },
+  request: FastifyRequest | undefined,
+  method: Session['method'],
+  provider?: string,
+): Promise<{ token: string; session: Session }> {
+  const session = await startSession(user, request, method, provider);
+  const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+  return { token, session };
+}
+
+/** Verify a token and its session (for transports outside the HTTP hooks, e.g. WebSocket). */
+export async function verifySessionToken(token: string): Promise<TokenPayload | null> {
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  if (payload.sid && !(await activeSession(payload.sid))) return null;
+  return payload;
+}

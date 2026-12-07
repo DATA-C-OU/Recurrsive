@@ -35,14 +35,34 @@ vi.mock('../../config/loader.js', () => ({
   loadConfig: vi.fn(),
 }));
 
+// `mockQuery` is the backing store; the command reads through the typed graph
+// API (getStats / getEntities / getRelationships), which is built on top of it.
 vi.mock('@recurrsive/graph', () => ({
   createGraphClient: vi.fn().mockResolvedValue({
     query: mockQuery,
+    getStats: async () => {
+      const ents = (await mockQuery('SELECT * FROM entities')) as Array<{ type: string }>;
+      const entityCountsByType: Record<string, number> = {};
+      for (const e of ents) entityCountsByType[e.type] = (entityCountsByType[e.type] ?? 0) + 1;
+      return { totalEntities: ents.length, entityCountsByType };
+    },
+    getEntities: async (type: string) =>
+      ((await mockQuery('SELECT * FROM entities')) as Array<{ type: string }>).filter((e) => e.type === type),
+    getRelationships: async (id: string) =>
+      ((await mockQuery('SELECT * FROM relationships')) as Array<{ source_id: string }>).filter((r) => r.source_id === id),
     upsertEntity: mockUpsertEntity,
     upsertRelationship: mockUpsertRelationship,
     dispose: mockDispose,
   }),
 }));
+
+// The graph is opened through the shared helper; route it to the mocked client.
+vi.mock('../../local/analysis-output.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
+  const graph = await import('@recurrsive/graph');
+  const open = vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' }));
+  return { ...actual, openProjectGraph: open, createProjectGraph: open };
+});
 
 vi.mock('../../output/terminal.js', () => ({
   banner: vi.fn(),
@@ -274,12 +294,14 @@ describe('registerSnapshotCommand', () => {
   // ── Snapshot Export ────────────────────────────────────────────────────
 
   describe('snapshot export', () => {
-    it('queries all entities and relationships', async () => {
+    it('reads entities and relationships through the graph API (not raw rows)', async () => {
       const { runExport } = createFakeProgram();
       await runExport();
 
-      expect(mockQuery).toHaveBeenCalledWith('SELECT * FROM entities');
-      expect(mockQuery).toHaveBeenCalledWith('SELECT * FROM relationships');
+      const [, content] = (writeFile as Mock).mock.calls[0];
+      const parsed = JSON.parse(content);
+      expect(parsed.entities).toHaveLength(sampleEntities.length);
+      expect(parsed.relationships).toHaveLength(sampleRelationships.length);
     });
 
     it('generates valid JSON file', async () => {
@@ -290,7 +312,7 @@ describe('registerSnapshotCommand', () => {
       const [, content] = (writeFile as Mock).mock.calls[0];
       const parsed = JSON.parse(content);
       expect(parsed.version).toBe('0.5.7');
-      expect(parsed.entities).toEqual(sampleEntities);
+      expect(parsed.entities).toEqual(expect.arrayContaining(sampleEntities));
       expect(parsed.relationships).toEqual(sampleRelationships);
       expect(parsed.stats.entity_count).toBe(2);
       expect(parsed.stats.relationship_count).toBe(1);

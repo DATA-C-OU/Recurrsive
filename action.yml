@@ -1,0 +1,55 @@
+name: Recurrsive
+description: Analyse the repository with Recurrsive, write a SARIF report, and optionally fail on a severity.
+author: Recurrsive
+branding:
+  icon: activity
+  color: purple
+
+inputs:
+  path:
+    description: Directory to analyse, relative to the workspace.
+    default: '.'
+  fail-on:
+    description: Fail the step when a finding is at or above this severity (critical, high, medium or low). Empty never fails.
+    default: ''
+  sarif:
+    description: Where to write the SARIF 2.1.0 report (upload it with github/codeql-action/upload-sarif).
+    default: recurrsive.sarif
+  analyzers:
+    description: Comma-separated analyzer IDs to run. Empty runs all of them.
+    default: ''
+
+outputs:
+  sarif:
+    description: Path of the SARIF report.
+    value: ${{ steps.analyze.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Build the Recurrsive CLI
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile --filter "@recurrsive/cli..."
+        pnpm --filter "@recurrsive/cli..." run build
+
+    - name: Analyse
+      id: analyze
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_ANALYZERS: ${{ inputs.analyzers }}
+      run: |
+        echo "sarif=$INPUT_SARIF" >> "$GITHUB_OUTPUT"
+        args=(analyze "$INPUT_PATH" --format sarif --output "$INPUT_SARIF")
+        if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
+        if [ -n "$INPUT_ANALYZERS" ]; then args+=(--analyzers "$INPUT_ANALYZERS"); fi
+        node "$GITHUB_ACTION_PATH/apps/cli/dist/bin.js" "${args[@]}"

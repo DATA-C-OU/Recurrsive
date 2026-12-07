@@ -52,6 +52,18 @@ export default [
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
       'no-console': 'off',
+      // vitest's documented pattern: importOriginal<typeof import('./mod.js')>()
+      '@typescript-eslint/consistent-type-imports': ['error', {
+        prefer: 'type-imports',
+        disallowTypeAnnotations: false,
+      }],
+    },
+  },
+  {
+    // A CLI's job is to write to stdout.
+    files: ['apps/cli/src/**/*.ts'],
+    rules: {
+      'no-console': 'off',
     },
   },
 ];

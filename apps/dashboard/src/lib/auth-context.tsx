@@ -1,9 +1,15 @@
 /**
  * @module Dashboard Auth Context
  *
- * React context + provider for authentication state management.
- * Handles JWT token storage (localStorage), login/logout, and
- * auto-refresh on mount.
+ * Holds the signed-in user. The session token itself is never visible to
+ * browser code: it lives in an HttpOnly cookie managed by the dashboard's
+ * route handlers (`/api/auth/*`), which talk to the API server.
+ *
+ * - On mount the provider asks `GET /api/auth/session` who is signed in
+ *   (the route validates the cookie with `GET /api/v1/auth/me`).
+ * - `login` posts to `/api/auth/login`, which sets the cookie.
+ * - `logout` posts to `/api/auth/logout`, which revokes the server-side
+ *   session (`POST /api/v1/auth/logout`) and clears the cookie.
  *
  * @packageDocumentation
  */
@@ -14,13 +20,11 @@ import {
   createContext,
   useCallback,
   useContext,
-
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-
-// ─── Types ───────────────────────────────────────────────────────────────────
 
 /** Role levels matching the server RBAC system. */
 export type Role = 'admin' | 'analyst' | 'viewer';
@@ -30,28 +34,34 @@ export interface AuthUser {
   readonly userId: string;
   readonly username: string;
   readonly role: Role;
+  readonly displayName?: string;
+}
+
+/** Outcome of signing out. */
+export interface LogoutResult {
+  /** True when the server confirmed the session is revoked. */
+  readonly revoked: boolean;
+  /** Why the server-side revocation could not be confirmed. */
+  readonly message: string | null;
 }
 
 /** Auth context value exposed to consumers. */
 export interface AuthContextValue {
   /** Current user, or null if not authenticated. */
   readonly user: AuthUser | null;
-  /** JWT token string, or null if not authenticated. */
-  readonly token: string | null;
-  /** Whether auth state is being resolved (initial load/refresh). */
+  /** True while the initial session check is in flight. */
   readonly loading: boolean;
+  /** True while a login request is in flight. */
+  readonly submitting: boolean;
   /** Last auth error message, or null. */
   readonly error: string | null;
   /** Authenticate with username/password. */
   login(username: string, password: string): Promise<boolean>;
-  /** Clear auth state and remove stored token. */
-  logout(): void;
+  /** End the session on the server and clear the cookie. */
+  logout(): Promise<LogoutResult>;
+  /** Re-read the session (after setup or invite acceptance set the cookie). */
+  refresh(): Promise<void>;
 }
-
-const TOKEN_KEY = 'recurrsive_token';
-const API_BASE = '/api/v1';
-
-// ─── Context ─────────────────────────────────────────────────────────────────
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -62,108 +72,132 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
-// ─── Provider ────────────────────────────────────────────────────────────────
-
-/** Decode a base64url string to a regular string (handles JWT encoding). */
-function base64UrlDecode(input: string): string {
-  // Convert base64url → standard base64
-  const base64 = input.replace(/-/g, '+').replace(/_/g, '/');
-  // Add padding if needed
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-  return atob(padded);
+interface ServerUser {
+  id?: unknown;
+  username?: unknown;
+  role?: unknown;
+  displayName?: unknown;
 }
 
-/** Parse a simple JWT payload without verification (client-side only). */
-function parseToken(token: string): AuthUser | null {
+/** Map the server's user object to `AuthUser`; null when it lacks an id or role. */
+export function toAuthUser(raw: unknown): AuthUser | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const u = raw as ServerUser;
+  if (typeof u.id !== 'string' || (u.role !== 'admin' && u.role !== 'analyst' && u.role !== 'viewer')) return null;
+  return {
+    userId: u.id,
+    username: typeof u.username === 'string' ? u.username : u.id,
+    role: u.role,
+    displayName: typeof u.displayName === 'string' ? u.displayName : undefined,
+  };
+}
+
+async function readMessage(res: Response, fallback: string): Promise<string> {
   try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payload = JSON.parse(base64UrlDecode(parts[1]));
-    if (!payload.sub || !payload.role) return null;
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
-    // username is now optional — use sub as fallback
-    return {
-      userId: payload.sub,
-      username: payload.username ?? payload.sub,
-      role: payload.role as Role,
-    };
+    const body = (await res.json()) as { message?: unknown; error?: unknown };
+    if (typeof body.message === 'string' && body.message) return body.message;
+    if (typeof body.error === 'string' && body.error) return body.error;
   } catch {
-    return null;
+    // fall through
   }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+async function fetchSession(): Promise<AuthUser | null> {
+  const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
+  if (!res.ok) throw new Error(await readMessage(res, 'Could not check the session'));
+  const body = (await res.json()) as { data?: { user?: unknown } };
+  return toAuthUser(body.data?.user);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) return null;
-    const parsed = parseToken(stored);
-    if (!parsed) { localStorage.removeItem(TOKEN_KEY); return null; }
-    return parsed;
-  });
-  const [token, setToken] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) return null;
-    const parsed = parseToken(stored);
-    return parsed ? stored : null;
-  });
-  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [resolving, setResolving] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
-    setError(null);
-    setLoading(true);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSession().then(
+      (u) => {
+        if (cancelled) return;
+        setUser(u);
+        setResolving(false);
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        setUser(null);
+        setError(err instanceof Error ? err.message : String(err));
+        setResolving(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Login failed' }));
-        setError(body.error ?? 'Login failed');
-        setLoading(false);
-        return false;
-      }
-
-      const body = await res.json();
-      const newToken = (body.data?.token ?? body.token) as string;
-      const parsed = parseToken(newToken);
-
-      if (!parsed) {
-        setError('Invalid token received');
-        setLoading(false);
-        return false;
-      }
-
-      localStorage.setItem(TOKEN_KEY, newToken);
-      // Also set as cookie for Next.js middleware (server-side auth)
-      document.cookie = `${TOKEN_KEY}=${newToken}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax${typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : ''}`;
-      setToken(newToken);
-      setUser(parsed);
-      setLoading(false);
-      return true;
+      setUser(await fetchSession());
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
-      setLoading(false);
-      return false;
+      setUser(null);
+      setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    // Clear the auth cookie
-    document.cookie = `${TOKEN_KEY}=; path=/; max-age=0`;
-    setToken(null);
+  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) {
+        setError(await readMessage(res, 'Sign-in failed'));
+        return false;
+      }
+      const body = (await res.json()) as { data?: { user?: unknown } };
+      const signedIn = toAuthUser(body.data?.user) ?? (await fetchSession());
+      if (!signedIn) {
+        setError('Signed in, but the server did not return the user.');
+        return false;
+      }
+      setUser(signedIn);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? `Network error: ${err.message}` : 'Network error');
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
+  const logout = useCallback(async (): Promise<LogoutResult> => {
+    let result: LogoutResult = { revoked: false, message: 'The dashboard could not be reached to sign out.' };
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
+      if (res.ok) {
+        const body = (await res.json()) as { data?: { revoked?: boolean; message?: string | null } };
+        result = { revoked: body.data?.revoked === true, message: body.data?.message ?? null };
+      } else {
+        result = { revoked: false, message: await readMessage(res, 'Sign-out failed') };
+      }
+    } catch {
+      // keep the default result
+    }
     setUser(null);
     setError(null);
+    return result;
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, error, login, logout }),
-    [user, token, loading, error, login, logout],
+    () => ({ user, loading: resolving, submitting, error, login, logout, refresh }),
+    [user, resolving, submitting, error, login, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

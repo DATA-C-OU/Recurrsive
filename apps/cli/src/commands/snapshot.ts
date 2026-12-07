@@ -15,12 +15,10 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import type { Command } from 'commander';
-import type { Entity, Relationship } from '@recurrsive/core';
-import {
-  createGraphClient,
-  type ExtendedGraphClient,
-} from '@recurrsive/graph';
+import type { Entity, EntityType, Relationship } from '@recurrsive/core';
+import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
+import { createProjectGraph, openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
   banner,
   header,
@@ -75,25 +73,19 @@ export interface Snapshot {
  *
  * @returns The graph client, project root, and config.
  */
-async function getGraphClient(): Promise<{
+async function getGraphClient(create: boolean): Promise<{
   client: ExtendedGraphClient;
   projectRoot: string;
   projectName: string;
 }> {
   const { config, projectRoot } = await loadConfig();
-  const dbPath =
-    config.graph.connection_string ??
-    resolve(projectRoot, '.recurrsive', 'graph.db');
-
-  const client = await createGraphClient({
-    provider: config.graph.provider,
-    sqlitePath: config.graph.provider === 'sqlite' ? dbPath : undefined,
-    connectionString:
-      config.graph.provider === 'postgresql_age'
-        ? config.graph.connection_string
-        : undefined,
-    autoMigrate: false,
-  });
+  const outputDir = outputDirOf(config, projectRoot);
+  const client = create
+    ? await createProjectGraph(outputDir)
+    : await openProjectGraph(outputDir);
+  if (!client) {
+    throw new Error('No knowledge graph found. Run `recurrsive analyze` first.');
+  }
 
   const projectName = basename(projectRoot);
 
@@ -101,29 +93,38 @@ async function getGraphClient(): Promise<{
 }
 
 /**
- * Read all entities from the graph via raw SQL query.
+ * Read all entities through the graph client, so JSON columns come back as
+ * objects (a raw `SELECT *` would return them as strings and a re-import
+ * would double-encode them).
  *
  * @param client - The graph client.
  * @returns Array of all entities.
  */
 async function getAllEntities(client: ExtendedGraphClient): Promise<Entity[]> {
-  const rows = (await client.query('SELECT * FROM entities')) as Entity[];
-  return rows;
+  const stats = await client.getStats();
+  const entities: Entity[] = [];
+  for (const type of Object.keys(stats.entityCountsByType)) {
+    entities.push(...(await client.getEntities(type as EntityType)));
+  }
+  return entities;
 }
 
 /**
- * Read all relationships from the graph via raw SQL query.
+ * Read all relationships through the graph client (deduplicated).
  *
  * @param client - The graph client.
+ * @param entities - All entities of the graph.
  * @returns Array of all relationships.
  */
 async function getAllRelationships(
   client: ExtendedGraphClient,
+  entities: Entity[],
 ): Promise<Relationship[]> {
-  const rows = (await client.query(
-    'SELECT * FROM relationships',
-  )) as Relationship[];
-  return rows;
+  const byId = new Map<string, Relationship>();
+  for (const entity of entities) {
+    for (const rel of await client.getRelationships(entity.id, 'out')) byId.set(rel.id, rel);
+  }
+  return [...byId.values()];
 }
 
 /**
@@ -194,7 +195,7 @@ export function registerSnapshotCommand(program: Command): void {
       let client: ExtendedGraphClient | null = null;
 
       try {
-        const result = await getGraphClient();
+        const result = await getGraphClient(false);
         client = result.client;
 
         banner();
@@ -205,7 +206,7 @@ export function registerSnapshotCommand(program: Command): void {
         const entities = await getAllEntities(client);
 
         info('Reading relationships from knowledge graph...');
-        const relationships = await getAllRelationships(client);
+        const relationships = await getAllRelationships(client, entities);
 
         if (entities.length === 0 && relationships.length === 0) {
           error(
@@ -264,6 +265,7 @@ export function registerSnapshotCommand(program: Command): void {
         error(
           `Export failed: ${err instanceof Error ? err.message : String(err)}`,
         );
+        process.exitCode = 1;
         info(
           `Ensure you have run ${bold(cyan('recurrsive analyze'))} first.`,
         );
@@ -324,7 +326,7 @@ export function registerSnapshotCommand(program: Command): void {
         console.log('');
 
         // Connect to graph
-        const result = await getGraphClient();
+        const result = await getGraphClient(true);
         client = result.client;
 
         // Upsert entities
@@ -358,6 +360,7 @@ export function registerSnapshotCommand(program: Command): void {
         error(
           `Import failed: ${err instanceof Error ? err.message : String(err)}`,
         );
+        process.exitCode = 1;
       } finally {
         if (client) {
           await client.dispose();

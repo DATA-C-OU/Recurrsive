@@ -24,6 +24,8 @@ export interface ErrorResponse {
   message: string;
   statusCode: number;
   requestId?: string;
+  /** Machine-readable reason, when the server has one (e.g. UNKNOWN_PROJECT). */
+  code?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,6 +43,24 @@ export interface ErrorResponse {
  *
  * @param app - The Fastify instance.
  */
+/** "Field "status" must be one of: a, b." for an enum failure, else null. */
+function enumError(error: FastifyError): string | null {
+  const v = error.validation?.find((x) => x.keyword === 'enum');
+  const allowed = v?.params?.['allowedValues'];
+  if (!v || !Array.isArray(allowed)) return null;
+  const field = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
+  return `${field ? `Field "${field}"` : 'The value'}${error.validationContext ? ` in the ${error.validationContext}` : ''} must be one of: ${allowed.join(', ')}.`;
+}
+
+/** "body must have required property 'x'" → `Field "x" is required in the body.` */
+function requiredError(error: FastifyError): string | null {
+  const v = error.validation?.find((x) => x.keyword === 'required');
+  const missing = v?.params?.['missingProperty'];
+  if (!v || typeof missing !== 'string') return null;
+  const parent = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
+  return `Field "${parent ? `${parent}.${missing}` : missing}" is required${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
+}
+
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
@@ -51,7 +71,23 @@ export function registerErrorHandler(app: FastifyInstance): void {
       let errorType = 'Internal Server Error';
       let message = 'An unexpected error occurred';
 
-      if (statusCode >= 400 && statusCode < 500) {
+      const unknownField = error.validation?.find((v) => v.keyword === 'additionalProperties')?.params?.['additionalProperty'];
+      if (error.validation && typeof unknownField === 'string') {
+        // Name the field: "body must NOT have additional properties" does not say which one
+        statusCode = 400;
+        errorType = 'Validation Error';
+        message = `Unknown field "${unknownField}"${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
+      } else if (error.validation && enumError(error)) {
+        // Name the field and the values it takes: "must be equal to one of the allowed values" says neither
+        statusCode = 400;
+        errorType = statusCodeName(400);
+        message = enumError(error)!;
+      } else if (error.validation && requiredError(error)) {
+        // Name the field in a sentence, as for the two cases above
+        statusCode = 400;
+        errorType = statusCodeName(400);
+        message = requiredError(error)!;
+      } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
         errorType = statusCodeName(statusCode);
         message = error.message;
@@ -80,6 +116,8 @@ export function registerErrorHandler(app: FastifyInstance): void {
         message,
         statusCode,
         requestId,
+        // Our own machine-readable codes (UNKNOWN_PROJECT, ...) for client errors; never Fastify's internals
+        ...(statusCode < 500 && error.code && !error.code.startsWith('FST_') ? { code: error.code } : {}),
       };
 
       reply.status(statusCode).send(response);

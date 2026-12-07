@@ -1,19 +1,13 @@
 /**
  * @module queries/builders
  *
- * Reusable query builder functions that produce either Cypher (for
- * PostgreSQL + Apache AGE) or SQL (for SQLite) query strings.
- *
- * All builder functions accept a `dialect` parameter to select the
- * output format.
+ * Reusable, parameterized graph queries for the SQLite graph store
+ * (recursive CTEs over the `entities` and `relationships` tables).
  *
  * @packageDocumentation
  */
 
-/** Supported query dialects. */
-export type QueryDialect = 'cypher' | 'sql';
-
-/** A parameterized query: SQL/Cypher string with bind parameters. */
+/** A parameterized SQL query with positional (`?`) bind parameters. */
 export interface ParameterizedQuery {
   sql: string;
   params: unknown[];
@@ -22,18 +16,6 @@ export interface ParameterizedQuery {
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Wrap a Cypher expression in the AGE `cypher()` function call so it
- * can be executed as a regular SQL query against PostgreSQL.
- *
- * @param cypher - Raw Cypher query body.
- * @param returnColumns - Column aliases for the `AS (...)` clause.
- * @returns Full SQL statement for AGE.
- */
-function wrapAge(cypher: string, returnColumns = 'result agtype'): string {
-  return `SELECT * FROM cypher('recurrsive', $$ ${cypher} $$) AS (${returnColumns});`;
-}
 
 // ---------------------------------------------------------------------------
 // Query Builders
@@ -45,24 +27,12 @@ function wrapAge(cypher: string, returnColumns = 'result agtype'): string {
  *
  * @param functionId - UUID of the starting function entity.
  * @param maxDepth - Maximum traversal depth (default `5`).
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findCallChain(
   functionId: string,
-  maxDepth: number = 5,
-  dialect: QueryDialect = 'cypher',
+  maxDepth: number = 5
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH path = (f:function {id: $1})-[:calls*1..${maxDepth}]->(target) RETURN path`,
-        'path agtype',
-      ),
-      params: [functionId],
-    };
-  }
-
   // SQLite: recursive CTE following calls relationships
   return {
     sql: `
@@ -88,23 +58,11 @@ ORDER BY cc.depth;`.trim(),
  * following `depends_on`, `imports`, and `references` edges.
  *
  * @param entityId - UUID of the root entity.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findDependencyTree(
-  entityId: string,
-  dialect: QueryDialect = 'cypher',
+  entityId: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH path = (root {id: $1})-[:depends_on|imports|references*]->(dep) RETURN path`,
-        'path agtype',
-      ),
-      params: [entityId],
-    };
-  }
-
   return {
     sql: `
 WITH RECURSIVE dep_tree(entity_id, depth, path) AS (
@@ -131,23 +89,11 @@ ORDER BY dt.depth;`.trim(),
  * agents it delegates to.
  *
  * @param agentId - UUID of the agent entity.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findAIWorkflow(
-  agentId: string,
-  dialect: QueryDialect = 'cypher',
+  agentId: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH (a:agent {id: $1})-[r:uses_model|uses_tool|has_prompt|invokes_agent|retrieves_from|embeds_with|evaluates_with]->(target) RETURN a, r, target`,
-        'agent agtype, rel agtype, target agtype',
-      ),
-      params: [agentId],
-    };
-  }
-
   return {
     sql: `
 SELECT e.*, r.type AS rel_type, r.id AS rel_id, r.properties AS rel_properties,
@@ -168,23 +114,11 @@ WHERE e.id = ?
  * are never called by anything else within a given repository.
  *
  * @param repoId - UUID of the repository entity.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findDeadCode(
-  repoId: string,
-  dialect: QueryDialect = 'cypher',
+  repoId: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH (repo:repository {id: $1})-[:contains*]->(f:function) WHERE NOT EXISTS { MATCH ()-[:calls]->(f) } RETURN f`,
-        'f agtype',
-      ),
-      params: [repoId],
-    };
-  }
-
   return {
     sql: `
 WITH repo_functions AS (
@@ -220,23 +154,11 @@ WHERE NOT EXISTS (
  * repository.
  *
  * @param repoId - UUID of the repository entity.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findCircularDeps(
-  repoId: string,
-  dialect: QueryDialect = 'cypher',
+  repoId: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH path = (a)-[:depends_on|imports*2..10]->(a) WHERE EXISTS { MATCH (repo:repository {id: $1})-[:contains*]->(a) } RETURN path`,
-        'path agtype',
-      ),
-      params: [repoId],
-    };
-  }
-
   // SQLite: find cycles via recursive CTE with path tracking, scoped to repo
   return {
     sql: `
@@ -277,23 +199,11 @@ ORDER BY dw.depth;`.trim(),
  * Build a query to find all prompts associated with a specific agent.
  *
  * @param agentId - UUID of the agent entity.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findAllPromptsForAgent(
-  agentId: string,
-  dialect: QueryDialect = 'cypher',
+  agentId: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH (a:agent {id: $1})-[:has_prompt]->(p:prompt) RETURN p`,
-        'p agtype',
-      ),
-      params: [agentId],
-    };
-  }
-
   return {
     sql: `
 SELECT p.*
@@ -311,22 +221,10 @@ ORDER BY p.name;`.trim(),
  * Build a query to find all model usage across the graph — which
  * agents or functions use which models.
  *
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findModelUsage(
-  dialect: QueryDialect = 'cypher',
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    return {
-      sql: wrapAge(
-        `MATCH (consumer)-[:uses_model]->(m:model) RETURN consumer, m`,
-        'consumer agtype, model agtype',
-      ),
-      params: [],
-    };
-  }
-
   return {
     sql: `
 SELECT c.id AS consumer_id, c.type AS consumer_type, c.name AS consumer_name,
@@ -348,25 +246,12 @@ ORDER BY m.name, c.name;`.trim(),
  *
  * @param pattern - Search pattern (uses `LIKE`/`CONTAINS` semantics).
  * @param entityType - Optional entity type filter.
- * @param dialect - Target dialect.
  * @returns Parameterized query object.
  */
 export function findEntitiesByPattern(
   pattern: string,
-  entityType?: string,
-  dialect: QueryDialect = 'cypher',
+  entityType?: string
 ): ParameterizedQuery {
-  if (dialect === 'cypher') {
-    const typeFilter = entityType ? `:${entityType}` : '';
-    return {
-      sql: wrapAge(
-        `MATCH (n${typeFilter}) WHERE n.name =~ $1 OR n.qualified_name =~ $1 RETURN n`,
-        'n agtype',
-      ),
-      params: [`.*${pattern}.*`],
-    };
-  }
-
   const likePattern = `%${pattern}%`;
 
   if (entityType) {

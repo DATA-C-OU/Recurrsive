@@ -1,6 +1,18 @@
 # Recurrsive — Product Strategy
 
+> **A draft, not decided.** Positioning, the open-core boundary and pricing
+> are open decisions for the owner (`docs/ROADMAP.md`, "Open decisions"). The
+> marketplace and cloud sections below are ideas, not products. What exists
+> today: `README.md`.
+
 ## Positioning
+
+> The positioning below is an aspiration for the owner to decide, not a
+> description of the product. What exists: Recurrsive analyses TypeScript,
+> JavaScript and Python repositories (and their calls to language models),
+> ranks improvements by severity × confidence × occurrences per hour of
+> effort, quantifies impact only from evidence, and verifies fixes by
+> re-analysis (`README.md`).
 
 **Recurrsive** is an **Engineering Intelligence Platform**.
 
@@ -54,9 +66,9 @@ This graph, continuously updated, IS the digital twin.
 
 | Phase | Package | Status |
 |---|---|---|
-| **Collect** | `@recurrsive/collectors`, `@recurrsive/graph` | ✅ Built (14 collectors: Git, Docs, Environment, CICD, Database, GitHub, GitLab, OpenTelemetry, CloudCost, ErrorTracking, APM, Langfuse, Arize, Helicone) |
-| **Understand** | `@recurrsive/parsers`, `@recurrsive/analyzers` | ✅ Built (13 analyzers, 89+ rules) |
-| **Reason** | `@recurrsive/reasoning` | ✅ Built (19 specialists, debate protocol) |
+| **Collect** | `@recurrsive/engine`, `@recurrsive/graph` | ✅ Repository facts from the code (TypeScript compiler, tree-sitter for Python) into a SQLite graph; production metrics from a Prometheus endpoint. ❌ Per-call LLM usage (Langfuse, Helicone, OpenTelemetry), git history, databases, cloud cost: not built (the earlier collectors package was never wired in and was removed) |
+| **Understand** | `@recurrsive/analyzers` | ✅ 11 analyzers, 41 rules, each with its precision and basis |
+| **Reason** | `@recurrsive/reasoning` | ✅ Explanations only: a model rewrites each top opportunity's evidence into a fix plan, validated and grounded (the 19-specialist debate was removed: it invented findings) |
 | **Evolve** | `@recurrsive/opportunities` | ✅ Built (lifecycle, SARIF, reports) |
 
 ---
@@ -85,16 +97,17 @@ Recommendations without evidence are not recommendations — they are guesses.
 
 The foundation. Free forever.
 
-- Collectors (Git, docs, AI patterns)
-- Knowledge graph (Apache AGE / SQLite)
-- 13 built-in analyzers
-- Multi-agent reasoning engine
-- Opportunity management + SARIF export
-- Policy engine
-- CLI (28 commands)
-- MCP Server (42 tools, 21 prompts, 16 resources)
-- REST + WebSocket API
-- Plugin SDK for custom analyzers/collectors
+What the repository contains today (2026-12-06):
+
+- One analysis pipeline (`packages/engine`): TypeScript-compiler and
+  tree-sitter extraction, a SQLite knowledge graph per project
+- 41 rules in 11 analyzers, each with its precision and basis
+- Explanations by a language model, optional and labelled (no scores from it)
+- Opportunity lifecycle with verified outcomes; SARIF 2.1.0, Markdown, HTML,
+  JSON and CSV reports
+- Policy engine with five built-in policy sets
+- CLI (22 commands), MCP server (27 tools, 14 prompts, 11 resources)
+- REST + WebSocket API server and the dashboard
 
 ### Tier 2: Recurrsive Enterprise (Commercial License)
 
@@ -147,65 +160,33 @@ The 3-tier model is enforced at runtime through environment variables and codeba
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to disable SSO, multi-tenant, secrets, and data masking routes |
-| `ENABLE_ECOSYSTEM` | `true` (enabled) | Set to `false` to disable cloud, marketplace, and partner routes |
+| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to turn off the SSO routes (the only gated routes) |
 
 ### Codebase Boundary Map
 
 ```
 recurrsive/
-├── packages/               ← ALL packages are Tier 1 OSS (Apache 2.0)
-│   ├── core/               ← Type system, schemas
-│   ├── graph/              ← Knowledge graph engine
-│   ├── collectors/         ← 14 data collectors
-│   ├── parsers/            ← Code analysis
-│   ├── analyzers/          ← 13 analysis engines
-│   ├── reasoning/          ← Multi-agent reasoning
-│   ├── opportunities/      ← Opportunity lifecycle
-│   ├── policy/             ← Policy engine
-│   └── presentation/       ← Reports & notifications
+├── packages/               ← all Apache 2.0
+│   ├── core/               ← types and schemas
+│   ├── engine/             ← analyzeProject(): extraction, the one pipeline
+│   ├── graph/              ← SQLite knowledge graph
+│   ├── analyzers/          ← 41 rules in 11 analyzers
+│   ├── opportunities/      ← ranking, lifecycle, outcomes
+│   ├── reasoning/          ← optional explanations by a language model
+│   ├── policy/             ← policy engine and built-in sets
+│   └── presentation/       ← reports
 │
 ├── apps/
-│   ├── cli/                ← Tier 1 OSS — downloadable CLI
-│   ├── mcp/                ← Tier 1 OSS — MCP server for AI assistants
-│   ├── server/             ← Mixed — serves all tiers from one process
-│   │   └── src/routes/
-│   │       ├── analysis.ts         ← Tier 1 (26 route files)
-│   │       ├── sso.ts              ← Tier 2 Enterprise (gated)
-│   │       ├── multi-tenant.ts     ← Tier 2 Enterprise (gated)
-│   │       ├── secrets.ts          ← Tier 2 Enterprise (gated)
-│   │       ├── data-masking.ts     ← Tier 2 Enterprise (gated)
-│   │       ├── cloud.ts            ← Tier 3 Ecosystem (gated)
-│   │       ├── marketplace.ts      ← Tier 3 Ecosystem (gated)
-│   │       └── partners.ts         ← Tier 3 Ecosystem (gated)
-│   │
-│   ├── dashboard/          ← Tier 1 OSS — but includes pages for all tiers
-│   │                         (Enterprise/Cloud pages show "feature unavailable"
-│   │                          when their tier is disabled)
-│   │
-│   └── website/            ← NOT part of downloadable OSS
-│                             Marketing site for recurrsive.dev
-│                             Static content with optional API integration
+│   ├── cli/                ← the `recurrsive` command
+│   ├── mcp/                ← MCP server for AI assistants
+│   ├── server/             ← API server; SSO routes gated by ENABLE_ENTERPRISE
+│   ├── dashboard/          ← web interface for the server
+│   └── website/            ← marketing site and docs (deployed separately)
 ```
 
-### What Ships in the OSS Download
-
-The downloadable OSS package includes ALL code in the monorepo, but:
-
-1. **Tier 2 & 3 routes are disabled** when their env vars are set to `false`
-2. **The website app** (`apps/website/`) is included in the repo but is NOT part of the standard `docker compose up` deployment — it's deployed separately as the marketing site
-3. **Dashboard pages** for disabled tiers show a clear "Feature requires Enterprise/Cloud" message
-
-### What Runs as Ecosystem Services
-
-These services are NOT part of the self-hosted OSS deployment:
-
-| Service | Location | Deployment |
-|---|---|---|
-| **recurrsive.dev** (marketing site) | `apps/website/` | Separate Vercel/Netlify deployment |
-| **Recurrsive Cloud** (managed SaaS) | `apps/server/` with `ENABLE_ECOSYSTEM=true` | Managed infrastructure |
-| **Marketplace** (extension catalog) | Server route + website page | Part of Cloud deployment |
-| **Partner Program** | Server route + website page | Part of Cloud deployment |
+Nothing in the repository is gated by a commercial licence yet: the
+open-core boundary is an open decision. Cloud, marketplace and partner
+services do not exist; they are ideas in the tiers above.
 
 ---
 
@@ -270,22 +251,22 @@ That synthesis — connecting code, architecture, runtime, AI behavior, cost, an
 
 | Area | Feasibility | Status |
 |---|---|---|
-| Repository analysis | Very High | ✅ Built |
-| Architecture understanding | High | ✅ Built |
-| AI application understanding | High | ✅ Built (Langfuse, Arize, Helicone collectors) |
-| Production telemetry | Very High | ✅ Built (OpenTelemetry, APM, ErrorTracking collectors) |
-| Database/schema analysis | Very High | ✅ Built (Database collector) |
-| Cost optimization | High | ⚠️ Analyzer exists, billing integration needed |
-| Performance recommendations | High | ✅ Built |
-| Security recommendations | High | ✅ Built |
-| Automatic experiments | High | ⚠️ Types ready, execution engine needed |
-| Digital twin | Medium-High | ✅ Knowledge graph IS the twin |
-| Business reasoning | Medium | 🔶 Deferred — requires business data collectors |
-| Fully autonomous evolution | Low today | 🔶 Deferred — execution is Phase 3+ |
-| Marketing website | High | ✅ Built (23 pages, glassmorphism design) |
-| Marketplace | High | ✅ Built (UI + API, CRUD plugin management) |
-| Cloud offering | High | ✅ Built (landing + dashboard + billing pages) |
-| Partner program | High | ✅ Built (directory + certifications + application) |
+| Repository analysis | Very High | ✅ Built (TypeScript, JavaScript, Python parsed; other files inventoried) |
+| Architecture understanding | High | ✅ Import graph, cycles, complexity, module size; calls between functions are not extracted |
+| AI application understanding | High | ✅ Model calls from the code (timeouts, output caps, validation, retired models, observability); ❌ per-call usage from Langfuse, Helicone or OpenTelemetry not read |
+| Production telemetry | Very High | ⚠️ A Prometheus endpoint is read (alerts firing, measured AI spend); traces and APM are not |
+| Database/schema analysis | Very High | ⚠️ Destructive migrations only; no live database is read |
+| Cost optimization | High | ⚠️ One impact quantified from measured AI spend; no billing integration |
+| Performance recommendations | High | ✅ Built (static rules) |
+| Security recommendations | High | ✅ Built (static rules) |
+| Automatic experiments | High | ❌ Not built (simulation and experiment code was removed: it invented results) |
+| Digital twin | Medium-High | ❌ Not a twin: the knowledge graph holds the code's structure, not its behaviour |
+| Business reasoning | Medium | 🔶 Deferred: requires business data |
+| Fully autonomous evolution | Low today | 🔶 Deferred: execution is Phase 3+ |
+| Marketing website | High | ✅ Built (the product, documentation, changelog, legal pages) |
+| Marketplace | High | ❌ Not built (an earlier marketplace page held no real extensions and was removed) |
+| Cloud offering | High | ❌ Not built: self-hosted only |
+| Partner program | High | ❌ Not built |
 
 ---
 
@@ -293,7 +274,7 @@ That synthesis — connecting code, architecture, runtime, AI behavior, cost, an
 
 1. **Cross-organization learning** — Valid at scale but raises privacy/trust concerns. Deferred.
 2. **Full lifecycle execution** (auto-PRs, auto-deploys) — Types ready, but trust must be earned before automation.
-3. **Marketplace backend** — UI and API exist (33 extensions). Backend for real submissions/reviews at scale deferred.
+3. **Marketplace** — not built. An earlier page listed extensions that did not exist and was removed.
 4. **Network effects** — Premature. Build single-tenant value first.
 5. **Benchmarking** — Needs scale. Interesting at 1000+ customers.
 

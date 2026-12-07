@@ -1,212 +1,154 @@
 /**
  * @module @recurrsive/cli/commands/notifications
  *
- * `recurrsive notifications` — Manage notification channels.
+ * `recurrsive notifications` — notification channels on the server.
  *
- * Provides subcommands for listing channels, testing notifications,
- * and viewing notification history.
+ * Server endpoints:
+ * - `GET  /api/v1/notifications/channels` — available channels
+ * - `POST /api/v1/notifications/test`     — send a test message (admin role)
+ * - `GET  /api/v1/notifications/history`  — last 50 notifications
  *
  * @packageDocumentation
  */
 
-import { apiRequest } from '../config.js';
 import type { Command } from 'commander';
-import {
-  header,
-  info,
-  error,
-  bold,
-  cyan,
-  green,
-  yellow,
-  dim,
-  table,
-} from '../output/terminal.js';
+import { apiGet, apiPost } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, error, success, bold, cyan, green, red, dim, table } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+/** Slack is the channel events are posted to; other HTTP endpoints are webhooks (`recurrsive webhooks`). */
+type ChannelType = 'slack';
+const CHANNELS: ChannelType[] = ['slack'];
 
-/** Supported notification channel. */
-type ChannelType = 'console' | 'slack' | 'http';
-
-/** Notification channel configuration. */
-interface NotificationChannel {
-  type: ChannelType;
-  name: string;
-  enabled: boolean;
-  config_required: string[];
+/** `GET /api/v1/notifications/channels` item. */
+interface ChannelInfo {
+  channel: ChannelType;
   description: string;
+  configured: boolean;
+  config_hint: string;
 }
 
-/** Notification history entry. */
-interface NotificationEntry {
+/** Notification history record. */
+interface NotificationRecord {
   id: string;
   channel: ChannelType;
-  title: string;
-  severity: string;
+  message: string;
   sent_at: string;
-  status: 'delivered' | 'failed';
+  status: 'sent' | 'failed';
+  error?: string;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
+/** `POST /api/v1/notifications/test` response (not enveloped). */
+interface TestResult {
+  status: 'sent' | 'failed';
+  channel: ChannelType;
+  message: string;
+  error?: string;
+}
 
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
-
-/**
- * Register the `notifications` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+/** Register the `notifications` command on the Commander program. */
 export function registerNotificationsCommand(program: Command): void {
   const notif = program
     .command('notifications')
     .alias('notify')
-    .description('Manage notification channels (Slack, HTTP, console)');
+    .description('Notification channel (Slack)');
 
   // ── notifications channels ──────────────────────────────────────────
   notif
     .command('channels')
-    .description('List available notification channels')
+    .description('List notification channels and whether they are configured')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
+      let channels: ChannelInfo[];
       try {
-        let channels: NotificationChannel[];
-        try {
-          const data = await apiRequest('/api/v1/notifications/channels') as { channels: NotificationChannel[] };
-          channels = data.channels;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(channels, null, 2));
-          return;
-        }
-
-        header('Notification Channels');
-
-        const rows = channels.map(ch => [
-          ch.enabled ? green('●') : dim('○'),
-          bold(ch.name),
-          ch.type,
-          ch.description,
-          ch.config_required.length > 0
-            ? dim(ch.config_required.join(', '))
-            : green('none'),
-        ]);
-
-        console.log(table(
-          ['', 'Name', 'Type', 'Description', 'Config Required'],
-          rows,
-        ));
-
-        info(`\n${dim('Use')} ${cyan('recurrsive notifications test <channel>')} ${dim('to send a test notification')}`);
+        channels = await apiGet<ChannelInfo[]>('/api/v1/notifications/channels');
       } catch (err) {
-        error(`Failed to list channels: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not list channels', err);
+        return;
       }
+      if (opts.json) {
+        console.log(JSON.stringify(channels, null, 2));
+        return;
+      }
+      header('Notification Channels');
+      console.log(table(
+        ['', 'Channel', 'Description', 'Configuration'],
+        channels.map((c) => [c.configured ? green('●') : dim('○'), bold(c.channel), c.description, dim(c.config_hint)]),
+      ));
+      console.log('');
+      info(`${dim('Send a test with')} ${cyan('recurrsive notifications test <channel> [--url <url>]')}`);
     });
 
   // ── notifications test ──────────────────────────────────────────────
   notif
     .command('test <channel>')
-    .description('Send a test notification on a channel')
-    .option('--url <url>', 'Webhook URL (for slack/http channels)')
+    .description('Send a test notification (admin role)')
+    .option('--url <url>', 'Slack incoming-webhook URL to test (default: the server\'s SLACK_WEBHOOK_URL)')
     .option('--json', 'Output as JSON')
     .action(async (channel: string, opts: { url?: string; json?: boolean }) => {
-      const validChannels: ChannelType[] = ['console', 'slack', 'http'];
-      if (!validChannels.includes(channel as ChannelType)) {
-        error(`Invalid channel "${channel}". Valid channels: ${validChannels.join(', ')}`);
+      if (!CHANNELS.includes(channel as ChannelType)) {
+        error(`Invalid channel "${channel}". Valid channels: ${CHANNELS.join(', ')}`);
         process.exitCode = 1;
         return;
       }
+      const body: { channel: string; config?: { webhookUrl?: string } } = { channel };
+      if (opts.url) body.config = { webhookUrl: opts.url };
 
+      let result: TestResult;
       try {
-        let result: { status: string; channel: string; message: string };
-        try {
-          const body: Record<string, unknown> = { channel };
-          if (opts.url) {
-            body['config'] = { webhookUrl: opts.url, url: opts.url };
-          }
-          result = await apiRequest('/api/v1/notifications/test', {
-            method: 'POST',
-            body: JSON.stringify(body),
-          }) as typeof result;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(result, null, 2));
-          return;
-        }
-
-        header('Test Notification');
-        header(`Channel: ${bold(channel)}`);
-        info(`${green('✔')} ${result.message}`);
+        result = await apiPost<TestResult>('/api/v1/notifications/test', body);
       } catch (err) {
-        error(`Failed to send test notification: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not send the test notification', err);
+        return;
       }
+      if (opts.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else if (result.status === 'sent') {
+        success(`Test notification delivered on ${bold(channel)}.`);
+      } else {
+        error(`Delivery on ${bold(channel)} failed: ${result.error ?? 'no reason given'}`);
+      }
+      if (result.status !== 'sent') process.exitCode = 1;
     });
 
   // ── notifications history ───────────────────────────────────────────
   notif
     .command('history')
-    .description('View recent notification history')
+    .description('Show recent notifications')
     .option('--limit <n>', 'Maximum entries to show', '20')
-    .option('--channel <type>', 'Filter by channel type')
+    .option('--channel <type>', 'Only this channel')
     .option('--json', 'Output as JSON')
     .action(async (opts: { limit: string; channel?: string; json?: boolean }) => {
+      let records: NotificationRecord[];
       try {
-        let entries: NotificationEntry[];
-        try {
-          const params = new URLSearchParams();
-          params.set('limit', opts.limit);
-          if (opts.channel) params.set('channel', opts.channel);
-          const data = await apiRequest(`/api/v1/notifications/history?${params}`) as { notifications: NotificationEntry[] };
-          entries = data.notifications;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(entries, null, 2));
-          return;
-        }
-
-        header('Notification History');
-
-        if (entries.length === 0) {
-          info(dim('No notifications sent yet.'));
-          return;
-        }
-
-        const rows = entries.map(e => [
-          e.status === 'delivered' ? green('✔') : '\u001b[31m✗\u001b[0m',
-          bold(e.title),
-          e.channel,
-          e.severity,
-          e.sent_at.replace('T', ' ').replace(/\.\d+Z$/, 'Z'),
-        ]);
-
-        console.log(table(
-          ['', 'Title', 'Channel', 'Severity', 'Sent At'],
-          rows,
-        ));
-
-        info(`\n${dim(`Showing ${entries.length} notification(s)`)}`);
+        records = await apiGet<NotificationRecord[]>('/api/v1/notifications/history');
       } catch (err) {
-        error(`Failed to retrieve history: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
+        reportApiError('Could not load notification history', err);
+        return;
       }
+      const shown = records
+        .filter((r) => !opts.channel || r.channel === opts.channel)
+        .slice(0, Math.max(1, parseInt(opts.limit, 10) || 20));
+      if (opts.json) {
+        console.log(JSON.stringify(shown, null, 2));
+        return;
+      }
+      header('Notification History');
+      if (shown.length === 0) {
+        info('No notifications recorded.');
+        return;
+      }
+      console.log(table(
+        ['', 'Sent at', 'Channel', 'Message', 'Error'],
+        shown.map((r) => [
+          r.status === 'sent' ? green('✔') : red('✖'),
+          dim(r.sent_at),
+          r.channel,
+          r.message,
+          r.error ? red(r.error) : '',
+        ]),
+      ));
+      console.log('');
+      info(dim(`Showing ${shown.length} notification(s)`));
     });
 }

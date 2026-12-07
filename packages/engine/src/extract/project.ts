@@ -1,0 +1,315 @@
+/**
+ * Project-level facts: package manifests and lockfiles, documentation,
+ * CI pipelines, container images and database migrations.
+ */
+
+import { posix } from 'node:path';
+import yaml from 'js-yaml';
+import ts from 'typescript';
+import type { ApiSpecFact, CiFact, ContainerFact, DocFact, MigrationFact, PackageFact } from '@recurrsive/core';
+import type { InventoryEntry } from '../inventory.js';
+
+const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
+  'pnpm-lock.yaml': 'npm', 'package-lock.json': 'npm', 'yarn.lock': 'npm', 'bun.lockb': 'npm', 'bun.lock': 'npm',
+  'npm-shrinkwrap.json': 'npm',
+  'poetry.lock': 'pypi', 'uv.lock': 'pypi', 'Pipfile.lock': 'pypi', 'pdm.lock': 'pypi',
+  'go.sum': 'go',
+};
+
+function dirOf(path: string): string {
+  const d = posix.dirname(path);
+  return d === '.' ? '' : d;
+}
+
+function ancestors(dir: string): string[] {
+  const out = [dir];
+  let d = dir;
+  while (d !== '') {
+    d = dirOf(d);
+    out.push(d);
+  }
+  return out;
+}
+
+function record(v: unknown): Record<string, string> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v)) if (typeof val === 'string') out[k] = val;
+  return out;
+}
+
+function lockfileFor(dir: string, ecosystem: PackageFact['ecosystem'], lockfiles: Map<string, string[]>): string | undefined {
+  for (const d of ancestors(dir)) {
+    const names = lockfiles.get(d) ?? [];
+    const hit = names.find((n) => LOCKFILES[n] === ecosystem);
+    if (hit) return d ? `${d}/${hit}` : hit;
+  }
+  return undefined;
+}
+
+function parsePyproject(text: string): { name?: string; version?: string; deps: Record<string, string>; dev: Record<string, string> } {
+  const deps: Record<string, string> = {};
+  const dev: Record<string, string> = {};
+  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(text)?.[1];
+  const version = /^\s*version\s*=\s*["']([^"']+)["']/m.exec(text)?.[1];
+  const addReq = (target: Record<string, string>, req: string): void => {
+    const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*(.*)$/.exec(req);
+    if (m?.[1]) target[m[1].toLowerCase()] = m[3]?.trim() || '*';
+  };
+  const arr = /^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(text);
+  if (arr?.[1]) for (const q of arr[1].matchAll(/["']([^"']+)["']/g)) addReq(deps, q[1]!);
+  const section = (header: string): string | undefined => {
+    const re = new RegExp(`^\\[${header.replace(/\./g, '\\.')}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\Z)`, 'm');
+    return re.exec(`${text}\n[`)?.[1];
+  };
+  for (const [hdr, target] of [['tool.poetry.dependencies', deps], ['tool.poetry.group.dev.dependencies', dev], ['tool.poetry.dev-dependencies', dev]] as const) {
+    const body = section(hdr);
+    if (!body) continue;
+    for (const line of body.split('\n')) {
+      const m = /^\s*([A-Za-z0-9_.-]+)\s*=\s*(.+)$/.exec(line);
+      if (m?.[1] && m[1] !== 'python') target[m[1].toLowerCase()] = m[2]!.trim();
+    }
+  }
+  return { ...(name ? { name } : {}), ...(version ? { version } : {}), deps, dev };
+}
+
+export function extractPackages(files: InventoryEntry[]): PackageFact[] {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const lockfiles = new Map<string, string[]>();
+  for (const f of files) {
+    const base = posix.basename(f.path);
+    if (LOCKFILES[base]) lockfiles.set(dirOf(f.path), [...(lockfiles.get(dirOf(f.path)) ?? []), base]);
+  }
+  const pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
+  const out: PackageFact[] = [];
+
+  for (const f of files) {
+    const base = posix.basename(f.path);
+    const dir = dirOf(f.path);
+    if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined) continue;
+    if (base === 'package.json') {
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(f.content) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      out.push({
+        manifest: f.path, dir, ecosystem: 'npm',
+        ...(typeof json['name'] === 'string' ? { name: json['name'] } : {}),
+        ...(typeof json['version'] === 'string' ? { version: json['version'] } : {}),
+        private: json['private'] === true,
+        dependencies: record(json['dependencies']),
+        devDependencies: record(json['devDependencies']),
+        peerDependencies: record(json['peerDependencies']),
+        scripts: record(json['scripts']),
+        isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
+        ...withLock(lockfileFor(dir, 'npm', lockfiles)),
+      });
+    } else if (base === 'pyproject.toml') {
+      const p = parsePyproject(f.content);
+      out.push({
+        manifest: f.path, dir, ecosystem: 'pypi', ...(p.name ? { name: p.name } : {}), ...(p.version ? { version: p.version } : {}),
+        private: false, dependencies: p.deps, devDependencies: p.dev, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        ...withLock(lockfileFor(dir, 'pypi', lockfiles)),
+      });
+    } else if (/^requirements(-[a-z]+)?\.txt$/.test(base) && !byPath.has(posix.join(dir, 'pyproject.toml'))) {
+      const deps: Record<string, string> = {};
+      for (const line of f.content.split('\n')) {
+        const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*([=<>!~][^#;]*)?/.exec(line);
+        if (m?.[1] && !line.trim().startsWith('#') && !line.trim().startsWith('-')) deps[m[1].toLowerCase()] = m[3]?.trim() || '*';
+      }
+      const pinned = Object.values(deps).length > 0 && Object.values(deps).every((v) => v.startsWith('=='));
+      out.push({
+        manifest: f.path, dir, ecosystem: 'pypi', private: false,
+        dependencies: base === 'requirements.txt' ? deps : {}, devDependencies: base === 'requirements.txt' ? {} : deps,
+        peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        // Fully pinned requirements act as their own lock.
+        ...withLock(lockfileFor(dir, 'pypi', lockfiles) ?? (pinned ? f.path : undefined)),
+      });
+    } else if (base === 'go.mod') {
+      const deps: Record<string, string> = {};
+      for (const m of f.content.matchAll(/^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)\s+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
+      const name = /^module\s+(\S+)/m.exec(f.content)?.[1];
+      out.push({
+        manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
+        dependencies: deps, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        ...withLock(lockfileFor(dir, 'go', lockfiles)),
+      });
+    }
+  }
+  return out;
+}
+
+function withLock(lockfile: string | undefined): { lockfile?: string } {
+  return lockfile ? { lockfile } : {};
+}
+
+const ADR_PATH = /(^|\/)(adr|adrs|decisions|architecture[-_]decisions|decision-records)\/[^/]+\.(md|mdx|rst|txt)$/i;
+const ADR_FILE = /(^|\/)(adr[-_ ]?\d+[^/]*|\d{3,4}-[a-z0-9-]+)\.md$/i;
+const ADR_HEADING = /^(#{1,6}\s*|\*\*)ADR[-\s]?\d+\b/m;
+
+export function extractDocs(files: InventoryEntry[]): DocFact[] {
+  const out: DocFact[] = [];
+  for (const f of files) {
+    if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'generated') continue;
+    const base = posix.basename(f.path);
+    const lower = base.toLowerCase();
+    const top = !f.path.includes('/') || /^(\.github|docs?)\/[^/]+$/i.test(f.path);
+    if (/^readme(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'readme', path: f.path });
+    if (top && /^(license|licence|copying)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'license', path: f.path });
+    if (top && lower === 'security.md') out.push({ kind: 'security', path: f.path });
+    if (top && /^contributing(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'contributing', path: f.path });
+    if (top && /^(changelog|history|changes)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'changelog', path: f.path });
+    if (top && /^code[_-]of[_-]conduct(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'code_of_conduct', path: f.path });
+    if (base === 'CODEOWNERS') out.push({ kind: 'codeowners', path: f.path });
+    if (/^\.env\.(example|sample|template|dist|defaults)$/i.test(base) || base === 'env.example' || base === '.env.local.example') {
+      const keys = [...(f.content ?? '').matchAll(/^\s*#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/gm)].map((m) => m[1]!);
+      out.push({ kind: 'env_example', path: f.path, keys: [...new Set(keys)] });
+    }
+    if (/^architecture(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'architecture', path: f.path });
+    if (f.language === 'markdown' && (ADR_PATH.test(f.path) || ADR_FILE.test(f.path) || (f.content !== undefined && ADR_HEADING.test(f.content)))) {
+      out.push({ kind: 'adr', path: f.path });
+    }
+  }
+  return out;
+}
+
+const TEST_CMD = /\b(test|vitest|jest|mocha|ava|pytest|tox|nox|go test|cargo test|playwright|cypress)\b/i;
+const LINT_CMD = /\b(lint|eslint|biome|ruff|flake8|pylint|golangci|prettier --check|stylelint)\b/i;
+const TYPECHECK_CMD = /\b(typecheck|tsc|mypy|pyright|vue-tsc|check-types)\b/i;
+
+function scriptText(scripts: Record<string, string>, cmd: string): string {
+  // Expand `pnpm check`/`npm run x` one level using root scripts so CI that
+  // delegates to package scripts is understood.
+  let out = cmd;
+  for (const m of cmd.matchAll(/\b(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?([a-z0-9:_-]+)/gi)) {
+    const s = scripts[m[1]!];
+    if (s) out += ` ${s}`;
+  }
+  return out;
+}
+
+export function extractCi(files: InventoryEntry[], rootScripts: Record<string, string>): CiFact[] {
+  const out: CiFact[] = [];
+  for (const f of files) {
+    if (f.content === undefined) continue;
+    let provider: CiFact['provider'] | undefined;
+    if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(f.path)) provider = 'github_actions';
+    else if (f.path === '.gitlab-ci.yml') provider = 'gitlab_ci';
+    else if (f.path === '.circleci/config.yml') provider = 'circleci';
+    else if (/^azure-pipelines\.ya?ml$/.test(f.path)) provider = 'azure_pipelines';
+    else if (f.path === 'bitbucket-pipelines.yml') provider = 'bitbucket';
+    else if (f.path === 'Jenkinsfile') provider = 'jenkins';
+    if (!provider) continue;
+
+    let doc: unknown;
+    try {
+      doc = provider === 'jenkins' ? undefined : yaml.load(f.content);
+    } catch {
+      doc = undefined;
+    }
+    const jobs = doc && typeof doc === 'object' ? Object.keys(((doc as Record<string, unknown>)['jobs'] as object | undefined) ?? (provider === 'gitlab_ci' ? doc : {})) : [];
+    const runs = [...f.content.matchAll(/^\s*(?:-\s*)?(?:run|script|command)\s*:\s*\|?\s*(.*)$/gm)].map((m) => m[1] ?? '').join('\n')
+      + '\n' + [...f.content.matchAll(/^\s+-\s+(.+)$/gm)].map((m) => m[1]).join('\n');
+    const expanded = scriptText(rootScripts, runs);
+    const unpinnedActions: CiFact['unpinnedActions'] = [];
+    const lines = f.content.split('\n');
+    lines.forEach((line, i) => {
+      const m = /uses:\s*["']?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_./-]+)@([^\s"'#]+)/.exec(line);
+      if (m && !/^[0-9a-f]{40}$/.test(m[3]!) && m[1] !== 'actions' && m[1] !== 'github') {
+        unpinnedActions.push({ ref: `${m[1]}/${m[2]}@${m[3]}`, line: i + 1 });
+      }
+    });
+    out.push({
+      path: f.path, provider, jobs,
+      runsTests: TEST_CMD.test(expanded), runsLint: LINT_CMD.test(expanded), runsTypecheck: TYPECHECK_CMD.test(expanded),
+      unpinnedActions,
+    });
+  }
+  return out;
+}
+
+export function extractContainers(files: InventoryEntry[]): ContainerFact[] {
+  const out: ContainerFact[] = [];
+  for (const f of files) {
+    if (f.language !== 'dockerfile' || f.content === undefined || f.role === 'fixture' || f.role === 'example') continue;
+    const lines = f.content.split('\n');
+    const baseImages: ContainerFact['baseImages'] = [];
+    let lastStageStart = 0;
+    const stageAliases = new Set<string>();
+    lines.forEach((raw, i) => {
+      const line = raw.trim();
+      const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
+      if (!m) return;
+      lastStageStart = i;
+      const image = m[1]!;
+      if (m[2]) stageAliases.add(m[2].toLowerCase());
+      if (stageAliases.has(image.toLowerCase()) || image === 'scratch' || image.includes('${')) return;
+      const pinned = image.includes('@sha256:') ? 'digest' : /:[^/]+$/.test(image) && !image.endsWith(':latest') ? 'tag' : 'latest';
+      baseImages.push({ image, pinned, line: i + 1 });
+    });
+    const finalStage = lines.slice(lastStageStart);
+    const users = finalStage.map((l) => /^\s*USER\s+(\S+)/i.exec(l)?.[1]).filter((u): u is string => !!u);
+    const lastUser = users[users.length - 1];
+    out.push({
+      path: f.path, baseImages,
+      nonRootUser: !!lastUser && !/^(root|0)(:|$)/.test(lastUser),
+      healthcheck: /^\s*HEALTHCHECK\s+(?!NONE)/im.test(f.content),
+    });
+  }
+  return out;
+}
+
+export function extractMigrations(files: InventoryEntry[]): MigrationFact[] {
+  const out: MigrationFact[] = [];
+  for (const f of files) {
+    if (f.role !== 'migration' || f.content === undefined) continue;
+    const destructive: MigrationFact['destructive'] = [];
+    f.content.split('\n').forEach((line, i) => {
+      const code = line.replace(/--.*$/, '');
+      const m = /\b(DROP\s+TABLE|DROP\s+COLUMN|TRUNCATE(\s+TABLE)?|ALTER\s+TABLE\s+\S+\s+DROP\s+(COLUMN\s+)?(?!CONSTRAINT|DEFAULT|NOT|INDEX))\b[^;]*/i.exec(code);
+      if (m) destructive.push({ statement: m[0].trim().slice(0, 120), line: i + 1 });
+    });
+    out.push({ path: f.path, destructive });
+  }
+  return out;
+}
+
+const HTTP_VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+
+/** OpenAPI 3 / Swagger 2 documents and the operations they describe. */
+export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
+  const out: ApiSpecFact[] = [];
+  for (const f of files) {
+    if (f.content === undefined || (f.language !== 'yaml' && f.language !== 'json') || f.role === 'fixture' || f.role === 'test') continue;
+    if (!/"?(openapi|swagger)"?\s*:\s*["']?[23]\./.test(f.content.slice(0, 2000))) continue;
+    let doc: unknown;
+    try {
+      doc = f.language === 'json' ? JSON.parse(f.content) : yaml.load(f.content);
+    } catch {
+      continue;
+    }
+    const paths = (doc as { paths?: Record<string, Record<string, unknown>> } | undefined)?.paths;
+    if (!paths || typeof paths !== 'object') continue;
+    const base = ((doc as { basePath?: string }).basePath ?? '').replace(/\/$/, '');
+    const operations: ApiSpecFact['operations'] = [];
+    for (const [p, ops] of Object.entries(paths)) {
+      for (const m of Object.keys(ops ?? {})) if (HTTP_VERBS.has(m)) operations.push({ method: m.toUpperCase(), path: `${base}${p}` });
+    }
+    out.push({ path: f.path, operations });
+  }
+  return out;
+}
+
+/** Prefixes of tsconfig/jsconfig `paths` aliases (`@/*` → `@/`), so they are not mistaken for packages. */
+export function extractPathAliases(files: InventoryEntry[]): string[] {
+  const out = new Set<string>();
+  for (const f of files) {
+    if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
+    const parsed = ts.parseConfigFileTextToJson(f.path, f.content);
+    const paths = (parsed.config as { compilerOptions?: { paths?: Record<string, unknown> } } | undefined)?.compilerOptions?.paths;
+    for (const key of Object.keys(paths ?? {})) out.add(key.replace(/\*$/, ''));
+  }
+  return [...out].sort();
+}

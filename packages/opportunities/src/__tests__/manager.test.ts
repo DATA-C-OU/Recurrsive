@@ -96,7 +96,6 @@ function makeOpp(overrides: Partial<{
 /** Create data suitable for manager.create() (without id/timestamps). */
 function makeCreateData(overrides: Record<string, unknown> = {}) {
   const full = makeOpp(overrides as any);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id: _id, created_at: _ca, updated_at: _ua, ...data } = full;
   return data;
 }
@@ -277,6 +276,25 @@ describe('OpportunityManager', () => {
       expect(updated.decision_reason).toBe('Too risky');
     });
 
+    it('keeps the last reason through later moves, but not into a reopened (undecided) opportunity', () => {
+      const opp = makeOpp();
+      const mgr = new OpportunityManager([opp]);
+      mgr.updateStatus(opp.id, 'accepted', 'Do it this sprint');
+      expect(mgr.updateStatus(opp.id, 'in_progress').decision_reason).toBe('Do it this sprint');
+      mgr.updateStatus(opp.id, 'rejected', 'Not worth it');
+      const reopened = mgr.updateStatus(opp.id, 'proposed');
+      expect(reopened).not.toHaveProperty('decision_reason');
+      expect(reopened).not.toHaveProperty('false_positive');
+      expect(mgr.updateStatus(opp.id, 'archived', 'Duplicate of another').decision_reason).toBe('Duplicate of another');
+      expect(mgr.updateStatus(opp.id, 'proposed', 'Not a duplicate after all').decision_reason).toBe('Not a duplicate after all');
+    });
+
+    it('treats a blank reason as none', () => {
+      const opp = makeOpp();
+      const mgr = new OpportunityManager([opp]);
+      expect(mgr.updateStatus(opp.id, 'rejected', '   ')).not.toHaveProperty('decision_reason');
+    });
+
     it('sets implemented_at when status becomes implemented', () => {
       const opp = makeOpp();
       const mgr = new OpportunityManager([opp]);
@@ -288,16 +306,31 @@ describe('OpportunityManager', () => {
       expect(updated.implemented_at).toBeTruthy();
     });
 
-    it('sets validated_at when status becomes validated', () => {
+    it('never validates by hand: only re-analysis does', () => {
       const opp = makeOpp();
       const mgr = new OpportunityManager([opp]);
-
-      // Walk through the valid transition chain: proposed → accepted → in_progress → implemented → validated
       mgr.updateStatus(opp.id, 'accepted');
       mgr.updateStatus(opp.id, 'in_progress');
       mgr.updateStatus(opp.id, 'implemented');
-      const updated = mgr.updateStatus(opp.id, 'validated');
-      expect(updated.validated_at).toBeTruthy();
+      expect(() => mgr.updateStatus(opp.id, 'validated')).toThrow(/set by re-analysis/);
+      // marked implemented by mistake: back to in progress
+      expect(mgr.updateStatus(opp.id, 'in_progress').status).toBe('in_progress');
+    });
+
+    it('records whether a rejection is a false positive, and forgets it when reopened', () => {
+      const opp = makeOpp();
+      const mgr = new OpportunityManager([opp]);
+      expect(mgr.updateStatus(opp.id, 'rejected', 'generated code', { falsePositive: true }).false_positive).toBe(true);
+      expect(mgr.updateStatus(opp.id, 'proposed').false_positive).toBeUndefined();
+      expect(mgr.updateStatus(opp.id, 'rejected', 'not now').false_positive).toBe(false);
+      expect(() => mgr.updateStatus(opp.id, 'proposed', undefined, { falsePositive: true })).toThrow(/Only a rejection/);
+    });
+
+    it('lists the open or the closed ones', () => {
+      const ids = ['proposed', 'in_progress', 'validated', 'rejected', 'archived'] as const;
+      const mgr = new OpportunityManager(ids.map((status) => makeOpp({ id: crypto.randomUUID(), status, title: status })));
+      expect(mgr.list({ status: 'open' }).map((o) => o.title).sort()).toEqual(['in_progress', 'proposed']);
+      expect(mgr.list({ status: 'closed' }).map((o) => o.title).sort()).toEqual(['archived', 'rejected', 'validated']);
     });
 
     it('throws when opportunity is not found', () => {

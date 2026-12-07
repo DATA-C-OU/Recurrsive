@@ -1,71 +1,68 @@
 /**
- * @module Dashboard Setup Page
+ * @module First-run setup
  *
- * First-run setup wizard for creating the initial admin account.
- * Checks GET /api/v1/setup/status to see if setup is needed;
- * if not, redirects to login.
+ * Creates the first admin account. Posts to `/api/auth/setup`, which calls
+ * `POST /api/v1/setup` and signs the new admin in with the HttpOnly session
+ * cookie. When the server requires a setup token (GET /api/v1/setup/status
+ * → tokenRequired), the form asks for it.
  *
  * @packageDocumentation
  */
 
 'use client';
 
-import { useState, useEffect, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api/client';
-import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
+import { useApi } from '@/hooks/useApi';
+import { getSetupStatus } from '@/lib/api';
+import { DataView } from '@/components/data-state';
+import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
+import {
+  EMAIL_MAX,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  USERNAME_HTML_PATTERN,
+  USERNAME_MAX,
+  USERNAME_MIN,
+  validateEmail,
+  validatePassword,
+  validateUsername,
+} from '@/lib/validation';
 
-interface SetupStatus {
-  setupRequired: boolean;
+async function readMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: string; error?: string };
+    return body.message || body.error || `Setup failed (HTTP ${res.status})`;
+  } catch {
+    return `Setup failed (HTTP ${res.status})`;
+  }
 }
 
-export default function SetupPage() {
-  const router = useRouter();
-  const [checking, setChecking] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+type Field = 'username' | 'email' | 'password' | 'confirmPassword' | 'setupToken';
 
-  // Form fields
+function SetupForm({ tokenRequired }: { tokenRequired: boolean }) {
+  const { refresh } = useAuth();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // Check if setup is actually needed
-  useEffect(() => {
-    let cancelled = false;
-    async function checkSetup() {
-      try {
-        const status = await apiFetch<SetupStatus>('/api/v1/setup/status');
-        if (!cancelled && !status?.setupRequired) {
-          router.replace('/login');
-          return;
-        }
-      } catch {
-        // If the endpoint errors, assume setup is needed (fresh install)
-      }
-      if (!cancelled) setChecking(false);
-    }
-    checkSetup();
-    return () => { cancelled = true; };
-  }, [router]);
+  const [setupToken, setSetupToken] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   function validate(): boolean {
-    const errors: Record<string, string> = {};
-
-    if (!username.trim()) errors.username = 'Username is required';
-    else if (username.length < 3) errors.username = 'Username must be at least 3 characters';
-
-    if (!email.trim()) errors.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Invalid email address';
-
-    if (!password) errors.password = 'Password is required';
-    else if (password.length < 8) errors.password = 'Password must be at least 8 characters';
-
-    if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match';
-
+    const errors: Partial<Record<Field, string>> = {};
+    const u = validateUsername(username.trim());
+    if (u) errors.username = u;
+    const e = validateEmail(email.trim());
+    if (e) errors.email = e;
+    const p = validatePassword(password);
+    if (p) errors.password = p;
+    if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+    if (tokenRequired && !setupToken.trim()) errors.setupToken = 'The setup token is required.';
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -73,248 +70,124 @@ export default function SetupPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-
     if (!validate()) return;
-
     setSubmitting(true);
     try {
-      const body = await apiFetch<{ data?: { token?: string }; token?: string }>('/api/v1/setup', {
+      const res = await fetch('/api/auth/setup', {
         method: 'POST',
-        unwrap: false,
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(45_000),
         body: JSON.stringify({
           username: username.trim(),
           email: email.trim(),
           password,
-          displayName: displayName.trim() || undefined,
+          ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+          ...(tokenRequired ? { setupToken: setupToken.trim() } : {}),
         }),
       });
-
-      const token = (body.data?.token ?? body.token) as string | undefined;
-
-      if (token) {
-        // Auto-login: store token and redirect
-        localStorage.setItem('recurrsive_token', token);
-        document.cookie = `recurrsive_token=${token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax${typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : ''}`;
+      if (!res.ok) {
+        setError(await readMessage(res));
+        return;
       }
-
-      // Redirect to home (or login if no token)
-      router.push(token ? '/' : '/login');
+      // The session cookie is set; AuthGuard moves the new admin to the dashboard.
+      await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
+      setError(err instanceof Error ? `Network error: ${err.message}` : 'Network error');
+    } finally {
       setSubmitting(false);
     }
   }
 
-  // Loading state while checking setup status
-  if (checking) {
-    return (
-      <div className="min-h-screen flex items-center justify-center"
-           style={{ background: 'linear-gradient(135deg, var(--color-base) 0%, #0d1525 50%, #111827 100%)' }}>
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--color-accent)' }} />
-          <span className="text-sm text-text-secondary">Checking setup status…</span>
-        </div>
-      </div>
-    );
-  }
+  return (
+    <>
+      <h2 className="mb-1 text-lg font-semibold text-text-primary">Create the admin account</h2>
+      <p className="mb-6 text-sm text-text-secondary">This is the first account on this server. You can invite others afterwards.</p>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {tokenRequired && (
+          <AuthField
+            id="setup-token"
+            label="Setup token"
+            hint="The SETUP_TOKEN value from the server's environment."
+            error={fieldErrors.setupToken}
+            inputProps={{ type: 'password', value: setupToken, onChange: (e) => setSetupToken(e.target.value), autoComplete: 'off', required: true }}
+          />
+        )}
+        <AuthField
+          id="setup-username"
+          label="Username"
+          hint={`${USERNAME_MIN}–${USERNAME_MAX} characters: letters, digits, . _ @ -`}
+          error={fieldErrors.username}
+          inputProps={{
+            value: username,
+            onChange: (e) => setUsername(e.target.value),
+            required: true,
+            minLength: USERNAME_MIN,
+            maxLength: USERNAME_MAX,
+            pattern: USERNAME_HTML_PATTERN,
+            autoComplete: 'username',
+          }}
+        />
+        <AuthField
+          id="setup-email"
+          label="Email"
+          error={fieldErrors.email}
+          inputProps={{ type: 'email', value: email, onChange: (e) => setEmail(e.target.value), required: true, maxLength: EMAIL_MAX, autoComplete: 'email' }}
+        />
+        <AuthField
+          id="setup-display-name"
+          label="Display name (optional)"
+          inputProps={{ value: displayName, onChange: (e) => setDisplayName(e.target.value), autoComplete: 'name' }}
+        />
+        <AuthField
+          id="setup-password"
+          label="Password"
+          hint={`At least ${PASSWORD_MIN} characters`}
+          error={fieldErrors.password}
+          inputProps={{
+            type: 'password',
+            value: password,
+            onChange: (e) => setPassword(e.target.value),
+            required: true,
+            minLength: PASSWORD_MIN,
+            maxLength: PASSWORD_MAX,
+            autoComplete: 'new-password',
+          }}
+        />
+        <AuthField
+          id="setup-password-confirm"
+          label="Confirm password"
+          error={fieldErrors.confirmPassword}
+          inputProps={{ type: 'password', value: confirmPassword, onChange: (e) => setConfirmPassword(e.target.value), required: true, autoComplete: 'new-password' }}
+        />
+        {error && (
+          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+            {error}
+          </div>
+        )}
+        <button type="submit" disabled={submitting} className={authButtonClass}>
+          {submitting ? 'Creating account…' : 'Create admin account'}
+        </button>
+      </form>
+    </>
+  );
+}
+
+export default function SetupPage() {
+  const router = useRouter();
+  const status = useApi(() => getSetupStatus(), []);
+  const done = status.data !== undefined && !status.data.setupRequired;
+
+  // Setup already completed: sign in instead.
+  useEffect(() => {
+    if (done) router.replace('/login');
+  }, [done, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6"
-         style={{ background: 'linear-gradient(135deg, var(--color-base) 0%, #0d1525 50%, #111827 100%)' }}>
-      <div className="w-full max-w-md">
-        {/* Logo / Brand */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center"
-                 style={{ background: 'linear-gradient(135deg, var(--color-accent), var(--color-accent-secondary))' }}>
-              <span className="text-xl">⟁</span>
-            </div>
-            <h1 className="text-2xl font-bold text-text-primary">Recurrsive</h1>
-          </div>
-          <p className="text-text-secondary text-sm">
-            Welcome to Recurrsive
-          </p>
-        </div>
-
-        {/* Step Indicator */}
-        <div className="flex items-center gap-3 mb-6 px-1">
-          <div className="flex items-center gap-2 flex-1">
-            <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-                 style={{ background: 'linear-gradient(135deg, var(--color-accent), var(--color-accent-secondary))' }}>
-              1
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-text-primary truncate">Create Admin Account</p>
-              <p className="text-[10px] text-text-tertiary">Set up your first administrator</p>
-            </div>
-          </div>
-          <div className="w-8 h-px" style={{ background: 'var(--color-border)' }} />
-          <div className="flex items-center gap-2 opacity-40">
-            <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-text-tertiary shrink-0"
-                 style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-              2
-            </div>
-            <span className="text-xs text-text-tertiary hidden sm:block">Configure</span>
-          </div>
-        </div>
-
-        {/* Setup Card */}
-        <div className="rounded-2xl p-8"
-             style={{
-               background: 'var(--color-surface)',
-               border: '1px solid var(--color-border)',
-               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-             }}>
-          <h2 className="text-lg font-semibold text-text-primary mb-1">Create your admin account</h2>
-          <p className="text-sm text-text-tertiary mb-6">
-            This will be the first administrator for your Recurrsive installation.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Username */}
-            <div>
-              <label htmlFor="setup-username" className="block text-sm font-medium text-text-secondary mb-1.5">
-                Username <span className="text-red-400">*</span>
-              </label>
-              <input
-                id="setup-username"
-                type="text"
-                value={username}
-                onChange={(e) => { setUsername(e.target.value); setFieldErrors((p) => ({ ...p, username: '' })); }}
-                className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
-                style={{
-                  background: 'var(--color-base)',
-                  border: fieldErrors.username ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
-                }}
-                placeholder="admin"
-                required
-                autoComplete="username"
-              />
-              {fieldErrors.username && (
-                <p className="text-xs text-red-400 mt-1">{fieldErrors.username}</p>
-              )}
-            </div>
-
-            {/* Email */}
-            <div>
-              <label htmlFor="setup-email" className="block text-sm font-medium text-text-secondary mb-1.5">
-                Email <span className="text-red-400">*</span>
-              </label>
-              <input
-                id="setup-email"
-                type="email"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); setFieldErrors((p) => ({ ...p, email: '' })); }}
-                className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
-                style={{
-                  background: 'var(--color-base)',
-                  border: fieldErrors.email ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
-                }}
-                placeholder="admin@example.com"
-                required
-                autoComplete="email"
-              />
-              {fieldErrors.email && (
-                <p className="text-xs text-red-400 mt-1">{fieldErrors.email}</p>
-              )}
-            </div>
-
-            {/* Display Name (optional) */}
-            <div>
-              <label htmlFor="setup-display" className="block text-sm font-medium text-text-secondary mb-1.5">
-                Display Name
-              </label>
-              <input
-                id="setup-display"
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
-                style={{
-                  background: 'var(--color-base)',
-                  border: '1px solid var(--color-border)',
-                }}
-                placeholder="Admin User"
-                autoComplete="name"
-              />
-            </div>
-
-            {/* Password */}
-            <div>
-              <label htmlFor="setup-password" className="block text-sm font-medium text-text-secondary mb-1.5">
-                Password <span className="text-red-400">*</span>
-              </label>
-              <input
-                id="setup-password"
-                type="password"
-                value={password}
-                onChange={(e) => { setPassword(e.target.value); setFieldErrors((p) => ({ ...p, password: '', confirmPassword: '' })); }}
-                className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
-                style={{
-                  background: 'var(--color-base)',
-                  border: fieldErrors.password ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
-                }}
-                placeholder="Min. 8 characters"
-                required
-                autoComplete="new-password"
-              />
-              {fieldErrors.password && (
-                <p className="text-xs text-red-400 mt-1">{fieldErrors.password}</p>
-              )}
-            </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label htmlFor="setup-confirm" className="block text-sm font-medium text-text-secondary mb-1.5">
-                Confirm Password <span className="text-red-400">*</span>
-              </label>
-              <input
-                id="setup-confirm"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => { setConfirmPassword(e.target.value); setFieldErrors((p) => ({ ...p, confirmPassword: '' })); }}
-                className="w-full px-4 py-2.5 rounded-lg text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2"
-                style={{
-                  background: 'var(--color-base)',
-                  border: fieldErrors.confirmPassword ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--color-border)',
-                }}
-                placeholder="Repeat password"
-                required
-                autoComplete="new-password"
-              />
-              {fieldErrors.confirmPassword && (
-                <p className="text-xs text-red-400 mt-1">{fieldErrors.confirmPassword}</p>
-              )}
-            </div>
-
-            {/* Server error */}
-            {error && (
-              <div className="rounded-lg px-4 py-2.5 text-sm"
-                   style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-all duration-200"
-              style={{
-                background: submitting
-                  ? 'var(--color-border)'
-                  : 'linear-gradient(135deg, var(--color-accent), var(--color-accent-secondary))',
-                opacity: submitting ? 0.6 : 1,
-              }}
-            >
-              {submitting ? 'Creating account…' : 'Create Admin Account'}
-            </button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-text-tertiary mt-6">
-          Recurrsive Engineering Intelligence Platform
-        </p>
-      </div>
-    </div>
+    <AuthCard subtitle="First-run setup">
+      <DataView state={status} loadingLabel="Checking setup status…" errorTitle="Could not check setup status">
+        {(s) => (s.setupRequired ? <SetupForm tokenRequired={s.tokenRequired} /> : <p className="text-sm text-text-secondary">Setup is complete. Redirecting to sign in…</p>)}
+      </DataView>
+    </AuthCard>
   );
 }

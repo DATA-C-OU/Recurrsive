@@ -1,0 +1,246 @@
+/**
+ * The opportunity view shows the engine's honest model and nothing else.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
+import { jsonResponse, makeOpportunity } from '../fixtures';
+import type { Role } from '../../lib/auth-context';
+import type { OpportunityStatus } from '../../lib/api';
+
+const authState: { user: { userId: string; username: string; role: Role }; loading: boolean } = {
+  user: { userId: 'u1', username: 'ana', role: 'analyst' },
+  loading: false,
+};
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => authState }));
+
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+
+/** The decision's answer for the PATCH; the opportunity view's other reads (the latest analysis) answer empty. */
+function answerDecision(response: Response) {
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'PATCH' ? response : jsonResponse({ data: [], total: 0 })));
+}
+
+describe('OpportunityDetail', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    authState.user = { userId: 'u1', username: 'ana', role: 'analyst' };
+  });
+
+  it('says the impact is not quantified and lists the missing data', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    const block = screen.getByTestId('impact-not-quantified');
+    expect(within(block).getByText('Impact not quantified')).toBeInTheDocument();
+    expect(within(block).getByText('No runtime data source measures this effect')).toBeInTheDocument();
+    expect(screen.queryByTestId('impact-quantified')).not.toBeInTheDocument();
+  });
+
+  it('shows a quantified range with its formula and assumptions', () => {
+    const o = makeOpportunity({
+      expected_impact: {
+        summary: 'Output tokens are capped.',
+        quantification: {
+          status: 'quantified',
+          metric: 'Output tokens saved',
+          unit: 'tokens',
+          low: 1000,
+          high: 4000,
+          period: 'day',
+          formula: 'calls/day × (p95 − cap)',
+          assumptions: ['Call volume from the last 7 days of traces'],
+          evidence_ids: [],
+        },
+        metrics: [],
+        affected_services: [],
+      },
+    });
+    render(<OpportunityDetail opportunity={o} />);
+    const block = screen.getByTestId('impact-quantified');
+    expect(block).toHaveTextContent('Output tokens saved: 1000–4000 tokens per day');
+    expect(block).toHaveTextContent('calls/day × (p95 − cap)');
+    expect(within(block).getByText('Call volume from the last 7 days of traces')).toBeInTheDocument();
+    expect(screen.queryByText('Impact not quantified')).not.toBeInTheDocument();
+  });
+
+  it('shows effort hours with the effort assumption and confidence with its basis', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    expect(screen.getByTestId('effort-hours')).toHaveTextContent('0.6 h');
+    expect(screen.getByText(/^Effort = 0.5h \+ 0.1h/)).toBeInTheDocument();
+    expect(screen.getByTestId('confidence')).toHaveTextContent('95%');
+    expect(screen.getByText(/^Confidence = detection precision of the rule/)).toBeInTheDocument();
+  });
+
+  it('says effort is not estimated when the server gives no hours', () => {
+    const o = makeOpportunity({ effort: { t_shirt: 'm', skills_required: [], dependencies: [] }, assumptions: [] });
+    render(<OpportunityDetail opportunity={o} />);
+    expect(screen.getByTestId('effort-hours')).toHaveTextContent('Not estimated');
+    expect(screen.getByText('The server did not state how this estimate was made.')).toBeInTheDocument();
+  });
+
+  it('falls back to the detection basis when there is no confidence assumption', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity({ assumptions: [] })} />);
+    expect(screen.getByText(/^Detection basis: Manifest with dependencies/)).toBeInTheDocument();
+  });
+
+  it('lists the validation plan steps and success criteria', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    const steps = screen.getByTestId('validation-steps');
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(2);
+    expect(steps).toHaveTextContent('Re-run the analysis; rule dependency.missing-lockfile reports 0 occurrences');
+    expect(screen.getByText('dependency.missing-lockfile: 0 occurrences')).toBeInTheDocument();
+  });
+
+  it('labels an LLM explanation with its model and shows none when absent', () => {
+    const { rerender } = render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    expect(screen.queryByTestId('explanation-label')).not.toBeInTheDocument();
+
+    rerender(
+      <OpportunityDetail
+        opportunity={makeOpportunity({
+          explanation: {
+            summary: 'Installs are not reproducible.',
+            steps: ['Run npm install', 'Commit package-lock.json'],
+            caveats: ['Monorepos keep one lockfile at the root'],
+            model: 'claude-sonnet-5-5',
+            generated_at: '2026-11-27T20:30:00.000Z',
+          },
+        })}
+      />,
+    );
+    expect(screen.getByTestId('explanation-label')).toHaveTextContent('Written by a language model (claude-sonnet-5-5)');
+    expect(screen.getByText('Installs are not reproducible.')).toBeInTheDocument();
+    expect(screen.getByText('Monorepos keep one lockfile at the root')).toBeInTheDocument();
+  });
+
+  it('shows no invented score, ROI or risk number', () => {
+    const { container } = render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    expect(container).not.toHaveTextContent(/ROI|score/i);
+  });
+
+  it('a rejection asks whether the finding is a false positive and sends the answer', async () => {
+    const onChanged = vi.fn();
+    answerDecision(jsonResponse({ data: makeOpportunity({ status: 'rejected', false_positive: true }) }));
+    render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} />);
+
+    const save = screen.getByRole('button', { name: 'Save decision' });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
+    fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'generated code' } });
+    expect(save).toBeDisabled(); // the why is not answered yet
+    fireEvent.click(screen.getByLabelText(/The finding is wrong here/));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
+    expect(url).toBe('/api/v1/opportunities/24c341ce-63fc-58b5-927c-8705a7de5b9f');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ status: 'rejected', reason: 'generated code', false_positive: true });
+    expect(onChanged.mock.calls[0]![0].status).toBe('rejected');
+  });
+
+  it('offers only the moves the server allows, never "validated"', () => {
+    const options = (status: OpportunityStatus) => {
+      const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ status })} onChanged={vi.fn()} />);
+      const select = screen.queryByLabelText('Move to');
+      const values = select ? within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value).filter(Boolean) : [];
+      unmount();
+      return values;
+    };
+    expect(options('proposed')).toEqual(['accepted', 'rejected', 'archived']);
+    expect(options('implemented')).toEqual(['in_progress', 'rejected']);
+    expect(options('rejected')).toEqual(['proposed']);
+    expect(options('validated')).toEqual([]);
+    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
+    expect(screen.getByText(/Validated by re-analysis/)).toBeInTheDocument();
+  });
+
+  it('the dashboard\'s moves are the server\'s', async () => {
+    const { STATUS_TRANSITIONS } = await import('../../../../../packages/opportunities/src/manager');
+    const { STATUS_MOVES } = await import('../../lib/api/opportunities');
+    expect(STATUS_MOVES).toEqual(STATUS_TRANSITIONS);
+  });
+
+  it('shows what was decided and what re-analysis measured', () => {
+    render(
+      <OpportunityDetail
+        opportunity={makeOpportunity({
+          status: 'validated',
+          resolution: 'verified',
+          validated_at: '2026-12-01T10:00:00.000Z',
+          actual_impact: { summary: 'Verified by re-analysis: 4 → 0 occurrence(s).', metrics: [], affected_services: [] },
+        })}
+      />,
+    );
+    const outcome = screen.getByTestId('outcome');
+    expect(outcome).toHaveTextContent('Verified by re-analysis after a tracked change');
+    expect(outcome).toHaveTextContent('4 → 0 occurrence(s)');
+  });
+
+  it('shows the server message when the decision is refused', async () => {
+    answerDecision(jsonResponse({ error: 'Forbidden', message: 'Requires analyst role' }, 403));
+    render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'accepted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Requires analyst role');
+  });
+
+  it('hides the decision control from viewers', () => {
+    authState.user = { userId: 'u2', username: 'vic', role: 'viewer' };
+    render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+  });
+});
+
+describe('helpers', () => {
+  it('splitAssumptions separates effort and confidence statements', () => {
+    const r = splitAssumptions(['Effort = 1h', 'Confidence = 0.9', 'Other']);
+    expect(r).toEqual({ effort: 'Effort = 1h', confidence: 'Confidence = 0.9', other: ['Other'] });
+  });
+
+  describe('an open opportunity without an explanation says why, from what the latest analysis recorded', () => {
+    beforeEach(() => {
+      fetchMock.mockReset();
+      authState.user = { userId: 'u1', username: 'ana', role: 'analyst' };
+    });
+    const serveRun = (explanations?: Record<string, unknown>) =>
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({
+        data: [{ id: 'r1', startedAt: '2026-12-07T21:00:00.000Z', completedAt: '2026-12-07T21:01:00.000Z', durationMs: 60000, findingCount: 3, opportunityCount: 2, includeReasoning: Boolean(explanations?.requested), status: 'success', error: null, ...(explanations ? { explanations } : {}) }],
+        total: 1,
+      })));
+
+    it('explanations off: says so, and an admin is pointed to Workspace settings', async () => {
+      authState.user = { userId: 'u1', username: 'ada', role: 'admin' };
+      serveRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
+      render(<OpportunityDetail opportunity={makeOpportunity()} />);
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('No explanation yet. The latest analysis did not ask the model for explanations.');
+      expect(screen.getByRole('link', { name: 'Workspace settings' })).toHaveAttribute('href', '/settings');
+      expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^\/api\/v1\/analysis\/history/);
+    });
+
+    it("this opportunity's explanation failed: says why, and that the next analysis tries again", async () => {
+      const o = makeOpportunity();
+      const error = 'response introduced figures not present in the evidence: 40%';
+      serveRun({ requested: true, considered: 2, explained: 1, reused: 0, failed: 1, stale_dropped: 0, model: 'claude-opus-5-5', error, failures: [{ opportunity_id: o.id, error }] });
+      render(<OpportunityDetail opportunity={o} />);
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent(`The model's explanation failed in the latest analysis: ${error}. The next analysis tries again.`);
+      expect(screen.queryByRole('link', { name: 'Workspace settings' })).not.toBeInTheDocument();
+    });
+
+    it('no model configured: says what the run recorded', async () => {
+      serveRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' });
+      render(<OpportunityDetail opportunity={makeOpportunity()} />);
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('Explanations were not written in the latest analysis: RECURRSIVE_LLM_API_KEY is not set.');
+    });
+
+    it('a decided opportunity asks nothing', () => {
+      render(<OpportunityDetail opportunity={makeOpportunity({ status: 'rejected' })} />);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('explanation-missing')).not.toBeInTheDocument();
+    });
+  });
+
+  it('impactLabel never prints a number for an unquantified impact', () => {
+    expect(impactLabel(makeOpportunity())).toBe('Impact not quantified');
+  });
+});

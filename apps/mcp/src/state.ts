@@ -12,17 +12,13 @@
 
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { OpportunityManager } from '@recurrsive/opportunities';
-import { AnalyzerRegistry, AnalyzerRunner, createDefaultAnalyzers } from '@recurrsive/analyzers';
-import { ReasoningEngine } from '@recurrsive/reasoning';
-import { GitCollector, DocumentationCollector, EnvironmentCollector, CICDCollector, DatabaseCollector } from '@recurrsive/collectors';
-import { ParsingPipeline } from '@recurrsive/parsers';
+import { CLOSED_STATUSES, OpportunityManager } from '@recurrsive/opportunities';
+import { createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
+import { analyzeProject, productionEstimators, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
-  AnalysisContext,
   ProjectInfo,
-  ConsensusResult,
 } from '@recurrsive/core';
 import { createLogger, nowISO } from '@recurrsive/core';
 
@@ -36,14 +32,30 @@ const logger = createLogger({ context: { component: 'mcp:state' } });
 export interface AnalysisCache {
   /** Raw findings from analyzers. */
   findings: Finding[];
-  /** Opportunities produced by reasoning. */
+  /** Ranked opportunities from the deterministic pipeline (with explanations when asked for). */
   opportunities: Opportunity[];
-  /** Consensus result from the reasoning engine. */
-  consensus: ConsensusResult | null;
+  /** What the explanation step did, when explanations were asked for. */
+  explanations?: {
+    explained: number;
+    reused: number;
+    failed: number;
+    /** Open opportunities the step covered (every one). */
+    considered: number;
+    model?: string;
+    error?: string;
+    /** Each opportunity a failure left without an explanation, and why. */
+    failures?: Array<{ opportunity_id: string; error: string }>;
+    /** Tokens sent to and written by the model. */
+    usage?: { input_tokens: number; output_tokens: number };
+  };
   /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
+  /** Locations suppressed in the repository (recurrsive-ignore, .recurrsiveignore), and suppressions to fix. */
+  suppressions?: { applied: number; unused: string[]; invalid: string[] };
+  /** The production metrics read for this run (metrics_url), when asked. */
+  production?: ProductionSignals;
 }
 
 // ---------------------------------------------------------------------------
@@ -100,223 +112,81 @@ export class ServerState {
   /**
    * Run the full analysis pipeline on the current project.
    *
-   * Executes: collect → parse → analyze → (optionally) reason.
+   * Executes the shared pipeline (facts → graph → analyzers → ranked
+   * opportunities) and optionally adds LLM explanations.
    *
    * @param analyzerIds - Optional list of analyzer IDs to run (defaults to all).
    * @param includeReasoning - Whether to run the reasoning engine after analysis.
+   * @param metricsUrl - The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN).
    * @returns The analysis cache with findings and opportunities.
    * @throws {Error} If the server is not initialized.
    */
   async runAnalysis(
     analyzerIds?: string[],
     includeReasoning?: boolean,
+    metricsUrl?: string,
   ): Promise<AnalysisCache> {
     this.assertInitialized();
 
     const start = Date.now();
     logger.info('Starting analysis pipeline');
 
-    // ── Step 1: Collect ──────────────────────────────────────────────────
-    const collector = new GitCollector(this.projectPath!);
-    await collector.initialize({
-      governance: {
-        masked_fields: [],
-        excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-        pii_detection: false,
-        audit_log: false,
-        retention_days: 90,
-      },
-      custom: { root_path: this.projectPath! },
+    const production = metricsUrl
+      ? await readProductionMetrics(metricsUrl, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null })
+      : undefined;
+    const run = await analyzeProject(this.projectPath!, {
+      ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+      estimators: productionEstimators(production),
     });
+    for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
 
-    const collectorResult = await collector.collect();
-
-    // Ingest entities and relationships into the graph
-    for (const entity of collectorResult.entities) {
-      await this.graphClient!.upsertEntity(entity);
-    }
-    for (const rel of collectorResult.relationships) {
-      await this.graphClient!.upsertRelationship(rel);
-    }
-
-    logger.info(
-      `Git: ${collectorResult.entities.length} entities, ` +
-      `${collectorResult.relationships.length} relationships`,
-    );
-
-    // ── Step 1b: Documentation collector ──────────────────────────────
-    const governanceConfig = {
-      governance: {
-        masked_fields: [] as string[],
-        excluded_patterns: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
-        pii_detection: false,
-        audit_log: false,
-        retention_days: 90,
-      },
-      custom: {},
-    };
-
-    const docsCollector = new DocumentationCollector(this.projectPath!);
-    await docsCollector.initialize(governanceConfig);
-    const docsResult = await docsCollector.collect();
-    for (const entity of docsResult.entities) await this.graphClient!.upsertEntity(entity);
-    for (const rel of docsResult.relationships) await this.graphClient!.upsertRelationship(rel);
-    logger.info(`Documentation: ${docsResult.entities.length} entities`);
-
-    // ── Step 1c: Environment collector ────────────────────────────────
-    const envCollector = new EnvironmentCollector(this.projectPath!);
-    await envCollector.initialize(governanceConfig);
-    const envResult = await envCollector.collect();
-    for (const entity of envResult.entities) await this.graphClient!.upsertEntity(entity);
-    for (const rel of envResult.relationships) await this.graphClient!.upsertRelationship(rel);
-    logger.info(`Environment: ${envResult.entities.length} entities`);
-
-    // ── Step 1d: CI/CD collector ──────────────────────────────────────
-    const cicdCollector = new CICDCollector(this.projectPath!);
-    await cicdCollector.initialize(governanceConfig);
-    const cicdResult = await cicdCollector.collect();
-    for (const entity of cicdResult.entities) await this.graphClient!.upsertEntity(entity);
-    for (const rel of cicdResult.relationships) await this.graphClient!.upsertRelationship(rel);
-    logger.info(`CI/CD: ${cicdResult.entities.length} entities`);
-
-    // ── Step 1e: Database collector ───────────────────────────────────
-    const dbCollector = new DatabaseCollector(this.projectPath!);
-    await dbCollector.initialize(governanceConfig);
-    const dbResult = await dbCollector.collect();
-    for (const entity of dbResult.entities) await this.graphClient!.upsertEntity(entity);
-    for (const rel of dbResult.relationships) await this.graphClient!.upsertRelationship(rel);
-    logger.info(`Database: ${dbResult.entities.length} entities`);
-
-    // ── Enrich project info ───────────────────────────────────────────
-    const detectedLanguages: string[] = [];
-    const detectedFrameworks: string[] = [];
-    const detectedAIProviders: string[] = [];
-    for (const entity of collectorResult.entities) {
-      if (entity.type === 'file') {
-        const lang = entity.properties['language'];
-        if (typeof lang === 'string' && lang !== 'unknown') detectedLanguages.push(lang);
-      }
-      if (entity.type === 'repository') {
-        const fws = entity.properties['frameworks'];
-        if (Array.isArray(fws)) detectedFrameworks.push(...(fws as string[]));
-        const providers = entity.properties['ai_providers'];
-        if (Array.isArray(providers)) detectedAIProviders.push(...(providers as string[]));
-      }
+    if (this.graphClient!.syncSnapshot) {
+      await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+    } else {
+      await this.graphClient!.clearAll();
+      for (const entity of run.entities) await this.graphClient!.upsertEntity(entity);
+      for (const rel of run.relationships) await this.graphClient!.upsertRelationship(rel);
     }
     this.projectInfo = {
       ...this.projectInfo!,
-      languages: [...new Set(detectedLanguages)],
-      frameworks: detectedFrameworks,
-      ai_providers: detectedAIProviders,
+      languages: Object.keys(run.facts.languages),
+      frameworks: run.facts.frameworks,
+      ai_providers: run.facts.aiProviders,
     };
 
-    // ── Step 1f: Parse source code ────────────────────────────────────
-    const uniqueLanguages = new Set(detectedLanguages);
-    const parsingPipeline = new ParsingPipeline();
-    await parsingPipeline.initialize([...uniqueLanguages]);
-
-    // Read source files from file entities
-    const { readFile } = await import('node:fs/promises');
-    const sourceFiles: Array<{ path: string; content: string; language: string }> = [];
-    const fileEntities = collectorResult.entities.filter(
-      (e) => e.type === 'file' && e.properties['is_source'] === true,
-    );
-    for (const entity of fileEntities) {
-      const filePath = entity.properties['absolute_path'];
-      if (typeof filePath !== 'string') continue;
-      const language = entity.properties['language'];
-      if (typeof language !== 'string') continue;
-      try {
-        const content = await readFile(filePath, 'utf-8');
-        const relativePath = filePath.startsWith(this.projectPath!)
-          ? filePath.slice(this.projectPath!.length + 1)
-          : filePath;
-        sourceFiles.push({ path: relativePath, content, language });
-      } catch (_e) {
-        // Skip unreadable or binary files — expected during source discovery
+    const analysisResult = { findings: run.findings };
+    // Explanations of the previous run carry over while what they explain is unchanged
+    const root = this.projectPath!;
+    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
+    let opportunities: Opportunity[] = withoutStaleExplanations(
+      run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o)),
+      excerpt,
+    ).opportunities;
+    let explanations: AnalysisCache['explanations'];
+    if (includeReasoning) {
+      const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
+      if (!apiKey) {
+        throw new Error('include_reasoning requires RECURRSIVE_LLM_API_KEY (explanations are written by an LLM)');
       }
-    }
-
-    if (sourceFiles.length > 0) {
-      const parseResult = await parsingPipeline.parseProject(sourceFiles);
-      for (const entity of parseResult.entities) {
-        await this.graphClient!.upsertEntity(entity);
-      }
-      for (const rel of parseResult.relationships) {
-        try { await this.graphClient!.upsertRelationship(rel); } catch (_e) { /* Skip FK violations from orphaned refs */ }
-      }
-      logger.info(`Parsed ${sourceFiles.length} files → ${parseResult.entities.length} code entities`);
-    }
-
-    // ── Step 2: Analyze ──────────────────────────────────────────────────
-    const defaultAnalyzers = createDefaultAnalyzers();
-    const registry = new AnalyzerRegistry();
-    for (const analyzer of defaultAnalyzers) {
-      registry.register(analyzer);
-    }
-    const runner = new AnalyzerRunner(registry);
-
-    const analysisContext: AnalysisContext = {
-      graph: this.graphClient!,
-      config: {
-        enabled: true,
-        severity_threshold: 'info' as const,
-        custom: {},
-      },
-      history: {
-        getPreviousFindings: async () => [],
-        getAcceptedOpportunities: async () => [],
-        getRejectedOpportunities: async () => [],
-      },
-      project: this.projectInfo!,
-      emit: () => { /* no-op for MCP — we collect from return value */ },
-    };
-
-    const idsToRun = analyzerIds ?? '*' as const;
-    const analysisResult = await runner.run(idsToRun, analysisContext, {
-      parallel: true,
-      timeout_ms: 60_000,
-    });
-
-    logger.info(
-      `Analysis produced ${analysisResult.findings.length} findings ` +
-      `(${analysisResult.analyzers_run.length} analyzers ran, ` +
-      `${analysisResult.analyzers_failed.length} failed)`,
-    );
-
-    // ── Step 3: Reason (optional) ────────────────────────────────────────
-    let consensus: ConsensusResult | null = null;
-    let opportunities: Opportunity[] = [];
-
-    if (includeReasoning && analysisResult.findings.length > 0) {
-      try {
-        const reasoningConfig = {
-          llm_provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'openai',
-          llm_model: process.env['RECURRSIVE_LLM_MODEL'] ?? 'gpt-4.1-mini',
-          llm_api_key: process.env['RECURRSIVE_LLM_API_KEY'],
-          max_debate_rounds: 3,
-          min_consensus_score: 0.6,
-          specialists: [
-            'architecture_engineer' as const,
-            'security_engineer' as const,
-            'performance_engineer' as const,
-          ],
-          temperature: 0.3,
-        };
-
-        const engine = new ReasoningEngine(reasoningConfig);
-        consensus = await engine.process(
-          analysisResult.findings,
-          this.graphClient!,
-        );
-        opportunities = consensus.opportunities;
-        logger.info(`Reasoning produced ${opportunities.length} opportunities`);
-      } catch (err) {
-        logger.error(
-          `Reasoning engine failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        // Fall through — we still have raw findings
-      }
+      const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+      const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
+      const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
+      const result = await explainOpportunities(opportunities, createLLMAdapter({
+        llm_provider: provider, llm_model: model, llm_api_key: apiKey,
+        ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+        temperature: 0.2, // OpenAI-compatible providers only
+      }), { select: open, model, excerpt });
+      for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
+      opportunities = result.opportunities;
+      explanations = {
+        considered: opportunities.filter(open).length, explained: result.explained, reused: result.reused, failed: result.failed.length,
+        ...(result.model ? { model: result.model } : {}), ...(result.failed[0] ? { error: result.failed[0].error } : {}),
+        ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
+        ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
+          ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
+          : {}),
+      };
     }
 
     // Seed the opportunity manager
@@ -325,9 +195,15 @@ export class ServerState {
     const cache: AnalysisCache = {
       findings: analysisResult.findings,
       opportunities,
-      consensus,
+      ...(explanations ? { explanations } : {}),
+      suppressions: {
+        applied: run.suppressions.applied.length,
+        unused: run.suppressions.unused.map((u) => `${u.loc.file}:${u.loc.line}`),
+        invalid: run.suppressions.invalid.map((i) => `${i.loc.file}:${i.loc.line}: ${i.problem}`),
+      },
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
+      ...(production ? { production } : {}),
     };
     this.analysisCache = cache;
 

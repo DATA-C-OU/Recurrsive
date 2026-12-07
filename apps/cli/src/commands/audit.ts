@@ -1,173 +1,145 @@
 /**
  * @module @recurrsive/cli/commands/audit
  *
- * `recurrsive audit` — View and search the audit trail.
+ * `recurrsive audit` — the server's HTTP audit trail (admin role).
  *
- * Provides subcommands for listing, searching, and exporting
- * audit events from the Recurrsive server.
+ * Server endpoint: `GET /api/v1/audit` with optional filters `action`
+ * (read|write|delete|auth|admin), `userId`, `method`, `status` (2xx…5xx),
+ * `from`, `to` (ISO timestamps), `limit` (≤ 1000) and `offset`.
  *
  * @packageDocumentation
  */
 
-import { apiRequest } from '../config.js';
 import type { Command } from 'commander';
-import {
-  header,
-  info,
-  error,
-  dim,
-  table,
-  yellow,
-} from '../output/terminal.js';
+import { apiGetEnvelope } from '../config.js';
+import { reportApiError } from '../api-errors.js';
+import { header, info, dim, table, green, yellow, red } from '../output/terminal.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** Audit event record. */
+/** Audit event as returned by the server. */
 interface AuditEvent {
   id: string;
-  type: string;
-  action: string;
-  target: string;
   timestamp: string;
-  actor?: string;
-  details?: string;
+  userId?: string;
+  username?: string;
+  role?: string;
+  method: string;
+  url: string;
+  statusCode: number;
+  action: string;
+  duration_ms: number;
+  ip: string;
+  userAgent: string;
+  resourceType?: string;
+  resourceId?: string;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
+interface FilterOptions {
+  action?: string;
+  user?: string;
+  method?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+}
 
-// ---------------------------------------------------------------------------
-// Command Registration
-// ---------------------------------------------------------------------------
+function buildQuery(filters: FilterOptions, limit: number, offset = 0): string {
+  const params = new URLSearchParams();
+  if (filters.action) params.set('action', filters.action);
+  if (filters.user) params.set('userId', filters.user);
+  if (filters.method) params.set('method', filters.method.toUpperCase());
+  if (filters.status) params.set('status', filters.status);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  params.set('limit', String(limit));
+  if (offset > 0) params.set('offset', String(offset));
+  return params.toString();
+}
 
-/**
- * Register the `audit` command on the Commander program.
- *
- * @param program - The Commander program instance.
- */
+function statusColor(code: number): string {
+  if (code >= 500) return red(String(code));
+  if (code >= 400) return yellow(String(code));
+  return green(String(code));
+}
+
+function withFilters(cmd: Command): Command {
+  return cmd
+    .option('--action <action>', 'Filter by action: read, write, delete, auth, admin')
+    .option('--user <userId>', 'Filter by user ID')
+    .option('--method <method>', 'Filter by HTTP method')
+    .option('--status <class>', 'Filter by status class: 2xx, 3xx, 4xx, 5xx')
+    .option('--from <iso>', 'Only events at or after this ISO timestamp')
+    .option('--to <iso>', 'Only events at or before this ISO timestamp');
+}
+
+/** Register the `audit` command on the Commander program. */
 export function registerAuditCommand(program: Command): void {
   const audit = program
     .command('audit')
-    .description('View and search the audit trail');
+    .description('View the server audit trail (admin role)');
 
-  // ── audit list ──────────────────────────────────────────────────────
-  audit
-    .command('list')
-    .description('List recent audit events')
-    .option('--limit <n>', 'Maximum events to show', '20')
-    .option('--json', 'Output as JSON')
-    .action(async (opts: { limit: string; json?: boolean }) => {
-      try {
-        let events: AuditEvent[];
-        try {
-          const data = await apiRequest(`/api/v1/audit?limit=${opts.limit}`) as { events: AuditEvent[] };
-          events = data.events;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
+  // ── audit list ─────────────────────────────────────────────────────
+  withFilters(
+    audit
+      .command('list')
+      .description('List audit events, newest first')
+      .option('--limit <n>', 'Maximum events to show (≤ 1000)', '20')
+      .option('--offset <n>', 'Skip this many events', '0')
+      .option('--json', 'Output as JSON'),
+  ).action(async (opts: FilterOptions & { limit: string; offset: string; json?: boolean }) => {
+    const limit = Math.min(1000, Math.max(1, parseInt(opts.limit, 10) || 20));
+    const offset = Math.max(0, parseInt(opts.offset, 10) || 0);
+    let events: AuditEvent[];
+    let meta: Record<string, unknown>;
+    try {
+      ({ data: events, meta } = await apiGetEnvelope<AuditEvent[]>(`/api/v1/audit?${buildQuery(opts, limit, offset)}`));
+    } catch (err) {
+      reportApiError('Could not list audit events', err);
+      return;
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(events, null, 2));
+      return;
+    }
+    header('Audit Trail');
+    if (events.length === 0) {
+      info('No audit events match.');
+      return;
+    }
+    console.log(table(
+      ['Timestamp', 'User', 'Action', 'Request', 'Status', 'ms'],
+      events.map((e) => [
+        dim(e.timestamp),
+        e.username ?? e.userId ?? dim('anonymous'),
+        e.action,
+        `${e.method} ${e.url}`,
+        statusColor(e.statusCode),
+        String(e.duration_ms),
+      ]),
+    ));
+    console.log('');
+    const total = typeof meta['total'] === 'number' ? meta['total'] : events.length;
+    info(dim(`Showing ${events.length} of ${total} matching event(s)`));
+  });
 
-        if (opts.json) {
-          console.log(JSON.stringify(events, null, 2));
-          return;
-        }
-
-        header('Audit Trail');
-
-        if (events.length === 0) {
-          info(dim('No audit events recorded yet.'));
-          return;
-        }
-
-        const rows = events.map(e => [
-          e.type,
-          e.action,
-          e.target,
-          e.timestamp.replace('T', ' ').replace(/\.\d+Z$/, 'Z'),
-        ]);
-
-        console.log(table(['Type', 'Action', 'Target', 'Timestamp'], rows));
-
-        info(`\n${dim(`Showing ${events.length} event(s)`)}`);
-      } catch (err) {
-        error(`Failed to list audit events: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
-      }
-    });
-
-  // ── audit search ──────────────────────────────────────────────────────
-  audit
-    .command('search <query>')
-    .description('Search audit events by keyword')
-    .option('--json', 'Output as JSON')
-    .action(async (query: string, opts: { json?: boolean }) => {
-      try {
-        let events: AuditEvent[];
-        try {
-          const data = await apiRequest(`/api/v1/audit/search?q=${encodeURIComponent(query)}`) as { events: AuditEvent[] };
-          events = data.events;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        if (opts.json) {
-          console.log(JSON.stringify(events, null, 2));
-          return;
-        }
-
-        header(`Audit Search: "${query}"`);
-
-        if (events.length === 0) {
-          info(dim('No matching audit events found.'));
-          return;
-        }
-
-        const rows = events.map(e => [
-          e.type,
-          e.action,
-          e.target,
-          e.timestamp.replace('T', ' ').replace(/\.\d+Z$/, 'Z'),
-        ]);
-
-        console.log(table(['Type', 'Action', 'Target', 'Timestamp'], rows));
-
-        info(`\n${dim(`Found ${events.length} matching event(s)`)}`);
-      } catch (err) {
-        error(`Failed to search audit events: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
-      }
-    });
-
-  // ── audit export ──────────────────────────────────────────────────────
-  audit
-    .command('export')
-    .description('Export audit log as JSON')
-    .option('--json', 'Output as JSON (default for export)')
-    .action(async () => {
-      try {
-        let events: AuditEvent[];
-        try {
-          const data = await apiRequest('/api/v1/audit?limit=1000') as { events: AuditEvent[] };
-          events = data.events;
-        } catch {
-          console.error(yellow('⚠ Could not reach API server. Ensure the server is running.'));
-          process.exit(1);
-        }
-
-        const exportData = {
-          exported_at: new Date().toISOString(),
-          event_count: events.length,
-          events,
-        };
-
-        console.log(JSON.stringify(exportData, null, 2));
-      } catch (err) {
-        error(`Failed to export audit log: ${err instanceof Error ? err.message : String(err)}`);
-        process.exitCode = 1;
-      }
-    });
+  // ── audit export ───────────────────────────────────────────────────
+  withFilters(
+    audit
+      .command('export')
+      .description('Print matching audit events (up to 1000) as JSON'),
+  ).action(async (opts: FilterOptions) => {
+    let events: AuditEvent[];
+    let meta: Record<string, unknown>;
+    try {
+      ({ data: events, meta } = await apiGetEnvelope<AuditEvent[]>(`/api/v1/audit?${buildQuery(opts, 1000)}`));
+    } catch (err) {
+      reportApiError('Could not export audit events', err);
+      return;
+    }
+    console.log(JSON.stringify({
+      exported_at: new Date().toISOString(),
+      total_matching: typeof meta['total'] === 'number' ? meta['total'] : events.length,
+      event_count: events.length,
+      events,
+    }, null, 2));
+  });
 }

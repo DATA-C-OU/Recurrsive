@@ -19,17 +19,18 @@ import type {
   Opportunity,
   Entity,
   Relationship,
-  MaturityDimension,
+  Finding,
 } from '@recurrsive/core';
 import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
   EntityTypeSchema,
-  SEVERITY_WEIGHTS,
 } from '@recurrsive/core';
-import { state } from '../state.js';
-import { computeHealthScore } from '../health.js';
+import { state, type AnalysisCache } from '../state.js';
+import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
+import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -75,74 +76,15 @@ function formatOpportunitySummary(opp: Opportunity): string {
  */
 // computeHealthScore is imported from ../health.js
 
-/**
- * Compute per-dimension maturity scores from opportunities.
- *
- * @param opportunities - All opportunities.
- * @returns Array of maturity score summaries per dimension.
- */
+/** Each dimension of the health index, with the open opportunities behind it. */
 function computeMaturityScores(
+  findings: readonly Finding[],
   opportunities: Opportunity[],
 ): Array<{ dimension: string; score: number; level: string; issueCount: number; topRisks: string[] }> {
-  const dimensions: MaturityDimension[] = [
-    'architecture',
-    'ai',
-    'security',
-    'operational',
-    'product',
-    'developer_experience',
-    'reliability',
-    'data',
-    'documentation',
-    'testing',
-  ];
-
-  const categoryToDimension: Record<string, MaturityDimension> = {
-    architecture: 'architecture',
-    ai_quality: 'ai',
-    security: 'security',
-    infrastructure: 'operational',
-    product: 'product',
-    developer_experience: 'developer_experience',
-    reliability: 'reliability',
-    data: 'data',
-    documentation: 'documentation',
-    performance: 'operational',
-    cost: 'operational',
-    ux: 'product',
-    accessibility: 'product',
-    privacy: 'security',
-    compliance: 'security',
-  };
-
-  return dimensions.map((dim) => {
-    const dimOpps = opportunities.filter((opp) => {
-      const mapped = categoryToDimension[opp.category];
-      return mapped === dim && opp.status !== 'archived' && opp.status !== 'validated';
-    });
-
-    // Score: 100 minus weighted penalties
-    let dimScore = 100;
-    for (const opp of dimOpps) {
-      const weight = SEVERITY_WEIGHTS[opp.severity] ?? 1;
-      dimScore -= weight * 5;
-    }
-    dimScore = Math.max(0, Math.min(100, dimScore));
-
-    // Map score to maturity level
-    let level: string;
-    if (dimScore >= 90) level = 'optimizing';
-    else if (dimScore >= 70) level = 'managed';
-    else if (dimScore >= 50) level = 'defined';
-    else if (dimScore >= 30) level = 'developing';
-    else level = 'initial';
-
-    const topRisks = dimOpps
-      .filter((o) => o.type === 'risk' || o.severity === 'critical' || o.severity === 'high')
-      .slice(0, 3)
-      .map((o) => o.title);
-
-    return { dimension: dim, score: dimScore, level, issueCount: dimOpps.length, topRisks };
+  return computeHealthIndex(findings).dimensions.map((d) => {
+    const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && o.status !== 'archived' && o.status !== 'validated' && o.status !== 'rejected');
+    const topRisks = open.filter((o) => o.severity === 'critical' || o.severity === 'high').slice(0, 3).map((o) => o.title);
+    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, topRisks };
   });
 }
 
@@ -156,13 +98,39 @@ function computeMaturityScores(
  * @param server - The MCP server instance to register tools on.
  */
 export function registerAnalyzeTools(server: McpServer): void {
+  /** What the explanation step did. */
+  function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
+    return [
+      '## Explanations',
+      '',
+      `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
+      ...(e.usage ? [`The model read ${e.usage.input_tokens} tokens and wrote ${e.usage.output_tokens}.`] : []),
+      ...(e.error ? [`First failure: ${e.error}`] : []),
+      'Read one with get_opportunity_detail.',
+    ];
+  }
+
+  /** What the production read found, or why it failed. */
+  function productionLines(p: ProductionSignals): string[] {
+    if (!p.ok) return ['## Production', '', `Not read: ${p.error} The analysis ran without production evidence.`];
+    const firing = p.alerts.filter((a) => a.firing).map((a) => a.name);
+    return [
+      '## Production',
+      '',
+      `${p.series_count} series read from ${p.source} at ${p.read_at}.`,
+      `- **Alerts firing:** ${p.alerts.length === 0 ? 'no alert series' : firing.length > 0 ? firing.join(', ') : `none of ${p.alerts.length}`}`,
+      `- **AI spend, last 24 h:** ${p.ai_spend ? `$${p.ai_spend.usd.toFixed(2)} (measured by the service: ${p.ai_spend.series.join(' + ')})` : 'no AI cost series'}`,
+    ];
+  }
+
   // ── analyze_project ────────────────────────────────────────────────────
 
   server.tool(
     'analyze_project',
-    'Run the full Recurrsive analysis pipeline on a project directory. ' +
-    'Collects code entities, builds the knowledge graph, runs analyzers, ' +
-    'and optionally runs multi-agent reasoning to generate opportunities.',
+    'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
+    'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
+    'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
+    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, or metrics_url reads the deployment\'s metrics.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -173,11 +141,21 @@ export function registerAnalyzeTools(server: McpServer): void {
         .boolean()
         .optional()
         .describe(
-          'Whether to run the multi-agent reasoning engine after analysis. ' +
-          'Requires RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
+          'Whether to add LLM-written explanations to every open opportunity (the findings and ranking ' +
+          'do not change; an explanation whose evidence is unchanged since the previous run is reused). ' +
+          'Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
+        ),
+      metrics_url: z
+        .string()
+        .url()
+        .optional()
+        .describe(
+          "URL of the deployment's Prometheus metrics (often /metrics), read before the analysis as runtime evidence: " +
+          'firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. ' +
+          'A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var.',
         ),
     },
-    async ({ path, analyzers, include_reasoning }) => {
+    async ({ path, analyzers, include_reasoning, metrics_url }) => {
       try {
         // Initialize if needed or if project changed
         if (!state.isInitialized() || state.getProjectPath() !== path) {
@@ -185,7 +163,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           await state.initialize(path);
         }
 
-        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false);
+        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url);
 
         const summary = [
           `# Analysis Complete`,
@@ -195,6 +173,14 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Findings:** ${cache.findings.length}`,
           `**Opportunities:** ${cache.opportunities.length}`,
           `**Analyzed at:** ${cache.analyzedAt}`,
+          ...(cache.production ? ['', ...productionLines(cache.production)] : []),
+          ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
+          ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
+            ? ['', '## Suppressions', '',
+              `${cache.suppressions.applied} location(s) suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
+              ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
+              ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
+            : []),
           '',
           '## Finding Summary by Category',
           '',
@@ -218,9 +204,8 @@ export function registerAnalyzeTools(server: McpServer): void {
         }
 
         // Compute health score
-        const stats = await state.getGraph().getStats();
-        const health = computeHealthScore(cache.opportunities, stats);
-        summary.push('', `## Health Score: ${health}/100`, '');
+        const health = computeHealthScore(cache.findings);
+        summary.push('', `## Health index: ${health}/100`, '', HEALTH_INDEX_EXPLANATION, '');
 
         return {
           content: [{ type: 'text' as const, text: summary.join('\n') }],
@@ -240,8 +225,8 @@ export function registerAnalyzeTools(server: McpServer): void {
   server.tool(
     'get_opportunities',
     'Get prioritized improvement opportunities from the most recent analysis. ' +
-    'Opportunities are ranked by a composite score of severity, confidence, ' +
-    'impact, effort, and risk.',
+    'Opportunities are ranked by priority = weight(severity) × confidence × ' +
+    '(1 + log2(occurrences)) ÷ √max(1, effort hours); closed ones (validated, rejected, archived) rank last.',
     {
       category: z
         .string()
@@ -527,21 +512,31 @@ export function registerAnalyzeTools(server: McpServer): void {
           detail.push(`## Related Opportunities`, '', `IDs: ${opp.related.join(', ')}`, '');
         }
 
-        // Agent provenance
+        // How it was found: one deterministic rule; the model only explains
         detail.push(
-          '## Agent Provenance',
+          '## How it was found',
           '',
-          `- **Proposer:** ${opp.reasoning.proposer}`,
-          `- **Supporters:** ${opp.reasoning.supporters.join(', ') || 'none'}`,
-          `- **Consensus score:** ${(opp.reasoning.consensus_score * 100).toFixed(0)}%`,
+          `- **Rule:** ${opp.tags?.[0] ?? opp.reasoning.proposer.replace(/^rule:/, '')}`,
+          ...(opp.reasoning.reasoning_trace ? [`- **Detection basis:** ${opp.reasoning.reasoning_trace}`] : []),
           '',
         );
-        if (opp.reasoning.dissenters.length > 0) {
-          detail.push('**Dissenting opinions:**', '');
-          for (const d of opp.reasoning.dissenters) {
-            detail.push(`- **${d.agent_id}:** ${d.reason}`);
-          }
-          detail.push('');
+
+        const failure = state.getAnalysisCache()?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
+        if (!opp.explanation && failure) {
+          detail.push('## Explanation', '', `Not written: the model's explanation failed (${failure.error}). Analysing again with include_reasoning tries again.`, '');
+        }
+        if (opp.explanation) {
+          detail.push(
+            '## Explanation',
+            '',
+            `_Written by a language model (${opp.explanation.model}) on ${opp.explanation.generated_at} from the evidence above; it changes no score, effort or impact._`,
+            '',
+            opp.explanation.summary,
+            '',
+            ...opp.explanation.steps.map((s, i) => `${i + 1}. ${s}`),
+            '',
+            ...(opp.explanation.caveats.length > 0 ? ['**Caveats:**', '', ...opp.explanation.caveats.map((c) => `- ${c}`), ''] : []),
+          );
         }
 
         return {
@@ -561,15 +556,15 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   server.tool(
     'query_graph',
-    'Query the Recurrsive knowledge graph. Supports entity type filters ' +
-    '(e.g. "function", "agent", "endpoint") or natural language queries ' +
-    'that are mapped to entity type + property filters.',
+    'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
+    'dependency, pipeline, infrastructure_resource) lists those entities with their relationships; any other text ' +
+    'matches entity names, qualified names and descriptions as a substring.',
     {
       query: z
         .string()
         .describe(
-          'Query string — either an entity type name (e.g. "function", "agent", "prompt") ' +
-          'or a natural language query like "all endpoints that call external APIs"',
+          'An entity type name (e.g. "function", "endpoint", "model") or text to find in entity names, ' +
+          'such as "auth" or "server.ts"',
         ),
       entity_type: z
         .string()
@@ -720,21 +715,24 @@ export function registerAnalyzeTools(server: McpServer): void {
 
         const opportunities = state.getOpportunities().list();
         const stats = await state.getGraph().getStats();
-        const health = computeHealthScore(opportunities, stats);
-        const maturity = computeMaturityScores(opportunities);
+        const findings = state.getAnalysisCache()?.findings ?? [];
+        const health = computeHealthScore(findings);
+        const maturity = computeMaturityScores(findings, opportunities);
 
         const output = [
-          `# Health Score: ${health}/100`,
+          `# Health index: ${health}/100`,
+          '',
+          HEALTH_INDEX_EXPLANATION,
           '',
           `**Project:** ${state.getProjectInfo().name}`,
           `**Total Entities:** ${stats.totalEntities}`,
           `**Total Relationships:** ${stats.totalRelationships}`,
-          `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => o.status === 'proposed' || o.status === 'accepted').length}`,
-          `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && o.status !== 'archived').length}`,
+          `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => !CLOSED_STATUSES.has(o.status)).length}`,
+          `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && !CLOSED_STATUSES.has(o.status)).length}`,
           '',
           '## Maturity by Dimension',
           '',
-          '| Dimension | Score | Level | Issues | Top Risks |',
+          '| Dimension | Score | Level | Findings | Top open risks |',
           '| --- | --- | --- | --- | --- |',
         ];
 

@@ -8,7 +8,7 @@
  * - Initialization with project path
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock all external dependencies
 vi.mock('@recurrsive/graph', () => ({
@@ -47,13 +47,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/collectors', () => ({
-  GitCollector: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    collect: vi.fn().mockResolvedValue({ entities: [], relationships: [] }),
-  })),
-}));
-
 vi.mock('@recurrsive/core', () => ({
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
@@ -65,7 +58,7 @@ vi.mock('@recurrsive/core', () => ({
   nowISO: vi.fn().mockReturnValue('2024-06-15T00:00:00.000Z'),
 }));
 
-import { ServerState } from '../state.js';
+import { ServerState, setWSBroadcast } from '../state.js';
 import type { WSEvent } from '../state.js';
 
 describe('ServerState', () => {
@@ -139,9 +132,11 @@ describe('ServerState', () => {
   // ── WebSocket Broadcast ───────────────────────────────────────────────
 
   describe('WebSocket broadcast', () => {
+    afterEach(() => setWSBroadcast(null));
+
     it('sets a broadcast function and invokes it', async () => {
       const broadcastFn = vi.fn();
-      state.setWSBroadcast(broadcastFn);
+      setWSBroadcast(broadcastFn);
 
       const event: WSEvent = {
         type: 'analysis:started',
@@ -150,7 +145,7 @@ describe('ServerState', () => {
       };
       state.broadcast(event);
 
-      expect(broadcastFn).toHaveBeenCalledWith(event);
+      expect(broadcastFn).toHaveBeenCalledWith({ ...event, project: { id: null, name: 'unknown' } });
     });
 
     it('does nothing if no broadcast function is set', async () => {
@@ -164,7 +159,7 @@ describe('ServerState', () => {
 
     it('passes the correct event type', async () => {
       const broadcastFn = vi.fn();
-      state.setWSBroadcast(broadcastFn);
+      setWSBroadcast(broadcastFn);
 
       state.broadcast({
         type: 'analysis:progress',
@@ -231,45 +226,11 @@ describe('ServerState', () => {
 
   // ── Evolution Timeline ───────────────────────────────────────────────
 
-  describe('evolution timeline', () => {
-    it('returns a default timeline when not initialized and no cache', async () => {
-      const timeline = state.getEvolutionTimeline();
-      expect(timeline).toHaveProperty('snapshots');
-      expect(timeline).toHaveProperty('trends');
-      expect(Array.isArray(timeline.snapshots)).toBe(true);
-      expect(timeline.snapshots.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('default timeline has overall_health of 50 without cache', async () => {
-      const timeline = state.getEvolutionTimeline();
-      const snapshot = timeline.snapshots[0]!;
-      expect(snapshot.overall_health).toBe(50);
-    });
-
-    it('default timeline snapshot has expected properties', async () => {
-      const timeline = state.getEvolutionTimeline();
-      const snapshot = timeline.snapshots[0]!;
-      expect(snapshot).toHaveProperty('id');
-      expect(snapshot).toHaveProperty('timestamp');
-      expect(snapshot).toHaveProperty('maturity_scores');
-      expect(snapshot).toHaveProperty('opportunity_count');
-      expect(snapshot).toHaveProperty('debt_count');
-      expect(snapshot).toHaveProperty('risk_count');
-    });
-
-    it('default timeline has empty trends array', async () => {
-      const timeline = state.getEvolutionTimeline();
-      expect(timeline.trends).toEqual([]);
-    });
-  });
-
   // ── Health Score ─────────────────────────────────────────────────────
 
   describe('health score', () => {
-    it('returns default health score without analysis cache', async () => {
-      const score = state.getHealthScore();
-      expect(score.overall).toBe(50);
-      expect(score.dimensions).toEqual([]);
+    it('has no health score before the first analysis', async () => {
+      expect(state.getHealthScore()).toBeNull();
     });
   });
 
@@ -303,11 +264,11 @@ describe('ServerState', () => {
     it('setWSBroadcast can be called multiple times', async () => {
       const fn1 = vi.fn();
       const fn2 = vi.fn();
-      state.setWSBroadcast(fn1);
+      setWSBroadcast(fn1);
       state.broadcast({ type: 'analysis:started', timestamp: '2024-01-01T00:00:00Z', data: {} });
       expect(fn1).toHaveBeenCalledTimes(1);
 
-      state.setWSBroadcast(fn2);
+      setWSBroadcast(fn2);
       state.broadcast({ type: 'analysis:started', timestamp: '2024-01-01T00:00:00Z', data: {} });
       expect(fn2).toHaveBeenCalledTimes(1);
       // fn1 should not have been called again
@@ -316,7 +277,7 @@ describe('ServerState', () => {
 
     it('broadcast includes all event fields', async () => {
       const broadcastFn = vi.fn();
-      state.setWSBroadcast(broadcastFn);
+      setWSBroadcast(broadcastFn);
 
       const event: WSEvent = {
         type: 'analysis:complete',

@@ -37,6 +37,17 @@ vi.mock('@recurrsive/graph', () => ({
   SqliteGraphClient: class SqliteGraphClient {},
 }));
 
+// The graph is opened through the shared helper; route it to the mocked client
+// (the real helper first checks that the SQLite file exists).
+vi.mock('../../local/analysis-output.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
+  const graph = await import('@recurrsive/graph');
+  return {
+    ...actual,
+    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' })),
+  };
+});
+
 vi.mock('../../output/terminal.js', () => ({
   banner: vi.fn(),
   header: vi.fn(),
@@ -320,9 +331,20 @@ describe('registerSearchCommand', () => {
       expect(termError).toHaveBeenCalledWith(
         expect.stringContaining('Search error'),
       );
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('recurrsive analyze'),
-      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+    });
+
+    it('tells the user to run analyze when no graph database exists', async () => {
+      const { openProjectGraph } = await import('../../local/analysis-output.js');
+      (openProjectGraph as Mock).mockResolvedValueOnce(null);
+
+      const { runAction } = createFakeProgram();
+      await runAction('auth');
+
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(mockSearchEntities).not.toHaveBeenCalled();
+      process.exitCode = 0;
     });
 
     it('handles searchEntities errors', async () => {

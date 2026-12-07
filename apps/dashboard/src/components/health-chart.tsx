@@ -10,116 +10,84 @@ import {
   ResponsiveContainer,
   type TooltipProps,
 } from "recharts";
-import type { TimelinePoint } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/format";
 
-interface HealthChartProps {
-  data: TimelinePoint[];
+const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Axis label: the date, or the time of day when every point falls within two days. */
+function tickFormatter(data: HealthPoint[]): (value: string) => string {
+  const times = data.map((p) => new Date(p.timestamp).getTime()).filter((t) => !Number.isNaN(t));
+  const short = times.length > 0 && Math.max(...times) - Math.min(...times) < TWO_DAYS_MS;
+  return short
+    ? (v) => new Date(v).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    : (v) => formatDate(v);
 }
 
-const SERIES = [
-  { key: "healthScore", label: "Health Score", color: "#3b82f6" },
-  { key: "quality", label: "Quality", color: "#8b5cf6" },
-  { key: "reliability", label: "Reliability", color: "#22c55e" },
-  { key: "performance", label: "Performance", color: "#22d3ee" },
-] as const;
+export interface HealthPoint {
+  timestamp: string;
+  score: number;
+}
 
-function CustomTooltip({ active, payload, label }: TooltipProps<number, string>) {
+interface HealthChartProps {
+  data: HealthPoint[];
+  title?: string;
+}
+
+function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
   if (!active || !payload?.length) return null;
+  const point = payload[0]?.payload as HealthPoint | undefined;
   return (
-    <div className="rounded-xl border border-white/10 bg-surface/95 backdrop-blur-lg px-4 py-3 shadow-2xl">
-      <p className="text-xs font-medium text-text-muted mb-2">{label}</p>
-      <div className="space-y-1.5">
-        {payload.map((entry) => (
-          <div key={entry.name} className="flex items-center gap-2">
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ background: entry.color }}
-            />
-            <span className="text-xs text-text-secondary">{entry.name}</span>
-            <span className="ml-auto text-xs font-semibold text-text-primary tabular-nums">
-              {entry.value}
-            </span>
-          </div>
-        ))}
-      </div>
+    <div className="rounded-xl border border-white/10 bg-surface px-3 py-2 shadow-2xl">
+      <p className="text-xs text-text-secondary">{formatDateTime(point?.timestamp)}</p>
+      <p className="text-sm font-semibold tabular-nums text-text-primary">Health {payload[0]?.value}</p>
     </div>
   );
 }
 
-export default function HealthChart({ data }: HealthChartProps) {
+/** Health score recorded at each completed analysis. */
+export default function HealthChart({ data, title = "Health score per analysis" }: HealthChartProps) {
+  const latest = data[data.length - 1];
+  const summary =
+    data.length === 0
+      ? "No analyses recorded yet."
+      : `${data.length} analyses from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.`;
+
   return (
-    <div className="glass-card p-5" role="img" aria-label="System health trend chart showing Health Score, Quality, Reliability, and Performance over the last 30 days">
-      <div className="flex items-center justify-between mb-5">
-        <div>
-          <h3 className="text-sm font-semibold text-text-primary">
-            System Health Trend
-          </h3>
-          <p className="text-xs text-text-muted mt-0.5">Last 30 days</p>
-        </div>
-        <div className="flex items-center gap-4">
-          {SERIES.map((s) => (
-            <div key={s.key} className="flex items-center gap-1.5">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ background: s.color }}
+    <figure className="glass-card p-5">
+      <figcaption className="mb-4">
+        <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
+        <p className="mt-0.5 text-xs text-text-secondary">{summary}</p>
+      </figcaption>
+      {data.length < 2 ? (
+        <p className="py-8 text-center text-sm text-text-secondary">
+          {data.length === 1 ? "A trend appears after the second analysis." : "No analyses recorded yet."}
+        </p>
+      ) : (
+        <div className="h-[240px]" aria-hidden="true">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+              <defs>
+                <linearGradient id="health-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+              <XAxis
+                dataKey="timestamp"
+                tickFormatter={tickFormatter(data)}
+                tick={{ fill: "#a3b1c6", fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+                minTickGap={24}
               />
-              <span className="text-[11px] text-text-muted">{s.label}</span>
-            </div>
-          ))}
+              <YAxis domain={[0, 100]} tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
+              <Tooltip content={<ChartTooltip />} />
+              <Area type="monotone" dataKey="score" name="Health" stroke="#3b82f6" strokeWidth={2} fill="url(#health-fill)" />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
-      </div>
-      <ResponsiveContainer width="100%" height={300}>
-        <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-          <defs>
-            {SERIES.map((s) => (
-              <linearGradient
-                key={s.key}
-                id={`fill-${s.key}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop offset="0%" stopColor={s.color} stopOpacity={0.2} />
-                <stop offset="100%" stopColor={s.color} stopOpacity={0} />
-              </linearGradient>
-            ))}
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis
-            dataKey="date"
-            tick={{ fontSize: 11, fill: "#64748b" }}
-            tickLine={false}
-            axisLine={false}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            domain={["dataMin - 5", 100]}
-            tick={{ fontSize: 11, fill: "#64748b" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip content={<CustomTooltip />} />
-          {SERIES.map((s) => (
-            <Area
-              key={s.key}
-              type="monotone"
-              dataKey={s.key}
-              name={s.label}
-              stroke={s.color}
-              strokeWidth={2}
-              fill={`url(#fill-${s.key})`}
-              dot={false}
-              activeDot={{
-                r: 4,
-                strokeWidth: 2,
-                stroke: s.color,
-                fill: "#0f1629",
-              }}
-            />
-          ))}
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
+      )}
+    </figure>
   );
 }

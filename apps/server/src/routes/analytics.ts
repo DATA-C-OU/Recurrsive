@@ -11,7 +11,10 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { state } from '../state.js';
+import { sendNoAnalysis } from './errors.js';
+import { projectState } from '../project-states.js';
+import type { SuccessfulRun } from '../state.js';
+import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 // ---------------------------------------------------------------------------
@@ -22,21 +25,25 @@ import { authMiddleware } from '../middleware/auth.js';
 export interface TrendPoint {
   date: string;
   findings: number;
-  resolved: number;
+  opportunities: number;
+  /** Health score recorded for that run. */
   health: number;
 }
 
-/** Summary analytics response. */
 export interface AnalyticsSummary {
   analysis_runs: number;
+  successful_runs: number;
   total_findings: number;
-  findings_resolved: number;
-  resolution_rate: number;
-  avg_health_score: number;
+  open_opportunities: number;
+  /** Tracked changes verified by re-analysis. */
+  opportunities_validated: number;
+  /** Stopped firing without a tracked change (not counted as fixes). */
+  no_longer_detected: number;
+  regressions: number;
+  health_score: number | null;
   trends: TrendPoint[];
 }
 
-/** A single finding category. */
 export interface CategoryStat {
   name: string;
   count: number;
@@ -65,51 +72,34 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
    * Uses live analysis data when available, returns zeros when no analysis
    * has been run yet.
    */
-  app.get('/api/v1/analytics/summary', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/analytics/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-    const healthScore = state.isInitialized() ? state.getHealthScore() : null;
+    if (!cache) return sendNoAnalysis(reply);
 
-    if (cache?.findings?.length) {
-      const totalFindings = cache.findings.length;
-      const totalResolved = cache.opportunities?.length ?? 0;
-      const resolutionRate =
-        totalFindings > 0
-          ? Math.round((totalResolved / totalFindings) * 1000) / 10
-          : 0;
+    const project = state.getProjectPath();
+    const outcomes = (await store.all<{ kind: string; project?: string }>('outcomes')).filter((o) => !o.project || o.project === project);
+    const history = state.getAnalysisHistory();
+    const successful = history.filter((h): h is SuccessfulRun => h.status === 'success');
+    const open = cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length;
 
-      const history = state.getAnalysisHistory();
-      const trends: TrendPoint[] = history
-        .filter(h => h.status === 'success')
-        .map(h => ({
-          date: h.startedAt.split('T')[0]!,
-          findings: h.findingCount,
-          resolved: h.opportunityCount,
-          health: healthScore?.overall ?? 0,
-        }));
-
-      return reply.status(200).send({
-        data: {
-          analysis_runs: history.length,
-          total_findings: totalFindings,
-          findings_resolved: totalResolved,
-          resolution_rate: resolutionRate,
-          avg_health_score: healthScore?.overall ?? 0,
-          trends,
-        },
-      });
-    }
-
-    // No analysis data yet — return empty defaults
-    return reply.status(200).send({
-      data: {
-        analysis_runs: 0,
-        total_findings: 0,
-        findings_resolved: 0,
-        resolution_rate: 0,
-        avg_health_score: 0,
-        trends: [],
-      } satisfies AnalyticsSummary,
-    });
+    const summary: AnalyticsSummary = {
+      analysis_runs: history.length,
+      successful_runs: successful.length,
+      total_findings: cache.findings.length,
+      open_opportunities: open,
+      opportunities_validated: outcomes.filter((o) => o.kind === 'validated').length,
+      no_longer_detected: outcomes.filter((o) => o.kind === 'resolved_untracked').length,
+      regressions: outcomes.filter((o) => o.kind === 'regressed').length,
+      health_score: state.getHealthScore()?.overall ?? null,
+      trends: successful.map((h) => ({
+        date: h.startedAt.split('T')[0]!,
+        findings: h.findingCount,
+        opportunities: h.opportunityCount,
+        health: h.healthScore,
+      })),
+    };
+    return reply.status(200).send({ data: summary });
   });
 
   /**
@@ -119,7 +109,8 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
    * Uses live analysis data when available, returns empty array when
    * no analysis has been run yet.
    */
-  app.get('/api/v1/analytics/top-categories', { preHandler: [authMiddleware] }, async (_request, reply) => {
+  app.get('/api/v1/analytics/top-categories', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const state = await projectState(request);
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
 
     if (cache?.findings?.length) {

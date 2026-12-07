@@ -33,10 +33,8 @@ describe('Navbar', () => {
     const links = container.querySelectorAll('a');
     const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
     expect(hrefs).toContain('/product');
-    expect(hrefs).toContain('/pricing');
-    expect(hrefs).toContain('/partners');
     expect(hrefs).toContain('/docs');
-    expect(hrefs).toContain('/blog'); // Community -> /blog
+    expect(hrefs).toContain('/changelog'); // Community -> /changelog
   });
 
   it('renders Product link pointing to /product', () => {
@@ -46,11 +44,12 @@ describe('Navbar', () => {
     expect(productLink!.textContent).toContain('Product');
   });
 
-  it('renders Pricing link pointing to /pricing', () => {
+  it('does not link to removed pages', () => {
     const { container } = render(<Navbar />);
-    const pricingLink = container.querySelector('a[href="/pricing"]');
-    expect(pricingLink).not.toBeNull();
-    expect(pricingLink!.textContent).toContain('Pricing');
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href') ?? '');
+    for (const removed of ['/pricing', '/cloud', '/marketplace', '/partners', '/about', '/blog']) {
+      expect(hrefs.some((h) => h === removed || h.startsWith(`${removed}/`))).toBe(false);
+    }
   });
 
   it('renders Get Started CTA button', () => {
@@ -85,12 +84,12 @@ describe('Navbar', () => {
     const toggleButtons = screen.getAllByLabelText('Toggle menu');
     fireEvent.click(toggleButtons[0]);
     // Count before close
-    const beforeCount = screen.getAllByText('Pricing').length;
-    // Click a mobile nav link (the last Pricing link is in the mobile menu)
-    const pricingLinks = screen.getAllByText('Pricing');
-    fireEvent.click(pricingLinks[pricingLinks.length - 1]);
+    const beforeCount = screen.getAllByText('Product').length;
+    // Click a mobile nav link (the last Product link is in the mobile menu)
+    const productLinks = screen.getAllByText('Product');
+    fireEvent.click(productLinks[productLinks.length - 1]);
     // After clicking mobile link, menu should close — fewer instances
-    const afterCount = screen.getAllByText('Pricing').length;
+    const afterCount = screen.getAllByText('Product').length;
     expect(afterCount).toBeLessThanOrEqual(beforeCount);
   });
 });

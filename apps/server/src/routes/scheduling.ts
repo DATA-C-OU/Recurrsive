@@ -1,456 +1,398 @@
 /**
  * @module @recurrsive/server/routes/scheduling
  *
- * Report scheduling and automated export routes.
+ * Scheduled reports: a cron expression (UTC) generates the latest analysis
+ * as one or more report files, which are stored and downloadable, and
+ * announced with the `report.generated` webhook event.
  *
- * Provides CRUD for scheduled reports with cron expressions, immediate
- * generation triggers, and format selection (PDF, HTML, Markdown, SARIF, JSON).
- *
- * @packageDocumentation
+ * - GET    /api/v1/schedules                         list
+ * - POST   /api/v1/schedules                         create (cron validated)
+ * - GET    /api/v1/schedules/:id                     read
+ * - PUT    /api/v1/schedules/:id                     update
+ * - DELETE /api/v1/schedules/:id                     delete
+ * - POST   /api/v1/schedules/:id/run                 run now
+ * - POST   /api/v1/schedules/:id/toggle              pause / resume
+ * - GET    /api/v1/schedules/:id/runs                runs of one schedule
+ * - GET    /api/v1/schedules/history                 all runs, newest first
+ * - GET    /api/v1/schedules/runs/:runId/:format     download a generated file
  */
 
 import type { FastifyInstance } from 'fastify';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { generateId, nowISO, createLogger } from '@recurrsive/core';
 import { generateReport } from '@recurrsive/presentation';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { state } from '../state.js';
+import { projects } from '../project-states.js';
+import { findProject, isGitUrl, type ProjectRecord } from '../project-records.js';
+import { CronError, nextRun, parseCron } from '../cron.js';
+import { dispatchWebhookEvent } from './webhooks.js';
 
-const logger = createLogger({ context: { component: 'server:routes:scheduling' } });
+const logger = createLogger({ context: { module: 'scheduling' } });
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type ReportFormat = 'pdf' | 'html' | 'markdown' | 'sarif' | 'json';
-type ScheduleStatus = 'active' | 'paused' | 'error';
+export const REPORT_FORMATS = ['html', 'markdown', 'json', 'sarif'] as const;
+type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+const CONTENT_TYPE: Record<ReportFormat, { type: string; ext: string }> = {
+  html: { type: 'text/html; charset=utf-8', ext: 'html' },
+  markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
+  json: { type: 'application/json; charset=utf-8', ext: 'json' },
+  sarif: { type: 'application/sarif+json; charset=utf-8', ext: 'sarif' },
+};
 
 interface ScheduledReport {
   id: string;
   name: string;
   description: string;
-  /** Cron expression for schedule (e.g., '0 9 * * 1' = Monday 9am). */
+  /** 5-field cron expression, evaluated in UTC. */
   schedule: string;
-  /** Timezone for schedule evaluation. */
-  timezone: string;
-  /** Output format(s). */
+  timezone: 'UTC';
   formats: ReportFormat[];
-  /** Analyzers to include (empty = all). */
+  /** Analyzer IDs whose opportunities the report includes (empty = all). */
   analyzers: string[];
-  /** Recipients (email addresses). */
-  recipients: string[];
-  /** Report sections to include. */
-  sections: Array<'summary' | 'findings' | 'opportunities' | 'trends' | 'health' | 'comparison'>;
-  /** Whether to include executive summary. */
   includeExecutiveSummary: boolean;
-  status: ScheduleStatus;
+  /** The project reported on (its id). */
+  projectId: string;
+  /** Re-analyse the project's repository before writing the report, so it reflects the code as it is now. */
+  reanalyze: boolean;
+  status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
-  nextRunAt: string;
+  /** Null when the expression can never match again. */
+  nextRunAt: string | null;
   totalRuns: number;
   createdAt: string;
   updatedAt: string;
 }
 
+interface ReportFile {
+  format: ReportFormat;
+  sizeBytes: number;
+  downloadUrl: string;
+}
+
 interface ReportRun {
   id: string;
   scheduleId: string;
-  status: 'queued' | 'generating' | 'completed' | 'failed';
+  /** The project reported on, as it was named when the run started. */
+  project: { id: string; name: string };
+  /** Whether this run re-analysed the project first. */
+  reanalyzed: boolean;
+  status: 'generating' | 'completed' | 'failed';
+  /** First requested format (kept for list views); every file is in `files`. */
   format: ReportFormat;
+  files: ReportFile[];
+  opportunityCount: number;
   startedAt: string;
   completedAt: string | null;
   durationMs: number;
   sizeBytes: number;
-  downloadUrl: string | null;
   error: string | null;
 }
 
-// No seed data — schedules are created by the user via the API.
+/** Generated files kept (oldest are trimmed). */
+const MAX_STORED_FILES = 500;
+const MAX_RUNS = 2_000;
+/** A schedule runs at most this often: each run may re-analyse a repository, which takes minutes. */
+export const MIN_INTERVAL_MINUTES = 15;
+/** Schedules on one server. */
+export const MAX_SCHEDULES = 50;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
+const RULES_BY_ANALYZER = new Map(ANALYZER_DEFINITIONS.map((a) => [a.id, new Set(a.rules.map((r) => r.id))]));
 
-/**
- * Parse a single cron field and return matching values.
- * Supports: *, specific values, ranges (a-b), steps (star/n or a-b/n), and comma-separated lists.
- */
-function parseCronField(field: string, min: number, max: number): number[] {
-  const values: Set<number> = new Set();
-
-  for (const part of field.split(',')) {
-    const trimmed = part.trim();
-
-    if (trimmed === '*') {
-      for (let i = min; i <= max; i++) values.add(i);
-      continue;
-    }
-
-    // Step: */n or a-b/n
-    const stepMatch = trimmed.match(/^(\*|(\d+)-(\d+))\/(\d+)$/);
-    if (stepMatch) {
-      const step = parseInt(stepMatch[4]!, 10);
-      const rangeStart = stepMatch[2] ? parseInt(stepMatch[2], 10) : min;
-      const rangeEnd = stepMatch[3] ? parseInt(stepMatch[3], 10) : max;
-      for (let i = rangeStart; i <= rangeEnd; i += step) values.add(i);
-      continue;
-    }
-
-    // Range: a-b
-    const rangeMatch = trimmed.match(/^(\d+)-(\d+)$/);
-    if (rangeMatch) {
-      const start = parseInt(rangeMatch[1]!, 10);
-      const end = parseInt(rangeMatch[2]!, 10);
-      for (let i = start; i <= end; i++) values.add(i);
-      continue;
-    }
-
-    // Single value
-    const num = parseInt(trimmed, 10);
-    if (!isNaN(num) && num >= min && num <= max) {
-      values.add(num);
-    }
-  }
-
-  return [...values].sort((a, b) => a - b);
+function nextRunAt(expression: string, after = new Date()): string | null {
+  return nextRun(expression, after)?.toISOString() ?? null;
 }
 
-/**
- * Compute the next run time from a standard 5-field cron expression.
- * Fields: minute hour day-of-month month day-of-week
- */
-function nextCronRun(cron: string): string {
-  const parts = cron.trim().split(/\s+/);
-  if (parts.length !== 5) {
-    // Invalid cron — fall back to 1 hour from now
-    return new Date(Date.now() + 3600000).toISOString();
-  }
+// ---------------------------------------------------------------------------
+// Execution
+// ---------------------------------------------------------------------------
 
-  const minutes = parseCronField(parts[0]!, 0, 59);
-  const hours = parseCronField(parts[1]!, 0, 23);
-  const daysOfMonth = parseCronField(parts[2]!, 1, 31);
-  const months = parseCronField(parts[3]!, 1, 12);
-  const daysOfWeek = parseCronField(parts[4]!, 0, 6); // 0 = Sunday
-
-  // Search forward from now, checking up to 366 days
-  const now = new Date();
-  const candidate = new Date(now);
-  candidate.setSeconds(0, 0);
-  candidate.setMinutes(candidate.getMinutes() + 1); // Start from next minute
-
-  for (let dayOffset = 0; dayOffset < 366; dayOffset++) {
-    const d = new Date(candidate.getTime() + dayOffset * 86400000);
-    const month = d.getMonth() + 1;
-    const dom = d.getDate();
-    const dow = d.getDay();
-
-    if (!months.includes(month)) continue;
-    if (!daysOfMonth.includes(dom) && !daysOfWeek.includes(dow)) continue;
-
-    for (const hour of hours) {
-      for (const minute of minutes) {
-        const test = new Date(d);
-        test.setHours(hour, minute, 0, 0);
-        if (test > now) {
-          return test.toISOString();
-        }
-      }
-    }
-  }
-
-  // Shouldn't happen — fall back to 24h from now
-  return new Date(Date.now() + 86400000).toISOString();
-}
-
-/**
- * Execute a scheduled report: generate actual report from current analysis data.
- */
-async function executeScheduledRun(schedule: ScheduledReport): Promise<ReportRun> {
-  const runId = generateId();
-  const startedAt = nowISO();
-  const format = schedule.formats[0] ?? 'html';
-
+/** Record a run as generating (before any slow work, so it can be shown at once). */
+async function createRun(schedule: ScheduledReport, project: ProjectRecord): Promise<ReportRun> {
   const run: ReportRun = {
-    id: runId,
-    scheduleId: schedule.id,
-    status: 'generating',
-    format: format as ReportFormat,
-    startedAt,
-    completedAt: null,
-    durationMs: 0,
-    sizeBytes: 0,
-    downloadUrl: null,
-    error: null,
+    id: generateId(), scheduleId: schedule.id, project: { id: project.id, name: project.name }, reanalyzed: false, status: 'generating', format: schedule.formats[0]!, files: [],
+    opportunityCount: 0, startedAt: nowISO(), completedAt: null, durationMs: 0, sizeBytes: 0, error: null,
   };
-  await store.set('schedule_runs', runId, run);
-
-  try {
-    // Guard: analysis must have been run before generating reports
-    if (!state.isInitialized()) {
-      run.status = 'failed';
-      run.completedAt = nowISO();
-      run.durationMs = 0;
-      run.error = 'No analysis data available — run an analysis before scheduling reports.';
-      await store.set('schedule_runs', runId, run);
-      logger.warn(`Schedule "${schedule.name}" skipped: no analysis data available`);
-      return run;
-    }
-
-    // Generate the report using real analysis data
-    const manager = state.getOpportunities();
-    const opportunities = manager.list();
-    const healthScore = state.getHealthScore();
-
-    const reportContent = generateReport(
-      opportunities,
-      format as 'html' | 'markdown' | 'json' | 'sarif',
-      {
-        healthScore: healthScore.overall,
-        title: schedule.name,
-        includeActionItems: schedule.includeExecutiveSummary,
-      },
-    );
-
-    const completedAt = nowISO();
-    const durationMs = Date.now() - new Date(startedAt).getTime();
-
-    run.status = 'completed';
-    run.completedAt = completedAt;
-    run.durationMs = durationMs;
-    run.sizeBytes = Buffer.byteLength(reportContent, 'utf-8');
-    run.downloadUrl = `/api/v1/reports/export/${runId}`;
-    await store.set('schedule_runs', runId, run);
-
-    // Update schedule metadata
-    schedule.lastRunAt = completedAt;
-    schedule.totalRuns += 1;
-    schedule.nextRunAt = nextCronRun(schedule.schedule);
-    schedule.updatedAt = completedAt;
-    await store.set('schedules', schedule.id, schedule);
-
-    logger.info(`Schedule "${schedule.name}" run ${runId} completed in ${durationMs}ms`);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    run.status = 'failed';
-    run.completedAt = nowISO();
-    run.durationMs = Date.now() - new Date(startedAt).getTime();
-    run.error = message;
-    await store.set('schedule_runs', runId, run);
-
-    schedule.status = 'error';
-    schedule.updatedAt = nowISO();
-    await store.set('schedules', schedule.id, schedule);
-
-    logger.error(`Schedule "${schedule.name}" run ${runId} failed: ${message}`);
-  }
-
+  await store.set('schedule_runs', run.id, run);
   return run;
 }
 
-/**
- * Periodic scheduler that checks for due schedules every 60 seconds.
- * Compares each active schedule's nextRunAt against the current time.
- */
+/** Run a schedule of a project now: re-analyse when it asks for it, then write every requested format. */
+async function executeScheduledRun(schedule: ScheduledReport, project: ProjectRecord): Promise<ReportRun> {
+  return completeRun(schedule, project, await createRun(schedule, project));
+}
+
+async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run: ReportRun): Promise<ReportRun> {
+  const runId = run.id;
+  const startedAt = run.startedAt;
+  try {
+    let state = await projects.stateOf(record);
+    if (schedule.reanalyze) {
+      const { repository } = record;
+      const started = await projects.start({ ...(isGitUrl(repository) ? { gitUrl: repository, branch: record.branch ?? null } : { path: repository }), trigger: 'schedule' });
+      await started.done;
+      const status = started.state.getAnalysisStatus();
+      if (status.phase === 'error') throw new Error(`Re-analysis failed: ${status.error ?? 'unknown error'}`);
+      state = started.state;
+      run.reanalyzed = true;
+    }
+    const cache = state.isInitialized() ? state.getAnalysisCache() : null;
+    if (!cache) throw new Error('This project has not been analysed yet: run an analysis, or turn on re-analysis for this schedule.');
+
+    const wanted = schedule.analyzers.length > 0
+      ? new Set(schedule.analyzers.flatMap((a) => [...(RULES_BY_ANALYZER.get(a) ?? [])]))
+      : null;
+    const opportunities = cache.opportunities.filter((o) => !wanted || wanted.has(o.tags?.[0] ?? ''));
+    const health = state.getHealthScore();
+
+    for (const format of schedule.formats) {
+      const content = generateReport(opportunities, format, {
+        ...(health ? { healthScore: health.overall } : {}),
+        title: schedule.name,
+        includeActionItems: schedule.includeExecutiveSummary,
+      });
+      const sizeBytes = Buffer.byteLength(content, 'utf-8');
+      await store.set('schedule_files', `${runId}:${format}`, { runId, format, content });
+      run.files.push({ format, sizeBytes, downloadUrl: `/api/v1/schedules/runs/${runId}/${format}` });
+      run.sizeBytes += sizeBytes;
+    }
+    await store.trim('schedule_files', MAX_STORED_FILES);
+
+    run.status = 'completed';
+    run.opportunityCount = opportunities.length;
+    run.completedAt = nowISO();
+    run.durationMs = Date.now() - Date.parse(startedAt);
+    await store.set('schedule_runs', runId, run);
+    await store.trim('schedule_runs', MAX_RUNS);
+
+    const current = (await store.get<ScheduledReport>('schedules', schedule.id)) ?? schedule;
+    await store.set('schedules', schedule.id, {
+      ...current, lastRunAt: run.completedAt, totalRuns: current.totalRuns + 1,
+      status: current.status === 'error' ? 'active' : current.status, updatedAt: run.completedAt,
+    });
+
+    dispatchWebhookEvent('report.generated', {
+      schedule: { id: schedule.id, name: schedule.name },
+      run: { id: runId, opportunityCount: run.opportunityCount, files: run.files },
+    }).catch((err: unknown) => logger.warn(`report.generated delivery failed: ${err instanceof Error ? err.message : String(err)}`));
+    logger.info(`Schedule "${schedule.name}" run ${runId} produced ${run.files.length} file(s) in ${run.durationMs}ms`);
+  } catch (err) {
+    run.status = 'failed';
+    run.completedAt = nowISO();
+    run.durationMs = Date.now() - Date.parse(startedAt);
+    run.error = err instanceof Error ? err.message : String(err);
+    await store.set('schedule_runs', runId, run);
+    logger.warn(`Schedule "${schedule.name}" run ${runId} failed: ${run.error}`);
+  }
+  return run;
+}
+
 let schedulerInterval: ReturnType<typeof setInterval> | null = null;
 
+/** Run every active schedule whose time has come. Exported for tests. */
+export async function runDueSchedules(now = new Date()): Promise<number> {
+  let started = 0;
+  for (const schedule of await store.all<ScheduledReport>('schedules')) {
+    if (schedule.status !== 'active' || !schedule.nextRunAt || Date.parse(schedule.nextRunAt) > now.getTime()) continue;
+    // Advance first, so a slow run is never started twice by the next tick.
+    await store.set('schedules', schedule.id, { ...schedule, nextRunAt: nextRunAt(schedule.schedule, now) });
+    const project = await findProject(schedule.projectId);
+    if (!project) continue; // deleting a project deletes its schedules; one being deleted right now has nothing left to report on
+    started++;
+    await executeScheduledRun(schedule, project);
+  }
+  return started;
+}
+
 function startScheduler(): void {
-  if (schedulerInterval) return; // Already running
-
-  schedulerInterval = setInterval(async () => {
-    const schedules = await store.all<ScheduledReport>('schedules');
-    const now = new Date();
-
-    for (const schedule of schedules) {
-      if (schedule.status !== 'active') continue;
-
-      const nextRun = new Date(schedule.nextRunAt);
-      if (nextRun <= now) {
-        logger.info(`Schedule "${schedule.name}" is due, executing...`);
-        executeScheduledRun(schedule).catch((err) => {
-          logger.error(`Scheduler error: ${err instanceof Error ? err.message : String(err)}`);
-        });
-      }
-    }
-  }, 60_000); // Check every 60 seconds
-
-  logger.info('Schedule executor started (checking every 60s)');
+  if (schedulerInterval) return;
+  schedulerInterval = setInterval(() => {
+    runDueSchedules().catch((err: unknown) => logger.error(`Scheduler error: ${err instanceof Error ? err.message : String(err)}`));
+  }, 60_000);
+  schedulerInterval.unref();
 }
 
 function stopScheduler(): void {
-  if (schedulerInterval) {
-    clearInterval(schedulerInterval);
-    schedulerInterval = null;
-    logger.info('Schedule executor stopped');
-  }
+  if (schedulerInterval) clearInterval(schedulerInterval);
+  schedulerInterval = null;
 }
 
 // ---------------------------------------------------------------------------
-// Route registration
+// Routes
 // ---------------------------------------------------------------------------
 
+const scheduleFields = {
+  name: { type: 'string', minLength: 1, maxLength: 200 },
+  description: { type: 'string', maxLength: 2000 },
+  schedule: { type: 'string', minLength: 9, maxLength: 120 },
+  timezone: { type: 'string', enum: ['UTC'] },
+  formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] } },
+  analyzers: { type: 'array', uniqueItems: true, items: { type: 'string', enum: ANALYZER_IDS } },
+  includeExecutiveSummary: { type: 'boolean' },
+  projectId: { type: 'string', minLength: 1, maxLength: 200 },
+  reanalyze: { type: 'boolean' },
+} as const;
+
+type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'analyzers' | 'includeExecutiveSummary' | 'projectId' | 'reanalyze' | 'status'>>;
+
+function cronProblem(expression: string): string | null {
+  try {
+    const cron = parseCron(expression);
+    let previous = nextRun(cron);
+    if (!previous) return 'the expression never matches';
+    // The closest two runs over the next ones decide (gaps can be uneven, as in "0,5 * * * *")
+    for (let i = 0; i < 60; i++) {
+      const next = nextRun(cron, previous);
+      if (!next) break;
+      if (next.getTime() - previous.getTime() < MIN_INTERVAL_MINUTES * 60_000) {
+        return `it runs more often than every ${MIN_INTERVAL_MINUTES} minutes (each run may re-analyse the repository); for example "*/${MIN_INTERVAL_MINUTES} * * * *" or "0 * * * *"`;
+      }
+      previous = next;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof CronError ? err.message : String(err);
+  }
+}
+
 export async function registerSchedulingRoutes(app: FastifyInstance): Promise<void> {
-  // List all scheduled reports
   app.get('/api/v1/schedules', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const list = (await store.all<ScheduledReport>('schedules'))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const list = (await store.all<ScheduledReport>('schedules')).sort((a, b) => a.name.localeCompare(b.name));
     return reply.send({ data: list, total: list.length });
   });
 
-  // Get schedule details
+  app.get('/api/v1/schedules/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
+    const runs = (await store.all<ReportRun>('schedule_runs')).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return reply.send({ data: runs, total: runs.length });
+  });
+
+  app.get<{ Params: { runId: string; format: string } }>('/api/v1/schedules/runs/:runId/:format', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const { runId, format } = request.params;
+    if (!(REPORT_FORMATS as readonly string[]).includes(format)) return reply.status(404).send({ error: 'Not Found', message: `Unknown format ${format}` });
+    const file = await store.get<{ content: string }>('schedule_files', `${runId}:${format}`);
+    if (!file) return reply.status(404).send({ error: 'Not Found', message: 'No such report file (it may have been trimmed)' });
+    const { type, ext } = CONTENT_TYPE[format as ReportFormat];
+    return reply
+      .header('Content-Type', type)
+      .header('Content-Disposition', `attachment; filename="recurrsive-report-${runId.slice(0, 8)}.${ext}"`)
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(file.content);
+  });
+
   app.get<{ Params: { id: string } }>('/api/v1/schedules/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
     if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
     return reply.send({ data: schedule });
   });
 
-  // Create scheduled report
-  app.post('/api/v1/schedules', {
+  app.post<{ Body: ScheduleBody }>('/api/v1/schedules', {
     preHandler: [authMiddleware],
-    schema: {
-      body: {
-        type: 'object',
-        required: ['name', 'schedule'],
-        properties: {
-          name: { type: 'string', minLength: 1 },
-          schedule: { type: 'string', minLength: 1 },
-          description: { type: 'string' },
-          timezone: { type: 'string' },
-          formats: { type: 'array', items: { type: 'string' } },
-          analyzers: { type: 'array', items: { type: 'string' } },
-          recipients: { type: 'array', items: { type: 'string' } },
-          sections: { type: 'array', items: { type: 'string' } },
-          includeExecutiveSummary: { type: 'boolean' },
-        },
-        additionalProperties: false,
-      },
-    },
+    schema: { body: { type: 'object', required: ['name', 'schedule', 'projectId'], additionalProperties: false, properties: scheduleFields } },
   }, async (request, reply) => {
-    const body = request.body as Partial<ScheduledReport>;
-    if (!body.name || !body.schedule) {
-      return reply.status(400).send({ error: 'Bad Request', message: 'name and schedule (cron expression) are required' });
+    const body = request.body;
+    const problem = cronProblem(body.schedule!);
+    if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
+    if ((await store.count('schedules')) >= MAX_SCHEDULES) {
+      return reply.status(409).send({ error: 'Conflict', message: `This server has ${MAX_SCHEDULES} schedules, the most it keeps; delete one first.` });
     }
-
-    const id = generateId();
+    const project = await findProject(body.projectId!);
+    if (!project) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const now = nowISO();
     const schedule: ScheduledReport = {
-      id,
-      name: body.name,
-      description: body.description ?? '',
-      schedule: body.schedule,
-      timezone: body.timezone ?? 'UTC',
-      formats: body.formats ?? ['html'],
-      analyzers: body.analyzers ?? [],
-      recipients: body.recipients ?? [],
-      sections: body.sections ?? ['summary', 'findings', 'opportunities'],
-      includeExecutiveSummary: body.includeExecutiveSummary ?? false,
-      status: 'active',
-      lastRunAt: null,
-      nextRunAt: nextCronRun(body.schedule),
-      totalRuns: 0,
-      createdAt: now,
-      updatedAt: now,
+      id: generateId(), name: body.name!, description: body.description ?? '', schedule: body.schedule!.trim(), timezone: 'UTC',
+      formats: body.formats ?? ['html'], analyzers: body.analyzers ?? [], includeExecutiveSummary: body.includeExecutiveSummary ?? false,
+      projectId: project.id, reanalyze: body.reanalyze ?? true,
+      status: 'active', lastRunAt: null, nextRunAt: nextRunAt(body.schedule!), totalRuns: 0, createdAt: now, updatedAt: now,
     };
-
-    await store.set('schedules', id, schedule);
+    await store.set('schedules', schedule.id, schedule);
     return reply.status(201).send({ data: schedule });
   });
 
-  // Update schedule
-  app.put<{ Params: { id: string } }>('/api/v1/schedules/:id', {
+  app.put<{ Params: { id: string }; Body: ScheduleBody }>('/api/v1/schedules/:id', {
     preHandler: [authMiddleware],
     schema: {
       body: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          schedule: { type: 'string' },
-          description: { type: 'string' },
-          timezone: { type: 'string' },
-          formats: { type: 'array', items: { type: 'string' } },
-          analyzers: { type: 'array', items: { type: 'string' } },
-          recipients: { type: 'array', items: { type: 'string' } },
-          sections: { type: 'array', items: { type: 'string' } },
-          includeExecutiveSummary: { type: 'boolean' },
-          status: { type: 'string', enum: ['active', 'paused', 'error'] },
-        },
-        additionalProperties: false,
+        type: 'object', additionalProperties: false, minProperties: 1,
+        properties: { ...scheduleFields, status: { type: 'string', enum: ['active', 'paused'] } },
       },
     },
   }, async (request, reply) => {
     const existing = await store.get<ScheduledReport>('schedules', request.params.id);
     if (!existing) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-
-    const body = request.body as Partial<ScheduledReport>;
+    const body = request.body;
+    if (body.schedule !== undefined) {
+      const problem = cronProblem(body.schedule);
+      if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
+    }
+    const project = body.projectId === undefined ? null : await findProject(body.projectId);
+    if (body.projectId !== undefined && !project) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
+    const expression = body.schedule?.trim() ?? existing.schedule;
     const updated: ScheduledReport = {
       ...existing,
       name: body.name ?? existing.name,
       description: body.description ?? existing.description,
-      schedule: body.schedule ?? existing.schedule,
-      timezone: body.timezone ?? existing.timezone,
+      schedule: expression,
       formats: body.formats ?? existing.formats,
       analyzers: body.analyzers ?? existing.analyzers,
-      recipients: body.recipients ?? existing.recipients,
-      sections: body.sections ?? existing.sections,
       includeExecutiveSummary: body.includeExecutiveSummary ?? existing.includeExecutiveSummary,
+      projectId: project?.id ?? existing.projectId,
+      reanalyze: body.reanalyze ?? existing.reanalyze,
       status: body.status ?? existing.status,
-      nextRunAt: body.schedule ? nextCronRun(body.schedule) : existing.nextRunAt,
+      nextRunAt: body.schedule !== undefined ? nextRunAt(expression) : existing.nextRunAt,
       updatedAt: nowISO(),
     };
-
     await store.set('schedules', updated.id, updated);
     return reply.send({ data: updated });
   });
 
-  // Delete schedule
   app.delete<{ Params: { id: string } }>('/api/v1/schedules/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
-    if (!await store.has('schedules', request.params.id)) {
+    if (!(await store.delete('schedules', request.params.id))) {
       return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
     }
-    await store.delete('schedules', request.params.id);
+    // Its runs and generated files go with it
+    for (const [id, run] of await store.entries<ReportRun>('schedule_runs')) {
+      if (run.scheduleId !== request.params.id) continue;
+      for (const file of run.files ?? []) await store.delete('schedule_files', `${run.id}:${file.format}`);
+      await store.delete('schedule_runs', id);
+    }
     return reply.status(204).send();
   });
 
-  // Trigger immediate run
   app.post<{ Params: { id: string } }>('/api/v1/schedules/:id/run', { preHandler: [authMiddleware] }, async (request, reply) => {
     const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
     if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-
-    // Execute the scheduled report with real data
-    const run = await executeScheduledRun(schedule);
-
-    return reply.send({ data: run });
+    const project = await findProject(schedule.projectId);
+    if (!project) return reply.status(404).send({ error: 'Not Found', message: 'The project of this schedule no longer exists.' });
+    // A re-analysis can take minutes: answer with the run, which completes in the background
+    const run = await createRun(schedule, project);
+    const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
+    completeRun(schedule, project, run).catch((err: unknown) => logger.error(`Schedule run ${run.id} could not be recorded: ${err instanceof Error ? err.message : String(err)}`));
+    return reply.status(202).send({ data: answer });
   });
 
-  // Start the periodic scheduler and register cleanup
-  startScheduler();
-  app.addHook('onClose', async () => {
-    stopScheduler();
-  });
-
-  // Get run history for a schedule
   app.get<{ Params: { id: string } }>('/api/v1/schedules/:id/runs', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const allRuns = await store.all<ReportRun>('schedule_runs');
-    const scheduleRuns = allRuns.filter(r => r.scheduleId === request.params.id);
-    return reply.send({ data: scheduleRuns, total: scheduleRuns.length });
+    const runs = (await store.all<ReportRun>('schedule_runs'))
+      .filter((r) => r.scheduleId === request.params.id)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return reply.send({ data: runs, total: runs.length });
   });
 
-  // Pause/resume schedule
   app.post<{ Params: { id: string } }>('/api/v1/schedules/:id/toggle', { preHandler: [authMiddleware] }, async (request, reply) => {
     const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
     if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-
-    schedule.status = schedule.status === 'active' ? 'paused' : 'active';
-    schedule.updatedAt = nowISO();
-    await store.set('schedules', schedule.id, schedule);
-
-    return reply.send({ data: schedule });
+    const status: ScheduledReport['status'] = schedule.status === 'active' ? 'paused' : 'active';
+    const updated: ScheduledReport = { ...schedule, status, nextRunAt: status === 'active' ? nextRunAt(schedule.schedule) : schedule.nextRunAt, updatedAt: nowISO() };
+    await store.set('schedules', updated.id, updated);
+    return reply.send({ data: updated });
   });
 
-  // Global run history (all schedules)
-  app.get('/api/v1/schedules/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const allRuns = await store.all<ReportRun>('schedule_runs');
-    const sorted = allRuns.sort((a, b) =>
-      new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
-    );
-    return reply.send({ data: sorted, total: sorted.length });
+  startScheduler();
+  app.addHook('onClose', async () => {
+    stopScheduler();
   });
 }

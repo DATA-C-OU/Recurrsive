@@ -1,12 +1,18 @@
 # Recurrsive — Product Requirements Document
 
+> **Historical, not current.** This document was written for an earlier
+> prototype and describes plans and features (simulations, forecasting,
+> multi-tenancy, a marketplace) that were removed in the rebuild. What the
+> product does today: `README.md`, `docs/ARCHITECTURE.md`; what is planned and
+> what is open: `docs/ROADMAP.md`.
+
 > **Engineering Intelligence Platform**
 
 | Field | Value |
 |---|---|
 | **Document Version** | 1.2.0 |
 | **Product Version** | 0.5.7 |
-| **Status** | APPROVED — Single Source of Truth |
+| **Status** | Superseded (see the note above) |
 | **Created** | 2026-06-29 |
 | **Last Updated** | 2026-07-05 |
 | **Classification** | Internal / Confidential |
@@ -1168,7 +1174,7 @@ Learnings flow back into the system:
 
 ## 7. Evidence Sources — Complete Collector List
 
-Every integration is implemented as a **Collector Plugin** conforming to the `Collector` interface. Below is the complete list of supported and planned sources, organized by category. As of v0.5.7, 14 collectors are implemented (Git, Documentation, Environment, CI/CD, Database, GitHub, GitLab, OpenTelemetry, Cloud Cost, Error Tracking, APM, Langfuse, Arize, Helicone); the remainder are planned for future releases.
+Below is the list of sources the product is meant to read, organized by category. **Status (2026-12-06): built are the repository itself (git-tracked files, parsed into facts by the engine) and a deployment's Prometheus metrics endpoint. Every other source in this section is planned, not built** (an earlier collectors package was never wired into the analysis and was removed). docs/ROADMAP.md is the record of what is verified.
 
 ### 7.1 Code & Version Control
 
@@ -1644,27 +1650,14 @@ Recurrsive supports multiple deployment models to fit different organizational n
 └───────────────────────────────────────────────────────┘
 ```
 
-### 11.3 Current Implementation (v0.5.7)
+### 11.3 Current Implementation
 
-As of v0.5.7, the following deployment surface is implemented:
-
-| Component | Count | Notes |
-|---|---|---|
-| **REST Endpoints** | 160+ | Across 37 route modules |
-| **Built-in Analyzers** | 13 | 89+ analysis rules |
-| **Built-in Collectors** | 14 | Including enterprise integrations (GitHub, GitLab, OpenTelemetry, Langfuse, Arize, Helicone, Cloud Cost, Error Tracking, APM) |
-| **Specialist Agents** | 19 | With Custom Specialist Agent SDK |
-| **CLI Commands** | 25 | Full management and analysis |
-| **MCP Tools** | 42 | Plus 21 prompts and 16 resources |
-| **Dashboard Pages** | 40 | Including multi-tenant management, plugins, secrets, SSO, scheduling, simulation, confidence calibration |
-| **Website Pages** | 23 | Marketing site with docs hub, marketplace, cloud, and partner portal |
-| **Entity Types** | 43 | With 43 relationship types in the knowledge graph |
-| **Policy Sets** | 5 | With 15 built-in rules |
-| **Report Formats** | 4 | Markdown, HTML, JSON, SARIF v2.1.0 |
-| **Git URL Analysis** | ✓ | Clone and analyze remote repositories via `POST /api/v1/analyze` with `gitUrl` |
-| **Multi-Tenant Support** | ✓ | Tenant CRUD, tier management, quota tracking |
-| **EasyPanel Deploy** | ✓ | One-click deploy via `easypanel.json` |
-| **Docker Images** | 3 | Server, dashboard, website |
+What is built and verified, with evidence, is recorded in [docs/ROADMAP.md](ROADMAP.md), not here.
+In short (2026-12-06): one deterministic pipeline (`analyzeProject()`) behind the CLI, the server (REST and
+WebSocket, PostgreSQL or SQLite store), the MCP server and the dashboard; 11 analyzers with 41 rules; 5
+built-in policy sets; Markdown, HTML, JSON and SARIF reports; git URL analysis with per-host read-only
+tokens; Docker images for the server, dashboard and website. Not built: other evidence sources than the
+repository and a Prometheus endpoint, multi-tenancy, a marketplace, plugins, specialist agents.
 
 ---
 
@@ -2117,6 +2110,7 @@ The system tracks its own evolution:
 
 | Version | Date | Author | Changes |
 |---|---|---|---|
+| 1.3.0 | 2026-12-06 | Recurrsive Team | Status corrected: §7 and §11.3 claimed 14 collectors, 19 specialists, multi-tenancy and counts that were not true; status now lives in docs/ROADMAP.md and §11.3 summarises what is built. The rest of this document is requirements, not status. |
 | 1.2.0 | 2026-07-05 | Recurrsive Team | Updated to reflect v0.5.7: all synthetic/mock data removed from production code — SSO uses real SAML parsing, 9 collectors rewritten with real API clients (native fetch), GraphQL seed data removed, scheduling uses real cron parser, CLI simulation wired to server API. All docs aligned, 3,293 tests passing. |
 | 1.1.0 | 2026-07-04 | Recurrsive Team | Updated to reflect v0.5.6: added §11.3 current implementation stats (13 analyzers, 14 collectors, 19 specialists, 160+ endpoints across 37 route modules, 42 MCP tools, 28 CLI commands, 46 dashboard pages, 23 website pages), added EasyPanel and multi-tenant deployment options, added git URL analysis capability, clarified collector implementation status in §7 |
 | 1.0.0 | 2026-06-29 | Recurrsive Team | Initial comprehensive PRD |

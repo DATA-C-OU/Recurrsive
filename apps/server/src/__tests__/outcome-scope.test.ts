@@ -1,0 +1,90 @@
+/**
+ * What an analysis did not check is never a verified fix, on the real server,
+ * engine and a real git server: a worked-on opportunity whose rule is turned
+ * off keeps its state; one whose locations are all suppressed in the
+ * repository is closed as suppressed (and the suppression, with its reason,
+ * is listed); only a real change to the code validates.
+ */
+
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+
+vi.hoisted(() => {
+  process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server listens on 127.0.0.1
+});
+
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+import { projects } from '../project-states.js';
+import { startGitServer, type GitServer } from './helpers/git-server.js';
+
+const RULE = 'security.insecure-random-token';
+let app: FastifyInstance;
+let git: GitServer;
+let projectId = '';
+const admin = { authorization: `Bearer ${createToken('scope-admin', 'admin')}` };
+
+async function analyse(): Promise<void> {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: false } });
+  expect(res.statusCode, res.body).toBe(202);
+  projectId = res.json().project.id;
+  for (let i = 0; i < 200 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+}
+async function target() {
+  const list = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; status: string; tags: string[]; resolution?: string; decision_reason?: string }>;
+  return list.find((o) => o.tags.includes(RULE))!;
+}
+async function outcomes() {
+  return (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${projectId}`, headers: admin })).json().data as Array<{ kind: string; ruleId: string }>;
+}
+
+beforeAll(async () => {
+  git = await startGitServer({
+    'src/token.ts': 'export const resetToken = Math.random().toString(36);\n',
+    'package.json': JSON.stringify({ name: 'scoped-app', private: true }),
+  });
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.inject({ method: 'PUT', url: `/api/v1/rules/${RULE}`, headers: admin, payload: { enabled: true } });
+  await app.close();
+  await git.close();
+});
+
+describe('what an analysis did not check', () => {
+  it('a worked-on opportunity whose rule is turned off keeps its state: not checked is not fixed', async () => {
+    await analyse();
+    const o = await target();
+    for (const status of ['accepted', 'in_progress', 'implemented']) {
+      await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}?project=${projectId}`, headers: admin, payload: { status } });
+    }
+    expect((await app.inject({ method: 'PUT', url: `/api/v1/rules/${RULE}`, headers: admin, payload: { enabled: false } })).statusCode).toBe(200);
+    await analyse();
+    expect(await target()).toMatchObject({ id: o.id, status: 'implemented' });
+    expect((await outcomes()).filter((x) => x.ruleId === RULE)).toEqual([]);
+    await app.inject({ method: 'PUT', url: `/api/v1/rules/${RULE}`, headers: admin, payload: { enabled: true } });
+  });
+
+  it('every location suppressed in the repository closes it as suppressed, never as a fix, and the reason is listed', async () => {
+    await git.commit({ 'src/token.ts': '// recurrsive-ignore security.insecure-random-token -- display-only nonce, never used for auth\nexport const resetToken = Math.random().toString(36);\n' }, 'accept the nonce');
+    await analyse();
+    const o = await target();
+    expect(o).toMatchObject({ status: 'archived', resolution: 'suppressed' });
+    expect(o.decision_reason).toMatch(/Not counted as a fix/);
+    const kinds = (await outcomes()).filter((x) => x.ruleId === RULE).map((x) => x.kind);
+    expect(kinds).toContain('suppressed');
+    expect(kinds).not.toContain('validated');
+    const suppressed = (await app.inject({ method: 'GET', url: `/api/v1/findings/suppressed?project=${projectId}`, headers: admin })).json().data;
+    expect(suppressed).toEqual({ applied: [{ rule_id: RULE, file: 'src/token.ts', line: 2, reason: 'display-only nonce, never used for auth', by: 'src/token.ts:1' }], unused: [], invalid: [] });
+    const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
+    expect(history[0].suppressed).toBe(1);
+  });
+
+  it('removing the suppression opens it again', async () => {
+    await git.commit({ 'src/token.ts': 'export const resetToken = Math.random().toString(36);\n' }, 'drop the suppression');
+    await analyse();
+    expect((await target()).status).toBe('proposed');
+  });
+});

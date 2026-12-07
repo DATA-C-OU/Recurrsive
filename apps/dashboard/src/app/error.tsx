@@ -26,15 +26,14 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
           className="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4"
           style={{ background: 'rgba(251, 146, 60, 0.1)' }}
         >
-          <AlertTriangle className="h-8 w-8 text-orange-400" aria-hidden="true" />
+          <AlertTriangle className="h-8 w-8 text-orange-300" aria-hidden="true" />
         </div>
         <h2 className="text-xl font-semibold text-text-primary mb-2">Something went wrong</h2>
         <p className="text-text-secondary mb-6 text-sm leading-relaxed">{error.message}</p>
         <div className="flex gap-3 justify-center">
           <button
             onClick={reset}
-            className="px-5 py-2.5 rounded-lg text-sm font-medium text-white transition-all flex items-center gap-2 hover:opacity-90"
-            style={{ background: 'linear-gradient(135deg, var(--color-accent), var(--color-accent-secondary))' }}
+            className="px-5 py-2.5 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             Try Again

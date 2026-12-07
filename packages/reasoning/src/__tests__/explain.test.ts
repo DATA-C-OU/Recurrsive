@@ -1,0 +1,221 @@
+import { describe, it, expect } from 'vitest';
+import type { Opportunity } from '@recurrsive/core';
+import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
+import { explainOpportunities, explainEntity, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
+
+function adapter(replies: string[]): LLMAdapter & { calls: number } {
+  let i = 0;
+  const a = {
+    calls: 0,
+    async chat(): Promise<LLMResponse> {
+      a.calls++;
+      const content = replies[Math.min(i++, replies.length - 1)]!;
+      return { content, model: 'test-model', finish_reason: 'stop', usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } };
+    },
+    async chatJSON<T>(): Promise<T> {
+      throw new Error('not used');
+    },
+  };
+  return a as unknown as LLMAdapter & { calls: number };
+}
+
+function opp(id: string): Opportunity {
+  return {
+    id, title: 'LLM calls without a timeout (3 in 2 files)', type: 'risk', category: 'reliability', severity: 'medium',
+    problem: '3 anthropic call(s) in src/ai.ts run without a timeout.', evidence: [], recommendation: 'Set a timeout of 60 seconds.',
+    expected_impact: { summary: 'SDK default is 10 minutes.', metrics: [], affected_services: [] }, confidence: 0.85,
+    effort: { t_shirt: 'xs', estimated_hours: 1.75, skills_required: [], dependencies: [] },
+    risk: { level: 'medium', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:x', supporters: [], dissenters: [], consensus_score: 1 },
+    locations: [{ file: 'src/ai.ts', start_line: 42 }], related: [], status: 'proposed',
+    created_at: '2026-11-27T00:00:00.000Z', updated_at: '2026-11-27T00:00:00.000Z',
+  };
+}
+
+const good = JSON.stringify({
+  summary: 'The calls in src/ai.ts wait up to the SDK default of 10 minutes, so a stalled response blocks the request.',
+  steps: ['Construct the client with a timeout.', 'Handle the timeout error in src/ai.ts line 42.'],
+  caveats: [],
+});
+
+/** Records what the explanation step sends (the model's side is a fixed answer). */
+class RecordingAdapter implements LLMAdapter {
+  readonly sent: Array<{ messages: LLMMessage[]; options: LLMOptions | undefined }> = [];
+  constructor(private readonly answer: string) {}
+  async chat(messages: LLMMessage[], options?: LLMOptions): Promise<LLMResponse> {
+    this.sent.push({ messages, options });
+    return { content: this.answer, model: 'recorded', finish_reason: 'end_turn', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
+  }
+  async chatJSON<T>(): Promise<T> {
+    throw new Error('explanations use chat with a JSON schema');
+  }
+  getModel(): string { return 'recorded'; }
+  getProvider(): string { return 'test'; }
+}
+
+describe('explanations that are rejected once', () => {
+  it('get one more try, told why, and the second answer is kept when it is clean', async () => {
+    const invented = JSON.stringify({ summary: 'Fixing this saves $40,000 per year for this project and its users.', steps: ['Do it.'], caveats: [] });
+    const a = adapter([invented, good]);
+    const r = await explainOpportunities([opp('a')], a);
+    expect(a.calls).toBe(2);
+    expect(r.explained).toBe(1);
+  });
+
+  it('accept HTTP status codes named as such, which are protocol constants, not quantities', () => {
+    expect(ungroundedFigures('Return HTTP 400 for invalid bodies and 429 Too Many Requests when limited.', 'Validate request bodies.')).toEqual([]);
+    expect(ungroundedFigures('This affects 400 users.', 'Validate request bodies.')).toEqual(['400']);
+  });
+});
+
+describe('explanations with the code at hand', () => {
+  it('sends excerpts of the code with the evidence and asks for the schema, with no sampling parameters', async () => {
+    const answer = JSON.stringify({ summary: 'The call at src/ai.ts line 42 passes no timeout, so it can wait up to 600000 ms on a stalled response.', steps: ['Pass a timeout.'], caveats: [] });
+    const recording = new RecordingAdapter(answer);
+    const r = await explainOpportunities([opp('a')], recording, { excerpt: (file, line) => `   42 | await client.messages.create({ timeout: 600000 }) // ${file}:${line}` });
+    expect(r.explained).toBe(1); // 600000 is grounded: it is in the excerpt
+    const { messages, options } = recording.sent[0]!;
+    expect(messages[1]!.content).toContain('Code at src/ai.ts:42:');
+    expect(options).toMatchObject({ response_format: 'json', json_schema: { type: 'object', required: ['summary', 'steps', 'caveats'] } });
+    expect(options).not.toHaveProperty('temperature');
+  });
+});
+
+describe('explainOpportunities', () => {
+  it('attaches a validated explanation without touching scores or numbers', async () => {
+    const o = opp('a');
+    const r = await explainOpportunities([o], adapter([good]));
+    expect(r.explained).toBe(1);
+    expect(r.failed).toEqual([]);
+    const e = r.opportunities[0]!;
+    expect(e.explanation?.model).toBe('test-model');
+    expect(e.explanation?.steps).toHaveLength(2);
+    expect({ ...e, explanation: undefined }).toEqual({ ...o, explanation: undefined });
+  });
+
+  it('rejects explanations that invent figures', async () => {
+    const invented = JSON.stringify({ summary: 'Fixing this saves $40,000 per year and cuts latency by 35% for users.', steps: ['Do it.'], caveats: [] });
+    const r = await explainOpportunities([opp('a')], adapter([invented]));
+    expect(r.explained).toBe(0);
+    expect(r.failed[0]?.error).toMatch(/figures not present/);
+    expect(r.opportunities[0]?.explanation).toBeUndefined();
+  });
+
+  it('rejects malformed or off-schema output', async () => {
+    const r = await explainOpportunities([opp('a'), opp('b')], adapter(['no json here', JSON.stringify({ summary: 'short', steps: [] })]));
+    expect(r.explained).toBe(0);
+    expect(r.failed).toHaveLength(2);
+  });
+
+  it('explains every opportunity unless told which, and keeps order', async () => {
+    const all = adapter([good]);
+    const every = await explainOpportunities(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map(opp), all);
+    expect(all.calls).toBe(12); // no cap: the 11th and 12th are explained too
+    expect(every.opportunities.every((o) => o.explanation)).toBe(true);
+    const some = adapter([good]);
+    const r = await explainOpportunities([opp('a'), { ...opp('b'), status: 'rejected' }, opp('c')], some, { select: (o) => o.status !== 'rejected' });
+    expect(some.calls).toBe(2);
+    expect(r.opportunities.map((o) => o.id)).toEqual(['a', 'b', 'c']);
+    expect(r.opportunities[1]?.explanation).toBeUndefined();
+  });
+});
+
+describe('ungroundedFigures', () => {
+  it('accepts figures from the input (line numbers, durations) and flags new ones', () => {
+    const input = 'src/a.ts:42 waits 10 minutes; 3 calls';
+    expect(ungroundedFigures('line 42 waits 10 minutes', input)).toEqual([]);
+    expect(ungroundedFigures('saves 25% and $300', input)).toEqual(['25%', '$300']);
+  });
+});
+
+describe('explainEntity', () => {
+  it('returns a grounded explanation', async () => {
+    const e = await explainEntity('file src/auth.ts imports jose and exports verifyToken', adapter([
+      JSON.stringify({ summary: 'src/auth.ts verifies tokens using the jose library and exposes verifyToken.', responsibilities: ['Token verification'], risks: [] }),
+    ]));
+    expect(e.summary).toContain('jose');
+    expect(e.model).toBe('test-model');
+  });
+
+  it('throws on invented figures', async () => {
+    await expect(explainEntity('file src/a.ts', adapter([
+      JSON.stringify({ summary: 'This file handles 5000 requests per second at 99.9% availability.', responsibilities: [], risks: [] }),
+    ]))).rejects.toThrow(/figures/);
+  });
+});
+
+describe('explanations across analyses', () => {
+  const code = (body: string) => (_file: string, line: number) => `   ${line} | ${body}`;
+
+  it('reuses an explanation while its input is unchanged, and asks again once the code changes', async () => {
+    const first = new RecordingAdapter(good);
+    const one = await explainOpportunities([opp('a')], first, { excerpt: code('await client.messages.create({})') });
+    expect(one).toMatchObject({ explained: 1, reused: 0, model: 'recorded' });
+    expect(one.opportunities[0]!.explanation!.input_hash).toMatch(/^[0-9a-f]{64}$/);
+
+    // the next analysis: same evidence, same code → no call
+    const second = new RecordingAdapter(good);
+    const two = await explainOpportunities(one.opportunities, second, { excerpt: code('await client.messages.create({})') });
+    expect(second.sent).toHaveLength(0);
+    expect(two).toMatchObject({ explained: 0, reused: 1 });
+    expect(two.opportunities[0]!.explanation).toEqual(one.opportunities[0]!.explanation);
+
+    // the code at the location changed → asked again
+    const third = new RecordingAdapter(good);
+    const three = await explainOpportunities(one.opportunities, third, { excerpt: code('await client.messages.create({ timeout: 60_000 })') });
+    expect(third.sent).toHaveLength(1);
+    expect(three).toMatchObject({ explained: 1, reused: 0 });
+  });
+
+  it('drops explanations whose input changed, and keeps the rest', async () => {
+    const written = (await explainOpportunities([opp('a'), opp('b')], new RecordingAdapter(good))).opportunities;
+    const moved = { ...written[1]!, locations: [{ file: 'src/ai.ts', start_line: 50 }] };
+    const r = withoutStaleExplanations([written[0]!, moved, opp('c')]);
+    expect(r.dropped).toBe(1);
+    expect(r.opportunities.map((o) => !!o.explanation)).toEqual([true, false, false]);
+  });
+
+  it('a failed attempt leaves no explanation rather than one written for different input', async () => {
+    const written = (await explainOpportunities([opp('a')], new RecordingAdapter(good))).opportunities;
+    const changed = { ...written[0]!, problem: `${written[0]!.problem} And another call.` };
+    const r = await explainOpportunities([changed], adapter(['not json', 'still not json']));
+    expect(r.failed).toHaveLength(1);
+    expect(r.opportunities[0]!.explanation).toBeUndefined();
+  });
+
+  it('reports progress after each opportunity, explained, reused or failed', async () => {
+    const seen: Array<[number, number]> = [];
+    await explainOpportunities([opp('a'), opp('b'), opp('c')], new RecordingAdapter(good), { onProgress: (d, t) => seen.push([d, t]) });
+    expect(seen.map(([d]) => d).sort()).toEqual([1, 2, 3]);
+    expect(seen.every(([, t]) => t === 3)).toBe(true);
+  });
+});
+
+describe('what the model is given', () => {
+  it('names the rule, so a suppression it suggests can be used as written', () => {
+    const o = { ...opp('a'), reasoning: { ...opp('a').reasoning, proposer: 'rule:ai.llm-call-without-timeout' } };
+    expect(explanationInput(o)).toContain('Rule id: ai.llm-call-without-timeout');
+  });
+
+  it('every location up to forty, so the fix plan can cover them all', () => {
+    const many = { ...opp('a'), locations: Array.from({ length: 45 }, (_, i) => ({ file: `src/f${i}.ts`, start_line: i + 1 })) };
+    const input = explanationInput(many);
+    expect(input).toContain('Locations (45 total, first 40):');
+    expect(input).toContain('src/f39.ts:40');
+    expect(input).not.toContain('src/f40.ts:41');
+    expect(explanationInput(opp('a'))).toContain('Locations (1 total):');
+  });
+
+  it('the impact measured from runtime evidence, whose figures the model may then use', async () => {
+    const quantified = {
+      ...opp('a'),
+      expected_impact: {
+        summary: 'Output is unbounded.', metrics: [], affected_services: [],
+        quantification: { status: 'quantified' as const, metric: 'AI spend these calls are part of', unit: 'USD', low: 0, high: 4.98, period: 'day', formula: '0 ≤ spend ≤ measured AI spend over 24 h (app_ai_cost_usd_24h = 4.98 USD)', assumptions: ['Read from https://app.example.com/metrics.'], evidence_ids: [] },
+      },
+    };
+    expect(explanationInput(quantified)).toContain('Measured impact (from runtime evidence): AI spend these calls are part of: 0–4.98 USD per day');
+    const answer = JSON.stringify({ summary: 'These calls are part of an AI spend measured at up to $4.98 per day, so a runaway answer costs money.', steps: ['Cap the output.'], caveats: [] });
+    expect((await explainOpportunities([quantified], new RecordingAdapter(answer))).explained).toBe(1);
+  });
+});
