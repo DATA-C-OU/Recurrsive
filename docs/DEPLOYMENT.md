@@ -70,8 +70,15 @@ Set them in the service environment:
   again. URLs with embedded credentials are refused.
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
-- Optional: `RECURRSIVE_LLM_API_KEY` for explanations, `SLACK_WEBHOOK_URL` for
+- Optional: `RECURRSIVE_LLM_API_KEY` for the model's reasoning (explanations
+  and the brief of each analysis; Claude by default, `RECURRSIVE_LLM_PROVIDER`
+  and `RECURRSIVE_LLM_MODEL` to change it), `SLACK_WEBHOOK_URL` for
   notifications.
+- Checking a deployment with scripts: give them an account of their own
+  (an admin created for the purpose), not a person's. Recurrsive's own
+  production keeps that account's credentials as `VERIFY_USER` and
+  `VERIFY_PASSWORD` in the server's EasyPanel environment, where the checks read
+  them; the server itself does not read them.
 
 ## Health
 

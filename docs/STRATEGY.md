@@ -1,293 +1,128 @@
-# Recurrsive — Product Strategy
+# Recurrsive: strategy
 
-> **A draft, not decided.** Positioning, the open-core boundary and pricing
-> are open decisions for the owner (`docs/ROADMAP.md`, "Open decisions"). The
-> marketplace and cloud sections below are ideas, not products. What exists
-> today: `README.md`.
+Decided on 2026-12-07 (the owner delegated positioning, the open-source boundary
+and pricing). Every statement about the product below is true today; what is
+not built yet says so and what it needs. What exists: `README.md`; the record
+of what was verified: `docs/ROADMAP.md`.
 
 ## Positioning
 
-> The positioning below is an aspiration for the owner to decide, not a
-> description of the product. What exists: Recurrsive analyses TypeScript,
-> JavaScript and Python repositories (and their calls to language models),
-> ranks improvements by severity × confidence × occurrences per hour of
-> effort, quantifies impact only from evidence, and verifies fixes by
-> re-analysis (`README.md`).
+**Recurrsive tells a software team what to fix first, shows the evidence, and
+checks on the next analysis that the fix landed.**
 
-**Recurrsive** is an **Engineering Intelligence Platform**.
+For engineering leads and staff engineers of teams building TypeScript,
+JavaScript or Python products. Sharpest for teams shipping features that call
+language models, and for teams that work with coding agents.
 
-It continuously builds a knowledge graph of an entire software system — source code, architecture, AI components, infrastructure, costs, reliability, security, and documentation — and delivers evidence-backed recommendations ranked by expected business impact.
+What makes it different, each part true today:
 
-### What We Sell
-
-**Decision Confidence.**
-
-Not dashboards, not reports, not code analysis. Engineering leaders buy the confidence to make better decisions faster.
-
-### Who We Serve
-
-| Persona | Role | What They Get |
+| | What it means | Where it is |
 |---|---|---|
-| **Primary** | CTO, VP Engineering, Head of Platform | Portfolio-level intelligence, investment prioritization |
-| **Secondary** | Staff Engineers, Principal Engineers | Cross-cutting insights, architecture guidance |
-| **Tertiary** | Engineering Managers, Tech Leads | Team-level health, opportunity backlogs |
+| Ranked, not listed | One opportunity per rule, ranked by severity weight × confidence × (1 + log2 occurrences) / √effort hours, with the formula and its numbers shown | every surface (`ranking`) |
+| Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
+| Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
+| A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
+| Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider | the whole repository |
+| One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
 
-### What We Are Not
+For teams shipping AI features: 7 of the 41 rules are about calls to language
+models (timeouts, output limits, unvalidated structured output, retired and
+hard-coded models, observability, unhandled failures), and the AI spend a
+deployment reports is read from its metrics.
 
-- ❌ Not a coding assistant (we don't write code)
-- ❌ Not an observability platform (we don't collect metrics)
-- ❌ Not a static analyzer (we go far beyond syntax)
-- ❌ Not an autonomous agent (we recommend, humans decide)
+### Where it fits next to other tools
 
----
+Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
+issues across many languages. Recurrsive has 41 rules for three languages; it
+ranks what it finds, explains it, and verifies the fix, and it reads production
+metrics. It complements a linter or SAST tool, it does not replace one.
+Behavioural analysis from git history (CodeScene) is not something Recurrsive
+does: it does not read git history.
 
-## Architecture Philosophy
+### What it is not
 
-### Knowledge-Centric, Not AI-Centric
+- Not a coding assistant: it does not write the fix (an agent can, through MCP).
+- Not observability: it reads one metrics endpoint per project, it does not
+  collect telemetry.
+- Not a linter or SAST replacement.
 
-The LLM is never the source of truth. It reasons over structured evidence.
+## Open source
 
-```
-Evidence → Collectors → Knowledge Graph → Deterministic Analysis → Specialized AI Reasoners → Evidence Fusion → Recommendations
-```
+**Everything in this repository is and stays Apache-2.0**: the engine, the 41
+rules, the CLI, the GitHub Action, the MCP server, the API server and the
+dashboard, including SAML SSO, roles, API keys, the audit trail, scheduled
+reports, webhooks, private repositories and production metrics.
 
-### The Knowledge Graph Is the Core Asset
+- No feature is held back for a paid tier, and none moves from open to paid
+  later. Security features (SSO, audit) are never paid extras.
+- The server's `ENABLE_ENTERPRISE` switch, which gated a "Tier 2" holding one
+  feature (SSO), is removed: SSO is part of the server.
 
-The graph contains 43 entity types and 43 relationship types spanning:
-- **Code**: repositories, files, functions, classes, modules, endpoints
-- **AI**: prompts, agents, tools, models, MCP servers, evaluations
-- **Data**: tables, collections, indexes, queries, datasets
-- **Infrastructure**: deployments, environments, configs, secrets, cost metrics
-- **Organization**: users, teams, incidents, alerts, ADRs, RFCs
+Why:
 
-This graph, continuously updated, IS the digital twin.
+1. Recurrsive has no users yet: adoption matters more than protecting revenue.
+2. A tool that reads source code earns trust by being inspectable and running
+   on its users' own servers.
+3. The code is already published under Apache-2.0; holding features back would
+   need licence-enforcement code, which is cost with no value to a user.
+4. Paid SSO and audit trails are widely resented, and they are what security
+   teams ask for first.
 
-### Pipeline: Collect → Understand → Reason → Evolve
+What would change this: if a third party sells Recurrsive as a hosted service
+in competition, future versions of the server and dashboard (never the engine,
+rules, CLI, Action or MCP server) may move to a source-available licence that
+becomes Apache-2.0 after two years, as Sentry's Functional Source License does.
+Decided now so that it is never a surprise.
 
-| Phase | Package | Status |
+## Pricing
+
+What is paid is what costs money to provide: hosting and people's time. Not
+features.
+
+| Offer | Price | Status |
 |---|---|---|
-| **Collect** | `@recurrsive/engine`, `@recurrsive/graph` | ✅ Repository facts from the code (TypeScript compiler, tree-sitter for Python) into a SQLite graph; production metrics from a Prometheus endpoint. ❌ Per-call LLM usage (Langfuse, Helicone, OpenTelemetry), git history, databases, cloud cost: not built (the earlier collectors package was never wired in and was removed) |
-| **Understand** | `@recurrsive/analyzers` | ✅ 11 analyzers, 41 rules, each with its precision and basis |
-| **Reason** | `@recurrsive/reasoning` | ✅ Explanations only: a model rewrites each top opportunity's evidence into a fix plan, validated and grounded (the 19-specialist debate was removed: it invented findings) |
-| **Evolve** | `@recurrsive/opportunities` | ✅ Built (lifecycle, SARIF, reports) |
+| Self-hosted | Free: every feature, no limits. AI reasoning is paid to your own model provider (measured below) | available |
+| Recurrsive Cloud | $20 per active contributor per month billed yearly, $24 monthly; free for public repositories and for up to 5 active contributors; AI reasoning included | ⛔ not built |
+| Support for self-hosted teams | Yearly agreement from $6,000 (response times, upgrade help, security questionnaires) | ⛔ not offered |
 
----
+An active contributor is a person who committed to an analysed branch of a
+private repository in the last 90 days.
 
-## Trust Model
+Why these numbers:
 
-Every recommendation must answer seven questions:
+- Per contributor is the unit this market uses and buyers expect: CodeScene
+  €18 to €27 per active author per month, Semgrep about $30 per contributor
+  (free up to 10), DeepSource about $24 per seat billed yearly (public pricing
+  pages, December 2026). Recurrsive is priced below the broad scanners because
+  it complements them.
+- The model's cost is measured, not guessed: on WeRhythm (1,300 files, 9 open
+  opportunities) a first analysis with every explanation and the brief cost
+  $0.45 at Claude Opus 5.5's list price and an unchanged re-analysis $0.03
+  (docs/ROADMAP.md). A team's reasoning costs cents to a few dollars a month,
+  well inside the price.
+- $6,000 a year for support is what 25 contributors pay for Cloud: the support
+  a team of that size needs.
 
-| Question | Implementation |
-|---|---|
-| What is the problem? | `opportunity.problem` |
-| What evidence supports it? | `opportunity.evidence[]` with type, source, confidence |
-| How confident are we? | `opportunity.confidence` + `reasoning.consensus_score` |
-| What assumptions were made? | `opportunity.assumptions[]` |
-| What is the expected impact? | `opportunity.expected_impact` with metrics |
-| What if we do nothing? | `opportunity.risk.cost_of_inaction` |
-| How do we verify it? | `opportunity.validation` plan |
+What each needs before it can be sold:
 
-Recommendations without evidence are not recommendations — they are guesses.
+- Cloud: hosting where each organization's data is isolated (the server is
+  single-organization today), billing, counting active contributors (analyses
+  clone 50 commits, not 90 days of history), terms and a data processing
+  agreement, and a domain.
+- Support: a named person or company providing it, and its terms.
 
----
+Until then the website says that Recurrsive is free and open source and that
+there is no paid plan; prices are published when they can be bought.
 
-## Business Model
+## Next steps
 
-### Tier 1: Recurrsive OSS (Open Source — Apache 2.0)
-
-The foundation. Free forever.
-
-What the repository contains today (2026-12-06):
-
-- One analysis pipeline (`packages/engine`): TypeScript-compiler and
-  tree-sitter extraction, a SQLite knowledge graph per project
-- 41 rules in 11 analyzers, each with its precision and basis
-- Explanations by a language model, optional and labelled (no scores from it)
-- Opportunity lifecycle with verified outcomes; SARIF 2.1.0, Markdown, HTML,
-  JSON and CSV reports
-- Policy engine with five built-in policy sets
-- CLI (22 commands), MCP server (27 tools, 14 prompts, 11 resources)
-- REST + WebSocket API server and the dashboard
-
-### Tier 2: Recurrsive Enterprise (Commercial License)
-
-For organizations that need governance.
-
-- SSO / SAML integration
-- Fine-grained RBAC
-- Audit logging
-- Compliance reporting
-- Policy-as-code governance
-- Multi-tenant deployments
-- Air-gapped support
-- Enterprise support SLA
-- Advanced reasoning (custom specialist agents)
-
-### Tier 3: Recurrsive Cloud (Managed SaaS)
-
-Lower adoption friction.
-
-- Managed infrastructure
-- Continuous synchronization
-- Automatic upgrades
-- Secure storage
-- Collaboration features
-- Cloud reasoning (GPU-backed)
-- Executive intelligence dashboards
-
-### Future: Premium Analyzers (Domain Intelligence Packs)
-
-Organizations buy what they need:
-- Healthcare Analyzer
-- Financial Services Analyzer
-- Kubernetes Analyzer
-- AI Safety Analyzer
-- FinOps Analyzer
-
-### Future: Marketplace
-
-Third parties publish analyzers, collectors, policies, and reports. Recurrsive takes a marketplace commission.
-
-**Note**: Marketplace requires ecosystem liquidity. Sequencing: Phase 1 (own all analyzers) → Phase 2 (open SDK) → Phase 3 (marketplace).
-
----
-
-## Runtime Tier Boundaries
-
-The 3-tier model is enforced at runtime through environment variables and codebase structure.
-
-### Environment Variables
-
-| Variable | Default | Effect |
-|---|---|---|
-| `ENABLE_ENTERPRISE` | `true` (enabled) | Set to `false` to turn off the SSO routes (the only gated routes) |
-
-### Codebase Boundary Map
-
-```
-recurrsive/
-├── packages/               ← all Apache 2.0
-│   ├── core/               ← types and schemas
-│   ├── engine/             ← analyzeProject(): extraction, the one pipeline
-│   ├── graph/              ← SQLite knowledge graph
-│   ├── analyzers/          ← 41 rules in 11 analyzers
-│   ├── opportunities/      ← ranking, lifecycle, outcomes
-│   ├── reasoning/          ← optional explanations by a language model
-│   ├── policy/             ← policy engine and built-in sets
-│   └── presentation/       ← reports
-│
-├── apps/
-│   ├── cli/                ← the `recurrsive` command
-│   ├── mcp/                ← MCP server for AI assistants
-│   ├── server/             ← API server; SSO routes gated by ENABLE_ENTERPRISE
-│   ├── dashboard/          ← web interface for the server
-│   └── website/            ← marketing site and docs (deployed separately)
-```
-
-Nothing in the repository is gated by a commercial licence yet: the
-open-core boundary is an open decision. Cloud, marketplace and partner
-services do not exist; they are ideas in the tiers above.
-
----
-
-## Pricing Philosophy
-
-- **No per-seat pricing** — encourages adoption
-- **No per-repository pricing** — encourages connecting more systems
-- Price by **Decision Scope**: organizational scale, history depth, reasoning depth
-
-| Tier | Target | Scope |
-|---|---|---|
-| Starter | Small teams | One organization, limited history |
-| Growth | Mid-market | Multiple teams, historical evolution, forecasting |
-| Enterprise | Large organizations | Organization-wide graph, governance, private AI |
-
----
-
-## Go-to-Market Strategy
-
-### Phase 1: Open Source Community
-**Target**: AI engineers, platform engineers, staff engineers, OSS maintainers
-**Goal**: Build trust and contributors
-**Channel**: GitHub, developer conferences, technical blog posts
-
-### Phase 2: Technology Companies
-**Target**: AI startups, SaaS companies, developer tooling companies
-**Goal**: Rapid feedback, case studies, product-led growth
-**Channel**: Product Hunt, Hacker News, direct outreach
-
-### Phase 3: Enterprises
-**Target**: Banks, healthcare, manufacturing, telcos, government
-**Goal**: Enterprise revenue, compliance validation
-**Channel**: Direct sales, partner channel, analyst relations
-
-### Phase 4: Ecosystem
-**Target**: Analyzer developers, consulting firms, cloud providers, SI partners
-**Goal**: Marketplace revenue, network effects
-**Channel**: Partner program, certification, marketplace
-
----
-
-## Competitive Landscape
-
-| Tool | Scope | Intelligence | Gap |
-|---|---|---|---|
-| GitHub Copilot | Code | Generative | Doesn't understand the system |
-| Datadog | Runtime | Monitoring | Doesn't reason about architecture |
-| SonarQube | Code | Static rules | Doesn't see runtime or business impact |
-| Snyk | Dependencies | Security only | Single dimension |
-| Langfuse | AI traces | Observability | Doesn't connect to code or business |
-| Recurrsive | **Full system** | **Evidence-backed reasoning** | — |
-
-### Competitive Whitespace
-
-No tool today answers: *"What are the highest-value improvements across my entire AI platform?"*
-
-That synthesis — connecting code, architecture, runtime, AI behavior, cost, and business outcomes into prioritized decisions — is the opportunity.
-
----
-
-## Feasibility Assessment
-
-| Area | Feasibility | Status |
-|---|---|---|
-| Repository analysis | Very High | ✅ Built (TypeScript, JavaScript, Python parsed; other files inventoried) |
-| Architecture understanding | High | ✅ Import graph, cycles, complexity, module size; calls between functions are not extracted |
-| AI application understanding | High | ✅ Model calls from the code (timeouts, output caps, validation, retired models, observability); ❌ per-call usage from Langfuse, Helicone or OpenTelemetry not read |
-| Production telemetry | Very High | ⚠️ A Prometheus endpoint is read (alerts firing, measured AI spend); traces and APM are not |
-| Database/schema analysis | Very High | ⚠️ Destructive migrations only; no live database is read |
-| Cost optimization | High | ⚠️ One impact quantified from measured AI spend; no billing integration |
-| Performance recommendations | High | ✅ Built (static rules) |
-| Security recommendations | High | ✅ Built (static rules) |
-| Automatic experiments | High | ❌ Not built (simulation and experiment code was removed: it invented results) |
-| Digital twin | Medium-High | ❌ Not a twin: the knowledge graph holds the code's structure, not its behaviour |
-| Business reasoning | Medium | 🔶 Deferred: requires business data |
-| Fully autonomous evolution | Low today | 🔶 Deferred: execution is Phase 3+ |
-| Marketing website | High | ✅ Built (the product, documentation, changelog, legal pages) |
-| Marketplace | High | ❌ Not built (an earlier marketplace page held no real extensions and was removed) |
-| Cloud offering | High | ❌ Not built: self-hosted only |
-| Partner program | High | ❌ Not built |
-
----
-
-## What We Explicitly Do Not Do (Yet)
-
-1. **Cross-organization learning** — Valid at scale but raises privacy/trust concerns. Deferred.
-2. **Full lifecycle execution** (auto-PRs, auto-deploys) — Types ready, but trust must be earned before automation.
-3. **Marketplace** — not built. An earlier page listed extensions that did not exist and was removed.
-4. **Network effects** — Premature. Build single-tenant value first.
-5. **Benchmarking** — Needs scale. Interesting at 1000+ customers.
-
----
-
-## Long-Term Moat
-
-The strongest moat is the **Evolution Graph** — a continuously growing record of:
-- How systems changed
-- Why changes were proposed
-- Which recommendations were accepted or rejected
-- What experiments were run
-- Their outcomes
-- How outcomes influenced future recommendations
-
-Over time, this becomes an organization's **engineering memory** — impossible for competitors to replicate because it encodes years of institutional decision-making.
+1. Publish `@recurrsive/cli` and `@recurrsive/mcp` to npm (owner: an npm
+   organization and a token as the repository secret `NPM_TOKEN`).
+2. List the GitHub Action (`action.yml`) in the GitHub Marketplace, and the MCP
+   server in the MCP registry.
+3. Register the domain the website names (`recurrsive.dev`, which does not
+   resolve today) or choose another, and point the website at it (owner).
+4. Keep dogfooding on WeRhythm and on this repository; record what was acted
+   on in docs/ROADMAP.md.
+5. Decide Cloud after the first teams self-host: build it only for demand that
+   exists.

@@ -102,6 +102,17 @@ const SURFACES = [
   },
 ];
 
+const AUDIENCE =
+  'For engineering leads and staff engineers of TypeScript, JavaScript and Python teams: sharpest for teams shipping features ' +
+  'that call language models, and for teams that work with coding agents. It complements a linter or a security scanner; it does not replace one.';
+
+/** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
+const COST = [
+  ['Free, every feature', 'The engine, the 41 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
+  ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured on a 1,300-file repository with 9 open opportunities: $0.45 for a first analysis with every explanation and the brief, $0.03 for an unchanged re-analysis (Claude Opus 5.5 list price).'],
+  ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
+];
+
 const NOT_YET = [
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
   'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
@@ -128,7 +139,7 @@ export default function HomePage() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 820, margin: '0 auto' }}>
             <span className="badge badge-accent animate-fade-in" style={{ marginBottom: 'var(--space-lg)' }}>
               <Code2 size={14} />
-              Evidence-based engineering intelligence · Apache-2.0
+              Open source · Apache-2.0 · runs on your servers
             </span>
             <h1 className="animate-fade-in stagger-1" style={{ marginBottom: 'var(--space-lg)' }}>
               Know what to fix next, <span className="text-gradient">and prove it got fixed</span>
@@ -138,6 +149,9 @@ export default function HomePage() {
               style={{ fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', color: 'var(--text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}
             >
               {DESCRIPTION}
+            </p>
+            <p className="animate-fade-in stagger-2" style={{ color: 'var(--text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--space-xl)', marginTop: 'calc(-1 * var(--space-md))' }}>
+              {AUDIENCE}
             </p>
             <div className="animate-fade-in stagger-3" style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', justifyContent: 'center' }}>
               <a href="/docs/getting-started" className="btn btn-primary btn-lg">
@@ -265,6 +279,21 @@ export default function HomePage() {
           <ul style={{ display: 'grid', gap: 'var(--space-md)', color: 'var(--text-secondary)', lineHeight: 1.7, paddingLeft: '1.2rem' }}>
             {NOT_YET.map((item) => <li key={item}>{item}</li>)}
           </ul>
+        </div>
+      </section>
+
+      {/* ──────────── WHAT IT COSTS ──────────── */}
+      <section className="section">
+        <div className="container">
+          <SectionHeading badge="What it costs" title={<>Open source, <span className="text-gradient">with nothing held back</span></>} />
+          <div className="grid-3">
+            {COST.map(([title, text]) => (
+              <div key={title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
+                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{title}</h3>
+                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{text}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
