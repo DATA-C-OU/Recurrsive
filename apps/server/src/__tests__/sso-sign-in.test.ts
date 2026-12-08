@@ -183,6 +183,16 @@ describe('signing in through SSO', () => {
     const mapped = await signIn('okta', { email: 'ada@example.test', groups: ['platform-admins'] });
     const two = (await exchange(new URL(String(mapped.headers['location'])).searchParams.get('code')!)).json().data;
     expect(two.user).toMatchObject({ id: ada.id, role: 'admin' });
+    // A changed role takes effect now, as an admin's change does: her session from before is over, and cannot
+    // be refreshed into anything; the sign-in that changed it holds the one session with the new role
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/refresh', headers: bearer(one.token) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: bearer(one.token) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: bearer(two.token) })).json().data).toMatchObject({ id: ada.id, role: 'admin' });
+    // signing in again with the same role ends nothing
+    const same = await signIn('okta', { email: 'ada@example.test', groups: ['platform-admins'] });
+    expect((await exchange(new URL(String(same.headers['location'])).searchParams.get('code')!)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: bearer(two.token) })).statusCode).toBe(200);
   });
 
   it('reads the email and groups under the names identity providers use by default', async () => {

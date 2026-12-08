@@ -16,6 +16,23 @@ export interface GraphStats {
   totalRelationships: number;
 }
 
+/** How much of a neighbourhood to return. */
+export interface NeighborOptions {
+  /** The most entities to return, nearest first (by distance, then id); relationships between them at most ten times as many. Default: all. */
+  limit?: number;
+}
+
+/** The entities within some hops of one, and the relationships between them. */
+export interface Neighborhood {
+  /** Nearest first (by distance, then id), the starting entity included. */
+  entities: Entity[];
+  relationships: Relationship[];
+  /** Each returned entity's distance from the starting one, in hops (the shortest). */
+  hops: Record<string, number>;
+  /** Whether `limit` left entities or relationships out. */
+  truncated: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Extended Graph Client Interface
 // ---------------------------------------------------------------------------
@@ -25,6 +42,18 @@ export interface GraphStats {
  * of the read-only {@link GraphClient} from `@recurrsive/core`.
  */
 export interface ExtendedGraphClient extends GraphClient {
+  /**
+   * The entities within `depth` hops of one (relationships followed both
+   * ways), each visited once, and the relationships between them.
+   */
+  getNeighbors(entityId: string, depth?: number, options?: NeighborOptions): Promise<Neighborhood>;
+
+  /**
+   * Upsert entities and relationships in one transaction: all are written,
+   * or none.
+   */
+  upsertMany(entities: readonly Entity[], relationships: readonly Relationship[]): Promise<{ entities: number; relationships: number }>;
+
   /**
    * Create or update an entity (upsert by ID).
    * @param entity - The entity to upsert.

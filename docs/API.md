@@ -34,7 +34,15 @@ default, `RATE_LIMIT_MAX`). Every counted response carries `RateLimit-Limit`,
 Sign-in limits password guessing: failed attempts are counted over 15 minutes
 (5 for one account from one address, 20 for one account, 20 from one address),
 and past a limit `POST /api/v1/auth/login` answers
-`429 { code: 'LOGIN_THROTTLED' }` with `Retry-After`. Accounts (admin):
+`429 { code: 'LOGIN_THROTTLED' }` with `Retry-After`. The account is the one
+the typed name resolves to, so its username and its email share one count;
+`PUT /api/v1/auth/change-password` counts wrong current passwords on the same
+counters. Only an active account acts: a `disabled` or `pending` one cannot
+sign in, and its sessions, refreshes, API keys and event stream stop working.
+A session token acts with the account's role as it is now, and
+`POST /api/v1/auth/refresh` signs that role, never the old token's. An
+unexpected failure answers `500` with a generic `message` naming what failed
+and the `requestId` to quote; the detail is in the server log. Accounts (admin):
 a change the accounts do not allow answers `409` with a `code`:
 `USERNAME_TAKEN`, `EMAIL_TAKEN` (one email is one account, whatever its
 case), `LAST_ADMIN` (the only active admin cannot be demoted, disabled or
@@ -54,7 +62,14 @@ changes because another project was analysed); an unknown project answers
 workspace's: the analysis running now, whichever project, and how many wait. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
-their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
+their turn, at most `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20):
+beyond, a batch, a schedule's run that re-analyses or a push is refused with
+`429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
+is recorded as failed with `error: "Refused: …"`. A clone larger than
+`RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
+`RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
+removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
+limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
 
 Batches: `POST /api/v1/batch/analyze` with `{ projects: [...] }` (1 to 10, each
@@ -98,6 +113,13 @@ records, `filters` (`severity`, `category`, `status`) applied. `markdown` and `s
 above, `scope` choosing its parts (`health`, `findings`, `opportunities` or `all`); they refuse
 `filters` (`400`), since a report's health index is computed from every finding.
 `GET /api/v1/export/graph/:format` gives the knowledge graph as `json`, `csv` or `graphml`.
+`GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
+entities within that many hops, each once with its distance (`hops`), nearest
+first, and the relationships between them: at most 500 entities and 5,000
+relationships, with `truncated: true` and a `note` when the neighbourhood is
+larger. `POST /api/v1/snapshots/import` takes at most 200,000 entities and
+200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }` beyond) and writes
+them in one transaction.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after
@@ -140,8 +162,10 @@ Re-analysis on push: an admin generates a secret with
 raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
 branch a project tracks (its own, or the repository's default) queues its analysis (`202`),
 anything else is answered with why it was ignored. A delivery ID is handled
-once. `GET /api/v1/push-hook/deliveries` lists what was done;
-`DELETE /api/v1/push-hook` turns it off.
+once. `GET /api/v1/push-hook/deliveries` lists what was done: a delivery that
+queued analyses says `queued` until they end, then `analysed`, or `failed`
+with why (an analysis failed, the queue was full, or a restart interrupted
+it); `DELETE /api/v1/push-hook` turns it off.
 
 Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
@@ -176,6 +200,15 @@ changes no number or rank; an answer with a figure that is not in its input,
 or that does not read each shown location exactly once, is rejected. One whose
 input (evidence, locations, code at its first locations, the rules' numbers)
 is unchanged keeps its explanation without asking the model again.
+`include_reasoning: true` spends on the model, so while the setting
+`enable_reasoning` is off only an admin may send it (others get
+`403 { code: 'REASONING_OFF' }`); `false` is always accepted. The model is
+asked within a daily budget, `RECURRSIVE_LLM_DAILY_TOKENS` (tokens read and
+written, every project together, per UTC day; default 3,000,000, `0` for no
+limit), counted as each model call answers (a per-day count of its own, which
+pruning or deleting history does not reduce).
+Past it no further call is made: the analysis completes, and its
+`explanations.error` says the budget is spent and renews at 00:00 UTC.
 
 The brief: after the explanations, the model reads the whole analysis (the
 ranked open opportunities, their explanations, the health index and the points
@@ -210,7 +243,10 @@ closed with code 4001. Every half minute the server checks that each listener
 is still signed in (the session or key the ticket was asked with, and the
 account) and closes with 4001 the sockets of those who are not; a client asks
 for a new ticket to come back. `429 TOO_MANY_TICKETS` when 1,000 tickets are
-waiting to be used.
+waiting to be used. At most `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` streams are
+open for one account (default 20) and `RECURRSIVE_MAX_SOCKETS` on the server
+(default 1,000): one more is closed with code 4029 and a reason naming the
+limit.
 
 Outbound webhooks (`/api/v1/webhooks`, admin: an address often carries a
 token) deliver the events listed by `GET /api/v1/webhooks/events`. A

@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
-import { stableId } from '@recurrsive/core';
+import { stableId, SECRET_NAME } from '@recurrsive/core';
 import type {
   AccessibilityFact,
   DangerousCallFact,
@@ -112,7 +112,6 @@ const SYNC_IO = new Set([
   'mkdirSync', 'rmSync', 'unlinkSync', 'copyFileSync', 'renameSync', 'execSync', 'execFileSync', 'spawnSync',
 ]);
 
-const SECRET_NAME = /(passw(or)?d|secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|client[_-]?secret)$/i;
 const TOKENISH_NAME = /(token|secret|password|passwd|nonce|salt|otp|apikey|api_key|sessionid|session_id)/i;
 const NON_INTERACTIVE = new Set(['div', 'span', 'li', 'p', 'td', 'tr', 'section', 'article', 'img', 'label', 'ul', 'h1', 'h2', 'h3', 'h4']);
 

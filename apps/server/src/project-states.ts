@@ -16,13 +16,15 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
-import { cloneRepository, projectGraphPath, removeClone, ServerState } from './state.js';
+import { cloneRepository, projectGraphPath, removeClone, RepositoryTooLargeError, ServerState } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
+import { limit } from './config/limits.js';
+import { getAnalysisSettings } from './analysis-settings.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -47,6 +49,18 @@ export interface AnalysisRequest {
   analyzers?: string[];
   includeReasoning?: boolean;
   trigger: AnalysisTrigger;
+}
+
+/** Where the analysis running now is recorded, by analysed path, until it ends. */
+export const RUNNING_ANALYSES = 'running_analyses';
+
+/** What is recorded of a running analysis: enough to close it in its project's history after a restart. */
+export interface RunningAnalysis {
+  analysedPath: string;
+  name: string;
+  trigger: AnalysisTrigger;
+  startedAt: string;
+  includeReasoning: boolean;
 }
 
 export interface StartedAnalysis {
@@ -122,10 +136,30 @@ export class ProjectStates {
   }
 
   /**
-   * Start an analysis. A person's request is refused with 409 while another
-   * runs; batches, schedules and pushes wait their turn.
+   * Refuse to queue another analysis when as many wait as the server queues
+   * (RECURRSIVE_MAX_QUEUED_ANALYSES, default 20): each waiting analysis is
+   * held in memory until its turn, and a full queue would take hours to
+   * drain. Checked by every way an analysis is queued, before it is.
    *
-   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed).
+   * @throws {HttpError} 429 QUEUE_FULL.
+   */
+  assertCanQueue(): void {
+    const max = limit('maxQueuedAnalyses');
+    if (this.waiting >= max) {
+      throw new HttpError(
+        429,
+        `The analysis queue is full: ${plural(this.waiting, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=${max}). Try again when some have run.`,
+        'QUEUE_FULL',
+      );
+    }
+  }
+
+  /**
+   * Start an analysis. A person's request is refused with 409 while another
+   * runs; batches, schedules and pushes wait their turn, up to
+   * RECURRSIVE_MAX_QUEUED_ANALYSES of them (429 beyond).
+   *
+   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed), 429 (queue full).
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     if (!request.gitUrl && !request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
@@ -148,6 +182,8 @@ export class ProjectStates {
     const analysedPath = localPath ?? analysedPathOf(request.gitUrl!, branch);
     const name = projectNameOf(request.gitUrl ?? localPath!);
 
+    // Checked and counted with nothing awaited between, so two requests cannot both take the last place
+    this.assertCanQueue();
     this.waiting++;
     this.waitingPaths.add(analysedPath);
     let release!: () => void;
@@ -159,12 +195,16 @@ export class ProjectStates {
 
     let cloned: string | null = null;
     try {
+      // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
+      // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
+      const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
       if (request.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         try {
           cloned = await cloneRepository(request.gitUrl, branch);
         } catch (err) {
-          throw new HttpError(422, err instanceof Error ? err.message : String(err), 'CLONE_FAILED');
+          throw new HttpError(422, err instanceof Error ? err.message : String(err), err instanceof RepositoryTooLargeError ? 'REPOSITORY_TOO_LARGE' : 'CLONE_FAILED');
         }
       }
       const project = await ensureProjectRecord({ repository: request.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
@@ -173,20 +213,26 @@ export class ProjectStates {
       state.markAnalysisStarting();
       logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
-      const done = state.runAnalysis(request.analyzers, request.includeReasoning)
+      const done = state.runAnalysis(request.analyzers, includeReasoning)
         .then(() => undefined, (err: unknown) => logger.error(`Analysis of ${project.name} failed: ${err instanceof Error ? err.message : String(err)}`))
         .finally(async () => {
           if (cloned) await removeClone(cloned);
-          this.running = null;
+          await this.finished(analysedPath);
           release();
         });
       return { project, state, done };
     } catch (err) {
       if (cloned) await removeClone(cloned);
-      this.running = null;
+      await this.finished(analysedPath);
       release();
       throw err;
     }
+  }
+
+  /** An analysis ended (recorded in its history, or refused before it ran): nothing runs, and nothing is left to recover. */
+  private async finished(analysedPath: string): Promise<void> {
+    this.running = null;
+    await store.delete(RUNNING_ANALYSES, analysedPath).catch((err: unknown) => logger.warn(`Could not clear the record of the running analysis: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   /**

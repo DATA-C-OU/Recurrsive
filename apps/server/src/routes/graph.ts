@@ -13,6 +13,7 @@ import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { createLogger } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:graph' } });
 
@@ -31,8 +32,13 @@ interface EntityParams {
 }
 
 interface NeighborsQuery {
-  depth?: string;
+  depth?: number;
 }
+
+/** Hops a neighbourhood may span: each one multiplies what is within reach. */
+export const MAX_NEIGHBOR_DEPTH = 3;
+/** Entities a neighbourhood returns at most (nearest first); relationships between them at most ten times as many. */
+export const MAX_NEIGHBORS = 500;
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -69,12 +75,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error('Failed to fetch graph stats', { error: message });
-      return reply.status(500).send({
-        error: 'Graph query failed',
-        message,
-      });
+      return sendInternalError(request, reply, err, 'Failed to fetch graph stats');
     }
   });
 
@@ -159,12 +160,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           limit,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to list graph entities', { error: message });
-        return reply.status(500).send({
-          error: 'Graph query failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to list graph entities');
       }
     },
   );
@@ -205,12 +201,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           },
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to fetch entity by ID', { error: message });
-        return reply.status(500).send({
-          error: 'Graph query failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to fetch entity by ID');
       }
     },
   );
@@ -219,11 +210,22 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * GET /api/v1/graph/entities/:id/neighbors
    *
    * Traverse the knowledge graph outward from an entity to find its
-   * neighborhood up to `depth` hops (default 1).
+   * neighborhood up to `depth` hops (default 1, at most 3), each entity
+   * once with its distance (`hops`). At most 500 entities are returned, the
+   * nearest first, with the relationships between them (at most 5,000);
+   * `truncated` says when the neighbourhood was larger.
    */
   app.get<{ Params: EntityParams; Querystring: NeighborsQuery }>(
     '/api/v1/graph/entities/:id/neighbors',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: {
+          type: 'object', additionalProperties: false,
+          properties: { depth: { type: 'integer', minimum: 1, maximum: MAX_NEIGHBOR_DEPTH, description: `Hops from the entity (1 to ${MAX_NEIGHBOR_DEPTH}, default 1)` } },
+        },
+      },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
@@ -231,14 +233,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const { id } = request.params;
-      const depth = request.query.depth ? parseInt(request.query.depth, 10) : 1;
-
-      if (Number.isNaN(depth) || depth < 1 || depth > 5) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: 'Depth must be between 1 and 5',
-        });
-      }
+      const depth = request.query.depth ?? 1;
 
       try {
         const graph = state.getGraph();
@@ -252,25 +247,26 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           });
         }
 
-        const neighborhood = await graph.getNeighbors(id, depth);
+        const neighborhood = await graph.getNeighbors(id, depth, { limit: MAX_NEIGHBORS });
 
         return reply.status(200).send({
           data: {
             center: entity,
             entities: neighborhood.entities,
             relationships: neighborhood.relationships,
+            hops: neighborhood.hops,
             depth,
             entity_count: neighborhood.entities.length,
             relationship_count: neighborhood.relationships.length,
+            limit: MAX_NEIGHBORS,
+            truncated: neighborhood.truncated,
+            ...(neighborhood.truncated
+              ? { note: `The neighbourhood is larger than shown: the ${MAX_NEIGHBORS} nearest entities (by distance, then id) and at most ${(MAX_NEIGHBORS * 10).toLocaleString('en-US')} relationships between them. Ask for a smaller depth to see all of a nearer one.` }
+              : {}),
           },
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to fetch entity neighbors', { error: message });
-        return reply.status(500).send({
-          error: 'Graph query failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to fetch entity neighbors');
       }
     },
   );
@@ -323,12 +319,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           },
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to fetch entity relationships', { error: message });
-        return reply.status(500).send({
-          error: 'Graph query failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to fetch entity relationships');
       }
     },
   );
@@ -410,12 +401,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           offset,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to list graph relationships', { error: message });
-        return reply.status(500).send({
-          error: 'Graph query failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to list graph relationships');
       }
     },
   );
@@ -519,12 +505,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           query: q.trim(),
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to search graph entities', { error: message });
-        return reply.status(500).send({
-          error: 'Graph search failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to search graph entities');
       }
     },
   );

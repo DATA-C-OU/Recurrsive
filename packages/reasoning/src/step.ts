@@ -10,8 +10,9 @@ import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '@re
 import { isClosed } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
+import { TokenBudgetAdapter } from './llm/budget.js';
 import { explainOpportunities, withoutStaleExplanations } from './explain.js';
-import { debateVerdicts, withoutStaleDebates } from './debate.js';
+import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate.js';
 import { codeContext } from './context.js';
 import { readSourceExcerpt } from './excerpt.js';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
@@ -89,7 +90,12 @@ export interface ReasoningInput {
 export interface ReasoningOptions {
   /** Whether this run asks the model; without, only what still stands is kept. */
   requested: boolean;
-  /** The model; null when none is configured (a requested run records why nothing was written). */
+  /**
+   * The model; null when none is configured (a requested run records why
+   * nothing was written). An adapter with a spending limit
+   * (`withTokenBudget`) stops the step where its budget runs out: no model
+   * call is made past it, and the record says why.
+   */
   llm: { adapter: LLMAdapter; model: string } | null;
   onProgress?: (stage: 'explaining' | 'debating' | 'briefing', done: number, total: number) => void;
   log?: { info(message: string): void; warn(message: string): void };
@@ -117,13 +123,16 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     debated: 0, reused: 0, ...r, ...standing(opportunities), stale_dropped: debates.dropped,
   });
 
-  if (!options.requested || !options.llm) {
+  // A spending limit already reached: the model is not asked at all
+  const budget = options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null;
+  const unavailable = !options.llm ? 'RECURRSIVE_LLM_API_KEY is not set' : budget?.spent ? budget.reason : null;
+  if (!options.requested || !options.llm || unavailable) {
     const record: ReasoningRecord = {
       ...base,
-      ...(options.requested ? { error: 'RECURRSIVE_LLM_API_KEY is not set' } : {}),
+      ...(options.requested && unavailable ? { error: unavailable } : {}),
       ...(debates.dropped > 0 || debatesIn(debates.opportunities) > 0 ? { debate: debateRecord(debates.opportunities) } : {}),
     };
-    if (options.requested) options.log?.warn('The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
+    if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : 'The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
     return { opportunities: debates.opportunities, ...withBrief(kept(debates.opportunities)), record };
   }
 
@@ -134,9 +143,13 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
   });
   for (const f of explained.failed) options.log?.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
 
-  const debated = await debateVerdicts(explained.opportunities, adapter, {
-    context, select: open, model, onProgress: (done, total) => options.onProgress?.('debating', done, total),
-  });
+  // Once the budget is spent the debate is not held: each of its calls would be refused
+  const debateSkipped = budget !== null && (budget.spent || budget.refused > 0);
+  const debated: DebateResult = debateSkipped
+    ? { opportunities: explained.opportunities, debated: 0, reused: 0, outcomes: { upheld: 0, changed: 0, disputed: 0, unresolved: 0 }, nothing_to_add: 0, failed: [], usage: { prompt_tokens: 0, completion_tokens: 0 } }
+    : await debateVerdicts(explained.opportunities, adapter, {
+      context, select: open, model, onProgress: (done, total) => options.onProgress?.('debating', done, total),
+    });
   for (const f of debated.failed) options.log?.warn(`Debate unresolved for ${f.opportunityId}: ${f.error}`);
 
   options.onProgress?.('briefing', 0, 1);
@@ -146,6 +159,9 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
   const briefStatus = briefed.brief ? (briefed.reused ? 'reused' : 'written') : briefed.error === 'no open opportunity to brief' ? 'none' : 'failed';
   if (briefStatus === 'failed') options.log?.warn(`Brief failed: ${briefed.error}`);
 
+  // The budget stopped the step: the record says so before any other failure, which it caused
+  const stoppedBy = budget !== null && (debateSkipped || budget.refused > 0) ? budget.reason : null;
+  if (stoppedBy) options.log?.warn(`Reasoning stopped: ${stoppedBy}`);
   const input_tokens = explained.usage.prompt_tokens + debated.usage.prompt_tokens + briefed.usage.prompt_tokens;
   const output_tokens = explained.usage.completion_tokens + debated.usage.completion_tokens + briefed.usage.completion_tokens;
   const answeredBy = debated.model ?? explained.model;
@@ -156,13 +172,13 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     reused: explained.reused,
     failed: explained.failed.length,
     ...(answeredBy ? { model: answeredBy } : {}),
-    ...(explained.failed[0] ? { error: explained.failed[0].error } : {}),
+    ...(stoppedBy ? { error: stoppedBy } : explained.failed[0] ? { error: explained.failed[0].error } : {}),
     ...(explained.failed.length > 0 ? { failures: explained.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
     ...(input_tokens + output_tokens > 0 ? { usage: { input_tokens, output_tokens } } : {}),
     debate: debateRecord(debated.opportunities, {
       debated: debated.debated,
       reused: debated.reused,
-      ...(debated.failed[0] ? { error: debated.failed[0].error } : {}),
+      ...(debateSkipped ? { error: budget!.reason } : debated.failed[0] ? { error: debated.failed[0].error } : {}),
     }),
     brief: { status: briefStatus, ...(briefStatus === 'failed' && briefed.error ? { error: briefed.error } : {}) },
   };

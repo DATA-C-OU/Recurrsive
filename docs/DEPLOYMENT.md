@@ -64,6 +64,14 @@ Set them in the service environment:
   or has a default one (the user name, `password`, `changeme`);
 - `CORS_ORIGIN` is unset or `*`.
 
+In every environment the server refuses to start when one of its limits
+(`RECURRSIVE_LLM_DAILY_TOKENS`, `RECURRSIVE_MAX_QUEUED_ANALYSES`,
+`RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`,
+`RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`, `RECURRSIVE_MAX_SOCKETS`) is set to
+something other than a whole number
+at or above its minimum, naming it: a limit nobody chose never applies
+silently. Unset, each has its default (`.env.example`).
+
 ## Accounts and sign-in
 
 - Password guessing is limited. Failed sign-ins are counted over 15 minutes:
@@ -72,8 +80,17 @@ Set them in the service environment:
   429 with `Retry-After` until the window ends. One address cannot lock a
   person out of their account from elsewhere (that takes failures from several
   addresses), and a successful sign-in clears that address's count for the
-  account. The address is the client's as `TRUST_PROXY` resolves it; counts are
-  kept in memory, so a restart clears them.
+  account. The account is the one the typed name resolves to, so its username
+  and its email share one count (a name that is no account is counted as
+  typed), and wrong current passwords at a password change are counted on the
+  same counters. The address is the client's as `TRUST_PROXY` resolves it;
+  counts are kept in memory, so a restart clears them. A failed sign-in is
+  logged with the account's id, or a short keyed hash of what was typed when
+  it names no account: never the typed text, which is sometimes a password.
+- Only an active account acts. A `disabled` or `pending` account cannot sign
+  in, and its sessions, token refreshes, API keys and event stream stop
+  working. A session acts with the account's role as it is now; a role an SSO
+  sign-in changes ends the account's other sessions, as an admin's change does.
 - One email is one account, whatever its case, and an account signs in one
   way: with a password, or through one SSO provider. An SSO sign-in for the
   email of a password account is refused (it never takes the account over or
@@ -147,7 +164,10 @@ push, a batch) and when someone makes a decision on an opportunity.
   for (valid 30 seconds, one socket). The session stays in its HttpOnly cookie:
   it is not in the socket's address, in a proxy's log or within reach of the
   page's scripts. The server closes the stream of anyone whose session ended,
-  within half a minute.
+  within half a minute. It holds at most `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`
+  streams per account (default 20) and `RECURRSIVE_MAX_SOCKETS` in all
+  (default 1,000); one more is closed with code 4029, and the dashboard tries
+  again later.
 - A page reads again at most once every three seconds while events keep
   coming, and not at all in a tab nobody is looking at (it reads once when it
   is looked at again).
@@ -200,8 +220,13 @@ What holds state, and what a restore needs:
   without re-analysis. Restore with `psql` into an empty database, then start
   the server.
 - **Upgrading**: deploy the new image on the same volume or database. A restart
-  closes what it interrupted (running schedule runs and batches are marked
-  interrupted) and removes clones left behind.
+  closes what it interrupted: the analysis that was running is recorded in its
+  project's history as failed ("Interrupted: the server restarted…"), running
+  schedule runs, batches and push deliveries still queued are marked
+  interrupted, clones left behind are removed, and sessions that ended more
+  than a day ago are pruned (as they are every hour). Analyses that were
+  waiting their turn are not started again: their schedule, batch or push
+  records say they were interrupted, and they are run again from there.
 
 ## Checklist
 
@@ -212,7 +237,11 @@ What holds state, and what a restore needs:
   storage and backed up ("Backup and restore" below).
 - Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
   none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
-  (default: a temporary directory) and removed after the analysis.
+  (default: a temporary directory) and removed after the analysis; a clone
+  over `RECURRSIVE_MAX_REPOSITORY_FILES` (default 200,000) or
+  `RECURRSIVE_MAX_REPOSITORY_MB` (default 2,048) is removed at once and
+  refused. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` analyses (default 20) wait
+  behind the running one.
 - Private repositories by URL: an admin stores a read-only token per git host
   (`PUT /api/v1/git-credentials/:host`, or Settings → Repository access). It is
   encrypted with `SECRETS_ENCRYPTION_KEY`, passed to git through environment
@@ -225,7 +254,9 @@ What holds state, and what a restore needs:
 - Optional: `RECURRSIVE_LLM_API_KEY` for the model's reasoning (explanations
   and the brief of each analysis; Claude by default, `RECURRSIVE_LLM_PROVIDER`
   and `RECURRSIVE_LLM_MODEL` to change it), `SLACK_WEBHOOK_URL` for
-  notifications.
+  notifications. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
+  per UTC day (default 3,000,000; 0 for no limit); while the analysis setting
+  `enable_reasoning` is off, only an admin can ask for it in an analysis.
 - Checking a deployment with scripts: give them an account of their own
   (an admin created for the purpose), not a person's. Recurrsive's own
   production keeps that account's credentials as `VERIFY_USER` and

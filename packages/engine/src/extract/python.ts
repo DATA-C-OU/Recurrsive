@@ -4,7 +4,7 @@
 
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import { stableId } from '@recurrsive/core';
+import { stableId, SECRET_NAME } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { looksLikeRealSecret, redact } from './typescript.js';
@@ -61,7 +61,6 @@ const PY_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
   { re: /\.(generate_content|generate_content_async)$/, api: 'generate_content', provider: 'google' },
   { re: /\.chat\.complete(_async)?$/, api: 'chat.complete', provider: 'mistral' },
 ];
-const SECRET_NAME = /(passw(or)?d|secret|api_?key|access_?token|auth_?token|private_?key|client_?secret)$/i;
 
 function strValue(n: TSNode | null | undefined): string | undefined {
   if (!n || n.type !== 'string') return undefined;

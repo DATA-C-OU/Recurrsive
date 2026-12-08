@@ -18,6 +18,7 @@ import { requireRole } from '../middleware/rbac.js';
 import { store } from '../store.js';
 import * as S from '../schemas.js';
 import { AccountConflictError, createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:invites' } });
 
@@ -364,8 +365,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
       if (err instanceof AccountConflictError) {
         return reply.status(409).send({ error: 'Conflict', message: err.message, code: err.code });
       }
-      logger.error('Failed to create the invited user', { error: err });
-      return reply.status(500).send({ error: 'Internal Server Error', message: 'Failed to create user.' });
+      return sendInternalError(request, reply, err, 'Failed to create the invited user');
     }
   });
 }

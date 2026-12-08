@@ -24,8 +24,10 @@ import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, analysedPathOfProject, gitUrlProblem, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
-import { access, mkdir, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
+import { budgetedAdapter } from './model-budget.js';
+import { limit } from './config/limits.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -36,7 +38,7 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { createLogger, generateId, HISTORY_DEFAULTS, nowISO, plural } from '@recurrsive/core';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { store } from './store.js';
@@ -98,6 +100,9 @@ export interface AnalysisStatus {
   /** Error message, if phase is 'error'. */
   error: string | null;
 }
+
+/** Runs a project's history keeps, the newest. */
+export const MAX_HISTORY_ENTRIES = 100;
 
 /** What the reasoning step of a run did: explanations, the debate on their verdicts, the brief. */
 export type ExplanationOutcome = ReasoningRecord;
@@ -282,8 +287,13 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
 /**
  * Clone a git repository to a temporary directory for analysis.
  *
- * Uses shallow clone (--depth 50) to minimize disk usage and time.
- * Returns the local path where the repo was cloned.
+ * The files of the commit analysed, and the history the analysis reads
+ * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
+ * versions: a blobless clone holds commits and trees, which is what history
+ * needs, and fetches no file but the checkout's.
+ * Returns the local path where the repo was cloned. A checkout larger than
+ * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
+ * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
  */
 export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
   // Validate URL to prevent SSRF and injection
@@ -313,7 +323,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
 
   await mkdir(path.dirname(cloneDir), { recursive: true });
 
-  logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
+  logger.info(`Cloning ${gitUrl} → ${cloneDir} (the last ${HISTORY_DEFAULTS.maxCommits} commits, without older file contents)`);
   const startTime = Date.now();
   const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
 
@@ -327,7 +337,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
         '-c', 'http.followRedirects=false',
         // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
         '-c', 'core.symlinks=false',
-        'clone', '--depth', '50', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
+        'clone', '--filter=blob:none', '--depth', String(HISTORY_DEFAULTS.maxCommits), '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
       ],
       { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
     );
@@ -340,7 +350,54 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     throw new Error(explainCloneFailure(gitUrl, message));
   }
 
+  // A repository larger than the server analyses is removed before anything reads it
+  const maxFiles = limit('maxRepositoryFiles');
+  const maxMb = limit('maxRepositoryMb');
+  const size = await measureCheckout(cloneDir, { files: maxFiles, bytes: maxMb * 1024 * 1024 });
+  if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
+    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
+    const over = size.files > maxFiles
+      ? `more than ${maxFiles.toLocaleString('en-US')} file${maxFiles === 1 ? '' : 's'} (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_FILES)`
+      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_MB)`;
+    logger.warn(`Clone of ${gitUrl} removed: ${over}`);
+    throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
+  }
+
   return cloneDir;
+}
+
+/** A clone larger than the server analyses (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
+export class RepositoryTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RepositoryTooLargeError';
+  }
+}
+
+/**
+ * The files of a checkout and their bytes, without `.git` at its root,
+ * never following a symbolic link (a link counts as itself). Counting stops
+ * as soon as either total passes `stopAt`: a repository far over the limit
+ * is not walked to its end.
+ */
+export async function measureCheckout(dir: string, stopAt: { files: number; bytes: number }): Promise<{ files: number; bytes: number }> {
+  let files = 0;
+  let bytes = 0;
+  const pending = [dir];
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      if (current === dir && entry.name === '.git') continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(full);
+        continue;
+      }
+      files++;
+      bytes += (await lstat(full)).size;
+      if (files > stopAt.files || bytes > stopAt.bytes) return { files, bytes };
+    }
+  }
+  return { files, bytes };
 }
 
 /**
@@ -490,7 +547,9 @@ export class ServerState {
    * verdicts are debated against more of the repository, and the analysis is
    * briefed, reusing what still stands. Requires RECURRSIVE_LLM_API_KEY;
    * without it the analysis still completes and the run records why nothing
-   * was written. A failure never fails the analysis.
+   * was written. The model is asked only within the day's budget
+   * (`model-budget.ts`): past it, the remaining calls are not made and the
+   * run records why. A failure never fails the analysis.
    */
   private async reason(
     opportunities: Opportunity[],
@@ -508,7 +567,9 @@ export class ServerState {
       this.updateStatus('reasoning', from + Math.round((span * done) / Math.max(1, of)), `${detail}…`);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
     };
-    const llm = requested ? llmFromEnvironment() : null;
+    // Every model call of the step goes through today's budget (RECURRSIVE_LLM_DAILY_TOKENS)
+    const configured = requested ? llmFromEnvironment() : null;
+    const llm = configured ? { adapter: await budgetedAdapter(configured.adapter), model: configured.model } : null;
     if (llm) {
       const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
       this.updateStatus('reasoning', 80, `Explaining ${plural(open, 'open opportunity', 'open opportunities')}…`);
@@ -730,8 +791,8 @@ export class ServerState {
       });
 
       // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > 100) {
-        this._analysisHistory = this._analysisHistory.slice(-100);
+      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
+        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
       }
 
       // Persist history to disk
@@ -796,8 +857,8 @@ export class ServerState {
       });
 
       // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > 100) {
-        this._analysisHistory = this._analysisHistory.slice(-100);
+      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
+        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
       }
 
       // Persist history to disk

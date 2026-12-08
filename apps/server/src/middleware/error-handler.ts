@@ -11,6 +11,7 @@
 
 import type { FastifyInstance, FastifyError, FastifyRequest, FastifyReply } from 'fastify';
 import { createLogger } from '@recurrsive/core';
+import { redactRequestUrl } from './audit.js';
 
 const logger = createLogger({ context: { component: 'server:error-handler' } });
 
@@ -26,6 +27,31 @@ export interface ErrorResponse {
   requestId?: string;
   /** Machine-readable reason, when the server has one (e.g. UNKNOWN_PROJECT). */
   code?: string;
+}
+
+/**
+ * Answer 500 for a failure the server did not expect, as the global handler
+ * does: the error's detail goes to the log with the request's id, and the
+ * client is told what failed and which request to quote, never the error's
+ * own text (a file path, a SQL statement, a provider's message, a stack).
+ * Every route that catches an unexpected error answers through this; a guard
+ * test refuses an error's message in a 5xx body anywhere else.
+ */
+export function sendInternalError(request: FastifyRequest, reply: FastifyReply, err: unknown, what: string): FastifyReply {
+  logger.error(what, {
+    requestId: request.id,
+    method: request.method,
+    url: redactRequestUrl(request.url, request.params), // an invite's token, a ticket: credentials never reach the log
+    error: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+  });
+  const body: ErrorResponse = {
+    error: 'Internal Server Error',
+    message: `${what}. The details are in the server log under request ${request.id}.`,
+    statusCode: 500,
+    requestId: request.id,
+  };
+  return reply.status(500).send(body);
 }
 
 // ---------------------------------------------------------------------------
@@ -105,7 +131,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
         logger.error('Unhandled server error', {
           requestId,
           method: request.method,
-          url: request.url,
+          url: redactRequestUrl(request.url, request.params),
           error: error.message,
           stack: error.stack,
         });

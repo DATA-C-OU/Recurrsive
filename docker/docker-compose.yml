@@ -55,6 +55,7 @@ services:
       RECURRSIVE_LLM_PROVIDER: ${RECURRSIVE_LLM_PROVIDER:-anthropic}
       RECURRSIVE_LLM_MODEL: ${RECURRSIVE_LLM_MODEL:-}   # empty: the provider's default (claude-opus-5-5 for anthropic)
       RECURRSIVE_LLM_API_KEY: ${RECURRSIVE_LLM_API_KEY:-}
+      RECURRSIVE_LLM_DAILY_TOKENS: ${RECURRSIVE_LLM_DAILY_TOKENS:-3000000}   # model tokens per UTC day, every project together; 0: no limit
       # Webhook configuration
       RECURRSIVE_WEBHOOK_TIMEOUT_MS: ${RECURRSIVE_WEBHOOK_TIMEOUT_MS:-5000}
       RECURRSIVE_WEBHOOK_MAX_RETRIES: ${RECURRSIVE_WEBHOOK_MAX_RETRIES:-3}

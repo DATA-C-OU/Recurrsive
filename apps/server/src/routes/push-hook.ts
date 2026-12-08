@@ -14,7 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { projects } from '../project-states.js';
+import { HttpError, projects } from '../project-states.js';
 import type { ProjectRecord } from '../project-records.js';
 import {
   disablePushHook, projectsForPush, projectsOfRepository, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
@@ -113,19 +113,35 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       delivery.projects = tracking.map((p) => ({ id: p.id, name: p.name }));
       const toQueue = tracking.filter((p) => !projects.isWaiting(p));
       if (toQueue.length === 0) return answer(202, 'already_queued', `An analysis of ${tracking.map((p) => p.name).join(', ')} is already waiting; it will include this push.`);
+      try {
+        projects.assertCanQueue();
+      } catch (err) {
+        if (err instanceof HttpError) return answer(err.statusCode, 'failed', `Not queued: ${err.message}`);
+        throw err;
+      }
 
-      // Queued: the delivery is answered now, the analyses run when their turn comes
+      // Queued: the delivery is answered now, the analyses run when their turn comes, and the delivery
+      // says how they ended (a restart before then closes it as interrupted, at the next boot)
       return answer(202, 'queued', `Analysis of ${toQueue.map((p) => p.name).join(', ')} queued.`, () => {
-        for (const project of toQueue) {
-          void projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
-            .then((started) => started.done)
-            .catch(async (err: unknown) => {
-              const message = err instanceof Error ? err.message : String(err);
-              logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
-              await updateDelivery({ ...delivery, result: 'failed', message });
-            })
-            .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
-        }
+        const outcomes = toQueue.map((project) => projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
+          .then(async (started) => {
+            await started.done;
+            const status = started.state.getAnalysisStatus();
+            return status.phase === 'error' ? `${project.name}: ${status.error ?? 'the analysis failed'}` : null;
+          })
+          .catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err);
+            logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
+            return `${project.name}: ${message}`;
+          }));
+        void Promise.all(outcomes)
+          .then(async (results) => {
+            const failures = results.filter((r): r is string => r !== null);
+            await updateDelivery(failures.length > 0
+              ? { ...delivery, result: 'failed', message: `Analysis failed: ${failures.join('; ')}` }
+              : { ...delivery, result: 'analysed', message: `Analysed ${toQueue.map((p) => p.name).join(', ')}.` });
+          })
+          .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
       });
     });
   });

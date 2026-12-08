@@ -10,7 +10,9 @@
  * Messages are JSON, server to client only: first `{ type: "connected" }`,
  * then each event as it happens (`analysis:started`, `analysis:progress`,
  * `analysis:finding`, `analysis:complete`, `analysis:error`,
- * `opportunity:updated`), with the project it is about.
+ * `opportunity:updated`), with the project it is about. A socket beyond the
+ * limits on open streams (per account, and on the server) is closed with
+ * code 4029 and a reason naming the limit.
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -37,6 +39,8 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
       socket.close(CLOSE_UNAUTHENTICATED, 'A one-time ticket from POST /api/v1/auth/ws-ticket is required');
       return;
     }
+    // The account check waited on the store: a client that left meanwhile takes no place under the caps
+    if (socket.readyState !== socket.OPEN) return;
     registerClient(socket, principal);
   });
 }

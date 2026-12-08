@@ -4,7 +4,7 @@
  * only the client's address is chosen (Fastify's `remoteAddress`).
  */
 
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { createUser, deleteUser } from '../middleware/users.js';
@@ -66,9 +66,53 @@ describe('login throttle', () => {
     expect(elsewhere.statusCode, elsewhere.body).toBe(200);
   });
 
-  it('treats the username without regard to case or surrounding spaces', async () => {
-    for (let i = 0; i < MAX_FAILURES_PER_ACCOUNT_AND_ADDRESS; i++) await login(USERNAME.toUpperCase(), `wrong-${i}`);
+  it('counts the account a name resolves to: guesses split between its username and its email share one budget', async () => {
+    const email = `${USERNAME}@example.com`;
+    for (let i = 0; i < 3; i++) expect((await login(USERNAME, `wrong-${i}`)).statusCode).toBe(401);
+    for (let i = 3; i < MAX_FAILURES_PER_ACCOUNT_AND_ADDRESS; i++) expect((await login(email.toUpperCase(), `wrong-${i}`)).statusCode).toBe(401);
     expect((await login(USERNAME, PASSWORD)).statusCode).toBe(429);
+    expect((await login(email, PASSWORD)).statusCode).toBe(429);
+  });
+
+  it('counts a name that resolves to no account as typed, without regard to case or surrounding spaces', async () => {
+    const unknown = `Nobody-${stamp}`;
+    for (let i = 0; i < MAX_FAILURES_PER_ACCOUNT_AND_ADDRESS; i++) await login(unknown.toUpperCase(), `wrong-${i}`);
+    expect((await login(` ${unknown.toLowerCase()} `, 'anything-at-all')).statusCode).toBe(429);
+    // the account it does not name is untouched
+    expect((await login(USERNAME, PASSWORD)).statusCode).toBe(200);
+  });
+
+  it('limits wrong current passwords at a password change as it limits sign-ins', async () => {
+    const signedIn = await login(USERNAME, PASSWORD);
+    expect(signedIn.statusCode).toBe(200);
+    const headers = { authorization: `Bearer ${signedIn.json().data.token as string}` };
+    const change = (currentPassword: string) => app.inject({
+      method: 'PUT', url: '/api/v1/auth/change-password', headers, remoteAddress: '203.0.113.10',
+      payload: { currentPassword, newPassword: PASSWORD },
+    });
+    for (let i = 0; i < MAX_FAILURES_PER_ACCOUNT_AND_ADDRESS; i++) expect((await change(`wrong-${i}`)).statusCode).toBe(401);
+    const refused = await change(PASSWORD);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: 'LOGIN_THROTTLED' });
+    // the same counters: a sign-in to the account from that address is refused too
+    expect((await login(USERNAME, PASSWORD)).statusCode).toBe(429);
+  });
+
+  it('logs the account a failed sign-in was for, never what was typed (a password typed into the username field)', async () => {
+    const lines: string[] = [];
+    const spies = (['log', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' '))));
+    try {
+      const typedPassword = `Hunter2-${stamp}-typed-as-a-name`;
+      expect((await login(typedPassword, 'x')).statusCode).toBe(401);
+      expect((await login(USERNAME, 'not-the-password')).statusCode).toBe(401);
+      const text = lines.join('\n');
+      expect(text).not.toContain(typedPassword);
+      expect(text).not.toContain(typedPassword.toLowerCase());
+      expect(text).toMatch(/Failed login attempt for an unknown name \(#[0-9a-f]{12}\)/);
+      expect(text).toContain(`Failed login attempt for account ${userId}`);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
   });
 
   it('a successful sign-in clears that address\'s failures for the account', async () => {

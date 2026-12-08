@@ -313,6 +313,72 @@ they remain in the git history.
 - Production refuses to start when `JWT_SECRET` and `SECRETS_ENCRYPTION_KEY`
   are one value, or when `DATABASE_URL` holds a template placeholder, no
   password or a default one.
+- A restart mid-analysis left no trace in the project's history, and a push
+  delivery said "queued" for good (even after its analysis ran). The running
+  analysis is recorded when its turn comes; at the next boot it is closed in
+  its project's history as interrupted by a restart. A delivery says how its
+  analyses ended (`analysed` or `failed`, with why), and one still queued at
+  boot is closed as interrupted. Ended sessions were pruned only when someone
+  listed their own: the server prunes them at boot and every hour.
+
+### Security
+
+- A hardcoded credential was sent to the model provider in full: a secret
+  finding points at the credential's own line, and its excerpt showed that
+  line. Every line read from the checkout for the model (excerpts and the
+  lines a debate's lookups answer with) is now redacted as it is read, with
+  the patterns the engine's secret scanner uses (moved to `@recurrsive/core`,
+  one list for both): a token becomes its first four characters and its
+  length, a value assigned to a secret's name too (quoted in code, or
+  unquoted on a .env, YAML or properties line), the password in a connection
+  string, and a private key keeps its header while its material is replaced
+  line by line, its short last line included. The redaction takes time
+  linear in a line's length (a review found the first version quadratic: a
+  committed 100 KB line took ten seconds of the server's thread), and a line
+  longer than 2,000 characters is not read at all.
+- An analyst could turn the model's reasoning on in a request
+  (`include_reasoning: true`) while the admin's setting had it off, and model
+  spend had no cap. While `enable_reasoning` is off only an admin may ask for
+  it (others get 403 naming the setting; turning it off is always accepted),
+  and every model call is checked against a daily budget,
+  `RECURRSIVE_LLM_DAILY_TOKENS` (default 3,000,000 tokens per UTC day, every
+  project together, counted as each call answers, in a count of its own that
+  pruning or deleting history does not reduce; a provider that reports no
+  usage is estimated at four characters a token): past it the remaining calls
+  are not made, the analysis completes and its record says why.
+- One request could stall the server: a graph neighbourhood at depth 5
+  enumerated every path, on the thread that serves every request (better-sqlite3
+  is synchronous). It visits each entity once per distance, allows 3
+  hops and returns the 500 nearest entities, saying when there were more. A
+  snapshot import holds at most 200,000 entities and 200,000 relationships
+  (413 beyond) and is written in one transaction, whole or not at all.
+- Batches, schedules and pushes queued analyses without limit, and a clone
+  of any size was analysed. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` (default
+  20) wait their turn: one more is refused with 429, and a batch entry whose
+  turn finds the queue full is recorded as refused, with why. A clone over
+  `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
+  `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), measured without
+  `.git` and without following links, is removed and refused, naming the limit.
+- Sessions and accounts: an SSO sign-in that changed a role left the
+  account's other sessions working, and a refresh re-signed the role the old
+  token carried; now the role change ends the other sessions, a session
+  token acts with the account's current role, and refresh signs it. A
+  `pending` account worked through API keys and the event stream: one
+  predicate (status `active`) now decides for sign-in, tokens, refresh, API
+  keys and sockets. Login throttling counted an account's username and email
+  separately (twice the guesses); it counts the account the name resolves
+  to, and wrong current passwords at a password change on the same counters.
+- A failed sign-in logged the typed username, sometimes a password typed into
+  the wrong field: it logs the account's id, or a short keyed hash of an
+  unknown name. Several 500 answers returned the internal error's text (graph
+  queries, metrics, snapshot export and import, graph export, setup); every
+  route's 500 now names what failed and the request id, the detail logged
+  (with an invite's token in the address redacted, as the audit trail does),
+  and a guard test refuses a caught error in any 5xx body.
+- The event stream accepted any number of connections. It holds at most
+  `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` per account (default 20) and
+  `RECURRSIVE_MAX_SOCKETS` in all (default 1,000); one more is closed with
+  code 4029 and a reason naming the limit.
 
 ### Removed
 

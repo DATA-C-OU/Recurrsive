@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-export type { ExtendedGraphClient, GraphStats } from './types.js';
+export type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions } from './types.js';
 
 export {
   SqliteGraphClient,

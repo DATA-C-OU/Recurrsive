@@ -15,9 +15,9 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError } from '@recurrsive/core';
+import { GraphError, plural } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
-import type { ExtendedGraphClient, GraphStats } from './types.js';
+import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions } from './types.js';
 import { migrate } from '../migrations/001_initial_schema.js';
 
 // ---------------------------------------------------------------------------
@@ -290,71 +290,74 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * Walk the graph outward from an entity up to `depth` hops using
-   * a recursive CTE.
+   * The entities within `depth` hops of an entity (relationships followed
+   * both ways), each with its distance, and the relationships between them.
+   *
+   * Each entity is visited once per distance at most: the recursive CTE
+   * keeps distinct (entity, distance) pairs (`UNION`, not `UNION ALL`), so
+   * its work grows with the relationships within reach times the depth,
+   * never with the number of paths (which grows exponentially in a dense
+   * graph, and better-sqlite3 runs on the caller's thread). An entity's
+   * distance is the shortest. With `limit`, the nearest `limit` entities are
+   * kept (by distance, then id) with at most `limit × 10` relationships
+   * between them (by id), and `truncated` says whether anything was left out.
    *
    * @param entityId - Starting entity UUID.
    * @param depth - Maximum traversal depth (default: `1`).
-   * @returns Subgraph of entities and relationships.
+   * @param options - `limit`: the most entities to return (default: all).
+   * @returns Subgraph of entities and relationships, with each entity's distance.
    * @throws {GraphError} If the query fails.
    */
   async getNeighbors(
     entityId: string,
     depth: number = 1,
-  ): Promise<{ entities: Entity[]; relationships: Relationship[] }> {
+    options: NeighborOptions = {},
+  ): Promise<Neighborhood> {
     try {
       const db = this.getDb();
+      const limit = options.limit !== undefined && options.limit > 0 ? Math.floor(options.limit) : -1;
 
-      // Recursive CTE to walk both directions
-      const neighborSql = `
-        WITH RECURSIVE neighbors(entity_id, current_depth, path) AS (
-          SELECT ?, 0, ?
-          UNION ALL
-          SELECT
-            CASE
-              WHEN r.source_id = n.entity_id THEN r.target_id
-              ELSE r.source_id
-            END,
-            n.current_depth + 1,
-            n.path || ',' || CASE
-              WHEN r.source_id = n.entity_id THEN r.target_id
-              ELSE r.source_id
-            END
-          FROM neighbors n
-          JOIN relationships r ON r.source_id = n.entity_id OR r.target_id = n.entity_id
-          WHERE n.current_depth < ?
-            AND INSTR(n.path, CASE
-              WHEN r.source_id = n.entity_id THEN r.target_id
-              ELSE r.source_id
-            END) = 0
+      const reachSql = `
+        WITH RECURSIVE reach(entity_id, hops) AS (
+          SELECT ?, 0
+          UNION
+          SELECT r.target_id, reach.hops + 1 FROM reach JOIN relationships r ON r.source_id = reach.entity_id WHERE reach.hops < ?
+          UNION
+          SELECT r.source_id, reach.hops + 1 FROM reach JOIN relationships r ON r.target_id = reach.entity_id WHERE reach.hops < ?
         )
-        SELECT DISTINCT entity_id FROM neighbors;
+        SELECT entity_id, MIN(hops) AS hops FROM reach GROUP BY entity_id ORDER BY hops, entity_id LIMIT ?
       `;
+      // One more than the limit, to tell "exactly the limit" from "more than it"
+      const rows = db.prepare(reachSql).all(entityId, depth, depth, limit < 0 ? -1 : limit + 1) as Array<{ entity_id: string; hops: number }>;
+      const truncatedEntities = limit >= 0 && rows.length > limit;
+      const hops: Record<string, number> = {};
+      for (const r of truncatedEntities ? rows.slice(0, limit) : rows) hops[String(r.entity_id)] = Number(r.hops);
+      const entityIds = Object.keys(hops);
 
-      const entityIdRows = db.prepare(neighborSql).all(entityId, entityId, depth) as Record<string, unknown>[];
-      const entityIds = entityIdRows.map((r) => String(r['entity_id']));
+      // The ids go through a temporary table: thousands of them would pass SQLite's limit on variables
+      db.exec('CREATE TEMP TABLE IF NOT EXISTS neighborhood_ids (id TEXT PRIMARY KEY)');
+      const maxRelationships = limit >= 0 ? limit * 10 : -1;
+      const found = db.transaction(() => {
+        db.exec('DELETE FROM neighborhood_ids');
+        const add = db.prepare('INSERT OR IGNORE INTO neighborhood_ids (id) VALUES (?)');
+        for (const id of entityIds) add.run(id);
+        const entityRows = db.prepare('SELECT * FROM entities WHERE id IN (SELECT id FROM neighborhood_ids)').all() as Record<string, unknown>[];
+        const relRows = db.prepare(`
+          SELECT * FROM relationships
+          WHERE source_id IN (SELECT id FROM neighborhood_ids) AND target_id IN (SELECT id FROM neighborhood_ids)
+          ORDER BY id LIMIT ?
+        `).all(maxRelationships < 0 ? -1 : maxRelationships + 1) as Record<string, unknown>[];
+        db.exec('DELETE FROM neighborhood_ids');
+        return { entityRows, relRows };
+      })();
 
-      if (entityIds.length === 0) {
-        return { entities: [], relationships: [] };
-      }
-
-      // Fetch all entities
-      const placeholders = entityIds.map(() => '?').join(', ');
-      const entityRows = db
-        .prepare(`SELECT * FROM entities WHERE id IN (${placeholders})`)
-        .all(...entityIds) as Record<string, unknown>[];
-      const entities = entityRows.map(rowToEntity);
-
-      // Fetch all relationships between these entities
-      const relSql = `
-        SELECT * FROM relationships
-        WHERE source_id IN (${placeholders})
-          AND target_id IN (${placeholders})
-      `;
-      const relRows = db.prepare(relSql).all(...entityIds, ...entityIds) as Record<string, unknown>[];
-      const relationships = relRows.map(rowToRelationship);
-
-      return { entities, relationships };
+      const truncatedRelationships = maxRelationships >= 0 && found.relRows.length > maxRelationships;
+      const entities = found.entityRows.map(rowToEntity).sort((a, b) => (hops[a.id]! - hops[b.id]!) || a.id.localeCompare(b.id));
+      const relationships = (truncatedRelationships ? found.relRows.slice(0, maxRelationships) : found.relRows).map(rowToRelationship);
+      // Distances of the entities that exist (a starting id that names none has none)
+      const known: Record<string, number> = {};
+      for (const e of entities) known[e.id] = hops[e.id]!;
+      return { entities, relationships, hops: known, truncated: truncatedEntities || truncatedRelationships };
     } catch (error) {
       throw new GraphError(
         `Failed to get neighbors for entity "${entityId}"`,
@@ -366,15 +369,8 @@ export class SqliteGraphClient implements ExtendedGraphClient {
 
   // ── Extended (Mutation) Methods ─────────────────────────────────────
 
-  /**
-   * Create or update an entity (idempotent upsert by ID).
-   *
-   * @param entity - The entity to upsert.
-   * @returns The upserted entity.
-   * @throws {GraphError} If the upsert fails.
-   */
-  async syncSnapshot(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }> {
-    const db = this.getDb();
+  /** Upsert every entity, then every relationship (call inside a transaction). */
+  private writeAll(db: Database.Database, entities: readonly Entity[], relationships: readonly Relationship[]): void {
     const upsertE = db.prepare(`
       INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -386,16 +382,35 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET type = excluded.type, source_id = excluded.source_id, target_id = excluded.target_id,
         properties = excluded.properties, confidence = excluded.confidence, source = excluded.source, updated_at = excluded.updated_at`);
+    for (const e of entities) {
+      upsertE.run(e.id, e.type, e.name, e.qualified_name, e.description ?? null, e.source,
+        e.source_location != null ? JSON.stringify(e.source_location) : null, JSON.stringify(e.properties),
+        JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at);
+    }
+    for (const r of relationships) {
+      upsertR.run(r.id, r.type, r.source_id, r.target_id, JSON.stringify(r.properties), r.confidence, r.source, r.created_at, r.updated_at);
+    }
+  }
+
+  /**
+   * Upsert entities and relationships in one transaction: all of them are
+   * written, or (on any failure) none.
+   */
+  async upsertMany(entities: readonly Entity[], relationships: readonly Relationship[]): Promise<{ entities: number; relationships: number }> {
+    const db = this.getDb();
+    try {
+      db.transaction(() => this.writeAll(db, entities, relationships))();
+      return { entities: entities.length, relationships: relationships.length };
+    } catch (error) {
+      throw new GraphError(`Failed to upsert ${plural(entities.length, 'entity', 'entities')} and ${plural(relationships.length, 'relationship')}`, 'MUTATION_FAILED', error);
+    }
+  }
+
+  async syncSnapshot(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }> {
+    const db = this.getDb();
     try {
       return db.transaction(() => {
-        for (const e of entities) {
-          upsertE.run(e.id, e.type, e.name, e.qualified_name, e.description ?? null, e.source,
-            e.source_location != null ? JSON.stringify(e.source_location) : null, JSON.stringify(e.properties),
-            JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at);
-        }
-        for (const r of relationships) {
-          upsertR.run(r.id, r.type, r.source_id, r.target_id, JSON.stringify(r.properties), r.confidence, r.source, r.created_at, r.updated_at);
-        }
+        this.writeAll(db, entities, relationships);
         db.exec('CREATE TEMP TABLE IF NOT EXISTS keep_ids (id TEXT PRIMARY KEY)');
         db.exec('DELETE FROM keep_ids');
         const keep = db.prepare('INSERT OR IGNORE INTO keep_ids (id) VALUES (?)');
@@ -417,6 +432,13 @@ export class SqliteGraphClient implements ExtendedGraphClient {
     }
   }
 
+  /**
+   * Create or update an entity (idempotent upsert by ID).
+   *
+   * @param entity - The entity to upsert.
+   * @returns The upserted entity.
+   * @throws {GraphError} If the upsert fails.
+   */
   async upsertEntity(entity: Entity): Promise<Entity> {
     try {
       const db = this.getDb();

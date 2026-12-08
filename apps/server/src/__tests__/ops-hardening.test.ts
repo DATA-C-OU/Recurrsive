@@ -8,6 +8,8 @@
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdtemp, mkdir, utimes, access, rm } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -85,6 +87,76 @@ describe('after a restart', () => {
     expect(await exists(fresh)).toBe(true); // may be another process's clone in progress
     // nothing left to close the second time
     expect(await recoverAfterRestart()).toMatchObject({ scheduleRuns: 0, batches: 0, duplicateCaches: 0 });
+  });
+});
+
+describe('an analysis a restart interrupts', () => {
+  it('is recorded while it runs, and the record is cleared when it ends', async () => {
+    // A clone that hangs holds the analysis in its turn for as long as the test needs
+    const sockets = new Set<Socket>();
+    const hanging = createHttpServer(() => undefined);
+    hanging.on('connection', (s) => sockets.add(s));
+    await new Promise<void>((r) => hanging.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/stuck.git`;
+    const { projects, RUNNING_ANALYSES } = await import('../project-states.js');
+    const running = projects.start({ gitUrl: url, trigger: 'schedule' });
+    for (let i = 0; i < 400 && !projects.runningAnalysis(); i++) await new Promise((r) => setTimeout(r, 5));
+    expect(await store.get(RUNNING_ANALYSES, analysedPathOf(url))).toMatchObject({ analysedPath: analysedPathOf(url), trigger: 'schedule', includeReasoning: false });
+    for (const s of sockets) s.destroy();
+    hanging.close();
+    await expect(running).rejects.toMatchObject({ statusCode: 422 });
+    expect(await store.has(RUNNING_ANALYSES, analysedPathOf(url))).toBe(false);
+  });
+
+  it('is closed in its project\'s history at the next boot, with push deliveries still queued; ended sessions are pruned', async () => {
+    const { RUNNING_ANALYSES } = await import('../project-states.js');
+    const { recordDelivery } = await import('../push-hook.js');
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+    const earlier = { id: 'run-earlier', startedAt: '2026-12-01T00:00:00.000Z', completedAt: '2026-12-01T00:01:00.000Z', durationMs: 60_000, includeReasoning: false, status: 'success', error: null, findingCount: 3, opportunityCount: 2 };
+    await store.set('analysis_history', '/srv/interrupted', [earlier]);
+    await store.set(RUNNING_ANALYSES, '/srv/interrupted', { analysedPath: '/srv/interrupted', name: 'interrupted', trigger: 'push', startedAt: tenMinutesAgo, includeReasoning: true });
+    // A run that was recorded just before the process stopped is not recorded twice
+    const recorded = { ...earlier, id: 'run-recorded', startedAt: new Date(Date.now() - 60_000).toISOString() };
+    await store.set('analysis_history', '/srv/recorded', [recorded]);
+    await store.set(RUNNING_ANALYSES, '/srv/recorded', { analysedPath: '/srv/recorded', name: 'recorded', trigger: 'manual', startedAt: new Date(Date.now() - 120_000).toISOString(), includeReasoning: false });
+    const { newProjectRecord } = await import('../project-records.js');
+    const records = ['/srv/interrupted', '/srv/recorded'].map((repository) => newProjectRecord({ name: repository.slice(5), repository }));
+    for (const r of records) await store.set('projects', r.id, r);
+    // A first analysis of a repository stopped mid-clone, before its project was recorded: nothing is written for it
+    const firstClone = analysedPathOf('https://git.example.com/org/new.git', null);
+    await store.set(RUNNING_ANALYSES, firstClone, { analysedPath: firstClone, name: 'new', trigger: 'manual', startedAt: tenMinutesAgo, includeReasoning: false });
+    const delivery = { at: tenMinutesAgo, event: 'push', repository: 'org/app', ref: 'refs/heads/main', message: 'Analysis of app queued.', projects: [{ id: 'p', name: 'app' }] };
+    await recordDelivery({ ...delivery, id: 'delivery-queued', result: 'queued' });
+    await recordDelivery({ ...delivery, id: 'delivery-done', result: 'analysed', message: 'Analysed app.' });
+    const day = 86_400_000;
+    const session = (id: string, fields: Record<string, string>) => store.set('auth_sessions', id, {
+      id, userId: 'u', role: 'viewer', createdAt: tenMinutesAgo, lastSeenAt: tenMinutesAgo, expiresAt: new Date(Date.now() + day).toISOString(), ip: 'x', userAgent: 'x', method: 'password', ...fields,
+    });
+    await session('s-live', {});
+    await session('s-revoked-now', { revokedAt: new Date(Date.now() - 3_600_000).toISOString() });
+    await session('s-revoked-old', { revokedAt: new Date(Date.now() - 2 * day).toISOString() });
+    await session('s-expired-old', { expiresAt: new Date(Date.now() - 2 * day).toISOString() });
+
+    const report = await recoverAfterRestart();
+    expect(report).toMatchObject({ analyses: 1, deliveries: 1, sessions: 2 });
+
+    const history = await store.get<Array<{ id: string; status: string; error: string | null; startedAt: string; includeReasoning: boolean }>>('analysis_history', '/srv/interrupted');
+    expect(history).toHaveLength(2);
+    expect(history![1]).toMatchObject({ status: 'error', error: INTERRUPTED, startedAt: tenMinutesAgo, includeReasoning: true, findingCount: 0 });
+    expect(await store.get<unknown[]>('analysis_history', '/srv/recorded')).toHaveLength(1);
+    expect(await store.has(RUNNING_ANALYSES, '/srv/interrupted')).toBe(false);
+    expect(await store.has(RUNNING_ANALYSES, '/srv/recorded')).toBe(false);
+    expect(await store.has('analysis_history', firstClone)).toBe(false);
+    expect(await store.has(RUNNING_ANALYSES, firstClone)).toBe(false);
+    expect(await store.get('push_deliveries', 'delivery-queued')).toMatchObject({ result: 'failed', message: INTERRUPTED });
+    expect(await store.get('push_deliveries', 'delivery-done')).toMatchObject({ result: 'analysed' });
+    expect((await store.all<{ id: string }>('auth_sessions')).map((s) => s.id).sort()).toEqual(expect.arrayContaining(['s-live', 's-revoked-now']));
+    expect(await store.has('auth_sessions', 's-revoked-old')).toBe(false);
+    expect(await store.has('auth_sessions', 's-expired-old')).toBe(false);
+    // nothing left to close the second time
+    expect(await recoverAfterRestart()).toMatchObject({ analyses: 0, deliveries: 0, sessions: 0 });
+    for (const key of ['/srv/interrupted', '/srv/recorded']) await store.delete('analysis_history', key);
+    for (const r of records) await store.delete('projects', r.id);
   });
 });
 

@@ -68,9 +68,16 @@ model, dependency, pipeline, infrastructure resource) and relationships
 (`contains`, `imports`, `depends_on`, `uses_model`; calls between functions are
 not extracted)
 with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
-prunes one source's snapshot in a transaction. Traversals use recursive CTEs
+prunes one source's snapshot in a transaction, and `upsertMany` writes a
+snapshot import (at most 200,000 entities and 200,000 relationships, 413
+beyond) in one, whole or not at all. Traversals use recursive CTEs
 (`graph/src/queries/builders.ts`), and each query is tested against a real
-SQLite graph. SQLite is the only graph store. The server keeps it at
+SQLite graph. A neighbourhood (`getNeighbors`) keeps distinct (entity,
+distance) pairs, so each entity is visited once per distance and the work
+grows with the relationships in reach, never with the number of paths (which
+explodes in a dense graph, on the thread better-sqlite3 runs on); the API
+allows 3 hops and returns the 500 nearest entities, saying when there were
+more. SQLite is the only graph store. The server keeps it at
 `GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.
 
 ### Rules (`packages/analyzers`)
@@ -166,7 +173,15 @@ dependency), not at line 1 of a file.
 Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
 only regular files inside the checkout and never follows a symbolic link (the engine's inventory does not
 follow them either, and server clones check them out as plain files), and are
-sent to the provider with the rest. Claude is called through the official SDK
+sent to the provider with the rest. Every line it reads is redacted first
+(`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
+`SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
+a quoted value assigned to a secret's name become their first four characters
+and their length (`AKIA… (20 chars)`), and a private key keeps its header while
+each line of its material is replaced. A secret finding points at the secret's
+own line, so without this its excerpt would hand the credential to the
+provider; a debater cannot look it up either, since lookups search the
+redacted lines. Claude is called through the official SDK
 (`claude-opus-5-5` by default, explicit effort, no sampling parameters), with
 structured outputs for the answer's shape and server-side refusal fallbacks; a
 declined or cut-off answer is a failure, never a partial one. Every answer is
@@ -174,6 +189,18 @@ validated with zod; `ungroundedFigures` rejects one that contains a number not
 present in its input, an explanation must read each shown location exactly
 once, and a brief must name only open opportunities; a rejected answer gets one
 more try, told why.
+
+Every call of the step goes through the adapter it is given, so a spending
+limit is an adapter too (`withTokenBudget`): it is checked before each call,
+and once the tokens it was given are used up every further call is refused
+before it reaches the provider (calls already on their way finish). The step
+then holds no debate, the brief is not written, and the run's record says why.
+The server gives it what is left of the day's budget
+(`RECURRSIVE_LLM_DAILY_TOKENS`, `model-budget.ts`). Every call adds what it
+used to the day's count in the store (`model_usage`) as soon as it answers,
+so the count survives a restart mid-reasoning, history pruned to its last
+runs and a deleted project; a provider that reports no usage is estimated at
+four characters a token.
 
 Each explanation and brief carries the SHA-256 of its input. A later run reuses
 it while the input is unchanged (the model is not asked again) and drops it
@@ -240,18 +267,46 @@ Fastify 5. `createServer()` in `src/index.ts`:
   route catalogue drives both enforcement and the generated OpenAPI document
   (`routes/openapi.ts`).
 - **Sessions**: JWTs carry a server-side session ID with an absolute lifetime.
-  Sessions are revoked on logout, password change, role change or disable
-  (`middleware/sessions.ts`). Also: API keys, SAML SSO via `@node-saml`
-  (`sso/saml.ts`), and first-run setup gated by `SETUP_TOKEN` with an atomic
-  claim.
+  Sessions are revoked on logout, password change, role change (an admin's or
+  an SSO sign-in's) or disable (`middleware/sessions.ts`). A session token
+  acts with the account's current role, and refresh signs that role. One
+  predicate, `accountMayAct` (status `active`), decides whether an account
+  acts at all, for sign-in, session tokens, refresh, API keys and the event
+  stream. Also: API keys, SAML SSO via `@node-saml` (`sso/saml.ts`), and
+  first-run setup gated by `SETUP_TOKEN` with an atomic claim.
+- **Errors**: a 5xx answer never carries an error's own text. The global
+  handler and `sendInternalError` (for routes that catch) log the detail
+  under the request's id (the address with its credentials, such as an
+  invite's token, redacted) and answer what failed with that id; a guard test
+  reads every source file's syntax tree and refuses a caught error in a 5xx
+  reply body (another 5xx may name one only for an error class written to be
+  read, such as `SSOConfigurationError`).
 - **Validation**: JSON schemas on write endpoints (`schemas.ts` holds the shared
   fragments and password policy). Unknown fields are rejected, not stripped.
 - **Outbound**: every user-supplied URL (webhooks, notifications, git clones, production metrics)
   goes through `security/outbound.ts`. It allows only public addresses, checks
   them at connect time, and follows no redirects.
+- **Configuration limits** (`config/limits.ts`): every numeric limit comes
+  from one environment variable with a default, and a value that is not a
+  whole number at or above its minimum stops the boot, naming the variable.
 - **State** (`state.ts`): runs analyses and applies the stored analysis
   defaults, disabled rules and calibration. It reconciles with the previous run,
-  records outcomes, persists decisions and emits events.
+  records outcomes, persists decisions and emits events. A clone larger than
+  `RECURRSIVE_MAX_REPOSITORY_FILES` files or `RECURRSIVE_MAX_REPOSITORY_MB`
+  megabytes (measured without `.git`, never following a link) is removed and
+  refused before anything reads it.
+- **The analysis queue** (`project-states.ts`): every analysis starts through
+  `projects.start`, one at a time. A person's request is refused while another
+  runs (409); batches, schedules and pushes wait their turn, at most
+  `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20; 429 `QUEUE_FULL`
+  beyond, checked and counted with nothing awaited between). A batch entry
+  whose turn finds the queue full is recorded as refused, with why. The
+  analysis running is recorded when its turn comes (`running_analyses`) and
+  cleared when it ends; at boot, `boot-recovery.ts` closes a record left by a
+  restart as a failed run in the project's history, with the schedule runs,
+  batches and push deliveries the restart interrupted, and prunes sessions
+  that ended more than a day ago (an hourly timer does too, cleared when the
+  server closes).
 - **Events** (`events/dispatch.ts`): analysis complete or failed, new
   opportunities, status changes, and validated or regressed outcomes go to
   webhooks (signed, retried, logged) and to Slack for what needs a person.

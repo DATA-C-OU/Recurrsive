@@ -11,12 +11,11 @@ import { InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@re
 import type { OpportunityManager, Ranking } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
-import { createLogger } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
-const logger = createLogger({ context: { component: 'server:routes:opportunities' } });
 
 /**
  * Each opportunity with where it ranks among the project's open ones and what
@@ -184,9 +183,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         if (err instanceof OpportunityNotFoundError) {
           return reply.status(404).send({ error: 'Not Found', message: err.message });
         }
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to update opportunity status', { error: message, id });
-        return reply.status(500).send({ error: 'Internal Server Error', message: 'Could not update the opportunity' });
+        return sendInternalError(request, reply, err, 'Failed to update opportunity status');
       }
     },
   );

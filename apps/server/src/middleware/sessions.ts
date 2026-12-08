@@ -102,19 +102,34 @@ export async function revokeUserSessions(userId: string, keep?: string): Promise
   return n;
 }
 
-/** Live sessions of a user, newest first. Expired/revoked ones older than a day are pruned. */
+/** Live sessions of a user, newest first. */
 export async function listUserSessions(userId: string): Promise<Session[]> {
   const now = Date.now();
   const live: Session[] = [];
   for (const s of await store.all<Session>(TABLE)) {
-    const ended = s.revokedAt ? Date.parse(s.revokedAt) : Date.parse(s.expiresAt);
-    if ((s.revokedAt || Date.parse(s.expiresAt) <= now) && now - ended > 86_400_000) {
-      await store.delete(TABLE, s.id);
-      continue;
-    }
     if (s.userId === userId && !s.revokedAt && Date.parse(s.expiresAt) > now) live.push(s);
   }
   return live.sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+}
+
+/** How long an ended session (revoked or expired) is kept before it is pruned. */
+export const ENDED_SESSION_RETENTION_MS = 86_400_000;
+
+/**
+ * Delete the sessions that ended (revoked or expired) more than a day ago;
+ * returns how many. Run at boot and every hour by the server, so the table
+ * holds what is live and what just ended, whoever lists their sessions.
+ */
+export async function pruneEndedSessions(now = Date.now()): Promise<number> {
+  let pruned = 0;
+  for (const s of await store.all<Session>(TABLE)) {
+    const ended = s.revokedAt ? Date.parse(s.revokedAt) : Date.parse(s.expiresAt);
+    if (ended <= now && now - ended > ENDED_SESSION_RETENTION_MS) {
+      await store.delete(TABLE, s.id);
+      pruned++;
+    }
+  }
+  return pruned;
 }
 
 export async function getSession(sid: string): Promise<Session | null> {

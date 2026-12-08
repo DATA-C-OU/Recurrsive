@@ -234,7 +234,7 @@ export interface PushDelivery {
   event: string;
   repository: string | null;
   ref: string | null;
-  result: 'queued' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
+  result: 'queued' | 'analysed' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
   message: string;
   /** The projects this delivery queued (or would have, when already waiting). */
   projects: Array<{ id: string; name: string }>;
