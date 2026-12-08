@@ -105,6 +105,11 @@ they remain in the git history.
   something else. Found by the model's reading in production: a streamed
   completion handed straight to the client had been flagged because its
   function parsed another call's tool arguments.
+- A finding made from the history says "in the year before the analysed
+  commit" instead of the window's start date, and a hotspot no longer quotes
+  the repository's commit count: its words change when its file's history
+  does, not with every commit elsewhere, so the model's reading of it is
+  kept instead of paid for again.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

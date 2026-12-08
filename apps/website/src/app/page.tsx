@@ -109,7 +109,7 @@ const AUDIENCE =
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
   ['Free, every feature', 'The engine, the 47 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
-  ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a 1,575-file repository with 9 open opportunities: $0.80 for a first analysis with every explanation, the debate on 16 verdicts and the brief; nothing for an unchanged re-analysis, which reuses every reading (Claude Opus 5.5 list price).'],
+  ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, debated 23 verdicts and wrote the brief; $0.06 for the next one, which reused every reading and debated the one verdict left over the limit of 24 an analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
 
