@@ -16,8 +16,8 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, SeveritySchema, type Finding, type MaturityDimension, type MaturityLevel, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
-import { coverageReport, healthIndex, HEALTH_INDEX_EXPLANATION, maturityLevel, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
+import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type MaturityLevel, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
+import { coverageReport, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, maturityLevel, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
 
 /** What a surface knows about an analysis, from which the report is built. */
@@ -32,6 +32,8 @@ export interface ReportInput {
   coverage?: AnalysisCoverage | null;
   /** The model's brief of the analysis, when it has one. */
   brief?: ProjectBrief | null;
+  /** The gate rules in force for the project; the defaults when it states none (or was analysed before it could). */
+  gate?: GateRulesInForce | null;
   /** Default: "Recurrsive report: <project>". */
   title?: string;
 }
@@ -78,6 +80,8 @@ export interface AnalysisReport {
     formula: string;
     dimensions: Array<{ dimension: MaturityDimension; score: number | null; level: MaturityLevel | null; findings: number; rules: { run: number; total: number } }>;
   };
+  /** Whether the project passes its gate as it stands: read from the open opportunities below, by the rules it names. */
+  gate: GateVerdict;
   findings: { total: number; by_severity: Record<Severity, number>; by_category: Record<string, number> };
   opportunities: {
     /** Open ones, in rank order. */
@@ -155,6 +159,7 @@ export function buildReport(input: ReportInput): AnalysisReport {
       formula: HEALTH_INDEX_EXPLANATION,
       dimensions: index.dimensions.map((d) => ({ dimension: d.dimension, score: d.score, level: d.level, findings: d.findings, rules: d.rules })),
     },
+    gate: evaluateGate({ opportunities: open, coverage: storedCoverage(input.coverage), ...(input.gate ? { inForce: input.gate } : {}) }),
     findings: {
       total: input.findings.length,
       by_severity: bySeverity,

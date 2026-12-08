@@ -304,6 +304,16 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(text).toBe('Error: could not get project no-such-project. Not found (HTTP 404: Project not found).');
   });
 
+  it('get_gate gives the server\'s verdict for the project: its open opportunities judged by the rules in force', async () => {
+    const gate = await toolJson('get_gate');
+    const direct = await (await fetch(`${apiUrl}/api/v1/gate`, { headers: adminAuth })).json() as { data: unknown };
+    expect(gate).toEqual(direct.data);
+    expect(gate.verdict).toBe('fail');
+    expect(gate.summary).toMatch(/^The gate fails: \d+ open opportunit(y fails|ies fail) the gate \(at or above "high"\)\.$/);
+    expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(gate.failing.length).toBeGreaterThan(0);
+  });
+
   it('compare_project_health ranks the projects with the average of the analysed ones', async () => {
     const result = await toolJson('compare_project_health');
     expect(result).toMatchObject({ total: 1, analysed: 1, average_health_of_analysed: health.overall });

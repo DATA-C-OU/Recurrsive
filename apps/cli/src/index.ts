@@ -14,7 +14,7 @@
  * - `config` — View, validate, and inspect configuration
  * - `search` — Search the knowledge graph
  * - `snapshot` — Export and import knowledge graph snapshots
- * - `policy` — Policy compliance checks
+ * - `gate` — Whether the project passes its gate (exit code 2 when it does not)
  * - `webhooks` — Manage webhook integrations
  * - `notifications` — Manage notification channels
  * - `batch` — Run batch analysis on multiple projects
@@ -43,7 +43,7 @@ import {
   registerConfigCommand,
   registerSearchCommand,
   registerSnapshotCommand,
-  registerPolicyCommand,
+  registerGateCommand,
   registerWebhooksCommand,
 } from './commands/index.js';
 import { registerNotificationsCommand } from './commands/notifications.js';
@@ -92,7 +92,7 @@ export function createProgram(): Command {
   registerConfigCommand(program);
   registerSearchCommand(program);
   registerSnapshotCommand(program);
-  registerPolicyCommand(program);
+  registerGateCommand(program);
   registerWebhooksCommand(program);
   registerNotificationsCommand(program);
   registerBatchCommand(program);

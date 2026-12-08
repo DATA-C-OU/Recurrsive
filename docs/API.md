@@ -73,6 +73,19 @@ removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
 limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
 
+The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
+stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
+in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with
+the decisions recorded since, are judged by the rules in force at its latest
+analysis: the project's own (`gate` in its `.recurrsive/config.json`, read from
+the analysed commit) or the defaults (fail on `high`, warn on `medium`); each
+hit says the threshold it reached and where that is stated (the project's
+rules, its category's or its rule's). A recorded decision changes the answer
+at once; new rules take effect at the next analysis. An analysis in which an
+analyzer failed, or rules that could not be read, fail it, and `reasons` says
+so. It is the verdict `recurrsive analyze --gate` exits with, and the "Gate"
+part of every report (`/api/v1/reports/:format`).
+
 Batches: `POST /api/v1/batch/analyze` with `{ projects: [...] }` (1 to 10, each
 a project's ID or slug, a git URL, or a directory on the server) answers `202`
 with the batch; `GET /api/v1/batch/status/:id` gives, per entry, its `target`

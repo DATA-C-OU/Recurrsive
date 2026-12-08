@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import type { GateVerdict } from '@recurrsive/core';
 import type { CoverageReport } from '@recurrsive/engine';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
@@ -153,3 +154,6 @@ export interface ServerBrief {
   model: string;
   generated_at: string;
 }
+
+/** GET /api/v1/gate (apps/server/src/routes/gate.ts): the engine's verdict, in the sentences every surface says. */
+export type ServerGate = GateVerdict & { summary: string; rules_summary: string; analyzed_at: string };

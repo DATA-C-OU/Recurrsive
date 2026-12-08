@@ -6,15 +6,15 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { plural, VERSION } from '@recurrsive/core';
-import { analyzeProject, scoreFindings } from '@recurrsive/engine';
+import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
+import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -119,12 +119,40 @@ describe('local tools on a real analysis', () => {
     expect(loose).toEqual([]);
   });
 
-  it('get_health_score and evaluate_policies answer from the run', async () => {
+  it('get_health_score and check_gate answer from the run, as the engine does', async () => {
     // The same index the server and dashboard show for these findings (one formula, in the engine)
-    const expected = scoreFindings(state.getAnalysisCache()!.findings).overall;
+    const cache = state.getAnalysisCache()!;
+    const expected = scoreFindings(cache.findings).overall;
     expect((await callTool('get_health_score')).text).toMatch(new RegExp(`^# Health index: ${expected}/100`));
-    const policies = JSON.parse((await callTool('evaluate_policies')).text);
-    expect(policies.summary.total).toBeGreaterThan(0);
+
+    // The verdict `recurrsive analyze --gate` exits with, for the same code
+    const verdict = evaluateGate({ opportunities: state.getOpportunities().list(), coverage: cache.coverage, inForce: cache.gate });
+    const gate = JSON.parse((await callTool('check_gate')).text) as GateVerdict & { summary: string; rules_summary: string };
+    expect(gate).toEqual({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(cache.gate), ...verdict });
+    expect(gate.verdict).toBe('fail');
+    expect(gate.summary).toBe(`The gate fails: ${gate.failing.length} open opportunities fail the gate (at or above "high").`);
+    expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(gate.failing.length).toBeGreaterThan(0);
+    expect(gate.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('check_gate reads the project\'s own rules from its configuration', async () => {
+    const own = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-gate-'));
+    try {
+      await cp(FIXTURE, own, { recursive: true });
+      await mkdir(join(own, '.recurrsive'));
+      await writeFile(join(own, '.recurrsive', 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'critical' } }));
+      expect((await callTool('analyze_project', { path: own })).isError).toBe(false);
+      const gate = JSON.parse((await callTool('check_gate')).text) as GateVerdict & { summary: string; rules_summary: string };
+      expect(gate.in_force).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: '.recurrsive/config.json' });
+      expect(gate).toMatchObject({ verdict: 'pass', failing: [] });
+      expect(gate.warnings.every((h) => h.severity === 'critical')).toBe(true);
+      expect(gate.summary).toBe(`The gate passes, with ${gate.warnings.length} warnings.`);
+    } finally {
+      // The other tests read the first project's run
+      expect((await callTool('analyze_project', { path: dir })).isError).toBe(false);
+      await rm(own, { recursive: true, force: true });
+    }
   });
 
   it('export_snapshot and import_snapshot round-trip the graph; an invalid record imports nothing', async () => {
@@ -176,7 +204,8 @@ describe('local tools on a real analysis', () => {
     expect(await read('recurrsive://opportunities/top')).toBe(generateReport(input, 'markdown', { sections: ['opportunities'], limit: 10 }));
     expect(await read('recurrsive://health/latest')).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`);
     expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
-    expect(await read('recurrsive://policies/active')).toContain('## Compliance Summary');
+    expect(await read('recurrsive://gate/verdict')).toBe(generateReport(input, 'markdown', { sections: ['gate'] }));
+    expect(await read('recurrsive://gate/verdict')).toContain('## Gate\n\n**The gate fails: ');
   });
 
   it('analyze_project reads production metrics with the token from the environment and quantifies what they bound', async () => {

@@ -6,21 +6,21 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { decodeSegment, useRouteParam } from '../../hooks/useRouteParam';
-import { getPolicy } from '../../lib/api';
+import { getFinding } from '../../lib/api';
 import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ id: 'builtin%3Asecurity-baseline' }),
+  useParams: () => ({ id: 'rule%3Asecurity%2Fsql' }),
 }));
 
 describe('useRouteParam', () => {
   it('decodes the segment so the client encodes it exactly once', async () => {
     const { result } = renderHook(() => useRouteParam('id'));
-    expect(result.current).toBe('builtin:security-baseline');
+    expect(result.current).toBe('rule:security/sql');
 
-    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 'builtin:security-baseline' } }));
-    await getPolicy(result.current);
-    expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/v1/policies/builtin%3Asecurity-baseline');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 'rule:security/sql' } }));
+    await getFinding(result.current);
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/v1/findings/rule%3Asecurity%2Fsql');
   });
 
   it('keeps a malformed escape as given', () => {

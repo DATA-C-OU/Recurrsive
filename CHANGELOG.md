@@ -24,6 +24,17 @@ they remain in the git history.
   verified when its findings are gone on re-analysis; regressions reopen;
   findings that disappear without a tracked change are archived as "no longer
   detected", not counted as fixes.
+- One gate on every surface: whether a project may be said to pass, read from
+  its open opportunities. One at or above the failing threshold fails it
+  (`high` by default), one at or above the warning threshold warns (`medium`),
+  and a verified fix or a recorded decision clears it. `analyze --gate` and
+  `recurrsive gate` exit with it (code 2), `GET /api/v1/gate`, MCP
+  (`check_gate`, `get_gate`), the project's Overview and every report say the
+  same. A repository keeps its own thresholds under `gate` in its
+  configuration, for the project and for any category or rule; a key the
+  schema does not know is an error. It replaces `--fail-on` as it was (it
+  looked at findings, so a decision could not clear it; the flag now sets the
+  gate's threshold for one run) and the policy report.
 - Every opportunity shows where it ranks among the open ones and what its
   priority is made of: the severity of each problem its findings carry ×
   confidence ÷ effort hours, with its own numbers (API `ranking`, dashboard, CLI
@@ -295,14 +306,6 @@ they remain in the git history.
   with a project page open, could spend it. The dashboard paces its own
   re-reading: one read for a burst of events, one every three seconds while
   they keep coming, none in a tab nobody is looking at.
-- The policy report counts one way everywhere (dashboard, API, CLI, MCP): an
-  opportunity a rule blocks or wants approved does not "pass every policy"
-  (one that only draws a warning does), and only open opportunities are
-  counted. Before, an opportunity needing approval counted as passing, fixed
-  and rejected opportunities were counted, and two of the counts (needs
-  approval in MCP, warned everywhere) were always zero. The report now says
-  what it is: nothing is prevented by it and nobody is asked to approve; the
-  gate for a build is `analyze --fail-on`.
 - A CLI command that could not do what was asked exits with 1: an
   opportunity that does not exist (`opportunities --detail`), an export
   format it does not write, a snapshot file that is missing, is not JSON or
@@ -572,6 +575,13 @@ they remain in the git history.
   code 4029 and a reason naming the limit.
 
 ### Removed
+
+- The policy report and everything behind it: the `@recurrsive/policy`
+  package (five built-in rule sets nobody could change and an expression
+  parser), `recurrsive policy`, the `/api/v1/policies` routes, the
+  dashboard's Policies pages, MCP's `evaluate_policies` tool, its policies
+  resource and its compliance prompt. Its verdicts prevented nothing and
+  "require approval" asked nobody; the gate does the job.
 
 - Code nothing used, each checked before it went: the opportunity roadmap
   generator; seven of eight graph query builders (four returned nothing on

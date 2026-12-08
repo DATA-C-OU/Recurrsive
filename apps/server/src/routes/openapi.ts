@@ -51,7 +51,7 @@ function buildSpec(): Record<string, unknown> {
       title: 'Recurrsive API',
       version: VERSION,
       description: 'Generated from the routes registered on this server. Every operation lists the minimum role it requires (x-required-role). '
-        + 'Routes that read analysis results (opportunities, findings, health, graph, timeline, outcomes, reports, exports, search, policies) accept '
+        + 'Routes that read analysis results (opportunities, findings, health, the gate, graph, timeline, outcomes, reports, exports, search) accept '
         + '`?project=<id or slug>` to choose the project; without it they read the project analysed most recently. An unknown project answers 404 with code UNKNOWN_PROJECT.',
     },
     servers: process.env['PUBLIC_URL'] ? [{ url: process.env['PUBLIC_URL'], description: 'This deployment' }] : [],

@@ -117,16 +117,20 @@ export {
   type Experiment,
 } from './experiments.js';
 
-// Policy
+// Gate
 export {
-  PolicyActionSchema,
-  PolicyScopeSchema,
-  type PolicyAction,
-  type PolicyScope,
-  type PolicyRule,
-  type PolicyEvaluation,
-  type PolicySet,
-} from './policy.js';
+  GateThresholdSchema,
+  GateLevelsSchema,
+  GateRulesSchema,
+  DEFAULT_GATE_RULES,
+  type GateThreshold,
+  type GateLevels,
+  type GateRules,
+  type GateRuleSource,
+  type GateHit,
+  type GateRulesInForce,
+  type GateVerdict,
+} from './gate.js';
 
 // Config
 export { RecurrsiveConfigSchema, type RecurrsiveConfig } from './config.js';

@@ -18,7 +18,7 @@ These commands read those files:
 | `opportunities` | List, `--detail <id>` (impact quantified or not + missing data, effort and its assumption, confidence and its basis), `--accept/--reject <id>`, `--json` |
 | `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |
 | `report` | The report of the latest analysis in Markdown, HTML, JSON or SARIF, to standard output or `--output <file>`: the same report as the file `analyze` writes, the server's and MCP's |
-| `policy check` / `policy list` | Built-in policy evaluation of `opportunities.json` |
+| `gate` | Whether the project passes its gate as it stands: the open opportunities of the latest analysis, with the decisions recorded since, judged by the project's rules (`gate` in its config) or the defaults (fail on high, warn on medium). Exit code 0 when it passes, 2 when it fails; `--json`; `--fail-on <severity>` |
 | `graph`, `search`, `snapshot` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables |
 | `init`, `config` | Project configuration |
 

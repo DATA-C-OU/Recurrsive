@@ -64,7 +64,7 @@ export function registerPlatformPrompts(server: McpServer): void {
                 `## 5. Risk Summary`,
                 `Provide a prioritized risk matrix with severity and remediation timeline.`,
                 ``,
-                `Use the \`evaluate_policies\`, \`get_audit_events\`, and `,
+                `Use the \`check_gate\`, \`get_audit_events\`, and `,
                 `\`list_findings\` tools to gather security-relevant data.`,
               ].join('\n'),
             },

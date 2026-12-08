@@ -18,10 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Talomia/Recurrsive@<commit or tag>   # builds the CLI, analyses, writes recurrsive.sarif
-        with: { fail-on: high }                     # optional: fail on high or critical findings
+        with: { gate: true }                        # optional: fail the job when the repository's gate fails
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with: { sarif_file: recurrsive.sarif }`;
+
+const GATE_CONFIG = `{
+  "gate": {
+    "fail_on": "high",
+    "warn_on": "medium",
+    "categories": { "security": { "fail_on": "medium" } },
+    "rules": { "docs.missing-readme": { "fail_on": "none", "warn_on": "none" } }
+  }
+}`;
 
 export default function GettingStartedPage() {
   return (
@@ -73,10 +82,23 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
       <Section title="4. Gate pull requests in CI">
         <p>
           The repository is also a GitHub Action: it builds the CLI, analyses the checkout and writes <code>recurrsive.sarif</code>,
-          which code scanning shows inline on pull requests. <code>fail-on</code> fails the job when a finding is at or above that
-          severity (the CLI&apos;s <code>--fail-on</code>, exit code 2). Pin a commit or tag you have reviewed.
+          which code scanning shows inline on pull requests. Pin a commit or tag you have reviewed.
         </p>
         <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
+        <p>
+          <code>gate: true</code> fails the job when the repository&apos;s gate fails (the CLI&apos;s <code>analyze --gate</code>, exit
+          code 2). The gate reads the open opportunities: one at <code>high</code> or above fails it, one at <code>medium</code> warns,
+          and an analysis in which an analyzer failed cannot pass. A fix the next analysis verifies clears it, and so does a recorded
+          decision (<code>recurrsive opportunities --reject &lt;id&gt; --reason …</code>, or a <code>recurrsive-ignore</code> comment
+          with its reason). <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
+          the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate</code>) give the same one.
+        </p>
+        <p>
+          A repository states its own thresholds under <code>gate</code> in its configuration, committed with the code. The most
+          specific statement wins: a rule&apos;s, then its category&apos;s, then the project&apos;s. <code>fail-on: critical</code> on the
+          action (<code>--fail-on</code> on the CLI) replaces the project&apos;s threshold for one run.
+        </p>
+        <Code label=".recurrsive/config.json">{GATE_CONFIG}</Code>
       </Section>
 
       <Section title="5. Run the server and dashboard (optional)">

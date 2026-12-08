@@ -6,5 +6,5 @@
  * which to start with.
  */
 
-export const REPORT_SECTIONS = ['health', 'findings', 'opportunities'] as const;
+export const REPORT_SECTIONS = ['health', 'gate', 'findings', 'opportunities'] as const;
 export type ReportSection = (typeof REPORT_SECTIONS)[number];

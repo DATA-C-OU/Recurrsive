@@ -90,7 +90,7 @@ describe('what the package READMEs say they export', () => {
   const claims = packages.map((dir) => ({ dir, named: exportsNamed(readFileSync(join(dir, 'README.md'), 'utf8')) })).filter((p) => p.named.length > 0);
 
   it('reads the export tables of the READMEs that have them', () => {
-    expect(claims.map((p) => relative(ROOT, p.dir))).toEqual(expect.arrayContaining([join('packages', 'core'), join('packages', 'graph'), join('packages', 'policy')]));
+    expect(claims.map((p) => relative(ROOT, p.dir))).toEqual(expect.arrayContaining([join('packages', 'core'), join('packages', 'graph')]));
     expect(exportsNamed('| Export | Description |\n|---|---|\n| `a(x)` / `b` | two |\n| `C` | a `d` in the description |\n\ntext\n| Method | Description |\n|---|---|\n| `m()` | not an export |')).toEqual([{ name: 'a', line: 3 }, { name: 'b', line: 3 }, { name: 'C', line: 4 }]);
   });
 

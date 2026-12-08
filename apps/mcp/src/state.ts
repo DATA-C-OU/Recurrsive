@@ -15,9 +15,11 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
+  GateRulesInForce,
+  GateVerdict,
   Opportunity,
   ProjectBrief,
   ProjectInfo,
@@ -53,6 +55,8 @@ export interface AnalysisCache {
   production?: ProductionSignals;
   /** What the analysis checked: rules run, analyzers that failed or were left out. */
   coverage: AnalysisCoverage;
+  /** The gate rules in force for the project: its own, read from its configuration, or the defaults. */
+  gate: GateRulesInForce;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,6 +200,7 @@ export class ServerState {
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),
       coverage: run.coverage,
+      gate: run.gate,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
     };
     this.analysisCache = cache;
@@ -262,8 +267,16 @@ export class ServerState {
       findings: cache.findings,
       opportunities: this.getOpportunities().list(),
       coverage: cache.coverage,
+      gate: cache.gate,
       brief: cache.brief ?? null,
     };
+  }
+
+  /** The gate's verdict for the analysed project as it stands: the one every surface gives. */
+  gateVerdict(): GateVerdict {
+    const cache = this.getAnalysisCache();
+    this.assertInitialized();
+    return evaluateGate({ opportunities: this.getOpportunities().list(), coverage: cache!.coverage, inForce: cache!.gate });
   }
 
   getAnalysisCache(): AnalysisCache | null {

@@ -15,7 +15,7 @@ interface CommandDoc {
   subcommands: string[][];
 }
 
-const LOCAL = new Set(['init', 'analyze', 'opportunities', 'graph', 'timeline', 'health', 'report', 'config', 'search', 'snapshot', 'policy']);
+const LOCAL = new Set(['init', 'analyze', 'opportunities', 'graph', 'timeline', 'health', 'report', 'config', 'search', 'snapshot', 'gate']);
 
 export default function CliReferencePage() {
   const all = reference.commands as CommandDoc[];

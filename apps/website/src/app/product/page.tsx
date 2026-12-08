@@ -25,8 +25,8 @@ const LOOP = [
 ];
 
 const SURFACES = [
-  { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. --fail-on gates CI.' },
-  { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: overview, opportunities and decisions, findings, health, history, system map, production and reports. For the workspace: projects, schedules, rules, policies, webhooks, Slack, users, SSO and the audit trail.' },
+  { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. analyze --gate fails a build when an open opportunity reaches the project\'s threshold; recurrsive gate gives the verdict.' },
+  { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: overview, opportunities and decisions, findings, health, history, system map, production and reports, with whether it passes its gate. For the workspace: projects, schedules, rules, webhooks, Slack, users, SSO and the audit trail.' },
   { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; with an API key, the server’s projects, timeline, reports and webhooks too.' },
   { icon: Server, title: 'API', text: 'REST and WebSocket; the OpenAPI description is generated from the routes the server registers, with each operation’s required role.' },
 ];

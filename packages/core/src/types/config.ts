@@ -1,21 +1,26 @@
 import { z } from 'zod';
+import { GateRulesSchema } from './gate.js';
 
 /**
  * A project's Recurrsive configuration: what `recurrsive analyze` reads, and
  * nothing else. Kept at `.recurrsive/config.json` (written by `recurrsive
  * init`), `.recurrsive/config.yaml` / `.yml`, or `recurrsive.config.json` at
  * the project root. The knowledge graph is `graph.db` in the output
- * directory. Keys this schema does not name are dropped when it is read.
+ * directory. Every part has a default: a file states only what it changes
+ * (its gate rules alone, say). Keys this schema does not name at the top
+ * are dropped when it is read; inside `gate` they are errors.
  */
 export const RecurrsiveConfigSchema = z.object({
   /** Config schema version. */
   version: z.string().default('1'),
 
-  /** The project, as reports and the knowledge graph name it. */
-  project: z.object({
-    /** Project display name. */
-    name: z.string(),
-  }),
+  /** The project, as reports and the knowledge graph name it; left out, it is named after its package or its directory. */
+  project: z
+    .object({
+      /** Project display name. */
+      name: z.string(),
+    })
+    .optional(),
 
   /** Which analyzers run (`--analyzers` on the command line overrides both lists). */
   analyzers: z
@@ -36,6 +41,9 @@ export const RecurrsiveConfigSchema = z.object({
       directory: z.string().default('.recurrsive'),
     })
     .prefault({}),
+
+  /** The gate's rules for this project (see {@link GateRulesSchema}); the defaults when left out. */
+  gate: GateRulesSchema.optional(),
 });
 
 /** Inferred TypeScript type for {@link RecurrsiveConfigSchema}. */

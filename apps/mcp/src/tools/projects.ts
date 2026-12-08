@@ -8,6 +8,7 @@
  * - `get_project` — one project by ID or slug
  * - `compare_project_health` — projects ranked by their latest health score
  * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
+ * - `get_gate` — whether the selected project passes its gate as it stands
  *
  * @packageDocumentation
  */
@@ -15,7 +16,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
-import type { ProjectRecord, ProjectHealthRow, ServerBrief } from '../server-types.js';
+import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate } from '../server-types.js';
 import { jsonResult } from './result.js';
 
 /**
@@ -91,6 +92,22 @@ export function registerProjectTools(server: McpServer): void {
         return jsonResult({ brief });
       } catch (error) {
         return apiErrorResult(error, 'get the analysis brief');
+      }
+    },
+  );
+
+  server.tool(
+    'get_gate',
+    'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
+    'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
+    'the project\'s own (gate in its .recurrsive/config.json, read from the analysed commit) or the defaults (fail on high, warn on medium). ' +
+    'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',
+    {},
+    async () => {
+      try {
+        return jsonResult(await apiGet<ServerGate>('/api/v1/gate'));
+      } catch (error) {
+        return apiErrorResult(error, 'get the gate');
       }
     },
   );

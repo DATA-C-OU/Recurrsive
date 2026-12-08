@@ -7,7 +7,7 @@
 
 import { plural } from '@recurrsive/core';
 import { priorityFormula } from '@recurrsive/opportunities';
-import type { FindingDebate, FindingReading, FindingVerdict } from '@recurrsive/core';
+import type { FindingDebate, FindingReading, FindingVerdict, GateHit } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 
 /**
@@ -190,4 +190,12 @@ export function debateSummary(d: { debated: number; reused: number; upheld: numb
     d.stale_dropped > 0 ? `${plural(d.stale_dropped, 'debate')} dropped because the code ${d.stale_dropped === 1 ? 'it' : 'they'} read changed` : null,
   ].filter((x): x is string => x !== null);
   return `Debate: ${parts.join('; ')}.${d.error ? ` First failure: ${d.error}` : ''}`;
+}
+
+/** What judged a gate hit: `"high", the project's threshold`. */
+export function gateThresholdText(hit: Pick<GateHit, 'threshold' | 'stated_by' | 'category' | 'rule'>): string {
+  const by = hit.stated_by === 'rule' ? `the threshold of ${hit.rule ?? 'its rule'}`
+    : hit.stated_by === 'category' ? `the threshold of ${hit.category}`
+      : "the project's threshold";
+  return `"${hit.threshold}", ${by}`;
 }

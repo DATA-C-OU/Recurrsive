@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 28 tools, 11 resources and 14 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 29 tools, 11 resources and 14 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -95,7 +95,7 @@ refused with the list, never ignored:
 | `analyze_impact` | Dependents of an entity (what a change could affect) |
 | `explain_entity` | LLM explanation grounded in the entity's graph context |
 | `get_health_score` | Health score and per-dimension maturity of the local run |
-| `evaluate_policies` | Built-in policy checks over the opportunities |
+| `check_gate` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
 | `export_snapshot` / `import_snapshot` | Export the graph as JSON; import a snapshot (validated against the schema) |
 
 Server-backed (role needed on the server):
@@ -106,6 +106,7 @@ Server-backed (role needed on the server):
 | `get_project` | One project by ID or slug | viewer |
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analysed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
+| `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
@@ -117,7 +118,7 @@ Server-backed (role needed on the server):
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 
-The timeline, search, report and analytics read the project `RECURRSIVE_PROJECT` names (its id or slug).
+The timeline, search, report, gate and analytics read the project `RECURRSIVE_PROJECT` names (its id or slug).
 Without it, a server with one project reads that one, and a server with several refuses, naming them: which
 project an assistant reads never changes because another project was analysed.
 
@@ -127,9 +128,9 @@ project an assistant reads never changes because another project was analysed.
 | --- | --- | --- |
 | `recurrsive://health/latest` | local | The health part of the report: index, level and formula, each dimension ("not measured" where none of its rules ran), what the analysis checked, findings |
 | `recurrsive://opportunities/top` | local | The open opportunities in rank order, the first 10 in detail; closed ones counted apart |
-| `recurrsive://report/latest` | local | The whole report of the latest analysis, as `recurrsive report` and the server give it |
+| `recurrsive://report/latest` | local | The whole report of the latest analysis (health, gate, findings, opportunities), as `recurrsive report` and the server give it |
 | `recurrsive://graph/summary` | local | Entity and relationship counts by type |
-| `recurrsive://policies/active` | local | Built-in policy sets and the compliance of the local run |
+| `recurrsive://gate/verdict` | local | The gate part of the report: whether the project passes its gate as it stands, the rules in force, and the open opportunities that fail it or warn |
 | `recurrsive://projects/list` | server | Projects with their latest health |
 | `recurrsive://projects/comparison` | server | Projects ranked by health |
 | `recurrsive://projects/timeline` | server | Recorded runs of the project `RECURRSIVE_PROJECT` names, and the newest events |
@@ -140,7 +141,7 @@ project an assistant reads never changes because another project was analysed.
 ## Prompts
 
 `interpret_health_report`, `plan_improvement_cycle`, `explain_opportunity`, `architecture_review`,
-`security_assessment`, `cost_analysis`, `policy_compliance_report`, `risk_assessment`,
+`security_assessment`, `cost_analysis`, `gate_report`, `risk_assessment`,
 `batch_analysis_plan`, `audit_review`, `deep_dive_finding`, `compare_snapshots`,
 `generate_action_items`, `security_review`. Each guides the assistant through a review using the tools
 above; a test checks that every tool a prompt names exists.

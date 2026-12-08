@@ -24,8 +24,9 @@ export {
 export type { DimensionHealth, HealthCoverage, HealthIndex, MaturityLevel } from './health.js';
 export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from './coverage.js';
 export type { AnalysisCoverage, CoverageReport } from './coverage.js';
-export { severityGate } from './gate.js';
-export type { GateVerdict } from './gate.js';
+export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, withFailOn } from './gate.js';
+export type { GateInput } from './gate.js';
+export { PROJECT_CONFIG_FILES, configProblems, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
 export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';

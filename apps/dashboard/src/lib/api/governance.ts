@@ -1,58 +1,47 @@
 /**
  * @module Governance API
  *
- * Policies, webhooks, notifications and the audit trail.
+ * The gate, webhooks, notifications and the audit trail.
  */
 
 import { apiFetch, apiFetchBody, apiFetchPage, apiSend, query, seg, type Page } from './client';
 
-// ─── Policies ────────────────────────────────────────────────────────────────
+// ─── The gate ────────────────────────────────────────────────────────────────
 
-export interface PolicyRule {
+/** An open opportunity the gate fails on or warns about. */
+export interface GateHit {
   id: string;
-  name: string;
-  description?: string;
-  scope: string;
-  action: string;
-  condition: string;
-  message?: string;
+  title: string;
+  severity: string;
+  category: string;
+  rule: string | null;
+  /** The severity it reached. */
+  threshold: string;
+  /** Where that threshold is stated: the project's rules, its category's or its rule's. */
+  stated_by: 'project' | 'category' | 'rule';
 }
 
-export interface PolicySet {
-  id: string;
-  name: string;
-  description: string;
-  enabled: boolean;
-  rule_count: number;
-  rules: PolicyRule[];
+/** Whether the project passes its gate as it stands (`GET /api/v1/gate`). */
+export interface Gate {
+  verdict: 'pass' | 'fail';
+  /** Open opportunities that fail it, in rank order. */
+  failing: GateHit[];
+  warnings: GateHit[];
+  /** Why it does not pass; empty when it does. */
+  reasons: string[];
+  /** What the rules name that the analysis does not have. */
+  notes: string[];
+  open: number;
+  in_force: { source: 'default' | 'repository' | 'run'; file?: string; problem?: string };
+  /** The verdict and the rules in force, each in the sentence every surface says. */
+  summary: string;
+  rules_summary: string;
+  analyzed_at: string;
 }
 
-/** The project's open opportunities against the policy sets. */
-export interface ComplianceReport {
-  total_opportunities: number;
-  /** Open opportunities no rule blocks or wants approved. */
-  compliant: number;
-  blocked: number;
-  needs_approval: number;
-  /** Passing, with a warning. */
-  warned: number;
-  compliance_rate: number;
-  policy_sets_active: number;
-}
-
-/** `GET /api/v1/policies` */
-export async function getPolicies(): Promise<PolicySet[]> {
-  return (await apiFetchPage<PolicySet>('/api/v1/policies')).data;
-}
-
-/** `GET /api/v1/policies/:id` */
-export function getPolicy(id: string): Promise<PolicySet> {
-  return apiFetch<PolicySet>(`/api/v1/policies/${seg(id)}`);
-}
-
-/** `GET /api/v1/policies/compliance` — current opportunities evaluated against active policy sets. */
-export function getComplianceReport(): Promise<ComplianceReport> {
-  return apiFetch<ComplianceReport>('/api/v1/policies/compliance');
+/** `GET /api/v1/gate`: the project's open opportunities judged by its rules, decisions included. */
+export function getGate(): Promise<Gate> {
+  return apiFetch<Gate>('/api/v1/gate');
 }
 
 // ─── Webhooks ────────────────────────────────────────────────────────────────

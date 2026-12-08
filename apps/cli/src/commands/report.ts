@@ -17,7 +17,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { generateReport, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
-import { loadConfig } from '../config/loader.js';
+import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf, readReportInput } from '../local/analysis-output.js';
 import { bold, cyan, dim, error, success } from '../output/terminal.js';
 
@@ -40,9 +40,9 @@ export function registerReportCommand(program: Command): void {
         process.exit(1);
       }
 
-      const { config, projectRoot } = await loadConfig();
-      const outputDir = outputDirOf(config, projectRoot);
-      const input = await readReportInput(outputDir, opts.title);
+      const loaded = await loadConfig();
+      const outputDir = outputDirOf(loaded.config, loaded.projectRoot);
+      const input = await readReportInput(outputDir, gateOf(loaded), opts.title);
       if (!input) {
         error(`No analysis output in ${dim(outputDir)}. Run ${bold(cyan('recurrsive analyze'))} first.`);
         process.exit(1);

@@ -84,7 +84,8 @@ export interface ReconcileResult {
 
 const WORKED_ON: ReadonlySet<OpportunityStatus> = new Set(['accepted', 'in_progress', 'implemented']);
 
-function ruleOf(o: Opportunity): string {
+/** The rule that found an opportunity (each rule's findings make one opportunity). */
+export function ruleOf(o: Opportunity): string {
   return o.tags?.[0] ?? o.reasoning.proposer.replace(/^rule:/, '');
 }
 

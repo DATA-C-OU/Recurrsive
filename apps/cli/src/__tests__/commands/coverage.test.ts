@@ -52,13 +52,19 @@ describe('what an analysis checked', () => {
     expect(text).toContain('not measured');
   });
 
-  it('--fail-on judges what ran: findings at or above the severity fail it, rules left out on purpose do not', async () => {
+  it('--fail-on judges what ran: open opportunities at or above the severity fail it, rules left out on purpose do not', async () => {
     // The fixture has a critical security finding: the gate fails on it, with the reason
     const failing = await run(dir, 'analyze', dir, '--analyzers', 'security', '--fail-on', 'critical');
     expect(failing.exitCode).toBe(2);
-    expect(failing.output).toMatch(/\d+ findings? at or above "critical"\./);
-    // An analyzer with nothing at that severity passes, though most rules were left out
-    const passing = await run(dir, 'analyze', dir, '--analyzers', 'docs', '--fail-on', 'critical');
+    expect(failing.output).toMatch(/Gate: \d+ open opportunit(y fails|ies fail) the gate \(at or above "critical"\)\./);
+    // The gate reads what is open, whichever run found it: an analysis of other rules does not clear what an earlier one found
+    const carried = await run(dir, 'analyze', dir, '--analyzers', 'docs', '--fail-on', 'critical');
+    expect(carried.exitCode).toBe(2);
+    expect(carried.output).not.toContain('cannot be said to pass');
+    // Where nothing at that severity is open, an analyzer with nothing at it passes, though most rules were left out
+    const fresh = join(root, 'fresh');
+    await cp(FIXTURE, fresh, { recursive: true });
+    const passing = await run(fresh, 'analyze', fresh, '--analyzers', 'docs', '--fail-on', 'critical');
     expect(passing.exitCode, passing.output.slice(-300)).toBe(0);
     expect(passing.output).not.toContain('cannot be said to pass');
   });

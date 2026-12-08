@@ -63,7 +63,7 @@ What the code does today:
 ### Query safety
 - **Parameterized queries**: SQL is never built by string interpolation;
   graph filter keys must match `^[a-zA-Z_][a-zA-Z0-9_]*$`.
-- **No `eval()`**: policy conditions are parsed by a hand-written parser.
+- **No `eval()`**: nothing a repository or a request holds is run as code. A project's configuration (its gate rules among it) is data, read through a schema, from a file of at most 256 KB.
 
 ### Runtime
 - **Least privilege**: the Docker images run as a non-root user (UID 1001).

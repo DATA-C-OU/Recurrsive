@@ -102,24 +102,6 @@ describe('commands on real analyze output', () => {
     expect(json.opportunities.open).toHaveLength(open.length);
   });
 
-  it('policy check evaluates every open opportunity in opportunities.json, with one meaning of "passed"', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
-    const open = opps.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status));
-    const { output } = await run(dir, 'policy', 'check', '--json');
-    const { summary, results } = JSON.parse(output) as {
-      summary: { total: number; passed: number; blocked: number; needs_approval: number; warned: number };
-      results: Array<{ id: string; passed: boolean; action: string }>;
-    };
-    // A fixed or rejected opportunity is nobody's to approve or block
-    expect(summary.total).toBe(open.length);
-    expect(results.map((r) => r.id).sort()).toEqual(open.map((o) => o.id).sort());
-    // Passing = no rule blocks it or wants it approved; a warning does not fail it
-    for (const r of results) expect(r.passed, r.id).toBe(r.action === 'allow' || r.action === 'warn');
-    expect(summary.passed + summary.blocked + summary.needs_approval).toBe(summary.total);
-    expect(summary.blocked).toBe(results.filter((r) => r.action === 'block').length);
-    expect(summary.blocked).toBeGreaterThan(0); // the sample has critical security opportunities
-  });
-
   it('opportunities --json gives the stored opportunities with their rank, and honours the filters', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
     const all = await run(dir, 'opportunities', '--json');

@@ -21,10 +21,11 @@ import type {
   Relationship,
   RuleFeedback,
 } from '@recurrsive/core';
-import { nowISO, plural } from '@recurrsive/core';
+import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
+import { gateRulesOf } from './project-config.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -43,6 +44,8 @@ export interface AnalyzeOptions extends ExtractOptions {
   disabledRules?: string[];
   /** Per-rule decisions from previous runs, used to calibrate confidence. */
   ruleFeedback?: Record<string, RuleFeedback>;
+  /** The gate rules in force, when the caller has already read them; otherwise the project's own, read from its root. */
+  gate?: GateRulesInForce;
   onStage?: (stage: PipelineStage, detail: string) => void;
 }
 
@@ -67,6 +70,8 @@ export interface AnalysisRun {
   ruleBasis: Record<string, string>;
   /** What this analysis checked: every number computed from its findings is read with it. */
   coverage: AnalysisCoverage;
+  /** The gate rules in force for the project: its own, read from its repository, or the defaults. */
+  gate: GateRulesInForce;
   /** What suppressions written in the repository took out, and those that matched nothing or cannot apply. */
   suppressions: Pick<SuppressionResult, 'applied' | 'unused' | 'invalid'>;
   startedAt: string;
@@ -201,6 +206,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
     coverage: coverageOf({ analyzers: { run, failed }, rulesRun }),
+    gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,
     durationMs: Date.now() - started,

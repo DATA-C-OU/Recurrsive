@@ -21,7 +21,7 @@ import { registerTimelineRoutes } from './timeline.js';
 import { registerFindingsRoutes } from './findings.js';
 import { registerReportRoutes } from './reports.js';
 import { registerSnapshotRoutes } from './snapshots.js';
-import { registerPolicyRoutes } from './policies.js';
+import { registerGateRoutes } from './gate.js';
 import { registerGitCredentialRoutes } from './git-credentials.js';
 import { registerPushHookRoutes } from './push-hook.js';
 import { registerWebhookRoutes } from './webhooks.js';
@@ -53,7 +53,7 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/findings/*` — Findings query and detail
  * - `/api/v1/reports/*` — Report generation (markdown, HTML, SARIF, JSON)
  * - `/api/v1/snapshots/*` — Snapshot export/import
- * - `/api/v1/policies/*` — Policy enforcement and compliance
+ * - `/api/v1/gate` — Whether the project passes its gate as it stands
  * - `/api/v1/webhooks/*` — Webhook management and events
  * - `/api/v1/config` — Configuration management and features
  * - `/api/v1/notifications/*` — Notification channels and history
@@ -83,7 +83,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerFindingsRoutes(app);
   await registerReportRoutes(app);
   await registerSnapshotRoutes(app);
-  await registerPolicyRoutes(app);
+  await registerGateRoutes(app);
   await registerWebhookRoutes(app);
   await registerGitCredentialRoutes(app);
   await registerPushHookRoutes(app);

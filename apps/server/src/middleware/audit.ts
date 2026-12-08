@@ -214,7 +214,7 @@ const RESOURCE_MAP: Record<string, string> = {
   findings: 'finding',
   reports: 'report',
   snapshots: 'snapshot',
-  policies: 'policy',
+  gate: 'gate',
   webhooks: 'webhook',
   experiments: 'experiment',
   'api-keys': 'api-key',

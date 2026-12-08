@@ -1,6 +1,6 @@
 /**
  * The sidebar shows the level the page belongs to: the workspace's pages
- * (projects, schedules, rules, policies, integrations, people), or one
+ * (projects, schedules, rules, integrations, people), or one
  * project's pages with the way back to all projects. Only fetch is replaced.
  */
 
@@ -33,7 +33,7 @@ describe('Sidebar on workspace pages', () => {
     for (const label of ['Workspace', 'Integrations', 'People']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
-    for (const label of ['Projects', 'Schedules', 'Rules', 'Policies', 'Settings', 'Webhooks', 'Notifications', 'Users', 'SSO', 'Audit trail']) {
+    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'Notifications', 'Users', 'SSO', 'Audit trail']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     for (const projectPage of ['Overview', 'Findings', 'Opportunities', 'History', 'System map']) {

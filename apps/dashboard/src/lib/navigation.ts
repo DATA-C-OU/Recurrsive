@@ -22,7 +22,6 @@ import {
   Lightbulb,
   Network,
   Settings,
-  Shield,
   ShieldAlert,
   Users,
   Webhook,
@@ -47,7 +46,7 @@ export interface NavSection {
 
 /**
  * The workspace: everything on this server that is not one project's data
- * (projects themselves, schedules, rules, policies, integrations, people).
+ * (projects themselves, schedules, rules, integrations, people).
  */
 export const WORKSPACE_NAV: readonly NavSection[] = [
   {
@@ -57,7 +56,6 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'batch'], also: ['/batch'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalogue', 'precision'] },
-      { href: '/policies', label: 'Policies', icon: Shield, keywords: ['compliance'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'api keys', 'repository access', 'push', 'deployment'] },
     ],
   },

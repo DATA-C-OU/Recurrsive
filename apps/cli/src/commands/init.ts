@@ -242,7 +242,6 @@ export function registerInitCommand(program: Command): void {
 
       // Create .recurrsive directory
       await mkdir(recurrsiveDir, { recursive: true });
-      await mkdir(join(recurrsiveDir, 'snapshots'), { recursive: true });
       await mkdir(join(recurrsiveDir, 'reports'), { recursive: true });
 
       // Generate and write config
@@ -253,14 +252,15 @@ export function registerInitCommand(program: Command): void {
       // Write .gitignore for .recurrsive
       const gitignorePath = join(recurrsiveDir, '.gitignore');
       if (!existsSync(gitignorePath)) {
+        // What an analysis writes here is this machine's (results, reports, the graph, the run history);
+        // the configuration is the project's, the gate's rules among it, and is kept with the code
         const gitignoreContent = [
-          '# Recurrsive runtime data',
-          'graph.db',
-          'graph.db-wal',
-          'graph.db-shm',
-          'snapshots/',
-          'reports/',
-          '*.log',
+          '# Recurrsive writes its results here; the configuration is the project\'s and is committed',
+          '*',
+          '!.gitignore',
+          '!config.json',
+          '!config.yaml',
+          '!config.yml',
           '',
         ].join('\n');
         await writeFile(gitignorePath, gitignoreContent, 'utf-8');
@@ -283,8 +283,8 @@ export function registerInitCommand(program: Command): void {
       console.log(`     ${bold(cyan('recurrsive graph --stats'))}`);
       console.log('');
       console.log(
-        dim('  Edit .recurrsive/config.json to choose the analyzers and the output directory. ') +
-          dim('Explanations by a language model are written by the server, not the CLI.'),
+        dim('  Edit .recurrsive/config.json to choose the analyzers, the output directory and the gate\'s thresholds (gate). ') +
+          dim('Commit it: the project\'s gate is read from the repository wherever it is analysed.'),
       );
       console.log('');
 
