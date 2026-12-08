@@ -130,6 +130,33 @@ export function debateRoundLines(d: FindingDebate): string[] {
 }
 
 /**
+ * What the model's reading did in one analysis, a sentence per line: how many
+ * explanations were written, kept or failed, what it read and wrote, the
+ * first failure, how the debated verdicts stand, and a brief that could not
+ * be written. One wording for every surface that reports a run (the CLI, MCP).
+ */
+export function reasoningLines(e: {
+  considered: number;
+  explained: number;
+  reused: number;
+  failed: number;
+  model?: string;
+  error?: string;
+  usage?: { input_tokens: number; output_tokens: number };
+  debate?: Parameters<typeof debateSummary>[0];
+  brief?: { status: string; error?: string };
+}): string[] {
+  const debate = debateSummary(e.debate);
+  return [
+    `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${plural(e.considered, 'open opportunity', 'open opportunities')}.`,
+    ...(e.usage ? [`The model read ${plural(e.usage.input_tokens, 'token')} and wrote ${e.usage.output_tokens}.`] : []),
+    ...(e.error ? [`First failure: ${e.error}`] : []),
+    ...(debate ? [debate] : []),
+    ...(e.brief?.status === 'failed' ? [`The brief was not written: ${e.brief.error ?? 'no reason given'}.`] : []),
+  ];
+}
+
+/**
  * How the debated verdicts of an analysis stand, in one sentence, with how
  * many were debated in this analysis and how many kept from an earlier one;
  * null when there are none and none was dropped.

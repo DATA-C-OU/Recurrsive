@@ -29,7 +29,7 @@ import {
   EntityTypeSchema, evidenceLines, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { buildReport, debateLine, debateRoundLines, debateSummary, readingLine } from '@recurrsive/presentation';
+import { buildReport, debateLine, debateRoundLines, readingLine, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
 
@@ -109,16 +109,7 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
 export function registerAnalyzeTools(server: McpServer): void {
   /** What the explanation step did. */
   function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
-    return [
-      '## Explanations',
-      '',
-      `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
-      ...(e.usage ? [`The model read ${plural(e.usage.input_tokens, 'token')} and wrote ${e.usage.output_tokens}.`] : []),
-      ...(e.error ? [`First failure: ${e.error}`] : []),
-      ...[debateSummary(e.debate)].filter((x): x is string => x !== null),
-      ...(e.brief?.status === 'failed' ? [`The brief was not written: ${e.brief.error ?? 'no reason given'}.`] : []),
-      'Read one with get_opportunity_detail.',
-    ];
+    return ['## Explanations', '', ...reasoningLines(e), 'Read one with get_opportunity_detail.'];
   }
 
   /** The model's brief of the analysis: where to start, likely noise, what drives the health index. */

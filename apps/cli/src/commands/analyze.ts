@@ -3,7 +3,15 @@
  *
  * `recurrsive analyze [path]` — run the shared analysis pipeline
  * (`@recurrsive/engine`): AST fact extraction → knowledge graph → rule-based
- * analyzers → ranked opportunities. Deterministic and offline; no LLM.
+ * analyzers → ranked opportunities. Deterministic and offline.
+ *
+ * `--explain` then has the language model you configured read them
+ * (RECURRSIVE_LLM_API_KEY; it costs tokens): the one reasoning step every
+ * surface runs (`reasonOverAnalysis`), which explains each open opportunity,
+ * debates its verdicts against more of the code and briefs the analysis. It
+ * changes no finding, rank or number. What it wrote is kept with the
+ * opportunities and reused while what it read is unchanged; on every run,
+ * asked or not, what it wrote about code that changed is dropped.
  *
  * Results are written to the project's output directory (default
  * `.recurrsive/`): `findings.json`, `opportunities.json`, `analysis.json`,
@@ -23,13 +31,14 @@ import { existsSync } from 'node:fs';
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
-import type { Severity } from '@recurrsive/core';
+import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
-import { analyzeProject, describeCoverage, isConclusive, productionEstimators, readProductionMetrics, severityGate } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, healthIndex, isConclusive, productionEstimators, readProductionMetrics, scoreFindings, severityGate, SEVERITY_HEALTH_POINTS } from '@recurrsive/engine';
+import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
-import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
+import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { loadConfig } from '../config/loader.js';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
@@ -56,9 +65,10 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity, or if an analyzer failed')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
+    .option('--explain', 'Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)')
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: {
-      format?: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string;
+      format?: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean;
     }) => {
       const projectPath = resolve(pathArg);
       banner();
@@ -81,6 +91,13 @@ export function registerAnalyzeCommand(program: Command): void {
       }
       if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) {
         error(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
+        process.exit(1);
+      }
+
+      // Said before any work is done: a run that asked for the model's reading and cannot have it is not a run to wait for
+      const llm = opts.explain ? llmFromEnvironment() : null;
+      if (opts.explain && !llm) {
+        error('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
         process.exit(1);
       }
 
@@ -123,12 +140,51 @@ export function registerAnalyzeCommand(program: Command): void {
         rulesRun: new Set(run.rulesRun),
         suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
       });
-      const opportunities = rankOpportunities(reconciled.opportunities);
-      const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
+      const ranked = rankOpportunities(reconciled.opportunities);
       const outcomeCount = (kind: string) => reconciled.outcomes.filter((o) => o.kind === kind).length;
       spinner.succeed(
         `Analyzed ${bold(plural(facts.stats.files, 'file'))} (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
       );
+
+      // The model's reading: asked for with --explain; what an earlier run wrote about code that changed is dropped either way
+      const index = healthIndex(findings, run.coverage);
+      const reading = llm ? new Spinner(`Asking ${llm.model} to read ${plural(ranked.filter((o) => !CLOSED_STATUSES.has(o.status)).length, 'open opportunity', 'open opportunities')}...`).start() : null;
+      const reasoned = await reasonOverAnalysis(
+        {
+          root: projectPath,
+          facts,
+          opportunities: ranked,
+          brief: {
+            project: facts.name,
+            findings,
+            health: {
+              overall: index.overall,
+              dimensions: index.dimensions,
+              ...(previous.findings ? { previous: scoreFindings(previous.findings).overall } : {}),
+              ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+            },
+            severityPoints: SEVERITY_HEALTH_POINTS,
+          },
+          ...(previous.brief ? { previousBrief: previous.brief } : {}),
+        },
+        {
+          requested: Boolean(opts.explain),
+          llm,
+          onProgress: (stage, done, total) => reading?.update(stage === 'explaining'
+            ? `Explained ${done} of ${plural(total, 'open opportunity', 'open opportunities')}`
+            : stage === 'debating'
+              ? `Debating verdicts against more of the code: ${done} of ${plural(total, 'opportunity', 'opportunities')} done`
+              : 'Writing the brief of this analysis'),
+        },
+      );
+      const opportunities = reasoned.opportunities;
+      const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
+      const record = reasoned.record;
+      if (reading) {
+        const [first = ''] = reasoningLines(record);
+        if (record.explained + record.reused === 0 && record.error) reading.fail(`The model wrote nothing: ${record.error}`);
+        else reading.succeed(`Explanations: ${first}`);
+      }
 
       if (facts.stats.parseErrors.length > 0) {
         warning(`${plural(facts.stats.parseErrors.length, 'file')} could not be parsed and ${facts.stats.parseErrors.length === 1 ? 'was' : 'were'} skipped.`);
@@ -174,6 +230,8 @@ export function registerAnalyzeCommand(program: Command): void {
         analyzers: run.analyzers,
         coverage: run.coverage,
         counts: { findings: findings.length, opportunities: open.length },
+        ...(opts.explain ? { explanations: record } : {}),
+        ...(reasoned.brief ? { brief: reasoned.brief } : {}),
         suppressions: {
           applied: run.suppressions.applied,
           unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
@@ -202,6 +260,7 @@ export function registerAnalyzeCommand(program: Command): void {
         findings,
         opportunities,
         coverage: run.coverage,
+        ...(reasoned.brief ? { brief: reasoned.brief } : {}),
       }, format), 'utf-8');
       success(`Report saved to ${dim(reportPath)}`);
 
@@ -239,6 +298,14 @@ export function registerAnalyzeCommand(program: Command): void {
       }
       console.log('');
 
+      if (opts.explain) {
+        header('The model\'s reading');
+        for (const line of reasoningLines(record)) console.log(`  ${line}`);
+        for (const f of record.failures ?? []) console.log(dim(`  Not explained: ${opportunities.find((o) => o.id === f.opportunity_id)?.title ?? f.opportunity_id}: ${f.error}`));
+        console.log('');
+      }
+      if (reasoned.brief) printBrief(reasoned.brief, opportunities);
+
       const bySeverity = SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length] as const).filter(([, n]) => n > 0);
       if (bySeverity.length) {
         console.log(table(['Severity', 'Findings'], bySeverity.map(([s, n]) => [severityColor(s), String(n)])));
@@ -255,6 +322,8 @@ export function registerAnalyzeCommand(program: Command): void {
         }
         console.log('');
         info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
+        const explained = open.filter((o) => o.explanation).length;
+        if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities --detail <id>')}`);
       } else if (opportunities.length > 0) {
         success('Nothing open: every opportunity is validated, rejected or archived.');
       } else if (run.coverage.complete) {
@@ -273,8 +342,28 @@ export function registerAnalyzeCommand(program: Command): void {
     });
 }
 
-/** The previous run's opportunities (with their decisions) and suppressed locations per rule, when there is one. */
-async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
+/** The model's brief of the analysis: where to start, what looks like noise here, what drives the health index. */
+function printBrief(brief: ProjectBrief, opportunities: readonly Opportunity[]): void {
+  const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
+  header('Brief');
+  console.log(dim(`  ${BRIEF_ATTRIBUTION} (${brief.model}, ${brief.generated_at.slice(0, 10)})`));
+  console.log('');
+  console.log(`  ${brief.summary}`);
+  console.log('');
+  console.log(`  ${bold('Start with:')}`);
+  brief.start_with.forEach((item, n) => console.log(`  ${n + 1}. ${bold(titled(item.opportunity_id))}: ${item.why}`));
+  if (brief.likely_noise.length > 0) {
+    console.log('');
+    console.log(`  ${bold('Probably noise here:')}`);
+    for (const item of brief.likely_noise) console.log(`  ${dim('•')} ${bold(titled(item.opportunity_id))}: ${item.why}`);
+  }
+  console.log('');
+  console.log(`  ${bold('Health index:')} ${brief.health}`);
+  console.log('');
+}
+
+/** The previous run: its opportunities (with their decisions and the model's readings), its findings, its brief and its suppressed locations per rule, when there is one. */
+async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number> }> {
   const read = async (file: string): Promise<unknown> => {
     try {
       return JSON.parse(await readFile(join(outputDir, file), 'utf-8'));
@@ -288,7 +377,8 @@ async function readPrevious(outputDir: string): Promise<{ opportunities: Opportu
   const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
   const suppressedByRule: Record<string, number> = {};
   for (const a of summary?.suppressions?.applied ?? []) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
-  return { opportunities: manager.list(), suppressedByRule };
+  const findings = await read('findings.json');
+  return { opportunities: manager.list(), findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null, suppressedByRule };
 }
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);

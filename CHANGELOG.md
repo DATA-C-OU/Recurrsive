@@ -92,6 +92,12 @@ they remain in the git history.
   frozen): the model dismissed none of 37 real problems and none of 22
   debatable ones, and caught 14 of 26 false alarms (12 of 26 when it judged
   by the rule's pattern alone).
+- The model's reading from the CLI: `recurrsive analyze --explain` runs the
+  one reasoning step the server and MCP run (`RECURRSIVE_LLM_API_KEY`):
+  explanations with a verdict on each location read, the debate, the brief.
+  They are kept with the results, shown by `opportunities --detail` and in
+  every report format, asked again only for what changed, and dropped for
+  code that changed on any later run. Without the flag no model is asked.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

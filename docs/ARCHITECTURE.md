@@ -342,8 +342,10 @@ verdicts leaves nothing on the table; what the model still confirms wrongly
 needs facts a lookup of a name or a text does not bring.
 
 Explanations, the debate and the brief are one step for every surface
-(`reasonOverAnalysis` in `step.ts`), run by the server and by MCP, with one
-run record.
+(`reasonOverAnalysis` in `step.ts`), run by the server, by MCP and by the CLI
+(`recurrsive analyze --explain`), with one run record. Every run calls it,
+asked or not: what was written about code that changed is dropped either way,
+and the model is asked only when the run asks for it.
 
 ## Server (`apps/server`)
 

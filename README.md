@@ -94,7 +94,15 @@ pnpm install && pnpm build
 node apps/cli/dist/bin.js analyze /path/to/repo            # writes .recurrsive/ in the repo
 node apps/cli/dist/bin.js analyze . --format sarif --fail-on high   # for CI and code scanning
 node apps/cli/dist/bin.js opportunities                    # review and decide
+RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
 ```
+
+`--explain` is the model's reading, the same step the server and MCP run: an
+explanation of each open opportunity with a verdict on the locations it read,
+a debate on those verdicts, and a brief of the analysis. It is kept in
+`.recurrsive/` with the results (`opportunities --detail <id>` and the report
+show it) and asked again only for what changed; an analysis without the flag
+asks no model, and drops what was written about code that has changed since.
 
 Outputs are `findings.json`, `opportunities.json`, `analysis.json`, `graph.db` and
 the report of the analysis in Markdown, HTML, JSON or SARIF 2.1.0 (validated against the OASIS

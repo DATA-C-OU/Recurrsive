@@ -14,7 +14,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines } from '@recurrsive/core';
+import { evidenceLines, plural } from '@recurrsive/core';
+import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, readingLine } from '@recurrsive/presentation';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -196,7 +197,40 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
     console.log(`  ${opp.decision_reason}`);
   }
 
+  if (opp.explanation) printExplanation(opp);
+
   console.log('');
+}
+
+/**
+ * The model's reading of an opportunity (`recurrsive analyze --explain`):
+ * what is wrong here, each location it read with its verdict and how a
+ * debate left it, what the priority and the effort mean here, a fix plan.
+ */
+function printExplanation(opp: Opportunity): void {
+  const e = opp.explanation;
+  if (!e) return;
+  header('Explanation');
+  console.log(dim(`  ${EXPLANATION_ATTRIBUTION} (${e.model}, ${e.generated_at.slice(0, 10)})`));
+  console.log('');
+  console.log(`  ${e.summary}`);
+  if (e.findings.length > 0) {
+    console.log(`\n  ${bold(`Findings checked (${e.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`)}`);
+    for (const f of e.findings) {
+      const debate = debateLine(f);
+      console.log(`  ${dim('•')} ${readingLine(f)}`);
+      if (debate) console.log(dim(`    ${debate}`));
+      for (const line of f.debate ? debateRoundLines(f.debate) : []) console.log(dim(`      ${line}`));
+    }
+  }
+  console.log(`\n  ${bold('Priority here:')} ${e.priority}`);
+  console.log(`\n  ${bold('Effort here:')} ${e.effort}`);
+  console.log(`\n  ${bold('Fix plan:')}`);
+  e.steps.forEach((step, i) => console.log(`  ${i + 1}. ${step}`));
+  if (e.caveats.length > 0) {
+    console.log(`\n  ${bold('Caveats:')}`);
+    for (const c of e.caveats) console.log(`  ${dim('•')} ${c}`);
+  }
 }
 
 /**
