@@ -341,6 +341,14 @@ they remain in the git history.
   snapshot import holds at most 200,000 entities and 200,000 relationships
   (413 beyond) and is written in one transaction, whole or not at all.
 
+- Batches, schedules and pushes queued analyses without limit, and a clone
+  of any size was analysed. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` (default
+  20) wait their turn: one more is refused with 429, and a batch entry whose
+  turn finds the queue full is recorded as refused, with why. A clone over
+  `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
+  `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), measured without
+  `.git` and without following links, is removed and refused, naming the limit.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

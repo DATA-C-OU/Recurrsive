@@ -65,7 +65,9 @@ Set them in the service environment:
 - `CORS_ORIGIN` is unset or `*`.
 
 In every environment the server refuses to start when one of its limits
-(`RECURRSIVE_LLM_DAILY_TOKENS`) is set to something other than a whole number
+(`RECURRSIVE_LLM_DAILY_TOKENS`, `RECURRSIVE_MAX_QUEUED_ANALYSES`,
+`RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`) is set to
+something other than a whole number
 at or above its minimum, naming it: a limit nobody chose never applies
 silently. Unset, each has its default (`.env.example`).
 
@@ -217,7 +219,11 @@ What holds state, and what a restore needs:
   storage and backed up ("Backup and restore" below).
 - Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
   none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
-  (default: a temporary directory) and removed after the analysis.
+  (default: a temporary directory) and removed after the analysis; a clone
+  over `RECURRSIVE_MAX_REPOSITORY_FILES` (default 200,000) or
+  `RECURRSIVE_MAX_REPOSITORY_MB` (default 2,048) is removed at once and
+  refused. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` analyses (default 20) wait
+  behind the running one.
 - Private repositories by URL: an admin stores a read-only token per git host
   (`PUT /api/v1/git-credentials/:host`, or Settings → Repository access). It is
   encrypted with `SECRETS_ENCRYPTION_KEY`, passed to git through environment

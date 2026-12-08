@@ -54,7 +54,14 @@ changes because another project was analysed); an unknown project answers
 workspace's: the analysis running now, whichever project, and how many wait. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
-their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
+their turn, at most `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20):
+beyond, a batch, a schedule's run that re-analyses or a push is refused with
+`429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
+is recorded as failed with `error: "Refused: …"`. A clone larger than
+`RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
+`RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
+removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
+limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
 
 Batches: `POST /api/v1/batch/analyze` with `{ projects: [...] }` (1 to 10, each

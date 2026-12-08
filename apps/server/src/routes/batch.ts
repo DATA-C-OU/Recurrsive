@@ -11,7 +11,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { store } from '../store.js';
-import { projects } from '../project-states.js';
+import { HttpError, projects } from '../project-states.js';
 import { findProject, isGitUrl } from '../project-records.js';
 import { createLogger, generateId } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
@@ -78,9 +78,10 @@ const batchLogger = createLogger({ context: { component: 'server:routes:batch' }
 
 /**
  * Analyse each entry of a batch in turn, recording its status as it goes,
- * then set the batch's final status.
+ * then set the batch's final status. An entry the analysis queue has no room
+ * for is recorded as refused, with why. Exported for tests.
  */
-async function runBatchAnalysis(batchId: string): Promise<void> {
+export async function runBatchAnalysis(batchId: string): Promise<void> {
   const batch = await store.get<BatchRun>('batches', batchId);
   if (!batch) return;
 
@@ -130,7 +131,8 @@ async function runBatchAnalysis(batchId: string): Promise<void> {
 
       batchLogger.info(`Batch ${batchId}: "${project.target}" completed`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      // A full queue refused it: said as a refusal, never a silent drop
+      const message = err instanceof HttpError && err.code === 'QUEUE_FULL' ? `Refused: ${err.message}` : err instanceof Error ? err.message : String(err);
       batchLogger.error(`Batch ${batchId}: "${project.target}" failed: ${message}`);
 
       const afterBatch = await store.get<BatchRun>('batches', batchId);
@@ -170,7 +172,9 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/batch/analyze
    *
-   * Submit up to 10 projects for analysis one after another.
+   * Submit up to 10 projects for analysis one after another. Refused with
+   * 429 while the analysis queue is full (RECURRSIVE_MAX_QUEUED_ANALYSES);
+   * an entry whose turn comes while it is full is recorded as refused.
    *
    * Body:
    * - projects: string[] (each a project's ID or slug, a git URL, or a directory on the server)
@@ -202,6 +206,13 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
     const repeated = targets.find((t, i) => targets.indexOf(t) !== i);
     if (repeated) {
       return reply.status(400).send({ error: 'Invalid request', message: `"${repeated}" is listed more than once.` });
+    }
+
+    try {
+      projects.assertCanQueue();
+    } catch (err) {
+      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Too Many Requests', message: err.message, code: err.code });
+      throw err;
     }
 
     const batchId = generateBatchId();

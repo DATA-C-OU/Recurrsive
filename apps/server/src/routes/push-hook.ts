@@ -14,7 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { projects } from '../project-states.js';
+import { HttpError, projects } from '../project-states.js';
 import type { ProjectRecord } from '../project-records.js';
 import {
   disablePushHook, projectsForPush, projectsOfRepository, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
@@ -113,6 +113,12 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       delivery.projects = tracking.map((p) => ({ id: p.id, name: p.name }));
       const toQueue = tracking.filter((p) => !projects.isWaiting(p));
       if (toQueue.length === 0) return answer(202, 'already_queued', `An analysis of ${tracking.map((p) => p.name).join(', ')} is already waiting; it will include this push.`);
+      try {
+        projects.assertCanQueue();
+      } catch (err) {
+        if (err instanceof HttpError) return answer(err.statusCode, 'failed', `Not queued: ${err.message}`);
+        throw err;
+      }
 
       // Queued: the delivery is answered now, the analyses run when their turn comes
       return answer(202, 'queued', `Analysis of ${toQueue.map((p) => p.name).join(', ')} queued.`, () => {

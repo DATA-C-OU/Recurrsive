@@ -274,9 +274,21 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - **Outbound**: every user-supplied URL (webhooks, notifications, git clones, production metrics)
   goes through `security/outbound.ts`. It allows only public addresses, checks
   them at connect time, and follows no redirects.
+- **Configuration limits** (`config/limits.ts`): every numeric limit comes
+  from one environment variable with a default, and a value that is not a
+  whole number at or above its minimum stops the boot, naming the variable.
 - **State** (`state.ts`): runs analyses and applies the stored analysis
   defaults, disabled rules and calibration. It reconciles with the previous run,
-  records outcomes, persists decisions and emits events.
+  records outcomes, persists decisions and emits events. A clone larger than
+  `RECURRSIVE_MAX_REPOSITORY_FILES` files or `RECURRSIVE_MAX_REPOSITORY_MB`
+  megabytes (measured without `.git`, never following a link) is removed and
+  refused before anything reads it.
+- **The analysis queue** (`project-states.ts`): every analysis starts through
+  `projects.start`, one at a time. A person's request is refused while another
+  runs (409); batches, schedules and pushes wait their turn, at most
+  `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20; 429 `QUEUE_FULL`
+  beyond, checked and counted with nothing awaited between). A batch entry
+  whose turn finds the queue full is recorded as refused, with why.
 - **Events** (`events/dispatch.ts`): analysis complete or failed, new
   opportunities, status changes, and validated or regressed outcomes go to
   webhooks (signed, retried, logged) and to Slack for what needs a person.
