@@ -220,6 +220,14 @@ queued analyses says `queued` until they end, then `analysed`, or `failed`
 with why (an analysis failed, the queue was full, or a restart interrupted
 it); `DELETE /api/v1/push-hook` turns it off.
 
+Backups (admins): `POST /api/v1/backups` takes a backup of the server's state
+now, while it runs, and answers with what it wrote (`name`, `taken_at`,
+`store`, `files` with their sizes, `removed` for the older ones it dropped);
+`GET /api/v1/backups` lists the backups kept, newest first, with the
+directory, how many are kept and how often the server takes one by itself. A
+backup stays on the server's disk (`docs/DEPLOYMENT.md`, "Backup and
+restore"); `409 BACKUP_IN_PROGRESS` while one is being taken.
+
 Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
