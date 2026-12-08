@@ -120,18 +120,28 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
         throw err;
       }
 
-      // Queued: the delivery is answered now, the analyses run when their turn comes
+      // Queued: the delivery is answered now, the analyses run when their turn comes, and the delivery
+      // says how they ended (a restart before then closes it as interrupted, at the next boot)
       return answer(202, 'queued', `Analysis of ${toQueue.map((p) => p.name).join(', ')} queued.`, () => {
-        for (const project of toQueue) {
-          void projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
-            .then((started) => started.done)
-            .catch(async (err: unknown) => {
-              const message = err instanceof Error ? err.message : String(err);
-              logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
-              await updateDelivery({ ...delivery, result: 'failed', message });
-            })
-            .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
-        }
+        const outcomes = toQueue.map((project) => projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
+          .then(async (started) => {
+            await started.done;
+            const status = started.state.getAnalysisStatus();
+            return status.phase === 'error' ? `${project.name}: ${status.error ?? 'the analysis failed'}` : null;
+          })
+          .catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err);
+            logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
+            return `${project.name}: ${message}`;
+          }));
+        void Promise.all(outcomes)
+          .then(async (results) => {
+            const failures = results.filter((r): r is string => r !== null);
+            await updateDelivery(failures.length > 0
+              ? { ...delivery, result: 'failed', message: `Analysis failed: ${failures.join('; ')}` }
+              : { ...delivery, result: 'analysed', message: `Analysed ${toQueue.map((p) => p.name).join(', ')}.` });
+          })
+          .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
       });
     });
   });

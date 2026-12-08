@@ -101,6 +101,9 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
+/** Runs a project's history keeps, the newest. */
+export const MAX_HISTORY_ENTRIES = 100;
+
 /** What the reasoning step of a run did: explanations, the debate on their verdicts, the brief. */
 export type ExplanationOutcome = ReasoningRecord;
 
@@ -785,8 +788,8 @@ export class ServerState {
       });
 
       // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > 100) {
-        this._analysisHistory = this._analysisHistory.slice(-100);
+      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
+        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
       }
 
       // Persist history to disk
@@ -851,8 +854,8 @@ export class ServerState {
       });
 
       // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > 100) {
-        this._analysisHistory = this._analysisHistory.slice(-100);
+      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
+        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
       }
 
       // Persist history to disk

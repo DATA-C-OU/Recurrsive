@@ -220,8 +220,13 @@ What holds state, and what a restore needs:
   without re-analysis. Restore with `psql` into an empty database, then start
   the server.
 - **Upgrading**: deploy the new image on the same volume or database. A restart
-  closes what it interrupted (running schedule runs and batches are marked
-  interrupted) and removes clones left behind.
+  closes what it interrupted: the analysis that was running is recorded in its
+  project's history as failed ("Interrupted: the server restarted…"), running
+  schedule runs, batches and push deliveries still queued are marked
+  interrupted, clones left behind are removed, and sessions that ended more
+  than a day ago are pruned (as they are every hour). Analyses that were
+  waiting their turn are not started again: their schedule, batch or push
+  records say they were interrupted, and they are run again from there.
 
 ## Checklist
 

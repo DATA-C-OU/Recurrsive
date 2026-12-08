@@ -36,7 +36,12 @@ export interface PushHookInfo {
   createdBy: string | null;
 }
 
-export type DeliveryResult = 'queued' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
+/**
+ * What became of a delivery: `queued` while the analyses it started wait or
+ * run, then `analysed` (every one completed) or `failed` (with why: one
+ * failed, the queue was full, or a restart interrupted it).
+ */
+export type DeliveryResult = 'queued' | 'analysed' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
 
 export interface PushDelivery {
   id: string;
@@ -139,6 +144,20 @@ export async function recordDelivery(delivery: PushDelivery): Promise<boolean> {
 
 export async function updateDelivery(delivery: PushDelivery): Promise<void> {
   await store.set(DELIVERIES, delivery.id, delivery);
+}
+
+/**
+ * Close every delivery still `queued`: at boot, nothing is running, so the
+ * analyses they started were interrupted. Returns how many.
+ */
+export async function closeQueuedDeliveries(message: string): Promise<number> {
+  let closed = 0;
+  for (const [id, delivery] of await store.entries<PushDelivery>(DELIVERIES)) {
+    if (delivery.result !== 'queued') continue;
+    await store.set<PushDelivery>(DELIVERIES, id, { ...delivery, result: 'failed', message });
+    closed++;
+  }
+  return closed;
 }
 
 export async function recentDeliveries(limit = 50): Promise<PushDelivery[]> {

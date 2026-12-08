@@ -26,6 +26,10 @@ import { assertSecureConfig } from './config/security.js';
 import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
 import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
+import { pruneEndedSessions } from './middleware/sessions.js';
+
+/** How often ended sessions are pruned while the server runs. */
+export const SESSION_PRUNE_INTERVAL_MS = 3_600_000;
 
 // ---------------------------------------------------------------------------
 // Server options
@@ -218,8 +222,15 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Outbound events: webhooks and notifications for analyses, outcomes and decisions
   const stopEventDispatch = registerEventDispatch();
 
+  // Sessions that ended more than a day ago are pruned every hour (and at boot, by recoverAfterRestart)
+  const pruning = setInterval(() => {
+    pruneEndedSessions().catch((err: unknown) => app.log.warn(`Could not prune ended sessions: ${err instanceof Error ? err.message : String(err)}`));
+  }, SESSION_PRUNE_INTERVAL_MS);
+  pruning.unref();
+
   // Register close hook to cleanly shut down the store
   app.addHook('onClose', async () => {
+    clearInterval(pruning);
     stopEventDispatch();
     await flushEventDispatch();
     await projects.closeAll();

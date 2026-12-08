@@ -25,7 +25,7 @@ let git: GitServer;
 let secret = '';
 const admin = { authorization: `Bearer ${createToken('hook-admin', 'admin')}` };
 
-interface Delivery { result: string; message: string; project?: { id: string; name: string } }
+interface Delivery { id: string; result: string; message: string; project?: { id: string; name: string } }
 
 function payload(over: Record<string, unknown> = {}) {
   return {
@@ -132,8 +132,11 @@ describe('re-analysis on push', () => {
     await idle();
     expect((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().total).toBe(2);
 
-    const deliveries = (await app.inject({ method: 'GET', url: '/api/v1/push-hook/deliveries', headers: admin })).json().data as Delivery[];
-    expect(deliveries[0]).toMatchObject({ result: 'queued', projects: [{ id: projectId }] });
+    // The delivery says how its analysis ended, not "queued" for good
+    const deliveriesNow = async () => (await app.inject({ method: 'GET', url: '/api/v1/push-hook/deliveries', headers: admin })).json().data as Delivery[];
+    for (let i = 0; i < 200 && (await deliveriesNow()).find((d) => d.id === 'delivery-1')?.result === 'queued'; i++) await new Promise((r) => setTimeout(r, 10));
+    const deliveries = await deliveriesNow();
+    expect(deliveries.find((d) => d.id === 'delivery-1')).toMatchObject({ result: 'analysed', message: 'Analysed app.', projects: [{ id: projectId }] });
     expect(deliveries.some((d) => d.result === 'ignored')).toBe(true);
   });
 
