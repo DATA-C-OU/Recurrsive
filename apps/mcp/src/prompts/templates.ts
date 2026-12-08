@@ -146,7 +146,7 @@ export function registerPromptTemplates(server: McpServer): void {
                 ``,
                 `## 1. Opportunity Selection`,
                 `Use the \`get_opportunities\` tool to retrieve the top opportunities.`,
-                `Select up to ${maxOpps} opportunities that:`,
+                `Select up to ${maxOpps} ${maxOpps === '1' ? 'opportunity' : 'opportunities'} that:`,
                 `- Have the highest impact-to-effort ratio`,
                 `- Respect dependency ordering`,
                 `- Are achievable within the ${duration} timeframe`,

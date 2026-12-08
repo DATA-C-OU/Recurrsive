@@ -15,6 +15,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
@@ -110,7 +111,7 @@ export function registerHealthCommand(program: Command): void {
       header('Latest Analysis');
       console.log(`  ${bold('Project:')}    ${cyan(summary.project)}${summary.commit ? dim(` @ ${summary.commit.slice(0, 10)}`) : ''}`);
       console.log(`  ${bold('Analyzed:')}   ${summary.analyzed_at}`);
-      console.log(`  ${bold('Coverage:')}   ${summary.stats.files} files (${summary.stats.sourceFiles} source, ${summary.stats.testFiles} test)` +
+      console.log(`  ${bold('Coverage:')}   ${plural(summary.stats.files, 'file')} (${summary.stats.sourceFiles} source, ${summary.stats.testFiles} test)` +
         (summary.stats.parseErrors.length ? red(` · ${summary.stats.parseErrors.length} could not be parsed`) : ''));
       console.log(`  ${bold('Analyzers:')}  ${summary.analyzers.run.length} run` +
         (summary.analyzers.failed.length ? red(` · ${summary.analyzers.failed.length} failed (${summary.analyzers.failed.map((f) => f.id).join(', ')})`) : ''));

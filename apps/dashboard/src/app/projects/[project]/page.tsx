@@ -55,7 +55,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
         <>
           Explanations: {covered} of {plural(outcome.considered, 'open opportunity', 'open opportunities')} explained
           {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
-          {outcome.usage ? ` The model read ${outcome.usage.input_tokens.toLocaleString('en')} tokens and wrote ${outcome.usage.output_tokens.toLocaleString('en')}.` : null}
+          {outcome.usage ? ` The model read ${plural(outcome.usage.input_tokens, 'token')} and wrote ${outcome.usage.output_tokens.toLocaleString('en')}.` : null}
           {outcome.error ? <> First failure: {outcome.error}.</> : null}
         </>
       )}

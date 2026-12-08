@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { plural } from '../../utils/text.js';
+
+describe('plural', () => {
+  it('says one thing in the singular and every other count in the plural', () => {
+    expect(plural(1, 'finding')).toBe('1 finding');
+    expect(plural(0, 'finding')).toBe('0 findings');
+    expect(plural(3, 'finding')).toBe('3 findings');
+    expect(plural(1, 'opportunity', 'opportunities')).toBe('1 opportunity');
+    expect(plural(2, 'analysis', 'analyses')).toBe('2 analyses');
+  });
+});
+
+/**
+ * Every count a person reads says "1 finding", never "1 findings": a count
+ * written straight before a plural noun in a template is refused unless it
+ * can never be 1 (a constant, or a total shown only when there are several),
+ * which the list below says, line by line, with why. Log lines are left out:
+ * an operator's, not a person's reading.
+ */
+describe('every count a person reads', () => {
+  const ROOT = resolve(__dirname, '../../../../..');
+  const NOUNS = [
+    'analyses', 'findings', 'opportunities', 'rules', 'runs', 'projects', 'files', 'entities', 'relationships', 'outcomes',
+    'decisions', 'snapshots', 'sessions', 'users', 'keys', 'schedules', 'violations', 'locations', 'occurrences',
+    'items', 'events', 'errors', 'analyzers', 'dimensions', 'lines', 'tokens', 'requests', 'seconds', 'minutes', 'hours',
+    'days', 'members', 'invites', 'webhooks', 'deliveries', 'exports', 'credentials', 'explanations', 'changes', 'points',
+    'policies', 'accounts', 'symbols', 'endpoints',
+  ];
+  const COUNT_BEFORE_NOUN = new RegExp(`\\$\\{[^}]*\\}(?: (?:open|closed|new|more))? (?:${NOUNS.join('|')})\\b`);
+  /** "3 finding(s)": the reader does the work the code should. */
+  const HEDGED_PLURAL = /\$\{[^}]*\} [a-z]+\(s\)/;
+  const LOG = /\b\w*[lL]ogger\.(?:info|warn|error|debug)\(/;
+
+  /** Lines where the count is never 1, with why. Matched by file and a piece of the line. */
+  const NEVER_ONE: Array<{ file: string; text: string; why: string }> = [
+    { file: 'apps/cli/src/commands/graph.ts', text: 'Showing 50 of ${entities.length} entities', why: 'shown only when there are more than 50' },
+    { file: 'apps/cli/src/commands/opportunities.ts', text: 'matches ${matches.length} opportunities', why: 'said only when several match' },
+    { file: 'apps/server/src/project-states.ts', text: 'This server has ${all.length} projects', why: 'said only when there are several' },
+    { file: 'apps/server/src/routes/scheduling.ts', text: 'every ${MIN_INTERVAL_MINUTES} minutes', why: 'a constant, 15' },
+    { file: 'apps/server/src/routes/scheduling.ts', text: 'This server has ${MAX_SCHEDULES} schedules', why: 'a constant, 50' },
+    { file: 'apps/dashboard/src/app/batch/page.tsx', text: 'up to ${MAX_PROJECTS} projects', why: 'a constant, 10' },
+    { file: 'apps/dashboard/src/components/coverage-notice.tsx', text: "=== 1 ? 'an analyzer' : `${coverage.failed.length} analyzers`", why: 'the plural branch of a test for one' },
+    { file: 'packages/engine/src/coverage.ts', text: 'of ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
+    { file: 'packages/engine/src/coverage.ts', text: 'All ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
+    { file: 'packages/analyzers/src/rules/code-health.ts', text: 'has ${f.lines.toLocaleString', why: 'reported only for files over the size threshold' },
+    { file: 'packages/analyzers/src/rules/ai.ts', text: 'is hard-coded in ${new Set(l.map((c) => c.loc.file)).size} files', why: 'reported only from 3 files up' },
+    { file: 'packages/analyzers/src/rules/code-health.ts', text: '${s.lineCount} lines)', why: 'a function of complexity 25 or more is many lines long' },
+    { file: 'packages/opportunities/src/builder.ts', text: 'files.size > 1 ? ` (${occurrences} in ${files.size} files)`', why: 'said only from 2 files up' },
+    { file: 'apps/server/src/events/dispatch.ts', text: "→ ${String(e.data['after'])} occurrences", why: 'labels a before → after pair, not one count' },
+    { file: 'apps/dashboard/src/components/views/snapshots.tsx', text: 'of ${s.coverage.rules.total} rules', why: 'every rule the product has, 41' },
+    { file: 'packages/reasoning/src/llm/anthropic-adapter.ts', text: 'cut off at ${options?.max_tokens', why: 'a token budget, thousands' },
+  ];
+
+  function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      if (['node_modules', 'dist', '.next', '__tests__'].includes(name)) return [];
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return sources(path);
+      return /\.(ts|tsx)$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name) ? [path] : [];
+    });
+  }
+
+  it('none says "1 findings"', () => {
+    const roots = ['apps', 'packages'].flatMap((top) =>
+      readdirSync(join(ROOT, top)).map((name) => join(ROOT, top, name, 'src')).filter((p) => { try { return statSync(p).isDirectory(); } catch { return false; } }));
+    const offending: string[] = [];
+    for (const file of roots.flatMap(sources)) {
+      const rel = relative(ROOT, file);
+      const lines = readFileSync(file, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line) || !(COUNT_BEFORE_NOUN.test(line) || HEDGED_PLURAL.test(line))) return;
+        if (LOG.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n'))) return;
+        if (NEVER_ONE.some((a) => a.file === rel && line.includes(a.text))) return;
+        offending.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`);
+      });
+    }
+    expect(offending, 'use plural(n, one, many) for a count a person reads, or list the line with why it is never 1').toEqual([]);
+  });
+
+  it('every line on the list still exists (a stale entry would excuse nothing and hide nothing)', () => {
+    for (const entry of NEVER_ONE) {
+      expect(readFileSync(join(ROOT, entry.file), 'utf8'), `${entry.file}: ${entry.text}`).toContain(entry.text);
+    }
+  });
+});

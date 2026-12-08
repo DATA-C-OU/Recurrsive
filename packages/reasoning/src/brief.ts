@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Finding, Opportunity, ProjectBrief } from '@recurrsive/core';
-import { nowISO } from '@recurrsive/core';
+import { nowISO, plural } from '@recurrsive/core';
 import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
 import { ungroundedFigures } from './explain.js';
@@ -165,7 +165,7 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
       ? `findings checked by the model: ${(['confirmed', 'likely_false_positive', 'unclear'] as const).map((v) => `${e.findings.filter((f) => f.verdict === v).length} ${v.replace(/_/g, ' ')}`).join(', ')} (of ${e.findings.length} shown)`
       : 'findings not checked by the model';
     return [
-      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority score ${r.score}; effort ${o.effort.estimated_hours ?? '?'} hours (${o.effort.t_shirt.toUpperCase()}); ${r.occurrences} occurrences; health points ${round1(pointsByRule.get(ruleIdOf(o)) ?? 0)}; impact ${impact}`,
+      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority score ${r.score}; effort ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : '? hours'} (${o.effort.t_shirt.toUpperCase()}); ${plural(r.occurrences, 'occurrence')}; health points ${round1(pointsByRule.get(ruleIdOf(o)) ?? 0)}; impact ${impact}`,
       e ? `   Explanation: ${e.summary}` : '   Not explained.',
       `   ${checked}`,
     ].join('\n');
@@ -173,7 +173,7 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
 
   const text = [
     `Project: ${source.project}`,
-    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−points/200); each finding adds points by severity (${Object.entries(source.severityPoints).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total ${round1(total)} points from ${source.findings.length} findings.`,
+    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−points/200); each finding adds points by severity (${Object.entries(source.severityPoints).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total points: ${round1(total)}, from ${plural(source.findings.length, 'finding')}.`,
     `Health by dimension (100 × e^(−findings/10)): ${source.health.dimensions.map((d) => `${d.dimension.replace(/_/g, ' ')} ${d.score ?? 'not measured'}`).join(', ')}`,
     ...(source.health.coverage ? [`Not every rule ran in this analysis (${source.health.coverage}) A dimension "not measured" had none of its rules run: say nothing about it, and do not read the index as covering it.`] : []),
     `Decided opportunities: ${decided.size > 0 ? [...decided].map(([s, n]) => `${n} ${s.replace(/_/g, ' ')}`).join(', ') : 'none'}.`,

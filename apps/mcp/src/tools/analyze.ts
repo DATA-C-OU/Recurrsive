@@ -26,8 +26,7 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema,
-} from '@recurrsive/core';
+  EntityTypeSchema, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
@@ -113,7 +112,7 @@ export function registerAnalyzeTools(server: McpServer): void {
       '## Explanations',
       '',
       `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
-      ...(e.usage ? [`The model read ${e.usage.input_tokens} tokens and wrote ${e.usage.output_tokens}.`] : []),
+      ...(e.usage ? [`The model read ${plural(e.usage.input_tokens, 'token')} and wrote ${e.usage.output_tokens}.`] : []),
       ...(e.error ? [`First failure: ${e.error}`] : []),
       ...(e.brief?.status === 'failed' ? [`The brief was not written: ${e.brief.error ?? 'no reason given'}.`] : []),
       'Read one with get_opportunity_detail.',
@@ -207,7 +206,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
           ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
             ? ['', '## Suppressions', '',
-              `${cache.suppressions.applied} location(s) suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
+              `${plural(cache.suppressions.applied, 'location')} suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
               ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
               ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
             : []),
@@ -223,7 +222,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           findingsByCategory.set(finding.category, count + 1);
         }
         for (const [category, count] of findingsByCategory.entries()) {
-          summary.push(`- **${category}:** ${count} findings`);
+          summary.push(`- **${category}:** ${plural(count, 'finding')}`);
         }
 
         if (cache.opportunities.length > 0) {
@@ -577,7 +576,7 @@ export function registerAnalyzeTools(server: McpServer): void {
             opp.explanation.summary,
             '',
             ...(opp.explanation.findings.length > 0
-              ? [`**Findings checked** (${opp.explanation.findings.length} of ${opp.locations.length} locations, those whose code the model read):`, '',
+              ? [`**Findings checked** (${opp.explanation.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`, '',
                 ...opp.explanation.findings.map((f) => `- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`), '']
               : []),
             `**Priority here:** ${opp.explanation.priority}`,
@@ -697,7 +696,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           `# Graph Query Results`,
           '',
           `**Query:** ${query}`,
-          `**Results:** ${entities.length} entities`,
+          `**Results:** ${plural(entities.length, 'entity', 'entities')}`,
           '',
         ];
 

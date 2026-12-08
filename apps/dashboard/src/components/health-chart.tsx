@@ -10,7 +10,7 @@ import {
   ResponsiveContainer,
   type TooltipProps,
 } from "recharts";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, plural } from "@/lib/format";
 
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -51,7 +51,8 @@ function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
 function partialNote(data: HealthPoint[]): string {
   const partial = data.filter((p) => p.complete === false).length;
   if (partial === 0) return '';
-  return partial === data.length ? ' Not every rule ran in these analyses.' : ` ${partial} of them from an analysis in which not every rule ran.`;
+  if (partial < data.length) return ` ${partial} of them from an analysis in which not every rule ran.`;
+  return data.length === 1 ? ' Not every rule ran in it.' : ' Not every rule ran in these analyses.';
 }
 
 /** Health score recorded at each completed analysis. */
@@ -60,7 +61,9 @@ export default function HealthChart({ data, title = "Health score per analysis" 
   const summary =
     data.length === 0
       ? "No analyses recorded yet."
-      : `${data.length} analyses from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.${partialNote(data)}`;
+      : data.length === 1
+        ? `1 analysis, on ${formatDate(latest?.timestamp)}; score ${latest?.score}.${partialNote(data)}`
+        : `${plural(data.length, 'analysis', 'analyses')} from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.${partialNote(data)}`;
 
   return (
     <figure className="glass-card p-5">

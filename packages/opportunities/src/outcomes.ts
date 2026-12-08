@@ -20,6 +20,7 @@
  *   opportunity whose every location is suppressed is closed as `suppressed`.
  */
 
+import { plural } from '@recurrsive/core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
 
 /**
@@ -113,12 +114,12 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       out.push({
         ...carried,
         status: 'proposed',
-        decision_reason: `Regressed on ${now.slice(0, 10)}: ${after} occurrence(s) after being validated.`,
+        decision_reason: `Regressed on ${now.slice(0, 10)}: ${plural(after, 'occurrence')} after being validated.`,
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'regressed', before: 0, after, at: now });
     } else if (WORKED_ON.has(old.status) && after + newlySuppressed(ruleOf(cur)) < before) {
-      out.push({ ...carried, actual_impact: impact(`Progress: ${before} → ${after} occurrence(s).`, before, after) });
+      out.push({ ...carried, actual_impact: impact(`Progress: ${before} → ${plural(after, 'occurrence')}.`, before, after) });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'progress', before, after, at: now });
     } else {
       out.push({ ...carried, ...(old.actual_impact ? { actual_impact: old.actual_impact } : {}) });

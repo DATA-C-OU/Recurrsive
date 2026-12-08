@@ -21,7 +21,7 @@ import type {
   Severity,
   ValidationPlan,
 } from '@recurrsive/core';
-import { stableId, nowISO } from '@recurrsive/core';
+import { stableId, nowISO, plural } from '@recurrsive/core';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
@@ -75,7 +75,7 @@ export function tShirt(hours: number): EffortEstimate['t_shirt'] {
  */
 function changeRisk(occurrences: number, files: number): Pick<RiskAssessment, 'level' | 'description'> {
   const level: RiskAssessment['level'] = files === 0 ? 'low' : files <= 2 ? 'low' : files <= 10 ? 'medium' : 'high';
-  const where = files === 0 ? 'repository-level files (configuration or documentation)' : `${occurrences} location(s) in ${files} file(s)`;
+  const where = files === 0 ? 'repository-level files (configuration or documentation)' : `${plural(occurrences, 'location')} in ${plural(files, 'file')}`;
   return { level, description: `The fix touches ${where}; ${level === 'low' ? 'a small, reviewable change' : level === 'medium' ? 'review each file and keep the change behind tests' : 'split the change and land it in steps'}.` };
 }
 
@@ -176,7 +176,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       related: [],
       status: 'proposed',
       assumptions: [
-        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${occurrences} occurrence(s) = ${hours}h (rule estimate, not measured).`,
+        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} = ${hours}h (rule estimate, not measured).`,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
       ],
       tags: [ruleId, lead.category],

@@ -10,7 +10,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { getAuditEvents } from '../middleware/audit.js';
@@ -67,7 +67,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             type: 'analysis',
             action: entry.status === 'success' ? 'analysis_completed' : 'analysis_failed',
             description: entry.status === 'success'
-              ? `Analysis completed with ${entry.findingCount} findings and ${entry.opportunityCount} opportunities`
+              ? `Analysis completed with ${plural(entry.findingCount, 'finding')} and ${plural(entry.opportunityCount, 'opportunity', 'opportunities')}`
               : `Analysis failed: ${entry.error ?? 'unknown error'}`,
             timestamp: entry.completedAt,
             metadata: {

@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
-import { FindingVerdictSchema, nowISO } from '@recurrsive/core';
+import { FindingVerdictSchema, nowISO, plural } from '@recurrsive/core';
 import { priorityBreakdown, SEVERITY_WEIGHT } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
 
@@ -126,14 +126,14 @@ function priorityText(o: Opportunity): string {
   // As computed while it is open: deciding it (priority 0) must not make its explanation stale
   const p = priorityBreakdown({ ...o, status: 'proposed' });
   const weights = Object.entries(SEVERITY_WEIGHT).filter(([s]) => s !== 'info').map(([s, w]) => `${s} ${w}`).join(', ');
-  return `Priority (rule engine; open opportunities are ranked by it): severity weight ${p.severity_weight} (${o.severity}) × confidence ${p.confidence} × (1 + log2 of ${p.occurrences} occurrences) ÷ √${p.effort_hours} effort hours = ${p.priority.toFixed(2)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${weights}.`;
+  return `Priority (rule engine; open opportunities are ranked by it): severity weight ${p.severity_weight} (${o.severity}) × confidence ${p.confidence} × (1 + log2 of ${plural(p.occurrences, 'occurrence')}) ÷ √${plural(p.effort_hours, 'effort hour')} = ${p.priority.toFixed(2)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${weights}.`;
 }
 
 /** The rule engine's effort estimate and how it was made. */
 function effortText(o: Opportunity): string {
   const formula = (o.assumptions ?? []).find((a) => a.startsWith('Effort'));
   const skills = o.effort.skills_required.length > 0 ? ` Skills: ${o.effort.skills_required.join(', ')}.` : '';
-  return `Effort (rule engine): ${o.effort.estimated_hours !== undefined ? `${o.effort.estimated_hours} hours` : 'not estimated in hours'}, size ${o.effort.t_shirt.toUpperCase()}.${formula ? ` ${formula}` : ''}${skills}`;
+  return `Effort (rule engine): ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : 'not estimated in hours'}, size ${o.effort.t_shirt.toUpperCase()}.${formula ? ` ${formula}` : ''}${skills}`;
 }
 
 /** The code around the first locations that have it (at most {@link MAX_EXCERPTS}), each with the location as the model must name it. */

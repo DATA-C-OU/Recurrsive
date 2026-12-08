@@ -180,6 +180,14 @@ they remain in the git history.
 
 ### Fixed
 
+- Counts read "1 findings", "1 analyses" or "finding(s)" in about sixty
+  places: finding and opportunity texts, the dashboard (the activity feed,
+  chart captions), the CLI, MCP and API messages. Every count a person reads
+  now goes through one `plural()` (in `@recurrsive/core`; the dashboard keeps
+  its own, with thousands separators), with its verb agreeing ("1 image has
+  no alt attribute"), and a test reads every source file for a count written
+  before a plural noun or as "(s)", allowing only lines where the count is
+  never 1, each with why.
 - A pyproject.toml whose dependency list holds a requirement with extras
   (`"uvicorn[standard]>=0.20"`) was read up to that entry only, so the
   dependencies after it looked absent; Poetry versions kept their quotes.

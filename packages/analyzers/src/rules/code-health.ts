@@ -2,6 +2,7 @@
  * Reliability, performance and architecture rules.
  */
 
+import { plural } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { fileLoc, perFile, wholeFile } from './framework.js';
@@ -55,7 +56,7 @@ export const performanceRules: Rule[] = [
     quantifiableWith: ['Endpoint latency traces showing the loop span'],
     check: (facts, ix) => perFile(
       facts.performance.filter((p) => p.kind === 'await_in_loop' && ix.isProduct(p.loc.file)),
-      (file, l) => `${l.length} loop(s) in ${file} await each iteration sequentially.`,
+      (file, l) => `${plural(l.length, 'loop')} in ${file} ${l.length === 1 ? 'awaits' : 'await'} each iteration sequentially.`,
     ),
   },
   {

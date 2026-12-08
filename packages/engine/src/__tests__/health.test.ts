@@ -106,7 +106,7 @@ describe('the gate', () => {
 
   it('fails on findings at or above the severity, and says how many', () => {
     const verdict = severityGate([f('critical'), f('high'), f('medium')], fullCoverage(), 'high');
-    expect(verdict).toEqual({ passed: false, failing: 2, reasons: ['2 finding(s) at or above "high".'] });
+    expect(verdict).toEqual({ passed: false, failing: 2, reasons: ['2 findings at or above "high".'] });
   });
 
   it('cannot pass an analysis in which an analyzer failed, even with no finding at all', () => {

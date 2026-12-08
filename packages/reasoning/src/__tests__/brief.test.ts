@@ -69,7 +69,7 @@ describe('what the brief is written from', () => {
     const { open, text } = briefInput(source());
     expect(open.map((o) => o.id)).toEqual([A, B]);
     expect(text).toContain('Health index (rule engine): 90 of 100; previous analysis 88.');
-    expect(text).toContain('Total 19.5 points from 6 findings.');
+    expect(text).toContain('Total points: 19.5, from 6 findings.');
     expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority score [0-9.]+; effort 4 hours \(S\); 3 occurrences; health points 15; impact not quantified/);
     expect(text).toMatch(/#2 \[22222222\] ai\.llm-call-without-timeout/);
     expect(text).toContain('Decided opportunities: 1 rejected.');

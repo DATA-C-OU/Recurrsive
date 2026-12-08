@@ -24,7 +24,7 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
-import { formatDuration, SeveritySchema } from '@recurrsive/core';
+import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import { analyzeProject, describeCoverage, isConclusive, productionEstimators, readProductionMetrics, severityGate } from '@recurrsive/engine';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
@@ -126,18 +126,18 @@ export function registerAnalyzeCommand(program: Command): void {
       const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
       const outcomeCount = (kind: string) => reconciled.outcomes.filter((o) => o.kind === kind).length;
       spinner.succeed(
-        `Analyzed ${bold(String(facts.stats.files))} files (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
+        `Analyzed ${bold(plural(facts.stats.files, 'file'))} (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
       );
 
       if (facts.stats.parseErrors.length > 0) {
-        warning(`${facts.stats.parseErrors.length} file(s) could not be parsed and were skipped.`);
+        warning(`${plural(facts.stats.parseErrors.length, 'file')} could not be parsed and ${facts.stats.parseErrors.length === 1 ? 'was' : 'were'} skipped.`);
         if (opts.verbose) for (const p of facts.stats.parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
       }
       for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
       for (const i of run.suppressions.invalid) warning(`Suppression not applied at ${i.loc.file}:${i.loc.line}: ${i.problem}`);
       const unused = run.suppressions.unused;
       if (unused.length > 0) {
-        warning(`${unused.length} suppression(s) match nothing any more; remove them: ${unused.slice(0, 5).map((u) => `${u.loc.file}:${u.loc.line}`).join(', ')}${unused.length > 5 ? ', …' : ''}`);
+        warning(`${plural(unused.length, 'suppression')} ${unused.length === 1 ? 'matches' : 'match'} nothing any more; remove ${unused.length === 1 ? 'it' : 'them'}: ${unused.slice(0, 5).map((u) => `${u.loc.file}:${u.loc.line}`).join(', ')}${unused.length > 5 ? ', …' : ''}`);
       }
 
       // ── Persist ────────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ export function registerAnalyzeCommand(program: Command): void {
       console.log(`  ${bold('Languages:')}      ${Object.entries(facts.languages).map(([l, n]) => `${l} (${n})`).join(', ') || '—'}`);
       if (facts.frameworks.length) console.log(`  ${bold('Frameworks:')}     ${facts.frameworks.join(', ')}`);
       if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
-      console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
+      console.log(`  ${bold('Knowledge graph:')} ${plural(run.entities.length, 'entity', 'entities')}, ${plural(run.relationships.length, 'relationship')}`);
       // Said whenever not every rule ran: the numbers below are from the rules that did
       if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${isConclusive(run.coverage) ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
@@ -225,7 +225,7 @@ export function registerAnalyzeCommand(program: Command): void {
         console.log(`  ${bold('Since last run:')} ${parts.length > 0 ? parts.join(', ') : 'no change'}`);
       }
       if (run.suppressions.applied.length > 0) {
-        console.log(`  ${bold('Suppressed:')}     ${run.suppressions.applied.length} location(s), by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
+        console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
         if (opts.verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
       }
       if (production?.ok) {

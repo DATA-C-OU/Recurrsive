@@ -2,6 +2,7 @@
  * Security rules over code, configuration, CI and container facts.
  */
 
+import { plural } from '@recurrsive/core';
 import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -114,7 +115,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       dangerous(['tls_verification_disabled'], () => true)(facts, (f) => ix.isProduct(f) || ix.role(f) === 'config'),
-      (file, l) => `${l.length} place(s) in ${file} disable certificate verification.`,
+      (file, l) => `${plural(l.length, 'place')} in ${file} ${l.length === 1 ? 'disables' : 'disable'} certificate verification.`,
     ),
   },
   {
@@ -129,7 +130,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
     check: (facts, ix) => perFile(
       dangerous(['insecure_random_token'], () => true)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${l.length} token(s) in ${file} come from Math.random().`,
+      (file, l) => `${plural(l.length, 'token')} in ${file} ${l.length === 1 ? 'comes' : 'come'} from Math.random().`,
     ),
   },
   {

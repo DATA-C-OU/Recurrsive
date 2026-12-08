@@ -7,7 +7,7 @@
  * the end, so its silence cannot pass anything).
  */
 
-import { SeveritySchema, type Finding, type Severity } from '@recurrsive/core';
+import { SeveritySchema, type Finding, type Severity, plural } from '@recurrsive/core';
 import { isConclusive, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
@@ -26,7 +26,7 @@ export function severityGate(findings: readonly Pick<Finding, 'severity'>[], cov
   const limit = SEVERITY_ORDER.indexOf(threshold);
   const failing = findings.filter((f) => SEVERITY_ORDER.indexOf(f.severity) <= limit).length;
   const reasons: string[] = [];
-  if (failing > 0) reasons.push(`${failing} finding(s) at or above "${threshold}".`);
+  if (failing > 0) reasons.push(`${plural(failing, 'finding')} at or above "${threshold}".`);
   if (!isConclusive(coverage)) {
     reasons.push(`The analysis is incomplete (${coverage.failed.map((f) => `${f.id}: ${f.error}`).join('; ')}), so it cannot be said to pass.`);
   }

@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Opportunity, Severity, MaturityScore, ProjectBrief } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
@@ -230,7 +231,7 @@ export function generateMarkdownReport(
         lines.push(`> ${e.summary}`);
         lines.push('');
         if (e.findings.length > 0) {
-          lines.push(`_Findings checked (${e.findings.length} of ${opp.locations.length} locations, those whose code the model read):_`);
+          lines.push(`_Findings checked (${e.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):_`);
           for (const f of e.findings) lines.push(`- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`);
           lines.push('');
         }
@@ -274,7 +275,7 @@ export function generateMarkdownReport(
 
       // Evidence summary
       if (opp.evidence.length > 0) {
-        lines.push(`**Evidence:** ${opp.evidence.length} item(s)`);
+        lines.push(`**Evidence:** ${plural(opp.evidence.length, 'item')}`);
         for (const e of opp.evidence.slice(0, 3)) {
           lines.push(`- _${e.type}_ — ${e.description.slice(0, 120)}${e.description.length > 120 ? '…' : ''}`);
         }

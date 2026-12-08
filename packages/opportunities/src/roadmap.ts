@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Opportunity, Severity } from '@recurrsive/core';
 import { computeScore, rankOpportunities } from './ranking.js';
 
@@ -227,7 +228,7 @@ export function renderRoadmapMarkdown(roadmap: Roadmap): string {
   lines.push('');
 
   for (const phase of roadmap.phases) {
-    lines.push(`## ${phase.name} (${phase.count} items)`);
+    lines.push(`## ${phase.name} (${plural(phase.count, 'item')})`);
     lines.push('');
     lines.push(`_${phase.description}_`);
     lines.push('');

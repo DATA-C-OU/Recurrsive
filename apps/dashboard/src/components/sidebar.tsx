@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useLiveApi } from "@/hooks/useApi";
 import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
+import { plural } from "@/lib/format";
 
 // ─── Section expansion state (persisted per browser) ────────────────────────
 
@@ -225,7 +226,7 @@ export default function Sidebar() {
                           {!collapsed && href === opportunitiesHref && total !== undefined && (
                             <span
                               className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500/20 px-1.5 text-[11px] font-semibold text-purple-100"
-                              aria-label={`${total} open opportunities`}
+                              aria-label={plural(total, 'open opportunity', 'open opportunities')}
                             >
                               {total}
                             </span>
