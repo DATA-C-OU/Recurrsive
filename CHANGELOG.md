@@ -109,6 +109,23 @@ they remain in the git history.
   is lost: deleting a webhook, a schedule or an SSO provider, revoking an
   invite, removing a repository token or a metrics source, replacing or
   turning off the push secret, signing out other sessions.
+- Live updates: while the dashboard's header says "Live", pages update on
+  their own when an analysis starts, finishes or fails (started by a person, a
+  schedule, a push or a batch) and when anyone makes a decision on an
+  opportunity; the sidebar's count of open opportunities follows. One
+  connection per browser tab, opened again after a drop for as long as the
+  page is open; "Offline" says a reload is needed to see what changed
+  elsewhere. Before, the connection only lit the indicator and no page read
+  from it.
+- The event stream (`/ws`) is opened with a one-time ticket
+  (`POST /api/v1/auth/ws-ticket`, 30 seconds, one socket) instead of a session
+  token in the address: the session is no longer handed to the page's scripts
+  or written into a proxy's log. The stream ends within half a minute of the
+  session, API key or account behind it ending. It is one-way: the
+  `subscribe` and `ping` messages, which changed nothing, are gone, and the
+  first message is `connected`.
+- Every request counts toward the rate limit: one carrying an
+  `Upgrade: websocket` header used to be exempt, whatever it asked for.
 
 ### Open source
 

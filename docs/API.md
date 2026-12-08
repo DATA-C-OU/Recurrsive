@@ -155,8 +155,21 @@ the model read and wrote for explanations and brief together (`input_tokens`,
 `output_tokens`), and `brief` `{ status: written | reused | failed | none,
 error? }`. A failed step never fails the analysis.
 
-Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
-`opportunity:updated` events.
+Real-time events: a WebSocket at `/ws` streams `analysis:started`,
+`analysis:progress`, `analysis:finding`, `analysis:complete`, `analysis:error`
+and `opportunity:updated`, each as `{ type, timestamp, data, project: { id,
+name } }`. The first message is `{ type: "connected" }`. The stream is one-way:
+what a client sends is not read.
+
+It is opened with a one-time ticket, never with a session token or API key in
+the address: `POST /api/v1/auth/ws-ticket` (any role, signed in or with an API
+key) answers `201 { data: { ticket, expires_in: 30 } }`, and
+`/ws?ticket=<ticket>` accepts it once within those 30 seconds. Anything else is
+closed with code 4001. Every half minute the server checks that each listener
+is still signed in (the session or key the ticket was asked with, and the
+account) and closes with 4001 the sockets of those who are not; a client asks
+for a new ticket to come back. `429 TOO_MANY_TICKETS` when 1,000 tickets are
+waiting to be used.
 
 Outbound webhooks (`/api/v1/webhooks`, admin: an address often carries a
 token) deliver the events listed by `GET /api/v1/webhooks/events`. A

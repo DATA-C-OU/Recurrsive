@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import OpportunityDetail from "@/components/opportunity-detail";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getOpportunity, type Opportunity } from "@/lib/api";
 import { useProjectHref } from '@/lib/projects-context';
@@ -14,7 +14,7 @@ import { useProjectHref } from '@/lib/projects-context';
 export default function OpportunityPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
-  const opportunity = useApi(() => getOpportunity(id), [id]);
+  const opportunity = useLiveApi(() => getOpportunity(id), [id]);
   const [updated, setUpdated] = useState<Opportunity | null>(null);
 
   return (

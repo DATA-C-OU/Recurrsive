@@ -4,7 +4,7 @@ import { plural } from '@/lib/format';
 import { Download } from "lucide-react";
 import { Page, Section, buttonClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, REPORT_FORMATS, reportUrl } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { FailedRunBanner, latestRuns } from "@/components/failed-run";
@@ -17,7 +17,7 @@ const FORMAT_LABELS: Record<(typeof REPORT_FORMATS)[number], string> = {
 };
 
 export default function ReportsPage() {
-  const runs = useApi(() => getAnalysisHistory(), []);
+  const runs = useLiveApi(() => getAnalysisHistory(), []);
 
   return (
     <Page title="Reports" subtitle="Download the latest analysis as a report">

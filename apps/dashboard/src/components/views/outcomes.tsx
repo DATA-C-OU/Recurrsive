@@ -8,7 +8,7 @@
 
 import { Page } from "@/components/page";
 import { DataView, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getOutcomes } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 
@@ -21,7 +21,7 @@ const OUTCOME_LABELS: Record<string, string> = {
 };
 
 export default function OutcomesView() {
-  const outcomes = useApi(() => getOutcomes(50), []);
+  const outcomes = useLiveApi(() => getOutcomes(50), []);
   return (
     <Page title="Outcomes">
       <p className="text-sm text-text-secondary">Recorded when an analysis of this project is compared with the previous one.</p>

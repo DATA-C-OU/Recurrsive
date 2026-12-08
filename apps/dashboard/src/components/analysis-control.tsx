@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
-import { useApi } from '@/hooks/useApi';
+import { useLiveApi } from '@/hooks/useApi';
 import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueue, type AnalysisStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from './page';
@@ -29,7 +29,7 @@ export function isGitUrl(repository: string): boolean {
 
 /** Poll a project's analysis status (the project shown, or `project`) while a run is in progress. */
 export function useAnalysisStatus(project?: string) {
-  const status = useApi(() => getAnalysisStatus(project), [project]);
+  const status = useLiveApi(() => getAnalysisStatus(project), [project]);
   const running = RUNNING(status.data);
   const { reload } = status;
   const { reload: reloadProjects } = useProjects();
@@ -48,7 +48,7 @@ export function useAnalysisStatus(project?: string) {
 
 /** Poll the workspace's queue while something runs or waits; `settled` changes each time it empties. */
 export function useAnalysisQueue() {
-  const queue = useApi(() => getAnalysisQueue(), []);
+  const queue = useLiveApi(() => getAnalysisQueue(), []);
   const running = !!queue.data && (!!queue.data.running || queue.data.queued > 0);
   const { reload } = queue;
   const { reload: reloadProjects } = useProjects();

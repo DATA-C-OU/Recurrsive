@@ -23,6 +23,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type DependencyList } from 'react';
+import { onDataChanged } from '@/lib/data-changed';
 
 export interface ApiState<T> {
   data: T | undefined;
@@ -34,6 +35,12 @@ export interface ApiState<T> {
 export interface UseApiOptions {
   /** When false the call is not made; `loading` is false and `data` stays as it was. */
   enabled?: boolean;
+  /**
+   * Read again whenever the server says analyses or decisions changed (see
+   * `lib/data-changed.ts`). For what a page shows of them; never for a form's
+   * source, which must not change under the person filling it in.
+   */
+  live?: boolean;
 }
 
 interface Settled<T> {
@@ -84,6 +91,9 @@ export function useApi<T>(
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
+  const live = (options.live ?? false) && enabled;
+  useEffect(() => (live ? onDataChanged(reload) : undefined), [live, reload]);
+
   const current = settled !== null && sameKey(settled.key, key);
   return {
     data: settled?.data,
@@ -91,4 +101,13 @@ export function useApi<T>(
     loading: enabled && !current,
     reload,
   };
+}
+
+/**
+ * `useApi` for what a page shows of analyses and opportunities: it reads
+ * again when the server says they changed, so the page is current without a
+ * reload while the header says "Live".
+ */
+export function useLiveApi<T>(fn: () => Promise<T>, deps: DependencyList = [], options: Omit<UseApiOptions, 'live'> = {}): ApiState<T> {
+  return useApi(fn, deps, { ...options, live: true });
 }

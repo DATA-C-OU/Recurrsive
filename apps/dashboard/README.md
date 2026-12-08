@@ -43,9 +43,13 @@ The server's session token is kept in an HttpOnly, SameSite=Lax cookie
   cross-site writes.
 - `src/proxy.ts` (Next.js 16's name for middleware) sends requests without a
   usable session to `/login`.
-- The WebSocket: the server accepts the token only as `?token=` and route
-  handlers cannot proxy an upgrade, so `app/api/auth/ws-token` hands the
-  token to same-origin requests only (see `lib/server/auth-handlers.ts`).
+- Live updates: a route handler cannot proxy a WebSocket upgrade, so the page
+  connects to the API server's event stream itself, with a one-time ticket
+  that `app/api/auth/ws-ticket` asks the server for with the session in the
+  cookie (same-origin requests only; see `lib/server/auth-handlers.ts`). The
+  session never reaches the page. One connection per tab (`lib/live.tsx`);
+  when the server says an analysis started, finished or failed, or a decision
+  was made, everything read with `useLiveApi` reads again.
 
 ## Development
 
@@ -57,7 +61,7 @@ pnpm --filter @recurrsive/dashboard dev     # http://localhost:3100
 ```
 
 The dashboard reaches the API at `INTERNAL_API_URL` (or `NEXT_PUBLIC_API_URL`,
-default `http://localhost:3000`). Browsers open the WebSocket at
+default `http://localhost:3000`). Browsers open the event stream at
 `RECURRSIVE_WS_URL` (read at runtime, e.g. `wss://api.example.com/ws`), else at
 `NEXT_PUBLIC_API_URL` + `/ws` as fixed at build time.
 

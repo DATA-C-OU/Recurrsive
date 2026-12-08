@@ -13,7 +13,7 @@ import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react
 import { Page, buttonClass, inputClass } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
-import { useApi } from '@/hooks/useApi';
+import { useLiveApi } from '@/hooks/useApi';
 import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
@@ -215,7 +215,7 @@ export default function ProjectsPage() {
   const queue = useAnalysisQueue();
   const { reload: reloadProjects } = useProjects();
   // Refetch when the queue empties so "last analysed" and health update.
-  const projects = useApi(() => getProjects(), [queue.settled]);
+  const projects = useLiveApi(() => getProjects(), [queue.settled]);
   const [creating, setCreating] = useState(false);
 
   return (

@@ -643,7 +643,6 @@ export class ServerState {
       timestamp: startedAt,
       data: {
         runId,
-        projectPath: this.projectPath,
         includeReasoning: includeReasoning ?? false,
       },
     });

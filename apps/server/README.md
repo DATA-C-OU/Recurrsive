@@ -13,7 +13,10 @@ results, decisions, outcomes and history.
   `?project=<id or slug>`; a server with one project reads it without, and a
   server with several answers `400 PROJECT_REQUIRED` naming them.
 - **Analysis**: one at a time (`409 ANALYSIS_RUNNING` for a second request;
-  batches, schedules and pushes wait their turn), progress over WebSocket.
+  batches, schedules and pushes wait their turn).
+- **Event stream**: `/ws` streams what happens (analyses, decisions) to every
+  signed-in listener; opened with a one-time ticket from
+  `POST /api/v1/auth/ws-ticket`, closed when the session or key behind it ends.
 - **Outcome loop**: decisions on opportunities carry over; fixes are verified
   on re-analysis; regressions reopen.
 - **Re-analysis without a person**: on push to the branch a project tracks

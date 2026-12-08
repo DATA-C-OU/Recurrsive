@@ -105,11 +105,11 @@ const MAX_EVENTS = Math.max(1000, Number(process.env['AUDIT_MAX_EVENTS'] ?? 20_0
  */
 const MAX_READS = Math.max(1000, Number(process.env['AUDIT_MAX_READS'] ?? 5_000) || 5_000);
 
-const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key|key|secret|password|code|signature|sig)$/i;
+const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key|key|secret|password|code|signature|sig|ticket)$/i;
 
 /**
  * A request URL with credentials taken out, as stored and logged: sensitive
- * query values (the WebSocket ?token=) and path segments that carry a secret
+ * query values (the event stream's ?ticket=) and path segments that carry a secret
  * (an invite link's /invites/<token>/…).
  */
 export function redactRequestUrl(url: string, params?: unknown): string {
@@ -126,7 +126,7 @@ export function redactRequestUrl(url: string, params?: unknown): string {
   return redactUrl(out);
 }
 
-/** Remove credentials from a request URL before it is stored (e.g. the WebSocket ?token=). */
+/** Remove credentials from a request URL before it is stored (e.g. the event stream's ?ticket=). */
 export function redactUrl(url: string): string {
   const q = url.indexOf('?');
   if (q < 0) return url;
@@ -298,7 +298,7 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
     }
 
     // Reads and changes are kept apart, each with its own limit
-    const table = isRead(event.method) ? READS_TABLE : AUDIT_TABLE;
+    const table = isRead(event.method, event.url) ? READS_TABLE : AUDIT_TABLE;
     await store.set(table, event.id, event);
 
     // Debounce trim: enforce the limit every TRIM_INTERVAL events
@@ -332,10 +332,13 @@ function statusGroup(statusCode: number): string {
   return `${group}xx`;
 }
 
+/** Requests that change nothing although they are not GETs: a ticket for the event stream is asked for by every open page. */
+const READ_ONLY_POSTS = new Set(['/api/v1/auth/ws-ticket']);
+
 /** A request that changes nothing. */
-function isRead(method: string): boolean {
+function isRead(method: string, url = ''): boolean {
   const m = method.toUpperCase();
-  return m === 'GET' || m === 'HEAD' || m === 'OPTIONS';
+  return m === 'GET' || m === 'HEAD' || m === 'OPTIONS' || READ_ONLY_POSTS.has(url.split('?')[0] ?? '');
 }
 
 /**

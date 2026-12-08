@@ -1,5 +1,6 @@
 /**
- * Tests for the LiveIndicator component.
+ * The header's indicator says whether the tab hears the server's events and
+ * what that means for the person reading the page.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -7,52 +8,23 @@ import { render, screen } from '@testing-library/react';
 import { LiveIndicator } from '../../components/LiveIndicator';
 
 describe('LiveIndicator', () => {
-  it('shows "Live" when connected', () => {
+  it('says "Live" and what that means while connected', () => {
     render(<LiveIndicator status="connected" />);
-    expect(screen.getByText('Live')).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Live. Pages update on their own when an analysis runs or a decision is made.');
+    expect(status).toHaveAttribute('title', 'Pages update on their own when an analysis runs or a decision is made.');
   });
 
-  it('shows "Connecting" when connecting', () => {
-    render(<LiveIndicator status="connecting" />);
-    expect(screen.getByText('Connecting')).toBeInTheDocument();
-  });
-
-  it('shows "Reconnecting" when reconnecting', () => {
-    render(<LiveIndicator status="reconnecting" />);
-    expect(screen.getByText('Reconnecting')).toBeInTheDocument();
-  });
-
-  it('shows "Offline" when disconnected', () => {
+  it('says "Offline" and what to do instead', () => {
     render(<LiveIndicator status="disconnected" />);
-    expect(screen.getByText('Offline')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Offline. No connection for live updates. Reload a page to see what changed elsewhere.');
   });
 
-  it('shows client count when connected and showClientCount is true', () => {
-    render(
-      <LiveIndicator status="connected" clientCount={5} showClientCount />
-    );
-    expect(screen.getByText('5')).toBeInTheDocument();
-  });
-
-  it('hides client count when disconnected', () => {
-    render(
-      <LiveIndicator status="disconnected" clientCount={5} showClientCount />
-    );
-    expect(screen.queryByText('5')).not.toBeInTheDocument();
-  });
-
-  it('hides client count when showClientCount is false', () => {
-    render(
-      <LiveIndicator status="connected" clientCount={5} showClientCount={false} />
-    );
-    expect(screen.queryByText('5')).not.toBeInTheDocument();
-  });
-
-  it('hides client count when count is 0', () => {
-    render(
-      <LiveIndicator status="connected" clientCount={0} showClientCount />
-    );
-    // clientCount 0 should not show the badge
-    expect(screen.queryByText('0')).not.toBeInTheDocument();
+  it.each([
+    ['connecting', 'Connecting'],
+    ['reconnecting', 'Reconnecting'],
+  ] as const)('says "%s" while the connection is being opened', (status, label) => {
+    render(<LiveIndicator status={status} />);
+    expect(screen.getByRole('status')).toHaveTextContent(new RegExp(`^${label}\\.`));
   });
 });

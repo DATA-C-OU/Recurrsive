@@ -83,12 +83,12 @@ export async function registerRateLimit(
   });
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
-    // Skip health checks and WebSocket upgrades
+    // Health checks are not counted (a container probes every few seconds). Nothing else is exempt, and never
+    // by a header the client chooses: opening the event stream counts as the one request it is.
     if (
       request.url === '/health' ||
       request.url === '/api/v1/health' ||
-      request.url === '/api/v1/health/detailed' ||
-      request.headers.upgrade === 'websocket'
+      request.url === '/api/v1/health/detailed'
     ) {
       return;
     }

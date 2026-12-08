@@ -3,7 +3,7 @@
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, getFindingsSummary, getTopCategories } from "@/lib/api";
 import { formatDate, formatDuration, humanize } from "@/lib/format";
 
@@ -25,9 +25,9 @@ function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) 
 }
 
 export default function AnalyticsPage() {
-  const runs = useApi(() => getAnalysisHistory(), []);
-  const categories = useApi(() => getTopCategories(), []);
-  const summary = useApi(() => getFindingsSummary(), []);
+  const runs = useLiveApi(() => getAnalysisHistory(), []);
+  const categories = useLiveApi(() => getTopCategories(), []);
+  const summary = useLiveApi(() => getFindingsSummary(), []);
 
   return (
     <Page title="Analytics" subtitle="Analysis runs and how the latest findings break down">

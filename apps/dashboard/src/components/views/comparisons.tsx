@@ -4,7 +4,7 @@ import { plural } from '@/lib/format';
 import { useState } from "react";
 import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { compareWithBaseline, getAnalysisHistory, type AnalysisRun } from "@/lib/api";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
@@ -22,7 +22,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
   const baselines = successful.slice(1);
   const [chosen, setChosen] = useState<string | null>(null);
   const baselineId = chosen && baselines.some((r) => r.id === chosen) ? chosen : baselines[0]?.id;
-  const result = useApi(() => compareWithBaseline(baselineId), [baselineId, successful[0]?.id], { enabled: baselines.length > 0 });
+  const result = useLiveApi(() => compareWithBaseline(baselineId), [baselineId, successful[0]?.id], { enabled: baselines.length > 0 });
 
   if (baselines.length === 0) {
     return (
@@ -81,7 +81,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
 }
 
 export default function ComparisonsPage() {
-  const runs = useApi(() => getAnalysisHistory(), []);
+  const runs = useLiveApi(() => getAnalysisHistory(), []);
 
   return (
     <Page title="Comparisons" subtitle="How the latest analysis differs from earlier runs">

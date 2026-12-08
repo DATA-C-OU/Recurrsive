@@ -68,6 +68,11 @@ describe('registerRateLimit', () => {
     expect(body.retryAfter).toBeGreaterThan(0);
   });
 
+  it ('counts a request whatever headers it carries: "Upgrade: websocket" is no way round the limit', async () => {
+    const res = await app.inject({ method: 'GET', url: '/test', headers: { upgrade: 'websocket', connection: 'upgrade' } });
+    expect(res.statusCode).toBe(429);
+  });
+
   it ('skips rate limiting for /health endpoint', async () => {
     // Health checks should always succeed regardless of rate limit
     const res = await app.inject({ method: 'GET', url: '/health' });

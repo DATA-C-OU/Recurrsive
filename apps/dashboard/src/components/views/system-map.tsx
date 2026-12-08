@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Page, Section, Stat, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getGraphEntities, getGraphStats, searchGraphEntities } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
@@ -15,8 +15,8 @@ export default function SystemMapPage() {
   const [type, setType] = useState("");
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const stats = useApi(() => getGraphStats(), []);
-  const entities = useApi(
+  const stats = useLiveApi(() => getGraphStats(), []);
+  const entities = useLiveApi(
     () =>
       submitted
         ? searchGraphEntities(submitted, { type: type || undefined, limit: 100 })

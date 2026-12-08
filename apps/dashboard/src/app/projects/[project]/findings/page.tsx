@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { Page, Stat } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getFindings, getFindingsSummary, getSuppressions } from "@/lib/api";
 import { formatPercent, humanize } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
@@ -19,8 +19,8 @@ export default function FindingsPage() {
   const [severity, setSeverity] = useState("");
   const [category, setCategory] = useState("");
   const [offset, setOffset] = useState(0);
-  const summary = useApi(() => getFindingsSummary(), []);
-  const findings = useApi(
+  const summary = useLiveApi(() => getFindingsSummary(), []);
+  const findings = useLiveApi(
     () => getFindings({ severity: severity || undefined, category: category || undefined, limit: PAGE_SIZE, offset }),
     [severity, category, offset],
   );
@@ -144,7 +144,7 @@ export default function FindingsPage() {
 
 /** What the repository suppresses (recurrsive-ignore comments, .recurrsiveignore), with each reason, so it is reviewed like code. */
 function SuppressedSection() {
-  const state = useApi(() => getSuppressions(), []);
+  const state = useLiveApi(() => getSuppressions(), []);
   const s = state.data;
   if (!s || (s.applied.length === 0 && s.unused.length === 0 && s.invalid.length === 0)) return null;
   return (

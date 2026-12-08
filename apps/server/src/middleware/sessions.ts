@@ -64,10 +64,16 @@ export async function startSession(
   return session;
 }
 
-/** The session if it is valid now; refreshes lastSeenAt at most once a minute. */
-export async function activeSession(sid: string): Promise<Session | null> {
+/** The session if it is valid now. Reads only: "last seen" is when the person last asked for something. */
+export async function liveSession(sid: string): Promise<Session | null> {
   const s = await store.get<Session>(TABLE, sid);
-  if (!s || s.revokedAt || Date.parse(s.expiresAt) <= Date.now()) return null;
+  return !s || s.revokedAt || Date.parse(s.expiresAt) <= Date.now() ? null : s;
+}
+
+/** The session if it is valid now, for a request made with it; refreshes lastSeenAt at most once a minute. */
+export async function activeSession(sid: string): Promise<Session | null> {
+  const s = await liveSession(sid);
+  if (!s) return null;
   if (Date.now() - Date.parse(s.lastSeenAt) > LAST_SEEN_RESOLUTION_MS) {
     s.lastSeenAt = nowISO();
     await store.set<Session>(TABLE, s.id, s);

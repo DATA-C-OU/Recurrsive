@@ -5,14 +5,14 @@ import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
 import HealthChart from "@/components/health-chart";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getHealthScore, getHealthScoreHistory } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 
 
 export default function HealthPage() {
-  const score = useApi(() => getHealthScore(), []);
-  const history = useApi(() => getHealthScoreHistory(), []);
+  const score = useLiveApi(() => getHealthScore(), []);
+  const history = useLiveApi(() => getHealthScoreHistory(), []);
 
   return (
     <Page title="Health" subtitle="Codebase health from the latest analysis, and how it moved">

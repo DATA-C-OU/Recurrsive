@@ -3,7 +3,7 @@
 import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import HealthChart from "@/components/health-chart";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineEvents, getTimelineTrends, type TimelineEventType } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 
@@ -18,8 +18,8 @@ const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
 };
 
 export default function TimelinePage() {
-  const events = useApi(() => getTimelineEvents(100), []);
-  const trends = useApi(() => getTimelineTrends(), []);
+  const events = useLiveApi(() => getTimelineEvents(100), []);
+  const trends = useLiveApi(() => getTimelineTrends(), []);
 
   return (
     <Page title="Timeline" subtitle="Every analysis of this project, the scores it recorded and the outcomes it verified">

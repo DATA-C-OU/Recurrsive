@@ -8,7 +8,7 @@ import { Page } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { CLOSED_STATUSES, getOpportunities, type Opportunity } from "@/lib/api";
 import { formatHours, formatPercent, humanize } from "@/lib/format";
 
@@ -194,7 +194,7 @@ function FilterSelect({
 }
 
 export default function OpportunitiesPage() {
-  const opportunities = useApi(() => getOpportunities({ limit: PAGE_SIZE }), []);
+  const opportunities = useLiveApi(() => getOpportunities({ limit: PAGE_SIZE }), []);
 
   return (
     <Page
