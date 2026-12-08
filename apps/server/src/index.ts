@@ -100,6 +100,13 @@ export function parseTrustProxy(value: string | undefined): false | string[] | (
   return value.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+/** A whole number of requests from the environment, or the default when it is unset or not one. */
+function limitFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  const value = Number(raw);
+  return raw !== undefined && raw !== '' && Number.isInteger(value) && value >= 0 ? value : fallback;
+}
+
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
   // Refuse to start in production with default/weak secrets or demo users.
   assertSecureConfig();
@@ -172,19 +179,18 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   });
 
   // Register rate limiting (skip if explicitly disabled)
-  const envLimit = Number(process.env['RATE_LIMIT_MAX'] ?? '');
-  const rateLimitMax = options?.rateLimitMax ?? (Number.isInteger(envLimit) && envLimit >= 0 && process.env['RATE_LIMIT_MAX'] ? envLimit : 100);
+  // Who is asking (populates request.user if valid credentials are present, never rejects). Runs in onRequest so
+  // the access check below precedes body parsing and validation: unauthenticated callers get 401, never a 400
+  // leaking schema. It comes before the rate limit, which counts a signed-in request by its account.
+  app.addHook('onRequest', optionalAuth);
+
+  const rateLimitMax = options?.rateLimitMax ?? limitFromEnv('RATE_LIMIT_MAX', 100);
   if (rateLimitMax > 0) {
-    await registerRateLimit(app, { max: rateLimitMax });
+    await registerRateLimit(app, { max: rateLimitMax, userMax: limitFromEnv('RATE_LIMIT_USER_MAX', rateLimitMax * 6) || rateLimitMax * 6 });
   }
 
   // Register audit logging (before routes, to capture all requests)
   registerAuditMiddleware(app);
-
-  // Register optional auth (populates request.user if token present, never rejects)
-  // Runs in onRequest so the access check below precedes body parsing and
-  // validation: unauthenticated callers get 401, never a 400 leaking schema.
-  app.addHook('onRequest', optionalAuth);
 
   // `?project=<id or slug>` selects the project an analysis-scoped route reads.
   // It is taken out of the query here, so route schemas never see it.

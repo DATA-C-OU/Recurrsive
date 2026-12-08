@@ -126,6 +126,13 @@ they remain in the git history.
   first message is `connected`.
 - Every request counts toward the rate limit: one carrying an
   `Upgrade: websocket` header used to be exempt, whatever it asked for.
+- The rate limit counts a signed-in request by its account
+  (`RATE_LIMIT_USER_MAX`, 600 a minute by default) and any other by its
+  address (`RATE_LIMIT_MAX`, 100). Before, everyone behind one address shared
+  100 requests a minute, signed in or not: a few people in one office, each
+  with a project page open, could spend it. The dashboard paces its own
+  re-reading: one read for a burst of events, one every three seconds while
+  they keep coming, none in a tab nobody is looking at.
 - Security headers on the dashboard and the website, which had none beyond
   framing and sniffing: the dashboard's pages carry a Content-Security-Policy
   with a per-response nonce (only scripts that carry it run; the page reaches

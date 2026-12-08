@@ -29,7 +29,8 @@ export interface EffectiveConfig {
   reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
   security: {
     session_max_age_minutes: number;
-    rate_limit: { max: number; window_seconds: number } | null;
+    /** Requests per window: `max` for an address that is not signed in, `account_max` for a signed-in account. */
+    rate_limit: { max: number; account_max: number; window_seconds: number } | null;
     sso_providers: number;
     setup_token_required: boolean;
   };

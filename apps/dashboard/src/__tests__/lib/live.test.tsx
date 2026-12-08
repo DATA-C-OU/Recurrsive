@@ -230,6 +230,55 @@ describe('what the pages do with it', () => {
     expect(reads['opportunities']).toBe(2);
   });
 
+  it('while events keep coming (a batch), pages read again every three seconds at most', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    // A run ends and the next starts every half second, for ten seconds
+    for (let i = 0; i < 20; i++) {
+      Socket.opened[0]!.says(i % 2 ? 'analysis:started' : 'analysis:complete');
+      await pass(500);
+    }
+    await pass(3000);
+    // The first after 0.3 s, then one every 3 s: 1 + 4 over those ten seconds and the last one after them
+    expect(reads['opportunities']! - 1).toBeGreaterThanOrEqual(4);
+    expect(reads['opportunities']! - 1).toBeLessThanOrEqual(5);
+    // And the last event is not lost: nothing is left to read afterwards
+    const settled = reads['opportunities'];
+    await pass(10_000);
+    expect(reads['opportunities']).toBe(settled);
+  });
+
+  it('a tab nobody is looking at reads nothing, and reads once when it is looked at again', async () => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    try {
+      render(<Page />);
+      await pass(0);
+      Socket.opened[0]!.says('connected');
+      hidden = true;
+      for (let i = 0; i < 5; i++) {
+        Socket.opened[0]!.says('opportunity:updated');
+        await pass(4000);
+      }
+      expect(reads['opportunities']).toBe(1);
+
+      hidden = false;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await pass(300);
+      expect(reads['opportunities']).toBe(2);
+      // Looking away and back with nothing new reads nothing
+      hidden = true;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      hidden = false;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await pass(5000);
+      expect(reads['opportunities']).toBe(2);
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+    }
+  });
+
   it('what happened while the connection was down is read when it is back, and not on the first connection', async () => {
     render(<Page />);
     await pass(0);
@@ -291,12 +340,14 @@ describe('an analysis started elsewhere', () => {
     await pass(1500);
     expect(screen.getByRole('status')).toHaveTextContent('Ranking opportunities (80%)');
 
-    // It ends: the bar goes and what the page shows is read again
+    // It ends: the bar goes (at the page's next look at the run, within a second and a half) and what the page
+    // shows is read again (within three seconds of the last time it was)
     const before = reads['opportunities']!;
     now = { ...idle, completedAt: '2026-12-08T10:00:05.000Z' };
     Socket.opened[0]!.says('analysis:complete');
-    await pass(300);
+    await pass(1500);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await pass(1500);
     expect(reads['opportunities']).toBeGreaterThan(before);
     const settled = statusReads;
     await pass(10_000);

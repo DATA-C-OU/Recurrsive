@@ -24,6 +24,13 @@ its owner as the owner is now: never above the owner's current role, and not
 at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
+Requests are limited per minute: a signed-in request (a session or an API
+key) is counted by its account, whatever addresses it comes from (600 by
+default, `RATE_LIMIT_USER_MAX`); any other request by its address (100 by
+default, `RATE_LIMIT_MAX`). Every counted response carries `RateLimit-Limit`,
+`RateLimit-Remaining` and `RateLimit-Reset`; beyond the limit the answer is
+`429` with `Retry-After`. Health checks are not counted.
+
 Sign-in limits password guessing: failed attempts are counted over 15 minutes
 (5 for one account from one address, 20 for one account, 20 from one address),
 and past a limit `POST /api/v1/auth/login` answers
