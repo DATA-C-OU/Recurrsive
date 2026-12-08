@@ -149,6 +149,9 @@ push, a batch) and when someone makes a decision on an opportunity.
   it is not in the socket's address, in a proxy's log or within reach of the
   page's scripts. The server closes the stream of anyone whose session ended,
   within half a minute.
+- A page reads again at most once every three seconds while events keep
+  coming, and not at all in a tab nobody is looking at (it reads once when it
+  is looked at again).
 - Without the connection nothing else breaks: the header says "Offline", a
   running analysis is still followed where it was started, and a reload shows
   what changed elsewhere. The connection is tried again for as long as the
@@ -246,8 +249,12 @@ What holds state, and what a restore needs:
   admin can only be created with `SETUP_TOKEN`. Set it on the server (Docker
   Compose refuses to start without it) and enter the same value in the wizard.
   Once an admin exists, setup stays closed: sign in instead.
-- **Clients get 429**: raise `RATE_LIMIT_MAX`, or check that `TRUST_PROXY` is set.
-  Behind a proxy without it, every client shares the proxy's address.
+- **Clients get 429**: the response's `RateLimit-Limit` says which budget was
+  spent. A signed-in account (a session or an API key) has
+  `RATE_LIMIT_USER_MAX` requests a minute (default 600), wherever it comes
+  from; requests that are not signed in share `RATE_LIMIT_MAX` (default 100)
+  per address. For those, check that `TRUST_PROXY` is set: behind a proxy
+  without it, every client shares the proxy's address.
 - **Sign-in answers 429 "Too many failed sign-in attempts"**: the limits under
   "Accounts and sign-in". It ends by itself (`Retry-After` says when); behind a
   proxy without `TRUST_PROXY`, everyone shares one address and one limit.

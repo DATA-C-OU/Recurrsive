@@ -1,85 +1,73 @@
 /**
  * @module @recurrsive/server/middleware/rate-limit
  *
- * Lightweight in-memory rate limiter for the Recurrsive API server.
+ * The API's rate limit, in this process's memory (fixed one-minute windows).
  *
- * Uses a sliding window approach with automatic cleanup.
- * No external dependencies required.
+ * Who is counted depends on who asks:
+ * - a request that is not signed in (a login, the setup, an invite, a made-up
+ *   token) is counted by the address it comes from;
+ * - a signed-in request (a session or an API key) is counted by its account,
+ *   whatever addresses it comes from, with a budget of its own.
  *
- * @packageDocumentation
+ * So the people of one office, who share an address, do not share a budget,
+ * and one account cannot multiply its budget by moving between addresses.
+ * It runs after the hook that recognises the caller (`optionalAuth`), which
+ * costs a signature check and at most one indexed read.
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import type { AuthUser } from './auth.js';
 
 /** Rate limiter configuration options. */
 export interface RateLimitOptions {
-  /** Maximum requests per window (default: 100). */
+  /** Requests per window for a client that is not signed in, by address (default: 100). */
   max?: number;
-  /** Time window in milliseconds (default: 60_000 = 1 minute). */
+  /** Requests per window for a signed-in account (default: six times `max`). */
+  userMax?: number;
+  /** The window in milliseconds (default: one minute). */
   windowMs?: number;
-  /** Custom key extractor (default: IP address). */
-  keyGenerator?: (request: FastifyRequest) => string;
-  /** Skip rate limiting for certain requests. */
-  skip?: (request: FastifyRequest) => boolean;
 }
 
-/** Tracks request counts per client within a time window. */
-interface ClientRecord {
-  /** Number of requests in current window. */
+/** Requests counted for one key within its current window. */
+interface Counted {
   count: number;
-  /** Timestamp when the window resets. */
   resetAt: number;
 }
 
-// ---------------------------------------------------------------------------
-// Rate Limiter Plugin
-// ---------------------------------------------------------------------------
+/** A person with a few tabs open, each re-reading its page when something changes, stays well under this. */
+const USER_MULTIPLE = 6;
 
-/**
- * Register in-memory rate limiting on a Fastify instance.
- *
- * Sets `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`
- * response headers. Returns 429 Too Many Requests when exceeded.
- *
- * @param app - The Fastify instance.
- * @param options - Rate limiter configuration.
- */
-let effective: { max: number; windowMs: number } | null = null;
+let effective: { max: number; userMax: number; windowMs: number } | null = null;
 
-/** The limit actually enforced by this process (null when disabled). */
-export function effectiveRateLimit(): { max: number; windowMs: number } | null {
+/** The limits this process enforces (null when disabled). */
+export function effectiveRateLimit(): { max: number; userMax: number; windowMs: number } | null {
   return effective;
 }
 
-export async function registerRateLimit(
-  app: FastifyInstance,
-  options?: RateLimitOptions,
-): Promise<void> {
+/**
+ * Register the rate limit. Sets `RateLimit-Limit`, `RateLimit-Remaining` and
+ * `RateLimit-Reset` on every counted response and answers 429 with
+ * `Retry-After` beyond the limit. Must be registered after `optionalAuth`.
+ */
+export async function registerRateLimit(app: FastifyInstance, options?: RateLimitOptions): Promise<void> {
   const max = options?.max ?? 100;
+  const userMax = options?.userMax ?? max * USER_MULTIPLE;
   const windowMs = options?.windowMs ?? 60_000;
-  effective = { max, windowMs };
-  const keyGenerator = options?.keyGenerator ?? defaultKeyGenerator;
-  const skip = options?.skip;
+  effective = { max, userMax, windowMs };
 
-  const store = new Map<string, ClientRecord>();
+  const counts = new Map<string, Counted>();
 
-  // Periodic cleanup of expired entries (every 5 minutes)
-  const cleanupInterval = setInterval(() => {
+  // Windows that ended are forgotten every five minutes
+  const cleanup = setInterval(() => {
     const now = Date.now();
-    for (const [key, record] of store) {
-      if (record.resetAt <= now) {
-        store.delete(key);
-      }
+    for (const [key, counted] of counts) {
+      if (counted.resetAt <= now) counts.delete(key);
     }
   }, 5 * 60 * 1000);
-
-  // Clean up on server close
+  cleanup.unref();
   app.addHook('onClose', () => {
-    clearInterval(cleanupInterval);
+    clearInterval(cleanup);
+    effective = null;
   });
 
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -93,33 +81,25 @@ export async function registerRateLimit(
       return;
     }
 
-    // Custom skip logic
-    if (skip?.(request)) {
-      return;
-    }
-
-    const key = keyGenerator(request);
+    const user = (request as FastifyRequest & { user?: AuthUser }).user;
+    // `request.ip` honours X-Forwarded-For only for hops the server is told to trust (TRUST_PROXY), so a client
+    // cannot choose its own key by sending the header itself
+    const [key, limit] = user ? [`account:${user.id}`, userMax] : [`address:${request.ip}`, max];
     const now = Date.now();
 
-    let record = store.get(key);
-
-    if (!record || record.resetAt <= now) {
-      // New window
-      record = { count: 0, resetAt: now + windowMs };
-      store.set(key, record);
+    let counted = counts.get(key);
+    if (!counted || counted.resetAt <= now) {
+      counted = { count: 0, resetAt: now + windowMs };
+      counts.set(key, counted);
     }
+    counted.count++;
 
-    record.count++;
-
-    // Set rate limit headers
-    const remaining = Math.max(0, max - record.count);
-    const resetSeconds = Math.ceil((record.resetAt - now) / 1000);
-
-    reply.header('RateLimit-Limit', max);
-    reply.header('RateLimit-Remaining', remaining);
+    const resetSeconds = Math.ceil((counted.resetAt - now) / 1000);
+    reply.header('RateLimit-Limit', limit);
+    reply.header('RateLimit-Remaining', Math.max(0, limit - counted.count));
     reply.header('RateLimit-Reset', resetSeconds);
 
-    if (record.count > max) {
+    if (counted.count > limit) {
       reply.header('Retry-After', resetSeconds);
       return reply.code(429).send({
         error: 'Too Many Requests',
@@ -128,15 +108,4 @@ export async function registerRateLimit(
       });
     }
   });
-}
-
-/**
- * Default key generator — the client IP as Fastify resolved it.
- *
- * `request.ip` honours X-Forwarded-For only for hops the server is configured
- * to trust (`TRUST_PROXY`), so clients cannot choose their own key by sending
- * the header themselves.
- */
-function defaultKeyGenerator(request: FastifyRequest): string {
-  return request.ip;
 }

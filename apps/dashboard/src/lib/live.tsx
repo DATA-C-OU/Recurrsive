@@ -17,6 +17,10 @@
  * The connection is kept: after a drop it is opened again, waiting a little
  * longer each time up to half a minute, for as long as the person is signed
  * in. What changed meanwhile is read once it is back.
+ *
+ * Reading again is bounded: a burst of events is one read, a stream of them
+ * (a batch) one read every three seconds, and a tab nobody is looking at
+ * reads nothing until it is looked at again.
  */
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -36,8 +40,10 @@ export interface LiveEvent {
 
 /** Events after which what a page shows of analyses and opportunities may be out of date. */
 const CHANGES: ReadonlySet<string> = new Set(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated']);
-/** Several events in quick succession (a batch moving on to its next project) are one reason to read again. */
+/** Several events in quick succession (a run ending and the next starting) are one reason to read again. */
 const SETTLE_MS = 300;
+/** While events keep coming (a batch working through its projects), pages read again this often at most. */
+const MIN_GAP_MS = 3000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
 /** Failures in a row after which the header says "Offline" (the connection is still retried). */
@@ -75,14 +81,30 @@ function keepConnected(onStatus: (status: ConnectionStatus) => void): () => void
   let settle: ReturnType<typeof setTimeout> | null = null;
   let failures = 0;
   let wasConnected = false;
+  let lastTold = 0;
+  let missedWhileHidden = false;
 
   const changed = () => {
     if (settle) return;
     settle = setTimeout(() => {
       settle = null;
-      if (!stopped) dataChanged();
-    }, SETTLE_MS);
+      if (stopped) return;
+      // A tab nobody is looking at reads nothing; it reads once when it is looked at again
+      if (document.hidden) {
+        missedWhileHidden = true;
+        return;
+      }
+      lastTold = Date.now();
+      dataChanged();
+    }, Math.max(SETTLE_MS, lastTold + MIN_GAP_MS - Date.now()));
   };
+
+  const onVisibility = () => {
+    if (document.hidden || !missedWhileHidden) return;
+    missedWhileHidden = false;
+    changed();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   const again = () => {
     if (stopped) return;
@@ -143,6 +165,7 @@ function keepConnected(onStatus: (status: ConnectionStatus) => void): () => void
 
   return () => {
     stopped = true;
+    document.removeEventListener('visibilitychange', onVisibility);
     if (retry) clearTimeout(retry);
     if (settle) clearTimeout(settle);
     socket?.close(1000, 'Leaving');

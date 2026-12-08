@@ -54,7 +54,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
         },
         security: {
           session_max_age_minutes: Math.round(sessionMaxAgeMs() / 60_000),
-          rate_limit: rate ? { max: rate.max, window_seconds: Math.round(rate.windowMs / 1000) } : null,
+          rate_limit: rate ? { max: rate.max, account_max: rate.userMax, window_seconds: Math.round(rate.windowMs / 1000) } : null,
           sso_providers: ssoProviders,
           setup_token_required: setupTokenRequired(),
         },
