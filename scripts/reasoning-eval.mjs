@@ -51,7 +51,7 @@ const { explainOpportunities, explanationInput, explanationInputHash, debateVerd
 const corpus = JSON.parse(readFileSync(resolve(flag('--cases') ?? join(ROOT, 'evaluation/reasoning/cases.json')), 'utf8'));
 const llm = dryRun ? null : llmFromEnvironment();
 if (!dryRun && !llm) {
-  console.error('RECURRSIVE_LLM_API_KEY is not set: the evaluation asks the configured model (see docs/CONFIGURATION.md). --dry-run lists what it would ask.');
+  console.error('RECURRSIVE_LLM_API_KEY is not set: the evaluation asks the configured model (see docs/DEPLOYMENT.md). --dry-run lists what it would ask.');
   process.exit(2);
 }
 

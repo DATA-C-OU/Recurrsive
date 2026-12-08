@@ -48,6 +48,10 @@
      "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)"
     ],
     [
+     "--explain",
+     "Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)"
+    ],
+    [
      "--verbose",
      "Show parse errors and every opportunity"
     ]

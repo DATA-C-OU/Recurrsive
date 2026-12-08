@@ -110,6 +110,13 @@ docker compose -f docker/docker-compose.yml up --build -d
           opportunity&apos;s impact is quantified only where a measured series bounds it. Locally:{' '}
           <code>RECURRSIVE_METRICS_TOKEN=… recurrsive analyze . --metrics-url https://app.example.com/metrics</code>.
         </p>
+        <p>
+          The model&apos;s reading is the same step everywhere. On a server with <code>RECURRSIVE_LLM_API_KEY</code> set, analyses include it
+          once an admin turns it on under <em>Settings</em>. Locally, ask for it:{' '}
+          <code>RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain</code> explains each open opportunity with a verdict on the
+          locations it read, debates those verdicts against more of the code and briefs the analysis; <code>recurrsive opportunities --detail &lt;id&gt;</code> and
+          the report show it. It is asked again only for what changed, and an analysis without the flag asks no model.
+        </p>
       </Section>
 
       <Section title="6. Give your AI assistant the analysis (MCP)">

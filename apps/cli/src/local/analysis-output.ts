@@ -16,7 +16,8 @@
 import { existsSync } from 'node:fs';
 import { readFile, appendFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { Finding, Opportunity, Severity } from '@recurrsive/core';
+import type { Finding, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
+import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
@@ -53,6 +54,10 @@ export interface AnalysisSummaryFile {
     unused: Array<{ rules: string[]; reason: string; at: string }>;
     invalid: Array<{ at: string; text: string; problem: string }>;
   };
+  /** What the model's reading did in this run, when it was asked for (`--explain`). */
+  explanations?: ReasoningRecord;
+  /** The model's brief of the analysis, kept while it still describes it. */
+  brief?: ProjectBrief;
   /** The production metrics read for this run (`--metrics-url`), never the token. */
   production?: {
     ok: boolean;
@@ -120,6 +125,7 @@ export async function readReportInput(outputDir: string, title?: string): Promis
     findings,
     opportunities: manager.list(),
     coverage: summary.coverage ?? null,
+    ...(summary.brief ? { brief: summary.brief } : {}),
     ...(title ? { title } : {}),
   };
 }
