@@ -35,8 +35,10 @@ What the code does today:
 - **What leaves the machine**: nothing, unless you ask for explanations
   (opportunity evidence and short code excerpts go to the language model you
   configure, with every credential the secret patterns recognise redacted to
-  its first four characters and its length) or pass a metrics URL (one read of
-  your deployment's metrics).
+  its first four characters and its length; for a finding made from the git
+  history, so do the day, id and subject of the commits it counted, never
+  their authors, with e-mail addresses in a subject removed) or pass a
+  metrics URL (one read of your deployment's metrics).
 
 ### The server
 - **Deny by default**: every API route declares the role it needs (viewer,
