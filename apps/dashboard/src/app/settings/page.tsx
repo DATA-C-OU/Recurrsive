@@ -10,7 +10,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
@@ -19,6 +19,7 @@ import { useApi } from '@/hooks/useApi';
 import {
   deleteGitCredential,
   disablePushHook,
+  getBackups,
   getConfig,
   getGitCredentials,
   getPushDeliveries,
@@ -26,6 +27,7 @@ import {
   getServerHealth,
   rotatePushSecret,
   setGitCredential,
+  takeBackup,
   updateConfig,
   type EffectiveConfig,
 } from '@/lib/api';
@@ -388,6 +390,91 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
 }
 
 /** The API server process: about the deployment, not about any project. */
+/**
+ * The server's backups: when the last one was taken, what is kept and where,
+ * and one taken now. They stay on the server's disk; restoring is done on
+ * the server, as the deployment guide says.
+ */
+function BackupsPanel() {
+  const backups = useApi(() => getBackups(), []);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  async function backUp() {
+    setBusy(true);
+    setResult(null);
+    try {
+      const taken = await takeBackup();
+      setResult({ ok: true, message: `Backup ${taken.name} taken: ${plural(taken.files.length, 'file')}, ${formatBytes(taken.bytes)}.${taken.note ? ` ${taken.note}` : ''}${taken.removed.length > 0 ? ` Removed to keep the newest: ${taken.removed.join(', ')}.` : ''}` });
+      backups.reload();
+    } catch (err) {
+      setResult({ ok: false, message: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section
+      title="Backups"
+      description="Copies of the server's state (accounts, projects, analyses, decisions) and of each project's system map, taken while it runs and kept on its disk."
+    >
+      <DataView state={backups} loadingLabel="Loading the backups…">
+        {(b) => (
+          <div className="space-y-3 text-sm">
+            <p className="text-text-secondary" data-testid="backup-settings">
+              {b.every_hours > 0 ? `The server takes one every ${plural(b.every_hours, 'hour')}` : 'The server takes none by itself'} and keeps the newest {b.keep}, in{' '}
+              <code className="break-all text-text-primary">{b.directory}</code>.{' '}
+              {b.data[0] ? `Last one: ${formatDateTime(b.data[0].taken_at)}.` : 'None has been taken yet.'}
+            </p>
+            {b.data.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <caption className="sr-only">Backups kept, newest first</caption>
+                  <thead className="text-xs text-text-secondary">
+                    <tr>
+                      <th scope="col" className="py-1.5 pr-4 font-medium">Taken</th>
+                      <th scope="col" className="py-1.5 pr-4 font-medium">Name</th>
+                      <th scope="col" className="py-1.5 pr-4 font-medium">Holds</th>
+                      <th scope="col" className="py-1.5 font-medium">Size</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.data.map((backup) => {
+                      const graphs = backup.files.filter((f) => f.file.startsWith('graphs/')).length;
+                      return (
+                        <tr key={backup.name} className="border-t border-border">
+                          <td className="py-1.5 pr-4 text-text-primary">{formatDateTime(backup.taken_at)}</td>
+                          <td className="py-1.5 pr-4"><code className="text-text-secondary">{backup.name}</code></td>
+                          <td className="py-1.5 pr-4 text-text-secondary">
+                            {backup.store === 'sqlite' ? 'The store' : 'No store (PostgreSQL: use pg_dump)'} and {plural(graphs, 'system map')}
+                          </td>
+                          <td className="py-1.5 text-text-secondary">{formatBytes(backup.bytes)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void backUp()} disabled={busy} className={buttonClass('secondary', 'sm')}>
+                <DatabaseBackup className="h-3.5 w-3.5" aria-hidden="true" />
+                {busy ? 'Taking a backup…' : 'Back up now'}
+              </button>
+            </div>
+            <Feedback result={result} />
+            <p className="text-xs text-text-secondary">
+              A backup beside the data survives a bad write or a mistake, not the loss of the disk: copy the directory off the machine, or set{' '}
+              <code>BACKUP_DIR</code> to storage kept elsewhere. Restoring is done on the server (stop it, put the files back, start it): the deployment guide, &quot;Backup and restore&quot;.
+            </p>
+          </div>
+        )}
+      </DataView>
+    </Section>
+  );
+}
+
 function ServerStatus() {
   const server = useApi(() => getServerHealth(), []);
   return (
@@ -423,6 +510,7 @@ export default function SettingsPage() {
       {isAdmin && <RepositoryAccessPanel />}
       {isAdmin && <PushHookPanel />}
       {isAdmin && <WorkspaceApiKeys />}
+      {isAdmin && <BackupsPanel />}
       {config.data && <DeploymentValues config={config.data} />}
       <ServerStatus />
     </Page>
