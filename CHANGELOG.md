@@ -242,6 +242,10 @@ they remain in the git history.
   not independent. Function complexity is cognitive complexity (SonarSource,
   2017: nesting weighs, a run of one boolean operator counts once), flagged
   from 25 in a function longer than a screen and from 50 at any length.
+- Version drift that a package the lockfile installs holds in place (a plugin
+  whose peer range for the dependency leaves out the newest declared one) is
+  reported as information naming what to wait for, not as work to do; each
+  manifest records the peer ranges its dependencies are held to.
 - Request data is followed to where it does harm: through variables,
   destructuring, loops, array pushes, callbacks and closures (a number, a flag
   or a choice among literals carries none of it), into the URL a server

@@ -38,20 +38,23 @@ function record(v: unknown): Record<string, string> {
   return out;
 }
 
+/** A package a lockfile installs: its name, version and the peer ranges its manifest declares. */
+export interface LockedPackage {
+  name: string;
+  version: string;
+  peers: Record<string, string>;
+}
+
 /**
- * The peer dependencies of every package a lockfile installs, by package
- * name: what npm's package-lock.json (v2, v3) and pnpm-lock.yaml (v6, v9)
- * record from each package's manifest, optional peers included. A yarn or
- * bun lockfile records none, and gives an empty map.
+ * Every package a lockfile installs, with the peer ranges each declares:
+ * what npm's package-lock.json (v2, v3) and pnpm-lock.yaml (v6, v9) record
+ * from each package's manifest, optional peers included. A yarn or bun
+ * lockfile records none, and gives an empty list.
  */
-export function lockfilePeers(path: string, content: string): Map<string, Set<string>> {
-  const peers = new Map<string, Set<string>>();
-  const add = (name: string, declared: unknown): void => {
-    const names = Object.keys(record(declared));
-    if (names.length === 0) return;
-    const set = peers.get(name) ?? new Set<string>();
-    for (const n of names) set.add(n);
-    peers.set(name, set);
+export function lockedPackages(path: string, content: string): LockedPackage[] {
+  const out: LockedPackage[] = [];
+  const add = (name: string, version: unknown, peers: unknown): void => {
+    if (name) out.push({ name, version: typeof version === 'string' ? version : '', peers: record(peers) });
   };
   try {
     if (path.endsWith('package-lock.json')) {
@@ -60,7 +63,8 @@ export function lockfilePeers(path: string, content: string): Map<string, Set<st
       if (packages && typeof packages === 'object') {
         for (const [key, entry] of Object.entries(packages)) {
           const at = key.lastIndexOf('node_modules/');
-          if (at >= 0 && entry && typeof entry === 'object' && 'peerDependencies' in entry) add(key.slice(at + 'node_modules/'.length), entry.peerDependencies);
+          if (at < 0 || !entry || typeof entry !== 'object') continue;
+          add(key.slice(at + 'node_modules/'.length), 'version' in entry ? entry.version : undefined, 'peerDependencies' in entry ? entry.peerDependencies : undefined);
         }
       }
     } else if (path.endsWith('pnpm-lock.yaml')) {
@@ -70,13 +74,27 @@ export function lockfilePeers(path: string, content: string): Map<string, Set<st
         for (const [key, entry] of Object.entries(packages)) {
           // `langchain@0.1.0`, `/langchain@0.1.0(peer@1)`, `'@scope/pkg@1.0.0'`: the name ends at the @ that starts the version
           const id = key.replace(/^\//, '');
-          const name = id.slice(0, id.indexOf('@', 1) > 0 ? id.indexOf('@', 1) : id.length);
-          if (name && entry && typeof entry === 'object' && 'peerDependencies' in entry) add(name, entry.peerDependencies);
+          const at = id.indexOf('@', 1);
+          if (at <= 0 || !entry || typeof entry !== 'object') continue;
+          add(id.slice(0, at), id.slice(at + 1).replace(/\(.*$/, ''), 'peerDependencies' in entry ? entry.peerDependencies : undefined);
         }
       }
     }
   } catch {
-    // A lockfile that does not parse records no peers; the manifest rules still run
+    // A lockfile that does not parse records nothing; the manifest rules still run
+  }
+  return out;
+}
+
+/** The peer dependencies of every package a lockfile installs, by package name. */
+export function lockfilePeers(path: string, content: string): Map<string, Set<string>> {
+  const peers = new Map<string, Set<string>>();
+  for (const pkg of lockedPackages(path, content)) {
+    const names = Object.keys(pkg.peers);
+    if (names.length === 0) continue;
+    const set = peers.get(pkg.name) ?? new Set<string>();
+    for (const n of names) set.add(n);
+    peers.set(pkg.name, set);
   }
   return peers;
 }
@@ -167,14 +185,21 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
     if (LOCKFILES[base]) lockfiles.set(dirOf(f.path), [...(lockfiles.get(dirOf(f.path)) ?? []), base]);
   }
   const pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
-  const peersByLockfile = new Map<string, Map<string, Set<string>>>();
-  const peersIn = (lockfile: string | undefined): Map<string, Set<string>> => {
-    if (!lockfile) return new Map();
-    if (!peersByLockfile.has(lockfile)) {
+  const lockedByLockfile = new Map<string, LockedPackage[]>();
+  const lockedIn = (lockfile: string | undefined): LockedPackage[] => {
+    if (!lockfile) return [];
+    if (!lockedByLockfile.has(lockfile)) {
       const content = byPath.get(lockfile)?.content;
-      peersByLockfile.set(lockfile, content === undefined ? new Map() : lockfilePeers(lockfile, content));
+      lockedByLockfile.set(lockfile, content === undefined ? [] : lockedPackages(lockfile, content));
     }
-    return peersByLockfile.get(lockfile)!;
+    return lockedByLockfile.get(lockfile)!;
+  };
+  const peersIn = (lockfile: string | undefined): Map<string, Set<string>> => {
+    const peers = new Map<string, Set<string>>();
+    for (const pkg of lockedIn(lockfile)) {
+      if (Object.keys(pkg.peers).length > 0) peers.set(pkg.name, new Set([...(peers.get(pkg.name) ?? []), ...Object.keys(pkg.peers)]));
+    }
+    return peers;
   };
   const out: PackageFact[] = [];
 
@@ -205,6 +230,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
         isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
         ...withLock(lockfile),
         ...requiredAsPeer({ ...devDependencies, ...dependencies }, peersIn(lockfile)),
+        ...peerConstraintsOn({ ...devDependencies, ...dependencies }, lockedIn(lockfile)),
       });
     } else if (base === 'pyproject.toml') {
       const p = parsePyproject(f.content);
@@ -253,6 +279,20 @@ function requiredAsPeer(declared: Record<string, string>, peers: Map<string, Set
     }
   }
   return Object.keys(by).length > 0 ? { requiredAsPeerBy: by } : {};
+}
+
+/** For each declared dependency, the installed packages that name it as a peer, and the range each accepts. */
+function peerConstraintsOn(declared: Record<string, string>, locked: readonly LockedPackage[]): { peerConstraints?: Record<string, Array<{ by: string; range: string }>> } {
+  const out: Record<string, Array<{ by: string; range: string }>> = {};
+  for (const pkg of locked) {
+    for (const [peer, range] of Object.entries(pkg.peers)) {
+      if (!(peer in declared)) continue;
+      const by = pkg.version ? `${pkg.name}@${pkg.version}` : pkg.name;
+      if (!(out[peer] ?? []).some((c) => c.by === by)) out[peer] = [...(out[peer] ?? []), { by, range }];
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => a.by.localeCompare(b.by));
+  return Object.keys(out).length > 0 ? { peerConstraints: out } : {};
 }
 
 function withLock(lockfile: string | undefined): { lockfile?: string } {
