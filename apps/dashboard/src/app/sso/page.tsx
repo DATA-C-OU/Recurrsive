@@ -10,7 +10,7 @@ import { deleteSsoProvider, getSsoSessions, getSsoSetup, revokeSsoSession, saveS
 import { errorMessage } from "@/lib/api/client";
 import type { Role } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
-import { parseGroupRoles } from "@/lib/sso";
+import { PROVIDER_ID_HTML_PATTERN, parseGroupRoles } from "@/lib/sso";
 
 function ProviderForm({ onDone }: { onDone: () => void }) {
   const [id, setId] = useState("");
@@ -56,7 +56,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Provider id</span>
-          <input required pattern="[a-z0-9-]+" title="lowercase letters, digits and dashes" value={id} onChange={(e) => setId(e.target.value)} className={inputClass} />
+          <input required pattern={PROVIDER_ID_HTML_PATTERN} maxLength={63} title="lowercase letters, digits and dashes, starting with a letter or digit" value={id} onChange={(e) => setId(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Display name</span>

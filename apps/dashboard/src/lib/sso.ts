@@ -8,6 +8,14 @@ import type { Role } from '@/lib/auth-context';
 
 const ROLES: readonly Role[] = ['admin', 'analyst', 'viewer'];
 
+/**
+ * A provider's id as the form's `pattern`: what the server accepts
+ * (`^[a-z0-9][a-z0-9-]{0,62}$`). Browsers compile a pattern with the `v`
+ * flag, where a dash inside a class must be escaped; a pattern that does not
+ * compile is ignored without a word, and the field then accepts anything.
+ */
+export const PROVIDER_ID_HTML_PATTERN = '[a-z0-9][a-z0-9\\-]{0,62}';
+
 /** `group = role` lines as a mapping, or the sentence saying which line is not one. */
 export function parseGroupRoles(text: string): Record<string, Role> | string {
   const mapping: Record<string, Role> = {};
