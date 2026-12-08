@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
 import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
 import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import {
@@ -404,9 +405,12 @@ function InvitesPanel() {
                   </div>
                   {i.status === 'pending' && (
                     <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={async () => {
+                      <ConfirmButton
+                        label={`Revoke the invite for ${i.email}`}
+                        consequence="Its link stops working."
+                        confirm="Revoke invite"
+                        keep="Keep"
+                        onConfirm={async () => {
                           setError(null);
                           try {
                             await revokeInvite(i.id);
@@ -415,10 +419,9 @@ function InvitesPanel() {
                             setError(errorMessage(err));
                           }
                         }}
-                        className={buttonClass('danger', 'sm')}
                       >
                         Revoke
-                      </button>
+                      </ConfirmButton>
                     </div>
                   )}
                 </div>

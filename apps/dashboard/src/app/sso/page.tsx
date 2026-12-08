@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { deleteSsoProvider, getSsoProviders, getSsoSessions, revokeSsoSession, saveSsoProvider } from "@/lib/api";
@@ -147,14 +148,15 @@ export default function SsoPage() {
                     Login URL <code>/api/v1/sso/login/{p.id}</code> · metadata <code>/api/v1/sso/metadata/{p.id}</code>
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => act(() => deleteSsoProvider(p.id), providers.reload)}
-                  className={buttonClass("danger", "sm")}
-                  aria-label={`Delete provider ${p.displayName}`}
+                <ConfirmButton
+                  label={`Delete provider ${p.displayName}`}
+                  consequence="Everyone signed in through it is signed out and can no longer sign in."
+                  confirm="Delete provider"
+                  keep="Keep"
+                  onConfirm={() => act(() => deleteSsoProvider(p.id), () => { providers.reload(); sessions.reload(); })}
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                </ConfirmButton>
               </li>
             ))}
           </ul>
@@ -171,9 +173,16 @@ export default function SsoPage() {
                   </span>
                   <span className="flex items-center gap-3 text-xs text-text-secondary">
                     started {formatDateTime(s.createdAt)} · expires {formatDateTime(s.expiresAt)}
-                    <button type="button" onClick={() => act(() => revokeSsoSession(s.sessionId), sessions.reload)} className={buttonClass("secondary", "sm")}>
-                      Revoke
-                    </button>
+                    <ConfirmButton
+                      variant="secondary"
+                      label={`Sign out ${s.email}`}
+                      consequence="They are signed out now and can sign in again."
+                      confirm="Sign out"
+                      keep="Keep"
+                      onConfirm={() => act(() => revokeSsoSession(s.sessionId), sessions.reload)}
+                    >
+                      Sign out
+                    </ConfirmButton>
                   </span>
                 </li>
               ))}

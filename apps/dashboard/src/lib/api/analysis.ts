@@ -122,20 +122,19 @@ export interface ExplanationOutcome {
   brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
 }
 
+export interface RunCounts {
+  run_id: string;
+  finding_count: number;
+  opportunity_count: number;
+  analyzed_at: string;
+}
+
 export interface RunComparison {
-  comparison: {
-    added_findings: number;
-    removed_findings: number;
-    changed_findings: number;
-    added_opportunities: number;
-    removed_opportunities: number;
-    severity_changes: unknown[];
-    summary: string;
-  };
-  is_first_run?: boolean;
-  /** `run` is the 1-based run number in chronological order. */
-  baseline?: { run?: number; finding_count: number; opportunity_count: number; analyzed_at?: string };
-  current?: { run?: number; finding_count: number; opportunity_count: number; analyzed_at?: string };
+  /** null when the project has one successful run only. */
+  comparison: { finding_delta: number; opportunity_delta: number; summary: string } | null;
+  is_first_run: boolean;
+  current: RunCounts;
+  baseline?: RunCounts;
 }
 
 export interface CategoryCount {
@@ -199,13 +198,12 @@ export async function getAnalysisHistory(): Promise<AnalysisRun[]> {
 }
 
 /**
- * `GET /api/v1/analysis/compare?baseline=<index>` — compares the latest run
- * with an earlier one. `baselineIndex` is 0-based in chronological order
- * (oldest run = 0); omitted, the server uses the previous run. The server
- * compares finding/opportunity counts only.
+ * `GET /api/v1/analysis/compare?baseline=<run id>`: the project's latest
+ * successful run against an earlier successful one (default: the previous).
+ * Counts only: which opportunity was fixed or came back is under Outcomes.
  */
-export function compareWithBaseline(baselineIndex?: number): Promise<RunComparison> {
-  return apiFetch<RunComparison>(`/api/v1/analysis/compare${query({ baseline: baselineIndex })}`);
+export function compareWithBaseline(baselineRunId?: string): Promise<RunComparison> {
+  return apiFetch<RunComparison>(`/api/v1/analysis/compare${query({ baseline: baselineRunId })}`);
 }
 
 /**

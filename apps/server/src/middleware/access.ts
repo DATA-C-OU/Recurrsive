@@ -55,13 +55,14 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/git-credentials',
   '/api/v1/push-hook',
   '/api/v1/audit',
+  // A webhook's address often carries a token (Slack, Teams, Zapier): reading registrations is an admin's too
+  '/api/v1/webhooks',
 ];
 
 /** Mutations under these prefixes require admin (reads require viewer). */
 export const ADMIN_WRITE_PREFIXES: readonly string[] = [
   '/api/v1/config',
   '/api/v1/rules',
-  '/api/v1/webhooks',
   '/api/v1/notifications',
   '/api/v1/production/source',
 ];

@@ -73,6 +73,26 @@ they remain in the git history.
   works on phones.
 - MCP server-backed tools authenticate with an API key and read the server's
   real data, or say what to do when they cannot.
+- Sign-in limits password guessing: failed attempts are counted per account
+  and address, per account and per address over 15 minutes, and past a limit
+  the answer is 429 with `Retry-After`. An unknown username costs the same
+  password hash as a wrong password, so timing does not tell which exist.
+- Account rules the server keeps: one email one account, whatever its case;
+  a conflict is a 409 that says why; the only active admin cannot be demoted,
+  disabled or deleted, and nobody lowers or deletes their own account; an
+  account that signs in through SSO has no password; an SSO sign-in never
+  takes over or doubles a password account; deleting an account ends its
+  sessions, revokes its API keys and frees its username and email.
+- A batch analyses projects, not only server directories: each entry is a
+  project (its slug or ID), a git URL or a directory on the server, chosen
+  from the list of projects in the dashboard. Each row links to its project
+  and shows how many findings and opportunities its analysis found.
+- The audit trail keeps changes and reads apart (`AUDIT_MAX_EVENTS`,
+  `AUDIT_MAX_READS`), so opening pages never pushes who-changed-what out.
+- Actions that cannot be undone take two presses in the dashboard, saying what
+  is lost: deleting a webhook, a schedule or an SSO provider, revoking an
+  invite, removing a repository token or a metrics source, replacing or
+  turning off the push secret, signing out other sessions.
 
 ### Open source
 
@@ -92,9 +112,43 @@ they remain in the git history.
 - Reports labelled the number of opportunities "Total Findings" (the CLI
   relabelled it afterwards); they say "Opportunities". The JSON report no
   longer links a schema at an address that serves none.
+- The PostgreSQL volume of the Compose file and the EasyPanel template was
+  mounted at `/var/lib/postgresql`, one directory above where the PostgreSQL
+  17 image keeps its data: the data went to an anonymous volume and was lost
+  when the container was recreated. It is mounted at
+  `/var/lib/postgresql/data`; the server waits for the database to be healthy.
+- Every signed-in person could read the registered webhooks, whose addresses
+  often carry a token, and the response carried the signing secret's
+  ciphertext. Webhooks are an admin's to read as well as to change, and a
+  response says only whether deliveries are signed. Deleting a webhook removes
+  its delivery log.
+- "Delete user" only disabled the account, keeping its username and email
+  taken. A second account for an email already registered, or an update to a
+  taken username or email, answered 500; deciding on an opportunity of a
+  project never analysed answered 500.
+- Editing a project could point it at a repository that is already another
+  project.
+- A SARIF export ignored its scope and reported a record count for something
+  it did not hold; the system map's CSV export was unquoted, and no CSV cell
+  can be read as a formula by a spreadsheet any more.
+- Comparing runs reported the net difference in counts as findings "added"
+  and "resolved", and offered failed runs (zero findings) as baselines. It
+  compares the latest successful run with an earlier successful one, by its
+  ID, and gives the counts and their difference.
+- A failed load of the projects was shown as an empty workspace ("No project",
+  "Add a project first"); it is shown as the failure, with a retry.
+- Someone signed in who opened an invite link was sent to the dashboard
+  without a word; the page says the invite creates a new account and offers to
+  sign out.
+- The website kept animating for people who ask for reduced motion.
+- Production refuses to start when `JWT_SECRET` and `SECRETS_ENCRYPTION_KEY`
+  are one value, or when `DATABASE_URL` holds a template placeholder, no
+  password or a default one.
 
 ### Removed
 
+- `GET /api/v1/findings/page`: nothing called it, and it gave every finding a
+  status and an assignee that nothing records.
 - Simulations, forecasting, multi-agent debate, the plugin marketplace,
   multi-tenancy, data masking, GraphQL and the Apache AGE backend: they
   returned invented data or did nothing.

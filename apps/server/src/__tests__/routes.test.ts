@@ -983,9 +983,12 @@ describe ('Batch endpoints', () => {
       payload: { projects: ['/project-a', '/project-b'] },
     });
     expect(res.statusCode).toBe(202);
-    const body = res.json();
+    const body = res.json().data;
     expect(body.batch_id).toBeDefined();
-    expect(body.projects).toHaveLength(2);
+    expect(body.projects).toEqual([
+      { target: '/project-a', status: 'pending', started_at: null, completed_at: null },
+      { target: '/project-b', status: 'pending', started_at: null, completed_at: null },
+    ]);
     expect(body.status).toBe('pending');
   });
 

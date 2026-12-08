@@ -12,6 +12,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { ConfirmButton } from '@/components/confirm-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
@@ -111,9 +112,15 @@ function RepositoryAccessPanel() {
                     as {c.username} · saved {formatDateTime(c.updatedAt)} by {c.createdBy} · last used {c.lastUsedAt ? formatDateTime(c.lastUsedAt) : 'never'}
                   </span>
                 </span>
-                <button type="button" onClick={() => remove(c.host)} className={buttonClass('danger', 'sm')} aria-label={`Remove the token for ${c.host}`}>
+                <ConfirmButton
+                  label={`Remove the token for ${c.host}`}
+                  consequence="Private repositories on this host can no longer be fetched."
+                  confirm="Remove token"
+                  keep="Keep"
+                  onConfirm={() => remove(c.host)}
+                >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                </ConfirmButton>
               </li>
             ))}
           </ul>
@@ -186,13 +193,32 @@ function PushHookPanel() {
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={generate} className={buttonClass('primary', 'sm')}>
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                {info.configured ? 'Generate a new secret' : 'Generate secret and turn on'}
-              </button>
-              {info.configured && (
-                <button type="button" onClick={turnOff} className={buttonClass('secondary', 'sm')}>
-                  Turn off
+              {info.configured ? (
+                <>
+                  <ConfirmButton
+                    variant="secondary"
+                    consequence="The current secret stops working: pushes are refused until GitHub has the new one."
+                    confirm="Generate a new secret"
+                    keep="Keep the current one"
+                    onConfirm={generate}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    Generate a new secret
+                  </ConfirmButton>
+                  <ConfirmButton
+                    variant="secondary"
+                    consequence="Pushes stop re-analysing projects, and the delivery log is cleared."
+                    confirm="Turn off"
+                    keep="Keep it on"
+                    onConfirm={turnOff}
+                  >
+                    Turn off
+                  </ConfirmButton>
+                </>
+              ) : (
+                <button type="button" onClick={generate} className={buttonClass('primary', 'sm')}>
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  Generate secret and turn on
                 </button>
               )}
             </div>

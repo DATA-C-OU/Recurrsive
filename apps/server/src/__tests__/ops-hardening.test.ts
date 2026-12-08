@@ -50,11 +50,11 @@ describe('after a restart', () => {
     await store.set('schedule_runs', 'run-int', { id: 'run-int', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'generating', format: 'html', completedAt: null, error: null, files: [] });
     await store.set('schedule_runs', 'run-done', { id: 'run-done', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'completed', format: 'html', completedAt: '2026-12-01T00:00:00.000Z', error: null, files: [] });
     await store.set('batches', 'batch-int', {
-      batch_id: 'batch-int', status: 'running', created_at: '2026-12-01T00:00:00.000Z', completed_at: null, options: {},
+      batch_id: 'batch-int', status: 'running', created_at: '2026-12-01T00:00:00.000Z', completed_at: null,
       projects: [
-        { path: '/a', status: 'completed', started_at: null, completed_at: '2026-12-01T00:01:00.000Z' },
-        { path: '/b', status: 'running', started_at: null, completed_at: null },
-        { path: '/c', status: 'pending', started_at: null, completed_at: null },
+        { target: '/a', status: 'completed', started_at: null, completed_at: '2026-12-01T00:01:00.000Z' },
+        { target: '/b', status: 'running', started_at: null, completed_at: null },
+        { target: '/c', status: 'pending', started_at: null, completed_at: null },
       ],
     });
     const stale = join(cloneDir, 'stale0000000');
@@ -94,7 +94,7 @@ describe('batches', () => {
     for (let i = 0; i < 2; i++) {
       const res = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: admin, payload: { projects: [dir] } });
       expect(res.statusCode, res.body).toBe(202);
-      ids.add(res.json().batch_id as string);
+      ids.add(res.json().data.batch_id as string);
     }
     expect(ids.size).toBe(2);
     for (const id of ids) expect(id).toMatch(/^batch_[0-9a-f-]{36}$/);

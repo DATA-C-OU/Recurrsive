@@ -65,7 +65,9 @@ type Filters = NonNullable<ExportRequest['filters']>;
 
 /** One CSV cell (RFC 4180): quoted when it holds a comma, quote or line break. */
 function csvCell(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  // Names come from the analysed repository: text a spreadsheet would run as a formula is kept as text
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -101,7 +103,9 @@ function exportData(state: ServerState, filters: Filters = {}) {
   };
 }
 
-function recordCount(data: NonNullable<ReturnType<typeof exportData>>, scope: ExportScope): number {
+function recordCount(data: NonNullable<ReturnType<typeof exportData>>, format: ExportFormat, scope: ExportScope): number {
+  // SARIF holds the opportunities (one result per location), whatever else was analysed
+  if (format === 'sarif') return data.opportunities.length;
   const health = data.health ? 1 : 0;
   return scope === 'findings' ? data.findings.length
     : scope === 'opportunities' ? data.opportunities.length
@@ -217,16 +221,24 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
+      if (format === 'sarif' && scope !== 'opportunities' && scope !== 'all') {
+        return reply.status(400).send({
+          error: 'Invalid scope',
+          message: 'SARIF holds opportunities (one result per location). Use scope "opportunities", or another format for findings or health.',
+        });
+      }
+
       const data = exportData(state, filters ?? {});
       if (!data) return sendNoAnalysis(reply);
       const exportId = `exp_${generateId().slice(0, 8)}`;
       const record: ExportRecord = {
         export_id: exportId,
         format,
-        scope,
+        // What the file holds: a SARIF export is the opportunities
+        scope: format === 'sarif' ? 'opportunities' : scope,
         status: 'completed',
         download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount(data, scope),
+        record_count: recordCount(data, format, scope),
         generated_at: nowISO(),
         ...(filters && Object.keys(filters).length > 0 ? { filters: filters as Record<string, string> } : {}),
         project: { id: state.getProjectId(), name: data.project },
@@ -427,9 +439,14 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
             break;
 
           case 'csv': {
-            const entityRows = allEntities.map((e) => `entity,${e.id},${e.name},${e.type},${e.qualified_name}`);
-            const relRows = allRels.map((r) => `relationship,${r.id},${r.source_id},${r.target_id},${r.type}`);
-            content = ['kind,id,col1,col2,col3', ...entityRows, ...relRows].join('\n');
+            // Two tables in one file, each under its own header
+            content = csv([
+              ['kind', 'id', 'name', 'type', 'qualified_name'],
+              ...allEntities.map((e) => ['entity', e.id, e.name, e.type, e.qualified_name]),
+            ]) + '\r\n' + csv([
+              ['kind', 'id', 'source_id', 'target_id', 'type'],
+              ...allRels.map((r) => ['relationship', r.id, r.source_id, r.target_id, r.type]),
+            ]);
             contentType = 'text/csv; charset=utf-8';
             ext = 'csv';
             break;
@@ -511,10 +528,10 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
       const record: ExportRecord = {
         export_id: exportId,
         format,
-        scope: 'all',
+        scope: format === 'sarif' ? 'opportunities' : 'all',
         status: 'completed',
         download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount(data, 'all'),
+        record_count: recordCount(data, format, 'all'),
         generated_at: generatedAt,
         project: { id: state.getProjectId(), name: data.project },
       };

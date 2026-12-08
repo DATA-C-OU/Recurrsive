@@ -9,6 +9,7 @@
 import { useState, type FormEvent } from 'react';
 import { LogOut } from 'lucide-react';
 import { Section, buttonClass, inputClass } from '@/components/page';
+import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import { changePassword, getSessions, revokeOtherSessions, revokeSession } from '@/lib/api';
@@ -108,19 +109,21 @@ export function SessionsPanel() {
       title="Active sessions"
       description="Where your account is signed in. Signing out of this browser uses Sign out in the account menu."
       actions={
-        <button
-          type="button"
-          onClick={() =>
+        <ConfirmButton
+          variant="secondary"
+          consequence="Every other browser and device signed in to your account is signed out."
+          confirm="Sign out everywhere else"
+          keep="Cancel"
+          onConfirm={() =>
             act(async () => {
               const r = await revokeOtherSessions();
               return `Signed out ${r.revoked} other session${r.revoked === 1 ? '' : 's'}.`;
             })
           }
-          className={buttonClass('secondary', 'sm')}
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Sign out everywhere else
-        </button>
+        </ConfirmButton>
       }
     >
       <Feedback result={result} />

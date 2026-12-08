@@ -41,12 +41,16 @@ describe('SSO', () => {
 
 describe('/health', () => {
   it('says nothing about projects and is not audited', async () => {
-    const before = (await store.all('audit_events')).length;
+    const audited = async () => (await store.all('audit_events')).length + (await store.all('audit_reads')).length;
+    const before = await audited();
     const res = await app.inject({ method: 'GET', url: '/health?project=does-not-exist' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ status: 'ok' });
     expect(res.body).not.toMatch(/does-not-exist|No project/);
-    expect((await store.all('audit_events')).length).toBe(before);
+    expect(await audited()).toBe(before);
+    // ...while any other read is
+    await app.inject({ method: 'GET', url: '/api/v1/no-such-endpoint' });
+    expect(await audited()).toBe(before + 1);
   });
 });
 

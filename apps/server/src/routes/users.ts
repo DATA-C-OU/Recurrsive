@@ -10,12 +10,14 @@
  * @packageDocumentation
  */
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import * as S from '../schemas.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
+import type { AuthUser } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import {
+  AccountConflictError,
   createUser,
   findUserById,
   listUsers,
@@ -23,9 +25,14 @@ import {
   deleteUser,
   resetUserPassword,
 } from '../middleware/users.js';
-import type { CreateUserInput, UpdateUserInput } from '../middleware/users.js';
+import type { CreateUserInput, PublicUser, UpdateUserInput } from '../middleware/users.js';
 
 const logger = createLogger({ context: { component: 'server:routes:users' } });
+
+/** A change the accounts do not allow as they stand: 409 with the reason and its code. */
+function conflict(reply: FastifyReply, err: AccountConflictError) {
+  return reply.status(409).send({ error: 'Conflict', message: err.message, code: err.code });
+}
 
 // ---------------------------------------------------------------------------
 // Request body/param types
@@ -138,16 +145,9 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       logger.info(`Admin created user '${username}'`);
       return reply.status(201).send({ data: user });
     } catch (err) {
-      if (err instanceof Error && err.message.includes('already taken')) {
-        return reply.status(409).send({
-          error: 'Conflict',
-          message: err.message,
-        });
-      }
-      return reply.status(500).send({
-        error: 'Internal Server Error',
-        message: err instanceof Error ? err.message : 'Failed to create user',
-      });
+      if (err instanceof AccountConflictError) return conflict(reply, err);
+      logger.error('Failed to create user', { error: err });
+      return reply.status(500).send({ error: 'Internal Server Error', message: 'Failed to create user.' });
     }
   });
 
@@ -182,6 +182,13 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params;
       const updates = request.body as Partial<UpdateUserInput>;
 
+      // Another admin changes an admin's own role or status: nobody removes their own access by a slip
+      const self = (request as typeof request & { user?: AuthUser }).user;
+      const lowersSelf = (updates.role !== undefined && updates.role !== 'admin') || (updates.status !== undefined && updates.status !== 'active');
+      if (self?.id === id && lowersSelf) {
+        return conflict(reply, new AccountConflictError('You cannot change your own role or disable your own account. Another admin can.', 'OWN_ACCOUNT'));
+      }
+
       const user = await updateUser(id, updates);
       if (!user) {
         return reply.status(404).send({
@@ -193,6 +200,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       logger.info(`Admin updated user '${id}'`);
       return reply.status(200).send({ data: user });
     } catch (err) {
+      if (err instanceof AccountConflictError) return conflict(reply, err);
       logger.error('Failed to update user', { error: err });
       return reply.status(500).send({ error: 'Internal server error', message: 'Failed to update user.' });
     }
@@ -203,7 +211,8 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   // ─────────────────────────────────────────────────────────────────────────
 
   /**
-   * Soft-delete a user (set status to 'disabled').
+   * Delete a user: sessions ended, API keys revoked, username and email
+   * freed. (Disabling, which keeps the account, is `PUT` with `status`.)
    *
    * Requires admin role.
    */
@@ -211,20 +220,21 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [authMiddleware, requireRole('admin')],
   }, async (request, reply) => {
     const { id } = request.params;
-    const deleted = await deleteUser(id);
-
-    if (!deleted) {
-      return reply.status(404).send({
-        error: 'Not Found',
-        message: 'User not found',
-      });
+    const self = (request as typeof request & { user?: AuthUser }).user;
+    if (self?.id === id) {
+      return conflict(reply, new AccountConflictError('You cannot delete your own account. Another admin can.', 'OWN_ACCOUNT'));
+    }
+    try {
+      if (!(await deleteUser(id))) {
+        return reply.status(404).send({ error: 'Not Found', message: 'User not found' });
+      }
+    } catch (err) {
+      if (err instanceof AccountConflictError) return conflict(reply, err);
+      throw err;
     }
 
-    logger.info(`Admin disabled user '${id}'`);
-    return reply.status(200).send({
-      data: { id },
-      message: 'User has been disabled',
-    });
+    logger.info(`Admin deleted user '${id}'`);
+    return reply.status(200).send({ data: { id }, message: 'User deleted' });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -253,7 +263,13 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    const user = await resetUserPassword(id, password);
+    let user: PublicUser | null;
+    try {
+      user = await resetUserPassword(id, password);
+    } catch (err) {
+      if (err instanceof AccountConflictError) return conflict(reply, err);
+      throw err;
+    }
     if (!user) {
       return reply.status(404).send({
         error: 'Not Found',

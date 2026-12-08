@@ -65,6 +65,14 @@ export interface WebhookRegistration {
   failure_count: number;
 }
 
+/** A registration as the API returns it: whether deliveries are signed, never the secret or its ciphertext. */
+export type PublicWebhook = Omit<WebhookRegistration, 'secretEnc'> & { signed: boolean };
+
+export function publicWebhook(hook: WebhookRegistration): PublicWebhook {
+  const { secretEnc, ...rest } = hook;
+  return { ...rest, signed: Boolean(secretEnc) };
+}
+
 /** Event payload for webhook delivery. */
 export interface WebhookPayload {
   /** Event type that triggered the webhook. */
@@ -318,10 +326,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     const hooks = await store.all<WebhookRegistration>('webhooks');
 
     return reply.status(200).send({
-      data: hooks.map((h) => ({
-        ...h,
-        secret: h.secretEnc ? '***' : undefined, // never expose secrets
-      })),
+      data: hooks.map(publicWebhook),
       total: hooks.length,
     });
   });
@@ -392,10 +397,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     await store.set('webhooks', id, hook);
 
     return reply.status(201).send({
-      data: {
-        ...hook,
-        secret: hook.secretEnc ? '***' : undefined,
-      },
+      data: publicWebhook(hook),
     });
   });
 
@@ -418,6 +420,10 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       }
 
       await store.delete('webhooks', id);
+      // Its delivery log goes with it
+      for (const [entryId, entry] of await store.entries<DeliveryLogEntry>('webhook_deliveries')) {
+        if (entry.webhook_id === id) await store.delete('webhook_deliveries', entryId);
+      }
 
       return reply.status(200).send({
         data: { id, deleted: true },
@@ -476,10 +482,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     await store.set('webhooks', id, hook);
 
     return reply.status(200).send({
-      data: {
-        ...hook,
-        secret: hook.secretEnc ? '***' : undefined,
-      },
+      data: publicWebhook(hook),
     });
   });
 

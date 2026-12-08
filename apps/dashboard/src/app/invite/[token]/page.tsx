@@ -12,6 +12,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useApi } from '@/hooks/useApi';
 import { useRouteParam } from '@/hooks/useRouteParam';
@@ -40,7 +41,8 @@ async function readMessage(res: Response): Promise<string> {
 
 export default function AcceptInvitePage() {
   const token = useRouteParam('token');
-  const { refresh } = useAuth();
+  const router = useRouter();
+  const { user, refresh, logout } = useAuth();
   const invite = useApi(() => validateInvite(token), [token]);
 
   const [username, setUsername] = useState('');
@@ -49,6 +51,8 @@ export default function AcceptInvitePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  /** This page just created the account that is now signed in. */
+  const [accepted, setAccepted] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -78,8 +82,10 @@ export default function AcceptInvitePage() {
         setSubmitError(await readMessage(res));
         return;
       }
-      // The session cookie is set; AuthGuard moves the signed-in user to the dashboard.
+      // The session cookie is set: the new account is signed in
+      setAccepted(true);
       await refresh();
+      router.replace('/');
     } catch (err) {
       setSubmitError(err instanceof Error ? `Network error: ${err.message}` : 'Network error');
     } finally {
@@ -90,7 +96,25 @@ export default function AcceptInvitePage() {
   return (
     <AuthCard subtitle="You have been invited to join Recurrsive">
       <DataView state={invite} loadingLabel="Checking your invite…" errorTitle="This invite link cannot be used">
-        {(info) => (
+        {(info) =>
+          user && !accepted ? (
+            // Someone signed in opened the link: the invite makes a new account, it does not change theirs
+            <div className="space-y-4" data-testid="invite-signed-in">
+              <h2 className="text-lg font-semibold text-text-primary">You are signed in as {user.username}</h2>
+              <p className="text-sm text-text-secondary">
+                This invite creates a new account for <span className="font-medium text-text-primary">{info.email}</span> with the{' '}
+                <span className="font-medium text-text-primary">{info.role}</span> role. To accept it, sign out first; your own account stays as it is.
+              </p>
+              <button type="button" onClick={() => void logout()} className={authButtonClass}>
+                Sign out and accept the invite
+              </button>
+              <p className="text-center text-sm text-text-secondary">
+                <Link href="/" className="text-blue-300 hover:underline">
+                  Stay signed in and go to the dashboard
+                </Link>
+              </p>
+            </div>
+          ) : (
           <>
             <h2 className="mb-2 text-lg font-semibold text-text-primary">Create your account</h2>
             <p className="mb-6 text-sm text-text-secondary">
@@ -152,7 +176,8 @@ export default function AcceptInvitePage() {
               </button>
             </form>
           </>
-        )}
+          )
+        }
       </DataView>
       {invite.error && (
         <p className="mt-4 text-center text-sm">

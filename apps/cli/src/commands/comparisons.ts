@@ -17,7 +17,7 @@
 import type { Command } from 'commander';
 import { apiGet } from '../config.js';
 import { reportApiError } from '../api-errors.js';
-import { header, info, error, dim, table, bold, green, red } from '../output/terminal.js';
+import { header, info, error, dim, table, green, red } from '../output/terminal.js';
 
 /** `GET /api/v1/analysis/history` item. */
 interface AnalysisRun {
@@ -33,7 +33,7 @@ interface AnalysisRun {
 }
 
 interface RunCounts {
-  run?: number;
+  run_id: string;
   finding_count: number;
   opportunity_count: number;
   analyzed_at: string;
@@ -41,7 +41,8 @@ interface RunCounts {
 
 /** `GET /api/v1/analysis/compare` data. */
 interface CompareResult {
-  comparison: { summary: string; [k: string]: unknown };
+  /** null when the project has one successful run only. */
+  comparison: { finding_delta: number; opportunity_delta: number; summary: string } | null;
   is_first_run: boolean;
   current: RunCounts;
   baseline?: RunCounts;
@@ -99,48 +100,60 @@ export function registerComparisonsCommand(program: Command): void {
   // ── comparisons diff ───────────────────────────────────────────────
   comparisons
     .command('diff')
-    .description('Compare the latest run with a baseline run (default: the previous run)')
+    .description('Compare the latest successful run with an earlier successful one (default: the previous)')
     .option('--baseline <run>', 'Baseline run number as shown by `comparisons list`')
     .option('--json', 'Output as JSON')
     .action(async (opts: { baseline?: string; json?: boolean }) => {
-      let query = '';
-      if (opts.baseline !== undefined) {
-        const run = parseInt(opts.baseline, 10);
-        if (!Number.isInteger(run) || run < 1) {
-          error('--baseline must be a run number (1 = oldest).');
-          process.exitCode = 1;
-          return;
-        }
-        query = `?baseline=${run - 1}`;
-      }
       let result: CompareResult;
+      let runs: AnalysisRun[] = [];
       try {
+        // Run numbers are the list's (1 = oldest); the server names a run by its ID
+        runs = await apiGet<AnalysisRun[]>('/api/v1/analysis/history');
+        let query = '';
+        if (opts.baseline !== undefined) {
+          const run = parseInt(opts.baseline, 10);
+          const chosen = Number.isInteger(run) && run >= 1 ? runs[runs.length - run] : undefined;
+          if (!chosen) {
+            error(`--baseline must be a run number from \`comparisons list\` (1 = oldest, ${runs.length} = newest).`);
+            process.exitCode = 1;
+            return;
+          }
+          if (chosen.status !== 'success') {
+            error(`Run ${run} failed, so it found nothing to compare with. Choose a successful run.`);
+            process.exitCode = 1;
+            return;
+          }
+          query = `?baseline=${encodeURIComponent(chosen.id)}`;
+        }
         result = await apiGet<CompareResult>(`/api/v1/analysis/compare${query}`);
       } catch (err) {
         reportApiError('Could not compare runs', err);
         return;
       }
+      const numberOf = (id: string): string => {
+        const i = runs.findIndex((r) => r.id === id);
+        return i < 0 ? '?' : String(runs.length - i);
+      };
       if (opts.json) {
         console.log(JSON.stringify(result, null, 2));
         return;
       }
       header('Run Comparison');
-      if (result.is_first_run || !result.baseline) {
-        info(`Only one run so far: ${result.current.finding_count} findings, ${result.current.opportunity_count} opportunities (${dim(result.current.analyzed_at)}).`);
+      if (!result.comparison || !result.baseline) {
+        info(`Only one successful run so far: ${result.current.finding_count} findings, ${result.current.opportunity_count} opportunities (${dim(result.current.analyzed_at)}).`);
         return;
       }
       const b = result.baseline;
       const c = result.current;
       console.log(table(
-        ['', `Run ${b.run ?? '?'} (baseline)`, `Run ${c.run ?? '?'} (latest)`, 'Change'],
+        ['', `Run ${numberOf(b.run_id)} (baseline)`, `Run ${numberOf(c.run_id)} (latest)`, 'Change'],
         [
-          ['Findings', String(b.finding_count), String(c.finding_count), delta(c.finding_count - b.finding_count)],
-          ['Opportunities', String(b.opportunity_count), String(c.opportunity_count), delta(c.opportunity_count - b.opportunity_count)],
+          ['Findings', String(b.finding_count), String(c.finding_count), delta(result.comparison.finding_delta)],
+          ['Opportunities', String(b.opportunity_count), String(c.opportunity_count), delta(result.comparison.opportunity_delta)],
           ['Analyzed at', dim(b.analyzed_at), dim(c.analyzed_at), ''],
         ],
       ));
       console.log('');
-      info(`${bold('Server summary:')} ${result.comparison.summary}`);
-      info(dim('Counts are compared per run; individual findings are not matched across runs.'));
+      info(dim('Counts per run; findings are not matched across runs. What re-analysis confirmed fixed is on each opportunity (`recurrsive opportunities`).'));
     });
 }

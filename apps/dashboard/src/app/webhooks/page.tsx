@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Send, Trash2 } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {
@@ -16,8 +17,6 @@ import {
   type WebhookEventType,
 } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
-import { useAuth } from "@/lib/auth-context";
-import { hasRole } from "@/lib/navigation";
 import { formatDateTime } from "@/lib/format";
 
 function NewWebhookForm({ events, onDone }: { events: WebhookEventType[]; onDone: () => void }) {
@@ -93,7 +92,7 @@ function NewWebhookForm({ events, onDone }: { events: WebhookEventType[]; onDone
   );
 }
 
-function WebhookRow({ webhook: w, canEdit, onChanged }: { webhook: Webhook; canEdit: boolean; onChanged: () => void }) {
+function WebhookRow({ webhook: w, onChanged }: { webhook: Webhook; onChanged: () => void }) {
   const [showDeliveries, setShowDeliveries] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,7 +133,7 @@ function WebhookRow({ webhook: w, canEdit, onChanged }: { webhook: Webhook; canE
         <div className="min-w-0">
           <p className="break-all text-sm font-semibold text-text-primary">{w.url}</p>
           <p className="text-xs text-text-secondary">
-            {w.active ? "active" : "inactive"} · {w.events.join(", ")} · {w.delivery_count} deliveries, {w.failure_count} failed · created{" "}
+            {w.active ? "active" : "inactive"} · {w.signed ? "signed" : "unsigned"} · {w.events.join(", ")} · {w.delivery_count} deliveries, {w.failure_count} failed · created{" "}
             {formatDateTime(w.created_at)}
           </p>
         </div>
@@ -142,17 +141,20 @@ function WebhookRow({ webhook: w, canEdit, onChanged }: { webhook: Webhook; canE
           <button type="button" onClick={() => setShowDeliveries((s) => !s)} aria-expanded={showDeliveries} className={buttonClass("secondary", "sm")}>
             Deliveries
           </button>
-          {canEdit && (
-            <>
-              <button type="button" disabled={busy} onClick={test} className={buttonClass("secondary", "sm")}>
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                Test
-              </button>
-              <button type="button" disabled={busy} onClick={remove} className={buttonClass("danger", "sm")} aria-label={`Delete webhook ${w.url}`}>
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </>
-          )}
+          <button type="button" disabled={busy} onClick={test} className={buttonClass("secondary", "sm")}>
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            Test
+          </button>
+          <ConfirmButton
+            label={`Delete webhook ${w.url}`}
+            consequence="Its events stop being delivered and its delivery log is removed."
+            confirm="Delete webhook"
+            keep="Keep"
+            disabled={busy}
+            onConfirm={remove}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </ConfirmButton>
         </div>
       </div>
       {message && (
@@ -188,8 +190,6 @@ function WebhookRow({ webhook: w, canEdit, onChanged }: { webhook: Webhook; canE
 }
 
 export default function WebhooksPage() {
-  const { user } = useAuth();
-  const canEdit = hasRole(user?.role, "admin");
   const [creating, setCreating] = useState(false);
   const webhooks = useApi(() => getWebhooks(), []);
   const events = useApi(() => getWebhookEventTypes(), []);
@@ -197,9 +197,9 @@ export default function WebhooksPage() {
   return (
     <Page
       title="Webhooks"
-      subtitle="HTTP callbacks for analysis and policy events"
+      subtitle="HTTP callbacks when an analysis finishes or fails, opportunities appear or change, and a fix is confirmed or comes back. Admins only: an address often carries a token."
       actions={
-        canEdit && !creating ? (
+        !creating ? (
           <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             New webhook
@@ -224,7 +224,7 @@ export default function WebhooksPage() {
         {(list) => (
           <ul className="space-y-3">
             {list.map((w) => (
-              <WebhookRow key={w.id} webhook={w} canEdit={canEdit} onChanged={webhooks.reload} />
+              <WebhookRow key={w.id} webhook={w} onChanged={webhooks.reload} />
             ))}
           </ul>
         )}

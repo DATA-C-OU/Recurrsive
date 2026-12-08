@@ -4,7 +4,7 @@
  * Batch analysis on the Recurrsive server. Server-backed: needs
  * RECURRSIVE_API_URL and an analyst's (or admin's) credentials.
  *
- * - `start_batch_analysis` — analyse up to 10 directories on the server, one after another
+ * - `start_batch_analysis` — analyse up to 10 projects (a project there, a git URL or a server directory), one after another
  * - `get_batch_status` — the status of a batch and of each of its projects
  *
  * @packageDocumentation
@@ -23,17 +23,17 @@ import { jsonResult } from './result.js';
 export function registerBatchTools(server: McpServer): void {
   server.tool(
     'start_batch_analysis',
-    'Start a batch analysis on the Recurrsive server: up to 10 directories on the server\'s own file system, ' +
-    'analysed one after another. Each path must be under a directory the server allows (RECURRSIVE_ALLOWED_PATHS); ' +
-    'a path that is not fails with the reason. Each path becomes its own project, with its own results and history; ' +
-    'the other server tools read the project RECURRSIVE_PROJECT names (needed once the server has several). ' +
-    'Returns the batch ID for get_batch_status.',
+    'Start a batch analysis on the Recurrsive server: up to 10 projects analysed one after another. Each entry ' +
+    'names a project on the server (its slug or ID), a git URL, or a directory on the server\'s own file system ' +
+    '(under RECURRSIVE_ALLOWED_PATHS). A git URL or directory that is not a project yet becomes one, with its own ' +
+    'results and history; the other server tools read the project RECURRSIVE_PROJECT names (needed once the server ' +
+    'has several). Requires an analyst\'s or admin\'s API key. Returns the batch for get_batch_status.',
     {
       projects: z
-        .array(z.string().min(1).describe('Absolute path of a project directory on the server'))
+        .array(z.string().min(1).describe('A project\'s slug or ID, a git URL, or an absolute directory on the server'))
         .min(1)
         .max(10)
-        .describe('Project directories to analyse, in order (at most 10)'),
+        .describe('What to analyse, in order (at most 10)'),
     },
     async ({ projects }) => {
       try {
@@ -48,9 +48,10 @@ export function registerBatchTools(server: McpServer): void {
   server.tool(
     'get_batch_status',
     'Get a batch analysis from the Recurrsive server: its status (pending, running, completed, partial or failed) ' +
-    'and each project\'s status, start and end times and error.',
+    'and for each entry: what was asked for, the project it is on the server, its status, start and end times, ' +
+    'the findings and opportunities its analysis found, and its error if it failed.',
     {
-      batch_id: z.string().min(1).describe('Batch ID returned by start_batch_analysis, e.g. batch_000001'),
+      batch_id: z.string().min(1).describe('The batch_id start_batch_analysis returned'),
     },
     async ({ batch_id }) => {
       try {

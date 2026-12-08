@@ -54,7 +54,7 @@ const project = {
 };
 const neverAnalysed = { ...project, id: 'b1', name: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null };
 const webhook = {
-  id: 'wh_000d64b8e2972c28', url: 'https://example.com/hook', events: ['analysis.complete'], active: true,
+  id: 'wh_000d64b8e2972c28', url: 'https://example.com/hook', events: ['analysis.complete'], active: true, signed: false,
   created_at: '2026-11-27T20:32:31.865Z', delivery_count: 0, failure_count: 0,
 };
 const auditEvent = {
@@ -128,33 +128,45 @@ describe('analytics', () => {
 // ── batch ──────────────────────────────────────────────────────────────────
 
 describe('batch', () => {
-  it('run posts absolute paths to /api/v1/batch/analyze', async () => {
-    api.on('POST /api/v1/batch/analyze', { status: 202, body: { batch_id: 'batch_000001', status: 'pending', projects: [{ path: '/srv/a', status: 'pending' }] } });
-    const { output } = await run('batch', 'run', '/srv/a');
-    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/batch/analyze', body: { projects: ['/srv/a'] } });
+  it('run posts what it is given (a project, a git URL, a server directory) to /api/v1/batch/analyze', async () => {
+    api.on('POST /api/v1/batch/analyze', { status: 202, body: { data: { batch_id: 'batch_000001', status: 'pending', created_at: 'x', completed_at: null, projects: [
+      { target: 'chatbot-ui', status: 'pending', started_at: null, completed_at: null },
+      { target: 'https://example.com/r.git', status: 'pending', started_at: null, completed_at: null },
+      { target: '/srv/a', status: 'pending', started_at: null, completed_at: null },
+    ] } } });
+    const { output } = await run('batch', 'run', 'chatbot-ui', 'https://example.com/r.git', '/srv/a');
+    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/batch/analyze', body: { projects: ['chatbot-ui', 'https://example.com/r.git', '/srv/a'] } });
     expect(output).toContain('batch_000001');
+    expect(output).toContain('https://example.com/r.git');
   });
 
-  it('refuses a relative path: the server reads the paths, not this machine', async () => {
-    const { output } = await run('batch', 'run', 'src/app');
+  it('refuses a path relative to this machine: the server reads directories, not this machine', async () => {
+    for (const relative of ['./src/app', '../other', '.']) {
+      const { output, exitCode } = await run('batch', 'run', relative);
+      expect(output).toContain(`(not: ${relative})`);
+      expect(exitCode).toBe(1);
+    }
     expect(api.requests).toHaveLength(0);
-    expect(output).toMatch(/absolute paths under its RECURRSIVE_ALLOWED_PATHS \(not: src\/app\)/);
   });
 
-  it('status reads /api/v1/batch/status/{id} and shows per-project errors', async () => {
+  it('status reads /api/v1/batch/status/{id} and shows each project, what its analysis found, and errors', async () => {
     api.on('GET /api/v1/batch/status/batch_000002', {
-      body: { data: { batch_id: 'batch_000002', status: 'partial', options: {}, created_at: '2026-11-27T20:43:39.592Z', completed_at: '2026-11-27T20:43:39.630Z', projects: [
-        { path: '/srv/a', status: 'completed', started_at: null, completed_at: null },
-        { path: '/outside', status: 'failed', started_at: null, completed_at: null, error: 'Path "/outside" is not in the allowed directories.' },
+      body: { data: { batch_id: 'batch_000002', status: 'partial', created_at: '2026-11-27T20:43:39.592Z', completed_at: '2026-11-27T20:43:39.630Z', projects: [
+        { target: 'sample', project: { id: 'p1', slug: 'sample', name: 'Sample app' }, status: 'completed', started_at: null, completed_at: null, findings_count: 31, opportunities_count: 12 },
+        { target: '/outside', status: 'failed', started_at: null, completed_at: null, error: 'Path "/outside" is not in the allowed directories.' },
       ] } },
     });
-    const { output } = await run('batch', 'status', 'batch_000002');
+    const { output, exitCode } = await run('batch', 'status', 'batch_000002');
     expect(output).toContain('partial');
+    expect(output).toContain('Sample app (sample)');
+    expect(output).toMatch(/completed\W+31\W+12/);
+    expect(output).toContain('/outside');
     expect(output).toContain('not in the allowed directories');
+    expect(exitCode).toBe(0);
   });
 
   it('history reads /api/v1/batch/history', async () => {
-    api.on('GET /api/v1/batch/history', { body: { data: [{ batch_id: 'batch_000001', status: 'completed', projects: [{ path: '/srv/a', status: 'completed' }], options: {}, created_at: 'x', completed_at: 'y' }], total: 1 } });
+    api.on('GET /api/v1/batch/history', { body: { data: [{ batch_id: 'batch_000001', status: 'completed', projects: [{ target: '/srv/a', status: 'completed' }], created_at: 'x', completed_at: 'y' }], total: 1 } });
     const { output } = await run('batch', 'history');
     expect(output).toContain('batch_000001');
   });
@@ -253,17 +265,37 @@ describe('comparisons', () => {
     expect(JSON.parse(output)).toHaveLength(2);
   });
 
-  it('diff maps --baseline <run> to the server\'s 0-based baseline index', async () => {
+  const twoRuns = { body: { data: [
+    { id: 'r3', startedAt: '2026-11-27T20:40:00.000Z', completedAt: 'x', durationMs: 46, findingCount: 27, opportunityCount: 27, includeReasoning: false, status: 'success', error: null },
+    { id: 'r2', startedAt: '2026-11-27T20:32:31.817Z', completedAt: null, durationMs: 5, findingCount: 0, opportunityCount: 0, includeReasoning: false, status: 'error', error: 'clone failed' },
+    { id: 'r1', startedAt: '2026-11-27T20:26:28.483Z', completedAt: 'x', durationMs: 129, findingCount: 31, opportunityCount: 28, includeReasoning: false, status: 'success', error: null },
+  ], total: 3 } };
+
+  it('diff names the baseline run by its ID and shows the server\'s differences', async () => {
+    api.on('GET /api/v1/analysis/history', twoRuns);
     api.on('GET /api/v1/analysis/compare', { body: { data: {
-      comparison: { added_findings: 0, removed_findings: 4, changed_findings: 0, added_opportunities: 0, removed_opportunities: 1, severity_changes: [], summary: 'Compared run #2 against run #1. 4 finding(s) resolved.' },
+      comparison: { finding_delta: -4, opportunity_delta: -1, summary: 'Findings 31 → 27 (-4), opportunities 28 → 27 (-1).' },
       is_first_run: false,
-      current: { run: 2, finding_count: 27, opportunity_count: 27, analyzed_at: 'b' },
-      baseline: { run: 1, finding_count: 31, opportunity_count: 28, analyzed_at: 'a' },
+      current: { run_id: 'r3', finding_count: 27, opportunity_count: 27, analyzed_at: 'b' },
+      baseline: { run_id: 'r1', finding_count: 31, opportunity_count: 28, analyzed_at: 'a' },
     } } });
     const { output } = await run('comparisons', 'diff', '--baseline', '1');
-    expect(last().query).toBe('baseline=0');
+    expect(last().query).toBe('baseline=r1');
+    expect(output).toContain('Run 1 (baseline)');
+    expect(output).toContain('Run 3 (latest)');
     expect(output).toContain('-4');
-    expect(output).toContain('4 finding(s) resolved');
+    expect(output).toContain('-1');
+  });
+
+  it('diff refuses a failed run as the baseline, and a run number that is not listed', async () => {
+    api.on('GET /api/v1/analysis/history', twoRuns);
+    const failed = await run('comparisons', 'diff', '--baseline', '2');
+    expect(failed.output).toContain('Run 2 failed');
+    expect(failed.exitCode).toBe(1);
+    const missing = await run('comparisons', 'diff', '--baseline', '9');
+    expect(missing.output).toContain('1 = oldest, 3 = newest');
+    expect(missing.exitCode).toBe(1);
+    expect(api.requests.filter((r) => r.path === '/api/v1/analysis/compare')).toHaveLength(0);
   });
 });
 

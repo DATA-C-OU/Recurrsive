@@ -270,7 +270,7 @@
    "subcommands": [
     [
      "list",
-     "List registered webhooks"
+     "List registered webhooks (admin role)"
     ],
     [
      "add",
@@ -294,11 +294,11 @@
     ],
     [
      "deliveries <id>",
-     "Show the delivery log of a webhook"
+     "Show the delivery log of a webhook (admin role)"
     ],
     [
      "events",
-     "List supported webhook event types"
+     "List supported webhook event types (admin role)"
     ]
    ]
   },
@@ -325,12 +325,12 @@
   {
    "name": "batch",
    "usage": "batch",
-   "description": "Server-side analysis of several projects",
+   "description": "Several projects analysed by the server, one after another",
    "options": [],
    "subcommands": [
     [
-     "run <paths...>",
-     "Submit projects (paths on the server) for sequential analysis"
+     "run <projects...>",
+     "Analyse several projects on the server, one after another"
     ],
     [
      "status <batchId>",
@@ -386,7 +386,7 @@
     ],
     [
      "diff",
-     "Compare the latest run with a baseline run (default: the previous run)"
+     "Compare the latest successful run with an earlier successful one (default: the previous)"
     ]
    ]
   },

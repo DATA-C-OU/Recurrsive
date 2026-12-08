@@ -57,6 +57,8 @@ export interface Webhook {
   url: string;
   events: string[];
   active: boolean;
+  /** Whether deliveries carry an HMAC signature; the secret itself is never returned. */
+  signed: boolean;
   created_at: string;
   delivery_count: number;
   failure_count: number;

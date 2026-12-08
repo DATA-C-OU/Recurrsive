@@ -14,6 +14,7 @@ import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsi
 import type { ExportFormat } from '@recurrsive/opportunities';
 import { createLogger } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
+import { sendNoAnalysis } from './errors.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:opportunities' } });
@@ -174,6 +175,9 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
       if (falsePositive !== undefined && status !== 'rejected') {
         return reply.status(400).send({ error: 'Bad Request', message: '"false_positive" goes with status "rejected" only.' });
       }
+
+      // A project never analysed has no opportunity to decide on
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
 
       try {
         const updated = await state.updateOpportunityStatus(id, status, reason, falsePositive);

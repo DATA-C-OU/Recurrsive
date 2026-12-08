@@ -402,7 +402,8 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
 
     expect(await toolJson('list_webhooks')).toEqual({ webhooks: [], total: 0 });
     const hook = await toolJson('register_webhook', { url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], secret: 'whsec-test' });
-    expect(hook).toMatchObject({ url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], active: true, secret: '***' });
+    expect(hook).toMatchObject({ url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], active: true, signed: true });
+    expect(JSON.stringify(hook)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
     const test = await toolJson('manage_webhook', { webhook_id: hook.id, action: 'test' });
     expect(test).toMatchObject({ delivered: true, webhook_id: hook.id });
@@ -413,7 +414,8 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
 
     expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'disable' })).toMatchObject({ id: hook.id, active: false });
     const listed = await toolJson('list_webhooks');
-    expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, delivery_count: 1, failure_count: 0 });
+    expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, signed: true, delivery_count: 1, failure_count: 0 });
+    expect(JSON.stringify(listed)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
     const status = await readResource('recurrsive://webhooks/status');
     expect(status).toContain('**Registered:** 1 (0 active)');
@@ -437,7 +439,7 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
 
   it('a batch analyses the paths the server allows and reports the others with the reason', async () => {
     const started = await toolJson('start_batch_analysis', { projects: [dir, '/etc'] });
-    expect(started).toMatchObject({ status: 'pending', projects: [{ path: dir, status: 'pending' }, { path: '/etc', status: 'pending' }] });
+    expect(started).toMatchObject({ status: 'pending', projects: [{ target: dir, status: 'pending' }, { target: '/etc', status: 'pending' }] });
 
     let batch: any;
     for (let i = 0; i < 300; i++) {
@@ -446,8 +448,11 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
       await new Promise((r) => setTimeout(r, 100));
     }
     expect(batch).toMatchObject({ batch_id: started.batch_id, status: 'partial' });
-    expect(batch.projects[0]).toMatchObject({ path: dir, status: 'completed' });
-    expect(batch.projects[1]).toMatchObject({ path: '/etc', status: 'failed' });
+    expect(batch.projects[0]).toMatchObject({ target: dir, status: 'completed' });
+    expect(batch.projects[0].project).toMatchObject({ slug: expect.any(String), name: expect.any(String) });
+    expect(batch.projects[0].findings_count).toBeGreaterThanOrEqual(0);
+    expect(batch.projects[0].opportunities_count).toBeGreaterThanOrEqual(0);
+    expect(batch.projects[1]).toMatchObject({ target: '/etc', status: 'failed' });
     expect(batch.projects[1].error).toContain('is not under an allowed directory');
 
     const unknown = await callTool('get_batch_status', { batch_id: 'batch_999999' });

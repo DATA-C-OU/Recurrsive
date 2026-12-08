@@ -16,6 +16,11 @@ import { generateId, nowISO } from '@recurrsive/core';
 import { store } from '../store.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { revokeUserSessions } from './sessions.js';
+import { listApiKeys, revokeApiKey } from './api-keys.js';
+
+/** A hash no password matches (64 zero bytes) with a fixed salt: what a login for no account is checked against. */
+const DECOY_HASH = '00'.repeat(64);
+const DECOY_SALT = '00'.repeat(32);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -87,6 +92,34 @@ const EMAIL_INDEX_TABLE = 'user_index_email';
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** A change the accounts do not allow as they stand (answered with HTTP 409). */
+export class AccountConflictError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'USERNAME_TAKEN' | 'EMAIL_TAKEN' | 'LAST_ADMIN' | 'SSO_ACCOUNT' | 'OWN_ACCOUNT',
+  ) {
+    super(message);
+    this.name = 'AccountConflictError';
+  }
+}
+
+/** The key an email is indexed under: systems differ in how they case an address, people do not. */
+function emailKey(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * Refuse a change that would leave nobody able to administer the server:
+ * `user` is about to stop being an active admin.
+ */
+async function assertAnotherAdmin(user: User, change: string): Promise<void> {
+  if (user.role !== 'admin' || user.status !== 'active') return;
+  const another = (await store.all<User>(USERS_TABLE)).some((u) => u.id !== user.id && u.role === 'admin' && u.status === 'active');
+  if (!another) {
+    throw new AccountConflictError(`${user.username} is the only active admin. Make someone else an admin before you ${change}.`, 'LAST_ADMIN');
+  }
+}
+
 /**
  * Strip password fields from a user record to produce a public-safe type.
  *
@@ -116,7 +149,7 @@ export function toPublicUser(user: User): PublicUser {
  * Create a new local user.
  *
  * Hashes the password and stores the user record in the `users` table.
- * Throws if the username is already taken.
+ * Throws an {@link AccountConflictError} if the username or the email is taken.
  *
  * @param input - User creation input.
  * @returns The created user as a {@link PublicUser}.
@@ -125,11 +158,11 @@ export async function createUser(input: CreateUserInput): Promise<PublicUser> {
   const id = generateId();
   // Claim the username and email atomically (concurrent creates cannot both succeed).
   if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, input.username, id))) {
-    throw new Error(`Username '${input.username}' is already taken`);
+    throw new AccountConflictError(`Username '${input.username}' is already taken`, 'USERNAME_TAKEN');
   }
-  if (input.email && !(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, input.email, id))) {
+  if (input.email && !(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, emailKey(input.email), id))) {
     await store.delete(USERNAME_INDEX_TABLE, input.username);
-    throw new Error(`Email '${input.email}' is already registered`);
+    throw new AccountConflictError(`Email '${input.email}' is already registered`, 'EMAIL_TAKEN');
   }
 
   const { hash, salt } = await hashPassword(input.password);
@@ -191,10 +224,14 @@ export async function findUserById(id: string): Promise<User | undefined> {
 export async function authenticateUser(username: string, password: string): Promise<PublicUser | null> {
   // Try exact username match first, then fall back to email match
   const user = (await findUserByUsername(username)) ?? (await findUserByEmail(username));
-  if (!user) return null;
 
-  // Only active users can log in
-  if (user.status !== 'active') return null;
+  // An unknown or disabled account costs the same hash as a wrong password, so the time an
+  // answer takes does not say which usernames exist
+  // An account that signs in through SSO has no password, whatever is stored
+  if (!user || user.status !== 'active' || user.authMethod === 'sso') {
+    await verifyPassword(password, DECOY_HASH, DECOY_SALT);
+    return null;
+  }
 
   const valid = await verifyPassword(password, user.passwordHash, user.passwordSalt);
   if (!valid) return null;
@@ -229,22 +266,30 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
   const oldUsername = user.username;
   const oldEmail = user.email;
 
+  // Refusals first, so a refused update changes nothing
+  if (updates.password && user.authMethod === 'sso') {
+    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
+  }
+  const stopsBeingAdmin = (updates.role !== undefined && updates.role !== 'admin') || (updates.status !== undefined && updates.status !== 'active');
+  if (stopsBeingAdmin) await assertAnotherAdmin(user, updates.role !== undefined && updates.role !== 'admin' ? 'change this role' : 'disable this account');
+
   // Check username uniqueness if changing
   if (updates.username !== undefined && updates.username !== oldUsername) {
     if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, updates.username, id))) {
-      throw new Error(`Username '${updates.username}' is already taken`);
+      throw new AccountConflictError(`Username '${updates.username}' is already taken`, 'USERNAME_TAKEN');
     }
     user.username = updates.username;
   }
 
-  // Check email uniqueness if changing
-  if (updates.email !== undefined && updates.email !== oldEmail) {
-    if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, updates.email, id))) {
+  // Check email uniqueness if changing (a change of case alone keeps the same key)
+  const emailKeyChanged = updates.email !== undefined && emailKey(updates.email) !== emailKey(oldEmail);
+  if (updates.email !== undefined && emailKeyChanged) {
+    if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, emailKey(updates.email), id))) {
       if (user.username !== oldUsername) await store.delete(USERNAME_INDEX_TABLE, user.username);
-      throw new Error(`Email '${updates.email}' is already registered`);
+      throw new AccountConflictError(`Email '${updates.email}' is already registered`, 'EMAIL_TAKEN');
     }
-    user.email = updates.email;
   }
+  if (updates.email !== undefined) user.email = updates.email;
 
   if (updates.role !== undefined) user.role = updates.role;
   if (updates.displayName !== undefined) user.displayName = updates.displayName;
@@ -269,27 +314,32 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
   if (updates.username !== undefined && updates.username !== oldUsername) {
     await store.delete(USERNAME_INDEX_TABLE, oldUsername);
   }
-  if (updates.email !== undefined && updates.email !== oldEmail) {
-    if (oldEmail) await store.delete(EMAIL_INDEX_TABLE, oldEmail);
-  }
+  if (emailKeyChanged && oldEmail) await store.delete(EMAIL_INDEX_TABLE, emailKey(oldEmail));
 
   return toPublicUser(user);
 }
 
 /**
- * Soft-delete a user by setting their status to 'disabled'.
+ * Delete an account: its sessions end, its API keys are revoked, and its
+ * username and email are free for a new account. What it did stays in the
+ * audit trail and on decisions under its username. (To keep the account and
+ * stop it signing in, set its status to `disabled` with {@link updateUser}.)
  *
  * @param id - The user ID to delete.
- * @returns `true` if the user was found and disabled, `false` otherwise.
+ * @returns `true` if the user was found and deleted, `false` otherwise.
+ * @throws {AccountConflictError} if this is the only active admin.
  */
 export async function deleteUser(id: string): Promise<boolean> {
   const user = await findUserById(id);
   if (!user) return false;
+  await assertAnotherAdmin(user, 'delete this account');
 
-  user.status = 'disabled';
-  user.updatedAt = nowISO();
-  await store.set<User>(USERS_TABLE, id, user);
   await revokeUserSessions(id);
+  for (const key of await listApiKeys(id)) await revokeApiKey(key.id);
+  await store.delete(USERS_TABLE, id);
+  // An index entry is this account's only while it points here
+  if ((await store.get<string>(USERNAME_INDEX_TABLE, user.username)) === id) await store.delete(USERNAME_INDEX_TABLE, user.username);
+  if (user.email && (await store.get<string>(EMAIL_INDEX_TABLE, emailKey(user.email))) === id) await store.delete(EMAIL_INDEX_TABLE, emailKey(user.email));
   return true;
 }
 
@@ -327,7 +377,16 @@ export async function findOrCreateSSOUser(
 ): Promise<PublicUser | null> {
   // Use email index for O(1) lookup
   const existingUser = await findUserByEmail(email);
-  if (existingUser && existingUser.authMethod === 'sso' && existingUser.ssoProvider === provider) {
+  // One email, one account, one way to sign in: an assertion never takes over or doubles an account
+  // that signs in with a password or through another provider
+  if (existingUser && (existingUser.authMethod !== 'sso' || existingUser.ssoProvider !== provider)) {
+    const how = existingUser.authMethod === 'sso' ? `through ${existingUser.ssoProvider ?? 'another provider'}` : 'with a password';
+    throw new AccountConflictError(
+      `The account for ${email} signs in ${how}. Sign in that way, or ask an admin to delete that account so that signing in through ${provider} creates a new one.`,
+      'EMAIL_TAKEN',
+    );
+  }
+  if (existingUser) {
     // Disabled here stays disabled, whatever the identity provider says
     if (existingUser.status !== 'active') return toPublicUser(existingUser);
     // Update role if changed
@@ -363,11 +422,15 @@ export async function findOrCreateSSOUser(
     status: 'active',
   };
 
+  // Claim the email and the username as a local account does: never over another account's
+  if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, emailKey(email), id))) {
+    throw new AccountConflictError(`Email '${email}' is already registered`, 'EMAIL_TAKEN');
+  }
+  if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, username, id))) {
+    await store.delete(EMAIL_INDEX_TABLE, emailKey(email));
+    throw new AccountConflictError(`Username '${username}' is already taken`, 'USERNAME_TAKEN');
+  }
   await store.set<User>(USERS_TABLE, id, user);
-
-  // Write secondary indexes for O(1) lookup
-  await store.set<string>(USERNAME_INDEX_TABLE, username, id);
-  await store.set<string>(EMAIL_INDEX_TABLE, email, id);
 
   return toPublicUser(user);
 }
@@ -388,6 +451,9 @@ export async function findOrCreateSSOUser(
 export async function resetUserPassword(id: string, newPassword: string): Promise<PublicUser | null> {
   const user = await findUserById(id);
   if (!user) return null;
+  if (user.authMethod === 'sso') {
+    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
+  }
   const { hash, salt } = await hashPassword(newPassword);
   user.passwordHash = hash;
   user.passwordSalt = salt;
@@ -409,7 +475,7 @@ export async function resetUserPassword(id: string, newPassword: string): Promis
  */
 export async function findUserByEmail(email: string): Promise<User | undefined> {
   // Use secondary index for O(1) lookup
-  const userId = await store.get<string>(EMAIL_INDEX_TABLE, email);
+  const userId = await store.get<string>(EMAIL_INDEX_TABLE, emailKey(email));
   if (!userId) return undefined;
   return await findUserById(userId) ?? undefined;
 }

@@ -14,8 +14,9 @@ import type { FastifyInstance } from 'fastify';
 import { nowISO } from '@recurrsive/core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { findOrCreateSSOUser, findUserById } from '../middleware/users.js';
-import { revokeSession, type Session } from '../middleware/sessions.js';
+import { AccountConflictError, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
+import type { PublicUser } from '../middleware/users.js';
+import { revokeSession, revokeUserSessions, type Session } from '../middleware/sessions.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import {
   acsUrl,
@@ -146,7 +147,21 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     if (!await store.has('sso_configs', request.params.id)) {
       return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not found' });
     }
+    // Nobody is left to administer the server if every active admin signs in through this provider
+    const users = await listUsers();
+    const admins = users.filter((u) => u.role === 'admin' && u.status === 'active');
+    if (admins.length > 0 && admins.every((u) => u.authMethod === 'sso' && u.ssoProvider === request.params.id)) {
+      return reply.status(409).send({
+        error: 'Conflict',
+        message: 'Every active admin signs in through this provider. Create an admin who signs in with a password first.',
+        code: 'LAST_ADMIN',
+      });
+    }
     await store.delete('sso_configs', request.params.id);
+    // Its sessions end with it: nobody stays signed in through a provider that is gone
+    for (const u of users) {
+      if (u.authMethod === 'sso' && u.ssoProvider === request.params.id) await revokeUserSessions(u.id);
+    }
     return reply.status(204).send();
   });
 
@@ -227,14 +242,22 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
 
     // Auto-provision or find existing user in the user store
     const autoProvision = config.autoProvision !== false;
-    const ssoUser = await findOrCreateSSOUser(
-      request.params.provider,
-      assertion.email,
-      assertion.firstName,
-      assertion.lastName,
-      role,
-      autoProvision,
-    );
+    let ssoUser: PublicUser | null;
+    try {
+      ssoUser = await findOrCreateSSOUser(
+        request.params.provider,
+        assertion.email,
+        assertion.firstName,
+        assertion.lastName,
+        role,
+        autoProvision,
+      );
+    } catch (err) {
+      if (err instanceof AccountConflictError) {
+        return reply.status(409).send({ error: 'Conflict', message: err.message, code: err.code });
+      }
+      throw err;
+    }
 
     // Only an active Recurrsive account signs in: never one disabled here, never an identity with no account
     if (!ssoUser) {

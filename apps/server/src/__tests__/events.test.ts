@@ -109,6 +109,46 @@ describe('outbound events', () => {
     expect(log.every((d) => d.status === 'success')).toBe(true);
   });
 
+  it('shows registrations to admins only, and never the secret or its ciphertext', async () => {
+    // What was registered above answered without the secret
+    const list = await app.inject({ method: 'GET', url: '/api/v1/webhooks', headers: auth });
+    expect(list.statusCode, list.body).toBe(200);
+    const hook = (list.json().data as Array<Record<string, unknown>>)[0]!;
+    expect(hook).toMatchObject({ url: 'https://hooks.example.com/recurrsive', signed: true, active: true });
+    expect(Object.keys(hook).sort()).toEqual(['active', 'created_at', 'delivery_count', 'events', 'failure_count', 'id', 'last_delivery_at', 'signed', 'url']);
+    expect(list.body).not.toContain('s3cret-signing-key');
+    expect(list.body).not.toMatch(/secret/i);
+
+    // A webhook's address often carries a token: neither it nor the delivery log is a viewer's or an analyst's to read
+    for (const role of ['viewer', 'analyst'] as const) {
+      const other = { authorization: `Bearer ${createToken(`events-${role}`, role)}` };
+      for (const url of ['/api/v1/webhooks', `/api/v1/webhooks/${hook['id'] as string}/deliveries`, '/api/v1/webhooks/events']) {
+        expect((await app.inject({ method: 'GET', url, headers: other })).statusCode, `${role} ${url}`).toBe(403);
+      }
+    }
+
+    const unsigned = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: 'https://hooks.example.com/unsigned', events: ['analysis.failed'] } });
+    expect(unsigned.statusCode, unsigned.body).toBe(201);
+    expect(unsigned.json().data).toMatchObject({ signed: false });
+    expect(unsigned.json().data).not.toHaveProperty('secret');
+    const patched = await app.inject({ method: 'PATCH', url: `/api/v1/webhooks/${hook['id'] as string}`, headers: auth, payload: { active: true } });
+    expect(patched.statusCode, patched.body).toBe(200);
+    expect(patched.body).not.toMatch(/secret/i);
+  });
+
+  it('deleting a webhook removes its delivery log with it', async () => {
+    const { store } = await import('../store.js');
+    const hooks = (await app.inject({ method: 'GET', url: '/api/v1/webhooks', headers: auth })).json().data as Array<{ id: string; signed: boolean }>;
+    const signed = hooks.find((h) => h.signed)!;
+    const logged = async () => (await store.all<{ webhook_id: string }>('webhook_deliveries')).filter((d) => d.webhook_id === signed.id).length;
+    expect(await logged()).toBeGreaterThanOrEqual(3);
+    for (const h of hooks) {
+      expect((await app.inject({ method: 'DELETE', url: `/api/v1/webhooks/${h.id}`, headers: auth })).statusCode).toBe(200);
+    }
+    expect(await logged()).toBe(0);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/webhooks/${signed.id}/deliveries`, headers: auth })).statusCode).toBe(404);
+  });
+
   it('retries retryable failures with the same delivery ID and stops on success', async () => {
     net.calls.length = 0;
     net.failNext = 2;

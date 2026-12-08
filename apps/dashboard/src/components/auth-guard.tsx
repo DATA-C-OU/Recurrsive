@@ -3,7 +3,9 @@
  *
  * Client-side counterpart of `proxy.ts`: once the session is resolved it
  * sends signed-out visitors to /login and signed-in visitors away from the
- * public pages (to the `?redirect=` target when there is one).
+ * sign-in pages (to the `?redirect=` target when there is one). An invite
+ * link is shown to whoever opens it: someone already signed in is told the
+ * invite is for a new account, never sent elsewhere without a word.
  *
  * @packageDocumentation
  */
@@ -26,6 +28,8 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'));
+  /** Sign-in pages have nothing for someone signed in; the invite page does (see above). */
+  const leavesWhenSignedIn = isPublic && !pathname.startsWith('/invite/');
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
 
   useEffect(() => {
@@ -33,10 +37,10 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     if (!user && !isPublic) {
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     }
-    if (user && isPublic) {
+    if (user && leavesWhenSignedIn) {
       router.replace(redirectTarget);
     }
-  }, [user, loading, isPublic, router, pathname, redirectTarget]);
+  }, [user, loading, isPublic, leavesWhenSignedIn, router, pathname, redirectTarget]);
 
   if (loading) {
     return (
@@ -48,7 +52,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   // Redirect in progress — render nothing.
   if (!user && !isPublic) return null;
-  if (user && isPublic) return null;
+  if (user && leavesWhenSignedIn) return null;
 
   return <>{children}</>;
 }

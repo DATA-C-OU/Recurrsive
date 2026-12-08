@@ -228,8 +228,15 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
       }
+      const others = (await store.all<ProjectRecord>('projects')).filter((p) => p.id !== project.id);
+      const repository = body.repository ?? project.repository;
+      const branch = body.branch !== undefined ? body.branch || null : project.branch ?? null;
+      const same = others.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch ?? undefined));
+      if (same) {
+        return reply.status(409).send({ error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
+      }
       if (body.slug !== undefined && slugify(body.slug) !== project.slug
-        && (await store.all<ProjectRecord>('projects')).some((p) => p.id !== project.id && p.slug === slugify(body.slug!))) {
+        && others.some((p) => p.slug === slugify(body.slug!))) {
         return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
       }
       const updated: Project = {
@@ -237,8 +244,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         name: body.name ?? project.name,
         slug: body.slug !== undefined ? slugify(body.slug) : project.slug,
         description: body.description ?? project.description,
-        repository: body.repository ?? project.repository,
-        branch: body.branch !== undefined ? body.branch || null : project.branch ?? null,
+        repository,
+        branch,
         updatedAt: nowISO(),
       };
 

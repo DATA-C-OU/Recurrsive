@@ -25,8 +25,9 @@ import { jsonResult } from './result.js';
 export function registerWebhookTools(server: McpServer): void {
   server.tool(
     'list_webhooks',
-    'List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, deliveries, ' +
-    'failures and last successful delivery. Signing secrets are shown masked.',
+    'List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, whether ' +
+    'deliveries are signed, deliveries, failures and last successful delivery. A signing secret is never returned. ' +
+    'Requires an admin\'s API key: a webhook\'s address often carries a token.',
     {},
     async () => {
       try {

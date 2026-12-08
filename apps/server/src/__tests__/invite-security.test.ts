@@ -36,8 +36,9 @@ describe('invite tokens', () => {
     expect(list).not.toContain(token);
     expect(list).not.toContain('tokenHash');
     expect(JSON.stringify(await store.all('invites'))).not.toContain(token);
-    expect(JSON.stringify(await store.all('audit_events'))).not.toContain(token);
-    expect(JSON.stringify(await store.all('audit_events'))).toContain('/api/v1/invites/[REDACTED]/validate');
+    const audited = JSON.stringify([...(await store.all('audit_events')), ...(await store.all('audit_reads'))]);
+    expect(audited).not.toContain(token);
+    expect(audited).toContain('/api/v1/invites/[REDACTED]/validate');
 
     const viewerFeed = (await app.inject({ method: 'GET', url: '/api/v1/activity/feed', headers: viewer })).body;
     expect(viewerFeed).not.toContain(token);

@@ -1,20 +1,19 @@
 /**
  * @module @recurrsive/cli/commands/batch
  *
- * `recurrsive batch` — sequential server-side analysis of several projects.
+ * `recurrsive batch`: several projects analysed by the server, one after another.
  *
  * Server endpoints:
  * - `POST /api/v1/batch/analyze`     — submit (analyst role)
  * - `GET  /api/v1/batch/status/{id}` — one batch
  * - `GET  /api/v1/batch/history`     — recent batches
  *
- * Paths are read by the server, so they must exist on the server's filesystem
- * inside its RECURRSIVE_ALLOWED_PATHS.
+ * Each entry names a project on the server (its slug or ID), a git URL, or a
+ * directory on the server's own filesystem (inside its RECURRSIVE_ALLOWED_PATHS).
  *
  * @packageDocumentation
  */
 
-import { isAbsolute } from 'node:path';
 import type { Command } from 'commander';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -25,11 +24,16 @@ type BatchStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed';
 
 /** A project inside a batch. */
 interface BatchProject {
-  path: string;
+  /** What was asked for: a project's slug or ID, a git URL, or a directory on the server. */
+  target: string;
+  /** The project it is on the server, known once its analysis has started. */
+  project?: { id: string; slug: string; name: string };
   status: ProjectStatus;
   started_at?: string | null;
   completed_at?: string | null;
   error?: string;
+  findings_count?: number;
+  opportunities_count?: number;
 }
 
 /** A batch run as stored by the server. */
@@ -37,7 +41,6 @@ interface BatchRun {
   batch_id: string;
   status: BatchStatus;
   projects: BatchProject[];
-  options?: Record<string, unknown>;
   created_at?: string;
   completed_at?: string | null;
 }
@@ -58,8 +61,15 @@ function printBatch(run: BatchRun): void {
   if (run.completed_at) info(`${bold('Completed:')} ${run.completed_at}`);
   console.log('');
   console.log(table(
-    ['#', 'Project', 'Status', 'Error'],
-    run.projects.map((p, i) => [String(i + 1), p.path, colorStatus(p.status), p.error ? red(p.error) : '']),
+    ['#', 'Project', 'Status', 'Findings', 'Opportunities', 'Error'],
+    run.projects.map((p, i) => [
+      String(i + 1),
+      p.project ? `${p.project.name} (${p.project.slug})` : p.target,
+      colorStatus(p.status),
+      p.findings_count === undefined ? '' : String(p.findings_count),
+      p.opportunities_count === undefined ? '' : String(p.opportunities_count),
+      p.error ? red(p.error) : '',
+    ]),
   ));
 }
 
@@ -69,30 +79,29 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export function registerBatchCommand(program: Command): void {
   const batch = program
     .command('batch')
-    .description('Server-side analysis of several projects');
+    .description('Several projects analysed by the server, one after another');
 
   // ── batch run ──────────────────────────────────────────────────────
   batch
     .command('run')
-    .description('Submit projects (paths on the server) for sequential analysis')
-    .argument('<paths...>', 'Absolute paths on the server, under its RECURRSIVE_ALLOWED_PATHS')
+    .description('Analyse several projects on the server, one after another')
+    .argument('<projects...>', 'Each a project on the server (slug or ID), a git URL, or a directory on the server under its RECURRSIVE_ALLOWED_PATHS')
     .option('--wait', 'Poll until the batch finishes')
     .option('--timeout <seconds>', 'Maximum time to wait with --wait', '600')
     .option('--json', 'Output as JSON')
-    .action(async (paths: string[], opts: { wait?: boolean; timeout: string; json?: boolean }) => {
-      if (paths.length > 10) {
-        error(`At most 10 projects per batch (got ${paths.length}).`);
+    .action(async (projects: string[], opts: { wait?: boolean; timeout: string; json?: boolean }) => {
+      if (projects.length > 10) {
+        error(`At most 10 projects per batch (got ${projects.length}).`);
         process.exitCode = 1;
         return;
       }
-      // The server reads these paths: a path relative to this machine's directory means nothing there
-      const relative = paths.filter((p) => !isAbsolute(p));
+      // The server reads directories: one relative to this machine's directory means nothing there
+      const relative = projects.filter((p) => /^\.{1,2}([/\\]|$)/.test(p));
       if (relative.length > 0) {
-        error(`Paths are read on the server: give absolute paths under its RECURRSIVE_ALLOWED_PATHS (not: ${relative.join(', ')}).`);
+        error(`Directories are read on the server: give a project's slug, a git URL, or an absolute path under the server's RECURRSIVE_ALLOWED_PATHS (not: ${relative.join(', ')}).`);
         process.exitCode = 1;
         return;
       }
-      const projects = paths;
 
       let run: BatchRun;
       try {

@@ -13,20 +13,22 @@ function signed(n: number): string {
 }
 
 /**
- * `runs` is newest first (as the API lists them); the compare endpoint
- * indexes runs chronologically, so the run at list position i is
- * chronological index (runs.length - 1 - i).
+ * `runs` is newest first (as the API lists them). A comparison is between
+ * successful runs: a failed run found nothing, so it is neither the latest
+ * nor a baseline.
  */
 function Comparison({ runs }: { runs: AnalysisRun[] }) {
-  const [baselinePos, setBaselinePos] = useState(1);
-  const chronologicalIndex = runs.length - 1 - baselinePos;
-  const result = useApi(() => compareWithBaseline(chronologicalIndex), [chronologicalIndex], { enabled: runs.length >= 2 });
+  const successful = runs.filter((r) => r.status === 'success');
+  const baselines = successful.slice(1);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const baselineId = chosen && baselines.some((r) => r.id === chosen) ? chosen : baselines[0]?.id;
+  const result = useApi(() => compareWithBaseline(baselineId), [baselineId, successful[0]?.id], { enabled: baselines.length > 0 });
 
-  if (runs.length < 2) {
+  if (baselines.length === 0) {
     return (
       <EmptyState
-        title="Only one analysis so far"
-        description="Comparisons need at least two completed analyses of the current project."
+        title={successful.length === 0 ? "No successful analysis yet" : "Only one successful analysis so far"}
+        description="A comparison needs two successful analyses of this project."
       />
     );
   }
@@ -34,17 +36,17 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
   return (
     <Section
       title="Latest run compared with a baseline"
-      description="The server compares finding and opportunity counts. The run history covers every project analysed on this server, so pick a baseline of the same project."
+      description="How many findings and opportunities each run had. Which opportunity was fixed or came back is under Outcomes."
       actions={
         <label className="text-xs text-text-secondary">
           <span className="mr-2">Baseline</span>
           <select
-            value={baselinePos}
-            onChange={(e) => setBaselinePos(Number(e.target.value))}
+            value={baselineId}
+            onChange={(e) => setChosen(e.target.value)}
             className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-sm text-text-primary"
           >
-            {runs.slice(1).map((r, i) => (
-              <option key={r.id} value={i + 1}>
+            {baselines.map((r) => (
+              <option key={r.id} value={r.id}>
                 {formatDateTime(r.startedAt)} ({plural(r.findingCount, 'finding')})
               </option>
             ))}
@@ -53,22 +55,26 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
       }
     >
       <DataView state={result} loadingLabel="Comparing…">
-        {(c) => (
-          <div className="space-y-4">
-            <p className="text-sm text-text-primary">{c.comparison.summary}</p>
-            {c.baseline && c.current && (
+        {(c) =>
+          c.comparison && c.baseline ? (
+            <div className="space-y-4">
+              <p className="text-sm text-text-primary">
+                Run of {formatDateTime(c.current.analyzed_at)} against the run of {formatDateTime(c.baseline.analyzed_at)}.
+              </p>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Findings (baseline → latest)" value={`${c.baseline.finding_count} → ${c.current.finding_count}`} />
-                <Stat label="Change in findings" value={signed(c.current.finding_count - c.baseline.finding_count)} />
+                <Stat label="Change in findings" value={signed(c.comparison.finding_delta)} />
                 <Stat
                   label="Opportunities (baseline → latest)"
                   value={`${c.baseline.opportunity_count} → ${c.current.opportunity_count}`}
                 />
-                <Stat label="Change in opportunities" value={signed(c.current.opportunity_count - c.baseline.opportunity_count)} />
+                <Stat label="Change in opportunities" value={signed(c.comparison.opportunity_delta)} />
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            <p className="text-sm text-text-secondary">Only one successful analysis so far.</p>
+          )
+        }
       </DataView>
     </Section>
   );

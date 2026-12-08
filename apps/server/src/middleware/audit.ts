@@ -95,8 +95,15 @@ export interface AuditStats {
 // In-memory circular buffer
 // ---------------------------------------------------------------------------
 
-/** Events kept (oldest trimmed first). AUDIT_MAX_EVENTS, default 20,000. */
+/** Changes kept (sign-ins, writes, deletions, administration), oldest trimmed first. AUDIT_MAX_EVENTS, default 20,000. */
 const MAX_EVENTS = Math.max(1000, Number(process.env['AUDIT_MAX_EVENTS'] ?? 20_000) || 20_000);
+
+/**
+ * Reads kept (every GET, whatever it reads). They are counted apart from
+ * changes: every page someone opens is several reads, and they must never
+ * push who-changed-what out of the trail. AUDIT_MAX_READS, default 5,000.
+ */
+const MAX_READS = Math.max(1000, Number(process.env['AUDIT_MAX_READS'] ?? 5_000) || 5_000);
 
 const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key|key|secret|password|code|signature|sig)$/i;
 
@@ -136,8 +143,9 @@ export function redactUrl(url: string): string {
 
 /** Debounce trim — only run trim every N events instead of on every request. */
 const TRIM_INTERVAL = 50;
-let _auditEventsSinceLastTrim = 0;
 const AUDIT_TABLE = 'audit_events';
+const READS_TABLE = 'audit_reads';
+const _sinceLastTrim: Record<string, number> = { [AUDIT_TABLE]: 0, [READS_TABLE]: 0 };
 
 // ---------------------------------------------------------------------------
 // Action classification
@@ -289,13 +297,15 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
       event.role = user.role;
     }
 
-    await store.set(AUDIT_TABLE, event.id, event);
+    // Reads and changes are kept apart, each with its own limit
+    const table = isRead(event.method) ? READS_TABLE : AUDIT_TABLE;
+    await store.set(table, event.id, event);
 
-    // Debounce trim — only enforce event limit every TRIM_INTERVAL events
-    _auditEventsSinceLastTrim++;
-    if (_auditEventsSinceLastTrim >= TRIM_INTERVAL) {
-      _auditEventsSinceLastTrim = 0;
-      await store.trim(AUDIT_TABLE, MAX_EVENTS);
+    // Debounce trim: enforce the limit every TRIM_INTERVAL events
+    _sinceLastTrim[table] = (_sinceLastTrim[table] ?? 0) + 1;
+    if (_sinceLastTrim[table] >= TRIM_INTERVAL) {
+      _sinceLastTrim[table] = 0;
+      await store.trim(table, table === READS_TABLE ? MAX_READS : MAX_EVENTS);
     }
 
     logger.debug(
@@ -322,6 +332,25 @@ function statusGroup(statusCode: number): string {
   return `${group}xx`;
 }
 
+/** A request that changes nothing. */
+function isRead(method: string): boolean {
+  const m = method.toUpperCase();
+  return m === 'GET' || m === 'HEAD' || m === 'OPTIONS';
+}
+
+/**
+ * Stored events, newest first: changes, reads, or both. Writes and deletions
+ * are never reads and plain reads never changes; sign-in and administration
+ * events are both (signing in changes, opening the users page reads).
+ */
+async function loadEvents(action?: AuditAction): Promise<AuditEvent[]> {
+  const changes = action === 'read' ? [] : await store.recent<AuditEvent>(AUDIT_TABLE, MAX_EVENTS);
+  const reads = action === 'write' || action === 'delete' ? [] : await store.recent<AuditEvent>(READS_TABLE, MAX_READS);
+  if (reads.length === 0) return changes;
+  if (changes.length === 0) return reads;
+  return [...changes, ...reads].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
 /**
  * Retrieve audit events, optionally filtered.
  *
@@ -335,8 +364,8 @@ export async function getAuditEvents(filters?: AuditEventFilter): Promise<{
   events: AuditEvent[];
   total: number;
 }> {
-  // Load events from store (newest first via recent)
-  let events = await store.recent<AuditEvent>(AUDIT_TABLE, MAX_EVENTS);
+  // Newest first; a filter on the action reads only the table that holds it
+  let events = await loadEvents(filters?.action);
 
   if (filters?.action) {
     events = events.filter((e) => e.action === filters.action);
@@ -385,7 +414,7 @@ export async function getAuditStats(): Promise<AuditStats> {
   const byStatusGroup: Record<string, number> = {};
   const errors: AuditEvent[] = [];
 
-  const allEvents = await store.all<AuditEvent>(AUDIT_TABLE);
+  const allEvents = (await loadEvents()).reverse(); // oldest first
 
   for (const event of allEvents) {
     // By action
@@ -421,13 +450,14 @@ export async function getAuditStats(): Promise<AuditStats> {
  */
 export async function clearAuditEvents(): Promise<void> {
   await store.clear(AUDIT_TABLE);
+  await store.clear(READS_TABLE);
 }
 
 /**
- * Get a read-only reference to the raw audit buffer.
+ * Every stored event, changes and reads, in no particular order.
  *
- * @returns The internal audit buffer array (read-only).
+ * @returns The stored events (read-only).
  */
 export async function getAuditBuffer(): Promise<readonly AuditEvent[]> {
-  return await store.all<AuditEvent>(AUDIT_TABLE);
+  return [...(await store.all<AuditEvent>(AUDIT_TABLE)), ...(await store.all<AuditEvent>(READS_TABLE))];
 }

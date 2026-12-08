@@ -452,3 +452,15 @@ a:focus-visible {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Reduced motion (WCAG 2.3.3): no smooth scrolling, no animated transitions for people who ask for none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

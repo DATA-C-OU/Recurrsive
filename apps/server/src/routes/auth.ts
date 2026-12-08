@@ -22,6 +22,7 @@ import { store } from '../store.js';
 import * as S from '../schemas.js';
 import type { User } from '../middleware/users.js';
 import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
+import { loginRetryAfter, recordLoginFailure, recordLoginSuccess } from '../middleware/login-throttle.js';
 
 const logger = createLogger({ context: { component: 'server:routes:auth' } });
 
@@ -108,9 +109,21 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
+    // Too many failed attempts for this account or from this address: refuse before checking anything
+    const retryAfter = loginRetryAfter(username, request.ip);
+    if (retryAfter > 0) {
+      logger.warn(`Login refused for '${username}' from ${request.ip}: too many failed attempts`);
+      return reply.status(429).header('Retry-After', retryAfter).send({
+        error: 'Too Many Requests',
+        message: `Too many failed sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute${retryAfter > 60 ? 's' : ''}.`,
+        code: 'LOGIN_THROTTLED',
+      });
+    }
+
     // 1. Try real (store-backed) users first
     const realUser = await authenticateUser(username, password);
     if (realUser) {
+      recordLoginSuccess(username, request.ip);
       const { token } = await issueSessionToken({ id: realUser.id, role: realUser.role as Role, username: realUser.username }, request, 'password');
       logger.info(`User '${realUser.username}' logged in successfully (store)`);
       return reply.status(200).send({
@@ -127,6 +140,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     );
 
     if (demo) {
+      recordLoginSuccess(username, request.ip);
       const { token } = await issueSessionToken({ id: demo.id, role: demo.role, username: demo.username }, request, 'password');
       logger.info(`User '${demo.username}' logged in successfully (demo)`);
       return reply.status(200).send({
@@ -142,6 +156,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
+    recordLoginFailure(username, request.ip);
     logger.info(`Failed login attempt for username '${username}'`);
     return reply.status(401).send({
       error: 'Unauthorized',

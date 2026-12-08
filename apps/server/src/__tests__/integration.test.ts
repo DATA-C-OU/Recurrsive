@@ -393,7 +393,7 @@ describe('Flow: Batch Lifecycle (start → status → history)', async () => {
       payload: { projects: ['/project-alpha', '/project-beta', '/project-gamma'] },
     });
     expect(res.statusCode).toBe(202);
-    const body = res.json();
+    const body = res.json().data;
     expect(body).toHaveProperty('batch_id');
     expect(body).toHaveProperty('projects');
     expect(body).toHaveProperty('status');
