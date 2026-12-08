@@ -140,8 +140,9 @@ there is no paid plan; prices are published when they can be bought.
    organization and a token as the repository secret `NPM_TOKEN`).
 2. List the GitHub Action (`action.yml`) in the GitHub Marketplace, and the MCP
    server in the MCP registry.
-3. Register the domain the website names (`recurrsive.dev`, which does not
-   resolve today) or choose another, and point the website at it (owner).
+3. Done 2026-12-08: the owner registered `recurrsive.com`. The website is at
+   `recurrsive.com`, the dashboard at `app.recurrsive.com`, the server at
+   `api.recurrsive.com` (docs/ROADMAP.md, "The product's address").
 4. Keep dogfooding on WeRhythm and on this repository; record what was acted
    on in docs/ROADMAP.md.
 5. Decide Cloud after the first teams self-host: build it only for demand that

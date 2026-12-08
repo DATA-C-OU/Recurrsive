@@ -253,6 +253,16 @@ they remain in the git history.
   without any analysis output. They used to print the error and exit 0, so a
   script could not tell. `opportunities --json` prints the list (with
   `--filter`, `--status`, `--top`) and each one's rank.
+- The website lives at `recurrsive.com`: its sitemap, robots file, social
+  preview and the canonical link of every page name that address, written in
+  one file; `www.` redirects to it. (They named a domain that was never
+  registered.)
+- Behind a CDN: `TRUST_PROXY` as a list (the private network and the CDN's
+  ranges) records each visitor's own address, where a hop count made every
+  visitor the CDN; the website's pages say `no-transform`, so a CDN that adds
+  its own script to pages (Cloudflare's analytics) leaves them alone. Found
+  and verified on the product's own deployment; docs/DEPLOYMENT.md, "Behind a
+  CDN".
 - Security headers on the dashboard and the website, which had none beyond
   framing and sniffing: the dashboard's pages carry a Content-Security-Policy
   with a per-response nonce (only scripts that carry it run; the page reaches

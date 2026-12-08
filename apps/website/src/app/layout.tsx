@@ -4,12 +4,16 @@ import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { SkipToContent } from '@/components/SkipToContent';
+import { SITE_URL } from '@/lib/site';
 
 // Downloaded when the site is built and served from this origin: visiting the site contacts nobody else
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
 const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-jetbrains-mono' });
 
 export const metadata: Metadata = {
+  // Every page names its own address on this site as the canonical one, whatever host served it
+  metadataBase: new URL(SITE_URL),
+  alternates: { canonical: './' },
   title: {
     default: 'Recurrsive — Engineering Intelligence Platform',
     template: '%s | Recurrsive',

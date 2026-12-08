@@ -46,9 +46,49 @@ Set them in the service environment:
   `DASHBOARD_URL` when several origins are listed);
 - `TRUST_PROXY=1` (EasyPanel's Traefik is one hop; a hop is believed only when it
   is on a private network, so a client reaching the server directly cannot forge
-  its address), or the proxy's addresses as a comma-separated list of IPs/CIDRs;
+  its address), or the proxy's addresses as a comma-separated list of IPs/CIDRs
+  (with a CDN in front as well, see "Behind a CDN");
 - a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/recurrsive.db`), or
   `DATABASE_URL` for PostgreSQL.
+
+## Behind a CDN (Cloudflare)
+
+A CDN in front of the reverse proxy is a second proxy, and two things follow
+from it. Both were found and fixed on the product's own deployment at
+`recurrsive.com`, which runs behind Cloudflare.
+
+- **Who the visitor is.** With `TRUST_PROXY=1` the server believes one hop, so
+  every visitor arrives as the CDN: one address shared by everyone for the
+  sign-in limit and the rate limit of requests that are not signed in. List
+  who may be believed instead: the private network your reverse proxy and the
+  dashboard are on, and the CDN's own addresses.
+
+  ```
+  TRUST_PROXY=uniquelocal,173.245.48.0/20,103.21.244.0/22,…
+  ```
+
+  `uniquelocal` is the private ranges (10/8, 172.16/12, 192.168/16, fc00::/7).
+  Cloudflare publishes its ranges at <https://www.cloudflare.com/ips/>; list
+  all of them, IPv4 and IPv6, and look again when they announce a change. A
+  client that reaches your reverse proxy without the CDN is still not
+  believed: the address it really came from is not on the list. To check,
+  sign in and open your account page: the address beside your session is
+  yours, not the CDN's. (This needs a reverse proxy that passes the CDN's
+  `X-Forwarded-For` on, as EasyPanel's Traefik does.)
+
+- **Pages that are not altered.** A CDN may add its own script to the pages it
+  proxies; Cloudflare's Web Analytics does so by default. The website promises
+  to load nothing from another origin and its content policy refuses such a
+  script, which leaves an error in every visitor's console. The website's
+  pages therefore say `Cache-Control: … no-transform`, which Cloudflare
+  honours by leaving them alone. The dashboard's pages are private and never
+  stored (`private, no-store`), and were not altered either. Features that
+  rewrite pages (Rocket Loader, e-mail obfuscation, minification) should stay
+  off for the dashboard's host: its scripts carry a per-request nonce.
+
+The event stream (`wss://…/ws`) passes through Cloudflare as it is. Set the
+CDN to connect to the origin over HTTPS and to verify its certificate
+("Full (strict)" at Cloudflare), so the hop between the two is not the weak one.
 
 ## Configuration
 
