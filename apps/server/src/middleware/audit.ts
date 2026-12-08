@@ -23,8 +23,13 @@ const logger = createLogger({ context: { component: 'server:middleware:audit' } 
 // Types
 // ---------------------------------------------------------------------------
 
+/** The kinds of request the audit trail tells apart. */
+export const AUDIT_ACTIONS = ['read', 'write', 'delete', 'auth', 'admin'] as const;
 /** Classified action derived from the HTTP method and URL. */
-export type AuditAction = 'read' | 'write' | 'delete' | 'auth' | 'admin';
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** The groups of response status a filter takes. */
+export const AUDIT_STATUS_GROUPS = ['2xx', '3xx', '4xx', '5xx'] as const;
 
 /** A single audit log event. */
 export interface AuditEvent {
@@ -390,14 +395,15 @@ export async function getAuditEvents(filters?: AuditEventFilter): Promise<{
     events = events.filter((e) => statusGroup(e.statusCode) === filters.status);
   }
 
+  // Moments are compared as moments: a filter written with an offset means the same instant
   if (filters?.from) {
-    const from = filters.from;
-    events = events.filter((e) => e.timestamp >= from);
+    const from = Date.parse(filters.from);
+    events = events.filter((e) => Date.parse(e.timestamp) >= from);
   }
 
   if (filters?.to) {
-    const to = filters.to;
-    events = events.filter((e) => e.timestamp <= to);
+    const to = Date.parse(filters.to);
+    events = events.filter((e) => Date.parse(e.timestamp) <= to);
   }
 
   const total = events.length;

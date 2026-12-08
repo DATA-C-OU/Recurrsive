@@ -1,8 +1,8 @@
 /**
  * An invite link's token is a credential (whoever holds it joins with the
  * invited role). It must not be readable anywhere but in the answer to
- * creating the invite: not in the invite list, the store, the audit trail or
- * the activity feed a viewer reads. Real server, real store.
+ * creating the invite: not in the invite list, the store, or the audit trail
+ * as it is kept and as an admin reads it. Real server, real store.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 describe('invite tokens', () => {
-  it('are shown once, kept only as a hash, and never reach the audit trail or the activity feed', async () => {
+  it('are shown once, kept only as a hash, and never reach the audit trail, kept or read', async () => {
     const created = await app.inject({ method: 'POST', url: '/api/v1/invites', headers: admin, payload: { email: 'new.admin@example.com', role: 'admin' } });
     expect(created.statusCode, created.body).toBe(201);
     const token = created.json().data.token as string;
@@ -40,12 +40,11 @@ describe('invite tokens', () => {
     expect(audited).not.toContain(token);
     expect(audited).toContain('/api/v1/invites/[REDACTED]/validate');
 
-    const viewerFeed = (await app.inject({ method: 'GET', url: '/api/v1/activity/feed', headers: viewer })).body;
-    expect(viewerFeed).not.toContain(token);
-    expect(viewerFeed).not.toContain('/api/v1/invites/');
-    const adminFeed = (await app.inject({ method: 'GET', url: '/api/v1/activity/feed', headers: admin })).body;
-    expect(adminFeed).not.toContain(token);
-    expect(adminFeed).toContain('/api/v1/invites/[REDACTED]/validate');
+    // The audit trail as it is read: an admin sees the request without the token, a viewer does not read it at all
+    expect((await app.inject({ method: 'GET', url: '/api/v1/audit', headers: viewer })).statusCode).toBe(403);
+    const trail = (await app.inject({ method: 'GET', url: '/api/v1/audit?limit=1000', headers: admin })).body;
+    expect(trail).not.toContain(token);
+    expect(trail).toContain('/api/v1/invites/[REDACTED]/validate');
 
     // the link still works for the person it was sent to
     const accepted = await app.inject({ method: 'POST', url: `/api/v1/invites/${token}/accept`, payload: { username: 'newadmin', password: 'A-long-enough-passw0rd!' } });

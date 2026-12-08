@@ -315,17 +315,16 @@ describe ('Graph search endpoint', () => {
   });
 
   it ('GET /api/v1/graph/search returns 400 when q is missing', async () => {
-    // Even though 503 takes priority when not initialized, we test
-    // that the route itself exists and handles the missing-q case.
-    // Since the server isn't initialized, we expect 503 first.
+    // A request that names nothing to look for is refused as it stands, analysed project or not
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search' });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('Query parameter "q" is required.');
   });
 
   it ('GET /api/v1/graph/search returns 400 when q is empty string', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search?q=' });
-    // 503 takes priority over 400 when not initialized
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('Query parameter "q" must NOT have fewer than 1 characters.');
   });
 });
 
@@ -1053,8 +1052,7 @@ describe ('Search Routes', () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/search' });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad request');
-    expect(body.message).toContain('q');
+    expect(body.message).toBe('Query parameter "q" is required.');
   });
 
   it('GET /api/v1/search filters by scope (findings, opportunities, entities)', async () => {

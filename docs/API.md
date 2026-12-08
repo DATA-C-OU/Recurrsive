@@ -24,6 +24,17 @@ its owner as the owner is now: never above the owner's current role, and not
 at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
+Query strings are closed too. A route takes the query parameters it declares
+(the OpenAPI document lists them) and `?project=`, which every route takes. A
+parameter it does not take, a value outside a filter's list or a number out of
+range is a `400` whose message names it (`Unknown query parameter "sevrity".`,
+`Query parameter "severity" must be one of: critical, high, medium, low,
+info.`, `Query parameter "limit" must be <= 500.`): a misspelt filter is never
+answered with everything, nor a misspelt value with nothing. Lists take
+`limit` and `offset` as whole numbers and say in their answer which page it
+is; audit `from` and `to` are ISO 8601 date-times with their zone. The event
+stream alone refuses in its own protocol (close code 4001).
+
 Requests are limited per minute: a signed-in request (a session or an API
 key) is counted by its account, whatever addresses it comes from (600 by
 default, `RATE_LIMIT_USER_MAX`); any other request by its address (100 by

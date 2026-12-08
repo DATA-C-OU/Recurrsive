@@ -13,6 +13,7 @@ import type { Opportunity } from '@recurrsive/core';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
+import * as Q from './query.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
@@ -36,8 +37,8 @@ interface ListOpportunitiesQuery {
   /** A status, or `open` / `closed`. */
   status?: OpportunityStatus | 'open' | 'closed';
   severity?: Severity;
-  limit?: string;
-  offset?: string;
+  limit: number;
+  offset: number;
 }
 
 interface OpportunityParams {
@@ -73,17 +74,12 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     {
       preHandler: [authMiddleware],
       schema: {
-        querystring: {
-          type: 'object',
-          properties: {
-            status: { type: 'string', enum: ['open', 'closed', 'proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
-          },
-        },
+        querystring: Q.queryOf({ category: Q.category, status: Q.opportunityStatus, severity: Q.severity, ...Q.page(50, 500) }),
       },
     },
     async (request, reply) => {
       const state = await projectState(request);
-      const { category, status, severity, limit: limitStr, offset: offsetStr } = request.query;
+      const { category, status, severity, limit, offset } = request.query;
 
       const manager = state.getOpportunities();
       let results = manager.list({
@@ -91,9 +87,6 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         status,
         severity,
       });
-
-      const offset = offsetStr ? parseInt(offsetStr, 10) : 0;
-      const limit = limitStr ? parseInt(limitStr, 10) : 50;
 
       const total = results.length;
       results = results.slice(offset, offset + limit);

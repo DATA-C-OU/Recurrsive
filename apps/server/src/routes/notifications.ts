@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { safeFetch } from '../security/outbound.js';
+import * as Q from './query.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -266,28 +267,18 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
   /**
    * GET /api/v1/notifications/history
    *
-   * Return recent notification history (last 50 notifications).
+   * The most recent notifications sent, newest first: `limit` of the last
+   * {@link MAX_HISTORY} the server keeps (all of them by default).
    */
-  app.get('/api/v1/notifications/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const recent = await store.recent<NotificationRecord>('notifications', MAX_HISTORY);
+  app.get<{ Querystring: { limit: number } }>('/api/v1/notifications/history', {
+    preHandler: [authMiddleware],
+    schema: { querystring: Q.queryOf({ limit: Q.page(MAX_HISTORY, MAX_HISTORY).limit }) },
+  }, async (request, reply) => {
+    const recent = await store.recent<NotificationRecord>('notifications', request.query.limit);
     return reply.status(200).send({
       data: recent,
       total: await store.count('notifications'),
       max_retained: MAX_HISTORY,
-    });
-  });
-
-  /**
-   * GET /api/v1/notifications
-   *
-   * Return list of notifications. Alias for /notifications/history
-   * with a simplified response shape.
-   */
-  app.get('/api/v1/notifications', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const recent = await store.recent<NotificationRecord>('notifications', MAX_HISTORY);
-    return reply.status(200).send({
-      data: recent,
-      total: await store.count('notifications'),
     });
   });
 }

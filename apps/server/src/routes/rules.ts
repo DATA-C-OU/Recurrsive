@@ -16,6 +16,7 @@ import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { store } from '../store.js';
 import { outcomeCounts } from '@recurrsive/opportunities';
 import type { StoredOutcome } from '../timeline.js';
+import * as Q from './query.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
 
 export { getRuleConfig, type RuleConfig };
@@ -68,18 +69,17 @@ export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ data: { id: request.params.id, enabled: request.body.enabled, disabled: next.disabled } });
   });
 
-  app.get<{ Querystring: { limit?: number } }>('/api/v1/outcomes', {
-    schema: {
-      querystring: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 1000 } } },
-    },
+  app.get<{ Querystring: { limit: number } }>('/api/v1/outcomes', {
+    schema: { querystring: Q.queryOf({ limit: Q.page(100, 1000).limit }) },
   }, async (request, reply) => {
     // The selected project's outcomes, newest first (the ledger holds every project's)
     const state = await projectState(request);
     if (!state.isInitialized()) return reply.send({ data: [], total: 0 });
-    const project = state.getProjectPath();
-    const all = (await store.all<StoredOutcome>('outcomes')).filter((o) => o.project === project);
-    // Each with its counts in words, the one sentence every surface shows ("11 → 0 occurrences (10 fixed, 1 suppressed in the repository)")
-    const outcomes = all.reverse().slice(0, request.query.limit ?? 100).map((o) => ({ ...o, counts: outcomeCounts(o) }));
+    const where = state.getProjectPath();
+    const all = (await store.all<StoredOutcome>('outcomes')).filter((o) => o.project === where);
+    // Each with its counts in words, the one sentence every surface shows ("11 → 0 occurrences (10 fixed, 1 suppressed in the repository)").
+    // `project` is where the server keeps the checkout: the key the ledger is filtered by, not something to tell a client
+    const outcomes = all.reverse().slice(0, request.query.limit).map(({ project: _where, ...o }) => ({ ...o, counts: outcomeCounts(o) }));
     return reply.send({ data: outcomes, total: all.length });
   });
 }

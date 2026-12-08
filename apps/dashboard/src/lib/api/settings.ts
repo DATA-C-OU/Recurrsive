@@ -88,7 +88,6 @@ export interface Outcome {
   /** The counts in words, as the server says them: "11 → 0 occurrences (10 fixed, 1 suppressed in the repository)". */
   counts: string;
   at: string;
-  project?: string;
 }
 
 /** `GET /api/v1/rules` — the rule catalogue with enabled state. */

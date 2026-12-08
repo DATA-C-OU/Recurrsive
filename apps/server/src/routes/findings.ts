@@ -8,6 +8,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
+import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
@@ -23,8 +24,8 @@ interface FindingsQuery {
   severity?: string;
   category?: string;
   analyzer?: string;
-  limit?: string;
-  offset?: string;
+  limit: number;
+  offset: number;
 }
 
 interface FindingParams {
@@ -49,7 +50,10 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    */
   app.get<{ Querystring: FindingsQuery }>(
     '/api/v1/findings',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), ...Q.page(50, 500) }) },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       try {
@@ -59,9 +63,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         }
 
         let findings = [...cache.findings];
-        const { severity, category, analyzer } = request.query;
-        const limit = Math.max(1, Math.min(Number(request.query.limit) || 50, 500));
-        const offset = Math.max(0, Number(request.query.offset) || 0);
+        const { severity, category, analyzer, limit, offset } = request.query;
 
         // Apply filters
         if (severity) {
