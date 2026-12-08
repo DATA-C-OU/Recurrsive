@@ -6,6 +6,19 @@
 
 import type { Evidence, HistoryEvidence } from '../types/opportunities.js';
 import { HistoryEvidenceSchema } from '../types/opportunities.js';
+import type { CommitFact } from '../types/facts.js';
+import { HISTORY_DEFAULTS } from '../constants/index.js';
+
+/**
+ * Whether a commit counts as a repair of each file it changed: its subject
+ * says it repairs something, and it is not a mass edit. A commit over
+ * `HISTORY_DEFAULTS.maxChangeset` files (a formatting pass, a rename sweep,
+ * "fix lint everywhere") says nothing about any one of them, for fixes as
+ * for which files change together.
+ */
+export function repairsItsFiles(commit: Pick<CommitFact, 'fix' | 'files'>): boolean {
+  return commit.fix && commit.files <= HISTORY_DEFAULTS.maxChangeset;
+}
 
 /** The commits a piece of `historical` evidence lists, or null when it is another kind of evidence. */
 export function historyEvidenceOf(evidence: Pick<Evidence, 'type' | 'data'>): HistoryEvidence | null {

@@ -391,6 +391,8 @@ export interface CommitFact {
   subject: string;
   /** Its subject says it repairs something. */
   fix: boolean;
+  /** How many files it changed (every file of the commit, whether or not it is still in the tree). */
+  files: number;
 }
 
 /** One file's history over the window: how often it changed, by how many people, when. */
@@ -405,7 +407,7 @@ export interface FileHistory {
   mainAuthorShare: number;
   /** When that author last committed anything in the window (ISO): whether who knows the file is still around. Who they are is never kept. */
   mainAuthorLastActive: string;
-  /** Commits that changed it and whose subject says they repair something (a fix, a revert, a hotfix). */
+  /** Commits that changed it and repaired something in it (`repairsItsFiles`): the subject says so (a fix, a revert, a hotfix) and the commit is not a mass edit. */
   fixes: number;
   /** When it last changed (ISO), from the commit's own time. */
   lastChanged: string;

@@ -12,7 +12,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HistoryFact } from '@recurrsive/core';
-import { isBot, isFix, readHistory, shownSubject } from '../history.js';
+import { historyOf, isBot, isFix, readHistory, shownSubject } from '../history.js';
 
 let repo = '';
 let history: HistoryFact | undefined;
@@ -93,7 +93,9 @@ describe('history', () => {
   it('keeps each commit and which files it changed, so a finding can show the commits it counted', () => {
     const subjects = (indexes: number[]) => indexes.map((i) => history!.commits[i]!.subject);
     expect(history!.commits).toHaveLength(history!.window.commits);
-    expect(history!.commits[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f]{10}$/), at: new Date(HEAD_TIME * 1000).toISOString(), subject: 'drop old', fix: false });
+    expect(history!.commits[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f]{10}$/), at: new Date(HEAD_TIME * 1000).toISOString(), subject: 'drop old', fix: false, files: 1 });
+    // How many files each commit changed: what tells a mass edit from a change of a few files
+    expect(history!.commits.find((c) => c.subject === 'format everything')!.files).toBe(31);
     // A file's changes, newest first: as many as its count, the rename's older name included
     expect(subjects(history!.files['src/limits.ts']!.changes)).toEqual(['format everything', 'model 6', 'model 5', 'model 4', 'model 3', 'model 2', 'model 1']);
     expect(subjects(history!.files['src/core.ts']!.changes)).toEqual(['core', 'rename', 'engine']);
@@ -178,6 +180,22 @@ describe('what history says about fixes and people', () => {
   it('tells automated accounts from people by their email', () => {
     for (const email of ['49699333+dependabot[bot]@users.noreply.github.com', '29139614+renovate[bot]@users.noreply.github.com', 'bot@renovateapp.com', 'release-bot@example.com']) expect(isBot(email), email).toBe(true);
     for (const email of ['ana@example.com', 'abbott@example.com', 'robot.dev@example.com', '12345+ana@users.noreply.github.com']) expect(isBot(email), email).toBe(false);
+  });
+
+  it('does not count a mass edit as a fix of each file it changed', () => {
+    const change = (path: string) => ({ status: 'M', path });
+    const everywhere = Array.from({ length: 31 }, (_, i) => change(`src/f${i}.ts`));
+    const h = historyOf([
+      { id: 'c3', time: 300, author: 'ana@example.com', subject: 'fix: lint everywhere', fix: true, changes: everywhere },
+      { id: 'c2', time: 200, author: 'ana@example.com', subject: 'fix: f0 rounds down', fix: true, changes: [change('src/f0.ts')] },
+      { id: 'c1', time: 100, author: 'ana@example.com', subject: 'add f0', fix: false, changes: [change('src/f0.ts')] },
+    ], new Set(everywhere.map((c) => c.path)));
+    expect(h.commits.map((c) => c.files)).toEqual([31, 1, 1]);
+    // It changed each file, and repaired none of them in particular
+    expect(h.files['src/f0.ts']).toMatchObject({ commits: 3, fixes: 1 });
+    expect(h.files['src/f1.ts']).toMatchObject({ commits: 1, fixes: 0 });
+    // The repository's count is of subjects that say "fix"
+    expect(h.fixes).toBe(2);
   });
 
   it('counts fixes per file, people without bots, who works regularly, and when a file\'s main author was last seen', async () => {

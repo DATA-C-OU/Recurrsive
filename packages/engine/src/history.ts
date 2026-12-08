@@ -24,7 +24,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { HISTORY_DEFAULTS, redactSecrets } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles } from '@recurrsive/core';
 import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
 
 const exec = promisify(execFile);
@@ -155,7 +155,7 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
     for (const path of touched) {
       const f = perFile.get(path)!;
       f.changes.push(index);
-      if (commit.fix) f.fixes++;
+      if (repairsItsFiles({ fix: commit.fix, files: commit.changes.length })) f.fixes++;
       if (commit.author) f.authors.set(commit.author, (f.authors.get(commit.author) ?? 0) + 1);
     }
     if (touched.size >= 2 && touched.size <= MAX_CHANGESET) {
@@ -200,7 +200,7 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
   }
   coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
   const regularAuthors = [...commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
-  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: new Date(c.time * 1000).toISOString(), subject: c.subject, fix: c.fix }));
+  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: new Date(c.time * 1000).toISOString(), subject: c.subject, fix: c.fix, files: c.changes.length }));
   return { commits: shown, files, coupling: coupling.slice(0, MAX_PAIRS), authors: lastActive.size, regularAuthors, fixes };
 }
 
