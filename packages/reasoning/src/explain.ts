@@ -71,6 +71,7 @@ const SYSTEM_PROMPT = [
   'If something is uncertain, say so in caveats. Be concrete and brief.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
   '"findings": for each location whose code is shown (and only those), whether the code there does what the rule describes ("confirmed"), most likely does not ("likely_false_positive"), or cannot be told from the lines shown ("unclear"), with one sentence on why.',
+  'The code shown for a location is the whole construct the rule found (the call, the function, the declaration, or the file), with its line numbers. A line "… lines A–B not shown …" marks where a long one was cut: what is not shown may hold anything, what is shown is complete. A fact the rule measured (a line count, a complexity, a count of files) is given above and needs no confirming from the code: for such a finding the verdict says whether the measurement is of code people maintain ("confirmed") or of something it should not count, such as generated, vendored or data files ("likely_false_positive"). Whether acting on a finding is worth it here belongs in "priority", not in the verdict.',
   '"priority": what its priority is made of, from the numbers given, and whether this project\'s context (where the locations are, what the code does) makes it more or less urgent than its rank suggests, and why. Never give another number or rank.',
   '"effort": what the work consists of here, and whether the rule\'s estimate looks low or high for this code, and why. Never give another number of hours.',
   '"steps": an ordered fix plan referring to the given locations.',
@@ -102,7 +103,7 @@ export function ungroundedFigures(output: string, input: string): string[] {
 const MAX_LOCATIONS = 40;
 
 /** Changes when the prompt or the answer's shape changes, so explanations written for the old one are not reused. */
-const PROMPT_VERSION = 'explain-3';
+const PROMPT_VERSION = 'explain-4';
 
 /** The impact measured from runtime evidence, when there is one: the model may use these figures. */
 function measuredImpact(o: Opportunity): string[] {
@@ -139,7 +140,7 @@ function effortText(o: Opportunity): string {
 function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']): Array<{ at: string; text: string }> {
   if (!excerpt) return [];
   return o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
-    const text = l.start_line ? excerpt(l.file, l.start_line) : null;
+    const text = l.start_line ? excerpt(l.file, l.start_line, l.end_line) : null;
     return text ? [{ at: `${l.file}:${l.start_line}`, text }] : [];
   }).slice(0, MAX_EXCERPTS);
 }
@@ -199,11 +200,12 @@ export interface ExplainOptions {
    */
   select?: (o: Opportunity) => boolean;
   /**
-   * The source around a location (a few lines either side), when the analysed
-   * code is at hand. Excerpts make the explanation specific; they are sent to
-   * the model provider with the rest of the evidence.
+   * The source a location points at (from `line` to `endLine` when the rule
+   * gave a range, with a few lines either side), when the analysed code is at
+   * hand. Excerpts make the explanation specific; they are sent to the model
+   * provider with the rest of the evidence.
    */
-  excerpt?: (file: string, line: number) => string | null;
+  excerpt?: (file: string, line: number, endLine?: number) => string | null;
   maxTokens?: number;
   timeoutMs?: number;
   model?: string;

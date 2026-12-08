@@ -47,6 +47,47 @@ function lockfileFor(dir: string, ecosystem: PackageFact['ecosystem'], lockfiles
   return undefined;
 }
 
+/**
+ * The line each dependency of a package.json is declared on: the keys of its
+ * `dependencies`, `devDependencies` and `peerDependencies` blocks, one per
+ * line as npm, pnpm and yarn write them (a key of `scripts` with the same
+ * name is not a declaration). A manifest written on one line gives none.
+ */
+export function packageJsonDependencyLines(text: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  let inside = false;
+  text.split('\n').forEach((line, i) => {
+    if (!inside) {
+      inside = /^\s*"(?:dependencies|devDependencies|peerDependencies)"\s*:\s*\{\s*$/.test(line);
+    } else if (/^\s*\}/.test(line)) {
+      inside = false;
+    } else {
+      const name = /^\s*"((?:[^"\\]|\\.)+)"\s*:/.exec(line)?.[1];
+      if (name !== undefined && out[name] === undefined) out[name] = i + 1;
+    }
+  });
+  return out;
+}
+
+/**
+ * The line each dependency is declared on, for the names given, in a Python
+ * manifest or go.mod: the first line where the name stands as a declaration
+ * (`name = …`, `"name>=…"`, `name==…`, `module vX`). A name that cannot be
+ * found is left out.
+ */
+export function declarationLines(text: string, names: Iterable<string>): Record<string, number> {
+  const lines = text.split('\n');
+  const out: Record<string, number> = {};
+  for (const name of names) {
+    const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The name as a whole token (case-insensitive: PyPI names are), followed by what a declaration puts after it
+    const re = new RegExp(`^\\s*(?:require\\s+)?["']?${n}["']?(?:\\[[^\\]]*\\])?\\s*(?:[:=<>!~^,"']|v\\d|$)`, 'i');
+    const at = lines.findIndex((l) => re.test(l));
+    if (at >= 0) out[name] = at + 1;
+  }
+  return out;
+}
+
 function parsePyproject(text: string): { name?: string; version?: string; deps: Record<string, string>; dev: Record<string, string> } {
   const deps: Record<string, string> = {};
   const dev: Record<string, string> = {};
@@ -56,7 +97,8 @@ function parsePyproject(text: string): { name?: string; version?: string; deps: 
     const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*(.*)$/.exec(req);
     if (m?.[1]) target[m[1].toLowerCase()] = m[3]?.trim() || '*';
   };
-  const arr = /^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(text);
+  // The array ends at the first `]` outside a quoted requirement ("uvicorn[standard]>=0.20" has one inside)
+  const arr = /^\s*dependencies\s*=\s*\[((?:[^\]"']|"[^"]*"|'[^']*')*)\]/m.exec(text);
   if (arr?.[1]) for (const q of arr[1].matchAll(/["']([^"']+)["']/g)) addReq(deps, q[1]!);
   const section = (header: string): string | undefined => {
     const re = new RegExp(`^\\[${header.replace(/\./g, '\\.')}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\Z)`, 'm');
@@ -67,7 +109,8 @@ function parsePyproject(text: string): { name?: string; version?: string; deps: 
     if (!body) continue;
     for (const line of body.split('\n')) {
       const m = /^\s*([A-Za-z0-9_.-]+)\s*=\s*(.+)$/.exec(line);
-      if (m?.[1] && m[1] !== 'python') target[m[1].toLowerCase()] = m[2]!.trim();
+      // `name = "^1.2"` gives ^1.2; a table (`{ version = "^1", extras = [...] }`) is kept as written
+      if (m?.[1] && m[1] !== 'python') target[m[1].toLowerCase()] = m[2]!.trim().replace(/^(["'])(.*)\1$/, '$2');
     }
   }
   return { ...(name ? { name } : {}), ...(version ? { version } : {}), deps, dev };
@@ -102,6 +145,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
         dependencies: record(json['dependencies']),
         devDependencies: record(json['devDependencies']),
         peerDependencies: record(json['peerDependencies']),
+        dependencyLines: packageJsonDependencyLines(f.content),
         scripts: record(json['scripts']),
         isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
         ...withLock(lockfileFor(dir, 'npm', lockfiles)),
@@ -111,6 +155,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
       out.push({
         manifest: f.path, dir, ecosystem: 'pypi', ...(p.name ? { name: p.name } : {}), ...(p.version ? { version: p.version } : {}),
         private: false, dependencies: p.deps, devDependencies: p.dev, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        dependencyLines: declarationLines(f.content, [...Object.keys(p.deps), ...Object.keys(p.dev)]),
         ...withLock(lockfileFor(dir, 'pypi', lockfiles)),
       });
     } else if (/^requirements(-[a-z]+)?\.txt$/.test(base) && !byPath.has(posix.join(dir, 'pyproject.toml'))) {
@@ -124,6 +169,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
         manifest: f.path, dir, ecosystem: 'pypi', private: false,
         dependencies: base === 'requirements.txt' ? deps : {}, devDependencies: base === 'requirements.txt' ? {} : deps,
         peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        dependencyLines: declarationLines(f.content, Object.keys(deps)),
         // Fully pinned requirements act as their own lock.
         ...withLock(lockfileFor(dir, 'pypi', lockfiles) ?? (pinned ? f.path : undefined)),
       });
@@ -134,6 +180,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
       out.push({
         manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
         dependencies: deps, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+        dependencyLines: declarationLines(f.content, Object.keys(deps)),
         ...withLock(lockfileFor(dir, 'go', lockfiles)),
       });
     }

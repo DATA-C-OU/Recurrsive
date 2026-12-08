@@ -12,7 +12,7 @@ function opp(id: string, occurrences: number, status: OpportunityStatus = 'propo
     expected_impact: { summary: '', metrics: [], affected_services: [] }, confidence: 0.85,
     effort: { t_shirt: 'xs', estimated_hours: 1, skills_required: [], dependencies: [] },
     risk: { level: 'medium', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
-    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: `rule:${id}`, supporters: [], dissenters: [], consensus_score: 1 },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: `rule:${id}` },
     locations: Array.from({ length: occurrences }, (_, i) => ({ file: `src/${i}.ts`, start_line: 1 })),
     related: [], status, tags: [id], created_at: T0, updated_at: T0, ...(reason ? { decision_reason: reason } : {}),
   };

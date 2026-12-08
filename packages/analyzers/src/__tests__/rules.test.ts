@@ -8,6 +8,7 @@ import {
   FactIndex,
   hitToFinding,
   importCycles,
+  cycleLocations,
 } from '../index.js';
 import type { RuleAnalyzer } from '../index.js';
 
@@ -187,6 +188,77 @@ describe('FactIndex', () => {
       imports: [imp('a.ts', 'b.ts'), imp('b.ts', 'c.ts'), imp('c.ts', 'a.ts'), imp('c.ts', 'd.ts')],
     });
     expect(importCycles(f, new FactIndex(f))).toEqual([['a.ts', 'b.ts', 'c.ts']]);
+  });
+
+  it('points at the evidence: the import that joins a cycle, the line that declares a dependency, the whole of a file', async () => {
+    const imp = (from: string, to: string, line: number, extra: Record<string, unknown> = {}) => ({
+      file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line, column: 1 }, ...extra,
+    });
+    const pkg = (dir: string, dependencies: Record<string, string>, dependencyLines?: Record<string, number>) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, ...(dependencyLines ? { dependencyLines } : {}),
+    });
+    const f = facts({
+      files: [
+        file('a.ts', 'source', 'web'), file('b.ts', 'source', 'web'), file('c.ts', 'source', 'web'),
+        { ...file('big.ts', 'source', 'web'), lines: 1812 },
+      ],
+      imports: [
+        // a.ts imports d.ts (outside the cycle) first, a type from c.ts (not a runtime edge), then b.ts on line 9
+        imp('a.ts', 'd.ts', 2), imp('a.ts', 'c.ts', 3, { typeOnly: true }), imp('a.ts', 'b.ts', 9), imp('a.ts', 'b.ts', 14),
+        imp('b.ts', 'c.ts', 4), imp('c.ts', 'a.ts', 7),
+        { file: 'a.ts', specifier: 'zod', kind: 'package' as const, packageName: 'zod', typeOnly: false, dynamic: false, loc: { file: 'a.ts', line: 1, column: 1 } },
+      ],
+      packages: [
+        pkg('web', { zod: '^3.23.0', lodash: '^4.17.21', 'left-pad': '^1.3.0' }, { zod: 12, lodash: 13, 'left-pad': 14 }),
+        pkg('api', { zod: '^4.0.0' }), // written on one line: no declaration line known
+      ],
+    });
+    const ix = new FactIndex(f);
+    expect(cycleLocations(f, ix, ['a.ts', 'b.ts', 'c.ts'])).toEqual([
+      { file: 'a.ts', line: 9, column: 1 }, { file: 'b.ts', line: 4, column: 1 }, { file: 'c.ts', line: 7, column: 1 },
+    ]);
+
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const of = (rule: string) => findings.filter((x) => x.metadata?.['rule_id'] === rule);
+    const at = (x: Finding) => x.locations.map((l) => `${l.file}:${l.start_line}${l.end_line ? `-${l.end_line}` : ''}`);
+
+    expect(at(of('architecture.import-cycle')[0]!)).toEqual(['a.ts:9', 'b.ts:4', 'c.ts:7']);
+    // One location per unused dependency, on its line; the finding itself is the same one (keyed by the manifest)
+    const unused = of('dependency.unused-runtime-dependency');
+    expect(unused).toHaveLength(1);
+    expect(at(unused[0]!)).toEqual(['web/package.json:13', 'web/package.json:14']);
+    expect(unused[0]!.metadata?.['occurrences']).toBe(2);
+    // Each manifest on the line where it declares the dependency, or its first line when that is not known
+    expect(at(of('dependency.version-drift')[0]!).sort()).toEqual(['api/package.json:1', 'web/package.json:12']);
+    // A finding about a whole file spans it, so its length is in the evidence
+    expect(at(of('architecture.oversized-module')[0]!)).toEqual(['big.ts:1-1812']);
+  });
+});
+
+describe('api.spec-drift', () => {
+  it('does not count the files a site serves by a fixed name as undocumented API routes', async () => {
+    const endpoint = (method: string, path: string, line: number) => ({
+      id: `${method} ${path}`, method, path, framework: 'fastify' as const, loc: { file: 'src/app.ts', line, column: 1 }, handler: 'src/app.ts#h',
+      hasValidation: true, hasAuth: true,
+    });
+    const f = facts({
+      files: [file('src/app.ts')],
+      endpoints: [
+        endpoint('GET', '/v1/items', 10), endpoint('POST', '/v1/items', 20),
+        endpoint('GET', '/robots.txt', 30), endpoint('GET', '/sitemap.xml', 31), endpoint('GET', '/sitemap-pages.xml', 32),
+        endpoint('GET', '/.well-known/security.txt', 33), endpoint('GET', '/favicon.ico', 34), endpoint('GET', '/manifest.webmanifest', 35),
+        endpoint('GET', '/metrics', 40),
+      ] as never,
+      apiSpecs: [{ path: 'openapi.json', format: 'openapi', operations: [{ method: 'GET', path: '/v1/items' }] }] as never,
+    });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const drift = findings.find((x) => x.metadata?.['rule_id'] === 'api.spec-drift')!;
+    // What an API client would look for and not find: the write route, and the metrics endpoint (a team's choice)
+    expect((drift.metadata?.['data'] as { undocumented: string[] }).undocumented).toEqual(['POST /v1/items', 'GET /metrics']);
+    expect(drift.locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['src/app.ts:20', 'src/app.ts:40', 'openapi.json:1']);
   });
 });
 

@@ -516,7 +516,7 @@ export class ServerState {
    */
   private async explainOpportunities(opportunities: Opportunity[], requested: boolean): Promise<Opportunity[]> {
     const root = this.projectPath!;
-    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
     const fresh = withoutStaleExplanations(opportunities, excerpt);
     const base = { requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: fresh.dropped };
     if (!requested) {

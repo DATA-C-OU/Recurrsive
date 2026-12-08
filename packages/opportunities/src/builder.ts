@@ -170,9 +170,6 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       },
       reasoning: {
         proposer: `rule:${ruleId}`,
-        supporters: [],
-        dissenters: [],
-        consensus_score: 1,
         reasoning_trace: m.confidence_basis,
       },
       locations,

@@ -263,6 +263,8 @@ export interface PackageFact {
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
+  /** The manifest line that declares each dependency (of any of the three kinds), where it could be found. */
+  dependencyLines?: Record<string, number>;
   scripts: Record<string, string>;
   /** Lockfile governing this package (own dir or an ancestor workspace root). */
   lockfile?: string;

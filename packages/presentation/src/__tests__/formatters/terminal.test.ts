@@ -84,9 +84,6 @@ function makeOpp(overrides: Partial<{
     rollback: { strategy: 'manual', steps: ['Revert'] },
     reasoning: {
       proposer: 'agent-1',
-      supporters: [],
-      dissenters: [],
-      consensus_score: 0.9,
     },
     locations: [{ file: 'src/index.ts', start_line: 10, end_line: 20 }],
     related: [],

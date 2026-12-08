@@ -26,7 +26,7 @@ function opp(id: string): Opportunity {
     expected_impact: { summary: 'SDK default is 10 minutes.', metrics: [], affected_services: [] }, confidence: 0.85,
     effort: { t_shirt: 'xs', estimated_hours: 1.75, skills_required: [], dependencies: [] },
     risk: { level: 'medium', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
-    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:x', supporters: [], dissenters: [], consensus_score: 1 },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:x' },
     locations: [{ file: 'src/ai.ts', start_line: 42 }], related: [], status: 'proposed',
     created_at: '2026-11-27T00:00:00.000Z', updated_at: '2026-11-27T00:00:00.000Z',
   };
@@ -213,6 +213,23 @@ describe('the findings the model checks', () => {
     expect(r.explained).toBe(1);
     expect(recording.sent[1]!.messages.at(-1)!.content).toMatch(/not shown: src\/other\.ts:1; missing: src\/chat\.ts:7/);
     expect(r.opportunities[0]!.explanation!.findings.map((f) => `${f.location} ${f.verdict}`)).toEqual(['src/ai.ts:42 confirmed', 'src/chat.ts:7 likely_false_positive']);
+  });
+
+  it('asks for the whole construct a location spans, and tells the model how a cut is marked', async () => {
+    const ranged = { ...opp('a'), locations: [{ file: 'src/ai.ts', start_line: 42, end_line: 49 }, { file: 'src/chat.ts', start_line: 7 }] };
+    const asked: Array<[string, number, number | undefined]> = [];
+    const recording = new RecordingAdapter(answer({ findings: [...READ_42, { location: 'src/chat.ts:7', verdict: 'unclear', reason: 'The options object is built elsewhere.' }] }));
+    const r = await explainOpportunities([ranged], recording, {
+      excerpt: (file, line, endLine) => {
+        asked.push([file, line, endLine]);
+        return `   ${line} | await client.messages.create({})`;
+      },
+    });
+    expect(r.explained).toBe(1);
+    expect(asked).toEqual([['src/ai.ts', 42, 49], ['src/chat.ts', 7, undefined]]);
+    const system = recording.sent[0]!.messages[0]!.content;
+    expect(system).toContain('the whole construct the rule found');
+    expect(system).toContain('"… lines A–B not shown …"');
   });
 
   it('with no code shown, reads no location', async () => {

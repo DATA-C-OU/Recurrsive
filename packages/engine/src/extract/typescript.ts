@@ -379,6 +379,21 @@ function providerForIdentifier(id: string | undefined, importedFrom: Map<string,
   return PROVIDER_MODULES.find(([re]) => re.test(spec))?.[1];
 }
 
+/**
+ * A handler that only stops the event (`e => e.stopPropagation()`): a guard
+ * that keeps clicks on its children from reaching a parent, not a control
+ * anyone activates, so it needs no keyboard equivalent.
+ */
+function onlyStopsEvent(attr: ts.JsxAttribute): boolean {
+  const handler = attr.initializer && ts.isJsxExpression(attr.initializer) ? attr.initializer.expression : undefined;
+  if (!handler || !(ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) return false;
+  const calls: Array<ts.Node | undefined> = ts.isBlock(handler.body)
+    ? handler.body.statements.map((st) => (ts.isExpressionStatement(st) ? st.expression : undefined))
+    : [handler.body];
+  return calls.length > 0 && calls.every((c) => c !== undefined && ts.isCallExpression(c) && c.arguments.length === 0
+    && ts.isPropertyAccessExpression(c.expression) && /^(stopPropagation|stopImmediatePropagation|preventDefault)$/.test(c.expression.name.text));
+}
+
 export function extractTypeScript(path: string, content: string): TsFileFacts {
   const sf = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true, scriptKind(path));
   const out: TsFileFacts = {
@@ -863,7 +878,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       if (!spread) {
         if (tag === 'img' && !attrs.has('alt')) out.accessibility.push({ kind: 'img_without_alt', element: tag, loc: loc(node) });
         if (tag === 'a' && !attrs.has('href')) out.accessibility.push({ kind: 'anchor_without_href', element: tag, loc: loc(node) });
-        if (NON_INTERACTIVE.has(tag) && attrs.has('onClick') && !attrs.has('role') && !attrs.has('onKeyDown') && !attrs.has('onKeyUp') && !attrs.has('onKeyPress')) {
+        if (NON_INTERACTIVE.has(tag) && attrs.has('onClick') && !onlyStopsEvent(attrs.get('onClick')!) && !attrs.has('role') && !attrs.has('onKeyDown') && !attrs.has('onKeyUp') && !attrs.has('onKeyPress')) {
           out.accessibility.push({ kind: 'click_on_non_interactive', element: tag, loc: loc(node) });
         }
       }

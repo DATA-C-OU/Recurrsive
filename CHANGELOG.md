@@ -43,6 +43,13 @@ they remain in the git history.
   while their input is unchanged and dropped once it changes; each run records
   what was written, reused or failed (and why, per opportunity) and the tokens
   the model read and wrote.
+- The model is shown the whole construct a rule found (the call with all its
+  arguments, the function, the import, the dependency's line, or the file),
+  not nine lines around its first line, and rules point at the line that holds
+  the evidence: the import that joins a cycle, the line that declares a
+  dependency. Measured with the real model on two repositories: readings that
+  were "unclear" fell from 16 of 90 to 2 of 95, and two independent readings
+  now give the same verdict for every location.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a
@@ -106,6 +113,15 @@ they remain in the git history.
 
 ### Fixed
 
+- A pyproject.toml whose dependency list holds a requirement with extras
+  (`"uvicorn[standard]>=0.20"`) was read up to that entry only, so the
+  dependencies after it looked absent; Poetry versions kept their quotes.
+- A wrapper that only stops a click from reaching its parent
+  (`onClick={e => e.stopPropagation()}`) was reported as a control keyboards
+  cannot reach, and `robots.txt`, `sitemap.xml`, `favicon.ico` and
+  `.well-known/*` routes as API operations missing from the OpenAPI document.
+  Both came from the model's "likely false positive" readings on real
+  repositories and were confirmed in the code.
 - A rule nobody had decided on said its confidence was "calibrated with this
   project's decisions (0 confirmed, 0 false positive)" from the second
   analysis on; only rules with a decision are calibrated, and say so.
@@ -149,6 +165,8 @@ they remain in the git history.
 
 - `GET /api/v1/findings/page`: nothing called it, and it gave every finding a
   status and an assignee that nothing records.
+- `supporters`, `dissenters` and `consensus_score` on every opportunity: left
+  from the removed debate, always empty, empty and 1.
 - Simulations, forecasting, multi-agent debate, the plugin marketplace,
   multi-tenancy, data masking, GraphQL and the Apache AGE backend: they
   returned invented data or did nothing.

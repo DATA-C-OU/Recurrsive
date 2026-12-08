@@ -76,7 +76,7 @@ export default function ArchitecturePage() {
           looks like noise here, and what drives the health index.
         </p>
         <p>
-          The model sees the rule&apos;s evidence, its locations, a few lines of code around up to six of them, the rules&apos; numbers
+          The model sees the rule&apos;s evidence, its locations, the code at up to six of them (the whole construct the rule found: a call with its arguments, a function, an import, a dependency&apos;s line), the rules&apos; numbers
           and any impact measured in production, so that text is sent to the model provider (only files inside the checkout; a symbolic
           link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
           not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations and

@@ -2,9 +2,9 @@
  * Reliability, performance and architecture rules.
  */
 
-import type { ProjectFacts } from '@recurrsive/core';
+import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
-import { fileLoc, perFile } from './framework.js';
+import { fileLoc, perFile, wholeFile } from './framework.js';
 
 export const reliabilityRules: Rule[] = [
   {
@@ -75,13 +75,33 @@ export const performanceRules: Rule[] = [
   },
 ];
 
+/** An import that is an edge of the runtime import graph: relative, resolved, between product files, neither type-only nor dynamic. */
+function isRuntimeEdge(imp: ProjectFacts['imports'][number], ix: FactIndex): imp is ProjectFacts['imports'][number] & { resolved: string } {
+  return imp.kind === 'relative' && !imp.typeOnly && !imp.dynamic && Boolean(imp.resolved)
+    && ix.isProduct(imp.file) && ix.isProduct(imp.resolved!) && imp.file !== imp.resolved;
+}
+
+/**
+ * Where each module of a cycle joins it: its first import of another module
+ * of the cycle (the statement to move or invert), or the file when none is
+ * recorded.
+ */
+export function cycleLocations(facts: ProjectFacts, ix: FactIndex, cycle: readonly string[]): FactLocation[] {
+  const members = new Set(cycle);
+  const first = new Map<string, FactLocation>();
+  for (const imp of facts.imports) {
+    if (!members.has(imp.file) || !isRuntimeEdge(imp, ix) || !members.has(imp.resolved)) continue;
+    const seen = first.get(imp.file);
+    if (!seen || imp.loc.line < seen.line) first.set(imp.file, imp.loc);
+  }
+  return cycle.map((f) => first.get(f) ?? fileLoc(f));
+}
+
 /** Strongly connected components of the runtime import graph (Tarjan). */
 export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
   const graph = new Map<string, Set<string>>();
   for (const imp of facts.imports) {
-    if (imp.kind !== 'relative' || imp.typeOnly || imp.dynamic || !imp.resolved) continue;
-    if (!ix.isProduct(imp.file) || !ix.isProduct(imp.resolved)) continue;
-    if (imp.file === imp.resolved) continue;
+    if (!isRuntimeEdge(imp, ix)) continue;
     graph.set(imp.file, (graph.get(imp.file) ?? new Set()).add(imp.resolved));
   }
   let counter = 0;
@@ -146,7 +166,7 @@ export const architectureRules: Rule[] = [
     check: (facts, ix) => importCycles(facts, ix).map((comp) => ({
       key: comp.join('|'),
       message: `${comp.length} modules import each other in a cycle: ${comp.slice(0, 8).join(' → ')}${comp.length > 8 ? ' → …' : ''}.`,
-      locations: comp.map((f) => fileLoc(f)),
+      locations: cycleLocations(facts, ix, comp),
       severity: comp.length >= 10 ? 'high' : 'medium',
       data: { modules: comp },
     })),
@@ -179,6 +199,6 @@ export const architectureRules: Rule[] = [
     effort: { baseHours: 2, perOccurrenceHours: 4 },
     check: (facts, ix) => facts.files
       .filter((f) => f.lines >= 1500 && ix.isProduct(f.path) && f.language !== 'sql')
-      .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${f.lines.toLocaleString('en-US')} lines.`, locations: [fileLoc(f.path)], data: { lines: f.lines } })),
+      .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${f.lines.toLocaleString('en-US')} lines.`, locations: [wholeFile(f.path, f.lines)], data: { lines: f.lines } })),
   },
 ];

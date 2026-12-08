@@ -13,7 +13,10 @@ server and MCP ask about every open one, in rank order:
 
 - **Input**: the opportunity's title, rule id (so a suppression it suggests
   names the rule), findings, rule rationale and guidance, up to forty
-  locations, a few numbered lines of code around up to six of them
+  locations, the numbered code at up to six of them: the whole construct the
+  rule found (a call with its arguments, a function, an import, a dependency's
+  line, a file) with three lines either side, at most 60 lines each, a longer
+  one as its beginning and end with the omitted lines named
   (`readSourceExcerpt`, which reads only regular files inside the checkout and
   never follows a symbolic link), the impact measured from runtime evidence
   when there is one, the priority formula with its inputs, the effort estimate

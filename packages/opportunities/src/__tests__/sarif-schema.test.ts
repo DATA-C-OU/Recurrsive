@@ -23,7 +23,7 @@ function opp(over: Partial<Opportunity> = {}): Opportunity {
     expected_impact: { summary: 'Anyone with read access can use it.', metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [] } },
     confidence: 0.9, effort: { t_shirt: 'xs', estimated_hours: 3, skills_required: [], dependencies: [] },
     risk: { level: 'critical', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
-    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:security.hardcoded-credential', supporters: [], dissenters: [], consensus_score: 1 },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rule:security.hardcoded-credential' },
     locations: [
       { file: 'src/config files/a key.ts', start_line: 2, start_column: 1 },
       { file: 'src/b.ts', start_line: 5 },

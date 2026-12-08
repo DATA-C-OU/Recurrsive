@@ -45,9 +45,6 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
     rollback: { strategy: 'manual', steps: ['Revert the change set.'] },
     reasoning: {
       proposer: 'rule:dependency.missing-lockfile',
-      supporters: [],
-      dissenters: [],
-      consensus_score: 1,
       reasoning_trace: 'Manifest with dependencies and no lockfile in its directory or any ancestor (workspace root)',
     },
     locations: [{ file: 'package.json', start_line: 1, start_column: 1 }],
