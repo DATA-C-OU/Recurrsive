@@ -20,6 +20,9 @@ const PKG_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import
 
 const logger = createLogger({ context: { component: 'server:routes:snapshots' } });
 
+/** Entities, and relationships, one snapshot import may hold. */
+export const MAX_IMPORT_RECORDS = 200_000;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -129,7 +132,9 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    * POST /api/v1/snapshots/import
    *
    * Import a previously exported snapshot into the knowledge graph.
-   * Upserts all entities and relationships from the snapshot file.
+   * Upserts all entities and relationships from the snapshot file, in one
+   * transaction: a snapshot is imported whole or not at all. At most
+   * 200,000 entities and 200,000 relationships (413 beyond).
    */
   app.post<{ Body: Snapshot }>('/api/v1/snapshots/import', {
     preHandler: [authMiddleware],
@@ -138,17 +143,12 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       body: {
         type: 'object', required: ['entities', 'relationships'],
         properties: {
-          entities: { type: 'array', maxItems: 500_000, items: { type: 'object' } },
-          relationships: { type: 'array', maxItems: 2_000_000, items: { type: 'object' } },
+          entities: { type: 'array', items: { type: 'object' } },
+          relationships: { type: 'array', items: { type: 'object' } },
         },
       },
     },
   }, async (request, reply) => {
-    const state = await projectState(request);
-    if (!state.isInitialized()) {
-      return sendNoAnalysis(reply);
-    }
-
     const body = request.body;
 
     // Validate snapshot structure
@@ -157,6 +157,19 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
         error: 'Bad request',
         message: 'Invalid snapshot format. Must contain "entities" and "relationships" arrays.',
       });
+    }
+    // Every record is validated and written on the event loop's thread: one import may hold only so many
+    if (body.entities.length > MAX_IMPORT_RECORDS || body.relationships.length > MAX_IMPORT_RECORDS) {
+      return reply.status(413).send({
+        error: 'Payload Too Large',
+        message: `A snapshot import holds at most ${MAX_IMPORT_RECORDS.toLocaleString('en-US')} entities and ${MAX_IMPORT_RECORDS.toLocaleString('en-US')} relationships; this one has ${body.entities.length.toLocaleString('en-US')} and ${body.relationships.length.toLocaleString('en-US')}.`,
+        code: 'SNAPSHOT_TOO_LARGE',
+      });
+    }
+
+    const state = await projectState(request);
+    if (!state.isInitialized()) {
+      return sendNoAnalysis(reply);
     }
 
     // Every record must match the graph schema before anything is written.
@@ -170,27 +183,14 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     }
 
     try {
-      const graph = state.getGraph();
-      let entitiesImported = 0;
-      let relationshipsImported = 0;
-
-      // Upsert entities
-      for (const entity of body.entities) {
-        await graph.upsertEntity(entity);
-        entitiesImported++;
-      }
-
-      // Upsert relationships
-      for (const rel of body.relationships) {
-        await graph.upsertRelationship(rel);
-        relationshipsImported++;
-      }
+      // One transaction: a snapshot is imported whole or not at all
+      const imported = await state.getGraph().upsertMany(body.entities, body.relationships);
 
       return reply.status(200).send({
         message: 'Snapshot imported successfully',
         data: {
-          entities_imported: entitiesImported,
-          relationships_imported: relationshipsImported,
+          entities_imported: imported.entities,
+          relationships_imported: imported.relationships,
           source_version: body.version ?? 'unknown',
           source_project: body.project ?? 'unknown',
           exported_at: body.exported_at ?? 'unknown',

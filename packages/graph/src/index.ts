@@ -38,6 +38,8 @@ export {
 export {
   type ExtendedGraphClient,
   type GraphStats,
+  type Neighborhood,
+  type NeighborOptions,
   SqliteGraphClient,
   createSqliteClient,
   type SqliteConfig,

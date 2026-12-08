@@ -31,8 +31,13 @@ interface EntityParams {
 }
 
 interface NeighborsQuery {
-  depth?: string;
+  depth?: number;
 }
+
+/** Hops a neighbourhood may span: each one multiplies what is within reach. */
+export const MAX_NEIGHBOR_DEPTH = 3;
+/** Entities a neighbourhood returns at most (nearest first); relationships between them at most ten times as many. */
+export const MAX_NEIGHBORS = 500;
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -219,11 +224,22 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * GET /api/v1/graph/entities/:id/neighbors
    *
    * Traverse the knowledge graph outward from an entity to find its
-   * neighborhood up to `depth` hops (default 1).
+   * neighborhood up to `depth` hops (default 1, at most 3), each entity
+   * once with its distance (`hops`). At most 500 entities are returned, the
+   * nearest first, with the relationships between them (at most 5,000);
+   * `truncated` says when the neighbourhood was larger.
    */
   app.get<{ Params: EntityParams; Querystring: NeighborsQuery }>(
     '/api/v1/graph/entities/:id/neighbors',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: {
+          type: 'object', additionalProperties: false,
+          properties: { depth: { type: 'integer', minimum: 1, maximum: MAX_NEIGHBOR_DEPTH, description: `Hops from the entity (1 to ${MAX_NEIGHBOR_DEPTH}, default 1)` } },
+        },
+      },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
@@ -231,14 +247,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const { id } = request.params;
-      const depth = request.query.depth ? parseInt(request.query.depth, 10) : 1;
-
-      if (Number.isNaN(depth) || depth < 1 || depth > 5) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: 'Depth must be between 1 and 5',
-        });
-      }
+      const depth = request.query.depth ?? 1;
 
       try {
         const graph = state.getGraph();
@@ -252,16 +261,22 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           });
         }
 
-        const neighborhood = await graph.getNeighbors(id, depth);
+        const neighborhood = await graph.getNeighbors(id, depth, { limit: MAX_NEIGHBORS });
 
         return reply.status(200).send({
           data: {
             center: entity,
             entities: neighborhood.entities,
             relationships: neighborhood.relationships,
+            hops: neighborhood.hops,
             depth,
             entity_count: neighborhood.entities.length,
             relationship_count: neighborhood.relationships.length,
+            limit: MAX_NEIGHBORS,
+            truncated: neighborhood.truncated,
+            ...(neighborhood.truncated
+              ? { note: `The neighbourhood is larger than shown: the ${MAX_NEIGHBORS} nearest entities (by distance, then id) and at most ${(MAX_NEIGHBORS * 10).toLocaleString('en-US')} relationships between them. Ask for a smaller depth to see all of a nearer one.` }
+              : {}),
           },
         });
       } catch (err) {

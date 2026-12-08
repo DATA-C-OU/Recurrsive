@@ -53,9 +53,16 @@ model, dependency, pipeline, infrastructure resource) and relationships
 (`contains`, `imports`, `depends_on`, `uses_model`; calls between functions are
 not extracted)
 with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
-prunes one source's snapshot in a transaction. Traversals use recursive CTEs
+prunes one source's snapshot in a transaction, and `upsertMany` writes a
+snapshot import (at most 200,000 entities and 200,000 relationships, 413
+beyond) in one, whole or not at all. Traversals use recursive CTEs
 (`graph/src/queries/builders.ts`), and each query is tested against a real
-SQLite graph. SQLite is the only graph store. The server keeps it at
+SQLite graph. A neighbourhood (`getNeighbors`) keeps distinct (entity,
+distance) pairs, so each entity is visited once per distance and the work
+grows with the relationships in reach, never with the number of paths (which
+explodes in a dense graph, on the thread better-sqlite3 runs on); the API
+allows 3 hops and returns the 500 nearest entities, saying when there were
+more. SQLite is the only graph store. The server keeps it at
 `GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.
 
 ### Rules (`packages/analyzers`)
