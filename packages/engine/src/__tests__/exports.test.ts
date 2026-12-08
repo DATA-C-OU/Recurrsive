@@ -51,6 +51,21 @@ describe('what an import takes', () => {
     expect(imports['./legacy']!.names).toEqual(['*']);
   });
 
+  it('reads what a `require` or a dynamic import takes where the call says so, and the whole module otherwise', () => {
+    const taken = (code: string): string[] => extractTypeScript('src/m.ts', code).imports[0]!.names;
+    expect(taken("const run = (await import('./x')).run;")).toEqual(['run']);
+    expect(taken("const { a, b: renamed } = await import('./x');")).toEqual(['a', 'b']);
+    expect(taken("const main = (await import('./x')).default;")).toEqual(['default']);
+    expect(taken("const { join } = require('./x');")).toEqual(['join']);
+    expect(taken("const sep = require('./x').sep;")).toEqual(['sep']);
+    // Kept, passed on, spread, or read by a computed name: the module whole
+    expect(taken("const m = await import('./x');")).toEqual(['*']);
+    expect(taken("const { a, ...rest } = await import('./x');")).toEqual(['*']);
+    expect(taken("import('./x').then((m) => m.run());")).toEqual(['*']);
+    expect(taken("use(await import('./x'));")).toEqual(['*']);
+    expect(taken("const { ['a' + n]: v } = await import('./x');")).toEqual(['*']);
+  });
+
   it('says of an `export … from` what passes through, under which name', () => {
     expect(imports['./all']).toMatchObject({ names: ['*'], reexport: { '*': '*' } });
     expect(imports['./tools']).toMatchObject({ names: ['*'], reexport: { tools: '*' } });

@@ -62,7 +62,7 @@ package of the workspace depends on it with `"@recurrsive/core": "workspace:*"`.
 
 | Export | Description |
 |--------|-------------|
-| `VERSION` | Current package version (`0.5.6`) |
+| `VERSION` | The version of the workspace, the same in every package |
 | `CONFIG_VERSION` | Configuration schema version |
 | `DEFAULT_GRAPH_PROVIDER` | Default graph backend |
 | `DEFAULT_LLM_PROVIDER` | Default LLM provider |

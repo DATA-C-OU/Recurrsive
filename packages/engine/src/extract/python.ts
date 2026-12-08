@@ -7,7 +7,7 @@ import { posix } from 'node:path';
 import { stableId, SECRET_NAME } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
-import { looksLikeRealSecret, redact } from './typescript.js';
+import { looksLikeRealSecret, redact } from './secrets.js';
 import { scanSecrets } from './secrets.js';
 
 const require = createRequire(import.meta.url);

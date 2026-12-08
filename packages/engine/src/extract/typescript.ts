@@ -18,7 +18,6 @@ import type {
   EnvVarFact,
   ErrorHandlingFact,
   ExportFact,
-  ExportKind,
   FactLocation,
   HttpFramework,
   ImportFact,
@@ -31,7 +30,10 @@ import type {
   SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
-import { scanSecrets } from './secrets.js';
+import { looksLikeRealSecret, redact, scanSecrets } from './secrets.js';
+import { containsAwait, iterationsIndependent } from './ts-loops.js';
+import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
+import { bindingNames, rootIdentifier } from './ts-syntax.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -222,18 +224,6 @@ function chainText(expr: ts.Expression): string | undefined {
   if (ts.isNonNullExpression(expr) || ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr)) {
     return chainText(expr.expression);
   }
-  return undefined;
-}
-
-function rootIdentifier(expr: ts.Expression): string | undefined {
-  let e: ts.Expression = expr;
-  for (;;) {
-    if (ts.isPropertyAccessExpression(e) || ts.isCallExpression(e) || ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e) || ts.isAsExpression(e)) {
-      e = e.expression;
-    } else break;
-  }
-  if (ts.isIdentifier(e)) return e.text;
-  if (e.kind === ts.SyntaxKind.ThisKeyword) return 'this';
   return undefined;
 }
 
@@ -534,191 +524,6 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
   };
   visit(e);
   return out;
-}
-
-/** Whether an identifier is read as a value: not a type, not a property's or declaration's name. */
-function isValueReference(id: ts.Identifier): boolean {
-  const parent = id.parent;
-  if ((ts.isPropertyAccessExpression(parent) && parent.name === id) || (ts.isQualifiedName(parent) && parent.right === id)) return false;
-  if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent) || ts.isPropertySignature(parent)
-    || ts.isMethodDeclaration(parent) || ts.isMethodSignature(parent) || ts.isEnumMember(parent)
-    || ts.isGetAccessor(parent) || ts.isSetAccessor(parent) || ts.isJsxAttribute(parent)) && parent.name === id) return false;
-  if (ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isExportSpecifier(parent)) return false;
-  if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return false;
-  for (let n: ts.Node = id; n.parent && !ts.isSourceFile(n); n = n.parent) {
-    const p = n.parent;
-    // class A extends B: B is read at run time; implements and interface extends are types
-    if (ts.isHeritageClause(p)) return p.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(p.parent);
-    if (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) return false;
-    if (ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p)) return false;
-    if (ts.isExpressionStatement(p) || ts.isBlock(p)) return true;
-  }
-  return true;
-}
-
-/**
- * The import declarations a TypeScript compiler drops: every binding they
- * bring in is used only as a type (or not at all), so the module is never
- * loaded at run time. Babel, SWC and esbuild drop the same ones. Plain
- * JavaScript keeps every import.
- */
-function erasedImports(sf: ts.SourceFile, path: string): Set<ts.ImportDeclaration> {
-  const erased = new Set<ts.ImportDeclaration>();
-  if (!/\.[cm]?tsx?$/.test(path)) return erased;
-  const bindings = new Map<string, ts.ImportDeclaration>();
-  for (const st of sf.statements) {
-    if (!ts.isImportDeclaration(st)) continue;
-    const clause = st.importClause;
-    if (!clause || clause.isTypeOnly) continue; // a side-effect import is kept; `import type` is already marked
-    const names: string[] = [];
-    if (clause.name) names.push(clause.name.text);
-    const nb = clause.namedBindings;
-    if (nb && ts.isNamespaceImport(nb)) names.push(nb.name.text);
-    if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) if (!el.isTypeOnly) names.push(el.name.text);
-    if (names.length === 0 && !(nb && ts.isNamedImports(nb) && nb.elements.length > 0)) continue; // `import {} from`: kept
-    erased.add(st);
-    for (const name of names) bindings.set(name, st);
-  }
-  if (bindings.size === 0) return erased;
-  const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
-      // JSX compiles to calls on the factory (React.createElement, h) and keeps its import
-      for (const factory of ['React', 'h']) {
-        const decl = bindings.get(factory);
-        if (decl) erased.delete(decl);
-      }
-    }
-    if (ts.isIdentifier(node)) {
-      const decl = bindings.get(node.text);
-      if (decl && erased.has(decl) && isValueReference(node)) erased.delete(decl);
-    } else if (ts.isShorthandPropertyAssignment(node) || ts.isExportSpecifier(node)) {
-      const id = ts.isExportSpecifier(node) ? (node.propertyName ?? node.name) : node.name;
-      const decl = ts.isIdentifier(id) ? bindings.get(id.text) : undefined;
-      // `export { A }` of an imported binding re-exports it (TypeScript cannot tell here whether A is a type);
-      // `export { A } from './x'` names another module's A, not this one's
-      const local = !ts.isExportSpecifier(node) || (!node.isTypeOnly && !node.parent.parent.isTypeOnly && !node.parent.parent.moduleSpecifier);
-      if (decl && local) erased.delete(decl);
-    }
-    ts.forEachChild(node, visit);
-  };
-  for (const st of sf.statements) if (!ts.isImportDeclaration(st)) visit(st);
-  return erased;
-}
-
-/** The names an import takes from its module, as the module exports them: `default`, each named import's own name, `*` for the whole module. None for an import made for its effect. */
-function importedNames(node: ts.ImportDeclaration): string[] {
-  const clause = node.importClause;
-  if (!clause) return [];
-  const names: string[] = [];
-  if (clause.name) names.push('default');
-  const bindings = clause.namedBindings;
-  if (bindings && ts.isNamespaceImport(bindings)) names.push('*');
-  if (bindings && ts.isNamedImports(bindings)) for (const el of bindings.elements) names.push((el.propertyName ?? el.name).text);
-  return names;
-}
-
-/** What an `export … from` passes on: the name it is exported under here → the name it has in the module it comes from (`*` for all of it). */
-function reexportedNames(node: ts.ExportDeclaration): Record<string, string> {
-  const clause = node.exportClause;
-  if (!clause) return { '*': '*' }; // export * from
-  if (ts.isNamespaceExport(clause)) return { [clause.name.text]: '*' }; // export * as ns from
-  return Object.fromEntries(clause.elements.map((el) => [el.name.text, (el.propertyName ?? el.name).text]));
-}
-
-/** What a top-level declaration is, for an export of it. */
-function exportKindOf(node: ts.Node): ExportKind {
-  if (ts.isFunctionDeclaration(node)) return 'function';
-  if (ts.isClassDeclaration(node)) return 'class';
-  if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return 'type';
-  if (ts.isVariableDeclaration(node) && node.initializer) {
-    let init: ts.Expression = node.initializer;
-    while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init)) init = init.expression;
-    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return 'function';
-    if (ts.isClassExpression(init)) return 'class';
-  }
-  return 'value';
-}
-
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
-  !!(ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === kind));
-
-/**
- * The names a module exports from its own code, and whether its own code
- * uses each of them: an identifier of that name outside the declaration
- * itself and outside the statements that export it. (A name used only inside
- * its own body, as a recursive function's is, is not used.) Use is told by
- * name: another binding of the same name elsewhere in the module counts as
- * one, so what reads this errs towards "used".
- */
-function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
-  interface Local { kind: ExportKind; node: ts.Node }
-  const locals = new Map<string, Local>();
-  const exported: Array<{ name: string; local?: string; kind?: ExportKind; node: ts.Node }> = [];
-  /** Spans whose identifiers do not count as uses: `export { a }`, `export default a`. */
-  const exportStatements: ts.Node[] = [];
-  const bound = (name: ts.BindingName, onName: (id: ts.Identifier) => void): void => {
-    if (ts.isIdentifier(name)) onName(name);
-    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bound(el.name, onName);
-  };
-
-  for (const st of sf.statements) {
-    const isExport = hasModifier(st, ts.SyntaxKind.ExportKeyword);
-    const isDefault = hasModifier(st, ts.SyntaxKind.DefaultKeyword);
-    if (ts.isVariableStatement(st)) {
-      for (const d of st.declarationList.declarations) {
-        bound(d.name, (id) => {
-          const kind = ts.isIdentifier(d.name) ? exportKindOf(d) : 'value';
-          locals.set(id.text, { kind, node: d });
-          if (isExport) exported.push({ name: id.text, local: id.text, kind, node: d });
-        });
-      }
-    } else if (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st) || ts.isEnumDeclaration(st) || ts.isModuleDeclaration(st)) {
-      const name = st.name && ts.isIdentifier(st.name) ? st.name.text : undefined;
-      const kind = exportKindOf(st);
-      // The first declaration of a name is the one kept: an overload's signatures come before its body
-      if (name && !locals.has(name)) locals.set(name, { kind, node: st });
-      if (isExport && (name || isDefault) && !exported.some((e) => e.name === (isDefault ? 'default' : name))) {
-        exported.push({ name: isDefault ? 'default' : name!, ...(name ? { local: name } : {}), kind, node: st });
-      }
-    } else if (ts.isExportAssignment(st)) {
-      // export default <expression>; / export = <expression>
-      exportStatements.push(st);
-      const local = ts.isIdentifier(st.expression) ? st.expression.text : undefined;
-      exported.push({ name: 'default', ...(local ? { local } : { kind: 'value' as const }), node: st });
-    } else if (ts.isExportDeclaration(st) && !st.moduleSpecifier && st.exportClause && ts.isNamedExports(st.exportClause)) {
-      exportStatements.push(st);
-      for (const el of st.exportClause.elements) {
-        exported.push({ name: el.name.text, local: (el.propertyName ?? el.name).text, ...(st.isTypeOnly || el.isTypeOnly ? { kind: 'type' as const } : {}), node: el });
-      }
-    }
-  }
-  if (exported.length === 0) return [];
-
-  // Where each exported local name is written in the file
-  const wanted = new Set(exported.flatMap((e) => (e.local ? [e.local] : [])));
-  const written = new Map<string, number[]>();
-  const walk = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && wanted.has(node.text)) written.set(node.text, [...(written.get(node.text) ?? []), node.getStart(sf)]);
-    ts.forEachChild(node, walk);
-  };
-  if (wanted.size > 0) walk(sf);
-  const inside = (pos: number, node: ts.Node): boolean => pos >= node.getStart(sf) && pos < node.getEnd();
-
-  return exported.map((e) => {
-    const local = e.local ? locals.get(e.local) : undefined;
-    // An overloaded function is declared several times under one name: all of them are its declaration
-    const declarations = e.local ? sf.statements.filter((st) => (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === e.local) : [];
-    const own = [...(local ? [local.node] : []), ...declarations, ...exportStatements];
-    const usedLocally = !!e.local && (written.get(e.local) ?? []).some((pos) => !own.some((node) => inside(pos, node)));
-    const at = sf.getLineAndCharacterOfPosition((local?.node ?? e.node).getStart(sf));
-    return {
-      file: path,
-      name: e.name,
-      kind: e.kind ?? local?.kind ?? 'value',
-      loc: { file: path, line: at.line + 1, column: at.character + 1 },
-      usedLocally,
-    };
-  });
 }
 
 export function extractTypeScript(path: string, content: string): TsFileFacts {
@@ -1076,10 +881,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       // require('x') / import('x')
       if (ts.isIdentifier(callee) && callee.text === 'require' && node.arguments.length === 1) {
         const spec = stringValue(node.arguments[0]);
-        if (spec) addImport(spec, node, false, false);
+        if (spec) addImport(spec, node, false, false, takenFrom(node));
       } else if (callee.kind === ts.SyntaxKind.ImportKeyword) {
         const spec = stringValue(node.arguments[0]);
-        if (spec) addImport(spec, node, false, true);
+        if (spec) addImport(spec, node, false, true, takenFrom(node));
       }
 
       // Endpoints: app.get('/x', …)
@@ -1419,100 +1224,6 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   return out;
 }
 
-/** A name that holds one connection or transaction: its queries run one at a time, in order, whatever the caller does. */
-const SHARED_CONNECTION = /^(client|conn|connection|db|tx|trx|transaction|session|em|manager|queryRunner)$/i;
-/** A call that runs a callback inside a transaction or on one connection: the callback's parameters are that connection. */
-const RUNS_ON_CONNECTION = /(transaction|withTenant|withClient|withConnection|withTx|inTx|serializable)$/i;
-/** Methods that change a collection in place: an iteration that calls one on an outer collection depends on the ones before. */
-const MUTATING_METHOD = /^(add|set|delete|clear|splice|unshift|shift|pop|sort|reverse|fill)$/;
-/** Awaiting one of these in a loop is already batching. */
-const BATCHING = /^Promise\.(all|allSettled|any|race)$/;
-
-/** The names of the connection a loop's function was handed, when it runs as the callback of a transaction or a connection. */
-function connectionParameters(loop: ts.Node): Set<string> {
-  const names = new Set<string>();
-  for (let n: ts.Node | undefined = loop.parent; n; n = n.parent) {
-    if (!ts.isFunctionLike(n)) continue;
-    const call = n.parent;
-    if (call && ts.isCallExpression(call) && call.arguments.some((a) => a === n)) {
-      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : ts.isIdentifier(call.expression) ? call.expression.text : '';
-      if (RUNS_ON_CONNECTION.test(callee)) for (const p of (n as ts.SignatureDeclaration).parameters) for (const id of bindingNames(p.name)) names.add(id);
-    }
-    break;
-  }
-  return names;
-}
-
-/**
- * True when no iteration depends on the previous one: the body has no
- * break/return/continue, assigns no variable declared outside the loop and
- * changes no outer collection in place (array `.push` of results is
- * allowed), its awaited calls do not share one connection or transaction
- * (a client, a `tx`, the connection a transaction callback was handed:
- * their queries run in order anyway), and it does not already batch with
- * `Promise.all`.
- */
-function iterationsIndependent(loop: ts.IterationStatement): boolean {
-  const local = new Set<string>();
-  const collect = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n)) for (const id of bindingNames(n.name)) local.add(id);
-    ts.forEachChild(n, collect);
-  };
-  if ((ts.isForOfStatement(loop) || ts.isForInStatement(loop) || ts.isForStatement(loop)) && loop.initializer) collect(loop.initializer);
-  collect(loop.statement);
-  let independent = true;
-  const check = (n: ts.Node): void => {
-    if (!independent || ts.isFunctionLike(n)) return;
-    if (ts.isBreakStatement(n) || ts.isContinueStatement(n) || ts.isReturnStatement(n)) {
-      independent = false;
-      return;
-    }
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
-      const root = rootIdentifier(n.left);
-      if (!root || !local.has(root)) independent = false;
-    }
-    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
-      const root = rootIdentifier(n.operand);
-      if (!root || !local.has(root)) independent = false;
-    }
-    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && MUTATING_METHOD.test(n.expression.name.text)) {
-      const root = rootIdentifier(n.expression.expression);
-      if (!root || !local.has(root)) independent = false;
-    }
-    if (ts.isAwaitExpression(n) && ts.isCallExpression(n.expression)) {
-      const call = n.expression;
-      if (BATCHING.test(call.expression.getText())) independent = false;
-      const receiver = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression.expression) : undefined;
-      const handed = [receiver, ...call.arguments.map((a) => (ts.isIdentifier(a) ? a.text : undefined))].filter((x): x is string => !!x);
-      if (handed.some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) independent = false;
-    }
-    ts.forEachChild(n, check);
-  };
-  const connections = connectionParameters(loop);
-  check(loop.statement);
-  return independent;
-}
-
-function bindingNames(name: ts.BindingName): string[] {
-  if (ts.isIdentifier(name)) return [name.text];
-  return name.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : bindingNames(e.name)));
-}
-
-function containsAwait(node: ts.Node): boolean {
-  let found = false;
-  const v = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isFunctionLike(n)) return; // awaits inside callbacks run elsewhere
-    if (ts.isAwaitExpression(n)) {
-      found = true;
-      return;
-    }
-    ts.forEachChild(n, v);
-  };
-  v(node);
-  return found;
-}
-
 function hasDefaultValue(node: ts.Node): boolean {
   let p: ts.Node = node;
   while (p.parent && (ts.isParenthesizedExpression(p.parent) || ts.isAsExpression(p.parent) || ts.isNonNullExpression(p.parent))) p = p.parent;
@@ -1546,23 +1257,4 @@ function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactL
       }
     }
   }
-}
-
-const PLACEHOLDER = /(example|sample|dummy|placeholder|changeme|change-me|your[-_ ]|xxx|\*\*\*|<[^>]+>|\$\{|test|fake|mock|redacted|todo|none|null|undefined|secret|password)/i;
-
-export function looksLikeRealSecret(value: string): boolean {
-  if (value.length < 8 || value.length > 200) return false;
-  // identifiers such as `customer_api_key` or `api-token-name` are names, not values
-  if (/^[a-z0-9]+([_.-][a-z0-9]+)+$/.test(value) || /^[A-Za-z]+$/.test(value)) return false;
-  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
-  if (classes < 2) return false;
-  if (PLACEHOLDER.test(value)) return false;
-  if (/^[A-Z_]+$/.test(value)) return false; // env var name, not a value
-  if (/^https?:\/\//.test(value) && !/:[^/@]+@/.test(value)) return false;
-  if (/\s/.test(value)) return false;
-  return new Set(value).size >= 6;
-}
-
-export function redact(value: string): string {
-  return `${value.slice(0, 4)}… (${value.length} chars)`;
 }

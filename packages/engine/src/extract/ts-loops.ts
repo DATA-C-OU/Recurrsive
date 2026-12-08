@@ -1,0 +1,97 @@
+/**
+ * Loops that await: whether their iterations depend on one another, which
+ * is what decides if awaiting them one at a time costs anything.
+ */
+
+import ts from 'typescript';
+import { bindingNames, rootIdentifier } from './ts-syntax.js';
+
+/** A name that holds one connection or transaction: its queries run one at a time, in order, whatever the caller does. */
+const SHARED_CONNECTION = /^(client|conn|connection|db|tx|trx|transaction|session|em|manager|queryRunner)$/i;
+/** A call that runs a callback inside a transaction or on one connection: the callback's parameters are that connection. */
+const RUNS_ON_CONNECTION = /(transaction|withTenant|withClient|withConnection|withTx|inTx|serializable)$/i;
+/** Methods that change a collection in place: an iteration that calls one on an outer collection depends on the ones before. */
+const MUTATING_METHOD = /^(add|set|delete|clear|splice|unshift|shift|pop|sort|reverse|fill)$/;
+/** Awaiting one of these in a loop is already batching. */
+const BATCHING = /^Promise\.(all|allSettled|any|race)$/;
+
+/** The names of the connection a loop's function was handed, when it runs as the callback of a transaction or a connection. */
+function connectionParameters(loop: ts.Node): Set<string> {
+  const names = new Set<string>();
+  for (let n: ts.Node | undefined = loop.parent; n; n = n.parent) {
+    if (!ts.isFunctionLike(n)) continue;
+    const call = n.parent;
+    if (call && ts.isCallExpression(call) && call.arguments.some((a) => a === n)) {
+      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : ts.isIdentifier(call.expression) ? call.expression.text : '';
+      if (RUNS_ON_CONNECTION.test(callee)) for (const p of (n as ts.SignatureDeclaration).parameters) for (const id of bindingNames(p.name)) names.add(id);
+    }
+    break;
+  }
+  return names;
+}
+
+/**
+ * True when no iteration depends on the previous one: the body has no
+ * break/return/continue, assigns no variable declared outside the loop and
+ * changes no outer collection in place (array `.push` of results is
+ * allowed), its awaited calls do not share one connection or transaction
+ * (a client, a `tx`, the connection a transaction callback was handed:
+ * their queries run in order anyway), and it does not already batch with
+ * `Promise.all`.
+ */
+export function iterationsIndependent(loop: ts.IterationStatement): boolean {
+  const local = new Set<string>();
+  const collect = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n)) for (const id of bindingNames(n.name)) local.add(id);
+    ts.forEachChild(n, collect);
+  };
+  if ((ts.isForOfStatement(loop) || ts.isForInStatement(loop) || ts.isForStatement(loop)) && loop.initializer) collect(loop.initializer);
+  collect(loop.statement);
+  let independent = true;
+  const check = (n: ts.Node): void => {
+    if (!independent || ts.isFunctionLike(n)) return;
+    if (ts.isBreakStatement(n) || ts.isContinueStatement(n) || ts.isReturnStatement(n)) {
+      independent = false;
+      return;
+    }
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      const root = rootIdentifier(n.left);
+      if (!root || !local.has(root)) independent = false;
+    }
+    if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)) {
+      const root = rootIdentifier(n.operand);
+      if (!root || !local.has(root)) independent = false;
+    }
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && MUTATING_METHOD.test(n.expression.name.text)) {
+      const root = rootIdentifier(n.expression.expression);
+      if (!root || !local.has(root)) independent = false;
+    }
+    if (ts.isAwaitExpression(n) && ts.isCallExpression(n.expression)) {
+      const call = n.expression;
+      if (BATCHING.test(call.expression.getText())) independent = false;
+      const receiver = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression.expression) : undefined;
+      const handed = [receiver, ...call.arguments.map((a) => (ts.isIdentifier(a) ? a.text : undefined))].filter((x): x is string => !!x);
+      if (handed.some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) independent = false;
+    }
+    ts.forEachChild(n, check);
+  };
+  const connections = connectionParameters(loop);
+  check(loop.statement);
+  return independent;
+}
+
+/** Whether a node awaits anything itself (an await inside a callback runs elsewhere). */
+export function containsAwait(node: ts.Node): boolean {
+  let found = false;
+  const v = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isFunctionLike(n)) return; // awaits inside callbacks run elsewhere
+    if (ts.isAwaitExpression(n)) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(n, v);
+  };
+  v(node);
+  return found;
+}
