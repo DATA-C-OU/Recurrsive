@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/v1/[...path]/route';
-import { contentSecurityPolicy, proxy, socketSource } from '../../proxy';
+import { BUILD_COMMIT_HEADER, contentSecurityPolicy, proxy, socketSource } from '../../proxy';
 import { SESSION_COOKIE } from '../../lib/server/session';
 import nextConfig from '../../../next.config';
 
@@ -140,6 +140,24 @@ describe('page gate (proxy.ts)', () => {
 describe('content security policy (proxy.ts)', () => {
   const policyOf = (res: Response) => res.headers.get('content-security-policy');
   const directive = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `) || d === name);
+
+  it('every page says which commit the dashboard was built from, when the build recorded one', () => {
+    const sha = '0a76f77e9fb4f661acd511df4ab7530f3874a97e';
+    const before = process.env['RECURRSIVE_BUILD_COMMIT'];
+    try {
+      process.env['RECURRSIVE_BUILD_COMMIT'] = sha;
+      expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBe(sha);
+      expect(proxy(req('/projects', { cookie: VALID })).headers.get(BUILD_COMMIT_HEADER)).toBe(sha);
+      // Nothing recorded, or something that is not a commit: no header
+      delete process.env['RECURRSIVE_BUILD_COMMIT'];
+      expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBeNull();
+      process.env['RECURRSIVE_BUILD_COMMIT'] = 'main';
+      expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env['RECURRSIVE_BUILD_COMMIT'];
+      else process.env['RECURRSIVE_BUILD_COMMIT'] = before;
+    }
+  });
 
   it('every page gets a policy with a nonce of its own, signed in or not; the renderer is told the same nonce', () => {
     const pages = [proxy(req('/', { cookie: VALID })), proxy(req('/projects/web/findings', { cookie: VALID })), proxy(req('/login')), proxy(req('/invite/abc'))];

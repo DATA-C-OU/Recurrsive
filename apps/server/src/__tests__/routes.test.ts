@@ -170,7 +170,8 @@ describe ('Health endpoints', () => {
     expect(body.version).toBeDefined();
     expect(body).toHaveProperty('uptime');
     expect(body).toHaveProperty('timestamp');
-    expect(Object.keys(body).sort()).toEqual(['status', 'timestamp', 'uptime', 'version']); // nothing about projects
+    // The server and its build, nothing about projects: the commit is null where the build recorded none
+    expect(Object.keys(body).sort()).toEqual(['commit', 'status', 'timestamp', 'uptime', 'version']);
   });
 
   it ('GET /api/v1/health-score returns 503 before initialization', async () => {

@@ -35,6 +35,11 @@ RUN mkdir -p /tmp/recurrsive-repos /app/data && \
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3000/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
+# The commit the image is built from: `--build-arg GIT_SHA=$(git rev-parse HEAD)` (EasyPanel passes it itself).
+# The server reports it at /health, so a deploy can be checked against the commit that was asked for.
+ARG GIT_SHA=""
+ENV RECURRSIVE_BUILD_COMMIT=$GIT_SHA
+
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
