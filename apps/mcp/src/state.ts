@@ -137,13 +137,7 @@ export class ServerState {
     });
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
 
-    if (this.graphClient!.syncSnapshot) {
-      await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
-    } else {
-      await this.graphClient!.clearAll();
-      for (const entity of run.entities) await this.graphClient!.upsertEntity(entity);
-      for (const rel of run.relationships) await this.graphClient!.upsertRelationship(rel);
-    }
+    await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
     this.projectInfo = {
       ...this.projectInfo!,
       languages: Object.keys(run.facts.languages),
