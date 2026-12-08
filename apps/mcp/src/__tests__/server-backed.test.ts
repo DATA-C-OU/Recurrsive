@@ -331,7 +331,8 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(result.target.run).toBe(2);
     expect(result.change.finding_count).toBe(-1);
     expect(result.change.overall_health).toBe(health.overall - health.previous_score!);
-    expect(result.change.overall_health).toBeGreaterThan(0);
+    // One medium finding fewer is 2 points of the index's sum: it never lowers the rounded score, and does not always raise it
+    expect(result.change.overall_health).toBeGreaterThanOrEqual(0);
     expect(result.outcomes_recorded_after_baseline.validated).toBe(1);
     expect(result.dimensions).toHaveLength(9);
     expect(result.dimensions.reduce((n: number, d: { target_findings: number; baseline_findings: number }) => n + d.target_findings - d.baseline_findings, 0)).toBe(-1);
@@ -392,7 +393,8 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(timeline).toContain('**Fix verified: ');
 
     const analytics = await readResource('recurrsive://analytics/summary');
-    expect(analytics).toContain(`**Health score:** ${health.overall}/100 (+${health.overall - health.previous_score!} since the previous run)`);
+    const gained = health.overall - health.previous_score!;
+    expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
     expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
     expect(analytics).toContain('**Analysis runs:** 2 (2 completed)');
 

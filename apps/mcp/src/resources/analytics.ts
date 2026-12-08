@@ -15,8 +15,10 @@ import { apiGet, apiResourceError } from '../api.js';
 import type { AnalyticsSummary, HealthScore } from '../server-types.js';
 import { cell, markdownContents } from './markdown.js';
 
-function signed(n: number): string {
-  return n > 0 ? `+${n}` : String(n);
+/** How the health score moved since the run before, in words: `+3`, `-2`, `unchanged`; or that there is no run before. */
+export function scoreChange(change: number | null): string {
+  if (change === null) return 'no earlier recorded score';
+  return `${change === 0 ? 'unchanged' : change > 0 ? `+${change}` : String(change)} since the previous run`;
 }
 
 /**
@@ -46,7 +48,7 @@ export function registerAnalyticsResources(server: McpServer): void {
         throw apiResourceError(error, uri.href);
       }
 
-      const change = health.change === null ? 'no earlier recorded score' : `${signed(health.change)} since the previous run`;
+      const change = scoreChange(health.change);
       const lines = [
         '# Analytics summary',
         '',

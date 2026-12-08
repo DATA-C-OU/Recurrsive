@@ -32,6 +32,9 @@ const LOADED_BY_CONVENTION = new RegExp([
   String.raw`\.d\.[cm]?ts$`,
 ].join('|'));
 
+/** A TypeScript or JavaScript file that can be imported (a declaration file declares, and is not one). */
+const SCRIPT_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
+
 /** Files that import TypeScript and JavaScript modules and whose imports are not read: a component in one of them may be the only user of an export. */
 const IMPORTS_NOT_READ = /\.(vue|svelte|astro|mdx|marko)$/;
 
@@ -46,44 +49,93 @@ export class ExportUse {
   private readonly passed = new Map<string, Array<{ as: string; from: string; name: string }>>();
   private readonly users = new Map<string, ExportUsers>();
   private readonly importedByProduct = new Set<string>();
+  /** Test files that import each module. */
+  private readonly importedByTests = new Map<string, Set<string>>();
+  /** Modules that only pass on what others export, or do so beside their own exports. */
+  private readonly passesOn = new Set<string>();
+  /** Files a manifest exposes or runs, in any package: published or not, they are where something starts. */
+  private readonly entries = new Set<string>();
+  /** Files something names by its path (a script, a CI command, a configuration entry, a path in code). */
+  private readonly named = new Set<string>();
+  /** Packages (by directory) in which something is known to start: only there can a module be said never to be reached. */
+  private readonly rooted = new Set<string>();
   /** Directories whose every export counts as used: a package imported under a path that could not be followed, or one anyone outside may import from freely. */
   private readonly open: string[] = [];
   private readonly packages: Map<string, PackageFact>;
 
+  private readonly packageDirOf: Map<string, string>;
+
   constructor(facts: ProjectFacts, private readonly isTest: (file: string) => boolean) {
     this.packages = new Map(facts.packages.filter((p) => p.ecosystem === 'npm' && p.name).map((p) => [p.name!, p]));
-    for (const e of facts.exports) {
-      const names = this.own.get(e.file) ?? new Map<string, ExportFact>();
-      names.set(e.name, e);
-      this.own.set(e.file, names);
-    }
+    this.packageDirOf = new Map(facts.files.map((f) => [f.path, f.packageDir ?? '']));
+    for (const e of facts.exports) this.own.set(e.file, (this.own.get(e.file) ?? new Map<string, ExportFact>()).set(e.name, e));
+    const followed = this.follow(facts.imports);
+    this.readFiles(facts.files);
+    this.readManifests(facts.packages);
+    this.recordUses(followed);
+    this.findRoots(facts.files);
+  }
+
+  /** Each import with the module it names, and what each re-export passes on. */
+  private follow(imports: readonly ImportFact[]): Array<{ imp: ImportFact; target: string }> {
     const followed: Array<{ imp: ImportFact; target: string }> = [];
-    for (const imp of facts.imports) {
+    for (const imp of imports) {
       const target = this.targetOf(imp);
       if (!target) continue;
       followed.push({ imp, target });
-      if (imp.reexport) {
-        const list = this.passed.get(imp.file) ?? [];
-        for (const [as, name] of Object.entries(imp.reexport)) list.push({ as, from: target, name });
-        this.passed.set(imp.file, list);
-      }
+      if (!imp.reexport) continue;
+      this.passesOn.add(imp.file);
+      const list = this.passed.get(imp.file) ?? [];
+      for (const [as, name] of Object.entries(imp.reexport)) list.push({ as, from: target, name });
+      this.passed.set(imp.file, list);
     }
-    // A package with single-file components or MDX: what they import is not known, so nothing in it is said to be unused
-    for (const f of facts.files) if (IMPORTS_NOT_READ.test(f.path)) this.open.push(f.packageDir ?? '');
-    // What the outside may import: a published package's entries, and all of a published package that does not say what it exposes
-    for (const p of facts.packages) {
+    return followed;
+  }
+
+  /** What the files themselves say: one something names by its path; a package with components whose imports are not read. */
+  private readFiles(files: ProjectFacts['files']): void {
+    for (const f of files) {
+      // Single-file components or MDX: what they import is not known, so nothing in their package is said to be unused
+      if (IMPORTS_NOT_READ.test(f.path)) this.open.push(f.packageDir ?? '');
+      if (f.namedBy !== undefined) this.named.add(f.path);
+    }
+  }
+
+  /** What the manifests expose and run; and what the outside may import: a published package's entries, or all of one that does not say what it exposes. */
+  private readManifests(packages: readonly PackageFact[]): void {
+    for (const p of packages) {
       if (p.ecosystem !== 'npm') continue;
+      const entries = Object.values(p.entries ?? {});
       for (const bin of p.bins ?? []) this.use(bin, '*', undefined);
+      for (const file of [...(p.bins ?? []), ...entries]) this.entries.add(file);
       if (p.private) continue;
-      if (!p.entries || Object.keys(p.entries).length === 0) this.open.push(p.dir);
-      for (const entry of Object.values(p.entries ?? {})) this.use(entry, '*', undefined);
+      if (entries.length === 0) this.open.push(p.dir);
+      for (const entry of entries) this.use(entry, '*', undefined);
     }
+  }
+
+  /** Who imports each module, and which of its names each import takes. */
+  private recordUses(followed: ReadonlyArray<{ imp: ImportFact; target: string }>): void {
     for (const { imp, target } of followed) {
       const test = this.isTest(imp.file);
-      if (!test) this.importedByProduct.add(target);
+      if (test) this.importedByTests.set(target, (this.importedByTests.get(target) ?? new Set()).add(imp.file));
+      else this.importedByProduct.add(target);
       // A re-export uses nothing by itself: the names pass through to whoever imports them from this module
       if (imp.reexport) continue;
       for (const name of imp.names ?? ['*']) this.use(target, name, test ? imp.file : undefined);
+    }
+  }
+
+  /**
+   * Where each package starts: a file its manifest exposes or runs, one
+   * something names by its path, one a framework loads by its place, or one
+   * that exports nothing (it is run for what it does).
+   */
+  private findRoots(files: ProjectFacts['files']): void {
+    for (const f of files) {
+      if (f.role !== 'source' || !SCRIPT_FILE.test(f.path)) continue;
+      const exportsNothing = !this.own.has(f.path) && !this.passesOn.has(f.path);
+      if (exportsNothing || this.entries.has(f.path) || this.named.has(f.path) || loadedByConvention(f.path)) this.rooted.add(f.packageDir ?? '');
     }
   }
 
@@ -136,6 +188,30 @@ export class ExportUse {
   /** Whether product code imports the module at all (for anything, or to pass it on). */
   moduleInUse(file: string): boolean {
     return this.importedByProduct.has(file);
+  }
+
+  /**
+   * Whether nothing shows the module is ever loaded by the product: no
+   * product code imports it, no manifest exposes or runs it, nothing names
+   * it by its path, no framework loads it by its place, and its package is
+   * not open to the outside. Tests may still import it. Said only in a
+   * package where something is known to start: where nothing is (no entry,
+   * no script, no file a framework loads), how its files are used is not
+   * known, and no file of it can be said to be unused.
+   */
+  unreached(file: string): boolean {
+    return !this.importedByProduct.has(file) && !this.entries.has(file) && !this.named.has(file) && !this.usedFromOutside(file)
+      && this.rooted.has(this.packageDirOf.get(file) ?? '');
+  }
+
+  /** The test files that import the module. */
+  testsOf(file: string): Set<string> {
+    return this.importedByTests.get(file) ?? new Set();
+  }
+
+  /** What the module gives to whoever imports it: its own exports, and whether it passes on what other modules export. */
+  offers(file: string): { own: ExportFact[]; passesOn: boolean } {
+    return { own: [...(this.own.get(file)?.values() ?? [])], passesOn: this.passesOn.has(file) };
   }
 
   /** Whether everything the file exports counts as used whatever imports it: a framework loads it, or its package is open to the outside. */

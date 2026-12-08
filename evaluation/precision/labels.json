@@ -601,6 +601,222 @@
           "label": "true_positive",
           "reason": "`formatDate` is written nowhere else in the repository outside tests and index files that pass it on.",
           "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/messages/message-replies.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/accordion.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/alert-dialog.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/alert.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/aspect-ratio.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/avatar.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/calendar.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/command.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/context-menu.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/form.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/hover-card.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/menubar.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/navigation-menu.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/progress.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/radio-group.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/screen-loader.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/scroll-area.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/skeleton.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/switch.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/table.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/textarea.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/toaster.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ui/toggle-group.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A component of the UI kit: no file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/utility/alerts.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/utility/import.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file of the repository imports it or names its path.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "lib/supabase/client.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file imports it: the browser client the application uses is lib/supabase/browser-client.ts, which this file duplicates.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "types/error-response.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No file imports it, and the barrel types/index.ts does not pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
         }
       ]
     },
@@ -1039,6 +1255,30 @@
           "label": "true_positive",
           "reason": "`getBuiltinPolicySet` is written nowhere else in the repository outside tests and index files that pass it on.",
           "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/config/index.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A barrel that passes on loadConfig; every importer takes it from config/loader.js or from config.js beside the directory.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/index.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A barrel over output/terminal.ts that nothing imports: commands import terminal.js itself. Removed later with no other change needed.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/schemas/index.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "A barrel of schemas that nothing imports and the package does not expose: the entry point takes them from types/index.js.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
         }
       ]
     }

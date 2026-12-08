@@ -234,6 +234,9 @@ function sinceText(history: NonNullable<ProjectFacts['history']>): string {
   return `in the ${days === 365 ? 'year' : plural(days, 'day')} before the analysed commit`;
 }
 
+/** How many of a module's exports a sentence about the whole module names; the rest are counted. */
+const MODULE_EXPORTS_SHOWN = 6;
+
 export const architectureRules: Rule[] = [
   {
     id: 'architecture.import-cycle',
@@ -381,29 +384,54 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'low',
     precision: 0.9,
-    basis: 'A function or class that a TypeScript or JavaScript module exports, that the module itself does not use, and that no product code imports: every import is followed to the module it names, through re-exports and workspace packages. Reported only in a module product code does import (so the module is part of the code, and this export is not), never in a file a framework loads by its place (pages, routes, configuration), in a published package\'s own exports, or where an import takes the module whole',
+    basis: 'In TypeScript and JavaScript. Every import is followed to the module it names, through re-exports and workspace packages. Reported: a function or class that a module exports, that the module itself does not use and that no product code imports; and a whole module that exports something and that no product code imports, no manifest exposes or runs, nothing names by its path (a script, a container or CI command, a configuration entry, a path in code) and no framework loads by its place. Never in a file that exports nothing (it is run, not imported), in a published package\'s own exports, in a package with single-file components, or where an import takes the module whole',
     rationale: 'Code nothing uses is still read, tested, updated and kept working through every refactoring, and it tells the next reader that something depends on it. It is what changes made in a hurry leave behind, a coding agent\'s among them.',
     fix: 'Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
     check: (facts, ix) => {
       const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
+      const tested = (tests: ReadonlySet<string>): string => (tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : '');
+      const named = (e: { name: string }): string => (e.name === 'default' ? 'the default export' : `\`${e.name}\``);
+      const listed = (names: string[]): string => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+      const hits: RuleHit[] = [];
+
+      // A module product code never loads: all of it is unused, whatever it exports
+      for (const f of facts.files) {
+        if (!ix.isProduct(f.path) || !/\.[cm]?[jt]sx?$/.test(f.path) || /\.d\.[cm]?ts$/.test(f.path) || !use.unreached(f.path)) continue;
+        const { own, passesOn } = use.offers(f.path);
+        // A file that exports nothing is run for what it does: something starts it that no import shows
+        if (own.length === 0 && !passesOn) continue;
+        const shown = own.slice(0, MODULE_EXPORTS_SHOWN).map(named);
+        const more = own.length - shown.length;
+        const what = own.length === 0
+          ? 'which only passes on what other modules export'
+          : `which exports ${listed(more > 0 ? [...shown, `${more} more`] : shown)}`;
+        hits.push({
+          key: f.path,
+          message: `No product code imports ${f.path}, ${what}${tested(use.testsOf(f.path))}.`,
+          locations: [wholeFile(f.path, f.lines)],
+          data: { module: true, exports: own.map((e) => ({ name: e.name, kind: e.kind })), tests: [...use.testsOf(f.path)].sort() },
+        });
+      }
+
+      // In a module that is loaded: what it exports and nothing uses
       const unused = facts.exports.filter((e) =>
         (e.kind === 'function' || e.kind === 'class') && !e.usedLocally && ix.isProduct(e.file)
         && use.moduleInUse(e.file) && !use.usedFromOutside(e.file) && !use.usersOf(e).product);
       const byFile = new Map<string, typeof unused>();
       for (const e of unused) byFile.set(e.file, [...(byFile.get(e.file) ?? []), e]);
-      return [...byFile.entries()].map(([file, list]): RuleHit => {
+      for (const [file, list] of byFile) {
         const tests = new Set(list.flatMap((e) => [...use.usersOf(e).tests]));
-        const names = list.map((e) => (e.name === 'default' ? 'the default export' : `\`${e.name}\``));
+        const names = listed(list.map(named));
         const one = list.length === 1;
-        const listed = one ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-        return {
+        hits.push({
           key: file,
-          message: `${listed.charAt(0).toUpperCase()}${listed.slice(1)} ${one ? 'is' : 'are'} exported from ${file}, and no product code uses ${one ? 'it' : 'them'}${tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : ''}.`,
+          message: `${names.charAt(0).toUpperCase()}${names.slice(1)} ${one ? 'is' : 'are'} exported from ${file}, and no product code uses ${one ? 'it' : 'them'}${tested(tests)}.`,
           locations: list.map((e) => e.loc),
           data: { exports: list.map((e) => ({ name: e.name, kind: e.kind, tests: [...use.usersOf(e).tests].sort() })) },
-        };
-      });
+        });
+      }
+      return hits.sort((x, y) => x.key.localeCompare(y.key));
     },
   },
 ];

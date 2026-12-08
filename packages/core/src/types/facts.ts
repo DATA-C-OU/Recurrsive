@@ -60,6 +60,15 @@ export interface FileFact {
   hash: string;
   /** Workspace package (manifest directory) the file belongs to, if any. */
   packageDir?: string;
+  /**
+   * A file that names this one by its path, other than by importing it: a
+   * manifest script (`tsx src/seed.ts`), a container or CI command, an entry
+   * of a tool's configuration, a path written in code
+   * (`new URL('./worker.ts', import.meta.url)`). The first such file by
+   * path; absent when none does. What is named this way is run or loaded by
+   * something no import shows.
+   */
+  namedBy?: string;
 }
 
 export type SymbolKind = 'function' | 'method' | 'class' | 'interface' | 'type';
