@@ -15,7 +15,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError } from '@recurrsive/core';
+import { GraphError, plural } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
 import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions } from './types.js';
 import { migrate } from '../migrations/001_initial_schema.js';
@@ -402,7 +402,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       db.transaction(() => this.writeAll(db, entities, relationships))();
       return { entities: entities.length, relationships: relationships.length };
     } catch (error) {
-      throw new GraphError(`Failed to upsert ${entities.length} entities and ${relationships.length} relationships`, 'MUTATION_FAILED', error);
+      throw new GraphError(`Failed to upsert ${plural(entities.length, 'entity', 'entities')} and ${plural(relationships.length, 'relationship')}`, 'MUTATION_FAILED', error);
     }
   }
 

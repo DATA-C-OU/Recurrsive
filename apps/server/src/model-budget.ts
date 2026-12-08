@@ -51,7 +51,7 @@ export async function modelTokensUsedToday(now = new Date()): Promise<number> {
 
 /** Why the model is not asked once the day's budget is used up. */
 export function budgetSpentReason(tokens: number): string {
-  return `the daily model budget of ${tokens.toLocaleString('en-US')} tokens is spent; it renews at 00:00 UTC`;
+  return `the daily model budget of ${tokens.toLocaleString('en-US')} token${tokens === 1 ? '' : 's'} is spent; it renews at 00:00 UTC`;
 }
 
 /** What the model may still use today, or null when the server sets no limit (RECURRSIVE_LLM_DAILY_TOKENS=0). */
