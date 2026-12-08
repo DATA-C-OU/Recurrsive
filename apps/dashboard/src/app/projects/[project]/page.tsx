@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { Bot, Rocket } from 'lucide-react';
 import { Page, Section, Stat } from '@/components/page';
+import { Inline } from '@/components/inline';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -113,7 +114,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
       <span className="ml-2 text-xs text-text-secondary">
         {i.rank !== null ? `rank ${i.rank}` : `decided since: ${humanize(i.status)}`}
       </span>
-      <span className="block text-text-secondary">{i.why}</span>
+      <span className="block text-text-secondary"><Inline text={i.why} /></span>
     </>
   );
   return (
@@ -128,7 +129,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
         </span>
       }
     >
-      <p className="text-sm text-text-primary">{b.summary}</p>
+      <p className="text-sm text-text-primary"><Inline text={b.summary} /></p>
       <h3 className="mt-4 text-sm font-semibold text-text-primary">Start with</h3>
       <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm" data-testid="brief-start">
         {b.start_with.map((i) => (
@@ -146,7 +147,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
         </>
       )}
       <h3 className="mt-4 text-sm font-semibold text-text-primary">Health score</h3>
-      <p className="mt-1 text-sm text-text-primary">{b.health}</p>
+      <p className="mt-1 text-sm text-text-primary"><Inline text={b.health} /></p>
     </Section>
   );
 }

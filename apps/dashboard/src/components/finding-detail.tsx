@@ -8,6 +8,7 @@
  */
 
 import { FileCode2 } from "lucide-react";
+import { Inline } from './inline';
 import { Section } from "@/components/page";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
@@ -48,7 +49,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
       </header>
 
       <Section title="Description">
-        <p className="whitespace-pre-line text-sm text-text-primary">{f.description}</p>
+        <p className="whitespace-pre-line text-sm text-text-primary"><Inline text={f.description} /></p>
       </Section>
 
       <div className="grid gap-4 md:grid-cols-3">

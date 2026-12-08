@@ -55,11 +55,27 @@ describe('OpportunityDetail', () => {
 
     render(<OpportunityDetail opportunity={makeOpportunity({ problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' })} />);
     const several = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    // A name written in backticks is code: shown as code, the backticks not shown
     expect(within(several).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      '`a` is exported from src/a.ts, and no product code uses it.',
-      '`b` and `c` are exported from src/b.ts, and no product code uses them.',
+      'a is exported from src/a.ts, and no product code uses it.',
+      'b and c are exported from src/b.ts, and no product code uses them.',
       '…and 3 more.',
     ]);
+    expect([...several.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('shows names in backticks as code wherever the engine or the model wrote them, and reads no other markup', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity({
+      problem: 'A backtick alone (`) stays as written.',
+      recommendation: 'Delete it, or suppress it with `recurrsive-ignore <rule-id> -- <reason>`. **Not bold**, <b>not a tag</b>.',
+    })} />);
+    const recommendation = screen.getByRole('heading', { name: 'Recommendation' }).parentElement!;
+    expect(recommendation.querySelector('code')?.textContent).toBe('recurrsive-ignore <rule-id> -- <reason>');
+    expect(recommendation.textContent).toContain('**Not bold**, <b>not a tag</b>.');
+    expect(recommendation.querySelector('b')).toBeNull();
+    const problem = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    expect(problem.textContent).toContain('A backtick alone (`) stays as written.');
+    expect(problem.querySelector('code')).toBeNull();
   });
 
   it('says the impact is not quantified and lists the missing data', () => {
