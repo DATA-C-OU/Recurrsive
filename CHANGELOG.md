@@ -334,6 +334,13 @@ they remain in the git history.
   project together, counted from the analysis history): past it the remaining
   calls are not made, the analysis completes and its record says why.
 
+- One request could stall the server: a graph neighbourhood at depth 5
+  enumerated every path, on the thread that serves every request (better-sqlite3
+  is synchronous). It visits each entity once per distance, allows 3
+  hops and returns the 500 nearest entities, saying when there were more. A
+  snapshot import holds at most 200,000 entities and 200,000 relationships
+  (413 beyond) and is written in one transaction, whole or not at all.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

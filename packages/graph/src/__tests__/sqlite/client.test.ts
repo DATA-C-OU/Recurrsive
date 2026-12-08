@@ -303,6 +303,86 @@ describe('SqliteGraphClient', () => {
       expect(result.entities.length).toBeGreaterThanOrEqual(1);
       expect(result.relationships).toHaveLength(0);
     });
+
+    /**
+     * A clique of 60 entities (every pair related, both ways: 3,540
+     * relationships) reached through a chain from a hub. Enumerating paths
+     * there takes tens of millions of rows at depth 3 (and blocks the thread
+     * better-sqlite3 runs on); visiting each entity once per distance takes a
+     * few thousand.
+     */
+    async function denseGraph(): Promise<{ hub: Entity; chain: Entity[]; clique: Entity[]; outside: Entity }> {
+      const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+      const hub = makeEntity({ id: id(1), name: 'hub' });
+      const chain = [makeEntity({ id: id(2), name: 'c1' }), makeEntity({ id: id(3), name: 'c2' })];
+      const clique = Array.from({ length: 60 }, (_, i) => makeEntity({ id: id(100 + i), name: `k${i}` }));
+      const outside = makeEntity({ id: id(999), name: 'far' });
+      const rels: Relationship[] = [
+        makeRelationship({ source_id: hub.id, target_id: chain[0]!.id }),
+        makeRelationship({ source_id: chain[1]!.id, target_id: chain[0]!.id }), // followed against its direction too
+        makeRelationship({ source_id: chain[1]!.id, target_id: clique[0]!.id }),
+        makeRelationship({ source_id: clique[59]!.id, target_id: outside.id }),
+      ];
+      for (const a of clique) for (const b of clique) if (a !== b) rels.push(makeRelationship({ source_id: a.id, target_id: b.id }));
+      await client.upsertMany([hub, ...chain, ...clique, outside], rels);
+      return { hub, chain, clique, outside };
+    }
+
+    it('visits each entity once in a dense graph: every one reached, once, at its shortest distance', async () => {
+      const { hub, chain, clique, outside } = await denseGraph();
+      const started = Date.now();
+      const result = await client.getNeighbors(clique[0]!.id, 3);
+      expect(Date.now() - started).toBeLessThan(2000);
+
+      const ids = result.entities.map((e) => e.id);
+      expect(new Set(ids).size).toBe(ids.length); // each once
+      expect(new Set(ids)).toEqual(new Set([hub.id, ...chain.map((e) => e.id), ...clique.map((e) => e.id), outside.id]));
+      expect(result.hops[clique[0]!.id]).toBe(0);
+      expect(result.hops[clique[30]!.id]).toBe(1);
+      expect(result.hops[chain[1]!.id]).toBe(1);
+      expect(result.hops[outside.id]).toBe(2); // through clique[59]
+      expect(result.hops[chain[0]!.id]).toBe(2);
+      expect(result.hops[hub.id]).toBe(3);
+      expect(result.truncated).toBe(false);
+      // nearest first
+      expect(ids[0]).toBe(clique[0]!.id);
+      expect(ids.at(-1)).toBe(hub.id);
+      expect(result.relationships).toHaveLength(4 + 60 * 59);
+    });
+
+    it('stops at the depth asked for, and counts a relationship against its direction as a hop', async () => {
+      const { hub, chain, clique } = await denseGraph();
+      const result = await client.getNeighbors(hub.id, 3);
+      expect(result.hops).toEqual({ [hub.id]: 0, [chain[0]!.id]: 1, [chain[1]!.id]: 2, [clique[0]!.id]: 3 });
+    });
+
+    it('with a limit, keeps the nearest entities (by distance, then id) and says it left some out', async () => {
+      const { clique } = await denseGraph();
+      const result = await client.getNeighbors(clique[0]!.id, 3, { limit: 10 });
+      expect(result.entities).toHaveLength(10);
+      expect(result.truncated).toBe(true);
+      expect(result.entities.map((e) => result.hops[e.id])).toEqual([0, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+      expect(result.entities.slice(1).map((e) => e.id)).toEqual([...result.entities.slice(1).map((e) => e.id)].sort());
+      expect(result.relationships.length).toBeLessThanOrEqual(100);
+      // a limit the neighbourhood fits in leaves nothing out
+      const all = await client.getNeighbors(clique[0]!.id, 3, { limit: 64 });
+      expect(all.entities).toHaveLength(64);
+      expect(all.truncated).toBe(true); // 64 entities fit, their 3,544 relationships do not fit in 640
+      expect((await client.getNeighbors(clique[0]!.id, 1, { limit: 1000 })).truncated).toBe(false);
+    });
+  });
+
+  describe('upsertMany', () => {
+    it('writes everything in one transaction, or nothing when one record fails', async () => {
+      const a = makeEntity();
+      const b = makeEntity();
+      await client.upsertMany([a, b], [makeRelationship({ source_id: a.id, target_id: b.id })]);
+      expect((await client.getStats()).totalEntities).toBe(2);
+      // a relationship to an entity that does not exist breaks the foreign key: the whole import is undone
+      const c = makeEntity();
+      await expect(client.upsertMany([c], [makeRelationship({ source_id: c.id, target_id: crypto.randomUUID() })])).rejects.toThrow();
+      expect(await client.getEntity(c.id)).toBeNull();
+    });
   });
 
   // ── searchEntities (via query) ────────────────────────────────────────

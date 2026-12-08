@@ -1,0 +1,111 @@
+/**
+ * The knowledge graph's heavy requests on the real server and a real SQLite
+ * graph: a neighbourhood visits each entity once, spans at most 3 hops and
+ * returns at most 500 entities (saying so when there were more); a snapshot
+ * import holds at most 200,000 entities and relationships and is written in
+ * one transaction, whole or not at all.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+import { projects } from '../project-states.js';
+import { MAX_NEIGHBORS } from '../routes/graph.js';
+import { MAX_IMPORT_RECORDS } from '../routes/snapshots.js';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+const admin = { authorization: `Bearer ${createToken('graph-admin', 'admin')}` };
+const NOW = '2026-12-08T00:00:00.000Z';
+
+let app: FastifyInstance;
+let dir = '';
+let project = '';
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const entity = (n: number) => ({ id: id(n), type: 'function', name: `f${n}`, qualified_name: `src/f.ts:f${n}`, source: 'test', properties: {}, tags: [], created_at: NOW, updated_at: NOW, last_seen_at: NOW });
+const rel = (n: number, from: number, to: number) => ({ id: id(5_000_000 + n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-graph-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+  const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir } });
+  expect(started.statusCode, started.body).toBe(202);
+  project = started.json().project.id as string;
+  for (let i = 0; i < 400 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+
+  // A dense neighbourhood: a clique of 40 (every pair related both ways), one of them also the centre of a star of 600
+  const entities = [...Array.from({ length: 40 }, (_, i) => entity(1 + i)), ...Array.from({ length: 600 }, (_, i) => entity(1000 + i))];
+  const relationships = [];
+  let n = 0;
+  for (let a = 1; a <= 40; a++) for (let b = 1; b <= 40; b++) if (a !== b) relationships.push(rel(n++, a, b));
+  for (let i = 0; i < 600; i++) relationships.push(rel(n++, 40, 1000 + i));
+  const imported = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities, relationships } });
+  expect(imported.statusCode, imported.body).toBe(200);
+});
+
+afterAll(async () => {
+  await app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('a neighbourhood', () => {
+  it('returns each entity once, with its distance, the nearest first', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${id(1)}/neighbors?depth=1&project=${project}`, headers: admin });
+    expect(res.statusCode, res.body).toBe(200);
+    const data = res.json().data as { entities: Array<{ id: string }>; hops: Record<string, number>; truncated: boolean; entity_count: number; relationship_count: number };
+    const ids = data.entities.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(ids)).toEqual(new Set(Array.from({ length: 40 }, (_, i) => id(1 + i))));
+    expect(data.hops[id(1)]).toBe(0);
+    expect(data.hops[id(2)]).toBe(1);
+    expect(data).toMatchObject({ truncated: false, entity_count: 40, relationship_count: 40 * 39 });
+  });
+
+  it('beyond 500 entities, returns the nearest 500 and says the neighbourhood is larger', async () => {
+    const started = Date.now();
+    const res = await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${id(1)}/neighbors?depth=3&project=${project}`, headers: admin });
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(res.statusCode, res.body).toBe(200);
+    const data = res.json().data as { entities: Array<{ id: string }>; hops: Record<string, number>; truncated: boolean; limit: number; note?: string };
+    expect(data.entities).toHaveLength(MAX_NEIGHBORS);
+    expect(data).toMatchObject({ truncated: true, limit: MAX_NEIGHBORS });
+    expect(data.note).toMatch(/^The neighbourhood is larger than shown: the 500 nearest entities/);
+    // the clique (distance 0 and 1) comes first, then star leaves at distance 2
+    expect(data.entities.slice(0, 40).every((e) => data.hops[e.id]! <= 1)).toBe(true);
+    expect(data.entities.slice(40).every((e) => data.hops[e.id] === 2)).toBe(true);
+  });
+
+  it('spans at most 3 hops', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${id(1)}/neighbors?depth=4&project=${project}`, headers: admin });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('a snapshot import', () => {
+  it('holds at most 200,000 entities and 200,000 relationships', async () => {
+    const tooMany = Array.from({ length: MAX_IMPORT_RECORDS + 1 }, () => ({}));
+    const res = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [], relationships: tooMany } });
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'SNAPSHOT_TOO_LARGE' });
+    expect(res.json().message).toContain('at most 200,000 entities and 200,000 relationships');
+  });
+
+  it('is written whole or not at all', async () => {
+    const stats = async () => (await app.inject({ method: 'GET', url: `/api/v1/graph/stats?project=${project}`, headers: admin })).json().data as { total_entities: number; total_relationships: number };
+    const before = await stats();
+    // the second relationship points at an entity that does not exist: nothing of the import is kept
+    const res = await app.inject({
+      method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin,
+      payload: { entities: [entity(9001), entity(9002)], relationships: [rel(9001, 9001, 9002), rel(9002, 9001, 9999)] },
+    });
+    expect(res.statusCode).toBe(500);
+    expect(await stats()).toEqual(before);
+  });
+});

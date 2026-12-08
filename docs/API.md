@@ -98,6 +98,13 @@ records, `filters` (`severity`, `category`, `status`) applied. `markdown` and `s
 above, `scope` choosing its parts (`health`, `findings`, `opportunities` or `all`); they refuse
 `filters` (`400`), since a report's health index is computed from every finding.
 `GET /api/v1/export/graph/:format` gives the knowledge graph as `json`, `csv` or `graphml`.
+`GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
+entities within that many hops, each once with its distance (`hops`), nearest
+first, and the relationships between them: at most 500 entities and 5,000
+relationships, with `truncated: true` and a `note` when the neighbourhood is
+larger. `POST /api/v1/snapshots/import` takes at most 200,000 entities and
+200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }` beyond) and writes
+them in one transaction.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after

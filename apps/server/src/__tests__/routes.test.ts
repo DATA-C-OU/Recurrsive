@@ -420,13 +420,15 @@ describe('Graph entity detail and neighbors (pre-init)', async () => {
   });
 
   it ('GET /api/v1/graph/entities/:id/neighbors validates depth range', async () => {
-    // Depth validation is behind the init check, so we get 503 first
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: '/api/v1/graph/entities/e1/neighbors?depth=10',
-    });
-    expect(res.statusCode).toBe(404);
+    // The depth is checked before anything is read: at most 3 hops
+    for (const depth of ['10', '4', '0', 'two']) {
+      const res = await app.inject({
+        headers: authHeaders,
+        method: 'GET',
+        url: `/api/v1/graph/entities/e1/neighbors?depth=${depth}`,
+      });
+      expect(res.statusCode, depth).toBe(400);
+    }
   });
 });
 
