@@ -445,6 +445,13 @@ export const OpportunitySchema = z.object({
   /** Which agents proposed / debated this opportunity. */
   reasoning: AgentProvenanceSchema,
   /** Source locations relevant to this opportunity. */
+  /**
+   * The severity this opportunity removes: for each finding, the weight of its
+   * own severity times the problems it counts as (one per location, or one
+   * for a finding whose locations are parts of one problem), summed. The
+   * ranking's cost of delay; computed when the opportunity is built.
+   */
+  severity_total: z.number().nonnegative().optional(),
   locations: z.array(SourceLocationSchema),
   /** IDs of related opportunities. */
   related: z.array(z.string().uuid()),

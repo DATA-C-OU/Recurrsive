@@ -222,7 +222,7 @@ describe('local tools on a real analysis', () => {
 
       const detail = await callTool('get_opportunity_detail', { id: top.id });
       expect(detail.text).toContain('## How it was found');
-      expect(detail.text).toMatch(/## Priority\n\nRank 1 of \d+ open, score \d\.\d\d: \w+ severity weight \d+ × confidence \d+% × \(1 \+ log2 \d+ occurrences?\) \/ √[\d.]+ h of effort = [\d.]+\./);
+      expect(detail.text).toMatch(/## Priority\n\nRank 1 of \d+ open, score \d\.\d\d: severity [\d.]+ \(\d+ locations?\) × confidence \d+% ÷ [\d.]+ hours? of effort = [\d.]+\./);
       expect(detail.text).toContain('## Explanation');
       expect(detail.text).toContain('Written by a language model (claude-opus-5-5)');
       expect(detail.text).toContain('**Priority here:** Its weight comes from its severity and confidence');

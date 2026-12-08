@@ -90,8 +90,15 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
   of: 0 to the measured daily spend", with the series and the read named. Other
   impacts stay `not_quantified`, because aggregate metrics cannot be attributed
   to the code locations a finding names.
-- `ranking.ts`: priority = `weight(severity) × confidence × (1 + log2(occurrences)) / √max(1, hours)`,
-  with weights critical 40, high 10, medium 3, low 1 and info 0.3. Ties break by ID.
+- `ranking.ts`: priority = `Σ weight(severity of each location) × confidence ÷ max(1, effort hours)`, with weights critical 40, high 10, medium
+  3, low 1 and info 0.3: the risk a fix removes per hour of work, Weighted
+  Shortest Job First (Reinertsen, *The Principles of Product Development
+  Flow*), with severity as the cost of delay and the effort estimate as the
+  job's size. Each location counts with its own finding's severity, and since
+  a rule's effort grows with its locations, a problem neither gains nor loses
+  rank by being spread (the formula it replaced divided by √effort, so the more
+  widespread a problem the lower it ranked). `priorityFormula` is the one
+  sentence every surface shows it in. Ties break by ID.
 - `outcomes.ts`: `reconcileOpportunities(previous, current)` carries decisions
   forward and classifies each previous opportunity as validated, progress,
   regressed, resolved without being tracked, or new. `ruleFeedback` turns

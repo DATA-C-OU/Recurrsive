@@ -6,6 +6,7 @@
  */
 
 import { plural } from '@recurrsive/core';
+import { priorityFormula } from '@recurrsive/opportunities';
 import type { FindingDebate, FindingReading, FindingVerdict } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 
@@ -39,7 +40,7 @@ export function closedLine(report: AnalysisReport): string | null {
 /** The priority and what it is made of, with the opportunity's rank. */
 export function priorityLine(o: ReportOpportunity): string {
   const r = o.ranking;
-  return `Rank ${r.rank} of ${r.of}. Priority ${r.priority.toFixed(2)} = severity weight ${r.severity_weight} × confidence ${r.confidence} × (1 + log2 of ${plural(r.occurrences, 'occurrence')}) ÷ √${plural(r.effort_hours, 'effort hour')}.`;
+  return `Rank ${r.rank} of ${r.of}. Priority: ${priorityFormula(r)}.`;
 }
 
 /** "src/a.ts:12–14" */

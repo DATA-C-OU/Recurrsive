@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { roleOf } from '../inventory.js';
+import { packageRootsOf, roleOf } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -59,5 +59,22 @@ describe('symbolic links', () => {
     } finally {
       await rm(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe('scripts are scripts only at the root of the repository or of a package', () => {
+  const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
+
+  it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
+    expect(roleOf('scripts/release.ts', 'typescript', '', roots)).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', roots)).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', roots)).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', roots)).toBe('script');
+  });
+
+  it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', roots)).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', roots)).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', roots)).toBe('source');
   });
 });

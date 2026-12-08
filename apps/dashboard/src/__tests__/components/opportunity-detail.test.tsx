@@ -183,7 +183,7 @@ describe('OpportunityDetail', () => {
   it('shows where it ranks and its priority with the rule engine\'s numbers', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open score 0.25');
-    expect(screen.getByTestId('priority-formula')).toHaveTextContent('medium severity weight 3 × confidence 95% × (1 + log₂ 1 occurrence) ÷ √1 h of effort = 2.85');
+    expect(screen.getByTestId('priority-formula')).toHaveTextContent('severity 3 (1 location) × confidence 95% ÷ 1 h of effort = 2.85');
     expect(screen.getByText('Rank 1 of 4')).toBeInTheDocument();
   });
 

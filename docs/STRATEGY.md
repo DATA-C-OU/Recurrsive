@@ -18,7 +18,7 @@ What makes it different, each part true today:
 
 | | What it means | Where it is |
 |---|---|---|
-| Ranked, not listed | One opportunity per rule, ranked by severity weight × confidence × (1 + log2 occurrences) / √effort hours, with the formula and its numbers shown | every surface (`ranking`) |
+| Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
 | Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |

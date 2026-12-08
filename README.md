@@ -53,8 +53,9 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 41 rules 
 3. **Rules.** Each rule declares its precision and the basis for it. Findings carry
    locations and evidence, and per-project decisions calibrate confidence
    (Beta-binomial: rejections as false positives lower it; accepting or fixing raises it).
-4. **Opportunities.** One per rule, ranked by
-   `weight(severity) × confidence × (1 + log2(occurrences)) / √max(1, hours)`.
+4. **Opportunities.** One per rule, ranked by the risk a fix removes per hour
+   of work (Weighted Shortest Job First):
+   `Σ weight(severity of each location) × confidence ÷ max(1, effort hours)`.
 5. **Outcomes.** Decisions (accepted, in progress, implemented, rejected) persist.
    The next analysis marks each opportunity validated, progress, regressed, or
    resolved without being tracked.

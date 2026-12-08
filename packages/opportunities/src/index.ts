@@ -12,7 +12,7 @@ export { CLOSED_STATUSES, isClosed } from './status.js';
 export type { OpportunityFilters } from './manager.js';
 
 // Ranking
-export { computeScore, priority, priorityBreakdown, rankingOf, rankOpportunities, groupByDependency, SEVERITY_WEIGHT } from './ranking.js';
+export { computeScore, priority, priorityBreakdown, priorityFormula, rankingOf, rankOpportunities, groupByDependency, severityTotal, SEVERITY_WEIGHT, SEVERITY_WEIGHTS_TEXT } from './ranking.js';
 
 // Deterministic builder (findings → opportunities)
 export { buildOpportunities, tShirt } from './builder.js';

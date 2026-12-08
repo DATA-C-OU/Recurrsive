@@ -18,24 +18,41 @@ export const SEVERITY_WEIGHT: Record<Severity, number> = {
   info: 0.3,
 };
 
+/** Effort in hours as the ranking uses it: the estimate, floored at one hour so a trivial fix cannot dominate. */
+function effortHours(opp: Opportunity): number {
+  return Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8);
+}
+
 /**
- * Priority of an opportunity — the single ranking formula used everywhere:
+ * The severity an opportunity removes: as built, each finding's
+ * {@link SEVERITY_WEIGHT} times the problems it counts as (one per location,
+ * or one for a finding whose locations are parts of one problem, such as an
+ * import cycle), summed. An opportunity built without it counts its severity
+ * once per location.
+ */
+export function severityTotal(opp: Opportunity): number {
+  return opp.severity_total ?? SEVERITY_WEIGHT[opp.severity] * Math.max(1, opp.locations.length);
+}
+
+/**
+ * Priority of an opportunity: the single ranking formula used everywhere.
  *
- *   priority = severity_weight × confidence × (1 + log2(occurrences)) / √max(1, effort_hours)
+ *   priority = Σ severity weight of its locations × confidence ÷ max(1, effort hours)
  *   score    = 1 − e^(−priority / 10)        (display value in [0, 1))
  *
- * Severity weights grow roughly 3–4× per level so a critical issue outranks
- * any number of cheap high ones; breadth grows logarithmically (64
- * occurrences matter more than 1, but not 64×); effort discounts by its
- * square root, floored at one hour so trivial fixes cannot dominate.
- * Closed opportunities (validated, rejected, archived) have priority 0: they
- * need no more work, so they rank below every open one.
+ * What to fix first is what removes the most risk per hour of work: Weighted
+ * Shortest Job First (Reinertsen, *The Principles of Product Development
+ * Flow*), with severity as the cost of delay and the effort estimate as the
+ * job's size. Each finding counts with its own severity and as many problems
+ * as it is, and the effort grows with them, so a problem neither gains nor
+ * loses rank by being spread: a cheap fix of a serious problem comes first. Severity
+ * weights grow 3–4× per level, so a critical location outweighs several high
+ * ones. Closed opportunities (validated, rejected, archived) have priority 0:
+ * they need no more work, so they rank below every open one.
  */
 export function priority(opp: Opportunity): number {
   if (isClosed(opp)) return 0;
-  const occurrences = Math.max(1, opp.locations.length);
-  const hours = Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8);
-  return (SEVERITY_WEIGHT[opp.severity] * opp.confidence * (1 + Math.log2(occurrences))) / Math.sqrt(hours);
+  return (severityTotal(opp) * opp.confidence) / effortHours(opp);
 }
 
 /** Display score in [0, 1) derived from {@link priority}. */
@@ -45,8 +62,8 @@ export function computeScore(opp: Opportunity): number {
 
 /** What an opportunity's priority is made of: the inputs of {@link priority} as it used them, and the result. */
 export interface PriorityBreakdown {
-  /** {@link SEVERITY_WEIGHT} of its severity. */
-  severity_weight: number;
+  /** {@link severityTotal}: the severity weights of the problems it removes, summed. */
+  severity_total: number;
   /** Detection confidence, 0–1. */
   confidence: number;
   /** Its locations (at least 1). */
@@ -70,13 +87,28 @@ export interface Ranking extends PriorityBreakdown {
 /** The inputs and result of {@link priority} for one opportunity. */
 export function priorityBreakdown(opp: Opportunity): PriorityBreakdown {
   return {
-    severity_weight: SEVERITY_WEIGHT[opp.severity],
+    severity_total: Math.round(severityTotal(opp) * 10) / 10,
     confidence: opp.confidence,
     occurrences: Math.max(1, opp.locations.length),
-    effort_hours: Math.max(1, opp.effort.estimated_hours ?? (opp.effort.estimated_days ?? 1) * 8),
+    effort_hours: effortHours(opp),
     priority: Math.round(priority(opp) * 100) / 100,
     score: computeScore(opp),
   };
+}
+
+/** The severity weights, as the formula's sentence names them. */
+export const SEVERITY_WEIGHTS_TEXT = (Object.entries(SEVERITY_WEIGHT) as Array<[Severity, number]>).map(([s, w]) => `${s} ${w}`).join(', ');
+
+/**
+ * The formula with an opportunity's own numbers, in one sentence every
+ * surface uses: "severity 30 (3 locations) × confidence 90% ÷ 14 hours of
+ * effort = 1.93". The severity is what its findings carry, which can be less
+ * than one weight per location (a cycle is one problem).
+ */
+export function priorityFormula(b: PriorityBreakdown): string {
+  const hours = `${b.effort_hours} ${b.effort_hours === 1 ? 'hour' : 'hours'}`;
+  const locations = `${b.occurrences} ${b.occurrences === 1 ? 'location' : 'locations'}`;
+  return `severity ${b.severity_total} (${locations}) × confidence ${Math.round(b.confidence * 100)}% ÷ ${hours} of effort = ${b.priority.toFixed(2)}`;
 }
 
 /** Each opportunity's {@link Ranking}, by ID, ranked as {@link rankOpportunities} ranks them. */

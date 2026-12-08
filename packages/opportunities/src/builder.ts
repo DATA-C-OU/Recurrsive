@@ -22,6 +22,7 @@ import type {
   ValidationPlan,
 } from '@recurrsive/core';
 import { stableId, nowISO, plural } from '@recurrsive/core';
+import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
@@ -104,6 +105,11 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const m = meta(lead);
     const severity = lead.severity;
     const locations = group.flatMap((f) => f.locations);
+    // The ranking's cost of delay: each finding with its own severity, times the problems it counts as
+    const severityTotal = Math.round(group.reduce((sum, f) => {
+      const problems = Number((f.metadata as { problems?: number } | undefined)?.problems) || f.locations.length || 1;
+      return sum + SEVERITY_WEIGHT[f.severity] * problems;
+    }, 0) * 10) / 10;
     const occurrences = group.reduce((n, f) => n + (Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length), 0);
     const files = new Set(locations.map((l) => l.file));
     const effortModel = m.effort ?? { baseHours: 1, perOccurrenceHours: 0.5 };
@@ -137,6 +143,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       type: TYPE_BY_CATEGORY[lead.category] ?? 'debt',
       category: lead.category,
       severity,
+      severity_total: severityTotal,
       problem: [
         ...group.slice(0, 5).map((f) => firstParagraph(f.description)),
         ...(group.length > 5 ? [`…and ${group.length - 5} more.`] : []),

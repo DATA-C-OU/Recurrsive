@@ -169,6 +169,7 @@ export const architectureRules: Rule[] = [
       message: `${comp.length} modules import each other in a cycle: ${comp.slice(0, 8).join(' → ')}${comp.length > 8 ? ' → …' : ''}.`,
       locations: cycleLocations(facts, ix, comp),
       severity: comp.length >= 10 ? 'high' : 'medium',
+      problems: 1, // one cycle to break, however many imports form it
       data: { modules: comp },
     })),
   },

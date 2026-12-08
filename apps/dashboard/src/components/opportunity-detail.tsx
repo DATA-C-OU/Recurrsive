@@ -414,7 +414,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
 }
 
 /** Where it ranks and what its priority is made of: the rule engine's formula with this opportunity's numbers. */
-export function PriorityBlock({ ranking: r, severity }: { ranking: Ranking; severity: string }) {
+export function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
   return (
     <Block title="Priority">
       <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="priority-rank">
@@ -423,14 +423,14 @@ export function PriorityBlock({ ranking: r, severity }: { ranking: Ranking; seve
       </p>
       {r.rank !== null ? (
         <p className="mt-1 text-sm tabular-nums text-text-secondary" data-testid="priority-formula">
-          {severity} severity weight {r.severity_weight} × confidence {formatPercent(r.confidence)} × (1 + log₂ {plural(r.occurrences, 'occurrence')}) ÷ √
-          {formatHours(r.effort_hours)} of effort = {r.priority.toFixed(2)}
+          severity {r.severity_total} ({plural(r.occurrences, 'location')}) × confidence {formatPercent(r.confidence)} ÷ {formatHours(r.effort_hours)} of
+          effort = {r.priority.toFixed(2)}
         </p>
       ) : (
         <p className="mt-1 text-sm text-text-secondary">Decided opportunities need no more work, so they rank below every open one.</p>
       )}
       <p className="mt-1 text-xs text-text-secondary">
-        Open opportunities are ranked by this value (severity weights: critical 40, high 10, medium 3, low 1); the score is 1 − e^(−priority/10).
+        Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1) times the rule&apos;s confidence, divided by the effort. The score is 1 − e^(−priority/10).
       </p>
     </Block>
   );
@@ -521,7 +521,7 @@ export default function OpportunityDetail({
 
       <ImpactBlock opportunity={o} />
 
-      <PriorityBlock ranking={o.ranking} severity={o.severity} />
+      <PriorityBlock ranking={o.ranking} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="Effort">
