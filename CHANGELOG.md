@@ -280,6 +280,17 @@ they remain in the git history.
   are one value, or when `DATABASE_URL` holds a template placeholder, no
   password or a default one.
 
+### Security
+
+- A hardcoded credential was sent to the model provider in full: a secret
+  finding points at the credential's own line, and its excerpt showed that
+  line. Every line read from the checkout for the model (excerpts and the
+  lines a debate's lookups answer with) is now redacted as it is read, with
+  the patterns the engine's secret scanner uses (moved to `@recurrsive/core`,
+  one list for both): a token becomes its first four characters and its
+  length, a quoted value assigned to a secret's name too, and a private key
+  keeps its header while its material is replaced line by line.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

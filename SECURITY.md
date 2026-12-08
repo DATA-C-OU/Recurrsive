@@ -34,7 +34,9 @@ What the code does today:
   memory. Neither changes your code.
 - **What leaves the machine**: nothing, unless you ask for explanations
   (opportunity evidence and short code excerpts go to the language model you
-  configure) or pass a metrics URL (one read of your deployment's metrics).
+  configure, with every credential the secret patterns recognise redacted to
+  its first four characters and its length) or pass a metrics URL (one read of
+  your deployment's metrics).
 
 ### The server
 - **Deny by default**: every API route declares the role it needs (viewer,
