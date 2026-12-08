@@ -419,6 +419,11 @@ they remain in the git history.
   named (it passes data, or its answer is awaited, returned or given a
   `.then`), so an application's own HTTP client is no longer reported as
   routes without validation or as routes registered twice.
+- A body handed to a check is validated, a function as much as a method:
+  `parse(Schema, req.body)`, `validateItem(req.body)` and `assertShape(req.body)`
+  count as `schema.parse(req.body)` always did, while reading a format does
+  not (`JSON.parse(req.body)` validates nothing, and no longer hides a route
+  that reads its body unchecked).
 - A label is not a credential: a name that is a phrase ("Your password" as a
   catalogue's key) names nothing secret, and a word is a word in every
   script (an accented letter is a letter, not a symbol), so a translation is
