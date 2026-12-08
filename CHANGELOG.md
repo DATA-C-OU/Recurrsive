@@ -345,6 +345,15 @@ they remain in the git history.
 
 ### Open source
 
+- Publishing to npm is prepared, and nothing is published yet
+  (docs/RELEASING.md): the nine packages of the workspace that are not
+  `private` are the release, `@recurrsive/cli` and `@recurrsive/mcp` and the
+  seven libraries they are built from, at one version. `scripts/packages.mjs
+  check` holds them to one rule on every pull request, down to installing the
+  tarballs with npm outside the workspace and comparing the installed CLI and
+  MCP server with the builds the tests ran; `release.yml` publishes a GitHub
+  release's packages with provenance. It waits for the owner's npm
+  organisation and token.
 - Everything in the repository is and stays Apache-2.0, SAML SSO and the audit
   trail included; no feature is held back for a paid plan (docs/STRATEGY.md).
   The server's `ENABLE_ENTERPRISE` switch, which could turn SSO off as a
@@ -628,6 +637,10 @@ they remain in the git history.
   code 4029 and a reason naming the limit.
 
 ### Removed
+
+- The `Makefile`, a second way to run what `pnpm` runs, with test counts from
+  the prototype and a release target that only made a tag; and
+  `BUILD_TRIGGER.md`, which nothing read.
 
 - The policy report and everything behind it: the `@recurrsive/policy`
   package (five built-in rule sets nobody could change and an expression

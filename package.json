@@ -6,8 +6,9 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Talomia/Recurrsive"
+    "url": "https://github.com/Talomia/Recurrsive.git"
   },
+  "homepage": "https://recurrsive.com",
   "engines": {
     "node": ">=22.12.0",
     "pnpm": ">=9.0.0"

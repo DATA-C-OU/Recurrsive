@@ -7,6 +7,10 @@ how to fix it and how the effort is estimated.
 
 ## Usage
 
+Part of every release of `@recurrsive/cli` and `@recurrsive/mcp`, at their
+version: it is a package so that they install. Its API serves the packages of
+this repository and is not a stable interface: any release may change it.
+
 The analyzers run inside the engine's pipeline; use `analyzeProject()` from
 `@recurrsive/engine` rather than calling them directly:
 
