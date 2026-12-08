@@ -38,10 +38,24 @@ const SCRIPT_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
 /** Files that import TypeScript and JavaScript modules and whose imports are not read: a component in one of them may be the only user of an export. */
 const IMPORTS_NOT_READ = /\.(vue|svelte|astro|mdx|marko)$/;
 
-/** Whether a framework or a tool loads the file by its place, whatever imports it. */
-export function loadedByConvention(file: string): boolean {
-  return LOADED_BY_CONVENTION.test(file);
-}
+/**
+ * Routers that make every file of a directory a route, whatever it is
+ * called: the dependency that brings the router, and where its routes live
+ * in the package that declares it.
+ */
+const FILE_ROUTERS: ReadonlyArray<{ dependency: string; directories: readonly string[] }> = [
+  { dependency: 'expo-router', directories: ['app', 'src/app'] },
+];
+
+/**
+ * The variants of one module a platform chooses among (React Native's
+ * resolution: `./player` is `player.web.tsx` in a browser, `player.native.tsx`
+ * on a phone, `player.ios.tsx`, `player.android.tsx`). Whoever imports the
+ * module imports all of them. The key is the path without the platform and
+ * the extension.
+ */
+const PLATFORM_VARIANT = /\.(web|native|ios|android)(?=\.[cm]?[jt]sx?$)/;
+const moduleKey = (file: string): string => file.replace(PLATFORM_VARIANT, '').replace(/\.[cm]?[jt]sx?$/, '');
 
 export class ExportUse {
   private readonly own = new Map<string, Map<string, ExportFact>>();
@@ -64,11 +78,26 @@ export class ExportUse {
   private readonly packages: Map<string, PackageFact>;
 
   private readonly packageDirOf: Map<string, string>;
+  /** Directories in which a file-based router makes every file a route. */
+  private readonly routeDirectories: string[] = [];
+  /** The files that are one module on different platforms, by the module's key (only modules that have variants). */
+  private readonly variants = new Map<string, string[]>();
 
   constructor(facts: ProjectFacts, private readonly isTest: (file: string) => boolean) {
     this.packages = new Map(facts.packages.filter((p) => p.ecosystem === 'npm' && p.name).map((p) => [p.name!, p]));
     this.packageDirOf = new Map(facts.files.map((f) => [f.path, f.packageDir ?? '']));
     for (const e of facts.exports) this.own.set(e.file, (this.own.get(e.file) ?? new Map<string, ExportFact>()).set(e.name, e));
+    for (const p of facts.packages) {
+      for (const router of FILE_ROUTERS) {
+        if (p.dependencies[router.dependency] === undefined) continue;
+        for (const directory of router.directories) this.routeDirectories.push(`${p.dir ? `${p.dir}/` : ''}${directory}/`);
+      }
+    }
+    for (const f of facts.files) {
+      if (!PLATFORM_VARIANT.test(f.path)) continue;
+      const key = moduleKey(f.path);
+      this.variants.set(key, [...(this.variants.get(key) ?? []), f.path]);
+    }
     const followed = this.follow(facts.imports);
     this.readFiles(facts.files);
     this.readManifests(facts.packages);
@@ -80,13 +109,15 @@ export class ExportUse {
   private follow(imports: readonly ImportFact[]): Array<{ imp: ImportFact; target: string }> {
     const followed: Array<{ imp: ImportFact; target: string }> = [];
     for (const imp of imports) {
-      const target = this.targetOf(imp);
-      if (!target) continue;
-      followed.push({ imp, target });
+      const named = this.targetOf(imp);
+      if (!named) continue;
+      // The module's other platforms are imported, and passed on, with it
+      const targets = [named, ...(this.variants.get(moduleKey(named)) ?? []).filter((variant) => variant !== named)];
+      for (const target of targets) followed.push({ imp, target });
       if (!imp.reexport) continue;
       this.passesOn.add(imp.file);
       const list = this.passed.get(imp.file) ?? [];
-      for (const [as, name] of Object.entries(imp.reexport)) list.push({ as, from: target, name });
+      for (const target of targets) for (const [as, name] of Object.entries(imp.reexport)) list.push({ as, from: target, name });
       this.passed.set(imp.file, list);
     }
     return followed;
@@ -135,7 +166,7 @@ export class ExportUse {
     for (const f of files) {
       if (f.role !== 'source' || !SCRIPT_FILE.test(f.path)) continue;
       const exportsNothing = !this.own.has(f.path) && !this.passesOn.has(f.path);
-      if (exportsNothing || this.entries.has(f.path) || this.named.has(f.path) || loadedByConvention(f.path)) this.rooted.add(f.packageDir ?? '');
+      if (exportsNothing || this.entries.has(f.path) || this.named.has(f.path) || this.loadedByConvention(f.path)) this.rooted.add(f.packageDir ?? '');
     }
   }
 
@@ -216,6 +247,11 @@ export class ExportUse {
 
   /** Whether everything the file exports counts as used whatever imports it: a framework loads it, or its package is open to the outside. */
   usedFromOutside(file: string): boolean {
-    return loadedByConvention(file) || this.open.some((dir) => dir === '' || file.startsWith(`${dir}/`));
+    return this.loadedByConvention(file) || this.open.some((dir) => dir === '' || file.startsWith(`${dir}/`));
+  }
+
+  /** Whether a framework or a tool loads the file by its place, whatever imports it. */
+  private loadedByConvention(file: string): boolean {
+    return LOADED_BY_CONVENTION.test(file) || this.routeDirectories.some((directory) => file.startsWith(directory));
   }
 }

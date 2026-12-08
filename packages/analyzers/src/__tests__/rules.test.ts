@@ -628,6 +628,39 @@ describe('exported code nothing uses', () => {
     return all.flat().filter((x) => x.tags[0] === RULE);
   };
 
+  it('says nothing of a file a file-based router loads: every file of its directory is a route, in the package that depends on the router', async () => {
+    // Found on a product built on Expo Router: 74 of its routes were reported, each for the default export the router renders
+    const files = [file('apps/app/src/app/_layout.tsx', 'source', 'apps/app'), file('apps/app/src/app/(app)/m/[code].tsx', 'source', 'apps/app'), file('apps/app/src/lib/util.ts', 'source', 'apps/app'),
+      file('apps/site/src/app/widget.tsx', 'source', 'apps/site'), file('apps/site/src/main.ts', 'source', 'apps/site')];
+    const exports = [exp('apps/app/src/app/_layout.tsx', 'default'), exp('apps/app/src/app/_layout.tsx', 'unstable_settings', 'value'), exp('apps/app/src/app/(app)/m/[code].tsx', 'default'),
+      exp('apps/app/src/lib/util.ts', 'used'), exp('apps/app/src/lib/util.ts', 'unused'),
+      exp('apps/site/src/app/widget.tsx', 'Widget'), exp('apps/site/src/app/widget.tsx', 'Unused'), exp('apps/site/src/main.ts', 'start')];
+    const hits = await found({
+      files, exports,
+      packages: [pkg('apps/app', '@x/app', { dependencies: { 'expo-router': '~57.0.0' } }), pkg('apps/site', '@x/site', { entries: { '.': 'apps/site/src/main.ts' } })],
+      imports: [use('apps/app/src/app/_layout.tsx', 'apps/app/src/lib/util.ts', ['used']), use('apps/site/src/main.ts', 'apps/site/src/app/widget.tsx', ['Widget'])],
+    });
+    // The router's files are silent; the rule still works beside them, and a directory called app/ means nothing without the router
+    expect(hits.map((h) => h.locations[0]!.file).sort()).toEqual(['apps/app/src/lib/util.ts', 'apps/site/src/app/widget.tsx']);
+  });
+
+  it('takes the variants of a module written per platform as one module: whoever imports it uses each of them', async () => {
+    // Found on the same product: 43 files such as player.web.tsx and player.native.tsx, imported as './player'
+    const files = [file('src/main.ts'), file('src/player.web.tsx'), file('src/player.native.tsx'), file('src/only.ios.ts'), file('src/only.android.ts'), file('src/lonely.web.ts')];
+    const exports = [exp('src/main.ts', 'start'), exp('src/player.web.tsx', 'Player'), exp('src/player.web.tsx', 'Extra'), exp('src/player.native.tsx', 'Player'),
+      exp('src/only.ios.ts', 'haptics'), exp('src/only.android.ts', 'haptics'), exp('src/lonely.web.ts', 'nobody')];
+    const hits = await found({
+      files, exports, packages: [pkg('', 'app', { entries: { '.': 'src/main.ts' } })],
+      // The resolver gives the first variant; the others are imported with it
+      imports: [use('src/main.ts', 'src/player.web.tsx', ['Player']), use('src/main.ts', 'src/only.ios.ts', ['haptics'])],
+    });
+    const said = hits.map((h) => `${h.locations[0]!.file}: ${h.description.split('. ')[0]}`).sort();
+    expect(said).toHaveLength(2);
+    // An export only one variant has, which nothing takes, is still said; so is a variant of a module nothing imports
+    expect(said[0]).toContain('src/lonely.web.ts');
+    expect(said[1]).toContain('`Extra` is exported from src/player.web.tsx');
+  });
+
   it('reports a function or class a module exports that no product code uses, in a module that is in use, and says when only tests use it', async () => {
     const hits = await found({
       files: [file('src/app.ts'), file('src/util.ts'), file('test/util.test.ts', 'test'), file('test/more.test.ts', 'test')],

@@ -419,6 +419,12 @@ they remain in the git history.
   named (it passes data, or its answer is awaited, returned or given a
   `.then`), so an application's own HTTP client is no longer reported as
   routes without validation or as routes registered twice.
+- A file a file-based router loads is in use: in a package that depends on
+  Expo Router, every file of `app/` or `src/app/` is a route. And a module
+  written per platform is one module: `./player` names `player.web.tsx`,
+  `player.native.tsx`, `player.ios.tsx` and `player.android.tsx` together, so
+  whoever imports it uses each of them. Neither is reported as exported code
+  nothing uses any more.
 - A body handed to a check is validated, a function as much as a method:
   `parse(Schema, req.body)`, `validateItem(req.body)` and `assertShape(req.body)`
   count as `schema.parse(req.body)` always did, while reading a format does

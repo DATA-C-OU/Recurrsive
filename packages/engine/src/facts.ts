@@ -31,6 +31,8 @@ const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
 };
 
 const TS_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+/** The platforms a module may be written for apart (React Native's resolution): `./x` is then `x.web.tsx`, `x.native.tsx`, … */
+const PLATFORMS = ['web', 'native', 'ios', 'android'];
 
 export interface ExtractOptions {
   /** Project name; defaults to the root package name or directory name. */
@@ -60,6 +62,8 @@ function resolveRelative(imp: ImportFact, files: Set<string>, language: Language
   const stripped = base.replace(/\.(m|c)?jsx?$/, '');
   for (const ext of TS_EXTS) if (files.has(`${stripped}${ext}`)) return `${stripped}${ext}`;
   for (const ext of TS_EXTS) if (files.has(`${base}/index${ext}`)) return `${base}/index${ext}`;
+  // A module written per platform only: the import names every variant; the first stands for them (export use follows the others)
+  for (const platform of PLATFORMS) for (const ext of TS_EXTS) if (files.has(`${stripped}.${platform}${ext}`)) return `${stripped}.${platform}${ext}`;
   return undefined;
 }
 

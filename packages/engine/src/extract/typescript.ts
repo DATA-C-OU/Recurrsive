@@ -325,27 +325,27 @@ const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.Ba
  */
 function complexityOf(fn: ts.Node): number {
   let total = 0;
+  const nested = (child: ts.Node | undefined, level: number): void => { if (child) visit(child, level); };
+  const ifStatement = (node: ts.IfStatement, nesting: number): void => {
+    const elseIf = ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
+    total += elseIf ? 1 : 1 + nesting;
+    nested(node.expression, nesting);
+    nested(node.thenStatement, nesting + 1);
+    if (node.elseStatement && ts.isIfStatement(node.elseStatement)) nested(node.elseStatement, nesting);
+    else if (node.elseStatement) { total += 1; nested(node.elseStatement, nesting + 1); }
+  };
+  const conditional = (node: ts.ConditionalExpression, nesting: number): void => {
+    // `a ? x : b ? y : z` reads as else-if: a chained ternary adds one, not a level
+    const chained = ts.isConditionalExpression(node.parent) && node.parent.whenFalse === node;
+    total += chained ? 1 : 1 + nesting;
+    nested(node.condition, nesting);
+    nested(node.whenTrue, nesting + 1);
+    nested(node.whenFalse, ts.isConditionalExpression(node.whenFalse) ? nesting : nesting + 1);
+  };
   const visit = (node: ts.Node, nesting: number): void => {
     if (node !== fn && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
-    const nested = (child: ts.Node | undefined, level: number): void => { if (child) visit(child, level); };
-    if (ts.isIfStatement(node)) {
-      const elseIf = ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
-      total += elseIf ? 1 : 1 + nesting;
-      nested(node.expression, nesting);
-      nested(node.thenStatement, nesting + 1);
-      if (node.elseStatement && ts.isIfStatement(node.elseStatement)) nested(node.elseStatement, nesting);
-      else if (node.elseStatement) { total += 1; nested(node.elseStatement, nesting + 1); }
-      return;
-    }
-    if (ts.isConditionalExpression(node)) {
-      // `a ? x : b ? y : z` reads as else-if: a chained ternary adds one, not a level
-      const chained = ts.isConditionalExpression(node.parent) && node.parent.whenFalse === node;
-      total += chained ? 1 : 1 + nesting;
-      nested(node.condition, nesting);
-      nested(node.whenTrue, nesting + 1);
-      nested(node.whenFalse, ts.isConditionalExpression(node.whenFalse) ? nesting : nesting + 1);
-      return;
-    }
+    if (ts.isIfStatement(node)) return ifStatement(node, nesting);
+    if (ts.isConditionalExpression(node)) return conditional(node, nesting);
     if (ts.isSwitchStatement(node)) {
       total += 1 + nesting;
       nested(node.expression, nesting);
@@ -493,6 +493,36 @@ function interpolatesSql(a: ts.Expression): boolean {
     && isDynamicString(a) && SQL_RE.test(templateText(a));
 }
 
+/** Each name a file's import statements bind, with the module it comes from. */
+function importedBindings(sf: ts.SourceFile): Map<string, string> {
+  const importedFrom = new Map<string, string>();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    const spec = st.moduleSpecifier.text;
+    const clause = st.importClause;
+    if (clause?.name) importedFrom.set(clause.name.text, spec);
+    const nb = clause?.namedBindings;
+    if (nb && ts.isNamespaceImport(nb)) importedFrom.set(nb.name.text, spec);
+    if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) importedFrom.set(el.name.text, spec);
+  }
+  return importedFrom;
+}
+
+/** The limit a model call puts on its answer: a number written in the call, `dynamic` when it cannot be read there, or `absent`. */
+function answerLimit(params: ts.Expression | undefined, props: Map<string, ts.Expression>): LlmCallFact['maxTokens'] {
+  const generation = objectProps(props.get('generationConfig') ?? props.get('config'));
+  const limit = props.get('max_tokens') ?? props.get('max_completion_tokens') ?? props.get('max_output_tokens')
+    ?? props.get('maxTokens') ?? props.get('maxOutputTokens') ?? generation.get('maxOutputTokens') ?? generation.get('max_output_tokens');
+  if (limit) return ts.isNumericLiteral(limit) ? Number(limit.text) : 'dynamic';
+  return (params && !ts.isObjectLiteralExpression(params)) || hasSpread(params) ? 'dynamic' : 'absent';
+}
+
+/** Whether the code around a model call checks its answer against a schema, or asks the provider for one. */
+function answerChecked(code: string): boolean {
+  return /\.(safeParse|parse|parseAsync|safeParseAsync)\s*\(/.test(code.replace(/JSON\.parse\s*\(/g, ''))
+    || /zodResponseFormat|zodTextFormat|generateObject|streamObject|\.chat\.completions\.parse|responses\.parse|output_format|json_schema|ajv|validate\(/.test(code);
+}
+
 /** Every argument along a call chain: `db.from(t).select(c).eq(k, v)` gives t, c, k and v. */
 function chainArguments(call: ts.CallExpression): ts.Expression[] {
   const args: ts.Expression[] = [];
@@ -537,17 +567,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const codeOf = (node: ts.Node | undefined, keep: 'code' | 'literals' = 'code'): string => (node ? codeText(node, sf, keep) : '');
 
   // Identifier → module specifier, for provider/framework attribution.
-  const importedFrom = new Map<string, string>();
-  for (const st of sf.statements) {
-    if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
-      const spec = st.moduleSpecifier.text;
-      const clause = st.importClause;
-      if (clause?.name) importedFrom.set(clause.name.text, spec);
-      const nb = clause?.namedBindings;
-      if (nb && ts.isNamespaceImport(nb)) importedFrom.set(nb.name.text, spec);
-      if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) importedFrom.set(el.name.text, spec);
-    }
-  }
+  const importedFrom = importedBindings(sf);
   const fileProviders = new Set(
     [...importedFrom.values()].flatMap((spec) => PROVIDER_MODULES.filter(([re]) => re.test(spec)).map(([, p]) => p)),
   );
@@ -633,14 +653,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     let model = stringValue(modelNode);
     // Vercel AI SDK: model: openai('gpt-4o') / anthropic('claude-…')
     if (!model && modelNode && ts.isCallExpression(modelNode)) model = stringValue(modelNode.arguments[0]);
-    const mtNode = props.get('max_tokens') ?? props.get('max_completion_tokens') ?? props.get('max_output_tokens')
-      ?? props.get('maxTokens') ?? props.get('maxOutputTokens');
-    const genCfg = objectProps(props.get('generationConfig') ?? props.get('config'));
-    const mt2 = mtNode ?? genCfg.get('maxOutputTokens') ?? genCfg.get('max_output_tokens');
-    let maxTokens: LlmCallFact['maxTokens'];
-    if (mt2 && ts.isNumericLiteral(mt2)) maxTokens = Number(mt2.text);
-    else if (mt2) maxTokens = 'dynamic';
-    else maxTokens = params && !ts.isObjectLiteralExpression(params) ? 'dynamic' : hasSpread(params) ? 'dynamic' : 'absent';
+    const maxTokens = answerLimit(params, props);
     const tempNode = props.get('temperature');
     const reqOpts = objectProps(args[1]);
     let timeout: Presence = 'unknown';
@@ -652,8 +665,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (timeout === 'unknown' && client) timeout = client.timeout;
     // The function as written, values included (`type: 'json_schema'` is one), never what its comments say
     const fnText = codeOf(scope().node, 'literals');
-    const schemaValidated = /\.(safeParse|parse|parseAsync|safeParseAsync)\s*\(/.test(fnText.replace(/JSON\.parse\s*\(/g, ''))
-      || /zodResponseFormat|zodTextFormat|generateObject|streamObject|\.chat\.completions\.parse|responses\.parse|output_format|json_schema|ajv|validate\(/.test(fnText);
+    const schemaValidated = answerChecked(fnText);
     const id = stableId('llm_call', path, call.getStart(sf));
     // Where the answer goes: the name it is assigned to, or straight into JSON.parse
     const parsedAtOnce = holdAnswer(call, id);
@@ -1244,17 +1256,21 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   };
 
   /** The walk: a declaration names what is inside it, a function opens a scope, and every node is read before its children. */
-  const visit = (node: ts.Node, qualifier: string): void => {
-    importStatement(node);
-    let inside = qualifier;
-    let opened = false;
-    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) inside = classSymbol(node, qualifier);
-    else if (ts.isInterfaceDeclaration(node)) pushSymbol(node, 'interface', node.name.text, node.name.text, 0);
+  /** What a declaration names: the qualifier of what is inside it, and whether it opened a function's scope. */
+  const declares = (node: ts.Node, qualifier: string): { inside: string; opened: boolean } => {
+    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) return { inside: classSymbol(node, qualifier), opened: false };
+    if (ts.isInterfaceDeclaration(node)) pushSymbol(node, 'interface', node.name.text, node.name.text, 0);
     else if (ts.isTypeAliasDeclaration(node)) pushSymbol(node, 'type', node.name.text, node.name.text, 0);
     else if (ts.isFunctionLike(node) && 'body' in node && node.body) {
       enterFunction(node, qualifier);
-      opened = true;
+      return { inside: qualifier, opened: true };
     }
+    return { inside: qualifier, opened: false };
+  };
+
+  const visit = (node: ts.Node, qualifier: string): void => {
+    importStatement(node);
+    const { inside, opened } = declares(node, qualifier);
     if (ts.isTryStatement(node)) {
       tryStatement(node, inside);
     } else {
