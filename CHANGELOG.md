@@ -90,6 +90,15 @@ they remain in the git history.
   account that signs in through SSO has no password; an SSO sign-in never
   takes over or doubles a password account; deleting an account ends its
   sessions, revokes its API keys and frees its username and email.
+- Single sign-on works from the browser: the login page offers each configured
+  SAML provider, and a verified assertion signs the person in to the
+  dashboard (a one-time code, valid for a minute and only for the browser that
+  started, becomes the session in the dashboard's HttpOnly cookie). A sign-in
+  that does not complete returns to the login page with the reason. The SSO
+  page shows the addresses to enter at the identity provider and says what the
+  server still lacks; the email, names and groups are read under the names
+  identity providers use by default; groups map to roles, and a role an admin
+  set is not put back to the default at the next sign-in.
 - A batch analyses projects, not only server directories: each entry is a
   project (its slug or ID), a git URL or a directory on the server, chosen
   from the list of projects in the dashboard. Each row links to its project
@@ -128,6 +137,12 @@ they remain in the git history.
 - Reports labelled the number of opportunities "Total Findings" (the CLI
   relabelled it afterwards); they say "Opportunities". The JSON report no
   longer links a schema at an address that serves none.
+- Nobody could sign in through SSO: the login page offered no provider, and
+  the assertion consumer answered JSON on the API's address, so a browser
+  coming back from the identity provider never got a session. An assertion
+  whose only identifier was an opaque NameID created an account with that as
+  its email; settings the provider form accepted and nothing read
+  (`enabled`, `allowedDomains`, `issuer`) are refused.
 - The PostgreSQL volume of the Compose file and the EasyPanel template was
   mounted at `/var/lib/postgresql`, one directory above where the PostgreSQL
   17 image keeps its data: the data went to an anonymous volume and was lost

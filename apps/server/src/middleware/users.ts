@@ -365,6 +365,7 @@ export async function countUsers(): Promise<number> {
  * @param lastName - Last name from the assertion.
  * @param role - Role derived from the assertion/group mapping.
  * @param autoProvision - Whether to auto-create the user if not found.
+ * @param roleFromGroups - Whether `role` comes from a mapped group (it then also applies to an existing account) or is the provider's default (new accounts only).
  * @returns The {@link PublicUser} record, or `null` if not found and auto-provision is disabled.
  */
 export async function findOrCreateSSOUser(
@@ -374,6 +375,7 @@ export async function findOrCreateSSOUser(
   lastName: string,
   role: 'admin' | 'analyst' | 'viewer',
   autoProvision: boolean = true,
+  roleFromGroups: boolean = true,
 ): Promise<PublicUser | null> {
   // Use email index for O(1) lookup
   const existingUser = await findUserByEmail(email);
@@ -389,8 +391,9 @@ export async function findOrCreateSSOUser(
   if (existingUser) {
     // Disabled here stays disabled, whatever the identity provider says
     if (existingUser.status !== 'active') return toPublicUser(existingUser);
-    // Update role if changed
-    if (existingUser.role !== role) {
+    // A role the identity provider's groups give is the provider's to change; a default is for new
+    // accounts only, so a role an admin set here is not put back to the default at every sign-in
+    if (roleFromGroups && existingUser.role !== role) {
       existingUser.role = role;
       existingUser.updatedAt = nowISO();
       await store.set<User>(USERS_TABLE, existingUser.id, existingUser);

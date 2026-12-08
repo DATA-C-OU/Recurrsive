@@ -5,11 +5,14 @@
  * it can be unit-tested with plain `Request` objects.
  */
 
+import { randomBytes } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeRedirectPath } from '@/lib/redirect';
 import {
   clearSessionCookie,
   clientContextHeaders,
   errorBody,
+  isHttps,
   isSameOriginRequest,
   readJson,
   readSessionToken,
@@ -170,4 +173,107 @@ export function websocketToken(request: NextRequest): NextResponse {
   }
   const url = process.env.RECURRSIVE_WS_URL || null;
   return NextResponse.json({ data: { token, url } }, { headers: NO_STORE });
+}
+
+// ─── Single sign-on ──────────────────────────────────────────────────────────
+
+/**
+ * The browser that started a sign-in: a random value this dashboard gave it
+ * in a cookie and sent round through the identity provider. The sign-in is
+ * completed only for the browser that holds the same value, so a link made
+ * from somebody else's sign-in cannot sign this browser in as them.
+ */
+const SSO_STATE_COOKIE = 'recurrsive_sso_state';
+/** Where to go once signed in (a path of this dashboard). */
+const SSO_REDIRECT_COOKIE = 'recurrsive_sso_redirect';
+/** How long a sign-in at the identity provider may take. */
+const SSO_STATE_MAX_AGE_SECONDS = 600;
+
+/** Why a sign-in through SSO did not complete: the login page shows the matching sentence. */
+function loginWithError(request: NextRequest, reason: string, provider?: string | null): NextResponse {
+  const url = new URL('/login', publicOrigin(request));
+  url.searchParams.set('sso_error', reason);
+  if (provider) url.searchParams.set('sso_provider', provider);
+  const response = NextResponse.redirect(url, 303);
+  clearSsoCookies(response, request);
+  return response;
+}
+
+/** This dashboard's address as the browser knows it (behind a proxy, the forwarded host). */
+function publicOrigin(request: NextRequest): string {
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host;
+  return `${isHttps(request) ? 'https' : 'http'}://${host}`;
+}
+
+function clearSsoCookies(response: NextResponse, request: NextRequest): void {
+  for (const name of [SSO_STATE_COOKIE, SSO_REDIRECT_COOKIE]) {
+    response.cookies.set({ name, value: '', httpOnly: true, secure: isHttps(request), sameSite: 'lax', path: '/', maxAge: 0 });
+  }
+}
+
+/**
+ * Start a sign-in through an identity provider: ask the API server where to
+ * send the browser, remember this browser, and send it there.
+ */
+export async function startSso(request: NextRequest, provider: string): Promise<NextResponse> {
+  const state = randomBytes(24).toString('base64url');
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${upstreamBaseUrl()}/api/v1/sso/login/${encodeURIComponent(provider)}?state=${state}`, {
+      headers: clientContextHeaders(request),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch {
+    return loginWithError(request, 'unavailable');
+  }
+  const body = (await readJson(upstream)) as { redirectUrl?: unknown } | null;
+  if (!upstream.ok || typeof body?.redirectUrl !== 'string' || !/^https?:\/\//.test(body.redirectUrl)) {
+    return loginWithError(request, upstream.status === 404 ? 'unknown_provider' : 'unavailable');
+  }
+
+  const response = NextResponse.redirect(body.redirectUrl, 302);
+  const cookie = { httpOnly: true, secure: isHttps(request), sameSite: 'lax' as const, path: '/', maxAge: SSO_STATE_MAX_AGE_SECONDS };
+  response.cookies.set({ name: SSO_STATE_COOKIE, value: state, ...cookie });
+  response.cookies.set({ name: SSO_REDIRECT_COOKIE, value: safeRedirectPath(request.nextUrl.searchParams.get('redirect')), ...cookie });
+  response.headers.set('cache-control', 'no-store');
+  return response;
+}
+
+/**
+ * Complete a sign-in: the API server verified the assertion and sent the
+ * browser here with a one-time code. For the browser that started it, the
+ * code is exchanged for the session, kept in the HttpOnly cookie.
+ */
+export async function completeSso(request: NextRequest): Promise<NextResponse> {
+  const code = request.nextUrl.searchParams.get('code') ?? '';
+  const state = request.nextUrl.searchParams.get('state') ?? '';
+  const expected = request.cookies.get(SSO_STATE_COOKIE)?.value ?? '';
+  // Not the browser that started this sign-in (or it took longer than the cookie lives): nothing is exchanged
+  if (!/^[0-9a-f]{64}$/.test(code) || !expected || state !== expected) return loginWithError(request, 'expired');
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${upstreamBaseUrl()}/api/v1/sso/exchange`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...clientContextHeaders(request) },
+      body: JSON.stringify({ code, state }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch {
+    return loginWithError(request, 'unavailable');
+  }
+  const body = (await readJson(upstream)) as { data?: { token?: unknown } } | null;
+  const token = body?.data?.token;
+  if (!upstream.ok || typeof token !== 'string' || !token) {
+    return loginWithError(request, upstream.status === 403 ? 'disabled' : upstream.status === 401 ? 'expired' : 'unavailable');
+  }
+
+  const target = safeRedirectPath(request.cookies.get(SSO_REDIRECT_COOKIE)?.value);
+  const response = NextResponse.redirect(new URL(target, publicOrigin(request)), 303);
+  clearSsoCookies(response, request);
+  setSessionCookie(response, request, token);
+  response.headers.set('cache-control', 'no-store');
+  return response;
 }

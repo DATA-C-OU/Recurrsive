@@ -7,7 +7,13 @@ registers, so it cannot drift from the code:
   `x-required-role` (public, viewer, analyst or admin).
 - `GET /api/docs`: Swagger UI over the same document.
 
-Authentication: a session token from `POST /api/v1/auth/login` (or SSO) as
+Authentication: a session token from `POST /api/v1/auth/login` (or from single
+sign-on, which a browser completes through the dashboard: `GET /api/v1/sso/public`
+lists the providers a login page offers, `GET /api/v1/sso/login/:provider`
+gives the identity provider's address, its signed answer is posted to
+`POST /api/v1/sso/callback/:provider`, which sends the browser to the dashboard
+with a one-time code that the dashboard's server exchanges at
+`POST /api/v1/sso/exchange`) as
 `Authorization: Bearer <token>`, or an API key as `X-API-Key: <key>` (an API
 key sent as Bearer is refused). Keys are personal: any signed-in person
 creates their own (`POST /api/v1/api-keys` with `{ name, expiresAt? }`, from a

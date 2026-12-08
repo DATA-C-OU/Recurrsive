@@ -42,7 +42,8 @@ Set them in the service environment:
   volume that is lost when the container is recreated;
 - `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN` (generate as above);
 - `PUBLIC_URL` (the server's public URL, needed for SAML SSO) and
-  `CORS_ORIGIN` (the dashboard's URL);
+  `CORS_ORIGIN` (the dashboard's URL; SSO sends the browser back there, or to
+  `DASHBOARD_URL` when several origins are listed);
 - `TRUST_PROXY=1` (EasyPanel's Traefik is one hop; a hop is believed only when it
   is on a private network, so a client reaching the server directly cannot forge
   its address), or the proxy's addresses as a comma-separated list of IPs/CIDRs;
@@ -91,6 +92,45 @@ Set them in the service environment:
   and reads apart, so opening pages never pushes who-changed-what out of it:
   the newest `AUDIT_MAX_EVENTS` changes (default 20,000) and the newest
   `AUDIT_MAX_READS` reads (default 5,000).
+
+## Single sign-on (SAML 2.0)
+
+People sign in from the dashboard's login page, which offers each provider an
+admin has configured ("Sign in with …"). Signing in starts at Recurrsive; a
+sign-in started at the identity provider's own portal is refused.
+
+1. The server needs `PUBLIC_URL` (its own public address: the identity
+   provider posts its answer there) and to know the dashboard's address:
+   `DASHBOARD_URL`, or a `CORS_ORIGIN` that lists exactly one origin. Until
+   both are there, the SSO page says what is missing and the login page offers
+   no provider.
+2. In the dashboard, SSO → Add provider: an id (part of the addresses below),
+   the identity provider's entity ID, its sign-on URL (https) and its signing
+   certificate.
+3. At the identity provider, create a SAML application with the two addresses
+   the SSO page shows for the provider: the **reply (ACS) URL**
+   (`<PUBLIC_URL>/api/v1/sso/callback/<id>`) and the **entity ID / audience**
+   (`<PUBLIC_URL>/api/v1/sso/metadata/<id>`, which also serves the metadata).
+   The assertion must be signed.
+4. The person's email must arrive as the NameID or as an attribute. The names
+   identity providers use by default are read without configuration (`email`,
+   `mail`, the `…/claims/emailaddress` URI of Entra ID, the LDAP OID); given
+   and family name and groups likewise. A sign-in whose assertion names no
+   email is refused with that reason.
+
+Accounts and roles: the first sign-in of a person creates their account with
+the provider's role for new accounts (or creates none, when "create an account
+for anyone the provider signs in" is off). A group mapped to a role
+(`platform-admins = admin`) gives that role at every sign-in, the highest when
+several match; without a mapped group, a role an admin set here stays. An email
+that already has a password account is refused (see "Accounts and sign-in").
+
+When a sign-in does not complete, the person is back on the login page with
+the reason (the assertion could not be verified, no email, no account,
+disabled, the email signs in another way, it took too long); the server's log
+has the detail. Between the identity provider's answer and the dashboard's
+session there is a one-time code, valid for a minute, given only to the browser
+that started the sign-in.
 
 ## Backup and restore
 

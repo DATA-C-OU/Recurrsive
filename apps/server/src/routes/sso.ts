@@ -1,16 +1,24 @@
 /**
  * @module @recurrsive/server/routes/sso
  *
- * SSO/SAML integration routes.
+ * SAML 2.0 single sign-on, service-provider initiated.
  *
- * Provides SAML 2.0 Single Sign-On support with configurable identity
- * providers (Okta, Auth0, Azure AD, Google Workspace). Parses real
- * SAML responses (base64-decoded XML) and validates assertions.
+ * How someone signs in: the dashboard's login page lists the providers
+ * (`GET /api/v1/sso/public`) and starts one (`GET /api/v1/sso/login/:provider`
+ * gives the identity provider's address, with the request the answer must
+ * match). The identity provider posts the signed assertion to
+ * `POST /api/v1/sso/callback/:provider`, which verifies it, finds or
+ * provisions the account, and sends the browser to the dashboard with a
+ * one-time code. The dashboard's server exchanges the code
+ * (`POST /api/v1/sso/exchange`) for the session and keeps it in its HttpOnly
+ * cookie, as it does for a password sign-in. A failure sends the browser to
+ * the login page with the reason.
  *
  * @packageDocumentation
  */
 
-import type { FastifyInstance } from 'fastify';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { nowISO } from '@recurrsive/core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -21,8 +29,10 @@ import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import {
   acsUrl,
   buildLoginUrl,
+  dashboardBaseUrl,
   verifySAMLResponse,
   spEntityId,
+  SSOAssertionError,
   SSOConfigurationError,
 } from '../sso/saml.js';
 import type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
@@ -30,39 +40,69 @@ import type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
 export type { SSOConfig, SAMLAssertion } from '../sso/saml.js';
 
 // ---------------------------------------------------------------------------
-// Types
+// One-time codes: how a verified assertion becomes the dashboard's session
 // ---------------------------------------------------------------------------
 
-/** Supported identity providers. */
-export type IdentityProvider = 'okta' | 'auth0' | 'azure-ad' | 'google-workspace' | 'custom';
+/** A sign-in that an assertion established and the dashboard has not collected yet. Kept under the hash of its code. */
+interface PendingSignIn {
+  userId: string;
+  username: string;
+  provider: string;
+  /** Hash of the state the starting browser holds: the sign-in is collected only with it. */
+  stateHash: string;
+  expiresAt: string;
+}
+
+const CODES_TABLE = 'sso_codes';
+
+/** How long the dashboard has to collect a sign-in: the time of two redirects. */
+export const SSO_CODE_TTL_MS = 60_000;
+
+const hashCode = (code: string): string => createHash('sha256').update(code).digest('hex');
+
+/** Why a sign-in through SSO did not complete, as the login page is told (`/login?sso_error=<reason>`). */
+export type SsoFailure = 'rejected' | 'no_email' | 'no_account' | 'disabled' | 'conflict' | 'unavailable';
+
+/** What the identity provider gets back as RelayState: the dashboard's own token for the browser that started. */
+const RELAY_STATE = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** The addresses an admin enters at the identity provider; null without PUBLIC_URL (SSO cannot run then). */
+function serviceProviderAddresses(provider: string): { acsUrl: string; entityId: string; metadataUrl: string } | null {
+  try {
+    return { acsUrl: acsUrl(provider), entityId: spEntityId(provider), metadataUrl: spEntityId(provider) };
+  } catch {
+    return null;
+  }
+}
+
+/** Why SSO cannot run on this server as configured, or null. */
+function configurationProblem(): string | null {
+  try {
+    acsUrl('x');
+    dashboardBaseUrl();
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Route registration
 // ---------------------------------------------------------------------------
 
 export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
-  // List SSO configurations
+  // The providers a login page offers: their id and name, nothing else (public)
+  app.get('/api/v1/sso/public', async (_request, reply) => {
+    if (configurationProblem()) return reply.send({ data: [], total: 0 });
+    const providers = (await store.all<SSOConfig>('sso_configs'))
+      .map((c) => ({ id: c.provider, displayName: c.displayName }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    return reply.send({ data: providers, total: providers.length });
+  });
+
+  // List SSO configurations (admin). Each is stored under its provider id.
   app.get('/api/v1/sso/providers', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const allConfigs = await store.all<SSOConfig & { _storeId?: string }>('sso_configs');
-
-    // We need the store key (provider id) for the response. Since the store
-    // doesn't return keys, we reconstruct from the list query. The configs
-    // are keyed by provider id in the store, so we use a list approach.
-    // Instead, we query the raw DB through the store's all + pair with IDs.
-    // The simplest approach: iterate known IDs. But we don't know them.
-    // Use store.list which gives us data but not keys. We'll embed the key
-    // as part of the stored object instead.
-
-    // Since we need the ID (key) alongside data, and the store API returns
-    // just the data, we include the provider key as part of the config.
-    // We use the `provider` field as the display key or query each provider.
-    // Actually, looking at the original code, the key was the provider name
-    // (e.g., 'okta') and the data already contains the provider field.
-
-    // Since configs are stored with their provider as the key, and we need
-    // to iterate them with their keys, we'll reconstruct by listing all
-    // configs and using config.provider as the id (since keys match providers).
-    const providers = allConfigs.map((config) => ({
+    const providers = (await store.all<SSOConfig>('sso_configs')).map((config) => ({
       id: config.provider,
       provider: config.provider,
       displayName: config.displayName,
@@ -70,33 +110,42 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       ssoUrl: config.ssoUrl,
       autoProvision: config.autoProvision,
       defaultRole: config.defaultRole,
+      groupRoleMapping: config.groupRoleMapping ?? {},
       createdAt: config.createdAt,
+      // What to enter at the identity provider
+      serviceProvider: serviceProviderAddresses(config.provider),
     }));
 
-    return reply.send({ data: providers, total: providers.length });
+    return reply.send({ data: providers, total: providers.length, problem: configurationProblem() });
   });
 
   // Get SSO config details
   app.get<{ Params: { id: string } }>('/api/v1/sso/providers/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     const config = await store.get<SSOConfig>('sso_configs', request.params.id);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not found' });
-    return reply.send({ data: config });
+    return reply.send({ data: { ...config, serviceProvider: serviceProviderAddresses(config.provider) } });
   });
 
   // Create/Update SSO config
   app.put<{ Params: { id: string } }>('/api/v1/sso/providers/:id', {
     preHandler: [authMiddleware],
     schema: {
+      params: { type: 'object', properties: { id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,62}$' } } },
       body: {
         type: 'object',
+        additionalProperties: false,
         properties: {
-          issuer: { type: 'string' },
-          entityId: { type: 'string' },
-          ssoUrl: { type: 'string' },
-          certificate: { type: 'string' },
-          enabled: { type: 'boolean' },
-          allowedDomains: { type: 'array', items: { type: 'string' } },
+          displayName: { type: 'string', minLength: 1, maxLength: 100 },
+          entityId: { type: 'string', maxLength: 2048 },
+          ssoUrl: { type: 'string', maxLength: 2048 },
+          certificate: { type: 'string', maxLength: 20000 },
+          autoProvision: { type: 'boolean' },
           defaultRole: { type: 'string', enum: ['admin', 'analyst', 'viewer'] },
+          attributeMapping: {
+            type: 'object', additionalProperties: false,
+            properties: Object.fromEntries(['userId', 'email', 'firstName', 'lastName', 'role', 'groups'].map((k) => [k, { type: 'string', maxLength: 300 }])),
+          },
+          groupRoleMapping: { type: 'object', maxProperties: 200, additionalProperties: { type: 'string', enum: ['admin', 'analyst', 'viewer'] } },
         },
       },
     },
@@ -112,11 +161,8 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       entityId: body.entityId ?? existing?.entityId ?? '',
       ssoUrl: body.ssoUrl ?? existing?.ssoUrl ?? '',
       certificate: body.certificate ?? existing?.certificate ?? '',
-      attributeMapping: body.attributeMapping ?? existing?.attributeMapping ?? {
-        userId: 'nameidentifier', email: 'emailaddress',
-        firstName: 'givenname', lastName: 'surname',
-        role: 'role', groups: 'groups',
-      },
+      // Empty: the names identity providers use by default are tried (sso/saml.ts, WELL_KNOWN)
+      attributeMapping: { ...(existing?.attributeMapping ?? { userId: '', email: '', firstName: '', lastName: '', role: '', groups: '' }), ...(body.attributeMapping ?? {}) },
       autoProvision: body.autoProvision ?? existing?.autoProvision ?? true,
       defaultRole: body.defaultRole ?? existing?.defaultRole ?? 'viewer',
       groupRoleMapping: body.groupRoleMapping ?? existing?.groupRoleMapping ?? {},
@@ -139,7 +185,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
 
     await store.set<SSOConfig>('sso_configs', request.params.id, config);
-    return reply.status(existing ? 200 : 201).send({ data: config });
+    return reply.status(existing ? 200 : 201).send({ data: { ...config, serviceProvider: serviceProviderAddresses(config.provider) } });
   });
 
   // Delete SSO config
@@ -165,14 +211,19 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     return reply.status(204).send();
   });
 
-  // Initiate SSO login (redirect to IdP)
-  app.get<{ Params: { provider: string } }>('/api/v1/sso/login/:provider', async (request, reply) => {
+  // Start a sign-in: where to send the browser (the identity provider, with the request its answer must match).
+  // `state` is the starting browser's own secret (the dashboard keeps it in an HttpOnly cookie). It comes back
+  // with the assertion as RelayState, and the sign-in is collected only by whoever holds it.
+  app.get<{ Params: { provider: string }; Querystring: { state: string } }>('/api/v1/sso/login/:provider', {
+    schema: { querystring: { type: 'object', required: ['state'], properties: { state: { type: 'string', pattern: RELAY_STATE.source } } } },
+  }, async (request, reply) => {
     const config = await store.get<SSOConfig>('sso_configs', request.params.provider);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not configured' });
 
     let redirectUrl: string;
     try {
-      redirectUrl = await buildLoginUrl(config);
+      dashboardBaseUrl(); // a sign-in that could not come back is not started
+      redirectUrl = await buildLoginUrl(config, request.query.state);
     } catch (err) {
       if (err instanceof SSOConfigurationError) {
         return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
@@ -184,6 +235,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       redirectUrl,
       provider: config.provider,
       entityId: spEntityId(config.provider),
+      acsUrl: acsUrl(config.provider),
     });
   });
 
@@ -206,14 +258,16 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // SSO callback (process SAML response)
+  // The assertion consumer: the identity provider's signed answer, posted by the person's browser.
+  // Whatever happens, the browser goes back to the dashboard: signed in, or to the login page with the reason.
   app.post<{ Params: { provider: string } }>('/api/v1/sso/callback/:provider', {
     schema: {
       body: {
         type: 'object',
         required: ['SAMLResponse'],
         properties: {
-          SAMLResponse: { type: 'string', minLength: 1 },
+          SAMLResponse: { type: 'string', minLength: 1, maxLength: 400_000 },
+          RelayState: { type: 'string', maxLength: 500 },
         },
       },
     },
@@ -221,72 +275,91 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     const config = await store.get<SSOConfig>('sso_configs', request.params.provider);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not configured' });
 
-    const body = request.body as { SAMLResponse?: string };
-    if (!body.SAMLResponse) {
-      return reply.status(400).send({ error: 'Bad Request', message: 'SAMLResponse is required' });
+    let dashboard: string;
+    try {
+      dashboard = dashboardBaseUrl();
+    } catch (err) {
+      return reply.status(503).send({ error: 'Service Unavailable', message: err instanceof Error ? err.message : String(err) });
     }
+    const fail = (reason: SsoFailure, detail: string): FastifyReply => {
+      request.log.warn({ provider: request.params.provider, reason, detail }, 'SSO sign-in did not complete');
+      return reply.redirect(`${dashboard}/login?sso_error=${reason}&sso_provider=${encodeURIComponent(config.displayName)}`, 303);
+    };
+
+    const body = request.body as { SAMLResponse: string; RelayState?: string };
+    // Every sign-in is started with a state; an answer without it was not started here
+    const state = body.RelayState && RELAY_STATE.test(body.RelayState) ? body.RelayState : null;
+    if (!state) return fail('rejected', 'no RelayState: the sign-in was not started from the dashboard');
 
     // Verify signature, audience, issuer, timing, replay and InResponseTo
     let assertion: SAMLAssertion;
     try {
       assertion = await verifySAMLResponse(config, body.SAMLResponse);
     } catch (err) {
-      if (err instanceof SSOConfigurationError) {
-        return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
-      }
-      request.log.warn({ provider: request.params.provider, err: err instanceof Error ? err.message : String(err) }, 'SAML response rejected');
-      return reply.status(401).send({ error: 'Unauthorized', message: 'SAML response could not be verified' });
+      const detail = err instanceof Error ? err.message : String(err);
+      if (err instanceof SSOConfigurationError) return fail('unavailable', detail);
+      if (err instanceof SSOAssertionError) return fail('no_email', detail);
+      return fail('rejected', detail);
     }
 
-    const role = assertion.role;
-
-    // Auto-provision or find existing user in the user store
-    const autoProvision = config.autoProvision !== false;
+    // Only an active Recurrsive account signs in: never one disabled here, never an identity with no account,
+    // never over an account that signs in another way
     let ssoUser: PublicUser | null;
     try {
-      ssoUser = await findOrCreateSSOUser(
-        request.params.provider,
-        assertion.email,
-        assertion.firstName,
-        assertion.lastName,
-        role,
-        autoProvision,
-      );
+      ssoUser = await findOrCreateSSOUser(request.params.provider, assertion.email, assertion.firstName, assertion.lastName, assertion.role, config.autoProvision !== false, assertion.roleFromGroups);
     } catch (err) {
-      if (err instanceof AccountConflictError) {
-        return reply.status(409).send({ error: 'Conflict', message: err.message, code: err.code });
-      }
+      if (err instanceof AccountConflictError) return fail('conflict', err.message);
       throw err;
     }
+    if (!ssoUser) return fail('no_account', `no account for ${assertion.email} and automatic provisioning is off`);
+    if (ssoUser.status !== 'active') return fail('disabled', `${ssoUser.username} is disabled`);
 
-    // Only an active Recurrsive account signs in: never one disabled here, never an identity with no account
-    if (!ssoUser) {
-      return reply.status(403).send({ error: 'Forbidden', message: `No Recurrsive account for ${assertion.email}; an admin can invite you or turn on automatic provisioning for this provider.` });
+    // The session starts when the dashboard collects it, from the browser's own address; until then only this
+    // record exists, under the hash of a code that works once and for a minute
+    const code = randomBytes(32).toString('hex');
+    const now = Date.now();
+    // Codes nobody collected are worth nothing after a minute; they are removed as new ones are made
+    for (const [key, old] of await store.entries<PendingSignIn>(CODES_TABLE)) {
+      if (Date.parse(old.expiresAt) <= now) await store.delete(CODES_TABLE, key);
     }
-    if (ssoUser.status !== 'active') {
+    await store.set<PendingSignIn>(CODES_TABLE, hashCode(code), {
+      userId: ssoUser.id, username: ssoUser.username, provider: request.params.provider, stateHash: hashCode(state),
+      expiresAt: new Date(now + SSO_CODE_TTL_MS).toISOString(),
+    });
+    return reply.redirect(`${dashboard}/api/auth/sso/complete?code=${code}&state=${state}`, 303);
+  });
+
+  // The dashboard's server collects a sign-in: the code works once, within a minute of the assertion, and only
+  // together with the state the starting browser holds (a code seen in an address or a log is not enough)
+  app.post<{ Body: { code: string; state: string } }>('/api/v1/sso/exchange', {
+    schema: {
+      body: {
+        type: 'object', required: ['code', 'state'], additionalProperties: false,
+        properties: { code: { type: 'string', pattern: '^[0-9a-f]{64}$' }, state: { type: 'string', pattern: RELAY_STATE.source } },
+      },
+    },
+  }, async (request, reply) => {
+    const key = hashCode(request.body.code);
+    const pending = await store.get<PendingSignIn>(CODES_TABLE, key);
+    const holdsState = pending !== null && pending !== undefined
+      && timingSafeEqual(Buffer.from(pending.stateHash, 'hex'), Buffer.from(hashCode(request.body.state), 'hex'));
+    // Deleting is the claim: of two requests with one code, one deletes it and the other finds nothing.
+    // A wrong state spends the code too: whoever has the code without the state gets one try, not many.
+    const claimed = pending ? await store.delete(CODES_TABLE, key) : false;
+    if (!pending || !claimed || !holdsState || Date.parse(pending.expiresAt) <= Date.now()) {
+      return reply.status(401).send({ error: 'Unauthorized', message: 'This sign-in link has expired or was already used. Start again from the login page.', code: 'SSO_CODE_INVALID' });
+    }
+    const user = await findUserById(pending.userId);
+    if (!user || user.status !== 'active') {
       return reply.status(403).send({ error: 'Forbidden', message: 'This account is disabled in Recurrsive.' });
     }
-    const userId = ssoUser.id;
-    const username = ssoUser.username;
-
     // A server-side session like any sign-in (revocable, listed, ended on logout); the token is never stored
-    const { token, session } = await issueSessionToken({ id: userId, role, username }, request, 'sso', request.params.provider);
-    const sessionId = session.id;
-
+    // As the account is now: its role is read here, not carried through the browser
+    const { token } = await issueSessionToken({ id: user.id, role: user.role, username: user.username }, request, 'sso', pending.provider);
     return reply.send({
       data: {
         token,
-        sessionId,
-        user: {
-          id: userId,
-          email: assertion.email,
-          name: `${assertion.firstName} ${assertion.lastName}`,
-          role,
-          groups: assertion.groups,
-          provider: request.params.provider,
-          attributes: assertion.attributes,
-        },
-        expiresAt: assertion.expiresAt,
+        user: { id: user.id, username: user.username, email: user.email, role: user.role, displayName: user.displayName },
       },
     });
   });

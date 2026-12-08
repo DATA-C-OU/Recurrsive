@@ -6,10 +6,11 @@ import { Page, Section, buttonClass, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
-import { deleteSsoProvider, getSsoProviders, getSsoSessions, revokeSsoSession, saveSsoProvider } from "@/lib/api";
+import { deleteSsoProvider, getSsoSessions, getSsoSetup, revokeSsoSession, saveSsoProvider } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import type { Role } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
+import { parseGroupRoles } from "@/lib/sso";
 
 function ProviderForm({ onDone }: { onDone: () => void }) {
   const [id, setId] = useState("");
@@ -18,11 +19,18 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
   const [ssoUrl, setSsoUrl] = useState("");
   const [certificate, setCertificate] = useState("");
   const [defaultRole, setDefaultRole] = useState<Role>("viewer");
+  const [autoProvision, setAutoProvision] = useState(true);
+  const [groupRoles, setGroupRoles] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const mapping = parseGroupRoles(groupRoles);
+    if (typeof mapping === "string") {
+      setError(mapping);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -32,6 +40,8 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
         ssoUrl: ssoUrl.trim(),
         certificate: certificate.trim(),
         defaultRole,
+        autoProvision,
+        groupRoleMapping: mapping,
       });
       onDone();
     } catch (err) {
@@ -42,7 +52,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Section title="Add SAML provider" description="The id is used in the login, callback and metadata URLs.">
+    <Section title="Add SAML provider" description="The id is part of the addresses you enter at the identity provider; they are shown once the provider is saved.">
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Provider id</span>
@@ -65,12 +75,22 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <textarea required rows={4} value={certificate} onChange={(e) => setCertificate(e.target.value)} className={`${inputClass} font-mono text-xs`} />
         </label>
         <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Role for new users</span>
+          <span className="mb-1 block">Role for new accounts</span>
           <select value={defaultRole} onChange={(e) => setDefaultRole(e.target.value as Role)} className={inputClass}>
             <option value="viewer">viewer</option>
             <option value="analyst">analyst</option>
             <option value="admin">admin</option>
           </select>
+        </label>
+        <label className="flex items-start gap-2 self-end pb-2 text-xs text-text-secondary">
+          <input type="checkbox" checked={autoProvision} onChange={(e) => setAutoProvision(e.target.checked)} className="mt-0.5 h-4 w-4" />
+          <span>Create an account for anyone the provider signs in. Off: only people who already have an account through this provider.</span>
+        </label>
+        <label className="text-xs text-text-secondary md:col-span-2">
+          <span className="mb-1 block">
+            Roles by group (optional): one per line, <code>group = role</code>. A person in several gets the highest; a mapped role follows the provider at every sign-in.
+          </span>
+          <textarea rows={3} value={groupRoles} onChange={(e) => setGroupRoles(e.target.value)} placeholder={"platform-admins = admin\nengineering = analyst"} className={`${inputClass} font-mono text-xs`} />
         </label>
         {error && (
           <p role="alert" className="text-sm text-red-200 md:col-span-2">
@@ -93,7 +113,8 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
 export default function SsoPage() {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const providers = useApi(() => getSsoProviders(), []);
+  const setup = useApi(() => getSsoSetup(), []);
+  const providers = { ...setup, data: setup.data?.providers };
   const sessions = useApi(() => getSsoSessions(), []);
 
   async function act(fn: () => Promise<unknown>, reload: () => void) {
@@ -109,7 +130,7 @@ export default function SsoPage() {
   return (
     <Page
       title="Single sign-on"
-      subtitle="SAML identity providers"
+      subtitle="Sign in with your organisation's identity provider (SAML 2.0). People start from this dashboard's login page."
       actions={
         !adding ? (
           <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
@@ -122,6 +143,11 @@ export default function SsoPage() {
       {error && (
         <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error}
+        </p>
+      )}
+      {setup.data?.problem && (
+        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+          Nobody can sign in through SSO yet: {setup.data.problem}
         </p>
       )}
       {adding && (
@@ -142,11 +168,25 @@ export default function SsoPage() {
                     {p.displayName} <code className="text-xs font-normal text-text-secondary">{p.id}</code>
                   </p>
                   <p className="text-xs text-text-secondary">
-                    Entity {p.entityId} · {p.ssoUrl} · new users get role {p.defaultRole}
+                    Entity {p.entityId} · {p.ssoUrl} ·{" "}
+                    {p.autoProvision ? `new accounts get the role ${p.defaultRole}` : "no accounts are created automatically"}
+                    {Object.keys(p.groupRoleMapping).length > 0 &&
+                      ` · roles by group: ${Object.entries(p.groupRoleMapping).map(([g, r]) => `${g} → ${r}`).join(", ")}`}
                   </p>
-                  <p className="mt-0.5 text-xs text-text-secondary">
-                    Login URL <code>/api/v1/sso/login/{p.id}</code> · metadata <code>/api/v1/sso/metadata/{p.id}</code>
-                  </p>
+                  {p.serviceProvider ? (
+                    <dl className="mt-2 grid gap-x-3 gap-y-0.5 text-xs text-text-secondary sm:grid-cols-[auto,1fr]" data-testid={`sso-addresses-${p.id}`}>
+                      <dt>Enter at the identity provider</dt>
+                      <dd />
+                      <dt className="pl-3">Reply (ACS) URL</dt>
+                      <dd><code className="break-all text-text-primary">{p.serviceProvider.acsUrl}</code></dd>
+                      <dt className="pl-3">Entity ID (audience)</dt>
+                      <dd><code className="break-all text-text-primary">{p.serviceProvider.entityId}</code></dd>
+                      <dt className="pl-3">Metadata</dt>
+                      <dd><code className="break-all text-text-primary">{p.serviceProvider.metadataUrl}</code></dd>
+                    </dl>
+                  ) : (
+                    <p className="mt-2 text-xs text-amber-100">The addresses to enter at the identity provider are known once the server has PUBLIC_URL.</p>
+                  )}
                 </div>
                 <ConfirmButton
                   label={`Delete provider ${p.displayName}`}

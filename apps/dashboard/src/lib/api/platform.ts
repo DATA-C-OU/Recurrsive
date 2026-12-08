@@ -17,7 +17,11 @@ export interface SsoProvider {
   ssoUrl: string;
   autoProvision: boolean;
   defaultRole: Role;
+  /** The identity provider's groups that give a role here. */
+  groupRoleMapping: Record<string, Role>;
   createdAt: string;
+  /** What to enter at the identity provider; null while the server lacks PUBLIC_URL. */
+  serviceProvider: { acsUrl: string; entityId: string; metadataUrl: string } | null;
 }
 
 export interface SsoProviderInput {
@@ -25,7 +29,15 @@ export interface SsoProviderInput {
   entityId: string;
   ssoUrl: string;
   certificate: string;
+  autoProvision?: boolean;
   defaultRole?: Role;
+  groupRoleMapping?: Record<string, Role>;
+}
+
+/** A provider as a login page offers it. */
+export interface SsoSignInProvider {
+  id: string;
+  displayName: string;
 }
 
 export interface SsoSession {
@@ -40,6 +52,17 @@ export interface SsoSession {
 /** `GET /api/v1/sso/providers` */
 export async function getSsoProviders(): Promise<SsoProvider[]> {
   return (await apiFetchPage<SsoProvider>('/api/v1/sso/providers')).data;
+}
+
+/** `GET /api/v1/sso/providers`, with why SSO cannot run on this server as configured (null when it can). */
+export async function getSsoSetup(): Promise<{ providers: SsoProvider[]; problem: string | null }> {
+  const page: { data: SsoProvider[]; problem?: unknown } = await apiFetchPage<SsoProvider>('/api/v1/sso/providers');
+  return { providers: page.data, problem: typeof page.problem === 'string' ? page.problem : null };
+}
+
+/** `GET /api/v1/sso/public` (public): the providers the login page offers. */
+export async function getSsoSignInProviders(): Promise<SsoSignInProvider[]> {
+  return (await apiFetchPage<SsoSignInProvider>('/api/v1/sso/public')).data;
 }
 
 /** `PUT /api/v1/sso/providers/:id` — create or update a SAML provider. */

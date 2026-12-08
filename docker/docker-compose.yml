@@ -66,6 +66,8 @@ services:
       SETUP_TOKEN: ${SETUP_TOKEN:?set SETUP_TOKEN (openssl rand -hex 24)}
       # Externally reachable URL of the API; required for SAML SSO.
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Where SAML SSO sends the browser back: the dashboard (CORS_ORIGIN below lists two origins)
+      DASHBOARD_URL: ${DASHBOARD_URL:-http://localhost:3100}
       # CORS — allow dashboard and website origins
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3100,http://localhost:3200}
     ports:
