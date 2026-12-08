@@ -11,6 +11,7 @@
 
 import type { Command } from 'commander';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import { loadOpportunityManager, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -71,12 +72,12 @@ function actionColor(action: string): string {
 export function registerPolicyCommand(program: Command): void {
   const policy = program
     .command('policy')
-    .description('Evaluate policy compliance for opportunities');
+    .description('Report how the open opportunities fare against the built-in policy rules (a report: nothing is prevented)');
 
   // ── policy check ────────────────────────────────────────────────────
   policy
     .command('check')
-    .description('Run policy checks against all opportunities')
+    .description('Evaluate the open opportunities against the policy rules')
     .option('--json', 'Output results as JSON')
     .action(async (options: { json?: boolean }) => {
       try {
@@ -89,7 +90,8 @@ export function registerPolicyCommand(program: Command): void {
           process.exitCode = 1;
           return;
         }
-        const opportunities = manager.list();
+        // Open opportunities: a fixed or rejected one is nobody's to approve or block
+        const opportunities = manager.list().filter((o) => !CLOSED_STATUSES.has(o.status));
         if (!options.json) banner();
 
         // Create policy engine with built-in policies
@@ -110,12 +112,19 @@ export function registerPolicyCommand(program: Command): void {
           };
         });
 
+        const counts = {
+          passed: results.filter((r) => r.passed).length,
+          blocked: results.filter((r) => r.action === 'block').length,
+          needs_approval: results.filter((r) => r.action === 'require_approval').length,
+          warned: results.filter((r) => r.action === 'warn').length,
+        };
+
         if (options.json) {
-          const passed = results.filter((r) => r.passed).length;
+          const passed = counts.passed;
           console.log(JSON.stringify({
             summary: {
               total: results.length,
-              passed,
+              ...counts,
               compliance_rate: results.length > 0
                 ? Math.round((passed / results.length) * 100)
                 : null,
@@ -136,7 +145,7 @@ export function registerPolicyCommand(program: Command): void {
         console.log();
 
         if (opportunities.length === 0) {
-          info('No opportunities to evaluate: the latest analysis produced none.');
+          info('No open opportunities to evaluate.');
           return;
         }
 
@@ -145,7 +154,7 @@ export function registerPolicyCommand(program: Command): void {
         const rows = results.map((r) => [
           r.title.length > 40 ? r.title.slice(0, 40) + '…' : r.title,
           r.severity,
-          r.passed ? green('✓ Pass') : red('✗ Fail'),
+          r.action === 'block' ? red('✗ Blocked') : r.action === 'require_approval' ? yellow('! Needs approval') : r.action === 'warn' ? green('✓ Pass, with a warning') : green('✓ Pass'),
           actionColor(r.action),
           r.violations > 0 ? red(String(r.violations)) : dim('0'),
           r.warnings > 0 ? yellow(String(r.warnings)) : dim('0'),
@@ -155,16 +164,16 @@ export function registerPolicyCommand(program: Command): void {
 
         // Summary
         console.log();
-        const passed = results.filter((r) => r.passed).length;
-        const blocked = results.filter((r) => r.action === 'block').length;
         const rate = results.length > 0
-          ? Math.round((passed / results.length) * 100)
+          ? Math.round((counts.passed / results.length) * 100)
           : 100;
 
-        info(`${bold('Passing every policy')}: ${complianceColor(rate)} of opportunities`);
-        info(`${bold('Total')}: ${results.length}  ` +
-          `${bold('Passed')}: ${green(String(passed))}  ` +
-          `${bold('Blocked')}: ${blocked > 0 ? red(String(blocked)) : dim('0')}`);
+        info(`${bold('Passing every policy')}: ${complianceColor(rate)} of open opportunities`);
+        info(`${bold('Open')}: ${results.length}  ` +
+          `${bold('Passing')}: ${green(String(counts.passed))} ${dim(`(${counts.warned} with a warning)`)}  ` +
+          `${bold('Blocked')}: ${counts.blocked > 0 ? red(String(counts.blocked)) : dim('0')}  ` +
+          `${bold('Needs approval')}: ${counts.needs_approval > 0 ? yellow(String(counts.needs_approval)) : dim('0')}`);
+        info(dim('A report: nothing is prevented by it, and nobody is asked to approve. To fail a build, use `recurrsive analyze --fail-on <severity>`.'));
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         error(`Policy check failed: ${msg}`);

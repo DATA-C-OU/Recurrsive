@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { Entity, Relationship } from '@recurrsive/core';
 import { EntitySchema, EntityTypeSchema, RelationshipSchema, VERSION } from '@recurrsive/core';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { state } from '../state.js';
 
 // ---------------------------------------------------------------------------
@@ -253,16 +254,16 @@ export function registerGovernanceTools(server: McpServer): void {
 
   server.tool(
     'evaluate_policies',
-    'Evaluate opportunities against active policy rules. ' +
-    'Returns a compliance report showing which opportunities pass, ' +
-    'are blocked, require approval, or have warnings.',
+    'Evaluate the open opportunities against the built-in policy rules. ' +
+    'A report: which pass every policy, which a rule blocks or wants approved, and which pass with a warning. ' +
+    'Nothing is prevented by it and nobody is asked to approve.',
     {
       opportunity_ids: z
         .array(z.string())
         .optional()
         .describe(
           'Optional list of opportunity UUIDs to evaluate. ' +
-          'If omitted, evaluates all opportunities.',
+          'If omitted, evaluates the open opportunities.',
         ),
     },
     async ({ opportunity_ids }) => {
@@ -281,9 +282,10 @@ export function registerGovernanceTools(server: McpServer): void {
         const allOpportunities = manager.list();
 
         // Filter if specific IDs are requested
+        // The ones asked for; otherwise the open ones (a fixed or rejected opportunity is nobody's to approve or block)
         const opportunities = opportunity_ids
           ? allOpportunities.filter((o) => opportunity_ids.includes(o.id))
-          : allOpportunities;
+          : allOpportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
 
         if (opportunities.length === 0) {
           return {
@@ -291,7 +293,7 @@ export function registerGovernanceTools(server: McpServer): void {
               type: 'text' as const,
               text: opportunity_ids
                 ? 'No opportunities found matching the specified IDs.'
-                : 'No opportunities available. Run analysis with reasoning enabled first.',
+                : 'No open opportunities to evaluate.',
             }],
           };
         }
@@ -318,7 +320,7 @@ export function registerGovernanceTools(server: McpServer): void {
         const passed = results.filter((r) => r.passed).length;
         const blocked = results.filter((r) => r.action === 'block').length;
         const needsApproval = results.filter((r) => r.action === 'require_approval').length;
-        const warned = results.filter((r) => !r.passed && r.action === 'warn').length;
+        const warned = results.filter((r) => r.action === 'warn').length;
 
         const report = {
           results,

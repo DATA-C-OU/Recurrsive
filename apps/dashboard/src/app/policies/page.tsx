@@ -11,7 +11,7 @@ export default function PoliciesPage() {
   const policies = useApi(() => getPolicies(), []);
 
   return (
-    <Page title="Policies" subtitle="Policy sets applied to every project's opportunities; each project's Overview shows how many pass">
+    <Page title="Policies" subtitle="Built-in rules applied to every project's open opportunities; each project's Overview shows how many pass. They report: a rule that blocks or asks for approval prevents nothing, and nobody is asked to approve. To fail a build, use analyze --fail-on.">
       <DataView state={policies} loadingLabel="Loading policy sets…" isEmpty={isEmptyList} empty={<EmptyState title="No policy sets" />}>
         {(list) => (
           <ul className="space-y-2" aria-label="Policy sets">

@@ -31,7 +31,8 @@ vi.mock('@recurrsive/graph', () => ({
   }),
 }));
 
-vi.mock('@recurrsive/opportunities', () => ({
+vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@recurrsive/opportunities')>()),
   OpportunityManager: vi.fn().mockImplementation(() => ({
     list: vi.fn().mockReturnValue([]),
   })),
@@ -279,7 +280,7 @@ describe('recurrsive policy', () => {
     const policyCmd = program.commands.find((c) => c.name() === 'policy');
     const checkCmd = policyCmd!.commands.find((c) => c.name() === 'check');
 
-    expect(checkCmd!.description()).toBe('Run policy checks against all opportunities');
+    expect(checkCmd!.description()).toBe('Evaluate the open opportunities against the policy rules');
   });
 
   it('policy check --json option is registered', () => {

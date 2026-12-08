@@ -133,6 +133,14 @@ they remain in the git history.
   with a project page open, could spend it. The dashboard paces its own
   re-reading: one read for a burst of events, one every three seconds while
   they keep coming, none in a tab nobody is looking at.
+- The policy report counts one way everywhere (dashboard, API, CLI, MCP): an
+  opportunity a rule blocks or wants approved does not "pass every policy"
+  (one that only draws a warning does), and only open opportunities are
+  counted. Before, an opportunity needing approval counted as passing, fixed
+  and rejected opportunities were counted, and two of the counts (needs
+  approval in MCP, warned everywhere) were always zero. The report now says
+  what it is: nothing is prevented by it and nobody is asked to approve; the
+  gate for a build is `analyze --fail-on`.
 - Security headers on the dashboard and the website, which had none beyond
   framing and sniffing: the dashboard's pages carry a Content-Security-Policy
   with a per-response nonce (only scripts that carry it run; the page reaches
