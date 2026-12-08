@@ -26,7 +26,7 @@ const releases = [
     latest: false,
     changes: [
       'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
-      '43 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
+      '45 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
       'Opportunities with effort formulas and impact quantified only from evidence ("not quantified" otherwise)',
       'Outcome loop: decisions carry over; tracked fixes verified by re-analysis; regressions reopened; disappearances not counted as fixes',
       'SARIF 2.1.0 validated against the OASIS schema; --fail-on for CI gating',

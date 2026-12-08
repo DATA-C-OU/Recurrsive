@@ -37,7 +37,7 @@ so decisions carry over between runs and each run verifies the last one's
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 43 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 45 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -65,7 +65,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 43 rules 
 | Analyzer | Rules | Examples |
 | --- | --- | --- |
 | AI systems | 7 | LLM calls without timeout or output cap, unvalidated JSON output, retired models, no observability |
-| Security | 10 | committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
+| Security | 12 | request data followed into a URL the server fetches (SSRF) or a query through a client that bypasses row-level security (IDOR), committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
 | Reliability | 2 | outbound HTTP without timeout, swallowed errors |
 | Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
 | Architecture | 5 | hotspots (complex code that changes often) and files that always change together, from git history; import cycles, complex functions, oversized modules |
@@ -146,7 +146,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 43 rules |
+| `packages/analyzers` | The rule framework and the 45 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

@@ -36,6 +36,14 @@ is `generated`, whatever its name.
   time out, LLM clients and calls (model, output cap, timeout, handling, schema
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
+  Taint is followed within a file: from request input (Express/Fastify/Koa/Hono
+  requests, `await request.json()`) through variables, destructuring,
+  assignments, `for…of`, array pushes, iterator callbacks and closures, and
+  stopped by what carries none of the input's text (a number, a flag, a choice
+  among literals). Its sinks: SQL and shell text, HTML, `eval`, the URL of a
+  server-side fetch (and whether the function checks its host), and the
+  arguments of a query through a client created with a service-role key (and
+  whether one comes from the signed-in identity, an auth call's result).
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported).
@@ -93,7 +101,7 @@ IDs and:
   update weighted against the declared precision, and says so in the finding's
   `confidence_basis`.
 
-There are 43 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 45 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 ### Opportunities (`packages/opportunities`)
 

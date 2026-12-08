@@ -123,8 +123,10 @@ interface Scope {
   async: boolean;
   /** Function node, for local text checks (JSON.parse, schema validation). */
   node: ts.Node | undefined;
-  /** Names assigned from request input, with where each starts to hold it (its declaration's end). */
+  /** Names assigned from request input, with where each starts to hold it (its declaration's end). Inherited by closures. */
   tainted: Map<string, number>;
+  /** Names holding the signed-in identity (from an auth call), with where each starts to hold it. Inherited by closures. */
+  identity: Map<string, number>;
   /**
    * Depth of code that runs while an error is already being handled: a catch
    * that rethrows or uses its error, or a finally. A best-effort cleanup there
@@ -244,7 +246,7 @@ function templateText(node: ts.Node): string {
 }
 
 /** Accesses that read request/user input. Generic names (params, query) alone are not sources. */
-const INPUT_NAME = /\b(req|request)\.(body|query|params|headers|cookies|url|originalUrl|raw)\b|\bctx\.(request|query|params)\b|\bc\.req\.|\bevent\.(body|queryStringParameters|pathParameters)\b|\b(searchParams|formData|query)\.get\(|\buserInput\b/;
+const INPUT_NAME = /\b(req|request)\.(body|query|params|headers|cookies|url|originalUrl|raw)\b|\b(req|request)\.(json|formData|text)\s*\(|\bctx\.(request|query|params)\b|\bc\.req\.|\bevent\.(body|queryStringParameters|pathParameters)\b|\b(searchParams|formData|query)\.get\(|\buserInput\b/;
 
 /**
  * Classify interpolated expressions: request-derived input, or values that
@@ -301,7 +303,7 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<s
     }
   }
   return interpolations(node).some((e) => {
-    if (placeholderSpans.has(e)) return false;
+    if (placeholderSpans.has(e) || sanitizes(e)) return false; // a number, a flag or a literal carries none of the input
     const text = e.getText(sf);
     if (/^[\w.]+\.length(\s*[-+]\s*\d+)?$/.test(text)) return false;
     if (INPUT_NAME.test(codeText(e, sf))) return true;
@@ -453,6 +455,75 @@ function isInMemoryUrl(arg: ts.Expression | undefined): boolean {
   return false;
 }
 
+/** Calls that return who is signed in: what a privileged query may be tied to. */
+const AUTH_CALL = /\b(getUser|getSession|getServerSession|getServerProfile|getServerSideUser|getCurrentUser|currentUser|requireUser|requireAuth|requireSession|getAuth|auth|verifyToken|verifyIdToken|validateRequest)\s*\(/;
+/** A key that makes a client bypass row-level security (Supabase's service role). */
+const PRIVILEGED_KEY = /SERVICE_ROLE|SERVICE_KEY|serviceRole/;
+/** Names a privileged client is commonly imported under. */
+const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSupabase|serviceRoleClient)$/;
+/** A visible check of a URL's host before it is fetched: an allow-list, a public-address guard, a comparison of its host. */
+const URL_GUARD = /(assert|check|ensure|is)(Public|Safe|Allowed|Trusted)(Url|Host|Hostname|Origin|Domain)|allow(ed)?_?(hosts?|origins?|domains?|list)|ssrf|\.(hostname|host|origin)\s*(===|!==|==|!=)|\.(includes|has)\(\s*[\w.]*\.(hostname|host|origin)\b/i;
+/** Array methods whose callback receives each item. */
+const ITERATORS = new Set(['map', 'forEach', 'filter', 'find', 'findLast', 'some', 'every', 'flatMap', 'reduce']);
+
+/** An expression without the wrappers that do not change its value (await, parentheses, `as`, `!`). */
+function unwrap(e: ts.Expression): ts.Expression {
+  let x = e;
+  while (ts.isAwaitExpression(x) || ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x) || ts.isSatisfiesExpression(x)) x = x.expression;
+  return x;
+}
+
+/** Whether an expression can only be one of the literals written in it (`a ? ' and x = $1' : ''`): the input chose, but none of it gets in. */
+function literalOnly(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  if (ts.isConditionalExpression(x)) return literalOnly(x.whenTrue) && literalOnly(x.whenFalse);
+  return ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isNumericLiteral(x)
+    || x.kind === ts.SyntaxKind.TrueKeyword || x.kind === ts.SyntaxKind.FalseKeyword || x.kind === ts.SyntaxKind.NullKeyword;
+}
+
+/** Whether an expression reduces its value to a number, a flag or one of its own literals (Number(x), x.length, a ? 'asc' : 'desc'): nothing of the input's text survives. */
+function sanitizes(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  if (literalOnly(x)) return true;
+  if (ts.isCallExpression(x)) return /^(Number|parseInt|parseFloat|Boolean|Math\.\w+)$/.test(x.expression.getText());
+  if (ts.isPropertyAccessExpression(x)) return x.name.text === 'length';
+  return ts.isPrefixUnaryExpression(x) || ts.isBinaryExpression(x) && /^(===|!==|==|!=|<|>|<=|>=|instanceof|in)$/.test(x.operatorToken.getText());
+}
+
+/** Whether a URL is written with its host (`https://api.example.com/${id}`): the request may choose the path, never the server. */
+function fixedHost(url: ts.Node): boolean {
+  let first: ts.Node = url;
+  while (ts.isBinaryExpression(first) && first.operatorToken.kind === ts.SyntaxKind.PlusToken) first = first.left;
+  const text = ts.isTemplateExpression(first) ? first.head.text : ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first) ? first.text : undefined;
+  return text !== undefined && /^https?:\/\/[^/?#]+[/?#]/i.test(text);
+}
+
+/** Every argument along a call chain: `db.from(t).select(c).eq(k, v)` gives t, c, k and v. */
+function chainArguments(call: ts.CallExpression): ts.Expression[] {
+  const args: ts.Expression[] = [];
+  let x: ts.Expression = call;
+  for (;;) {
+    x = unwrap(x);
+    if (ts.isCallExpression(x)) { args.push(...x.arguments); x = x.expression; }
+    else if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) x = x.expression;
+    else return args;
+  }
+}
+
+/** Identifiers an expression reads (not property names). */
+function variablesReadIn(e: ts.Node): ts.Identifier[] {
+  const out: ts.Identifier[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isIdentifier(n)) {
+      if (!(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) && !(ts.isPropertyAssignment(n.parent) && n.parent.name === n)) out.push(n);
+      return;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(e);
+  return out;
+}
+
 /** Whether an identifier is read as a value: not a type, not a property's or declaration's name. */
 function isValueReference(id: ts.Identifier): boolean {
   const parent = id.parent;
@@ -589,7 +660,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), cleanup: 0 }];
   const scope = (): Scope => scopes[scopes.length - 1]!;
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
@@ -670,6 +741,32 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     });
   };
 
+  /** Whether an expression reads a name that holds the signed-in identity, or asks for it there. */
+  const readsIdentity = (e: ts.Node): boolean => AUTH_CALL.test(e.getText(sf)) || variablesReadIn(e).some((id) => {
+    const from = scope().identity.get(id.text);
+    return from !== undefined && id.getStart(sf) >= from;
+  });
+  /** Whether an expression is the signed-in identity: an auth call's result, or a name holding it, or a property read from one. */
+  const isIdentitySource = (e: ts.Expression): boolean => {
+    const x = unwrap(e);
+    if (ts.isCallExpression(x)) return AUTH_CALL.test(x.expression.getText(sf) + '(');
+    let root: ts.Expression = x;
+    while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) root = unwrap(root.expression);
+    if (ts.isCallExpression(root)) return AUTH_CALL.test(root.expression.getText(sf) + '(');
+    if (!ts.isIdentifier(root)) return false;
+    const from = scope().identity.get(root.text);
+    return from !== undefined && root.getStart(sf) >= from;
+  };
+  /** Whether an expression reads request input, directly or through a name that holds it. */
+  const readsInput = (e: ts.Node): boolean => isInputDerived(e, sf, scope().tainted);
+  /** Where an outbound call's URL comes from: the request, and whether the function checks its host. */
+  const targetOrigin = (url: ts.Node | undefined): { targetFromInput?: boolean; targetGuarded?: boolean } => {
+    if (!url || !readsInput(url) || fixedHost(url)) return {};
+    return { targetFromInput: true, ...(URL_GUARD.test(scope().node?.getText(sf) ?? '') ? { targetGuarded: true } : {}) };
+  };
+  // Clients that bypass row-level security, by the name they are bound to
+  const privilegedClients = new Set<string>();
+
   const visit = (node: ts.Node, qualifier: string): void => {
     let nextQualifier = qualifier;
     let pushed = false;
@@ -717,7 +814,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       if (name) {
         pushSymbol(node, kind, name, q, (node as ts.SignatureDeclaration).parameters.length);
       }
-      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(), cleanup: 0 });
+      // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
+      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), cleanup: 0 });
       pushed = true;
     }
 
@@ -833,7 +931,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         const target = stringValue(node.arguments[0]) ?? (node.arguments[0] && ts.isTemplateExpression(node.arguments[0]) ? node.arguments[0].head.text : undefined);
         out.outbound.push({
           id: stableId('outbound', path, node.getStart(sf)), api: 'fetch', ...(target ? { target } : {}), timeout,
-          handled: scope().tryDepth > 0 || handledByCatch(node), loc: loc(node),
+          handled: scope().tryDepth > 0 || handledByCatch(node), ...targetOrigin(node.arguments[0]), loc: loc(node),
           ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
         });
       } else if (text && /^axios(\.(get|post|put|patch|delete|head|request))?$/.test(text) && importedFrom.get('axios')) {
@@ -842,7 +940,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         const target = text === 'axios' ? stringValue(objectProps(node.arguments[0]).get('url')) : stringValue(node.arguments[0]);
         out.outbound.push({
           id: stableId('outbound', path, node.getStart(sf)), api: 'axios', ...(target ? { target } : {}), timeout,
-          handled: scope().tryDepth > 0 || handledByCatch(node), loc: loc(node),
+          handled: scope().tryDepth > 0 || handledByCatch(node), ...targetOrigin(text === 'axios' ? objectProps(node.arguments[0]).get('url') ?? node.arguments[0] : node.arguments[0]), loc: loc(node),
           ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
         });
       }
@@ -975,9 +1073,55 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node), loc: loc(node) });
     }
 
-    // const x = req.body.x / const { a } = req.query → x, a are request-derived
-    if (ts.isVariableDeclaration(node) && node.initializer && INPUT_NAME.test(codeText(node.initializer, sf))) {
-      for (const n of bindingNames(node.name)) scope().tainted.set(n, node.end);
+    // const x = req.body.x / const { a } = req.query → x, a are request-derived; so is what is computed
+    // from them (const url = schema.url + path), unless it is reduced to a number or a flag
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const init = node.initializer;
+      if (!sanitizes(init) && (INPUT_NAME.test(codeText(init, sf)) || readsInput(init))) {
+        for (const n of bindingNames(node.name)) scope().tainted.set(n, node.end);
+      }
+      // The identity is the auth call's result and what is read straight from it (user, user.id, profile.user_id),
+      // never data that merely contains it: rows built with the user's id still name what the request chose
+      if (isIdentitySource(init)) {
+        for (const n of bindingNames(node.name)) scope().identity.set(n, node.end);
+      }
+      const created = unwrap(init);
+      if (ts.isCallExpression(created) && /^create\w*Client$/.test(chainText(created.expression)?.split('.').pop() ?? '') && PRIVILEGED_KEY.test(created.arguments.map((a) => a.getText(sf)).join(' '))) {
+        for (const n of bindingNames(node.name)) privilegedClients.add(n);
+      }
+    }
+    // x = <request input> taints x from here on
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && !sanitizes(node.right) && readsInput(node.right)) {
+      scope().tainted.set(node.left.text, node.end);
+    }
+    // for (const tool of tools): each item of request input is request input
+    if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && ts.isVariableDeclarationList(node.initializer) && readsInput(node.expression)) {
+      for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) scope().tainted.set(n, d.getStart(sf));
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      const receiver = node.expression.expression;
+      // list.push(<request input>) makes the list request input
+      if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver) && node.arguments.some((a) => readsInput(a))) {
+        scope().tainted.set(receiver.text, node.end);
+      }
+      // tools.map((tool) => …): the callback's item is request input
+      const callback = node.arguments[0];
+      if (ITERATORS.has(method) && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && readsInput(receiver)) {
+        const item = callback.parameters[method === 'reduce' ? 1 : 0];
+        if (item) for (const n of bindingNames(item.name)) scope().tainted.set(n, item.getStart(sf));
+      }
+      // A query through a privileged client, read once at the outermost call of its chain
+      const root = rootIdentifier(node.expression);
+      const outermost = !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node);
+      if (root && outermost && (privilegedClients.has(root) || PRIVILEGED_NAME.test(root)) && /\.(from|rpc|storage)\b|\.auth\.admin\b/.test(chainText(node.expression) ?? node.expression.getText(sf))) {
+        const args = chainArguments(node);
+        out.dangerous.push({
+          kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
+          signedIn: AUTH_CALL.test(scope().node?.getText(sf) ?? ''), scopedToUser: args.some((a) => readsIdentity(a)),
+          snippet: snippet(node), loc: loc(node),
+        });
+      }
     }
 
     // token = Math.random()…
