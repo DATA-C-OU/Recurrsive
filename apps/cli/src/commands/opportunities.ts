@@ -244,6 +244,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--reason <reason>', 'Reason for accept/reject')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--export <format>', 'Export to json/markdown/sarif')
+    .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
     .action(
       async (opts: {
         filter?: string;
@@ -255,14 +256,21 @@ export function registerOpportunitiesCommand(program: Command): void {
         reason?: string;
         falsePositive?: boolean;
         export?: string;
+        json?: boolean;
       }) => {
         // Load config and opportunities
         const { config, projectRoot } = await loadConfig();
         const manager = await loadOpportunities(projectRoot, config.output.directory);
 
-        if (!manager || manager.count === 0) {
-          info('No opportunities found.');
-          info(`Run ${bold(cyan('recurrsive analyze'))} first to generate opportunities.`);
+        // No analysis output is a failure (as for `health` and `policy check`); an analysis that found none is not
+        if (!manager) {
+          error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`recurrsive analyze\` first.`);
+          process.exitCode = 1;
+          return;
+        }
+        if (manager.count === 0) {
+          if (opts.json) console.log(JSON.stringify({ total: 0, opportunities: [] }, null, 2));
+          else info('The latest analysis found no opportunities.');
           return;
         }
 
@@ -317,6 +325,7 @@ export function registerOpportunitiesCommand(program: Command): void {
               printDetail(match, rankingOf(manager.list()).get(match.id));
             } else {
               error(`Opportunity not found: ${opts.detail}`);
+              process.exitCode = 1;
             }
           } else {
             printDetail(opp, rankingOf(manager.list()).get(opp.id));
@@ -329,6 +338,7 @@ export function registerOpportunitiesCommand(program: Command): void {
           const format = opts.export as ExportFormat;
           if (!['json', 'markdown', 'sarif'].includes(format)) {
             error(`Unsupported export format: ${format}. Use json, markdown, or sarif.`);
+            process.exitCode = 1;
             return;
           }
 
@@ -348,7 +358,7 @@ export function registerOpportunitiesCommand(program: Command): void {
         }
 
         // ── List ─────────────────────────────────────────────────
-        header('Opportunities');
+        if (!opts.json) header('Opportunities');
 
         const filters: {
           category?: OpportunityCategory;
@@ -366,6 +376,13 @@ export function registerOpportunitiesCommand(program: Command): void {
 
         if (opts.top) {
           opportunities = opportunities.slice(0, opts.top);
+        }
+
+        // For a script: the opportunities as they are stored, with where each ranks among the open ones
+        if (opts.json) {
+          const ranking = rankingOf(manager.list());
+          console.log(JSON.stringify({ total: manager.count, opportunities: opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id) ?? null })) }, null, 2));
+          return;
         }
 
         if (opportunities.length === 0) {

@@ -6,7 +6,7 @@
 
 import { scoreFindings } from '@recurrsive/engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cp, mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -113,6 +113,61 @@ describe('commands on real analyze output', () => {
     expect(summary.passed + summary.blocked + summary.needs_approval).toBe(summary.total);
     expect(summary.blocked).toBe(results.filter((r) => r.action === 'block').length);
     expect(summary.blocked).toBeGreaterThan(0); // the sample has critical security opportunities
+  });
+
+  it('opportunities --json gives the stored opportunities with their rank, and honours the filters', async () => {
+    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const all = await run(dir, 'opportunities', '--json');
+    expect(all.exitCode).toBe(0);
+    const data = JSON.parse(all.output) as { total: number; opportunities: Array<Opportunity & { ranking: { rank: number } | null }> };
+    expect(data.total).toBe(opps.length);
+    expect(data.opportunities.map((o) => o.id).sort()).toEqual(opps.map((o) => o.id).sort());
+    // Open opportunities are ranked from 1; a closed one has no rank
+    const ranks = data.opportunities.map((o) => o.ranking?.rank).filter((r): r is number => typeof r === 'number').sort((a, b) => a - b);
+    expect(ranks[0]).toBe(1);
+    expect(new Set(ranks).size).toBe(ranks.length);
+
+    const security = JSON.parse((await run(dir, 'opportunities', '--json', '--filter', 'security', '--top', '2')).output) as typeof data;
+    expect(security.opportunities.length).toBeLessThanOrEqual(2);
+    expect(security.opportunities.every((o) => o.category === 'security')).toBe(true);
+    expect(security.total).toBe(opps.length);
+  });
+
+  it('a command that could not do what was asked exits with 1', async () => {
+    for (const args of [
+      ['opportunities', '--detail', 'no-such-opportunity'],
+      ['opportunities', '--export', 'xml'],
+      ['snapshot', 'import', join(root, 'no-such-snapshot.json')],
+    ]) {
+      const { exitCode, output } = await run(dir, ...args);
+      expect(exitCode, `${args.join(' ')}: ${output.slice(-200)}`).toBe(1);
+    }
+    const notJson = join(root, 'not-json.json');
+    await writeFile(notJson, 'not json');
+    expect((await run(dir, 'snapshot', 'import', notJson)).exitCode).toBe(1);
+    const wrongShape = join(root, 'wrong-shape.json');
+    await writeFile(wrongShape, JSON.stringify({ entities: [] }));
+    expect((await run(dir, 'snapshot', 'import', wrongShape)).exitCode).toBe(1);
+
+    const empty = join(root, 'empty-for-opportunities');
+    await mkdir(empty, { recursive: true });
+    const none = await run(empty, 'opportunities', '--json');
+    expect(none.exitCode).toBe(1);
+    expect(none.output).toContain('recurrsive analyze');
+  });
+
+  it('every failure a command reports comes with a failing exit code', async () => {
+    // Read from the source: an `error(...)` that is not followed by an exit code, an exit or a throw
+    const commands = join(__dirname, '..', '..', 'commands');
+    const silent: string[] = [];
+    for (const file of (await readdir(commands)).filter((f) => f.endsWith('.ts'))) {
+      const lines = (await readFile(join(commands, file), 'utf-8')).split('\n');
+      lines.forEach((line, i) => {
+        if (!/(?<![.\w])error\(/.test(line) || /^\s*(\/\/|\*)/.test(line) || /function error/.test(line)) return;
+        if (!/process\.exit\(|process\.exitCode\s*=|throw /.test(lines.slice(i, i + 16).join('\n'))) silent.push(`${file}:${i + 1}: ${line.trim().slice(0, 80)}`);
+      });
+    }
+    expect(silent).toEqual([]);
   });
 
   it('opportunity detail shows the impact, effort and confidence basis', async () => {

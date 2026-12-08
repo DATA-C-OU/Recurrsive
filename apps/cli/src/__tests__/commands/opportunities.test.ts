@@ -322,35 +322,28 @@ describe('registerOpportunitiesCommand', () => {
   // ── No Opportunities ──────────────────────────────────────────────────
 
   describe('handles no opportunities', () => {
-    it('shows info when no opportunities exist', async () => {
+    it('fails, naming the command to run, when there is no analysis output', async () => {
       // existsSync returns false → loadOpportunities returns null
       (existsSync as Mock).mockReturnValue(false);
 
       const { runAction } = createFakeProgram();
       await runAction();
 
-      expect(info).toHaveBeenCalledWith('No opportunities found.');
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
     });
 
-    it('shows info when opportunities file exists but is empty', async () => {
+    it('says so, without failing, when the latest analysis found none', async () => {
       // Manager exists but has count 0
       mockManagerInstance.count = 0;
+      process.exitCode = 0;
 
       const { runAction } = createFakeProgram();
       await runAction();
 
-      expect(info).toHaveBeenCalledWith('No opportunities found.');
-    });
-
-    it('suggests running analyze first', async () => {
-      (existsSync as Mock).mockReturnValue(false);
-
-      const { runAction } = createFakeProgram();
-      await runAction();
-
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('recurrsive analyze'),
-      );
+      expect(info).toHaveBeenCalledWith('The latest analysis found no opportunities.');
+      expect(process.exitCode ?? 0).toBe(0);
     });
   });
 
