@@ -351,7 +351,8 @@ describe('rules that read git history', () => {
     id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line, column: 1 },
     exported: true, async: false, lineCount, complexity, parameterCount: 1,
   });
-  const changed = (commits: number, added?: string) => ({ commits, authors: 2, mainAuthorShare: 0.6, lastChanged: window.until, ...(added ? { added } : {}) });
+  const changed = (commits: number, added?: string, more: { fixes?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
+    ({ commits, authors: 2, mainAuthorShare: 0.6, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...(added ? { added } : {}), ...more });
   const run = async (f: ProjectFacts) => {
     const out: Finding[] = [];
     for (const a of createDefaultAnalyzers()) out.push(...(await a.analyze(ctx(f))));
@@ -364,7 +365,7 @@ describe('rules that read git history', () => {
       files: paths.map((p) => file(p)),
       symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/chat.ts', 'render', 28, 60, 300), fn('src/quiet.ts', 'legacy', 60, 400), fn('src/busy.ts', 'small', 3, 10)],
       history: {
-        window, authors: 6, uncommitted: [], coupling: [],
+        window, authors: 6, regularAuthors: 4, fixes: 0, uncommitted: [], coupling: [],
         files: { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), ...Object.fromEntries(paths.slice(3).map((p) => [p, changed(2)])) },
       },
     }));
@@ -380,7 +381,7 @@ describe('rules that read git history', () => {
       files: [file('src/chat.ts'), ...quiet.map((p) => file(p))],
       symbols: [fn('src/chat.ts', 'handleSend', 32, 200)],
       history: {
-        window: { ...window, truncated: true, first: '2025-11-02T00:00:00.000Z', commits: 50 }, authors: 2, uncommitted: [], coupling: [],
+        window: { ...window, truncated: true, first: '2025-11-02T00:00:00.000Z', commits: 50 }, authors: 2, regularAuthors: 2, fixes: 0, uncommitted: [], coupling: [],
         files: { 'src/chat.ts': changed(9), ...Object.fromEntries(quiet.map((p) => [p, changed(1)])) },
       },
     }));
@@ -397,7 +398,7 @@ describe('rules that read git history', () => {
     const of = await run(facts({
       files: [file('lib/limits.ts'), file('types/models.ts'), file('src/a.ts'), file('src/b.ts'), file('test/a.test.ts', 'test'), file('lib/x.ts'), file('types/y.ts')],
       history: {
-        window, authors: 3, uncommitted: [], files: {},
+        window, authors: 3, regularAuthors: 3, fixes: 0, uncommitted: [], files: {},
         coupling: [
           { a: 'lib/limits.ts', b: 'types/models.ts', together: 17, degree: 0.85 },
           { a: 'src/a.ts', b: 'src/b.ts', together: 9, degree: 0.9 }, // same directory: cohesion, not hidden coupling
@@ -418,7 +419,7 @@ describe('rules that read git history', () => {
     const migration = (path: string) => ({ path, tool: 'sql' as const, destructive: [{ statement: 'DROP TABLE old', line: 1 }] });
     const migrations = ['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql'].map(migration);
     const history = {
-      window, authors: 2, coupling: [], uncommitted: ['db/0010_new.sql'],
+      window, authors: 2, regularAuthors: 2, fixes: 0, coupling: [], uncommitted: ['db/0010_new.sql'],
       files: { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, // 0001 is older than the window
     };
     const flagged = async (h?: typeof history) => (await run(facts({ migrations, ...(h ? { history: h } : {}) })))('data.destructive-migration').map((f) => f.locations[0]?.file).sort();
@@ -467,5 +468,83 @@ describe('request data reaching a sensitive sink', () => {
     expect(found.map((f) => [f.locations.map((l) => l.start_line), f.severity])).toEqual([[[10], 'high'], [[5], 'critical']]);
     expect(found[0]!.description).toContain('and nothing ties the rows to the signed-in user');
     expect(found[1]!.description).toContain('in code that checks no sign-in');
+  });
+});
+
+describe('what history says about defects, tests and people', () => {
+  const window = { since: '2025-01-01T00:00:00.000Z', until: '2026-01-01T00:00:00.000Z', first: '2025-01-01T00:00:00.000Z', commits: 300, truncated: false };
+  const fn = (path: string, name: string, complexity: number, lineCount: number) => ({
+    id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line: 10, column: 1 },
+    exported: true, async: false, lineCount, complexity, parameterCount: 1,
+  });
+  const changed = (commits: number, more: { fixes?: number; authors?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
+    ({ commits, authors: 3, mainAuthorShare: 0.5, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...more });
+  const quiet = Array.from({ length: 20 }, (_, i) => `src/q${i}.ts`);
+  const imp = (from: string, to: string) => ({ file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line: 1, column: 1 } });
+  const run = async (f: ProjectFacts) => {
+    const out: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) out.push(...(await a.analyze(ctx(f))));
+    return (rule: string) => out.filter((x) => x.metadata?.['rule_id'] === rule);
+  };
+
+  it('finds the files fixes concentrate in, and says when no test reaches one', async () => {
+    const of = await run(facts({
+      files: [file('src/reply.ts'), file('src/router.ts'), file('src/util.ts'), file('test/router.test.ts', 'test'), ...quiet.map((p) => file(p))],
+      // The test imports the router, which imports util: both are reached; reply is not
+      imports: [imp('test/router.test.ts', 'src/router.ts'), imp('src/router.ts', 'src/util.ts')],
+      history: {
+        window, authors: 9, regularAuthors: 5, fixes: 80, uncommitted: [], coupling: [],
+        files: {
+          'src/reply.ts': changed(24, { fixes: 15 }),
+          'src/router.ts': changed(30, { fixes: 9 }),
+          'src/util.ts': changed(12, { fixes: 2 }),
+          ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])),
+        },
+      },
+    }));
+    const prone = of('reliability.defect-prone-file');
+    expect(prone.map((f) => f.locations[0]?.file).sort()).toEqual(['src/reply.ts', 'src/router.ts']); // util's 2 fixes are ordinary
+    expect(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!.description).toContain('src/reply.ts was changed by 15 fix commits among its 24 commits since 2025-01-01; no test reaches it through imports.');
+    expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.description).toContain('src/router.ts was changed by 9 fix commits among its 30 commits since 2025-01-01.');
+    expect(prone[0]!.metadata?.['data']).toMatchObject({ reached_by_tests: expect.any(Boolean) });
+  });
+
+  it('says of a hotspot how many of its changes were fixes and whether a test reaches it', async () => {
+    const of = await run(facts({
+      files: [file('src/chat.ts'), file('src/api.ts'), file('test/api.test.ts', 'test'), ...quiet.map((p) => file(p))],
+      symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/api.ts', 'route', 40, 120)],
+      imports: [imp('test/api.test.ts', 'src/api.ts')],
+      history: {
+        window, authors: 6, regularAuthors: 4, fixes: 30, uncommitted: [], coupling: [],
+        files: { 'src/chat.ts': changed(21, { fixes: 5, authors: 5 }), 'src/api.ts': changed(18, { fixes: 1, authors: 2 }), ...Object.fromEntries(quiet.map((p) => [p, changed(2)])) },
+      },
+    }));
+    const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
+    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits of 300 since 2025-01-01, 5 of them fixes, by 5 authors; handleSend has cognitive complexity 32 over 200 lines; no test reaches it through imports.');
+    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits of 300 since 2025-01-01, 1 of them a fix, by 2 authors; route has cognitive complexity 40 over 120 lines.');
+  });
+
+  it('finds code only one person changes, in a team, and says when that person has gone quiet', async () => {
+    const history = (regularAuthors: number) => ({
+      window, authors: 12, regularAuthors, fixes: 10, uncommitted: [], coupling: [],
+      files: {
+        'src/billing.ts': changed(20, { authors: 2, mainAuthorShare: 0.95, mainAuthorLastActive: '2025-08-01T00:00:00.000Z' }), // gone five months; holds a complex function
+        'src/search.ts': changed(22, { authors: 1, mainAuthorShare: 1 }), // still here; among the most changed
+        'src/shared.ts': changed(25, { authors: 6, mainAuthorShare: 0.4 }), // many hands
+        'src/small.ts': changed(4, { authors: 1, mainAuthorShare: 1 }), // too little history to say
+        'src/rare.ts': changed(11, { authors: 1, mainAuthorShare: 1 }), // one person's, but neither changed often nor complex: it can wait
+        ...Object.fromEntries(quiet.map((p) => [p, changed(2)])),
+      },
+    });
+    const files = ['src/billing.ts', 'src/search.ts', 'src/shared.ts', 'src/small.ts', 'src/rare.ts', ...quiet].map((p) => file(p));
+    const symbols = [fn('src/billing.ts', 'charge', 30, 80)];
+    const team = (await run(facts({ files, symbols, history: history(4) })))('architecture.knowledge-concentration');
+    expect(team.map((f) => [f.locations[0]?.file, f.severity]).sort()).toEqual([['src/billing.ts', 'medium'], ['src/search.ts', 'low']]);
+    expect(team.find((f) => f.severity === 'medium')!.description).toContain('src/billing.ts: one author made 95% of its 20 changes since 2025-01-01, and last committed to the repository on 2025-08-01.');
+    expect(team.find((f) => f.severity === 'low')!.description).toContain('src/search.ts: one author made 100% of its 22 changes since 2025-01-01.');
+    // One maintainer with drive-by contributors is not a team: concentration is its normal state
+    expect((await run(facts({ files, symbols, history: history(1) })))('architecture.knowledge-concentration')).toEqual([]);
+    // A history cut short cannot say who made a file's changes
+    expect((await run(facts({ files, symbols, history: { ...history(4), window: { ...window, truncated: true } } })))('architecture.knowledge-concentration')).toEqual([]);
   });
 });

@@ -130,10 +130,12 @@ Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.
 Every opportunity the API returns (list, detail, a decision's answer) carries
 `ranking`: `{ rank, of, severity_total, confidence, occurrences, effort_hours,
-priority, score }`, its rank among the open ones (`null` when closed) and the
-inputs of the one ranking formula, the severity weights of its locations
-summed (`severity_total`) × confidence ÷ max(1, effort hours), with score =
-1 − e^(−priority/10). Each location in `locations` carries its own finding's
+priority, score, formula }`, its rank among the open ones (`null` when closed)
+and the inputs of the one ranking formula, the severity weights of its
+problems summed (`severity_total`) × confidence ÷ max(1, effort hours), with
+score = 1 − e^(−priority/10). `formula` is that priority in one sentence with
+its own numbers ("severity 42 (14 locations) × confidence 85% ÷ 3.8 hours of
+effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show. Each location in `locations` carries its own finding's
 `severity`.
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with

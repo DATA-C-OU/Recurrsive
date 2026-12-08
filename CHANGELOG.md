@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 45 rules in 11 analyzers, each stating its detection precision and basis;
+- 47 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
@@ -257,6 +257,16 @@ they remain in the git history.
   fetched row's owner, a role) or an earlier privileged query in it was tied
   to the user; critical when the code checks no sign-in). Next.js
   App Router bodies (`await request.json()`) are request input.
+- History says more. Which commits repaired something is read from their
+  subjects, per file: a rule finds the files that keep needing fixes, and a
+  hotspot says how many of its changes were fixes. Findings about a file say
+  when no test reaches it through imports. In a repository where several
+  people work regularly, a rule finds code only one person changes, and says
+  when that person has gone quiet. Automated accounts are not counted as
+  people; authors are still never named or stored.
+- The priority is one sentence on every surface: the API serves it
+  (`ranking.formula`) and the dashboard shows it, where it had worded its own
+  ("1 h" for the engine's "1 hour").
 - Analysing a subdirectory of a repository reads that directory's own
   history, with its paths, not the whole repository's log.
 - Git history: each file's commits and authors over the year before HEAD (the

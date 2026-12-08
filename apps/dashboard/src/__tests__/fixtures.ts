@@ -56,7 +56,7 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
     ],
     tags: ['dependency.missing-lockfile', 'security'],
     // what the server computes for this opportunity: one medium location (3) × 0.95 ÷ 1 hour
-    ranking: { rank: 1, of: 4, severity_total: 3, confidence: 0.95, occurrences: 1, effort_hours: 1, priority: 2.85, score: 0.248 },
+    ranking: { rank: 1, of: 4, severity_total: 3, confidence: 0.95, occurrences: 1, effort_hours: 1, priority: 2.85, score: 0.248, formula: 'severity 3 (1 location) × confidence 95% ÷ 1 hour of effort = 2.85' },
     created_at: '2026-11-27T20:25:41.387Z',
     updated_at: '2026-11-27T20:25:41.387Z',
     ...overrides,

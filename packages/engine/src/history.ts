@@ -13,7 +13,9 @@
  * history. Merges are left out (their changes are their parents'), exact
  * renames are followed (a moved file keeps its history), and the boundary
  * commits of a shallow clone are skipped (git lists every file in them as
- * added). Authors are counted, never kept.
+ * added). Which commits repaired something is read from their subjects (the
+ * keyword classification of Mockus and Votta, 2000). Authors are counted,
+ * never kept: what is said of a file's main author is a share and a date.
  */
 
 import { execFile } from 'node:child_process';
@@ -37,20 +39,51 @@ const MAX_PAIRS = 500;
 
 interface Commit {
   time: number;
+  /** The author's email in lower case, or '' for an automated account (a bot is not someone who knows the code). */
   author: string;
+  /** Its subject says it repairs something. */
+  fix: boolean;
   changes: Array<{ status: string; path: string; from?: string }>;
+}
+
+/** Commit types that repair nothing even when their subject says "fix" (a typo in the docs, a lint error, a flaky test). */
+const NOT_CORRECTIVE = /^(docs?|style|chore|test|tests|ci|build|refactor)(\([^)]*\))?!?:/i;
+/**
+ * A corrective change, by its subject: the keyword classification of Mockus
+ * and Votta (2000), as fault-prediction studies use it (Śliwerski, Zimmermann
+ * and Zeller 2005; Kim et al. 2007). A conventional `fix:` type, or the words
+ * of a repair; never a commit whose type says it only touches docs, style,
+ * tests or tooling, nor a typo.
+ */
+const CORRECTIVE = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b|\b(fix(es|ed|ing)?|bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
+
+/**
+ * An automated account, by its email: GitHub's app accounts
+ * (`123+dependabot[bot]@users.noreply.github.com`), and the addresses update
+ * bots commit from. Their commits are changes like any other; they are not
+ * people who know the code.
+ */
+export function isBot(email: string): boolean {
+  return /\[bot\]@|(^|[.+_-])bot@|^(renovate|dependabot|github-actions|greenkeeper|snyk-bot|semantic-release-bot)\b/i.test(email);
+}
+
+/** Whether a commit subject says the commit repairs something. */
+export function isFix(subject: string): boolean {
+  // "a disappearance is not a fix" speaks of fixes; it is not one
+  const negated = /\b(not|never|no|without)\s+(a\s+|the\s+|any\s+)?(bug\s*)?fix(es)?\b/i.test(subject);
+  return !NOT_CORRECTIVE.test(subject) && CORRECTIVE.test(subject) && !negated && !/\btypos?\b/i.test(subject);
 }
 
 const git = async (root: string, args: string[]): Promise<string> =>
   (await exec('git', ['-C', root, '-c', 'core.quotePath=false', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout;
 
-/** Parse `git log --format=%x1e%H%x1f%ct%x1f%aE --name-status`. */
+/** Parse `git log --format=%x1e%H%x1f%ct%x1f%aE%x1f%s --name-status`. */
 export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): Commit[] {
   const commits: Commit[] = [];
   for (const block of text.split('\x1e')) {
     if (!block.trim()) continue;
     const [header = '', ...lines] = block.split('\n');
-    const [hash = '', time = '0', author = ''] = header.split('\x1f');
+    const [hash = '', time = '0', author = '', subject = ''] = header.split('\x1f');
     if (skip.has(hash)) continue;
     const changes: Commit['changes'] = [];
     for (const line of lines) {
@@ -60,7 +93,7 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
       if (/^[RC]/.test(status) && second) changes.push({ status: status[0]!, path: second, from: first });
       else changes.push({ status: status[0]!, path: first });
     }
-    commits.push({ time: Number(time), author: author.toLowerCase(), changes });
+    commits.push({ time: Number(time), author: isBot(author) ? '' : author.toLowerCase(), fix: isFix(subject), changes });
   }
   return commits;
 }
@@ -69,28 +102,35 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
  * The history of the files in `present` (the tree now), from commits newest
  * first. A rename carries a file's older commits to its current name.
  */
-export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): { files: Record<string, FileHistory>; coupling: ChangeCoupling[]; authors: number } {
+export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): { files: Record<string, FileHistory>; coupling: ChangeCoupling[]; authors: number; regularAuthors: number; fixes: number } {
   const current = new Map<string, string>(); // a name in older commits → the name it has now
   const nameNow = (p: string): string => current.get(p) ?? p;
-  const perFile = new Map<string, { commits: number; authors: Map<string, number>; last: number; added?: number }>();
+  const perFile = new Map<string, { commits: number; fixes: number; authors: Map<string, number>; last: number; added?: number }>();
   const together = new Map<string, number>();
-  const authors = new Set<string>();
+  const lastActive = new Map<string, number>(); // each author's latest commit: read here, never kept
+  const commitsBy = new Map<string, number>();
+  let fixes = 0;
   for (const commit of commits) { // newest first
-    authors.add(commit.author);
+    if (commit.author) {
+      if (!lastActive.has(commit.author)) lastActive.set(commit.author, commit.time);
+      commitsBy.set(commit.author, (commitsBy.get(commit.author) ?? 0) + 1);
+    }
+    if (commit.fix) fixes++;
     const touched = new Set<string>();
     for (const change of commit.changes) {
       const now = nameNow(change.path);
       if (change.from) current.set(change.from, now); // older commits name it `from`
       if (change.status === 'D' || !present.has(now)) continue;
       touched.add(now);
-      const f = perFile.get(now) ?? { commits: 0, authors: new Map<string, number>(), last: commit.time };
+      const f = perFile.get(now) ?? { commits: 0, fixes: 0, authors: new Map<string, number>(), last: commit.time };
       if (change.status === 'A') f.added = commit.time;
       perFile.set(now, f);
     }
     for (const path of touched) {
       const f = perFile.get(path)!;
       f.commits++;
-      f.authors.set(commit.author, (f.authors.get(commit.author) ?? 0) + 1);
+      if (commit.fix) f.fixes++;
+      if (commit.author) f.authors.set(commit.author, (f.authors.get(commit.author) ?? 0) + 1);
     }
     if (touched.size >= 2 && touched.size <= MAX_CHANGESET) {
       const list = [...touched].sort();
@@ -104,10 +144,16 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
   }
   const files: Record<string, FileHistory> = {};
   for (const [path, f] of [...perFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    // The person with the most commits on the file (the earliest name among equals, so the same history gives the same
+    // answer), and their share of the commits people made: a bot's commits are changes, never knowledge
+    const [mainAuthor = '', mainCommits = 0] = [...f.authors.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
+    const byPeople = [...f.authors.values()].reduce((n, c) => n + c, 0);
     files[path] = {
       commits: f.commits,
       authors: f.authors.size,
-      mainAuthorShare: Math.round((Math.max(...f.authors.values()) / f.commits) * 100) / 100,
+      mainAuthorShare: byPeople === 0 ? 0 : Math.round((mainCommits / byPeople) * 100) / 100,
+      mainAuthorLastActive: new Date((lastActive.get(mainAuthor) ?? f.last) * 1000).toISOString(),
+      fixes: f.fixes,
       lastChanged: new Date(f.last * 1000).toISOString(),
       ...(f.added !== undefined ? { added: new Date(f.added * 1000).toISOString() } : {}),
     };
@@ -123,7 +169,8 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
     if (degree >= MIN_DEGREE) coupling.push({ a, b, together: shared, degree });
   }
   coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
-  return { files, coupling: coupling.slice(0, MAX_PAIRS), authors: authors.size };
+  const regularAuthors = [...commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
+  return { files, coupling: coupling.slice(0, MAX_PAIRS), authors: lastActive.size, regularAuthors, fixes };
 }
 
 /** The history of the repository at `root`, or undefined when it is not a git repository or has no commits. */
@@ -156,13 +203,13 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     'log', '--no-merges', '-M100%', `--max-count=${maxCommits}`, `--since=${since}`,
     // The analysed directory's own history, its paths as the analysis names them: a package of a larger
     // repository reads the commits that touched it, never the whole repository's
-    '--format=%x1e%H%x1f%ct%x1f%aE', '--name-status', '--relative', 'HEAD', '--', '.',
+    '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s', '--name-status', '--relative', 'HEAD', '--', '.',
   ]);
   const commits = parseLog(log, boundary);
   const untracked = (await git(root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter((p) => p && present.has(p)).sort();
   const reachedCap = log.split('\x1e').filter((b) => b.trim()).length >= maxCommits;
   const oldest = commits.length > 0 ? commits[commits.length - 1]!.time : headTime;
-  const { files, coupling, authors } = historyOf(commits, present);
+  const { files, coupling, authors, regularAuthors, fixes } = historyOf(commits, present);
   return {
     window: {
       since: new Date(since * 1000).toISOString(),
@@ -173,6 +220,8 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
       truncated: reachedCap || (boundary.size > 0 && oldest > since),
     },
     authors,
+    regularAuthors,
+    fixes,
     files,
     uncommitted: untracked,
     coupling,

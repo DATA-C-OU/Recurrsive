@@ -37,8 +37,16 @@ export function severityTotal(opp: Opportunity): number {
 /**
  * Priority of an opportunity: the single ranking formula used everywhere.
  *
- *   priority = Σ severity weight of its locations × confidence ÷ max(1, effort hours)
+ *   priority = Σ severity weight of its problems × confidence ÷ max(1, effort hours)
  *   score    = 1 − e^(−priority / 10)        (display value in [0, 1))
+ *
+ * How often code changes is not a factor here. It was tried as one (each
+ * problem weighted 1 to 2 by its file's commits) and measured: it put missing
+ * timeouts above a critical access-control problem, whose cost does not
+ * depend on anyone editing the file, and doubled "unused dependencies"
+ * because package.json changes often. Change frequency enters the ranking
+ * through the findings that are about change (hotspots, files that keep
+ * needing fixes), which carry their own severity.
  *
  * What to fix first is what removes the most risk per hour of work: Weighted
  * Shortest Job First (Reinertsen, *The Principles of Product Development
@@ -82,6 +90,8 @@ export interface Ranking extends PriorityBreakdown {
   rank: number | null;
   /** How many opportunities are open. */
   of: number;
+  /** {@link priorityFormula}: the one sentence every surface shows the priority in. */
+  formula: string;
 }
 
 /** The inputs and result of {@link priority} for one opportunity. */
@@ -116,7 +126,10 @@ export function rankingOf(opportunities: readonly Opportunity[]): Map<string, Ra
   const ranked = rankOpportunities(opportunities);
   const of = ranked.filter((o) => !isClosed(o)).length;
   let rank = 0;
-  return new Map(ranked.map((o) => [o.id, { ...priorityBreakdown(o), rank: isClosed(o) ? null : ++rank, of }]));
+  return new Map(ranked.map((o) => {
+    const breakdown = priorityBreakdown(o);
+    return [o.id, { ...breakdown, rank: isClosed(o) ? null : ++rank, of, formula: priorityFormula(breakdown) }];
+  }));
 }
 
 /**

@@ -376,10 +376,14 @@ export interface InvalidSuppressionFact {
 export interface FileHistory {
   /** Commits in the window that changed it (under this name or a name it was renamed from). */
   commits: number;
-  /** Distinct authors of those commits; who they are is never kept. */
+  /** Distinct people among the authors of those commits (automated accounts left out); who they are is never kept. */
   authors: number;
-  /** Share of its commits by the author with the most of them, 0–1. */
+  /** Share of the commits people made on it by the person with the most of them, 0–1 (0 when only bots changed it). */
   mainAuthorShare: number;
+  /** When that author last committed anything in the window (ISO): whether who knows the file is still around. Who they are is never kept. */
+  mainAuthorLastActive: string;
+  /** Commits that changed it and whose subject says they repair something (a fix, a revert, a hotfix). */
+  fixes: number;
   /** When it last changed (ISO), from the commit's own time. */
   lastChanged: string;
   /** When it was added, if that happened in the window (ISO). */
@@ -410,8 +414,12 @@ export interface HistoryFact {
     /** The clone ends inside the window (a shallow clone) or the commit cap was reached: counts are lower bounds. */
     truncated: boolean;
   };
-  /** Distinct authors in the window. */
+  /** Distinct people among the authors in the window (automated accounts left out). */
   authors: number;
+  /** Those of them who work on it regularly (HISTORY_DEFAULTS.regularAuthorCommits commits or more in the window): the team, without drive-by contributors. */
+  regularAuthors: number;
+  /** Commits in the window whose subject says they repair something. */
+  fixes: number;
   /** Files in the tree now that changed in the window, by path; a file not listed has not changed since before it. */
   files: Record<string, FileHistory>;
   /** Files in the tree that no commit holds yet (new since HEAD). */

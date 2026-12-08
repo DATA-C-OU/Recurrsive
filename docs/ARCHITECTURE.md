@@ -63,7 +63,13 @@ is `generated`, whatever its name.
   Gall et al. 1998, Zimmermann et al. 2005, with code-maat's documented
   thresholds in `HISTORY_DEFAULTS`; mass edits of more than 30 files left out).
   When the clone ends inside the window, the history says so and every rule
-  that reads it says how far back it reaches.
+  that reads it says how far back it reaches. It also says which commits
+  repaired something, from their subjects (the keyword classification of
+  Mockus and Votta, 2000: a `fix:` type or the words of a repair, never a
+  docs, style, test or tooling commit), counted per file; how many people
+  work on the repository regularly; and of each file, the share of its
+  changes one person made and when that person last committed. Automated
+  accounts (dependabot, renovate, any `[bot]`) are changes, never people.
 
 Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
 languages: each break in the flow adds one plus its nesting, else and else-if
@@ -104,7 +110,7 @@ IDs and:
   update weighted against the declared precision, and says so in the finding's
   `confidence_basis`.
 
-There are 45 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 47 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 ### Opportunities (`packages/opportunities`)
 
@@ -131,7 +137,12 @@ There are 45 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
   a rule's effort grows with its locations, a problem neither gains nor loses
   rank by being spread (the formula it replaced divided by √effort, so the more
   widespread a problem the lower it ranked). `priorityFormula` is the one
-  sentence every surface shows it in. Ties break by ID.
+  sentence every surface shows it in (the API serves it as `ranking.formula`,
+  and the dashboard shows that sentence, not one of its own). How often code
+  changes is not a factor: tried as a 1–2 multiplier and measured, it put
+  missing timeouts above a critical access-control problem; change frequency
+  enters the ranking through the findings that are about change. Ties break
+  by ID.
 - `outcomes.ts`: `reconcileOpportunities(previous, current)` carries decisions
   forward and classifies each previous opportunity as validated, progress,
   regressed, resolved without being tracked, or new. `ruleFeedback` turns

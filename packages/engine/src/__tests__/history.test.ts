@@ -12,7 +12,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HistoryFact } from '@recurrsive/core';
-import { readHistory } from '../history.js';
+import { isBot, isFix, readHistory } from '../history.js';
 
 let repo = '';
 let history: HistoryFact | undefined;
@@ -126,4 +126,83 @@ describe('history', () => {
       await rm(plain, { recursive: true, force: true });
     }
   });
+});
+
+describe('what history says about fixes and people', () => {
+  it('reads a repair from a commit subject, and nothing else from it', () => {
+    for (const subject of [
+      'fix: clear trailer state when removing all trailers (#6845)',
+      'fix(reply): send stream trailers after the stream finishes',
+      'Fix file limit (#1613)',
+      'hotfix docx',
+      'Revert "Add file size limit for uploads"',
+      'Resolve dashboard crashes and graph entity duplication',
+      'security: fix 5 critical vulnerabilities found in review',
+    ]) expect(isFix(subject), subject).toBe(true);
+    for (const subject of [
+      'feat: add Reply.prototype.mediaType (#6932)',
+      'docs: fix typo in the guide',
+      'chore(deps): fix lockfile',
+      'test: fix flaky websocket test',
+      'Fix typo',
+      'Outcomes: a disappearance is not a fix; respect archive decisions',
+      'Add prefix option to the router',
+    ]) expect(isFix(subject), subject).toBe(false);
+  });
+
+  it('tells automated accounts from people by their email', () => {
+    for (const email of ['49699333+dependabot[bot]@users.noreply.github.com', '29139614+renovate[bot]@users.noreply.github.com', 'bot@renovateapp.com', 'release-bot@example.com']) expect(isBot(email), email).toBe(true);
+    for (const email of ['ana@example.com', 'abbott@example.com', 'robot.dev@example.com', '12345+ana@users.noreply.github.com']) expect(isBot(email), email).toBe(false);
+  });
+
+  it('counts fixes per file, people without bots, who works regularly, and when a file\'s main author was last seen', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-people-'));
+    const at = (daysBefore: number) => `@${HEAD_TIME - daysBefore * DAY} +0000`;
+    const write = (path: string, text: string) => {
+      execFileSync('mkdir', ['-p', join(dir, path, '..')]);
+      execFileSync('sh', ['-c', `printf '%s' "$1" > "$2"`, 'sh', text, join(dir, path)]);
+    };
+    const save = (subject: string, name: string, email: string, daysBefore: number) => {
+      execFileSync('git', ['-C', dir, 'add', '-A']);
+      execFileSync('git', ['-C', dir, 'commit', '-q', '-m', subject, '--author', `${name} <${email}>`], {
+        env: { ...process.env, GIT_AUTHOR_DATE: at(daysBefore), GIT_COMMITTER_DATE: at(daysBefore), GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.com' },
+      });
+    };
+    try {
+      execFileSync('git', ['-C', dir, 'init', '-q', '-b', 'main']);
+      // ana: 11 commits on src/a.ts, 4 of them fixes; last seen 200 days before HEAD
+      for (let i = 0; i < 11; i++) {
+        write('src/a.ts', `a${i}`);
+        save(i % 3 === 0 ? `fix: a case ${i}` : `feat: a step ${i}`, 'Ana', 'ana@example.com', 300 - i * 10);
+      }
+      // ben: 10 commits on src/b.ts, the last at HEAD; one of them also touches src/a.ts
+      for (let i = 0; i < 10; i++) {
+        write('src/b.ts', `b${i}`);
+        if (i === 0) write('src/a.ts', 'a-ben');
+        save(`feat: b step ${i}`, 'Ben', 'ben@example.com', i === 9 ? 0 : 150 - i * 10);
+      }
+      // a bot bumps a dependency and reformats src/a.ts, three times
+      for (let i = 0; i < 3; i++) {
+        write('src/a.ts', `a-bot${i}`);
+        write('package.json', `{"v":${i}}`);
+        save(`chore(deps): bump x to ${i}`, 'dependabot[bot]', '49699333+dependabot[bot]@users.noreply.github.com', 40 - i);
+      }
+      write('src/c.ts', 'c');
+      save('feat: c', 'Cy', 'cy@example.com', 20);
+      // HEAD is ben's last commit time: make it the newest
+      write('src/b.ts', 'b-last');
+      save('feat: b last', 'Ben', 'ben@example.com', 0);
+      const present = new Set(execFileSync('git', ['-C', dir, 'ls-files']).toString().split('\n').filter(Boolean));
+      const h = await readHistory(dir, present);
+      expect(h).toMatchObject({ authors: 3, regularAuthors: 2, fixes: 4 }); // ana, ben, cy; ana and ben regular; the bot is nobody
+      expect(h!.window.commits).toBe(26);
+      // src/a.ts: 15 commits (11 ana, 1 ben, 3 bot); of the 12 people made, ana made 11
+      expect(h!.files['src/a.ts']).toMatchObject({ commits: 15, fixes: 4, authors: 2, mainAuthorShare: 0.92, mainAuthorLastActive: new Date((HEAD_TIME - 200 * DAY) * 1000).toISOString() });
+      expect(h!.files['src/b.ts']).toMatchObject({ commits: 11, fixes: 0, authors: 1, mainAuthorShare: 1, mainAuthorLastActive: new Date(HEAD_TIME * 1000).toISOString() });
+      // only a bot changed it: no person knows it by its history
+      expect(h!.files['package.json']).toMatchObject({ commits: 3, authors: 0, mainAuthorShare: 0 });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
