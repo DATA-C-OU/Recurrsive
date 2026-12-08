@@ -27,7 +27,8 @@ they remain in the git history.
 - Backups while the server runs: once a day by default the server writes a
   consistent snapshot of its store and of every project's knowledge graph
   (SQLite's online backup, each copy checked), keeps the newest 7, and an
-  admin takes one at any moment (`POST /api/v1/backups`). `BACKUP_DIR`,
+  admin takes one at any moment (`POST /api/v1/backups`, or Workspace
+  settings in the dashboard, which also lists them). `BACKUP_DIR`,
   `BACKUP_EVERY_HOURS` and `BACKUP_KEEP` change where, how often and how many.
 - One gate on every surface: whether a project may be said to pass, read from
   its open opportunities. One at or above the failing threshold fails it

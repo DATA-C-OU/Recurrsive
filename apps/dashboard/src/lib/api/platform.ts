@@ -1,10 +1,10 @@
 /**
  * @module Platform API
  *
- * SAML single sign-on.
+ * SAML single sign-on, and the server's backups.
  */
 
-import { apiFetch, apiFetchPage, apiSend, seg } from './client';
+import { apiFetch, apiFetchBody, apiFetchPage, apiSend, seg } from './client';
 import type { Role } from '../auth-context';
 
 // ─── SAML SSO ────────────────────────────────────────────────────────────────
@@ -83,4 +83,38 @@ export async function getSsoSessions(): Promise<SsoSession[]> {
 /** `DELETE /api/v1/sso/sessions/:id` */
 export function revokeSsoSession(id: string): Promise<void> {
   return apiSend(`/api/v1/sso/sessions/${seg(id)}`, { method: 'DELETE' });
+}
+
+// ─── Backups ────────────────────────────────────────────────────────────────
+
+/** A backup the server keeps: a directory named for its moment, holding the store and each project's graph. */
+export interface Backup {
+  name: string;
+  taken_at: string;
+  /** What holds the server's state: a SQLite file copied into the backup, or PostgreSQL (backed up with pg_dump, not here). */
+  store: 'sqlite' | 'postgres';
+  files: Array<{ file: string; bytes: number }>;
+  bytes: number;
+}
+
+/** The backups kept, newest first, with the settings in force. */
+export interface Backups {
+  data: Backup[];
+  total: number;
+  /** Where on the server's disk they are kept. */
+  directory: string;
+  /** How many are kept. */
+  keep: number;
+  /** Hours between the backups the server takes by itself; 0 when it takes none. */
+  every_hours: number;
+}
+
+/** `GET /api/v1/backups` (admin). */
+export function getBackups(): Promise<Backups> {
+  return apiFetchBody<Backups>('/api/v1/backups');
+}
+
+/** `POST /api/v1/backups` (admin): take one now. */
+export function takeBackup(): Promise<Backup & { removed: string[]; note?: string }> {
+  return apiFetch('/api/v1/backups', { method: 'POST' });
 }
