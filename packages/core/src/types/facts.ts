@@ -172,7 +172,12 @@ export interface LlmCallFact {
   timeout: Presence;
   /** Inside try/catch or chained .catch(). */
   handled: boolean;
-  /** Response text is parsed as JSON in the same function without schema validation. */
+  /**
+   * The call's answer is parsed as JSON and the function validates nothing
+   * with a schema. TypeScript and JavaScript: the answer is followed from the
+   * call to `JSON.parse` (the names that hold it, loops and callbacks over
+   * it, a stream's chunks added up). Python: `json.loads` in the same function.
+   */
   unvalidatedJsonParse: boolean;
   /** Response is validated with a schema (zod, valibot, ajv, pydantic, …). */
   schemaValidated: boolean;

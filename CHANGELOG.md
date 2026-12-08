@@ -98,6 +98,13 @@ they remain in the git history.
   They are kept with the results, shown by `opportunities --detail` and in
   every report format, asked again only for what changed, and dropped for
   code that changed on any later run. Without the flag no model is asked.
+- "Model output parsed as JSON without schema validation" follows the
+  answer: a model call is flagged when its own answer reaches `JSON.parse`
+  (through the names that hold it, loops and callbacks over it, a stream's
+  chunks added up), not when it shares a function with a `JSON.parse` of
+  something else. Found by the model's reading in production: a streamed
+  completion handed straight to the client had been flagged because its
+  function parsed another call's tool arguments.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

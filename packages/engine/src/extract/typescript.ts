@@ -127,6 +127,8 @@ interface Scope {
   tainted: Map<string, number>;
   /** Names holding the signed-in identity (from an auth call), with where each starts to hold it. Inherited by closures. */
   identity: Map<string, number>;
+  /** Names holding a model's answer or what was read from it: which calls answered, and where each name starts to hold it. Inherited by closures. */
+  answers: Map<string, { from: number; calls: Set<string> }>;
   /** Privileged queries made in this function and the closures inside it: each learns, when the function ends, whether it checks ownership. */
   privileged: DangerousCallFact[];
   /** The function compares a value with the signed-in identity (`row.user_id !== profile.user_id`, `user.role === 'admin'`). */
@@ -667,7 +669,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
+  /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
+  const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
@@ -725,11 +729,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const client = (clientKey && clientBindings.get(clientKey)) || (recv && clientBindings.get(recv));
     if (timeout === 'unknown' && client) timeout = client.timeout;
     const fnText = scope().node?.getText(sf) ?? '';
-    const jsonParse = /JSON\.parse\s*\(/.test(fnText);
     const schemaValidated = /\.(safeParse|parse|parseAsync|safeParseAsync)\s*\(/.test(fnText.replace(/JSON\.parse\s*\(/g, ''))
       || /zodResponseFormat|zodTextFormat|generateObject|streamObject|\.chat\.completions\.parse|responses\.parse|output_format|json_schema|ajv|validate\(/.test(fnText);
-    out.llmCalls.push({
-      id: stableId('llm_call', path, call.getStart(sf)),
+    const id = stableId('llm_call', path, call.getStart(sf));
+    // Where the answer goes: the name it is assigned to, or straight into JSON.parse
+    const parsedAtOnce = holdAnswer(call, id);
+    const fact: LlmCallFact = {
+      id,
       provider,
       api,
       ...(model ? { model } : {}),
@@ -740,12 +746,58 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       usesTools: props.has('tools') || props.has('functions') || props.has('tool_choice'),
       timeout,
       handled: scope().tryDepth > 0 || handledByCatch(call),
-      unvalidatedJsonParse: jsonParse && !schemaValidated,
+      unvalidatedJsonParse: parsedAtOnce && !schemaValidated,
       schemaValidated,
       readsUsage: /\.usage\b|input_tokens|prompt_tokens|usageMetadata|usage_metadata/.test(fnText),
       loc: loc(call),
       ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-    });
+    };
+    llmCallsById.set(id, fact);
+    out.llmCalls.push(fact);
+  };
+
+  /**
+   * A model's answer is followed from its call the way request input is:
+   * the name it is assigned to holds it, and so does what is read or built
+   * from that name (`res.choices[0].message`, each chunk of a stream, a
+   * string the chunks are added to). Returns whether the call's own result
+   * is parsed as JSON where it stands (`JSON.parse((await create(…)).text)`).
+   */
+  const holdAnswer = (call: ts.CallExpression, id: string): boolean => {
+    let x: ts.Node = call;
+    for (;;) {
+      const parent = x.parent;
+      if (!parent) return false;
+      // What the answer is read through, on the way to where it is kept
+      const through = ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isNonNullExpression(parent) || ts.isSatisfiesExpression(parent)
+        || ((ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) && parent.expression === x)
+        || (ts.isCallExpression(parent) && parent.expression === x);
+      if (through) { x = parent; continue; }
+      if (ts.isCallExpression(parent) && isJsonParse(parent) && parent.arguments[0] === x) return true;
+      if (ts.isVariableDeclaration(parent) && parent.initializer === x) {
+        for (const n of bindingNames(parent.name)) scope().answers.set(n, { from: parent.end, calls: new Set([id]) });
+      } else if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.right === x && ts.isIdentifier(parent.left)) {
+        scope().answers.set(parent.left.text, { from: parent.end, calls: new Set([id]) });
+      }
+      return false;
+    }
+  };
+  const isJsonParse = (call: ts.CallExpression): boolean => chainText(call.expression) === 'JSON.parse';
+  /** The model calls whose answers an expression reads, through the names that hold them. */
+  const answersReadIn = (e: ts.Node): Set<string> => {
+    const calls = new Set<string>();
+    if (scope().answers.size === 0) return calls; // most code holds no model's answer: nothing to look for
+    for (const identifier of variablesReadIn(e)) {
+      const held = scope().answers.get(identifier.text);
+      if (held && identifier.getStart(sf) >= held.from) for (const c of held.calls) calls.add(c);
+    }
+    return calls;
+  };
+  /** A name now holds what an expression read from a model's answer (added to what it held). */
+  const holdsAnswer = (name: string, from: number, calls: ReadonlySet<string>): void => {
+    if (calls.size === 0) return;
+    const held = scope().answers.get(name);
+    scope().answers.set(name, { from: held ? Math.min(held.from, from) : from, calls: new Set([...(held?.calls ?? []), ...calls]) });
   };
 
   /** Whether an expression reads a name that holds the signed-in identity, or asks for it there. */
@@ -835,7 +887,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         pushSymbol(node, kind, name, q, (node as ts.SignatureDeclaration).parameters.length);
       }
       // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
+      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
       pushed = true;
     }
 
@@ -889,6 +941,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
     // ── Calls ─────────────────────────────────────────────────────────────
     if (ts.isCallExpression(node)) {
+      // JSON.parse(<what a model answered>): the call that answered has its output parsed, validated or not
+      if (isJsonParse(node) && node.arguments[0]) {
+        for (const id of answersReadIn(node.arguments[0])) {
+          const answered = llmCallsById.get(id);
+          if (answered && !answered.schemaValidated) answered.unvalidatedJsonParse = true;
+        }
+      }
       const callee = node.expression;
       const text = chainText(callee);
       const last = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : undefined;
@@ -1100,6 +1159,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       if (!sanitizes(init) && (INPUT_NAME.test(codeText(init, sf)) || readsInput(init))) {
         for (const n of bindingNames(node.name)) scope().tainted.set(n, node.end);
       }
+      // const message = res.choices[0].message: what is read from a model's answer is still its answer
+      const answered = answersReadIn(init);
+      for (const n of bindingNames(node.name)) holdsAnswer(n, node.end, answered);
       // The identity is the auth call's result and what is read straight from it (user, user.id, profile.user_id),
       // never data that merely contains it: rows built with the user's id still name what the request chose
       if (isIdentitySource(init)) {
@@ -1114,9 +1176,18 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && !sanitizes(node.right) && readsInput(node.right)) {
       scope().tainted.set(node.left.text, node.end);
     }
+    // text = res.content, text += chunk.delta: the name holds the answer from here on
+    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.EqualsToken || node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) && ts.isIdentifier(node.left)) {
+      holdsAnswer(node.left.text, node.end, answersReadIn(node.right));
+    }
     // for (const tool of tools): each item of request input is request input
     if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && ts.isVariableDeclarationList(node.initializer) && readsInput(node.expression)) {
       for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) scope().tainted.set(n, d.getStart(sf));
+    }
+    // for await (const chunk of stream): each piece of an answer is the answer
+    if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
+      const answered = answersReadIn(node.expression);
+      for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) holdsAnswer(n, d.getStart(sf), answered);
     }
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text;
@@ -1125,11 +1196,19 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver) && node.arguments.some((a) => readsInput(a))) {
         scope().tainted.set(receiver.text, node.end);
       }
+      if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver)) {
+        for (const a of node.arguments) holdsAnswer(receiver.text, node.end, answersReadIn(a));
+      }
       // tools.map((tool) => …): the callback's item is request input
       const callback = node.arguments[0];
       if (ITERATORS.has(method) && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && readsInput(receiver)) {
         const item = callback.parameters[method === 'reduce' ? 1 : 0];
         if (item) for (const n of bindingNames(item.name)) scope().tainted.set(n, item.getStart(sf));
+      }
+      // toolCalls.map((call) => …), res.then((message) => …): the callback's item is the answer
+      if ((ITERATORS.has(method) || method === 'then') && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) {
+        const item = callback.parameters[method === 'reduce' ? 1 : 0];
+        if (item) for (const n of bindingNames(item.name)) holdsAnswer(n, item.getStart(sf), answersReadIn(receiver));
       }
       // A query through a privileged client, read once at the outermost call of its chain
       const root = rootIdentifier(node.expression);

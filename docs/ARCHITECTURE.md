@@ -45,7 +45,11 @@ is `generated`, whatever its name.
   arguments of a query through a client created with a service-role key (and
   whether one comes from the signed-in identity, an auth call's result, or
   the function checks ownership: it compares a value with that identity, or
-  made an earlier privileged query tied to the user).
+  made an earlier privileged query tied to the user). A model's answer is
+  followed the same way, from its call to `JSON.parse` (the names that hold
+  it, loops and callbacks over it, a stream's chunks added up): the call
+  whose answer is parsed is the one that parses model output, not every call
+  that shares a function with some `JSON.parse`.
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported).

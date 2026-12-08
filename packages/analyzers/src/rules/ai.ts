@@ -78,7 +78,7 @@ export const aiRules: Rule[] = [
     category: 'ai_quality',
     severity: 'medium',
     precision: 0.7,
-    basis: 'AST + function text: JSON.parse/json.loads on the response path with no schema validation (zod/pydantic/structured outputs) in the same function',
+    basis: 'AST: the answer of a model call is followed to JSON.parse (TypeScript and JavaScript: through the names that hold it, loops and callbacks over it, and a stream\'s chunks added up; a call that only shares a function with a JSON.parse of something else is not flagged), or the call shares a function with json.loads (Python), with no schema validation (zod, pydantic, structured outputs) in the same function',
     rationale: 'Models return malformed or off-schema JSON a small but non-zero fraction of the time. Unvalidated, that becomes runtime errors or silently wrong data downstream.',
     fix: 'Validate model output with a schema (zod `safeParse`, pydantic, or the provider\'s structured-output mode) and handle validation failures (retry with the error, or fall back).',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
