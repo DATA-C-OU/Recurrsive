@@ -30,8 +30,8 @@ export const RecurrsiveConfigSchema = z.object({
   /** What `analyze` writes, and where. */
   output: z
     .object({
-      /** Report format analyze writes (`--format` overrides; HTML: `recurrsive report --format html`). */
-      format: z.enum(['json', 'markdown', 'sarif']).default('markdown'),
+      /** Format of the report analyze writes (`--format` overrides): the one report, as `recurrsive report` prints it. */
+      format: z.enum(['markdown', 'html', 'json', 'sarif']).default('markdown'),
       /** Output directory, relative to the project root: results, reports and graph.db. */
       directory: z.string().default('.recurrsive'),
     })

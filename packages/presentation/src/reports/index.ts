@@ -1,127 +1,74 @@
 /**
  * @module @recurrsive/presentation/reports
  *
- * Report factory and barrel export.
+ * One report of an analysis, in the format asked for. Every surface calls
+ * {@link generateReport} with what it knows of the analysis
+ * ({@link ReportInput}); Markdown, HTML and JSON render the one
+ * {@link AnalysisReport} built from it, SARIF lists its open opportunities
+ * for code scanning.
  *
  * @packageDocumentation
  */
 
-import type { Opportunity, MaturityScore, ProjectBrief } from '@recurrsive/core';
-import { generateMarkdownReport, type MarkdownReportOptions } from './markdown.js';
-import { generateHtmlReport, type HtmlReportOptions } from './html.js';
-import { generateJsonReport, type JsonReportOptions } from './json.js';
-import { generateSarifReport, type SarifReportOptions } from './sarif.js';
+import { exportToSarif } from '@recurrsive/opportunities';
+import { buildReport, type AnalysisReport, type ReportInput } from './model.js';
+import { renderMarkdown } from './markdown.js';
+import { renderHtml } from './html.js';
+import type { ReportSection } from './sections.js';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+export const REPORT_FORMATS = ['markdown', 'html', 'json', 'sarif'] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
-/** Supported report formats. */
-export type ReportFormat = 'markdown' | 'html' | 'json' | 'sarif';
+/** How a report in each format is saved and served. */
+export const REPORT_FILE_TYPES: Readonly<Record<ReportFormat, { extension: string; contentType: string }>> = {
+  markdown: { extension: 'md', contentType: 'text/markdown; charset=utf-8' },
+  html: { extension: 'html', contentType: 'text/html; charset=utf-8' },
+  json: { extension: 'json', contentType: 'application/json; charset=utf-8' },
+  sarif: { extension: 'sarif', contentType: 'application/sarif+json; charset=utf-8' },
+};
 
-/** Unified report generation options. */
 export interface ReportOptions {
-  /** Report title. */
-  title?: string;
-  /** Overall health score (0–100). */
-  healthScore?: number;
-  /** Maturity scores per dimension. */
-  maturityScores?: MaturityScore[];
-  /** Maximum number of detailed items to show. */
-  maxItems?: number;
-  /** Whether to include action items (markdown only). */
-  includeActionItems?: boolean;
-  /** Whether to include evidence (JSON only, default: true). */
-  includeEvidence?: boolean;
-  /** Whether to pretty-print output (JSON only, default: true). */
-  prettyPrint?: boolean;
-  /** The model's brief of the analysis (Markdown and HTML show it; JSON carries it). */
-  brief?: ProjectBrief;
+  /** Only these parts of the report (default: all). SARIF always lists the open opportunities. */
+  sections?: readonly ReportSection[];
+  /** Markdown and HTML: how many open opportunities to show in detail (default: all; the table lists every one). */
+  limit?: number;
 }
 
-// ---------------------------------------------------------------------------
-// Factory
-// ---------------------------------------------------------------------------
+/** The parts of the report object a JSON rendering keeps for `sections`. */
+function jsonOf(report: AnalysisReport, sections?: readonly ReportSection[]): Partial<AnalysisReport> {
+  if (!sections) return report;
+  const { health, findings, opportunities, brief, coverage, ...head } = report;
+  return {
+    ...head,
+    ...(sections.includes('health') ? { coverage, health } : {}),
+    ...(sections.includes('findings') ? { coverage, findings } : {}),
+    ...(sections.includes('opportunities') ? { opportunities, brief } : {}),
+  };
+}
 
-/**
- * Generate a report in the specified format.
- *
- * @param opportunities - Array of opportunities to report on
- * @param format - Output format ('markdown', 'html', 'json', or 'sarif')
- * @param options - Report configuration options
- * @returns The formatted report string
- * @throws {Error} If the format is unsupported
- *
- * @example
- * ```ts
- * const markdown = generateReport(opportunities, 'markdown', {
- *   healthScore: 78,
- *   title: 'Sprint Review',
- * });
- *
- * const sarif = generateReport(opportunities, 'sarif');
- * const json = generateReport(opportunities, 'json', { prettyPrint: false });
- * ```
- */
-export function generateReport(
-  opportunities: readonly Opportunity[],
-  format: ReportFormat,
-  options: ReportOptions = {},
-): string {
+/** The report of an analysis in `format`. Deterministic: the same input gives the same text. */
+export function generateReport(input: ReportInput, format: ReportFormat, options: ReportOptions = {}): string {
+  if (format === 'sarif') {
+    // The one SARIF implementation: open opportunities, in rank order
+    const report = buildReport(input);
+    const byId = new Map(input.opportunities.map((o) => [o.id, o]));
+    return exportToSarif(report.opportunities.open.map((o) => byId.get(o.id)!));
+  }
+  const report = buildReport(input);
   switch (format) {
-    case 'markdown': {
-      const mdOpts: MarkdownReportOptions = {
-        title: options.title,
-        healthScore: options.healthScore,
-        maturityScores: options.maturityScores,
-        maxDetailedOpportunities: options.maxItems,
-        includeActionItems: options.includeActionItems,
-        ...(options.brief ? { brief: options.brief } : {}),
-      };
-      return generateMarkdownReport(opportunities, mdOpts);
-    }
-    case 'html': {
-      const htmlOpts: HtmlReportOptions = {
-        title: options.title,
-        healthScore: options.healthScore,
-        maturityScores: options.maturityScores,
-        maxCards: options.maxItems,
-        ...(options.brief ? { brief: options.brief } : {}),
-      };
-      return generateHtmlReport(opportunities, htmlOpts);
-    }
-    case 'json': {
-      const jsonOpts: JsonReportOptions = {
-        title: options.title,
-        healthScore: options.healthScore,
-        maturityScores: options.maturityScores,
-        maxItems: options.maxItems,
-        includeEvidence: options.includeEvidence,
-        prettyPrint: options.prettyPrint,
-        ...(options.brief ? { brief: options.brief } : {}),
-      };
-      return generateJsonReport(opportunities, jsonOpts);
-    }
-    case 'sarif': {
-      const sarifOpts: SarifReportOptions = {
-        title: options.title,
-        maxItems: options.maxItems,
-      };
-      return generateSarifReport(opportunities, sarifOpts);
-    }
+    case 'markdown':
+      return renderMarkdown(report, options.sections, options.limit);
+    case 'html':
+      return renderHtml(report, options.sections, options.limit);
+    case 'json':
+      return `${JSON.stringify(jsonOf(report, options.sections), null, 2)}\n`;
     default: {
-      const _exhaustive: never = format;
-      throw new Error(`Unsupported report format: ${String(_exhaustive)}`);
+      const unsupported: never = format;
+      throw new Error(`Unsupported report format: ${String(unsupported)}`);
     }
   }
 }
 
-// Re-exports
-export { generateMarkdownReport } from './markdown.js';
-export type { MarkdownReportOptions } from './markdown.js';
-export { generateHtmlReport } from './html.js';
-export type { HtmlReportOptions } from './html.js';
-export { generateJsonReport } from './json.js';
-export type { JsonReportOptions } from './json.js';
-export { generateSarifReport } from './sarif.js';
-export type { SarifReportOptions } from './sarif.js';
+export { buildReport } from './model.js';
+export type { AnalysisReport, ReportBrief, ReportInput, ReportOpportunity } from './model.js';
+export { REPORT_SECTIONS, type ReportSection } from './sections.js';

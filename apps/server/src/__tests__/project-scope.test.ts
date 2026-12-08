@@ -182,8 +182,11 @@ describe('several projects on one server', () => {
     expect(decide.json().code).toBe('NO_ANALYSIS');
   });
 
-  it('a SARIF export is the opportunities, and says so', async () => {
-    const opportunities = (await opportunityIds(A.id)).length;
+  it('a SARIF export is the open opportunities, and says so', async () => {
+    const res = await get(`/api/v1/opportunities?limit=200&status=open&project=${A.id}`);
+    const opportunities = (res.json().data as unknown[]).length;
+    // Closed ones are not in it, and not counted in it
+    expect(opportunities).toBeLessThan((await opportunityIds(A.id)).length);
     const sarif = await app.inject({ method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth, payload: { format: 'sarif', scope: 'all' } });
     expect(sarif.statusCode, sarif.body).toBe(201);
     expect(sarif.json().data).toMatchObject({ format: 'sarif', scope: 'opportunities', record_count: opportunities });

@@ -36,7 +36,7 @@ export const securityRules: Rule[] = [
       const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));
       return [
         ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => `${s.kind.replace(/_/g, ' ')} ${s.preview}`).join(', ')}.`),
-        ...perFile(weak, (file, l) => `${file} assigns ${l.length} literal value(s) to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
+        ...perFile(weak, (file, l) => `${file} assigns ${plural(l.length, 'literal value')} to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
           () => ({ severity: 'high', confidence: 0.6 })),
       ].map((h) => ({ ...h, key: `${h.key}:${h.severity ?? 'critical'}` }));
     },
@@ -68,7 +68,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       dangerous(['child_process_exec'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${l.length} shell command(s) in ${file} are built dynamically.`,
+      (file, l) => `${plural(l.length, 'shell command')} in ${file} ${l.length === 1 ? 'is' : 'are'} built dynamically.`,
       (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'critical', confidence: 0.85 } : {}),
     ),
   },
@@ -84,7 +84,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 2 },
     check: (facts, ix) => perFile(
       dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${l.length} dynamic evaluation(s) in ${file}.`,
+      (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.`,
     ),
   },
   {
@@ -99,7 +99,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       dangerous(['inner_html', 'dangerously_set_inner_html'], () => true)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${l.length} HTML injection point(s) in ${file}.`,
+      (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.`,
       (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'high', confidence: 0.8 } : {}),
     ),
   },
@@ -145,7 +145,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
     check: (facts) => facts.ci.filter((c) => c.unpinnedActions.length > 0).map((c) => ({
       key: c.path,
-      message: `${c.path} uses ${c.unpinnedActions.length} third-party action(s) by tag: ${c.unpinnedActions.map((a) => a.ref).join(', ')}.`,
+      message: `${c.path} uses ${plural(c.unpinnedActions.length, 'third-party action')} by tag: ${c.unpinnedActions.map((a) => a.ref).join(', ')}.`,
       locations: c.unpinnedActions.map((a) => ({ file: c.path, line: a.line, column: 1 })),
     })),
   },

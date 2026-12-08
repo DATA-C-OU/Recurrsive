@@ -23,6 +23,7 @@ import type {
   ProjectInfo,
 } from '@recurrsive/core';
 import { createLogger, nowISO } from '@recurrsive/core';
+import type { ReportInput } from '@recurrsive/presentation';
 
 const logger = createLogger({ context: { component: 'mcp:state' } });
 
@@ -55,6 +56,8 @@ export interface AnalysisCache {
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
   brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
+  /** The commit analysed, when the project is a git work tree. */
+  commit?: string;
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
@@ -239,6 +242,7 @@ export class ServerState {
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),
       coverage: run.coverage,
+      ...(run.facts.commit ? { commit: run.facts.commit } : {}),
     };
     this.analysisCache = cache;
 
@@ -294,6 +298,20 @@ export class ServerState {
    *
    * @returns The analysis cache or null if no analysis has been run.
    */
+  /** The input of the one report (`@recurrsive/presentation`) of the latest analysis, or null before one. */
+  reportInput(): ReportInput | null {
+    const cache = this.analysisCache;
+    if (!cache || !this.isInitialized()) return null;
+    return {
+      project: { name: this.getProjectInfo().name, commit: cache.commit ?? null },
+      analyzedAt: cache.analyzedAt,
+      findings: cache.findings,
+      opportunities: this.getOpportunities().list(),
+      coverage: cache.coverage,
+      brief: cache.brief ?? null,
+    };
+  }
+
   getAnalysisCache(): AnalysisCache | null {
     return this.analysisCache;
   }

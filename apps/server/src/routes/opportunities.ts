@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/server/routes/opportunities
  *
- * CRUD and export routes for opportunities.
+ * Routes for opportunities: list, detail and decisions.
  *
  * @packageDocumentation
  */
@@ -11,7 +11,6 @@ import { InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@re
 import type { OpportunityManager, Ranking } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
-import type { ExportFormat } from '@recurrsive/opportunities';
 import { createLogger } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
@@ -51,10 +50,6 @@ interface UpdateStatusBody {
   reason?: string;
   /** With "rejected": whether the finding is wrong here (lowers the rule's confidence for this project). */
   false_positive?: boolean;
-}
-
-interface ExportParams {
-  format: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,66 +187,6 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         const message = err instanceof Error ? err.message : String(err);
         logger.error('Failed to update opportunity status', { error: message, id });
         return reply.status(500).send({ error: 'Internal Server Error', message: 'Could not update the opportunity' });
-      }
-    },
-  );
-
-  /**
-   * GET /api/v1/opportunities/export/:format
-   *
-   * Export all opportunities in the specified format (json, markdown, sarif).
-   */
-  app.get<{ Params: ExportParams }>(
-    '/api/v1/opportunities/export/:format',
-    { preHandler: [authMiddleware] },
-    async (request, reply) => {
-      const state = await projectState(request);
-      const { format } = request.params;
-
-      const validFormats = ['json', 'markdown', 'sarif'];
-      if (!validFormats.includes(format)) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: `Invalid format "${format}". Valid values: ${validFormats.join(', ')}`,
-        });
-      }
-
-
-      const manager = state.getOpportunities();
-
-      try {
-        const exported = manager.export(format as ExportFormat);
-
-        const contentTypes: Record<string, string> = {
-          json: 'application/json',
-          markdown: 'text/markdown',
-          sarif: 'application/json',
-        };
-
-        const fileExtensions: Record<string, string> = {
-          json: 'json',
-          markdown: 'md',
-          sarif: 'sarif.json',
-        };
-
-        const contentType = contentTypes[format] ?? 'text/plain';
-        const ext = fileExtensions[format] ?? 'txt';
-
-        return reply
-          .status(200)
-          .header('Content-Type', contentType)
-          .header(
-            'Content-Disposition',
-            `attachment; filename="opportunities.${ext}"`,
-          )
-          .send(exported);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to export opportunities', { error: message, format });
-        return reply.status(500).send({
-          error: 'Export failed',
-          message,
-        });
       }
     },
   );

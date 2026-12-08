@@ -21,7 +21,7 @@
 
 import { existsSync } from 'node:fs';
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
@@ -29,7 +29,7 @@ import { analyzeProject, describeCoverage, isConclusive, productionEstimators, r
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
-import type { ExportFormat } from '@recurrsive/opportunities';
+import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { loadConfig } from '../config/loader.js';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
@@ -50,7 +50,7 @@ export function registerAnalyzeCommand(program: Command): void {
     .command('analyze')
     .description('Analyze a project: facts → knowledge graph → findings → ranked opportunities')
     .argument('[path]', 'Path to analyze', '.')
-    .option('--format <format>', 'Report format: markdown, json, sarif (default: output.format in the config, else markdown)')
+    .option('--format <format>', `Report format: ${REPORT_FORMATS.join(', ')} (default: output.format in the config, else markdown)`)
     .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: analyzers.enabled minus analyzers.disabled in the config, else all)')
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
     .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity, or if an analyzer failed')
@@ -67,9 +67,10 @@ export function registerAnalyzeCommand(program: Command): void {
         process.exit(1);
       }
       const { config, projectRoot } = await loadConfig({ cwd: projectPath });
-      const format = (opts.format ?? config.output.format) as ExportFormat;
-      if (!['markdown', 'json', 'sarif'].includes(format)) {
-        error(`Unknown format "${format}"${opts.format ? '' : ' (output.format in the config)'}. Use markdown, json or sarif.`);
+      const requested = opts.format ?? config.output.format;
+      const format = REPORT_FORMATS.find((f) => f === requested);
+      if (!format) {
+        error(`Unknown format "${requested}"${opts.format ? '' : ' (output.format in the config)'}. Use ${REPORT_FORMATS.join(', ')}.`);
         process.exit(1);
       }
       const selection = selectAnalyzers(opts.analyzers, config.analyzers.enabled, config.analyzers.disabled);
@@ -197,9 +198,16 @@ export function registerAnalyzeCommand(program: Command): void {
       // One line per run, read by `recurrsive timeline`.
       await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
 
-      const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
-      const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${ext}`);
-      await writeFile(reportPath, manager.export(format), 'utf-8');
+      // The one report of this analysis, as `recurrsive report` and the server render it
+      const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${REPORT_FILE_TYPES[format].extension}`);
+      await mkdir(dirname(reportPath), { recursive: true });
+      await writeFile(reportPath, generateReport({
+        project: { name: facts.name, commit: facts.commit ?? null },
+        analyzedAt: run.startedAt,
+        findings,
+        opportunities,
+        coverage: run.coverage,
+      }, format), 'utf-8');
       success(`Report saved to ${dim(reportPath)}`);
 
       // ── Summary ───────────────────────────────────────────────────────

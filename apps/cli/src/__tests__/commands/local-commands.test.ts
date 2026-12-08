@@ -79,22 +79,27 @@ describe('commands on real analyze output', () => {
     expect(shell).toEqual({ rule: 'security.shell-command-from-input', before: 1, after: 0 });
   });
 
-  it('report renders the same opportunities as analyze, labelled as opportunities', async () => {
+  it('report prints the one report, the same text as the file analyze wrote, and nothing else', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
-    const out = join(root, 'report.md');
-    expect((await run(dir, 'report', '--output', out)).exitCode).toBe(0);
-    const md = await readFile(out, 'utf-8');
-    expect(md).toContain(`**Total Opportunities:** ${opps.length}`);
-    expect(md).not.toContain('Total Findings');
+    const open = opps.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status));
+    const written = await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf-8');
+    const printed = await run(dir, 'report');
+    expect(printed.exitCode).toBe(0);
+    // Standard output holds the report alone: no banner, no summary, no next steps
+    expect(printed.output.trim()).toBe(written.trim());
+    expect(written).toMatch(/^# Recurrsive report: sample-app\n/);
+    expect(written).toContain(`## Open opportunities (${open.length})`);
+    expect(written).toMatch(/\*\*Health index \d+\/100 \((initial|developing|defined|managed|optimizing)\)\.\*\* All \d+ rules ran\./);
 
-    expect((await run(dir, 'report', '--format', 'html')).exitCode).toBe(0);
-    const html = await readFile(join(dir, '.recurrsive', 'reports', 'report.html'), 'utf-8');
-    expect(html).toContain('<div class="stat-label">Opportunities</div>');
-    expect(html).not.toContain('Total Findings');
-
-    expect((await run(dir, 'report', '--format', 'sarif')).exitCode).toBe(0);
-    const sarif = await readJson<{ runs: Array<{ results: unknown[] }> }>(join(dir, '.recurrsive', 'reports', 'report.sarif.json'));
-    expect(sarif.runs[0]!.results.length).toBeGreaterThan(0);
+    // Every format, to a file
+    const page = join(root, 'report.html');
+    expect((await run(dir, 'report', '--format', 'html', '--output', page)).exitCode).toBe(0);
+    expect(await readFile(page, 'utf-8')).toContain('<h1>Recurrsive report: sample-app</h1>');
+    const sarif = JSON.parse((await run(dir, 'report', '--format', 'sarif')).output) as { runs: Array<{ results: Array<{ properties: { opportunityId: string } }> }> };
+    expect(new Set(sarif.runs[0]!.results.map((r) => r.properties.opportunityId)).size).toBe(open.length);
+    const json = JSON.parse((await run(dir, 'report', '--format', 'json')).output) as { report: string; opportunities: { open: unknown[] } };
+    expect(json.report).toBe('recurrsive-analysis');
+    expect(json.opportunities.open).toHaveLength(open.length);
   });
 
   it('policy check evaluates every open opportunity in opportunities.json, with one meaning of "passed"', async () => {
@@ -136,7 +141,7 @@ describe('commands on real analyze output', () => {
   it('a command that could not do what was asked exits with 1', async () => {
     for (const args of [
       ['opportunities', '--detail', 'no-such-opportunity'],
-      ['opportunities', '--export', 'xml'],
+      ['report', '--format', 'xml'],
       ['snapshot', 'import', join(root, 'no-such-snapshot.json')],
     ]) {
       const { exitCode, output } = await run(dir, ...args);

@@ -29,6 +29,7 @@ import {
   EntityTypeSchema, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
+import { buildReport } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
 
@@ -193,13 +194,17 @@ export function registerAnalyzeTools(server: McpServer): void {
 
         const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url);
 
+        // The one report's model: open opportunities in rank order, closed ones counted apart
+        const input = state.reportInput();
+        const report = input ? buildReport(input) : null;
+        const closedCount = report ? Object.values(report.opportunities.closed).reduce((a, b) => a + b, 0) : 0;
         const summary = [
           `# Analysis Complete`,
           '',
           `**Project:** ${path}`,
           `**Duration:** ${(cache.durationMs / 1000).toFixed(1)}s`,
           `**Findings:** ${cache.findings.length}`,
-          `**Opportunities:** ${cache.opportunities.length}`,
+          `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
           `**Analyzed at:** ${cache.analyzedAt}`,
           ...(cache.production ? ['', ...productionLines(cache.production)] : []),
           ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
@@ -225,11 +230,12 @@ export function registerAnalyzeTools(server: McpServer): void {
           summary.push(`- **${category}:** ${plural(count, 'finding')}`);
         }
 
-        if (cache.opportunities.length > 0) {
-          summary.push('', '## Top Opportunities', '');
-          for (const opp of cache.opportunities.slice(0, 5)) {
-            summary.push(`- [${opp.severity.toUpperCase()}] ${opp.title} (${opp.category})`);
+        if (report && report.opportunities.open.length > 0) {
+          summary.push('', '## Top open opportunities', '');
+          for (const opp of report.opportunities.open.slice(0, 5)) {
+            summary.push(`${opp.ranking.rank}. [${opp.severity.toUpperCase()}] ${opp.title} (${opp.category})`);
           }
+          summary.push('', 'Every one, in detail: the `recurrsive://report/latest` resource.');
         }
 
         // Compute health score

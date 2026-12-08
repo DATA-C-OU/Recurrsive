@@ -13,7 +13,8 @@ import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import type { EntityType } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
-import { generateReport } from '@recurrsive/presentation';
+import { buildReport, generateReport, type ReportSection } from '@recurrsive/presentation';
+import { reportInputOf } from '../report.js';
 import { coverageReport } from '@recurrsive/engine';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -76,10 +77,6 @@ function csv(rows: Array<Array<string | number | null | undefined>>): string {
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-function mdCell(value: string | number | null | undefined): string {
-  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-}
-
 function firstLocation(locations: ReadonlyArray<{ file: string; start_line?: number }>): string {
   const l = locations[0];
   return l ? `${l.file}${l.start_line ? `:${l.start_line}` : ''}` : '';
@@ -104,9 +101,15 @@ function exportData(state: ServerState, filters: Filters = {}) {
   };
 }
 
-function recordCount(data: NonNullable<ReturnType<typeof exportData>>, format: ExportFormat, scope: ExportScope): number {
-  // SARIF holds the opportunities (one result per location), whatever else was analysed
-  if (format === 'sarif') return data.opportunities.length;
+/** Formats that are the one report of the analysis (`@recurrsive/presentation`), not a data export. */
+const REPORT_EXPORTS: ReadonlySet<ExportFormat> = new Set(['markdown', 'sarif']);
+
+/** The report sections an export scope asks for. */
+function sectionsOf(scope: ExportScope): ReportSection[] | undefined {
+  return scope === 'all' ? undefined : [scope];
+}
+
+function recordCount(data: NonNullable<ReturnType<typeof exportData>>, scope: ExportScope): number {
   const health = data.health ? 1 : 0;
   return scope === 'findings' ? data.findings.length
     : scope === 'opportunities' ? data.opportunities.length
@@ -117,12 +120,9 @@ function recordCount(data: NonNullable<ReturnType<typeof exportData>>, format: E
 /** A dimension none of whose rules ran: said, never scored. */
 const NOT_MEASURED = 'not measured';
 
-function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: ExportFormat, scope: ExportScope): string {
+/** A data export: the analysis's records, filtered, as JSON or CSV. */
+function renderData(data: NonNullable<ReturnType<typeof exportData>>, format: 'json' | 'csv', scope: ExportScope): string {
   const wants = (s: Exclude<ExportScope, 'all'>) => scope === 'all' || scope === s;
-  if (format === 'sarif') {
-    // The one SARIF writer (validated against the OASIS 2.1.0 schema): results per opportunity location
-    return generateReport(data.opportunities, 'sarif', { title: `Recurrsive: ${data.project}` });
-  }
   if (format === 'json') {
     return JSON.stringify({
       project: data.project,
@@ -132,35 +132,19 @@ function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: 
       ...(wants('health') ? { health: data.health } : {}),
     }, null, 2);
   }
-  if (format === 'csv') {
-    const parts: string[] = [];
-    if (wants('findings')) {
-      parts.push(csv([['id', 'title', 'severity', 'category', 'rule', 'confidence', 'location', 'occurrences'],
-        ...data.findings.map((f) => [f.id, f.title, f.severity, f.category, f.tags[0] ?? '', f.confidence, firstLocation(f.locations), f.locations.length])]));
-    }
-    if (wants('opportunities')) {
-      parts.push(csv([['id', 'title', 'severity', 'category', 'status', 'rule', 'confidence', 'occurrences', 'effort_hours'],
-        ...data.opportunities.map((o) => [o.id, o.title, o.severity, o.category, o.status, o.tags?.[0] ?? '', o.confidence, o.locations.length, o.effort?.estimated_hours ?? ''])]));
-    }
-    if (wants('health') && data.health) {
-      parts.push(csv([['dimension', 'score'], ['overall', data.health.overall], ...data.health.dimensions.map((d) => [d.dimension, d.score ?? NOT_MEASURED])]));
-    }
-    return parts.join('\r\n');
-  }
-  const lines = [`# ${mdCell(data.project)}: ${scope === 'all' ? 'findings, opportunities and health' : scope}`, '', `Analysis of ${data.analyzedAt}.`, ''];
+  const parts: string[] = [];
   if (wants('findings')) {
-    lines.push('## Findings', '', '| Severity | Title | Category | Location |', '|---|---|---|---|',
-      ...data.findings.map((f) => `| ${f.severity} | ${mdCell(f.title)} | ${f.category} | ${mdCell(firstLocation(f.locations))} |`), '');
+    parts.push(csv([['id', 'title', 'severity', 'category', 'rule', 'confidence', 'location', 'occurrences'],
+      ...data.findings.map((f) => [f.id, f.title, f.severity, f.category, f.tags[0] ?? '', f.confidence, firstLocation(f.locations), f.locations.length])]));
   }
   if (wants('opportunities')) {
-    lines.push('## Opportunities', '', '| Severity | Title | Status | Occurrences |', '|---|---|---|---|',
-      ...data.opportunities.map((o) => `| ${o.severity} | ${mdCell(o.title)} | ${o.status} | ${o.locations.length} |`), '');
+    parts.push(csv([['id', 'title', 'severity', 'category', 'status', 'rule', 'confidence', 'occurrences', 'effort_hours'],
+      ...data.opportunities.map((o) => [o.id, o.title, o.severity, o.category, o.status, o.tags?.[0] ?? '', o.confidence, o.locations.length, o.effort?.estimated_hours ?? ''])]));
   }
   if (wants('health') && data.health) {
-    lines.push('## Health', '', `Overall: ${data.health.overall}`, '', data.health.coverage.summary, '', '| Dimension | Score |', '|---|---|',
-      ...data.health.dimensions.map((d) => `| ${d.dimension} | ${d.score ?? NOT_MEASURED} |`), '');
+    parts.push(csv([['dimension', 'score'], ['overall', data.health.overall], ...data.health.dimensions.map((d) => [d.dimension, d.score ?? NOT_MEASURED])]));
   }
-  return lines.join('\n');
+  return parts.join('\r\n');
 }
 
 /** Exports kept (oldest trimmed with their content). */
@@ -232,8 +216,30 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
+      const filtered = !!filters && Object.values(filters).some((v) => v !== undefined && v !== '');
+      if (REPORT_EXPORTS.has(format) && filtered) {
+        return reply.status(400).send({
+          error: 'Invalid filters',
+          message: 'A Markdown or SARIF export is the report of the whole analysis (its health index is computed from every finding). Filters apply to the json and csv data exports.',
+        });
+      }
+
       const data = exportData(state, filters ?? {});
       if (!data) return sendNoAnalysis(reply);
+      let content: string;
+      let count: number;
+      if (REPORT_EXPORTS.has(format)) {
+        const input = await reportInputOf(state);
+        if (!input) return sendNoAnalysis(reply);
+        content = generateReport(input, format === 'sarif' ? 'sarif' : 'markdown', format === 'sarif' ? {} : { sections: sectionsOf(scope) });
+        const report = buildReport(input);
+        // What the file holds: the open opportunities for SARIF; the parts asked for otherwise
+        count = format === 'sarif' ? report.opportunities.open.length
+          : (scope === 'all' || scope === 'findings' ? report.findings.total : 0) + (scope === 'all' || scope === 'opportunities' ? report.opportunities.open.length : 0) + (scope === 'all' || scope === 'health' ? 1 : 0);
+      } else {
+        content = renderData(data, format === 'json' ? 'json' : 'csv', scope);
+        count = recordCount(data, scope);
+      }
       const exportId = `exp_${generateId().slice(0, 8)}`;
       const record: ExportRecord = {
         export_id: exportId,
@@ -242,12 +248,12 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
         scope: format === 'sarif' ? 'opportunities' : scope,
         status: 'completed',
         download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount(data, format, scope),
+        record_count: count,
         generated_at: nowISO(),
         ...(filters && Object.keys(filters).length > 0 ? { filters: filters as Record<string, string> } : {}),
         project: { id: state.getProjectId(), name: data.project },
       };
-      await saveExport(record, renderExport(data, format, scope));
+      await saveExport(record, content);
       logger.info(`Export created: ${exportId} (${format}/${scope})`);
 
       return reply.status(201).send({ data: record });
@@ -309,54 +315,10 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
   });
 
   /**
-   * GET /api/v1/export/findings/:format
-   *
-   * Direct download of findings in the specified format. Supported
-   * formats: `json`, `csv`, `markdown`. The dashboard's report page
-   * uses these for one-click download buttons.
-   */
-  app.get<{ Params: { format: string } }>(
-    '/api/v1/export/findings/:format',
-    { preHandler: [authMiddleware] },
-    async (request, reply) => {
-      const { format } = request.params;
-
-      if (!VALID_FORMATS.includes(format as ExportFormat)) {
-        return reply.status(400).send({
-          error: 'Invalid format',
-          message: `Format must be one of: ${VALID_FORMATS.join(', ')}`,
-          valid_formats: VALID_FORMATS,
-        });
-      }
-
-      const data = exportData(await projectState(request));
-      if (!data) return sendNoAnalysis(reply);
-      const content = renderExport(data, format as ExportFormat, 'findings');
-      const ext = format === 'markdown' ? 'md' : format;
-
-      const contentTypes: Record<string, string> = {
-        json: 'application/json; charset=utf-8',
-        csv: 'text/csv; charset=utf-8',
-        markdown: 'text/markdown; charset=utf-8',
-        sarif: 'application/sarif+json; charset=utf-8',
-      };
-
-      return reply
-        .header('Content-Type', contentTypes[format] ?? 'application/octet-stream')
-        .header(
-          'Content-Disposition',
-          `attachment; filename="recurrsive-findings.${ext}"`,
-        )
-        .send(content);
-    },
-  );
-
-  /**
    * GET /api/v1/export/graph/:format
    *
-   * Direct download of graph data in the specified format. Supported
-   * formats: `json`, `csv`, `graphml`. The dashboard's report page
-   * uses these for one-click download buttons.
+   * The project's knowledge graph (entities and relationships) as `json`,
+   * `csv` or `graphml`, for other graph tools.
    */
   app.get<{ Params: { format: string } }>(
     '/api/v1/export/graph/:format',
@@ -505,52 +467,6 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
     },
   );
 
-  /**
-   * GET /api/v1/export/report
-   *
-   * Generate a comprehensive report and return metadata with download URL.
-   * Accepts optional `format` query param (json, csv, markdown; default: markdown).
-   */
-  app.get<{ Querystring: { format?: string } }>(
-    '/api/v1/export/report',
-    async (request, reply) => {
-      const state = await projectState(request);
-      const format = (request.query.format ?? 'markdown') as ExportFormat;
-
-      if (!VALID_FORMATS.includes(format)) {
-        return reply.status(400).send({
-          error: 'Invalid format',
-          message: `Format must be one of: ${VALID_FORMATS.join(', ')}`,
-          valid_formats: VALID_FORMATS,
-        });
-      }
-
-      const data = exportData(state);
-      if (!data) return sendNoAnalysis(reply);
-      const exportId = `rpt_${generateId().slice(0, 8)}`;
-      const generatedAt = nowISO();
-      const record: ExportRecord = {
-        export_id: exportId,
-        format,
-        scope: format === 'sarif' ? 'opportunities' : 'all',
-        status: 'completed',
-        download_url: `/api/v1/export/${exportId}/download`,
-        record_count: recordCount(data, format, 'all'),
-        generated_at: generatedAt,
-        project: { id: state.getProjectId(), name: data.project },
-      };
-      await saveExport(record, renderExport(data, format, 'all'));
-      logger.info(`Report generated: ${exportId} (${format})`);
-
-      return reply.status(200).send({
-        data: {
-          report_url: record.download_url,
-          format,
-          generated_at: generatedAt,
-        },
-      });
-    },
-  );
 }
 
 /** Escape special XML characters in a string. */

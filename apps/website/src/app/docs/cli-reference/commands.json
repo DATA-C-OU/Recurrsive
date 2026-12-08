@@ -25,7 +25,7 @@
    "options": [
     [
      "--format <format>",
-     "Report format: markdown, json, sarif (default: output.format in the config, else markdown)"
+     "Report format: markdown, html, json, sarif (default: output.format in the config, else markdown)"
     ],
     [
      "--analyzers <list>",
@@ -90,10 +90,6 @@
     [
      "--false-positive",
      "With --reject: the finding is wrong here (lowers the rule's confidence for this project)"
-    ],
-    [
-     "--export <format>",
-     "Export to json/markdown/sarif"
     ],
     [
      "--json",
@@ -165,19 +161,19 @@
   {
    "name": "report",
    "usage": "report [options]",
-   "description": "Generate a report from the latest analysis results",
+   "description": "Print or save the report of the latest analysis",
    "options": [
     [
      "--format <format>",
-     "Report format: markdown, html, sarif, json (default: \"markdown\")"
+     "Report format: markdown, html, json, sarif (default: \"markdown\")"
     ],
     [
      "--output <path>",
-     "Output file path (default: stdout for markdown)"
+     "Write the report to this file (default: standard output)"
     ],
     [
      "--title <title>",
-     "Report title"
+     "Report title (default: \"Recurrsive report: <project>\")"
     ]
    ],
    "subcommands": []

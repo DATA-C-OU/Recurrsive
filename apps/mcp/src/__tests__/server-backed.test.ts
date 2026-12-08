@@ -357,12 +357,17 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
   it('export_report returns the server\'s report in each format', async () => {
     const markdown = await callTool('export_report', { format: 'markdown' });
     expect(markdown.isError).toBe(false);
-    expect(markdown.text).toMatch(/^# Recurrsive Report — /);
+    // The one report every surface renders: titled for the project, the health index with its level and coverage
+    expect(markdown.text).toMatch(/^# Recurrsive report: /);
+    expect(markdown.text).toMatch(/\*\*Health index \d+\/100 \((initial|developing|defined|managed|optimizing)\)\.\*\* All \d+ rules ran\./);
     const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
     expect(sarif.version).toBe('2.1.0');
     expect(sarif.runs[0].results.length).toBeGreaterThan(0);
     const json = JSON.parse((await callTool('export_report', { format: 'json' })).text);
-    expect(json).toEqual(expect.any(Object));
+    expect(json).toMatchObject({ report: 'recurrsive-analysis', version: 1, coverage: { recorded: true, complete: true } });
+    // Closed opportunities are counted apart: the fix verified above is one of them
+    expect(json.opportunities.closed.validated).toBeGreaterThan(0);
+    expect(json.opportunities.open.every((o: { status: string }) => !['validated', 'rejected', 'archived'].includes(o.status))).toBe(true);
   });
 
   it('get_audit_events reads the audit log, which names the MCP server as the client', async () => {

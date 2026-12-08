@@ -1,8 +1,8 @@
 /**
  * @module @recurrsive/opportunities/manager
  *
- * Opportunity lifecycle manager — create, update, filter, persist, and
- * export opportunities.
+ * Opportunity lifecycle manager: create, update, filter and persist
+ * opportunities. A report of them is `generateReport` in `@recurrsive/presentation`.
  *
  * @packageDocumentation
  */
@@ -19,8 +19,6 @@ import type {
 } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
 import { computeScore, rankOpportunities } from './ranking.js';
-import { exportToSarif } from './sarif.js';
-import { exportToMarkdown } from './markdown.js';
 
 // ---------------------------------------------------------------------------
 // Filter types
@@ -37,9 +35,6 @@ export interface OpportunityFilters {
   /** Minimum confidence threshold (0–1). */
   minConfidence?: number;
 }
-
-/** Supported export format. */
-export type ExportFormat = 'json' | 'markdown' | 'sarif';
 
 // ---------------------------------------------------------------------------
 // Manager
@@ -87,7 +82,7 @@ export class InvalidTransitionError extends Error {
 
 /**
  * Manages the full lifecycle of opportunities: creation, status updates,
- * filtering, ranking, persistence, import/export.
+ * filtering, ranking, persistence and import.
  */
 export class OpportunityManager {
   private readonly store = new Map<string, Opportunity>();
@@ -241,30 +236,6 @@ export class OpportunityManager {
 
     this.store.set(id, updated);
     return updated;
-  }
-
-  /**
-   * Export all opportunities in the specified format.
-   *
-   * @param format - Export format: 'json', 'markdown', or 'sarif'
-   * @returns The exported string
-   * @throws {Error} If the format is unsupported
-   */
-  export(format: ExportFormat): string {
-    const all = rankOpportunities(Array.from(this.store.values()));
-
-    switch (format) {
-      case 'json':
-        return JSON.stringify(all, null, 2);
-      case 'markdown':
-        return exportToMarkdown(all);
-      case 'sarif':
-        return exportToSarif(all);
-      default: {
-        const _exhaustive: never = format;
-        throw new Error(`Unsupported export format: ${String(_exhaustive)}`);
-      }
-    }
   }
 
   /**

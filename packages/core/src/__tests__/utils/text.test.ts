@@ -30,8 +30,23 @@ describe('every count a person reads', () => {
     'policies', 'accounts', 'symbols', 'endpoints',
   ];
   const COUNT_BEFORE_NOUN = new RegExp(`\\$\\{[^}]*\\}(?: (?:open|closed|new|more))? (?:${NOUNS.join('|')})\\b`);
-  /** "3 finding(s)": the reader does the work the code should. */
-  const HEDGED_PLURAL = /\$\{[^}]*\} [a-z]+\(s\)/;
+  /** "3 finding(s)": the reader does the work the code should. Looked for in the text of string literals only; "http(s)" names two schemes. */
+  const HEDGED_PLURAL = /[a-z](?<!\bhttp)\(s\)/;
+
+  /** The literal text of the strings on a line ('…', "…", `…` with each `${…}` taken out). */
+  function stringText(line: string): string {
+    const texts: string[] = [];
+    for (const m of line.matchAll(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g)) {
+      let text = m[0].slice(1, -1);
+      // Nested expressions first: take out innermost ${…} until none is left
+      for (let previous = ''; previous !== text; ) {
+        previous = text;
+        text = text.replace(/\$\{[^{}]*\}/g, ' ');
+      }
+      texts.push(text);
+    }
+    return texts.join(' ');
+  }
   const LOG = /\b\w*[lL]ogger\.(?:info|warn|error|debug)\(/;
 
   /** Lines where the count is never 1, with why. Matched by file and a piece of the line. */
@@ -71,7 +86,7 @@ describe('every count a person reads', () => {
       const rel = relative(ROOT, file);
       const lines = readFileSync(file, 'utf8').split('\n');
       lines.forEach((line, i) => {
-        if (/^\s*(\/\/|\*|\/\*)/.test(line) || !(COUNT_BEFORE_NOUN.test(line) || HEDGED_PLURAL.test(line))) return;
+        if (/^\s*(\/\/|\*|\/\*)/.test(line) || !(COUNT_BEFORE_NOUN.test(line) || HEDGED_PLURAL.test(stringText(line)))) return;
         if (LOG.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n'))) return;
         if (NEVER_ONE.some((a) => a.file === rel && line.includes(a.text))) return;
         offending.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`);

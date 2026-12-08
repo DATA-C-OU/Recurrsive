@@ -15,6 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
 import { analyzeProject, scoreFindings } from '@recurrsive/engine';
+import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
 
@@ -121,10 +122,14 @@ describe('local tools on a real analysis', () => {
     }
   });
 
-  it('the local resources render the run', async () => {
+  it('the local resources render the run, as parts of the one report', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
-    expect(await read('recurrsive://health/latest')).toMatch(new RegExp(`\\*\\*Health index:\\*\\* ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`));
-    expect(await read('recurrsive://opportunities/top')).toMatch(/^# Top \d+ Opportunities/);
+    const input = state.reportInput()!;
+    // Each resource is the report every surface renders, or a part of it
+    expect(await read('recurrsive://report/latest')).toBe(generateReport(input, 'markdown'));
+    expect(await read('recurrsive://health/latest')).toBe(generateReport(input, 'markdown', { sections: ['health', 'findings'] }));
+    expect(await read('recurrsive://opportunities/top')).toBe(generateReport(input, 'markdown', { sections: ['opportunities'], limit: 10 }));
+    expect(await read('recurrsive://health/latest')).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`);
     expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
     expect(await read('recurrsive://policies/active')).toContain('## Compliance Summary');
   });

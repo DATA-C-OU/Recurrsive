@@ -18,9 +18,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { generateId, nowISO, createLogger } from '@recurrsive/core';
-import { generateReport } from '@recurrsive/presentation';
+import { generateId, nowISO, createLogger, plural } from '@recurrsive/core';
+import { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
+import { reportInputOf } from '../report.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { projects } from '../project-states.js';
@@ -34,16 +34,6 @@ const logger = createLogger({ context: { module: 'scheduling' } });
 // Types
 // ---------------------------------------------------------------------------
 
-export const REPORT_FORMATS = ['html', 'markdown', 'json', 'sarif'] as const;
-type ReportFormat = (typeof REPORT_FORMATS)[number];
-
-const CONTENT_TYPE: Record<ReportFormat, { type: string; ext: string }> = {
-  html: { type: 'text/html; charset=utf-8', ext: 'html' },
-  markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
-  json: { type: 'application/json; charset=utf-8', ext: 'json' },
-  sarif: { type: 'application/sarif+json; charset=utf-8', ext: 'sarif' },
-};
-
 interface ScheduledReport {
   id: string;
   name: string;
@@ -52,10 +42,7 @@ interface ScheduledReport {
   schedule: string;
   timezone: 'UTC';
   formats: ReportFormat[];
-  /** Analyzer IDs whose opportunities the report includes (empty = all). */
-  analyzers: string[];
-  includeExecutiveSummary: boolean;
-  /** The project reported on (its id). */
+  /** The project reported on (its id). Each report is the one report of its latest analysis. */
   projectId: string;
   /** Re-analyse the project's repository before writing the report, so it reflects the code as it is now. */
   reanalyze: boolean;
@@ -101,8 +88,6 @@ export const MIN_INTERVAL_MINUTES = 15;
 /** Schedules on one server. */
 export const MAX_SCHEDULES = 50;
 
-const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
-const RULES_BY_ANALYZER = new Map(ANALYZER_DEFINITIONS.map((a) => [a.id, new Set(a.rules.map((r) => r.id))]));
 
 function nextRunAt(expression: string, after = new Date()): string | null {
   return nextRun(expression, after)?.toISOString() ?? null;
@@ -141,23 +126,12 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
       state = started.state;
       run.reanalyzed = true;
     }
-    const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-    if (!cache) throw new Error('This project has not been analysed yet: run an analysis, or turn on re-analysis for this schedule.');
+    const input = state.isInitialized() ? await reportInputOf(state, { title: `${schedule.name}: ${record.name}` }) : null;
+    if (!input) throw new Error('This project has not been analysed yet: run an analysis, or turn on re-analysis for this schedule.');
 
-    const wanted = schedule.analyzers.length > 0
-      ? new Set(schedule.analyzers.flatMap((a) => [...(RULES_BY_ANALYZER.get(a) ?? [])]))
-      : null;
-    const opportunities = cache.opportunities.filter((o) => !wanted || wanted.has(o.tags?.[0] ?? ''));
-    const health = state.getHealthScore();
-
+    // The one report of the analysis, in each format asked for
     for (const format of schedule.formats) {
-      const content = generateReport(opportunities, format, {
-        ...(health ? { healthScore: health.overall } : {}),
-        title: schedule.name,
-        includeActionItems: schedule.includeExecutiveSummary,
-        // the brief reads the whole analysis: a report filtered to some analyzers leaves it out
-        ...(cache.brief && !wanted ? { brief: cache.brief } : {}),
-      });
+      const content = generateReport(input, format);
       const sizeBytes = Buffer.byteLength(content, 'utf-8');
       await store.set('schedule_files', `${runId}:${format}`, { runId, format, content });
       run.files.push({ format, sizeBytes, downloadUrl: `/api/v1/schedules/runs/${runId}/${format}` });
@@ -166,7 +140,7 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
     await store.trim('schedule_files', MAX_STORED_FILES);
 
     run.status = 'completed';
-    run.opportunityCount = opportunities.length;
+    run.opportunityCount = buildReport(input).opportunities.open.length;
     run.completedAt = nowISO();
     run.durationMs = Date.now() - Date.parse(startedAt);
     await store.set('schedule_runs', runId, run);
@@ -234,13 +208,11 @@ const scheduleFields = {
   schedule: { type: 'string', minLength: 9, maxLength: 120 },
   timezone: { type: 'string', enum: ['UTC'] },
   formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] } },
-  analyzers: { type: 'array', uniqueItems: true, items: { type: 'string', enum: ANALYZER_IDS } },
-  includeExecutiveSummary: { type: 'boolean' },
   projectId: { type: 'string', minLength: 1, maxLength: 200 },
   reanalyze: { type: 'boolean' },
 } as const;
 
-type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'analyzers' | 'includeExecutiveSummary' | 'projectId' | 'reanalyze' | 'status'>>;
+type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'projectId' | 'reanalyze' | 'status'>>;
 
 function cronProblem(expression: string): string | null {
   try {
@@ -262,7 +234,28 @@ function cronProblem(expression: string): string | null {
   }
 }
 
+/**
+ * Fields schedules no longer have: `analyzers` (a report limited to some
+ * analyzers scored health from all of them) and `includeExecutiveSummary`
+ * (it switched a section the one report does not have). Dropped from stored
+ * schedules so none keeps a setting nothing reads.
+ */
+const RETIRED_FIELDS = ['analyzers', 'includeExecutiveSummary'] as const;
+
+export async function dropRetiredScheduleFields(): Promise<number> {
+  let changed = 0;
+  for (const [id, stored] of await store.entries<Record<string, unknown>>('schedules')) {
+    if (!RETIRED_FIELDS.some((f) => f in stored)) continue;
+    const kept = Object.fromEntries(Object.entries(stored).filter(([k]) => !(RETIRED_FIELDS as readonly string[]).includes(k)));
+    await store.set('schedules', id, kept);
+    changed++;
+  }
+  return changed;
+}
+
 export async function registerSchedulingRoutes(app: FastifyInstance): Promise<void> {
+  const dropped = await dropRetiredScheduleFields();
+  if (dropped > 0) logger.info(`Dropped retired fields from ${plural(dropped, 'stored schedule')}`);
   app.get('/api/v1/schedules', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const list = (await store.all<ScheduledReport>('schedules')).sort((a, b) => a.name.localeCompare(b.name));
     return reply.send({ data: list, total: list.length });
@@ -275,13 +268,14 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
 
   app.get<{ Params: { runId: string; format: string } }>('/api/v1/schedules/runs/:runId/:format', { preHandler: [authMiddleware] }, async (request, reply) => {
     const { runId, format } = request.params;
-    if (!(REPORT_FORMATS as readonly string[]).includes(format)) return reply.status(404).send({ error: 'Not Found', message: `Unknown format ${format}` });
-    const file = await store.get<{ content: string }>('schedule_files', `${runId}:${format}`);
+    const known = REPORT_FORMATS.find((f) => f === format);
+    if (!known) return reply.status(404).send({ error: 'Not Found', message: `Unknown format ${format}` });
+    const file = await store.get<{ content: string }>('schedule_files', `${runId}:${known}`);
     if (!file) return reply.status(404).send({ error: 'Not Found', message: 'No such report file (it may have been trimmed)' });
-    const { type, ext } = CONTENT_TYPE[format as ReportFormat];
+    const { contentType, extension } = REPORT_FILE_TYPES[known];
     return reply
-      .header('Content-Type', type)
-      .header('Content-Disposition', `attachment; filename="recurrsive-report-${runId.slice(0, 8)}.${ext}"`)
+      .header('Content-Type', contentType)
+      .header('Content-Disposition', `attachment; filename="recurrsive-report-${runId.slice(0, 8)}.${extension}"`)
       .header('X-Content-Type-Options', 'nosniff')
       .send(file.content);
   });
@@ -307,7 +301,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const now = nowISO();
     const schedule: ScheduledReport = {
       id: generateId(), name: body.name!, description: body.description ?? '', schedule: body.schedule!.trim(), timezone: 'UTC',
-      formats: body.formats ?? ['html'], analyzers: body.analyzers ?? [], includeExecutiveSummary: body.includeExecutiveSummary ?? false,
+      formats: body.formats ?? ['html'],
       projectId: project.id, reanalyze: body.reanalyze ?? true,
       status: 'active', lastRunAt: null, nextRunAt: nextRunAt(body.schedule!), totalRuns: 0, createdAt: now, updatedAt: now,
     };
@@ -340,8 +334,6 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
       description: body.description ?? existing.description,
       schedule: expression,
       formats: body.formats ?? existing.formats,
-      analyzers: body.analyzers ?? existing.analyzers,
-      includeExecutiveSummary: body.includeExecutiveSummary ?? existing.includeExecutiveSummary,
       projectId: project?.id ?? existing.projectId,
       reanalyze: body.reanalyze ?? existing.reanalyze,
       status: body.status ?? existing.status,

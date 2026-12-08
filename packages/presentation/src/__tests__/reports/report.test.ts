@@ -1,0 +1,178 @@
+/**
+ * One report of an analysis, on a real analysis (the engine's sample app, no
+ * mocks): every format says the same things, with the engine's numbers.
+ */
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { OpportunitySchema, type Opportunity } from '@recurrsive/core';
+import { analyzeProject, COVERAGE_NOT_RECORDED, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
+import { rankingOf } from '@recurrsive/opportunities';
+import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
+import { healthLine, priorityLine } from '../../reports/wording.js';
+
+const FIXTURE = resolve(__dirname, '../../../../engine/src/__tests__/fixtures/sample-app');
+let run: AnalysisRun;
+let partial: AnalysisRun;
+
+/** HTML escaping, to look for a sentence in the HTML report. */
+const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+
+function input(r: AnalysisRun, overrides: Partial<ReportInput> = {}): ReportInput {
+  return {
+    project: { name: 'sample-app', repository: 'https://example.test/sample-app.git', branch: 'main', commit: '0123456789abcdef' },
+    analyzedAt: '2026-12-08T05:30:00.000Z',
+    findings: r.findings,
+    opportunities: r.opportunities,
+    coverage: r.coverage,
+    ...overrides,
+  };
+}
+
+/** Two of the opportunities decided: one validated, one rejected. */
+function withClosed(opportunities: readonly Opportunity[]): Opportunity[] {
+  return opportunities.map((o, i): Opportunity => (i === 0 ? { ...o, status: 'validated' } : i === 1 ? { ...o, status: 'rejected', false_positive: true } : o));
+}
+
+beforeAll(async () => {
+  run = await analyzeProject(FIXTURE);
+  partial = await analyzeProject(FIXTURE, { analyzerIds: ['security'] });
+}, 60_000);
+
+describe('the report of an analysis', () => {
+  it('has the engine numbers: health index and level, coverage, open opportunities in rank order', () => {
+    const opportunities = withClosed(run.opportunities);
+    const report = buildReport(input(run, { opportunities }));
+    expect(report.health.overall).toBe(scoreFindings(run.findings).overall);
+    expect(report.health.level).toBe(maturityLevel(report.health.overall));
+    expect(report.coverage).toMatchObject({ recorded: true, complete: true });
+    expect(report.findings.total).toBe(run.findings.length);
+
+    const rankings = rankingOf(opportunities);
+    expect(report.opportunities.open.map((o) => o.ranking.rank)).toEqual(report.opportunities.open.map((_, i) => i + 1));
+    for (const o of report.opportunities.open) expect(o.ranking).toEqual(rankings.get(o.id));
+    // Closed ones are counted, never listed as open
+    expect(report.opportunities.open).toHaveLength(opportunities.length - 2);
+    expect(report.opportunities.open.some((o) => o.id === opportunities[0]!.id || o.id === opportunities[1]!.id)).toBe(false);
+    expect(report.opportunities.closed).toEqual({ validated: 1, rejected: 1, archived: 0 });
+  });
+
+  it('is deterministic: the same analysis gives the same text in every format', () => {
+    for (const format of ['markdown', 'html', 'json', 'sarif'] as const) {
+      expect(generateReport(input(run), format)).toBe(generateReport(input(run), format));
+    }
+    expect(JSON.parse(generateReport(input(run), 'json'))).toEqual(buildReport(input(run)));
+  });
+
+  it('says the same things in Markdown and HTML, in the same words', () => {
+    const opportunities = withClosed(run.opportunities);
+    const report = buildReport(input(run, { opportunities }));
+    const md = generateReport(input(run, { opportunities }), 'markdown');
+    const page = generateReport(input(run, { opportunities }), 'html');
+    const sentences = [
+      healthLine(report),
+      report.coverage.summary,
+      report.health.formula,
+      'Closed, not listed: 1 validated, 1 rejected.',
+      `Open opportunities (${report.opportunities.open.length})`,
+      'https://example.test/sample-app.git · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z',
+      ...report.opportunities.open.flatMap((o) => [priorityLine(o), o.problem, o.recommendation]),
+    ];
+    for (const s of sentences) {
+      expect(md, s).toContain(s);
+      expect(page, s).toContain(html(s));
+    }
+    for (const d of report.health.dimensions) {
+      expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+    }
+  });
+
+  it('says what was not measured, in every format, when not every rule ran', () => {
+    const report = buildReport(input(partial));
+    expect(report.coverage).toMatchObject({ complete: false, conclusive: true });
+    expect(healthLine(report)).toMatch(/, from the rules that ran$/);
+    const unmeasured = report.health.dimensions.filter((d) => d.score === null);
+    expect(unmeasured.length).toBeGreaterThan(0);
+    const md = generateReport(input(partial), 'markdown');
+    const page = generateReport(input(partial), 'html');
+    expect(md).toContain(report.coverage.summary);
+    expect(page).toContain(html(report.coverage.summary));
+    for (const d of unmeasured) {
+      expect(md).toContain(`| ${d.dimension} | not measured | — | — | 0 of ${d.rules.total} |`);
+      expect(page).toContain(`<td>${d.dimension}</td><td><span class="muted">not measured</span></td>`);
+    }
+    // An analysis stored before coverage was recorded says so
+    expect(buildReport(input(run, { coverage: null })).coverage.summary).toBe(COVERAGE_NOT_RECORDED);
+  });
+
+  it('lists only the open opportunities in SARIF, in rank order', () => {
+    const opportunities = withClosed(run.opportunities);
+    const sarif = JSON.parse(generateReport(input(run, { opportunities }), 'sarif')) as { runs: Array<{ results: Array<{ properties: { opportunityId: string } }> }> };
+    const ids = [...new Set(sarif.runs[0]!.results.map((r) => r.properties.opportunityId))];
+    expect(ids).toEqual(buildReport(input(run, { opportunities })).opportunities.open.map((o) => o.id));
+  });
+
+  it('gives only the parts asked for', () => {
+    const md = generateReport(input(run), 'markdown', { sections: ['health'] });
+    expect(md).toContain('## Health');
+    expect(md).not.toContain('## Findings');
+    expect(md).not.toContain('## Open opportunities');
+    const json = JSON.parse(generateReport(input(run), 'json', { sections: ['findings'] })) as Record<string, unknown>;
+    expect(Object.keys(json).sort()).toEqual(['analyzed_at', 'coverage', 'findings', 'project', 'report', 'title', 'version']);
+    const page = generateReport(input(run), 'html', { sections: ['opportunities'] });
+    expect(page).not.toContain('<h2>Health</h2>');
+    expect(page).toContain('<h2>Open opportunities');
+  });
+
+  it("names the brief's opportunities by title, even one decided since, and attributes it to its model", () => {
+    const first = run.opportunities[0]!;
+    const brief = {
+      summary: 'Start with the token.', start_with: [{ opportunity_id: first.id, why: 'It is a security risk.' }],
+      likely_noise: [{ opportunity_id: 'no-longer-there', why: 'Gone.' }], health: 'Driven by security.',
+      model: 'claude-opus-5-5', generated_at: '2026-12-08T05:31:00.000Z', input_hash: 'h',
+    };
+    const decided = run.opportunities.map((o): Opportunity => (o.id === first.id ? { ...o, status: 'archived' } : o));
+    const report = buildReport(input(run, { opportunities: decided, brief }));
+    expect(report.brief?.start_with[0]).toEqual({ opportunity_id: first.id, title: first.title, why: 'It is a security risk.' });
+    expect(report.brief?.likely_noise[0]!.title).toBe('no-longer-there');
+    const md = generateReport(input(run, { opportunities: decided, brief }), 'markdown');
+    expect(md).toContain(`1. ${first.title}: It is a security risk.`);
+    expect(md).toContain('Model: claude-opus-5-5, 2026-12-08T05:31:00.000Z.');
+  });
+});
+
+describe('the HTML report', () => {
+  const evil = '"><img src=x onerror=alert(1)><script>alert(2)</script>';
+  const hostile: Opportunity = OpportunitySchema.parse({
+    id: '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', title: evil, type: 'risk', category: 'security', severity: 'high', problem: evil,
+    evidence: [{ id: '0b1c2d3e-4f50-4a61-8b72-c3d4e5f6a7b8', type: 'code', source: evil, description: evil, entity_ids: [], collected_at: '2026-12-08T00:00:00.000Z', confidence: 0.9 }],
+    recommendation: evil,
+    expected_impact: { summary: evil, metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [evil] } },
+    confidence: 0.8, effort: { t_shirt: 's', estimated_hours: 2, skills_required: [evil], dependencies: [] },
+    risk: { level: 'low', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [evil] },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'rules' },
+    locations: Array.from({ length: 12 }, (_, i) => ({ file: `src/${evil}${i}.ts`, start_line: i + 1 })),
+    related: [], status: 'proposed', created_at: '2026-12-08T00:00:00.000Z', updated_at: '2026-12-08T00:00:00.000Z',
+    explanation: {
+      summary: evil, findings: [{ location: `src/${evil}0.ts:1`, verdict: 'confirmed', reason: evil }], priority: evil, effort: evil,
+      steps: [evil], caveats: [evil], model: 'claude-opus-5-5', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h',
+    },
+  });
+
+  it('lets nothing from the analysis inject markup, and loads nothing from elsewhere', () => {
+    const hostileInput: ReportInput = {
+      project: { name: evil, repository: evil, branch: evil, commit: null }, analyzedAt: '2026-12-08T00:00:00.000Z',
+      findings: [{ severity: 'high', category: 'security' }], opportunities: [hostile], coverage: run.coverage, title: evil,
+      brief: { summary: evil, start_with: [{ opportunity_id: hostile.id, why: evil }], likely_noise: [], health: evil, model: evil, generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h' },
+    };
+    const page = generateReport(hostileInput, 'html');
+    expect(page).not.toContain('<script>alert');
+    expect(page).not.toContain('<img src=x');
+    expect(page).not.toMatch(/<(script|link|iframe|img)\b/i);
+    expect(page).not.toMatch(/\b(src|href)="(https?:)?\/\//);
+    expect(page).not.toContain('@import');
+    // Ten locations, then how many more
+    expect(page).toContain('<li>and 2 more</li>');
+    expect(generateReport(hostileInput, 'markdown')).toContain('- and 2 more');
+  });
+});

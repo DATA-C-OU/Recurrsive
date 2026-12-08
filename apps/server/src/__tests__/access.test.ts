@@ -112,7 +112,7 @@ describe('access policy', () => {
   });
 
   it('closes the specific holes found in the 2026-11-27 audit', async () => {
-    for (const path of ['/api/v1/export/findings', '/api/v1/export/history']) {
+    for (const path of ['/api/v1/export/graph', '/api/v1/export/history']) {
       const route = routes().find((r) => r.method === 'GET' && r.path.startsWith(path));
       if (route) expect((await call('GET', route.path)).statusCode).toBe(401);
     }

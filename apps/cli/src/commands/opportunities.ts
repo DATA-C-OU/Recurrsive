@@ -3,18 +3,18 @@
  *
  * `recurrsive opportunities` — View and manage opportunities.
  *
- * Provides listing with filtering, detail view, accept/reject
- * workflow, and export capabilities.
+ * Lists them with filters, shows one in full, and records decisions
+ * (accept, reject). The report of the analysis, in any format, is
+ * `recurrsive report`.
  *
  * @packageDocumentation
  */
 
 import { existsSync } from 'node:fs';
-import { writeFile, mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { OpportunityManager, rankingOf, type ExportFormat, type Ranking } from '@recurrsive/opportunities';
+import { OpportunityManager, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
   header,
@@ -243,7 +243,6 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--reject <id>', 'Reject an opportunity')
     .option('--reason <reason>', 'Reason for accept/reject')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
-    .option('--export <format>', 'Export to json/markdown/sarif')
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
     .action(
       async (opts: {
@@ -255,7 +254,6 @@ export function registerOpportunitiesCommand(program: Command): void {
         reject?: string;
         reason?: string;
         falsePositive?: boolean;
-        export?: string;
         json?: boolean;
       }) => {
         // Load config and opportunities
@@ -330,30 +328,6 @@ export function registerOpportunitiesCommand(program: Command): void {
           } else {
             printDetail(opp, rankingOf(manager.list()).get(opp.id));
           }
-          return;
-        }
-
-        // ── Export ────────────────────────────────────────────────
-        if (opts.export) {
-          const format = opts.export as ExportFormat;
-          if (!['json', 'markdown', 'sarif'].includes(format)) {
-            error(`Unsupported export format: ${format}. Use json, markdown, or sarif.`);
-            process.exitCode = 1;
-            return;
-          }
-
-          const content = manager.export(format);
-          const ext = format === 'json' ? 'json' : format === 'sarif' ? 'sarif.json' : 'md';
-          const outputPath = join(
-            projectRoot,
-            config.output.directory,
-            'reports',
-            `opportunities.${ext}`,
-          );
-
-          await mkdir(dirname(outputPath), { recursive: true });
-          await writeFile(outputPath, content, 'utf-8');
-          success(`Exported to ${dim(outputPath)}`);
           return;
         }
 

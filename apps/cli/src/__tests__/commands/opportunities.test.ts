@@ -453,36 +453,6 @@ describe('registerOpportunitiesCommand', () => {
 
   // ── Export ─────────────────────────────────────────────────────────────
 
-  describe('export', () => {
-    it('exports opportunities in the requested format', async () => {
-      setOpportunities(makeOpportunity());
-
-      const { runAction } = createFakeProgram();
-      await runAction({ export: 'json' });
-
-      expect(mockManagerInstance.export).toHaveBeenCalledWith('json');
-      expect(writeFile).toHaveBeenCalledWith(
-        expect.stringContaining('opportunities.json'),
-        'exported content',
-        'utf-8',
-      );
-      expect(success).toHaveBeenCalledWith(
-        expect.stringContaining('Exported'),
-      );
-    });
-
-    it('rejects unsupported export formats', async () => {
-      setOpportunities(makeOpportunity());
-
-      const { runAction } = createFakeProgram();
-      await runAction({ export: 'xml' });
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Unsupported export format'),
-      );
-    });
-  });
-
   // ── Filtered List Shows Message ────────────────────────────────────────
 
   describe('filtered results', () => {

@@ -1,6 +1,6 @@
 # @recurrsive/opportunities
 
-Opportunity lifecycle management with SARIF export, roadmap generation, and composite scoring.
+Opportunity lifecycle (decisions, outcomes verified on re-analysis), ranking and SARIF. The report of an analysis in every format is `generateReport` in `@recurrsive/presentation`.
 
 ## Installation
 
@@ -13,12 +13,10 @@ pnpm add @recurrsive/opportunities
 ```typescript
 import { OpportunityManager } from '@recurrsive/opportunities';
 
-const manager = new OpportunityManager();
-manager.add(opportunity);
+const manager = new OpportunityManager(opportunities);
+manager.updateStatus(id, 'accepted', 'this sprint');
 const topN = manager.getTopN(10);
 await manager.save('.recurrsive/opportunities.json');
-const sarif = manager.exportSARIF();
-const roadmap = manager.generateRoadmap();
 ```
 
 ## Features
@@ -27,8 +25,7 @@ const roadmap = manager.generateRoadmap();
 |---------|-------------|
 | CRUD | Create, read, update, delete with status transitions |
 | Ranking | Composite scoring with Union-Find dependency clustering |
-| SARIF Export | SARIF v2.1.0 for CI/CD integration |
-| Markdown Reports | Executive summaries with evidence |
+| SARIF Export | SARIF v2.1.0 for CI/CD integration (open opportunities only) |
 | Roadmap | 3-phase grouping: Quick Wins → Strategic → Long-term |
 | Persistence | JSON save/load with import validation |
 
@@ -47,7 +44,6 @@ const roadmap = manager.generateRoadmap();
 | Export | Description |
 |--------|-------------|
 | `exportToSarif(opportunities)` | Export as SARIF v2.1.0 |
-| `exportToMarkdown(opportunities)` | Export as Markdown |
 | `renderRoadmapMarkdown(opportunities)` | Generate prioritized roadmap |
 
 ## Development

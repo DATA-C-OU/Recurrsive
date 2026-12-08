@@ -8,7 +8,7 @@
 
 // Manager
 export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, CLOSED_STATUSES, STATUS_TRANSITIONS } from './manager.js';
-export type { OpportunityFilters, ExportFormat } from './manager.js';
+export type { OpportunityFilters } from './manager.js';
 
 // Ranking
 export { computeScore, priority, priorityBreakdown, rankingOf, rankOpportunities, groupByDependency, SEVERITY_WEIGHT } from './ranking.js';
@@ -22,7 +22,6 @@ export type { DependencyGroup, PriorityBreakdown, Ranking } from './ranking.js';
 export { exportToSarif } from './sarif.js';
 
 // Markdown export
-export { exportToMarkdown } from './markdown.js';
 
 // Roadmap
 export { generateRoadmap, renderRoadmapMarkdown } from './roadmap.js';

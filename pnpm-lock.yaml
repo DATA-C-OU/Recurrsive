@@ -168,6 +168,9 @@ importers:
       '@recurrsive/policy':
         specifier: workspace:*
         version: link:../../packages/policy
+      '@recurrsive/presentation':
+        specifier: workspace:*
+        version: link:../../packages/presentation
       '@recurrsive/reasoning':
         specifier: workspace:*
         version: link:../../packages/reasoning
@@ -438,6 +441,9 @@ importers:
       '@recurrsive/core':
         specifier: workspace:*
         version: link:../core
+      '@recurrsive/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@recurrsive/opportunities':
         specifier: workspace:*
         version: link:../opportunities

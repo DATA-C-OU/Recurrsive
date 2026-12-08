@@ -79,7 +79,7 @@ export function registerAssessmentPrompts(server: McpServer): void {
         case 'patterns':
           focusGuidance = [
             'Focus specifically on **architectural patterns**:',
-            '- Identify the dominant architectural pattern(s) in use',
+            '- Identify the dominant architectural patterns in use',
             '- Check for consistency in pattern application across the codebase',
             '- Detect anti-patterns (e.g., big ball of mud, spaghetti architecture)',
             '- Evaluate adherence to SOLID principles',
