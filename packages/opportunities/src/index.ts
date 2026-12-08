@@ -7,7 +7,8 @@
  */
 
 // Manager
-export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, CLOSED_STATUSES, STATUS_TRANSITIONS } from './manager.js';
+export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, STATUS_TRANSITIONS } from './manager.js';
+export { CLOSED_STATUSES, isClosed } from './status.js';
 export type { OpportunityFilters } from './manager.js';
 
 // Ranking
@@ -23,9 +24,6 @@ export { exportToSarif } from './sarif.js';
 
 // Markdown export
 
-// Roadmap
-export { generateRoadmap, renderRoadmapMarkdown } from './roadmap.js';
-export type { PhaseName, RoadmapEntry, RoadmapPhase, Roadmap } from './roadmap.js';
 
 // Outcome verification and calibration feedback
 export { reconcileOpportunities, ruleFeedback } from './outcomes.js';

@@ -101,8 +101,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
-        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
+      const cache = await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project));
 
       return reply.status(200).send({
         data: cache?.findings ?? [],
@@ -122,8 +121,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      const cache = (await store.get<AnalysisCache>('analysis_cache', project.id))
-        ?? (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project)));
+      const cache = await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project));
 
       return reply.status(200).send({
         data: cache?.opportunities ?? [],

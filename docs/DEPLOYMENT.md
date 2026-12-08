@@ -62,8 +62,7 @@ Set them in the service environment:
   of both);
 - `DATABASE_URL` still holds a template placeholder (`<…>`), has no password,
   or has a default one (the user name, `password`, `changeme`);
-- `CORS_ORIGIN` is unset or `*`;
-- `ALLOW_DEMO_USERS=true`.
+- `CORS_ORIGIN` is unset or `*`.
 
 ## Accounts and sign-in
 

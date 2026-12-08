@@ -26,7 +26,6 @@ await manager.save('.recurrsive/opportunities.json');
 | CRUD | Create, read, update, delete with status transitions |
 | Ranking | Composite scoring with Union-Find dependency clustering |
 | SARIF Export | SARIF v2.1.0 for CI/CD integration (open opportunities only) |
-| Roadmap | 3-phase grouping: Quick Wins → Strategic → Long-term |
 | Persistence | JSON save/load with import validation |
 
 ## API
@@ -44,7 +43,6 @@ await manager.save('.recurrsive/opportunities.json');
 | Export | Description |
 |--------|-------------|
 | `exportToSarif(opportunities)` | Export as SARIF v2.1.0 |
-| `renderRoadmapMarkdown(opportunities)` | Generate prioritized roadmap |
 
 ## Development
 

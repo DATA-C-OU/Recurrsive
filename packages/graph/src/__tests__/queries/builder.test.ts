@@ -13,17 +13,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
 import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
-import {
-  findCallChain,
-  findDependencyTree,
-  findCircularDeps,
-  findDeadCode,
-  findEntitiesByPattern,
-  findAIWorkflow,
-  findAllPromptsForAgent,
-  findModelUsage,
-  type ParameterizedQuery,
-} from '../../queries/builders.js';
+import { findDependencyTree, type ParameterizedQuery } from '../../queries/builders.js';
 
 const now = '2026-11-27T00:00:00.000Z';
 let n = 0;
@@ -76,42 +66,9 @@ afterAll(async () => {
   await client.dispose();
 });
 
-describe('query builders on a real SQLite graph', () => {
-  it('findCallChain follows calls edges up to the depth limit', async () => {
-    expect(names(await run(findCallChain(main.id)))).toEqual(['helper', 'leaf', 'main']);
-    expect(names(await run(findCallChain(main.id, 1)))).toEqual(['helper', 'main']);
-  });
-
+describe('the dependency query on a real SQLite graph', () => {
   it('findDependencyTree walks dependency edges without looping on cycles', async () => {
     expect(names(await run(findDependencyTree(cycleA.id)))).toEqual(['cycleA', 'cycleB']);
-  });
-
-  it('findDeadCode returns repository functions nothing calls', async () => {
-    expect(names(await run(findDeadCode(repo.id)))).toEqual(['main', 'unused']);
-  });
-
-  it('findCircularDeps reports each import cycle inside the repository', async () => {
-    const rows = await run(findCircularDeps(repo.id));
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => r['depth'] === 2)).toBe(true);
-    expect(rows.map((r) => r['path'])).toContain(`${cycleA.id},${cycleB.id},${cycleA.id}`);
-  });
-
-  it('findAllPromptsForAgent and findAIWorkflow resolve an agent\'s prompts and models', async () => {
-    expect(names(await run(findAllPromptsForAgent(agent.id)))).toEqual(['systemPrompt']);
-    const workflow = await run(findAIWorkflow(agent.id));
-    expect(workflow.length).toBeGreaterThan(0);
-  });
-
-  it('findModelUsage lists consumers per model', async () => {
-    const rows = await run(findModelUsage());
-    expect(rows).toEqual([expect.objectContaining({ consumer_name: 'supportAgent', model_name: 'gpt-4o' })]);
-  });
-
-  it('findEntitiesByPattern matches names, optionally by type, and binds input safely', async () => {
-    expect(names(await run(findEntitiesByPattern('cycle')))).toEqual(['cycleA', 'cycleB']);
-    expect(names(await run(findEntitiesByPattern('e', 'function')))).toEqual(['helper', 'leaf', 'unused']);
-    expect(await run(findEntitiesByPattern("x' OR '1'='1"))).toEqual([]);
   });
 
   it('query() accepts named parameters too', async () => {

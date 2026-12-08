@@ -101,12 +101,13 @@ describe('classifyAction — action classification', () => {
     expect(classifyAction('GET', '/api/v1/auth/me')).toBe('auth');
   });
 
-  it('classifies admin URLs as "admin"', async () => {
-    expect(classifyAction('POST', '/api/v1/admin/settings')).toBe('admin');
-  });
-
-  it('classifies admin URLs with GET as "admin"', async () => {
-    expect(classifyAction('GET', '/api/v1/admin/users')).toBe('admin');
+  it('classifies a change through an admin-only route as "admin", and reading it as a read', async () => {
+    expect(classifyAction('POST', '/api/v1/invites', 'admin')).toBe('admin');
+    expect(classifyAction('DELETE', '/api/v1/users/u1', 'admin')).toBe('admin');
+    expect(classifyAction('GET', '/api/v1/users', 'admin')).toBe('read');
+    // The same methods elsewhere keep their kind
+    expect(classifyAction('DELETE', '/api/v1/api-keys/k1', 'viewer')).toBe('delete');
+    expect(classifyAction('POST', '/api/v1/analyze', 'analyst')).toBe('write');
   });
 
   it('strips query params before classification', async () => {

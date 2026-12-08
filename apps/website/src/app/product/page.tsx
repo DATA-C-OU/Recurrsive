@@ -34,7 +34,7 @@ const SURFACES = [
 const SECURITY = [
   'Deny-by-default access with admin, analyst and viewer roles',
   'SAML single sign-on, revocable sessions with a fixed lifetime, API keys',
-  'Refuses to start in production with weak secrets or demo users',
+  'Refuses to start in production with weak secrets; no built-in accounts',
   'Outbound requests limited to public addresses, checked at connect time',
   'Audit trail of every API call, with tokens redacted',
   'Self-hosted: your code and results stay on your infrastructure',

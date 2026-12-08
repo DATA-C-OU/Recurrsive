@@ -19,6 +19,7 @@ import type {
 } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
 import { computeScore, rankOpportunities } from './ranking.js';
+import { CLOSED_STATUSES } from './status.js';
 
 // ---------------------------------------------------------------------------
 // Filter types
@@ -48,9 +49,7 @@ export class OpportunityNotFoundError extends Error {
   }
 }
 
-/** The requested status change is not allowed from the current status. */
-/** Statuses that need no more work: validated by re-analysis, or closed by a decision. */
-export const CLOSED_STATUSES: ReadonlySet<OpportunityStatus> = new Set<OpportunityStatus>(['validated', 'rejected', 'archived']);
+export { CLOSED_STATUSES } from './status.js';
 
 /**
  * The moves a person (or an agent acting for one) may make from each status.
@@ -69,6 +68,7 @@ export const STATUS_TRANSITIONS: Readonly<Record<OpportunityStatus, readonly Opp
   archived:     ['proposed'],
 };
 
+/** The requested status change is not allowed from the current status. */
 export class InvalidTransitionError extends Error {
   constructor(readonly from: OpportunityStatus, readonly to: OpportunityStatus, readonly allowed: OpportunityStatus[]) {
     super(

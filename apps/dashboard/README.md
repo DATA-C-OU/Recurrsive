@@ -56,7 +56,7 @@ The server's session token is kept in an HttpOnly, SameSite=Lax cookie
 ```bash
 # From the monorepo root
 pnpm install && pnpm build
-NODE_ENV=development ALLOW_DEMO_USERS=true PORT=3000 node apps/server/dist/bin.js
+NODE_ENV=development PORT=3000 node apps/server/dist/bin.js   # first run: /setup makes the admin account
 pnpm --filter @recurrsive/dashboard dev     # http://localhost:3100
 ```
 

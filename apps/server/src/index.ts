@@ -108,7 +108,7 @@ function limitFromEnv(name: string, fallback: number): number {
 }
 
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
-  // Refuse to start in production with default/weak secrets or demo users.
+  // Refuse to start in production with default or weak secrets.
   assertSecureConfig();
 
   const app = Fastify({

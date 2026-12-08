@@ -16,7 +16,6 @@ export const metadata: Metadata = {
   title: "Recurrsive — Engineering Intelligence Platform",
   description:
     "Evidence-backed engineering intelligence. Understand your system, make better decisions.",
-  metadataBase: new URL("https://recurrsive.dev"),
   openGraph: {
     title: "Recurrsive Dashboard",
     description:

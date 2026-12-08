@@ -6,14 +6,4 @@
  * @packageDocumentation
  */
 
-export {
-  findCallChain,
-  findDependencyTree,
-  findAIWorkflow,
-  findDeadCode,
-  findCircularDeps,
-  findAllPromptsForAgent,
-  findModelUsage,
-  findEntitiesByPattern,
-  type ParameterizedQuery,
-} from './builders.js';
+export { findDependencyTree, type ParameterizedQuery } from './builders.js';

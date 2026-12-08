@@ -195,26 +195,6 @@ describe('SqliteGraphClient', () => {
       expect(result).toEqual([]);
     });
 
-    it('filters by properties when provided', async () => {
-      const e1 = makeEntity({
-        id: crypto.randomUUID(),
-        type: 'function',
-        name: 'fn1',
-        properties: { language: 'typescript' },
-      });
-      const e2 = makeEntity({
-        id: crypto.randomUUID(),
-        type: 'function',
-        name: 'fn2',
-        properties: { language: 'python' },
-      });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-
-      const tsFns = await client.getEntities('function', { language: 'typescript' });
-      expect(tsFns).toHaveLength(1);
-      expect(tsFns[0]!.name).toBe('fn1');
-    });
   });
 
   // ── getRelationships ──────────────────────────────────────────────────

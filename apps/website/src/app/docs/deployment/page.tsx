@@ -44,7 +44,7 @@ curl http://localhost:3000/health`}</Code>
         <p>
           <code>.env.example</code> lists every variable the code reads. In production the server refuses to start when{' '}
           <code>JWT_SECRET</code> is missing, short or a placeholder, when <code>SECRETS_ENCRYPTION_KEY</code> (which encrypts repository
-          tokens and the push webhook secret) is missing or weak, or when demo users are enabled.
+          tokens and the push webhook secret) is missing or weak. There are no built-in accounts: first-run setup makes the first admin.
         </p>
         <Table
           head={['Variable', 'Purpose']}

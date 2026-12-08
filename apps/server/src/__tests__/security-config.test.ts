@@ -23,7 +23,6 @@ describe('startup security configuration', () => {
     ['short secret', { JWT_SECRET: 'abc123' }, 'JWT_SECRET'],
     ['repetitive secret', { JWT_SECRET: 'a'.repeat(64) }, 'JWT_SECRET'],
     ['default encryption key', { SECRETS_ENCRYPTION_KEY: 'recurrsive-default-encryption-key-32b' }, 'SECRETS_ENCRYPTION_KEY'],
-    ['demo users', { ALLOW_DEMO_USERS: 'true' }, 'ALLOW_DEMO_USERS'],
     ['one value for both secrets', { SECRETS_ENCRYPTION_KEY: STRONG }, 'two different values'],
     ['a database URL with the template placeholder', { DATABASE_URL: 'postgresql://postgres:<POSTGRES_PASSWORD>@recurrsive_postgres:5432/postgres' }, 'DATABASE_URL'],
     ['a database URL with no password', { DATABASE_URL: 'postgresql://postgres@db:5432/postgres' }, 'DATABASE_URL'],

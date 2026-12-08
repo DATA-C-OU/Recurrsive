@@ -11,7 +11,7 @@
 ```bash
 pnpm install --frozen-lockfile
 pnpm turbo run build typecheck lint test      # what CI runs
-ALLOW_DEMO_USERS=true node apps/server/dist/bin.js   # API on :3000 with local demo users
+node apps/server/dist/bin.js                   # API on :3000; open the dashboard: its first-run setup makes your admin account
 pnpm --filter @recurrsive/server dev          # recompile the server on change (tsc --watch)
 pnpm --filter @recurrsive/dashboard dev       # dashboard on :3100
 node apps/cli/dist/bin.js analyze .           # analyse this repository with itself
