@@ -23,6 +23,38 @@ Before calling anything done, look at it as:
 
 A change that is correct in the code but wrong for the product is not done.
 
+## Decide, and write it down
+
+The owner has delegated the product and the business: positioning, pricing,
+what is open source, what is built, kept, rebuilt or removed. Decide for what
+is best for the product and the business, then record the decision and why in
+docs/ROADMAP.md (business decisions in docs/STRATEGY.md) so no session asks
+again. Ask the owner only for what only the owner can do: an account, a
+domain, money, a person.
+
+## The finished product first
+
+The aim is the fully finished product, with its full engineering
+intelligence: every surface real, every claim true, every flow checked in
+production. Finishing what exists comes before adding what does not.
+
+## Primitives with sensible defaults, never single-case solutions
+
+When one case needs fixing, build the mechanism the case is an instance of,
+and give it defaults that are right without configuration. One concept does
+one job everywhere: one pipeline, one meaning of a number, one gate, one rate
+limit, one way a page learns that data changed. A special case added beside
+an existing mechanism is a sign the mechanism is the thing to fix. A guard
+(a test, a check) covers the whole rule, not the case that was found.
+
+## Recurrsive improves Recurrsive
+
+Once the product is production-ready, it is used on itself, recursively:
+analyse this repository with it (the CLI here, and the production server),
+act on what it finds, analyse again and see the fix verified. What it misses
+or gets wrong about its own code is a finding against the product, to be
+fixed in the rules or the reasoning, not worked around.
+
 ## No fake, no demo, no stub
 
 Nothing is shipped that invents data, pretends to work, or stores settings
