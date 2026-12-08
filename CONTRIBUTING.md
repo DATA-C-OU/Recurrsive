@@ -111,7 +111,7 @@ Turborepo orders the builds from the workspace dependencies:
 ```
 core ─┬─► analyzers ──┐
       ├─► opportunities ─┼─► engine ─┐
-      ├─► graph · policy · reasoning · presentation (presentation also uses opportunities)
+      ├─► graph · reasoning · presentation (presentation also uses opportunities and the engine)
       └──────────────────────────────┴─► cli · server · mcp
 dashboard and website talk to the server over HTTP only
 ```
@@ -125,13 +125,12 @@ Always build from the root with `pnpm build`; Turborepo parallelises and caches.
 | Path | What |
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
-| `packages/engine` | The pipeline: inventory, extraction (TypeScript compiler, tree-sitter for Python), graph build, suppressions, `analyzeProject()`, production metrics |
-| `packages/analyzers` | The rule framework and the 47 rules in 11 analyzers |
+| `packages/engine` | The pipeline: inventory, extraction (TypeScript compiler, tree-sitter for Python), graph build, suppressions, `analyzeProject()`, the gate, production metrics |
+| `packages/analyzers` | The rule framework and the 48 rules in 11 analyzers |
 | `packages/opportunities` | Opportunity building, ranking, decisions and outcome reconciliation, SARIF |
 | `packages/graph` | The SQLite knowledge graph and its tested query builders |
 | `packages/reasoning` | Optional language-model explanations with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
-| `packages/policy` | Policy evaluation over opportunities (5 built-in sets) |
 | `apps/server` | Fastify API (REST and WebSocket), PostgreSQL or SQLite store |
 | `apps/dashboard` | Next.js dashboard |
 | `apps/cli` | Command-line interface |
@@ -157,7 +156,7 @@ git ls-files ─► facts ─► knowledge graph ─► rules ─► findings �
 1. **Deterministic.** The same code gives the same findings, IDs and ranking; no model is involved.
 2. **Evidence-first.** Every finding has locations and evidence; every confidence and effort states its basis.
 3. **The language model explains, never decides.** Explanations are optional and labelled with their model.
-4. **No `eval()`.** Policy expressions use a recursive-descent parser.
+4. **No `eval()`.** Nothing a repository or a request holds is run as code: configuration is data, read through a schema.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for each stage.
 

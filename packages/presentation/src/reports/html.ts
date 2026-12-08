@@ -11,9 +11,10 @@
  */
 
 import { plural, type MaturityLevel } from '@recurrsive/core';
+import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines, locationText,
   LOCATIONS_SHOWN, priorityLine, problemStatements, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
@@ -91,6 +92,18 @@ function health(report: AnalysisReport): string {
   return `<h2>Health</h2>
 <div class="health">${gauge(report.health.overall, report.health.level)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)}</p></div></div>
 ${table(['Dimension', 'Score', 'Level', 'Findings', 'Rules run'], rows)}`;
+}
+
+function gate(report: AnalysisReport): string {
+  const g = report.gate;
+  const rows = [
+    ...g.failing.map((h) => ['fails', esc(h.title), esc(h.severity), esc(gateThresholdText(h))]),
+    ...g.warnings.map((h) => ['warns', esc(h.title), esc(h.severity), esc(gateThresholdText(h))]),
+  ];
+  return `<h2>Gate</h2>
+<p><span class="label">${esc(describeGateVerdict(g))}</span> ${esc(describeGateRules(g.in_force))}</p>
+${g.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('\n')}
+${rows.length > 0 ? table(['Verdict', 'Opportunity', 'Severity', 'Judged at'], rows) : ''}`;
 }
 
 function findings(report: AnalysisReport): string {
@@ -187,6 +200,7 @@ export function renderHtml(report: AnalysisReport, sections?: readonly ReportSec
 <h1>${esc(report.title)}</h1>
 <p class="subtitle">${esc(projectLine(report))}</p>
 ${wants('health') ? health(report) : ''}
+${wants('gate') ? gate(report) : ''}
 ${wants('findings') ? findings(report) : ''}
 ${wants('opportunities') ? `${brief(report)}\n${opportunities(report, limit)}` : ''}
 </main>

@@ -31,7 +31,6 @@
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
-    "@recurrsive/policy": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
     "commander": "^12.1.0",

@@ -50,9 +50,21 @@ describe('RecurrsiveConfigSchema', () => {
     }
   });
 
-  it('refuses a config without a project name, or with an unknown format', () => {
-    expect(RecurrsiveConfigSchema.safeParse({}).success).toBe(false);
+  it('every part has a default: a file states only what it changes', () => {
+    // An empty file is a valid one: the project is named after its package or directory by whoever loads it
+    expect(RecurrsiveConfigSchema.parse({})).toEqual({
+      version: '1', analyzers: { enabled: ['*'], disabled: [] }, output: { format: 'markdown', directory: '.recurrsive' },
+    });
+    // Its gate rules alone, say: the thresholds it leaves out are the defaults
+    expect(RecurrsiveConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', warn_on: 'medium', categories: {}, rules: {} });
+  });
+
+  it('refuses a project without a name, an unknown format, and a gate key or value it does not know', () => {
     expect(RecurrsiveConfigSchema.safeParse({ project: {} }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ gate: { failOn: 'high' } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ gate: { fail_on: 'severe' } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ gate: { categories: { style: { fail_on: 'low' } } } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ gate: { rules: { 'security.sql-injection': { block: true } } } }).success).toBe(false);
     expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, output: { format: 'pdf' } }).success).toBe(false);
     // Every format of the one report is a format analyze can write
     for (const format of ['markdown', 'html', 'json', 'sarif']) expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, output: { format } }).success).toBe(true);

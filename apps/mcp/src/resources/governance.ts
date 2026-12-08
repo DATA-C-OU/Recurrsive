@@ -6,8 +6,6 @@
  * Resources are identified by URIs and provide structured data that
  * AI assistants can read without side effects:
  *
- * - `recurrsive://policies/active` — Active policy sets with rules and a compliance summary of the
- *   local analysis (`analyze_project`)
  * - `recurrsive://webhooks/status` — Webhooks on the Recurrsive server (server-backed: needs
  *   RECURRSIVE_API_URL and credentials)
  *
@@ -15,9 +13,6 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
-import { CLOSED_STATUSES } from '@recurrsive/opportunities';
-import { state } from '../state.js';
 import { apiGet, apiGetList, apiResourceError } from '../api.js';
 import type { Webhook } from '../server-types.js';
 import { cell, markdownContents } from './markdown.js';
@@ -32,101 +27,6 @@ import { cell, markdownContents } from './markdown.js';
  * @param server - The MCP server instance to register resources on.
  */
 export function registerGovernanceResources(server: McpServer): void {
-  // ── recurrsive://policies/active ──────────────────────────────────────
-
-  server.resource(
-    'policies-active',
-    'recurrsive://policies/active',
-    {
-      description: 'Active policy sets with their rules and a compliance summary ' +
-        'computed against current opportunities.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      const engine = new PolicyEngine(BUILTIN_POLICIES);
-      const policySets = engine.getPolicies();
-      const activeSets = policySets.filter((ps) => ps.enabled);
-
-      const lines = [
-        `# Active Policies`,
-        '',
-        `**Total Policy Sets:** ${policySets.length}`,
-        `**Active:** ${activeSets.length}`,
-        '',
-      ];
-
-      // List each active policy set with its rules
-      for (const ps of activeSets) {
-        lines.push(
-          `## ${ps.name}`,
-          '',
-          `> ${ps.description}`,
-          '',
-          `| Rule | Scope | Action | Condition |`,
-          `| --- | --- | --- | --- |`,
-        );
-
-        for (const rule of ps.rules) {
-          lines.push(
-            `| ${rule.name} | ${rule.scope} | \`${rule.action}\` | \`${rule.condition}\` |`,
-          );
-        }
-
-        lines.push('');
-      }
-
-      // Compliance summary if analysis has been run
-      if (state.isInitialized()) {
-        const manager = state.getOpportunities();
-        // Open opportunities: a fixed or rejected one is nobody's to approve or block
-        const opportunities = manager.list().filter((o) => !CLOSED_STATUSES.has(o.status));
-
-        if (opportunities.length > 0) {
-          let passed = 0;
-          let blocked = 0;
-          let needsApproval = 0;
-          let warned = 0;
-
-          for (const opp of opportunities) {
-            const result = engine.passes(opp);
-            if (result.passed) passed++;
-            if (result.effectiveAction === 'block') blocked++;
-            else if (result.effectiveAction === 'require_approval') needsApproval++;
-            else if (result.effectiveAction === 'warn') warned++;
-          }
-
-          const total = opportunities.length;
-          const complianceRate = total > 0 ? Math.round((passed / total) * 100) : 100;
-
-          lines.push(
-            '## Compliance Summary',
-            '',
-            `| Metric | Value |`,
-            `| --- | --- |`,
-            `| Open opportunities | ${total} |`,
-            `| Passing every policy | ${passed} |`,
-            `| Blocked | ${blocked} |`,
-            `| Needs approval | ${needsApproval} |`,
-            `| Passing with a warning | ${warned} |`,
-            `| Opportunities passing every policy | ${complianceRate}% |`,
-          );
-        }
-      } else {
-        lines.push(
-          '> No analysis has been run yet. Use the "analyze_project" tool to see compliance data.',
-        );
-      }
-
-      return {
-        contents: [{
-          uri: uri.href,
-          mimeType: 'text/markdown',
-          text: lines.join('\n'),
-        }],
-      };
-    },
-  );
-
   // ── recurrsive://webhooks/status (server-backed) ─────────────────────
 
   server.resource(

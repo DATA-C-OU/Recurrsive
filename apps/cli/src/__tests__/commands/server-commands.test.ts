@@ -310,8 +310,8 @@ describe('webhooks', () => {
 
   it('add posts url and events', async () => {
     api.on('POST /api/v1/webhooks', { status: 201, body: { data: webhook } });
-    await run('webhooks', 'add', '--url', 'https://example.com/hook', '--events', 'analysis.complete, policy.violation');
-    expect(last().body).toEqual({ url: 'https://example.com/hook', events: ['analysis.complete', 'policy.violation'] });
+    await run('webhooks', 'add', '--url', 'https://example.com/hook', '--events', 'analysis.complete, outcome.regressed');
+    expect(last().body).toEqual({ url: 'https://example.com/hook', events: ['analysis.complete', 'outcome.regressed'] });
   });
 
   it('remove uses DELETE /api/v1/webhooks/{id}', async () => {

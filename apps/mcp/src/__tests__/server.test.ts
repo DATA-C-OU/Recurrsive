@@ -22,12 +22,12 @@ import { createServer } from '../server.js';
 const LOCAL_TOOLS = [
   'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
   'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
-  'export_snapshot', 'import_snapshot', 'evaluate_policies',
+  'export_snapshot', 'import_snapshot', 'check_gate',
 ];
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
-  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief',
+  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_gate',
   'get_timeline', 'compare_analysis_runs',
   'search_codebase', 'get_audit_events',
   'export_report',
@@ -37,7 +37,7 @@ const SERVER_TOOLS = [
 
 const LOCAL_RESOURCES = [
   'recurrsive://health/latest', 'recurrsive://opportunities/top', 'recurrsive://graph/summary',
-  'recurrsive://report/latest', 'recurrsive://policies/active',
+  'recurrsive://report/latest', 'recurrsive://gate/verdict',
 ];
 
 const SERVER_RESOURCES = [
@@ -48,7 +48,7 @@ const SERVER_RESOURCES = [
 const PROMPTS = [
   'interpret_health_report', 'plan_improvement_cycle', 'explain_opportunity',
   'architecture_review', 'security_assessment', 'cost_analysis',
-  'policy_compliance_report', 'risk_assessment',
+  'gate_report', 'risk_assessment',
   'batch_analysis_plan', 'audit_review',
   'deep_dive_finding', 'compare_snapshots', 'generate_action_items',
   'security_review',
@@ -135,7 +135,7 @@ describe('MCP server', () => {
   });
 
   it('answers the local resources before any analysis with what to do', async () => {
-    for (const uri of LOCAL_RESOURCES.filter((u) => u !== 'recurrsive://policies/active')) {
+    for (const uri of LOCAL_RESOURCES) {
       const { contents } = await client.readResource({ uri });
       expect((contents[0] as { text: string }).text, uri).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');
     }

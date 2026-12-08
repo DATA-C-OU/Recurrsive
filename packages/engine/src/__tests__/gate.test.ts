@@ -1,0 +1,209 @@
+/**
+ * The gate on real analyses of the sample app (no mocks): the defaults, a
+ * decision clearing it, a project's own rules read from its repository
+ * (JSON and YAML), the most specific statement winning, rules that cannot be
+ * read failing it, a rule the analysis does not have, and an analysis that
+ * did not finish.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_GATE_RULES, GateRulesSchema, RecurrsiveConfigSchema, type Opportunity, type Severity } from '@recurrsive/core';
+import { ruleOf } from '@recurrsive/opportunities';
+import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
+import type { AnalysisRun } from '../index.js';
+
+const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
+const AT_OR_ABOVE: Record<Severity, Severity[]> = {
+  critical: ['critical'], high: ['critical', 'high'], medium: ['critical', 'high', 'medium'],
+  low: ['critical', 'high', 'medium', 'low'], info: ['critical', 'high', 'medium', 'low', 'info'],
+};
+
+let dir: string;
+let run: AnalysisRun;
+
+/** The project with this configuration file (and no other), analysed. */
+async function analysedWith(file: string, content: string): Promise<AnalysisRun> {
+  await rm(join(dir, '.recurrsive'), { recursive: true, force: true });
+  await rm(join(dir, 'recurrsive.config.json'), { force: true });
+  await mkdir(join(dir, '.recurrsive'), { recursive: true });
+  await writeFile(join(dir, file), content);
+  return analyzeProject(dir, { gitHistory: false });
+}
+
+const ids = (opportunities: readonly Opportunity[], severities: readonly Severity[]): string[] =>
+  opportunities.filter((o) => severities.includes(o.severity)).map((o) => o.id);
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-gate-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  run = await analyzeProject(dir, { gitHistory: false });
+}, 60_000);
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('the gate, with the default rules', () => {
+  it('a project that states no rules is judged by the defaults: fail on high, warn on medium', () => {
+    expect(run.gate).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
+    expect(DEFAULT_GATE_RULES).toEqual({ fail_on: 'high', warn_on: 'medium', categories: {}, rules: {} });
+  });
+
+  it('fails on the open opportunities at or above high, in rank order, and warns about the medium ones', () => {
+    const verdict = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: run.gate });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.failing.map((h) => h.id)).toEqual(ids(run.opportunities, AT_OR_ABOVE.high));
+    expect(verdict.warnings.map((h) => h.id)).toEqual(ids(run.opportunities, ['medium']));
+    expect(verdict.failing.length).toBeGreaterThan(2);
+    expect(verdict.warnings.length).toBeGreaterThan(2);
+    expect(verdict.open).toBe(run.opportunities.length);
+    expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate (at or above "high").`]);
+    expect(verdict.notes).toEqual([]);
+    // Each hit says what judged it
+    const first = verdict.failing[0]!;
+    const opportunity = run.opportunities.find((o) => o.id === first.id)!;
+    expect(first).toEqual({
+      id: opportunity.id, title: opportunity.title, severity: opportunity.severity, category: opportunity.category,
+      rule: ruleOf(opportunity), threshold: 'high', stated_by: 'project',
+    });
+  });
+
+  it('is cleared by decisions and verified fixes, and by nothing else: it reads open opportunities', () => {
+    const decided = run.opportunities.map((o, i): Opportunity => {
+      if (!AT_OR_ABOVE.high.includes(o.severity)) return o;
+      return { ...o, status: i % 2 === 0 ? 'rejected' : 'validated' };
+    });
+    const verdict = evaluateGate({ opportunities: decided, coverage: run.coverage, inForce: run.gate });
+    expect(verdict).toMatchObject({ verdict: 'pass', failing: [], reasons: [] });
+    expect(verdict.open).toBe(run.opportunities.length - ids(run.opportunities, AT_OR_ABOVE.high).length);
+    // A warning does not fail it
+    expect(verdict.warnings.length).toBeGreaterThan(0);
+    // Work in progress is still open: the problem is still there
+    const accepted = run.opportunities.map((o): Opportunity => ({ ...o, status: 'accepted' }));
+    expect(evaluateGate({ opportunities: accepted, coverage: run.coverage }).verdict).toBe('fail');
+  });
+
+  it('passes a project with nothing open, and says nothing', () => {
+    expect(evaluateGate({ opportunities: [], coverage: fullCoverage() })).toEqual({
+      verdict: 'pass', failing: [], warnings: [], reasons: [], notes: [], open: 0, in_force: { rules: DEFAULT_GATE_RULES, source: 'default' },
+    });
+  });
+
+  it('cannot pass an analysis in which an analyzer failed, even with nothing open', () => {
+    const incomplete = coverageOf({ analyzers: { run: ['performance'], failed: [{ id: 'security', error: 'parser crashed on a file' }] }, rulesRun: [] });
+    const verdict = evaluateGate({ opportunities: [], coverage: incomplete });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.reasons).toEqual(['The analysis is incomplete (security: parser crashed on a file), so it cannot be said to pass.']);
+    // Rules left out on purpose do not fail it: what ran, ran to the end
+    const some = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
+    expect(evaluateGate({ opportunities: [], coverage: some }).verdict).toBe('pass');
+    // Both reasons are given when both hold
+    expect(evaluateGate({ opportunities: run.opportunities, coverage: incomplete }).reasons).toHaveLength(2);
+  });
+
+  it('--fail-on replaces the project threshold for one run', () => {
+    const critical = withFailOn(run.gate, 'critical');
+    expect(critical).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'run' });
+    const verdict = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: critical });
+    expect(verdict.failing.map((h) => h.id)).toEqual(ids(run.opportunities, ['critical']));
+    expect(verdict.failing.every((h) => h.threshold === 'critical')).toBe(true);
+    // Below the failing threshold, the warning one still applies
+    expect(verdict.warnings.map((h) => h.id)).toEqual(ids(run.opportunities, ['high', 'medium']));
+  });
+
+  it('says in one sentence what the rules in force do', () => {
+    expect(describeGateRules(run.gate)).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(describeGateRules(withFailOn(run.gate, 'low'))).toBe('Fails on an open opportunity at "low" or above, warns at "medium" or above (this run\'s threshold).');
+    expect(describeGateRules({
+      rules: GateRulesSchema.parse({ fail_on: 'critical', warn_on: 'none', categories: { security: { fail_on: 'medium' } }, rules: { 'security.sql-injection': { fail_on: 'low' } } }),
+      source: 'repository', file: '.recurrsive/config.json',
+    })).toBe('Fails on an open opportunity at "critical" or above, warns at nothing; security, security.sql-injection have their own thresholds (the rules in .recurrsive/config.json).');
+  });
+});
+
+describe('the gate, with the project\'s own rules', () => {
+  it('reads them from the repository\'s configuration, and the most specific statement wins', async () => {
+    const security = run.opportunities.filter((o) => o.category === 'security');
+    const spared = security.find((o) => o.severity === 'critical')!;
+    const rules = {
+      fail_on: 'critical', warn_on: 'high',
+      categories: { security: { fail_on: 'medium' }, documentation: { fail_on: 'none', warn_on: 'none' } },
+      rules: { [ruleOf(spared)]: { fail_on: 'none' } },
+    };
+    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'sample' }, gate: rules }));
+    expect(own.gate).toEqual({ rules, source: 'repository', file: '.recurrsive/config.json' });
+    // The same findings: the rules judge, they do not change what is found
+    expect(own.opportunities.map((o) => o.id)).toEqual(run.opportunities.map((o) => o.id));
+
+    const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
+    const failing = new Map(verdict.failing.map((h) => [h.id, h]));
+    for (const o of own.opportunities) {
+      const expected = o.id === spared.id ? false
+        : o.category === 'security' ? AT_OR_ABOVE.medium.includes(o.severity)
+          : o.category === 'documentation' ? false
+            : o.severity === 'critical';
+      expect(failing.has(o.id), `${o.title} (${o.category}, ${o.severity})`).toBe(expected);
+    }
+    // A security opportunity is judged by its category's threshold, and says so
+    const medium = security.find((o) => o.severity === 'medium' && o.id !== spared.id);
+    if (medium) expect(failing.get(medium.id)).toMatchObject({ threshold: 'medium', stated_by: 'category' });
+    // The rule that fails on nothing still warns by its category's or the project's statement (a critical one reaches "high")
+    expect(verdict.warnings.find((h) => h.id === spared.id)).toMatchObject({ threshold: 'high', stated_by: 'project' });
+    // The sentence names a threshold only when one judged every hit
+    const thresholds = new Set(verdict.failing.map((h) => h.threshold));
+    expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate${thresholds.size === 1 ? ` (at or above "${[...thresholds][0]}")` : ''}.`]);
+    expect(verdict.notes).toEqual([]);
+  });
+
+  it('reads YAML as it reads JSON', async () => {
+    const own = await analysedWith('.recurrsive/config.yaml', 'version: "1"\nproject:\n  name: sample\ngate:\n  fail_on: none\n  warn_on: critical\n');
+    expect(own.gate).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: '.recurrsive/config.yaml' });
+    const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
+    // Nothing fails a gate that fails on nothing
+    expect(verdict).toMatchObject({ verdict: 'pass', failing: [] });
+    expect(verdict.warnings.map((h) => h.id)).toEqual(ids(own.opportunities, ['critical']));
+  });
+
+  it('a file may state its gate rules and nothing else', async () => {
+    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ gate: { fail_on: 'critical' } }));
+    expect(own.gate).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'repository', file: '.recurrsive/config.json' });
+    expect(own.facts.name).toBe(run.facts.name);
+  });
+
+  it('a configuration without a gate section leaves the defaults in force', async () => {
+    const own = await analysedWith('recurrsive.config.json', JSON.stringify({ version: '1', project: { name: 'sample' } }));
+    expect(own.gate).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
+  });
+
+  it('a misspelt key is an error, never dropped: the gate fails and says what is wrong', async () => {
+    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { failOn: 'critical' } }));
+    expect(own.gate.source).toBe('repository');
+    expect(own.gate.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
+    const verdict = evaluateGate({ opportunities: [], coverage: own.coverage, inForce: own.gate });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.reasons).toEqual([`The project's gate rules could not be read (${own.gate.problem}), so it cannot be said to pass.`]);
+    // A value outside the vocabulary likewise
+    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { fail_on: 'severe' } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { categories: { style: { fail_on: 'low' } } } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { rules: { 'a.b': { block: true } } } }).success).toBe(false);
+  });
+
+  it('a file that is not JSON fails it the same way', async () => {
+    const own = await analysedWith('.recurrsive/config.json', '{ "gate": ');
+    expect(own.gate.problem).toMatch(/^\.recurrsive\/config\.json could not be read: /);
+    expect(evaluateGate({ opportunities: [], coverage: own.coverage, inForce: own.gate }).verdict).toBe('fail');
+    expect(await gateRulesOf(dir)).toEqual(own.gate);
+  });
+
+  it('a rule the analysis does not have is said, and gates nothing', async () => {
+    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({
+      version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'none', rules: { 'security.no-such-rule': { fail_on: 'low' } } },
+    }));
+    const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
+    expect(verdict).toMatchObject({ verdict: 'pass', failing: [], warnings: [] });
+    expect(verdict.notes).toEqual(['The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.']);
+  });
+});

@@ -5,8 +5,8 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { OpportunitySchema, type Opportunity } from '@recurrsive/core';
-import { analyzeProject, COVERAGE_NOT_RECORDED, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
+import { GateRulesSchema, OpportunitySchema, type Opportunity } from '@recurrsive/core';
+import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
 import { debateRoundLines, debateSummary, healthLine, labelledStatements, priorityLine, problemStatements } from '../../reports/wording.js';
@@ -161,9 +161,50 @@ describe('the report of an analysis', () => {
     expect(md).not.toContain('## Open opportunities');
     const json = JSON.parse(generateReport(input(run), 'json', { sections: ['findings'] })) as Record<string, unknown>;
     expect(Object.keys(json).sort()).toEqual(['analyzed_at', 'coverage', 'findings', 'project', 'report', 'title', 'version']);
+    expect(Object.keys(JSON.parse(generateReport(input(run), 'json', { sections: ['gate'] })) as object)).toContain('gate');
     const page = generateReport(input(run), 'html', { sections: ['opportunities'] });
     expect(page).not.toContain('<h2>Health</h2>');
+    expect(page).not.toContain('<h2>Gate</h2>');
     expect(page).toContain('<h2>Open opportunities');
+    const gate = generateReport(input(run), 'markdown', { sections: ['gate'] });
+    expect(gate).toContain('## Gate');
+    expect(gate).not.toContain('## Health');
+  });
+
+  it('says whether the project passes its gate, the same in every format, and a decision changes it', () => {
+    const expected = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: run.gate });
+    const report = buildReport(input(run, { gate: run.gate }));
+    expect(report.gate).toEqual(expected);
+    expect(report.gate.verdict).toBe('fail');
+    const sentence = `${describeGateVerdict(expected)}`;
+    const rules = describeGateRules(run.gate);
+    const md = generateReport(input(run, { gate: run.gate }), 'markdown');
+    expect(md).toContain(`## Gate\n\n**${sentence}** ${rules}`);
+    const first = expected.failing[0]!;
+    expect(md).toContain(`| fails | ${first.title} | ${first.severity} | "high", the project's threshold |`);
+    expect(md).toContain(`| warns | ${expected.warnings[0]!.title} |`);
+    const page = generateReport(input(run, { gate: run.gate }), 'html');
+    expect(page).toContain(`<h2>Gate</h2>\n<p><span class="label">${html(sentence)}</span> ${html(rules)}</p>`);
+    expect(page).toContain(`<td>fails</td><td>${html(first.title)}</td>`);
+    expect((JSON.parse(generateReport(input(run, { gate: run.gate }), 'json')) as { gate: unknown }).gate).toEqual(expected);
+
+    // The gate reads open opportunities: with every failing one decided, it passes, and only says its warnings
+    const failing = new Set(expected.failing.map((h) => h.id));
+    const decided = run.opportunities.map((o): Opportunity => (failing.has(o.id) ? { ...o, status: 'rejected' } : o));
+    const cleared = buildReport(input(run, { opportunities: decided, gate: run.gate }));
+    expect(cleared.gate).toMatchObject({ verdict: 'pass', failing: [], reasons: [] });
+    expect(generateReport(input(run, { opportunities: decided, gate: run.gate }), 'markdown'))
+      .toContain(`**The gate passes, with ${cleared.gate.warnings.length} warnings.**`);
+
+    // A project's own rules judge it, and the report says where they are from
+    const own = { rules: GateRulesSchema.parse({ fail_on: 'none', warn_on: 'none', categories: { security: { fail_on: 'critical' } } }), source: 'repository' as const, file: '.recurrsive/config.json' };
+    const byOwn = buildReport(input(run, { gate: own }));
+    expect(byOwn.gate.failing.every((h) => h.category === 'security' && h.severity === 'critical' && h.stated_by === 'category')).toBe(true);
+    expect(generateReport(input(run, { gate: own }), 'markdown')).toContain('"critical", the threshold of security');
+    expect(generateReport(input(run, { gate: own }), 'markdown')).toContain('(the rules in .recurrsive/config.json).');
+
+    // Without rules given (an analysis stored before the gate), the defaults judge it
+    expect(buildReport(input(run)).gate).toEqual(evaluateGate({ opportunities: run.opportunities, coverage: run.coverage }));
   });
 
   it("names the brief's opportunities by title, even one decided since, and attributes it to its model", () => {

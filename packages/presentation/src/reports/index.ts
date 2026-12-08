@@ -37,10 +37,11 @@ export interface ReportOptions {
 /** The parts of the report object a JSON rendering keeps for `sections`. */
 function jsonOf(report: AnalysisReport, sections?: readonly ReportSection[]): Partial<AnalysisReport> {
   if (!sections) return report;
-  const { health, findings, opportunities, brief, coverage, ...head } = report;
+  const { health, gate, findings, opportunities, brief, coverage, ...head } = report;
   return {
     ...head,
     ...(sections.includes('health') ? { coverage, health } : {}),
+    ...(sections.includes('gate') ? { coverage, gate } : {}),
     ...(sections.includes('findings') ? { coverage, findings } : {}),
     ...(sections.includes('opportunities') ? { opportunities, brief } : {}),
   };
@@ -72,4 +73,4 @@ export function generateReport(input: ReportInput, format: ReportFormat, options
 export { buildReport } from './model.js';
 export type { AnalysisReport, ReportBrief, ReportInput, ReportOpportunity } from './model.js';
 export { REPORT_SECTIONS, type ReportSection } from './sections.js';
-export { BRIEF_ATTRIBUTION, debateLine, debateRoundLines, debateSummary, EXPLANATION_ATTRIBUTION, labelledStatements, problemStatements, readingLine, reasoningLines, verdictWords } from './wording.js';
+export { BRIEF_ATTRIBUTION, debateLine, debateRoundLines, debateSummary, EXPLANATION_ATTRIBUTION, gateThresholdText, labelledStatements, problemStatements, readingLine, reasoningLines, verdictWords } from './wording.js';

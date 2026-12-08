@@ -2,7 +2,7 @@
 
 /**
  * A project's Overview: its latest successful analysis at a glance, a newer
- * failed run and why, its policy pass rate, and Analyze. Every number comes
+ * failed run and why, whether it passes its gate, and Analyze. Every number comes
  * from the API; a project never analysed says how to start.
  */
 
@@ -19,6 +19,7 @@ import ScoreGauge from '@/components/score-gauge';
 import { CoverageNotice, dimensionScoreText } from '@/components/coverage-notice';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
+import { SeverityBadge } from '@/components/category-badge';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
 import { useLiveApi } from '@/hooks/useApi';
 import {
@@ -28,10 +29,11 @@ import {
   getHealthScore,
   getHealthScoreHistory,
   getOpportunities,
-  getComplianceReport,
+  getGate,
   getPerformanceMetrics,
   type BriefItem,
   type ExplanationOutcome,
+  type GateHit,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
@@ -231,20 +233,70 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
   );
 }
 
-/** How the project's opportunities fare against the workspace's policy sets. */
-function PoliciesLine() {
-  const compliance = useLiveApi(() => getComplianceReport(), []);
-  if (!compliance.data || compliance.data.total_opportunities === 0) return null;
-  const c = compliance.data;
+/** How many of the gate's warnings the Overview lists before it counts the rest. */
+const WARNINGS_SHOWN = 5;
+
+/** One opportunity the gate fails on or warns about, linked to where it is decided. */
+function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => string }) {
   return (
-    <Section title="Policies" description="The built-in policy sets, applied to this project's open opportunities. A report: nothing is prevented by it">
-      <p className="text-sm text-text-primary">
-        {c.compliant} of {c.total_opportunities} open opportunities pass every policy ({c.compliance_rate}%)
-        {c.blocked > 0 ? ` · ${c.blocked} blocked` : ''}
-        {c.needs_approval > 0 ? ` · ${c.needs_approval} would need approval` : ''} ·{' '}
-        <Link href="/policies" className="text-blue-300 hover:underline">
-          {c.policy_sets_active} active policy {c.policy_sets_active === 1 ? 'set' : 'sets'}
-        </Link>
+    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+      <SeverityBadge severity={hit.severity} />
+      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-blue-300 hover:underline">
+        {hit.title}
+      </Link>
+      {hit.stated_by !== 'project' && (
+        <span className="text-xs text-text-secondary">
+          judged at &quot;{hit.threshold}&quot;, the threshold of {hit.stated_by === 'rule' ? hit.rule ?? 'its rule' : humanize(hit.category).toLowerCase()}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Whether the project passes its gate as it stands: the same answer the CLI
+ * exits with and the API and MCP give. It reads the open opportunities, so a
+ * decision recorded here changes it at once.
+ */
+function GateSection() {
+  const gate = useLiveApi(() => getGate(), []);
+  const href = useProjectHref();
+  if (!gate.data) return null;
+  const g = gate.data;
+  const passes = g.verdict === 'pass';
+  return (
+    <Section title="Gate" description={g.rules_summary}>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-text-primary" role="status" data-testid="gate-verdict">
+        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${passes ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-red-400/40 bg-red-500/10 text-red-200'}`}>
+          {passes ? 'Passes' : 'Fails'}
+        </span>
+        {g.summary}
+      </p>
+      {g.failing.length > 0 && (
+        <ul className="mt-3 space-y-2" aria-label="Opportunities that fail the gate">
+          {g.failing.map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
+        </ul>
+      )}
+      {g.warnings.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm text-text-secondary">{plural(g.warnings.length, 'warning')}: below the failing threshold, said so they are not a surprise</summary>
+          <ul className="mt-2 space-y-2" aria-label="Opportunities the gate warns about">
+            {g.warnings.slice(0, WARNINGS_SHOWN).map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
+          </ul>
+          {g.warnings.length > WARNINGS_SHOWN && (
+            <p className="mt-2 text-xs text-text-secondary">
+              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-blue-300 hover:underline">open opportunities</Link>.
+            </p>
+          )}
+        </details>
+      )}
+      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-amber-200">{note}</p>)}
+      <p className="mt-3 text-xs text-text-secondary">
+        {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
+        {g.in_force.source === 'repository'
+          ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
+          : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}
+        {' '}<code>recurrsive analyze --gate</code> exits with the same verdict.
       </p>
     </Section>
   );
@@ -299,7 +351,7 @@ export default function OverviewPage() {
               {lastSuccess ? (
                 <>
                   <AnalysisOverview lastRun={lastSuccess} />
-                  <PoliciesLine />
+                  <GateSection />
                 </>
               ) : (
                 <EmptyState title="No successful analysis yet" description="Fix what the error above names, then analyze again." />

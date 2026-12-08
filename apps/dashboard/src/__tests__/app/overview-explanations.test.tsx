@@ -17,6 +17,8 @@ function withRun(explanations: Record<string, unknown> | undefined, brief: unkno
     const u = String(url);
     const listed = answerProjects(u);
     if (listed) return Promise.resolve(listed);
+    // The gate is its own read: these tests are about another part of the page, and their server has no verdict to give
+    if (u.startsWith('/api/v1/gate')) return Promise.resolve(jsonResponse({ error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet.' }, 404));
     if (u.startsWith('/api/v1/analysis/brief')) return Promise.resolve(jsonResponse({ data: brief }));
     if (u.startsWith('/api/v1/analysis/history')) {
       return Promise.resolve(jsonResponse({ data: [{ id: 'r1', startedAt: '2026-11-28T07:00:00.000Z', completedAt: '2026-11-28T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: true, status: 'success', error: null, ...(explanations ? { explanations } : {}) }], total: 1 }));

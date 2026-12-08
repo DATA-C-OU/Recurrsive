@@ -16,7 +16,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, appendFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { Finding, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
+import type { Finding, GateRulesInForce, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
@@ -112,9 +112,10 @@ export function readAnalysisSummary(outputDir: string): Promise<AnalysisSummaryF
 /**
  * The input of the one report (`@recurrsive/presentation`) from what
  * `recurrsive analyze` wrote: the summary, the findings and the
- * opportunities with their decisions. Null when there is no analysis output.
+ * opportunities with their decisions, judged by the gate rules in force now.
+ * Null when there is no analysis output.
  */
-export async function readReportInput(outputDir: string, title?: string): Promise<ReportInput | null> {
+export async function readReportInput(outputDir: string, gate: GateRulesInForce, title?: string): Promise<ReportInput | null> {
   const summary = await readAnalysisSummary(outputDir);
   const findings = await readFindings(outputDir);
   const manager = await loadOpportunityManager(outputDir);
@@ -125,6 +126,7 @@ export async function readReportInput(outputDir: string, title?: string): Promis
     findings,
     opportunities: manager.list(),
     coverage: summary.coverage ?? null,
+    gate,
     ...(summary.brief ? { brief: summary.brief } : {}),
     ...(title ? { title } : {}),
   };

@@ -84,7 +84,7 @@ const SURFACES = [
   {
     icon: Terminal,
     title: 'CLI and CI',
-    text: 'recurrsive analyze runs locally in seconds. --fail-on high gates a pull request; SARIF output feeds GitHub code scanning.',
+    text: 'recurrsive analyze runs locally in seconds. --gate fails a pull request while an open opportunity is at high or above; SARIF output feeds GitHub code scanning.',
   },
   {
     icon: Layers,
@@ -167,7 +167,7 @@ export default function HomePage() {
               aria-label="Example command"
               style={{ marginTop: 'var(--space-2xl)', textAlign: 'left', padding: 'var(--space-md) var(--space-lg)', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border)', fontSize: '0.9rem', overflowX: 'auto', maxWidth: '100%' }}
             >
-              <code>recurrsive analyze . --format sarif --fail-on high</code>
+              <code>recurrsive analyze . --format sarif --gate</code>
             </pre>
           </div>
         </div>

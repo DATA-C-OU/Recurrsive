@@ -94,7 +94,8 @@ but not parsed.
 ```bash
 pnpm install && pnpm build
 node apps/cli/dist/bin.js analyze /path/to/repo            # writes .recurrsive/ in the repo
-node apps/cli/dist/bin.js analyze . --format sarif --fail-on high   # for CI and code scanning
+node apps/cli/dist/bin.js analyze . --format sarif --gate   # for CI and code scanning: exit code 2 when the gate fails
+node apps/cli/dist/bin.js gate                             # the verdict for the latest analysis, with the decisions recorded since
 node apps/cli/dist/bin.js opportunities                    # review and decide
 RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
 ```
@@ -113,6 +114,33 @@ the server and MCP give, with the health index, what the analysis checked and ev
 in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, …) use
 `recurrsive login --server <url>` or `RECURRSIVE_API_URL` and `RECURRSIVE_API_TOKEN` (or `RECURRSIVE_API_KEY`).
 
+### The gate
+
+One answer to "may this be said to pass?", the same from the CLI's exit code,
+the API (`GET /api/v1/gate`), MCP (`check_gate`) and each project's Overview.
+It reads the **open** opportunities: one at `high` or above fails it, one at
+`medium` warns, and an analysis in which an analyzer failed cannot pass. So
+only two things clear it: a fix the next analysis verifies, or a recorded
+decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
+or a `recurrsive-ignore` comment). A repository states its own thresholds in
+its configuration, committed with the code; the most specific statement wins
+(a rule's, then its category's, then the project's), and a key the schema
+does not know is an error, never ignored:
+
+```json
+{
+  "gate": {
+    "fail_on": "high",
+    "warn_on": "medium",
+    "categories": { "security": { "fail_on": "medium" } },
+    "rules": { "docs.missing-readme": { "fail_on": "none", "warn_on": "none" } }
+  }
+}
+```
+
+That is `.recurrsive/config.json` (or `.yaml`); `--fail-on <severity>` replaces
+the project's threshold for one run.
+
 ### GitHub Action
 
 This repository is a GitHub Action: it builds the CLI, analyses the checkout
@@ -122,7 +150,7 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 - uses: actions/checkout@v4
   with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: Talomia/Recurrsive@<commit or tag>
-  with: { fail-on: high }        # optional: fail on high or critical findings
+  with: { gate: true }           # optional: fail the job when the repository's gate fails
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with: { sarif_file: recurrsive.sarif }
@@ -169,7 +197,6 @@ projects, timeline, reports, webhooks and audit log. See
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
-| `packages/policy` | Policy evaluation over opportunities |
 | `apps/server` | API server |
 | `apps/dashboard` | Web dashboard |
 | `apps/cli` | Command-line interface |

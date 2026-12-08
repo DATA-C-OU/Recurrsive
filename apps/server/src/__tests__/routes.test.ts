@@ -85,43 +85,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   }; }),
 }));
 
-vi.mock('@recurrsive/policy', () => {
-  const mockPolicySets = [
-    {
-      id: 'ps-security',
-      name: 'Security Policy',
-      description: 'Basic security rules',
-      enabled: true,
-      rules: [
-        {
-          id: 'rule-1',
-          name: 'Block Critical',
-          description: 'Block critical severity items',
-          scope: 'opportunity',
-          action: 'block',
-          condition: { field: 'severity', operator: 'eq', value: 'critical' },
-        },
-      ],
-    },
-  ];
-
-  return {
-    PolicyEngine: vi.fn(function () { return {
-      getPolicies: vi.fn().mockReturnValue(mockPolicySets),
-      getPolicySet: vi.fn().mockImplementation((id: string) =>
-        mockPolicySets.find((ps: { id: string }) => ps.id === id),
-      ),
-      passes: vi.fn().mockReturnValue({
-        passed: true,
-        effectiveAction: 'allow',
-        violations: [],
-        warnings: [],
-      }),
-    }; }),
-    BUILTIN_POLICIES: mockPolicySets,
-  };
-});
-
 vi.mock('@recurrsive/core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
@@ -266,29 +229,6 @@ describe ('Pre-initialization endpoint behavior', () => {
   it ('GET /api/v1/findings/summary returns 404 before analysis', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/findings/summary' });
     expect(res.statusCode).toBe(404);
-  });
-
-  it ('POST /api/v1/policies/evaluate returns 503 before init', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/policies/evaluate',
-      payload: {},
-    });
-    expect(res.statusCode).toBe(404);
-    const body = JSON.parse(res.payload);
-    expect(body.code).toBe('NO_ANALYSIS');
-  });
-
-  it ('GET /api/v1/policies/compliance returns 503 before init', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: '/api/v1/policies/compliance',
-    });
-    expect(res.statusCode).toBe(404);
-    const body = JSON.parse(res.payload);
-    expect(body.code).toBe('NO_ANALYSIS');
   });
 
   it ('GET /api/v1/snapshots/export returns 503 before init', async () => {
@@ -544,47 +484,6 @@ describe ('Analysis concurrency', () => {
 // ---------------------------------------------------------------------------
 // CORS
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Policies (work without initialization for listing, require init for eval)
-// ---------------------------------------------------------------------------
-
-describe ('Policy endpoints', () => {
-  it('GET /api/v1/policies returns policy list with data and total', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/policies' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(body).toHaveProperty('builtin_count');
-    expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBeGreaterThanOrEqual(0);
-  });
-
-  it ('GET /api/v1/policies returns individual rules within policy sets', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/policies' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    if (body.data.length > 0) {
-      const first = body.data[0];
-      expect(first).toHaveProperty('id');
-      expect(first).toHaveProperty('name');
-      expect(first).toHaveProperty('enabled');
-      expect(first).toHaveProperty('rules');
-      expect(Array.isArray(first.rules)).toBe(true);
-      if (first.rules.length > 0) {
-        const rule = first.rules[0];
-        expect(rule).toHaveProperty('id');
-        expect(rule).toHaveProperty('name');
-        expect(rule).toHaveProperty('scope');
-        expect(rule).toHaveProperty('action');
-        expect(rule).toHaveProperty('condition');
-      }
-    }
-  });
-
-
-});
 
 // ---------------------------------------------------------------------------
 // Snapshots

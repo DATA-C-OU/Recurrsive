@@ -241,6 +241,42 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
   schema in tests.
 
+### The gate (`engine/src/gate.ts`, `engine/src/project-config.ts`)
+
+One primitive answers "may this project be said to pass?" on every surface:
+`evaluateGate()` over the project's opportunities as they stand.
+
+- It reads the **open** opportunities: one at or above the failing threshold
+  fails the gate, one at or above the warning threshold warns. A recorded
+  decision (rejected, with its reason) or a verified fix closes an
+  opportunity and so clears it; nothing else does. It replaced two things
+  that did the same job apart: `--fail-on`, which looked at findings and so
+  could not be cleared by a decision, and "policies", five built-in rule sets
+  whose verdicts prevented nothing.
+- The rules are thresholds, not expressions: `fail_on` and `warn_on` for the
+  project (default `high` and `medium`), and for any category or rule its
+  own. The most specific statement of each threshold wins (the rule's, then
+  the category's, then the project's). They are a project's, kept in its
+  repository under `gate` in its configuration (`.recurrsive/config.json` or
+  `.yaml`), validated by `GateRulesSchema` (`core/src/types/gate.ts`): a key
+  it does not know is an error, since a misspelt rule would gate nothing.
+- `analyzeProject()` returns the rules in force (`run.gate`), reading the
+  file at the project's root (`gateRulesOf`), so an analysis of a clone on
+  the server is judged by the rules of the analysed commit. The CLI passes
+  the configuration it loaded (it searches upward, and takes `--fail-on` as
+  the project's threshold for one run).
+- Three things fail it, each said apart in `reasons`: open opportunities at
+  the threshold; an analysis in which an analyzer failed (its silence cannot
+  pass anything); rules that could not be read (the defaults would pass what
+  the project meant to stop). A rule the project names and the analysis does
+  not have gates nothing, and is said in `notes`.
+- Where it is asked: `analyze --gate` and `recurrsive gate` (exit code 2),
+  `GET /api/v1/gate` (the stored rules over the opportunities as they are
+  now, so a decision changes the answer at once), MCP's `check_gate` and
+  `get_gate`, the project's Overview, and the "Gate" part of the one report.
+  Each says the verdict and the rules in the same two sentences
+  (`describeGateVerdict`, `describeGateRules`).
+
 ### Reasoning (`packages/reasoning`)
 
 Optional, and never the source of a number: findings, ranking, scores, effort

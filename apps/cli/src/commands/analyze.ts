@@ -33,17 +33,21 @@ import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
-import { analyzeProject, describeCoverage, healthIndex, healthOfPoints, isConclusive, productionEstimators, readProductionMetrics, scoreFindings, severityGate, SEVERITY_HEALTH_POINTS } from '@recurrsive/engine';
+import {
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, isConclusive, productionEstimators,
+  readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, withFailOn,
+} from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
-import { loadConfig } from '../config/loader.js';
+import { gateOf, loadConfig } from '../config/loader.js';
+import { gateFailureLines } from '../local/gate-output.js';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
-  banner, Spinner, success, error, warning, info, header, bold, cyan, dim, red, yellow, table, severityColor, severityBadge,
+  banner, Spinner, success, error, warning, info, header, bold, cyan, dim, green, red, yellow, table, severityColor, severityBadge,
 } from '../output/terminal.js';
 
 const SEVERITIES: readonly Severity[] = SeveritySchema.options;
@@ -62,13 +66,14 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--format <format>', `Report format: ${REPORT_FORMATS.join(', ')} (default: output.format in the config, else markdown)`)
     .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: analyzers.enabled minus analyzers.disabled in the config, else all)')
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
-    .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity, or if an analyzer failed')
+    .option('--gate', 'Exit with code 2 when the gate fails: an open opportunity at or above the project\'s threshold (gate in the config; "high" by default), or an analyzer that failed')
+    .option('--fail-on <severity>', 'As --gate, with this severity as the failing threshold for this run')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
     .option('--explain', 'Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)')
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: {
-      format?: string; analyzers?: string; output?: string; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean;
+      format?: string; analyzers?: string; output?: string; gate?: boolean; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean;
     }) => {
       const projectPath = resolve(pathArg);
       banner();
@@ -76,7 +81,8 @@ export function registerAnalyzeCommand(program: Command): void {
         error(`Path does not exist: ${projectPath}`);
         process.exit(1);
       }
-      const { config, projectRoot } = await loadConfig({ cwd: projectPath });
+      const loaded = await loadConfig({ cwd: projectPath });
+      const { config, projectRoot } = loaded;
       const requested = opts.format ?? config.output.format;
       const format = REPORT_FORMATS.find((f) => f === requested);
       if (!format) {
@@ -123,6 +129,8 @@ export function registerAnalyzeCommand(program: Command): void {
           name: config.project.name,
           ruleFeedback: ruleFeedback(previous.opportunities),
           estimators: productionEstimators(production),
+          // The project's own gate rules, or the defaults; --fail-on replaces their threshold for this run
+          gate: opts.failOn ? withFailOn(gateOf(loaded), opts.failOn as Severity) : gateOf(loaded),
           ...(selection.ids ? { analyzerIds: selection.ids } : {}),
           onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
         });
@@ -262,6 +270,7 @@ export function registerAnalyzeCommand(program: Command): void {
         findings,
         opportunities,
         coverage: run.coverage,
+        gate: run.gate,
         ...(reasoned.brief ? { brief: reasoned.brief } : {}),
       }, format), 'utf-8');
       success(`Report saved to ${dim(reportPath)}`);
@@ -277,6 +286,10 @@ export function registerAnalyzeCommand(program: Command): void {
       if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${isConclusive(run.coverage) ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
+      const gate = evaluateGate({ opportunities, coverage: run.coverage, inForce: run.gate });
+      console.log(`  ${bold('Gate:')}           ${gate.verdict === 'pass' ? (gate.warnings.length > 0 ? yellow(describeGateVerdict(gate)) : green(describeGateVerdict(gate))) : red(describeGateVerdict(gate))}`);
+      console.log(dim(`                  ${describeGateRules(run.gate)}`));
+      for (const note of gate.notes) warning(note);
       if (previous.opportunities.length > 0) {
         const parts = [
           [outcomeCount('validated'), 'validated (fixed, confirmed by this run)'],
@@ -334,12 +347,9 @@ export function registerAnalyzeCommand(program: Command): void {
         info(`No issues found by the rules that ran. ${describeCoverage(run.coverage)}`);
       }
 
-      if (opts.failOn) {
-        const verdict = severityGate(findings, run.coverage, opts.failOn as Severity);
-        if (!verdict.passed) {
-          for (const reason of verdict.reasons) error(reason);
-          process.exit(2);
-        }
+      if ((opts.gate || opts.failOn) && gate.verdict === 'fail') {
+        for (const line of gateFailureLines(gate)) error(line);
+        process.exit(2);
       }
     });
 }

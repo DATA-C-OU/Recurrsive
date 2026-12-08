@@ -1,13 +1,13 @@
 /**
  * @module @recurrsive/mcp/tools/governance
  *
- * MCP tool definitions for governance and graph snapshots. Local: they work on
+ * MCP tool definitions for graph snapshots and the gate. Local: they work on
  * the analysis run in this process by `analyze_project`.
  *
  * Provides three tools:
  * - `export_snapshot` — Export the knowledge graph as a portable JSON snapshot
  * - `import_snapshot` — Import entities and relationships from a snapshot file
- * - `evaluate_policies` — Evaluate opportunities against active policy rules
+ * - `check_gate` — Whether the project passes its gate as it stands
  *
  * @packageDocumentation
  */
@@ -17,10 +17,9 @@ import * as path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@recurrsive/graph';
-import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
-import { CLOSED_STATUSES } from '@recurrsive/opportunities';
+import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import { state } from '../state.js';
-import { noAnalysisResult } from './result.js';
+import { jsonResult, noAnalysisResult } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -154,101 +153,19 @@ export function registerGovernanceTools(server: McpServer): void {
     },
   );
 
-  // ── evaluate_policies ───────────────────────────────────────────────────
+  // ── check_gate ─────────────────────────────────────────────────────────
 
   server.tool(
-    'evaluate_policies',
-    'Evaluate the open opportunities against the built-in policy rules. ' +
-    'A report: which pass every policy, which a rule blocks or wants approved, and which pass with a warning. ' +
-    'Nothing is prevented by it and nobody is asked to approve.',
-    {
-      opportunity_ids: z
-        .array(z.string())
-        .optional()
-        .describe(
-          'Optional list of opportunity UUIDs to evaluate. ' +
-          'If omitted, evaluates the open opportunities.',
-        ),
-    },
-    async ({ opportunity_ids }) => {
-      try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
-        const engine = new PolicyEngine(BUILTIN_POLICIES);
-        const manager = state.getOpportunities();
-        const allOpportunities = manager.list();
-
-        // Filter if specific IDs are requested
-        // The ones asked for; otherwise the open ones (a fixed or rejected opportunity is nobody's to approve or block)
-        const opportunities = opportunity_ids
-          ? allOpportunities.filter((o) => opportunity_ids.includes(o.id))
-          : allOpportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
-
-        if (opportunities.length === 0) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: opportunity_ids
-                ? 'No opportunities found matching the specified IDs.'
-                : 'No open opportunities to evaluate.',
-            }],
-          };
-        }
-
-        const results = opportunities.map((opp) => {
-          const result = engine.passes(opp);
-          return {
-            opportunity_id: opp.id,
-            opportunity_title: opp.title,
-            passed: result.passed,
-            action: result.effectiveAction,
-            violations: result.violations.map((v) => ({
-              rule_id: v.rule_id,
-              action: v.action,
-              message: v.message,
-            })),
-            warnings: result.warnings.map((w) => ({
-              rule_id: w.rule_id,
-              message: w.message,
-            })),
-          };
-        });
-
-        const passed = results.filter((r) => r.passed).length;
-        const blocked = results.filter((r) => r.action === 'block').length;
-        const needsApproval = results.filter((r) => r.action === 'require_approval').length;
-        const warned = results.filter((r) => r.action === 'warn').length;
-
-        const report = {
-          results,
-          summary: {
-            total: results.length,
-            passed,
-            blocked,
-            needs_approval: needsApproval,
-            warned,
-            compliance_rate: results.length > 0
-              ? Math.round((passed / results.length) * 100)
-              : 100,
-          },
-          policy_sets_active: engine.getPolicies().filter((ps) => ps.enabled).length,
-        };
-
-        return {
-          content: [{
-            type: 'text' as const,
-            text: JSON.stringify(report, null, 2),
-          }],
-        };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return {
-          content: [{ type: 'text' as const, text: `Policy evaluation failed: ${message}` }],
-          isError: true,
-        };
-      }
+    'check_gate',
+    'Whether the analysed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
+    'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
+    'the thresholds are the project\'s own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). ' +
+    'Lists what fails it and what warns, each with what judged it. A verified fix or a recorded decision clears it.',
+    {},
+    async () => {
+      if (!state.isInitialized()) return noAnalysisResult();
+      const verdict = state.gateVerdict();
+      return jsonResult({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(verdict.in_force), ...verdict });
     },
   );
 }

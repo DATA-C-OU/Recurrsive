@@ -1,34 +1,122 @@
 /**
- * The gate: whether an analysis may be said to pass.
+ * The gate: whether a project may be said to pass, as it stands.
  *
- * `analyze --fail-on <severity>` asks it. Two things fail it, and they are
- * said apart: findings at or above the severity, and an analysis that did not
- * finish (an analyzer that failed found nothing because it did not run to
- * the end, so its silence cannot pass anything).
+ * One answer on every surface (the CLI's exit code, the API, MCP, the
+ * project's Overview). It reads the project's open opportunities: one at or
+ * above a severity fails it, one at or above a lower severity warns. So a
+ * recorded decision (rejected, with its reason) or a verified fix clears it,
+ * and nothing else does. Two more things fail it, and each is said apart: an
+ * analysis that did not finish (an analyzer that failed found nothing because
+ * it did not run to the end, so its silence cannot pass anything), and rules
+ * of the project's own that could not be read (the defaults would then pass
+ * what the project meant to stop).
  */
 
-import { SeveritySchema, type Finding, type Severity, plural } from '@recurrsive/core';
+import {
+  DEFAULT_GATE_RULES, SeveritySchema, plural,
+  type GateHit, type GateRuleSource, type GateRules, type GateRulesInForce, type GateThreshold, type GateVerdict, type Opportunity, type Severity,
+} from '@recurrsive/core';
+import { allRules } from '@recurrsive/analyzers';
+import { isClosed, ruleOf } from '@recurrsive/opportunities';
 import { isConclusive, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
 const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
 
-export interface GateVerdict {
-  passed: boolean;
-  /** Findings at or above the threshold. */
-  failing: number;
-  /** Why it did not pass, one sentence per reason; empty when it passed. */
-  reasons: string[];
+/** The rules of a project that states none. */
+export const DEFAULT_GATE: GateRulesInForce = { rules: DEFAULT_GATE_RULES, source: 'default' };
+
+/** Whether `severity` is at or above `threshold`; nothing reaches `none`. */
+function reaches(severity: Severity, threshold: GateThreshold): threshold is Severity {
+  return threshold !== 'none' && SEVERITY_ORDER.indexOf(severity) <= SEVERITY_ORDER.indexOf(threshold);
 }
 
-/** Whether nothing at or above `threshold` was found by an analysis that finished. */
-export function severityGate(findings: readonly Pick<Finding, 'severity'>[], coverage: AnalysisCoverage, threshold: Severity): GateVerdict {
-  const limit = SEVERITY_ORDER.indexOf(threshold);
-  const failing = findings.filter((f) => SEVERITY_ORDER.indexOf(f.severity) <= limit).length;
-  const reasons: string[] = [];
-  if (failing > 0) reasons.push(`${plural(failing, 'finding')} at or above "${threshold}".`);
-  if (!isConclusive(coverage)) {
-    reasons.push(`The analysis is incomplete (${coverage.failed.map((f) => `${f.id}: ${f.error}`).join('; ')}), so it cannot be said to pass.`);
+interface Stated { threshold: GateThreshold; stated_by: GateRuleSource }
+
+/** One threshold for an opportunity: the most specific statement of it wins (its rule's, then its category's, then the project's). */
+function stated(rules: GateRules, opportunity: Opportunity, level: 'fail_on' | 'warn_on'): Stated {
+  const ofRule = rules.rules[ruleOf(opportunity)]?.[level];
+  if (ofRule !== undefined) return { threshold: ofRule, stated_by: 'rule' };
+  const ofCategory = rules.categories[opportunity.category]?.[level];
+  if (ofCategory !== undefined) return { threshold: ofCategory, stated_by: 'category' };
+  return { threshold: rules[level], stated_by: 'project' };
+}
+
+function hit(opportunity: Opportunity, threshold: Severity, statedBy: GateRuleSource): GateHit {
+  return {
+    id: opportunity.id, title: opportunity.title, severity: opportunity.severity, category: opportunity.category,
+    rule: ruleOf(opportunity) || null, threshold, stated_by: statedBy,
+  };
+}
+
+/** "at or above "high"" when every hit was judged by one threshold; nothing when they differ (each hit says its own). */
+function sharedThreshold(hits: readonly GateHit[]): string {
+  const thresholds = new Set(hits.map((h) => h.threshold));
+  return thresholds.size === 1 ? ` (at or above "${hits[0]!.threshold}")` : '';
+}
+
+export interface GateInput {
+  /** The project's opportunities as they stand, in rank order: decisions applied, closed ones included or not. */
+  opportunities: readonly Opportunity[];
+  /** What the analysis they come from checked. */
+  coverage: AnalysisCoverage;
+  /** The rules in force; the defaults when left out. */
+  inForce?: GateRulesInForce;
+}
+
+/** The gate's answer for a project as it stands. */
+export function evaluateGate(input: GateInput): GateVerdict {
+  const inForce = input.inForce ?? DEFAULT_GATE;
+  const open = input.opportunities.filter((o) => !isClosed(o));
+  const failing: GateHit[] = [];
+  const warnings: GateHit[] = [];
+  for (const opportunity of open) {
+    const fail = stated(inForce.rules, opportunity, 'fail_on');
+    const warn = stated(inForce.rules, opportunity, 'warn_on');
+    if (reaches(opportunity.severity, fail.threshold)) failing.push(hit(opportunity, fail.threshold, fail.stated_by));
+    else if (reaches(opportunity.severity, warn.threshold)) warnings.push(hit(opportunity, warn.threshold, warn.stated_by));
   }
-  return { passed: reasons.length === 0, failing, reasons };
+
+  const reasons: string[] = [];
+  if (failing.length > 0) {
+    reasons.push(`${plural(failing.length, 'open opportunity fails', 'open opportunities fail')} the gate${sharedThreshold(failing)}.`);
+  }
+  if (!isConclusive(input.coverage)) {
+    reasons.push(`The analysis is incomplete (${input.coverage.failed.map((f) => `${f.id}: ${f.error}`).join('; ')}), so it cannot be said to pass.`);
+  }
+  if (inForce.problem) {
+    reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);
+  }
+
+  // A rule the project names and the analysis does not have (misspelt, or removed since) gates nothing: said, so it is not relied on
+  const known = new Set(allRules().map((r) => r.id));
+  const unknown = Object.keys(inForce.rules.rules).filter((id) => !known.has(id)).sort();
+  const notes = unknown.length > 0
+    ? [`The gate's rules name ${unknown.map((id) => `"${id}"`).join(', ')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
+    : [];
+
+  return { verdict: reasons.length === 0 ? 'pass' : 'fail', failing, warnings, reasons, notes, open: open.length, in_force: inForce };
+}
+
+/** The verdict in one sentence, as every surface says it. */
+export function describeGateVerdict(verdict: GateVerdict): string {
+  if (verdict.verdict === 'fail') return `The gate fails: ${verdict.reasons.join(' ')}`;
+  return verdict.warnings.length > 0 ? `The gate passes, with ${plural(verdict.warnings.length, 'warning')}.` : 'The gate passes.';
+}
+
+/** The rules in force with this run's `--fail-on` over the project's threshold; a category's or a rule's own statement stands. */
+export function withFailOn(inForce: GateRulesInForce, threshold: Severity): GateRulesInForce {
+  return { ...inForce, rules: { ...inForce.rules, fail_on: threshold }, source: 'run' };
+}
+
+/** One sentence for what the rules in force do, as every surface says it. */
+export function describeGateRules(inForce: GateRulesInForce): string {
+  const { rules } = inForce;
+  const level = (t: GateThreshold): string => (t === 'none' ? 'nothing' : `"${t}" or above`);
+  const own = [...Object.keys(rules.categories), ...Object.keys(rules.rules)];
+  const from = inForce.source === 'default' ? 'the default rules'
+    : inForce.source === 'repository' ? `the rules in ${inForce.file ?? 'the repository'}`
+      : `this run's threshold${inForce.file ? ` over ${inForce.file}` : ''}`;
+  return `Fails on an open opportunity at ${level(rules.fail_on)}, warns at ${level(rules.warn_on)}`
+    + `${own.length > 0 ? `; ${own.join(', ')} ${own.length === 1 ? 'has its' : 'have their'} own thresholds` : ''} (${from}).`;
 }

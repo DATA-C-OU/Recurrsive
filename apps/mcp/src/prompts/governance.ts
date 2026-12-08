@@ -6,8 +6,8 @@
  * Prompts provide reusable templates that AI assistants can use to
  * guide conversations about governance and compliance:
  *
- * - `policy_compliance_report` — Generate compliance reports for opportunities against policies
- * - `risk_assessment` — Assess project risk based on findings, opportunities, and policy violations
+ * - `gate_report` — Whether the project passes its gate, what fails it and what clears it
+ * - `risk_assessment` — Assess project risk based on findings, opportunities and the gate
  *
  * @packageDocumentation
  */
@@ -25,131 +25,61 @@ import { z } from 'zod';
  * @param server - The MCP server instance to register prompts on.
  */
 export function registerGovernancePrompts(server: McpServer): void {
-  // ── policy_compliance_report ──────────────────────────────────────────
+  // ── gate_report ───────────────────────────────────────────────────────
 
   server.prompt(
-    'policy_compliance_report',
-    'Generate a compliance report for opportunities against policies. ' +
-    'Analyzes which opportunities comply with configured policies and ' +
-    'highlights violations that need attention.',
-    {
-      scope: z
-        .string()
-        .optional()
-        .describe(
-          'Optional scope for the compliance report: all, critical, ' +
-          'high, medium, low. Defaults to all.',
-        ),
-    },
-    async ({ scope }) => {
-      const reportScope = scope ?? 'all';
-
-      let scopeGuidance: string;
-      switch (reportScope) {
-        case 'critical':
-          scopeGuidance = [
-            'Focus exclusively on **critical-severity** policy violations:',
-            '- Items that must be resolved before deployment',
-            '- Security policy breaches that expose vulnerabilities',
-            '- Compliance requirements mandated by regulation',
-          ].join('\n');
-          break;
-        case 'high':
-          scopeGuidance = [
-            'Focus on **high-severity and above** policy violations:',
-            '- Critical blockers and high-priority compliance gaps',
-            '- Architectural policy breaches that risk system stability',
-            '- Security and data-handling policy violations',
-          ].join('\n');
-          break;
-        case 'medium':
-          scopeGuidance = [
-            'Focus on **medium-severity and above** policy violations:',
-            '- All actionable compliance gaps from medium to critical',
-            '- Best-practice deviations that accumulate technical debt',
-            '- Code quality and maintainability policy breaches',
-          ].join('\n');
-          break;
-        case 'low':
-          scopeGuidance = [
-            'Include **all policy violations** including low-severity:',
-            '- Comprehensive audit of every policy check',
-            '- Informational and advisory-level findings',
-            '- Style and convention deviations',
-          ].join('\n');
-          break;
-        case 'all':
-        default:
-          scopeGuidance = [
-            'Perform a **comprehensive compliance report** covering:',
-            '- All severity levels from info to critical',
-            '- Every configured policy and its pass/fail status',
-            '- Aggregate compliance metrics across all categories',
-          ].join('\n');
-          break;
-      }
-
-      return {
-        messages: [
-          {
-            role: 'user' as const,
-            content: {
-              type: 'text' as const,
-              text: [
-                `Please generate a policy compliance report for the analyzed project.`,
-                ``,
-                `**Scope:** ${reportScope}`,
-                ``,
-                scopeGuidance,
-                ``,
-                `Structure your report as follows:`,
-                ``,
-                `## 1. Compliance Summary`,
-                `Provide an overall compliance score and status.`,
-                `Use the \`evaluate_policies\` tool to run all policy checks.`,
-                `Summarize the pass/fail ratio across all policies.`,
-                ``,
-                `## 2. Policy-by-Policy Breakdown`,
-                `For each configured policy:`,
-                `- Policy name and description`,
-                `- Pass/fail status with the effective action (allow, warn, block)`,
-                `- Number of violations and warnings`,
-                `- Affected entities (use \`get_entity\` for details)`,
-                ``,
-                `## 3. Violations Detail`,
-                `For each violation found:`,
-                `- The specific policy rule that was violated`,
-                `- The opportunity or finding that triggered it`,
-                `- Severity and business impact`,
-                `- Recommended remediation steps`,
-                `Use \`get_opportunities\` and \`list_findings\` to cross-reference.`,
-                ``,
-                `## 4. Changes Over Time`,
-                `Policy results are evaluated on demand and not recorded per analysis, so there is no compliance history.`,
-                `If a Recurrsive server is configured, \`get_timeline\` and \`compare_analysis_runs\` show how findings `,
-                `and open opportunities changed across its recorded analyses; say which data you used.`,
-                ``,
-                `## 5. Remediation Priority Matrix`,
-                `Create a priority matrix for fixing violations:`,
-                ``,
-                `| Violation | Policy | Severity | Effort | Priority |`,
-                `| --- | --- | --- | --- | --- |`,
-                ``,
-                `## 6. Recommendations`,
-                `Provide 3-5 actionable recommendations to improve compliance posture.`,
-              ].join('\n'),
-            },
+    'gate_report',
+    'Report on the analysed project\'s gate: whether it passes as it stands, what fails it and why, ' +
+    'and what clears it, in the order to work in.',
+    {},
+    async () => ({
+      messages: [
+        {
+          role: 'user' as const,
+          content: {
+            type: 'text' as const,
+            text: [
+              `Please report on the gate of the analysed project.`,
+              ``,
+              `The gate reads the project's open opportunities: one at or above the failing threshold fails it, one at or `,
+              `above the warning threshold warns. The thresholds are the project's own (\`gate\` in its .recurrsive/config.json) `,
+              `or the defaults (fail on high, warn on medium).`,
+              ``,
+              `Structure your report as follows:`,
+              ``,
+              `## 1. The verdict`,
+              `Use the \`check_gate\` tool (\`get_gate\` for a project on a Recurrsive server).`,
+              `Say whether the gate passes, which rules are in force and where they come from. If the tool names`,
+              `rules that could not be read, or a rule that does not exist, say so first: it is the first thing to fix.`,
+              ``,
+              `## 2. What fails it`,
+              `For each opportunity that fails the gate, in the order given (rank order), use \`get_opportunity_detail\`:`,
+              `- What the problem is and where (files and lines)`,
+              `- Why it matters, and what judged it (the project's threshold, its category's or its rule's)`,
+              `- The recommended fix and its effort`,
+              ``,
+              `## 3. What warns`,
+              `List the opportunities the gate warns about, briefly: they do not fail it today.`,
+              ``,
+              `## 4. What clears it`,
+              `Only two things clear the gate: a fix the next analysis verifies, or a recorded decision with its reason`,
+              `(the finding is accepted, or is wrong here). For each failing opportunity say which of the two fits, and why.`,
+              `Do not propose loosening the thresholds unless you are asked to.`,
+              ``,
+              `## 5. The order to work in`,
+              `A short, numbered list: what to do first to make the gate pass.`,
+            ].join('\n'),
           },
-        ],
-      };
-    },
+        },
+      ],
+    }),
   );
 
   // ── risk_assessment ───────────────────────────────────────────────────
 
   server.prompt(
     'risk_assessment',
-    'Assess project risk based on findings, opportunities, and policy ' +
+    'Assess project risk based on findings, opportunities and the gate ' +
     'violations. Provides a comprehensive risk analysis with likelihood, ' +
     'impact, and mitigation strategies.',
     {
@@ -228,7 +158,7 @@ export function registerGovernancePrompts(server: McpServer): void {
                 `Summarize the overall risk posture of the project.`,
                 `Use \`get_health_score\` for the current health state.`,
                 `Use \`list_findings\` to enumerate all findings at or above the threshold.`,
-                `Use \`evaluate_policies\` to identify policy violations.`,
+                `Use \`check_gate\` to see whether the project passes its gate and what fails it.`,
                 ``,
                 `## 2. Risk Inventory`,
                 `Categorize all identified risks:`,
@@ -250,7 +180,7 @@ export function registerGovernancePrompts(server: McpServer): void {
                 `- Deployment and rollback risks`,
                 ``,
                 `### Compliance Risks`,
-                `- Policy violations from \`evaluate_policies\``,
+                `- What fails the project's gate, from \`check_gate\``,
                 `- Regulatory compliance gaps`,
                 `- Licensing and legal concerns`,
                 ``,

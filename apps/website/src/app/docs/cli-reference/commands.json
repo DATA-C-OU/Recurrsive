@@ -36,8 +36,12 @@
      "Report file path (default: <output dir>/reports/analysis-report.<ext>)"
     ],
     [
+     "--gate",
+     "Exit with code 2 when the gate fails: an open opportunity at or above the project's threshold (gate in the config; \"high\" by default), or an analyzer that failed"
+    ],
+    [
      "--fail-on <severity>",
-     "Exit with code 2 if any finding is at or above this severity, or if an analyzer failed"
+     "As --gate, with this severity as the failing threshold for this run"
     ],
     [
      "--no-graph",
@@ -251,20 +255,20 @@
    ]
   },
   {
-   "name": "policy",
-   "usage": "policy",
-   "description": "Report how the open opportunities fare against the built-in policy rules (a report: nothing is prevented)",
-   "options": [],
-   "subcommands": [
+   "name": "gate",
+   "usage": "gate [options]",
+   "description": "Whether the project passes its gate as it stands: exit code 0 when it does, 2 when it does not",
+   "options": [
     [
-     "check",
-     "Evaluate the open opportunities against the policy rules"
+     "--fail-on <severity>",
+     "Judge with this severity as the failing threshold, over the project's"
     ],
     [
-     "list",
-     "List all active policy sets and their rules"
+     "--json",
+     "Output the verdict as JSON"
     ]
-   ]
+   ],
+   "subcommands": []
   },
   {
    "name": "webhooks",

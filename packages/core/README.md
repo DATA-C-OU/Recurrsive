@@ -35,7 +35,7 @@ package of the workspace depends on it with `"@recurrsive/core": "workspace:*"`.
 | `FindingSchema` | Analysis finding validation |
 | `SeveritySchema` | Severity levels (critical, high, medium, low, info) |
 | `AnalyzerMetadataSchema` | Analyzer configuration metadata |
-| `PolicyActionSchema` | Policy action literals |
+| `GateRulesSchema` | A project's gate rules: the severities at which an open opportunity fails the gate or warns |
 | `RecurrsiveConfigSchema` | Full platform configuration |
 
 ### Utilities

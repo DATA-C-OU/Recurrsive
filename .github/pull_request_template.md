@@ -20,7 +20,6 @@
 - [ ] `@recurrsive/analyzers`
 - [ ] `@recurrsive/reasoning`
 - [ ] `@recurrsive/opportunities`
-- [ ] `@recurrsive/policy`
 - [ ] `@recurrsive/presentation`
 - [ ] `apps/cli`
 - [ ] `apps/mcp`

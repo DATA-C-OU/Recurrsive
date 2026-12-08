@@ -1,0 +1,164 @@
+/**
+ * The gate through the real server and engine (no mocks): a copy of the
+ * engine's sample app is analysed through the API; `GET /api/v1/gate` judges
+ * the project's opportunities as they are now, by the rules in force at its
+ * latest analysis. Covers: nothing to judge before an analysis, the default
+ * rules, a decision clearing it without a new analysis, the project's own
+ * rules read from the analysed repository, rules that cannot be read failing
+ * it, the report saying the same, and the rules surviving a restart.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import type { GateVerdict, Opportunity } from '@recurrsive/core';
+import { DEFAULT_GATE_RULES } from '@recurrsive/core';
+import { evaluateGate, fullCoverage } from '@recurrsive/engine';
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+import { projects } from '../project-states.js';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+
+let app: FastifyInstance;
+let dir = '';
+let projectId = '';
+const admin = { authorization: `Bearer ${createToken('gate-admin', 'admin')}` };
+const viewer = { authorization: `Bearer ${createToken('gate-viewer', 'viewer')}` };
+
+type Gate = GateVerdict & { summary: string; rules_summary: string; analyzed_at: string };
+
+const get = async (url: string, headers = admin) => app.inject({ method: 'GET', url, headers });
+const gate = async (): Promise<Gate> => (await get(`/api/v1/gate?project=${projectId}`)).json().data as Gate;
+
+async function analyze(): Promise<void> {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir, include_reasoning: false } });
+  expect(res.statusCode, res.body).toBe(202);
+  projectId = (res.json().project as { id: string }).id;
+  for (let i = 0; i < 200; i++) {
+    const s = (await get(`/api/v1/analysis/status?project=${projectId}`)).json().data;
+    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'error') throw new Error(s.error);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('analysis did not finish');
+}
+
+async function opportunities(): Promise<Opportunity[]> {
+  const res = await get(`/api/v1/opportunities?limit=200&project=${projectId}`);
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().data as Opportunity[];
+}
+
+async function configure(gateRules: unknown | string): Promise<void> {
+  await mkdir(join(dir, '.recurrsive'), { recursive: true });
+  const content = typeof gateRules === 'string' ? gateRules : JSON.stringify({ version: '1', project: { name: 'sample-app' }, gate: gateRules });
+  await writeFile(join(dir, '.recurrsive', 'config.json'), content);
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-gate-server-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+}, 60_000);
+
+afterAll(async () => {
+  await app.close();
+  await rm(dir, { recursive: true, force: true });
+  delete process.env['RECURRSIVE_ALLOWED_PATHS'];
+});
+
+describe('GET /api/v1/gate', () => {
+  it('has nothing to judge before an analysis, and is not for the signed-out', async () => {
+    const none = await get('/api/v1/gate');
+    expect(none.statusCode).toBe(404);
+    expect(none.json()).toMatchObject({ code: 'NO_ANALYSIS' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/gate' })).statusCode).toBe(401);
+  });
+
+  it('judges the open opportunities by the default rules: the engine\'s verdict, in the sentences every surface says', async () => {
+    await analyze();
+    const all = await opportunities();
+    const expected = evaluateGate({ opportunities: all, coverage: fullCoverage() });
+    const verdict = await gate();
+    expect(verdict).toMatchObject(expected);
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.in_force).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
+    expect(verdict.summary).toBe(`The gate fails: ${verdict.failing.length} open opportunities fail the gate (at or above "high").`);
+    expect(verdict.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(verdict.failing.map((h) => h.id)).toEqual(all.filter((o) => o.severity === 'critical' || o.severity === 'high').map((o) => o.id));
+    // Anyone who may read the project may read its verdict
+    expect((await get(`/api/v1/gate?project=${projectId}`, viewer)).json().data.verdict).toBe('fail');
+  });
+
+  it('the report of the analysis says the same', async () => {
+    const verdict = await gate();
+    const markdown = await get(`/api/v1/reports/markdown?project=${projectId}`);
+    expect(markdown.statusCode, markdown.body.slice(0, 200)).toBe(200);
+    expect(markdown.body).toContain(`## Gate\n\n**${verdict.summary}** ${verdict.rules_summary}`);
+  });
+
+  it('a recorded decision clears it at once: no new analysis is needed', async () => {
+    const before = await gate();
+    for (const hit of before.failing) {
+      const res = await app.inject({
+        method: 'PATCH', url: `/api/v1/opportunities/${hit.id}?project=${projectId}`, headers: admin,
+        payload: { status: 'rejected', reason: 'Accepted for the sample.' },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    const after = await gate();
+    expect(after).toMatchObject({ verdict: 'pass', failing: [], reasons: [] });
+    expect(after.open).toBe(before.open - before.failing.length);
+    expect(after.warnings).toEqual(before.warnings);
+    expect(after.summary).toBe(`The gate passes, with ${after.warnings.length} warnings.`);
+    // The next analysis of the same code keeps the decisions, and the gate stays clear
+    await analyze();
+    expect((await gate()).verdict).toBe('pass');
+  });
+
+  it('reads the project\'s own rules from the analysed repository', async () => {
+    const rules = { fail_on: 'none', warn_on: 'none', categories: { accessibility: { fail_on: 'medium' } }, rules: {} };
+    await configure(rules);
+    // The rules are those of the latest analysis: the file alone changes nothing until the project is analysed again
+    expect((await gate()).in_force.source).toBe('default');
+    await analyze();
+    const verdict = await gate();
+    expect(verdict.in_force).toEqual({ rules, source: 'repository', file: '.recurrsive/config.json' });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.failing.length).toBeGreaterThan(0);
+    expect(verdict.failing.every((h) => h.category === 'accessibility' && h.threshold === 'medium' && h.stated_by === 'category')).toBe(true);
+    expect(verdict.warnings).toEqual([]);
+    expect(verdict.rules_summary).toBe('Fails on an open opportunity at nothing, warns at nothing; accessibility has its own thresholds (the rules in .recurrsive/config.json).');
+  });
+
+  it('keeps the rules across a restart', async () => {
+    const before = await gate();
+    await projects.closeAll(); // what a restart loses: everything in memory
+    expect(await gate()).toEqual(before);
+  });
+
+  it('rules that cannot be read fail the gate, saying what is wrong with them', async () => {
+    await configure({ failOn: 'critical' });
+    await analyze();
+    const misspelt = await gate();
+    expect(misspelt.verdict).toBe('fail');
+    expect(misspelt.in_force.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
+    expect(misspelt.reasons).toContain(`The project's gate rules could not be read (${misspelt.in_force.problem}), so it cannot be said to pass.`);
+
+    await configure('{ "gate": ');
+    await analyze();
+    expect((await gate()).in_force.problem).toMatch(/^\.recurrsive\/config\.json could not be read: /);
+
+    // A rule the analysis does not have gates nothing, and is said
+    await configure({ fail_on: 'none', warn_on: 'none', rules: { 'security.no-such-rule': { fail_on: 'low' } } });
+    await analyze();
+    const unknown = await gate();
+    expect(unknown).toMatchObject({ verdict: 'pass', failing: [] });
+    expect(unknown.notes).toEqual(['The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.']);
+  });
+});

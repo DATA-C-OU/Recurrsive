@@ -144,7 +144,7 @@ describe('registerInitCommand', () => {
       consoleSpy.mockRestore();
     });
 
-    it('creates snapshots/ and reports/ subdirectories', async () => {
+    it('creates the reports/ subdirectory, and no directory nothing writes to', async () => {
       const { runAction } = createFakeProgram();
       const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       await runAction();
@@ -152,10 +152,7 @@ describe('registerInitCommand', () => {
       const projectDir = resolve('.');
       const recurrsiveDir = join(projectDir, '.recurrsive');
 
-      expect(mkdir).toHaveBeenCalledWith(
-        join(recurrsiveDir, 'snapshots'),
-        { recursive: true },
-      );
+      expect(mkdir).not.toHaveBeenCalledWith(join(recurrsiveDir, 'snapshots'), expect.anything());
       expect(mkdir).toHaveBeenCalledWith(
         join(recurrsiveDir, 'reports'),
         { recursive: true },
@@ -189,7 +186,7 @@ describe('registerInitCommand', () => {
 
       expect(writeFile).toHaveBeenCalledWith(
         gitignorePath,
-        expect.stringContaining('graph.db'),
+        expect.stringContaining('*\n!.gitignore\n!config.json\n'),
         'utf-8',
       );
       consoleSpy.mockRestore();

@@ -17,7 +17,7 @@ export { registerReportCommand } from './report.js';
 export { registerConfigCommand } from './config.js';
 export { registerSearchCommand } from './search.js';
 export { registerSnapshotCommand } from './snapshot.js';
-export { registerPolicyCommand } from './policy.js';
+export { registerGateCommand } from './gate.js';
 export { registerWebhooksCommand } from './webhooks.js';
 export { registerAnalyticsCommand } from './analytics.js';
 export { registerAuditCommand } from './audit.js';

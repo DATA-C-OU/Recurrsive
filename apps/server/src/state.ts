@@ -31,6 +31,7 @@ import { limit } from './config/limits.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
+  GateRulesInForce,
   Opportunity,
   ProjectBrief,
   MaturityScore,
@@ -202,6 +203,12 @@ export interface AnalysisCache {
    * through `storedCoverage`: an analysis stored before it was recorded has none.
    */
   coverage?: AnalysisCoverage;
+  /**
+   * The gate rules in force for the project at this analysis: its own, read
+   * from the analysed commit, or the defaults. An analysis stored before the
+   * gate has none, and is judged by the defaults.
+   */
+  gate?: GateRulesInForce;
 }
 
 // ---------------------------------------------------------------------------
@@ -779,6 +786,7 @@ export class ServerState {
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
       stats: run.facts.stats,
       coverage: run.coverage,
+      gate: run.gate,
       ...(production ? { production } : {}),
       suppressions: {
         applied: run.suppressions.applied,

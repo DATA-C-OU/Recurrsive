@@ -10,12 +10,12 @@
  * @packageDocumentation
  */
 
-import { readFile } from 'node:fs/promises';
 import yaml from 'js-yaml';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
-import { RecurrsiveConfigSchema, type RecurrsiveConfig } from '@recurrsive/core';
+import { resolve, dirname, join, relative } from 'node:path';
+import { RecurrsiveConfigSchema, type GateRulesInForce, type RecurrsiveConfig } from '@recurrsive/core';
 import { ConfigError } from '@recurrsive/core';
+import { DEFAULT_GATE, PROJECT_CONFIG_FILES, configProblems, readProjectConfigData } from '@recurrsive/engine';
 
 // ---------------------------------------------------------------------------
 // Default Config
@@ -27,21 +27,13 @@ import { ConfigError } from '@recurrsive/core';
  * @param projectName - Fallback project name.
  * @returns A valid {@link RecurrsiveConfig} with sensible defaults.
  */
-function createDefaultConfig(projectName: string): RecurrsiveConfig {
-  return RecurrsiveConfigSchema.parse({ version: '1', project: { name: projectName } });
+function createDefaultConfig(projectName: string): LoadedConfig {
+  return { ...RecurrsiveConfigSchema.parse({ version: '1' }), project: { name: projectName } };
 }
 
 // ---------------------------------------------------------------------------
 // Config File Search
 // ---------------------------------------------------------------------------
-
-/** Ordered list of config file names to search for. */
-const CONFIG_FILE_NAMES = [
-  '.recurrsive/config.json',
-  '.recurrsive/config.yaml',
-  '.recurrsive/config.yml',
-  'recurrsive.config.json',
-];
 
 /**
  * Locate the configuration file by searching upward from `startDir`.
@@ -54,7 +46,7 @@ function findConfigFile(startDir: string): string | null {
 
   // Walk up at most 10 levels
   for (let i = 0; i < 10; i++) {
-    for (const name of CONFIG_FILE_NAMES) {
+    for (const name of PROJECT_CONFIG_FILES) {
       const candidate = join(dir, name);
       if (existsSync(candidate)) {
         return candidate;
@@ -66,53 +58,6 @@ function findConfigFile(startDir: string): string | null {
   }
 
   return null;
-}
-
-// ---------------------------------------------------------------------------
-// Parsing
-// ---------------------------------------------------------------------------
-
-/**
- * Parse a configuration file: JSON, or YAML (core schema: plain data) for
- * `.yaml` / `.yml`.
- *
- * @param filePath - Absolute path to the config file.
- * @returns Parsed config object.
- * @throws {ConfigError} If the file cannot be read or parsed.
- */
-async function parseConfigFile(filePath: string): Promise<unknown> {
-  let raw: string;
-  try {
-    raw = await readFile(filePath, 'utf-8');
-  } catch (err: unknown) {
-    throw new ConfigError(
-      `Cannot read config file: ${filePath}`,
-      'CONFIG_READ_ERROR',
-      err,
-    );
-  }
-
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch { // expected for non-JSON
-    // If .yaml/.yml, parse as YAML
-    if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
-      try {
-        // The YAML core schema: plain data, no custom types or code
-        return yaml.load(raw, { schema: yaml.CORE_SCHEMA, filename: filePath }) ?? {};
-      } catch (yamlErr: unknown) {
-        throw new ConfigError(
-          `Failed to parse YAML config file: ${filePath}`,
-          'CONFIG_PARSE_ERROR',
-          yamlErr,
-        );
-      }
-    }
-    throw new ConfigError(
-      `Failed to parse config file as JSON: ${filePath}`,
-      'CONFIG_PARSE_ERROR',
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -134,9 +79,12 @@ export interface LoadConfigOptions {
 /**
  * Result of loading configuration.
  */
+/** A configuration as the commands read it: every part present, the project named. */
+export type LoadedConfig = RecurrsiveConfig & { project: { name: string } };
+
 export interface LoadConfigResult {
   /** The validated and merged configuration. */
-  config: RecurrsiveConfig;
+  config: LoadedConfig;
   /** Path to the config file that was loaded, or `null` if defaults. */
   configPath: string | null;
   /** The project root directory (dirname of config file, or cwd). */
@@ -180,7 +128,7 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
   // Load or create defaults
   let rawConfig: unknown;
   if (configFilePath) {
-    rawConfig = await parseConfigFile(configFilePath);
+    rawConfig = await readProjectConfigData(configFilePath);
   } else {
     // Use defaults with detected project name
     const projectName = options?.projectName ?? inferProjectName(cwd);
@@ -195,14 +143,15 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
   const result = RecurrsiveConfigSchema.safeParse(rawConfig);
   if (!result.success) {
     throw new ConfigError(
-      `Invalid configuration in ${configFilePath}:\n${result.error.message}`,
+      `Invalid configuration in ${configFilePath}:\n${configProblems(rawConfig).map((p) => `  ${p}`).join('\n')}`,
       'CONFIG_VALIDATION_ERROR',
       result.error,
     );
   }
 
   return {
-    config: result.data,
+    // A file that does not name the project leaves it its package's or its directory's name
+    config: { ...result.data, project: result.data.project ?? { name: options?.projectName ?? inferProjectName(projectRoot) } },
     configPath: configFilePath,
     projectRoot,
   };
@@ -261,4 +210,13 @@ function inferProjectName(dir: string): string {
   // Use last segment of the path
   const segments = dir.split(/[/\\]/);
   return segments[segments.length - 1] ?? 'my-project';
+}
+
+/**
+ * The gate rules in force for a loaded configuration: the project's own
+ * (`gate` in its file), or the defaults when it states none.
+ */
+export function gateOf(loaded: Pick<LoadConfigResult, 'config' | 'configPath' | 'projectRoot'>): GateRulesInForce {
+  if (!loaded.config.gate || !loaded.configPath) return DEFAULT_GATE;
+  return { rules: loaded.config.gate, source: 'repository', file: relative(loaded.projectRoot, loaded.configPath) };
 }

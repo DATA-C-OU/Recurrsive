@@ -114,40 +114,6 @@ vi.mock('@recurrsive/reasoning', () => ({
   }; }),
 }));
 
-vi.mock('@recurrsive/policy', () => {
-  const mockPolicySets = [
-    {
-      id: 'ps-security',
-      name: 'Security Policy',
-      description: 'Basic security rules',
-      enabled: true,
-      rules: [
-        {
-          id: 'rule-1',
-          name: 'Block Critical',
-          description: 'Block critical severity items',
-          scope: 'opportunity',
-          action: 'block',
-          condition: { field: 'severity', operator: 'eq', value: 'critical' },
-        },
-      ],
-    },
-  ];
-
-  return {
-    PolicyEngine: vi.fn(function () { return {
-      getPolicies: vi.fn().mockReturnValue(mockPolicySets),
-      passes: vi.fn().mockReturnValue({
-        passed: true,
-        effectiveAction: 'allow',
-        violations: [],
-        warnings: [],
-      }),
-    }; }),
-    BUILTIN_POLICIES: mockPolicySets,
-  };
-});
-
 vi.mock('@recurrsive/core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({

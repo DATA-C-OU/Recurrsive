@@ -9,9 +9,10 @@
  */
 
 import { plural } from '@recurrsive/core';
+import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines, locationText,
   labelledStatements, LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
@@ -30,6 +31,19 @@ function health(report: AnalysisReport): string[] {
       : `| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
   }
   lines.push('');
+  return lines;
+}
+
+function gate(report: AnalysisReport): string[] {
+  const g = report.gate;
+  const lines = ['## Gate', '', `**${describeGateVerdict(g)}** ${describeGateRules(g.in_force)}`, ''];
+  for (const note of g.notes) lines.push(note, '');
+  if (g.failing.length + g.warnings.length > 0) {
+    lines.push('| Verdict | Opportunity | Severity | Judged at |', '|---|---|---|---|');
+    for (const h of g.failing) lines.push(`| fails | ${cell(h.title)} | ${h.severity} | ${gateThresholdText(h)} |`);
+    for (const h of g.warnings) lines.push(`| warns | ${cell(h.title)} | ${h.severity} | ${gateThresholdText(h)} |`);
+    lines.push('');
+  }
   return lines;
 }
 
@@ -144,6 +158,7 @@ export function renderMarkdown(report: AnalysisReport, sections?: readonly Repor
   const wants = (s: ReportSection) => !sections || sections.includes(s);
   const lines = [`# ${report.title}`, '', projectLine(report), ''];
   if (wants('health')) lines.push(...health(report));
+  if (wants('gate')) lines.push(...gate(report));
   if (wants('findings')) lines.push(...findings(report));
   if (wants('opportunities')) lines.push(...brief(report), ...opportunities(report, limit));
   return `${lines.join('\n').trimEnd()}\n`;

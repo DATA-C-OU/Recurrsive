@@ -29,13 +29,13 @@ import { state } from './state.js';
  * The server exposes:
  * - **Local tools** that run the analysis engine in this process on a
  *   directory of this machine (`analyze_project` first), and the graph,
- *   findings, opportunities, health and policy tools that read that run
+ *   findings, opportunities, health and gate tools that read that run
  * - **Server-backed tools** that read or change a Recurrsive server's data
  *   through its API (projects, timeline, search, reports, batches, webhooks,
  *   audit log, secret metadata), configured with `RECURRSIVE_API_URL` and
  *   `RECURRSIVE_API_KEY`
- * - **Resources** for the local analysis (health, top opportunities, graph,
- *   policies) and the server (projects, timeline, analytics, webhooks, status)
+ * - **Resources** for the local analysis (health, top opportunities, the
+ *   gate, graph) and the server (projects, timeline, analytics, webhooks, status)
  * - **Prompts** that guide report interpretation, assessments, planning and
  *   reviews with those tools
  *

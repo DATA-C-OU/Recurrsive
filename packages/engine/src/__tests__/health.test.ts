@@ -3,7 +3,6 @@ import { OpportunityCategorySchema } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { CATEGORY_DIMENSION, healthIndex, scoreFindings } from '../health.js';
 import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from '../coverage.js';
-import { severityGate } from '../gate.js';
 
 const f = (severity: string, category = 'security') => ({ severity, category }) as never;
 
@@ -93,29 +92,5 @@ describe('analysis coverage', () => {
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });
-  });
-});
-
-describe('the gate', () => {
-  it('passes when nothing at or above the severity was found by an analysis that finished', () => {
-    expect(severityGate([f('medium'), f('low')], fullCoverage(), 'high')).toEqual({ passed: true, failing: 0, reasons: [] });
-    // Rules left out on purpose do not fail it: what ran, ran to the end
-    const some = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
-    expect(severityGate([], some, 'high').passed).toBe(true);
-  });
-
-  it('fails on findings at or above the severity, and says how many', () => {
-    const verdict = severityGate([f('critical'), f('high'), f('medium')], fullCoverage(), 'high');
-    expect(verdict).toEqual({ passed: false, failing: 2, reasons: ['2 findings at or above "high".'] });
-  });
-
-  it('cannot pass an analysis in which an analyzer failed, even with no finding at all', () => {
-    const incomplete = coverageOf({ analyzers: { run: [], failed: [{ id: 'security', error: 'parser crashed on a file' }] }, rulesRun: [] });
-    const verdict = severityGate([], incomplete, 'critical');
-    expect(verdict.passed).toBe(false);
-    expect(verdict.failing).toBe(0);
-    expect(verdict.reasons).toEqual(['The analysis is incomplete (security: parser crashed on a file), so it cannot be said to pass.']);
-    // Both reasons are given when both hold
-    expect(severityGate([f('critical')], incomplete, 'critical').reasons).toHaveLength(2);
   });
 });

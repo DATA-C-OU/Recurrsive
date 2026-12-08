@@ -1,5 +1,5 @@
 name: Recurrsive
-description: Analyse the repository with Recurrsive, write a SARIF report, and optionally fail on a severity.
+description: Analyse the repository with Recurrsive, write a SARIF report, and optionally fail the job when its gate fails.
 author: Recurrsive
 branding:
   icon: activity
@@ -9,8 +9,13 @@ inputs:
   path:
     description: Directory to analyse, relative to the workspace.
     default: '.'
+  gate:
+    description: >-
+      "true" fails the step when the repository's gate fails: an open opportunity at or above its failing threshold
+      (gate in .recurrsive/config.json; "high" by default), or an analyzer that failed.
+    default: 'false'
   fail-on:
-    description: Fail the step when a finding is at or above this severity (critical, high, medium or low). Empty never fails.
+    description: As gate, with this severity (critical, high, medium, low or info) as the failing threshold. Empty leaves the threshold to the repository.
     default: ''
   sarif:
     description: Where to write the SARIF 2.1.0 report (upload it with github/codeql-action/upload-sarif).
@@ -44,12 +49,14 @@ runs:
       shell: bash
       env:
         INPUT_PATH: ${{ inputs.path }}
+        INPUT_GATE: ${{ inputs.gate }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_ANALYZERS: ${{ inputs.analyzers }}
       run: |
         echo "sarif=$INPUT_SARIF" >> "$GITHUB_OUTPUT"
         args=(analyze "$INPUT_PATH" --format sarif --output "$INPUT_SARIF")
+        if [ "$INPUT_GATE" = "true" ]; then args+=(--gate); fi
         if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
         if [ -n "$INPUT_ANALYZERS" ]; then args+=(--analyzers "$INPUT_ANALYZERS"); fi
         node "$GITHUB_ACTION_PATH/apps/cli/dist/bin.js" "${args[@]}"

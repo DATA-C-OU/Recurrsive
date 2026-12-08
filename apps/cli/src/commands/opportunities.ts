@@ -297,7 +297,7 @@ export function registerOpportunitiesCommand(program: Command): void {
         const { config, projectRoot } = await loadConfig();
         const manager = await loadOpportunities(projectRoot, config.output.directory);
 
-        // No analysis output is a failure (as for `health` and `policy check`); an analysis that found none is not
+        // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
         if (!manager) {
           error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`recurrsive analyze\` first.`);
           process.exitCode = 1;

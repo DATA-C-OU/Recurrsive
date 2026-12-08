@@ -5,8 +5,8 @@
  *
  * Provides endpoints for registering webhook URLs, listing
  * registered hooks, and testing connectivity. Webhooks are
- * triggered on key platform events (analysis complete, policy
- * violation, new opportunities).
+ * triggered on key platform events (analysis complete or failed,
+ * opportunities created or updated, outcomes, reports).
  *
  * @packageDocumentation
  */
