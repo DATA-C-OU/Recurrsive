@@ -59,6 +59,16 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
           {outcome.error ? <> First failure: {outcome.error}.</> : null}
         </>
       )}
+      {outcome.debate && outcome.debate.debated + outcome.debate.reused > 0 ? (
+        <span className="block" data-testid="debate-line">
+          Debate:{' '}
+          {outcome.debate.debated > 0
+            ? `${plural(outcome.debate.debated, 'verdict')} checked against more of the code (${outcome.debate.upheld} upheld, ${outcome.debate.changed} changed, ${outcome.debate.disputed} disputed${outcome.debate.unresolved > 0 ? `, ${outcome.debate.unresolved} unresolved` : ''})`
+            : 'no verdict needed checking again'}
+          {outcome.debate.reused > 0 ? `; ${outcome.debate.reused} kept from an earlier run` : ''}.
+          {outcome.debate.error ? ` First failure: ${outcome.debate.error}.` : ''}
+        </span>
+      ) : null}
       {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
     </p>
   );

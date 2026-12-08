@@ -50,6 +50,28 @@ they remain in the git history.
   dependency. Measured with the real model on two repositories: readings that
   were "unclear" fell from 16 of 90 to 2 of 95, and two independent readings
   now give the same verdict for every location.
+- Debate on verdicts: a verdict worth more evidence (a dismissal, an
+  "unclear", a confirmation of a critical or high finding; at most 24 per
+  analysis, in rank order) is checked against more of the repository than its
+  first reading saw. Each round adds evidence: first, chosen by rule, the
+  definitions of the names the code uses (resolved as the language does: the
+  function around the line, then the module a named import brings) and the
+  other places that name what the line names (a package, a route, a key),
+  saying so when there are none; then what the debaters ask to see. A
+  challenger tries to prove the verdict wrong and the holder answers; a rule
+  decides: only arguments that cite a line shown, with words copied from it,
+  count; a conceded challenge changes the verdict, two grounded readings that
+  still disagree leave it "unclear", a failed exchange leaves the first
+  reading. Measured on two repositories with the real model: on chatbot-ui 7
+  of 7 "unclear" verdicts settled (five unused packages confirmed, one
+  dependency a library loads found to be a false positive in the second
+  round, one click handler confirmed in the third), each checked right against
+  the code, the same in a second run, for $0.35–0.39 and 32–42 s; on WeRhythm
+  16 verdicts upheld for $0.20–0.22 and 10 s. Every surface shows how each
+  debated verdict ended, its first reading and each round with the lines it
+  cites (dashboard, API, MCP, Markdown, HTML and JSON reports); debates are
+  kept while their evidence is unchanged and dropped when the code they read
+  changes.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

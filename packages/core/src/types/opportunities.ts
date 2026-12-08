@@ -295,11 +295,84 @@ export type SourceLocation = z.infer<typeof SourceLocationSchema>;
 export const FindingVerdictSchema = z.enum(['confirmed', 'likely_false_positive', 'unclear']);
 export type FindingVerdict = z.infer<typeof FindingVerdictSchema>;
 
+/** A line a debater relies on: where it is (`path:line`, as the evidence numbers it) and words copied from it. */
+export const CitationSchema = z.object({ at: z.string(), quote: z.string() });
+export type Citation = z.infer<typeof CitationSchema>;
+
+/** Something the repository was asked for: the definition of a name, or every place a text appears. */
+export const LookupSchema = z.object({ kind: z.enum(['definition', 'mentions']), term: z.string() });
+export type Lookup = z.infer<typeof LookupSchema>;
+
+/**
+ * One round of a debate on a verdict: evidence the readers had not seen is
+ * added, a challenger tries to prove the verdict wrong from it, and, when it
+ * proposes another verdict, the holder of the verdict answers.
+ */
+export const DebateRoundSchema = z.object({
+  /** What the repository was asked for this round (the first round's are chosen by rule; later ones were asked for by the debaters). */
+  lookups: z.array(LookupSchema),
+  /** What was shown that had not been shown before, one label each (e.g. `definition of keep at src/a.ts:12-30`). */
+  evidence: z.array(z.string()),
+  /** The challenger's answer; absent when the exchange failed. */
+  challenge: z.object({
+    /** The verdict stands against this evidence. */
+    stands: z.boolean(),
+    verdict: FindingVerdictSchema,
+    reason: z.string(),
+    cites: z.array(CitationSchema),
+    /** It proposed another verdict without citing a line it was shown, twice: an objection that is not grounded does not count. */
+    ungrounded: z.boolean().optional(),
+  }).optional(),
+  /** The answer to a challenge: conceding, or holding with the lines that answer it. */
+  defence: z.object({
+    concedes: z.boolean(),
+    reason: z.string(),
+    cites: z.array(CitationSchema),
+    /** It held without citing a line it was shown, twice: a defence that is not grounded counts as conceding. */
+    ungrounded: z.boolean().optional(),
+  }).optional(),
+});
+export type DebateRound = z.infer<typeof DebateRoundSchema>;
+
+export const DebateOutcomeSchema = z.enum(['upheld', 'changed', 'disputed', 'unresolved']);
+export type DebateOutcome = z.infer<typeof DebateOutcomeSchema>;
+
+/**
+ * A verdict checked against more of the repository than its first reading
+ * saw. The judge is a rule, not a model: a verdict changes only when a
+ * challenger cites lines it was shown and the holder concedes or cannot cite
+ * lines that answer it; two grounded readings that still disagree after the
+ * last round leave the verdict "unclear" (disputed); an exchange that failed
+ * leaves the first reading as it was (unresolved).
+ */
+export const FindingDebateSchema = z.object({
+  outcome: DebateOutcomeSchema,
+  /** The first reading, before the debate. */
+  first: z.object({ verdict: FindingVerdictSchema, reason: z.string() }),
+  rounds: z.array(DebateRoundSchema),
+  /** Why the debate could not finish, when unresolved. */
+  error: z.string().optional(),
+  model: z.string(),
+  generated_at: z.string().datetime(),
+  /** SHA-256 of the reading it debated and every piece of evidence shown: the debate stands while they are unchanged. */
+  input_hash: z.string(),
+});
+export type FindingDebate = z.infer<typeof FindingDebateSchema>;
+
+/** One location's reading: the verdict (after its debate, when it had one) and why. */
+export const FindingReadingSchema = z.object({
+  location: z.string(),
+  verdict: FindingVerdictSchema,
+  reason: z.string(),
+  debate: FindingDebateSchema.optional(),
+});
+export type FindingReading = z.infer<typeof FindingReadingSchema>;
+
 export const OpportunityExplanationSchema = z.object({
   /** What is wrong here and why it matters for this project. */
   summary: z.string(),
   /** Each location whose code the model was shown, checked: a reading, never a change to the findings. */
-  findings: z.array(z.object({ location: z.string(), verdict: FindingVerdictSchema, reason: z.string() })),
+  findings: z.array(FindingReadingSchema),
   /** What its priority is made of and whether this project makes it more or less urgent than its rank suggests (no new number). */
   priority: z.string(),
   /** What the work consists of here and whether the rule's estimate looks low or high for this code (no new number). */

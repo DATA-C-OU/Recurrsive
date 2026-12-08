@@ -136,12 +136,21 @@ function effortText(o: Opportunity): string {
   return `Effort (rule engine): ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : 'not estimated in hours'}, size ${o.effort.t_shirt.toUpperCase()}.${formula ? ` ${formula}` : ''}${skills}`;
 }
 
+/** Code shown for one location: where it is (as the model must name it) and its numbered lines. */
+export interface ShownCode {
+  at: string;
+  file: string;
+  line: number;
+  endLine?: number;
+  text: string;
+}
+
 /** The code around the first locations that have it (at most {@link MAX_EXCERPTS}), each with the location as the model must name it. */
-function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']): Array<{ at: string; text: string }> {
+export function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']): ShownCode[] {
   if (!excerpt) return [];
   return o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
     const text = l.start_line ? excerpt(l.file, l.start_line, l.end_line) : null;
-    return text ? [{ at: `${l.file}:${l.start_line}`, text }] : [];
+    return text && l.start_line ? [{ at: `${l.file}:${l.start_line}`, file: l.file, line: l.start_line, ...(l.end_line !== undefined ? { endLine: l.end_line } : {}), text }] : [];
   }).slice(0, MAX_EXCERPTS);
 }
 
@@ -150,7 +159,7 @@ export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excer
   return inputWithExcerpts(o, excerptsOf(o, excerpt));
 }
 
-function inputWithExcerpts(o: Opportunity, code: Array<{ at: string; text: string }>): string {
+export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<{ at: string; text: string }>): string {
   const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
   return [
     `Title: ${o.title}`,

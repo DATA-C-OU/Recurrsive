@@ -16,6 +16,7 @@ vi.hoisted(() => {
   process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server listens on 127.0.0.1
 });
 
+import type { FindingReading } from '@recurrsive/core';
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
@@ -29,20 +30,34 @@ type ModelRequest = { path: string; body: { model: string; system?: string; mess
 let calls: ModelRequest[] = [];
 /** Brief requests (one per analysis that writes one). */
 const briefCalls: ModelRequest[] = [];
+/** Debate requests: a challenge for each opportunity whose verdicts were debated in a round. */
+let debateCalls: ModelRequest[] = [];
 let modelStatus = 200;
 const admin = { authorization: `Bearer ${createToken('reason-admin', 'admin')}` };
 
-/** An explanation that reads each location whose code it was shown, as the step requires. */
+/**
+ * An explanation that reads each location whose code it was shown, as the
+ * step requires: the model call in src/llm.ts is "unclear" (worth more
+ * evidence, so it is debated), the rest confirmed.
+ */
 function answer(input: string): string {
   const shown = [...input.matchAll(/^Code at (\S+):$/gm)].map((m) => m[1]!);
   return JSON.stringify({
     summary: 'The code at the given location does what the rule describes, which matters for this project.',
-    findings: shown.map((location) => ({ location, verdict: 'confirmed', reason: 'The shown line does what the rule describes.' })),
+    findings: shown.map((location) => (location.startsWith('src/llm.ts')
+      ? { location, verdict: 'unclear', reason: 'The lines shown cannot tell what the call sends.' }
+      : { location, verdict: 'confirmed', reason: 'The shown line does what the rule describes.' })),
     priority: 'Its weight comes from its severity and confidence; nothing here makes it more urgent than its rank.',
     effort: 'A change at each location and a re-run; the estimate fits the code shown.',
     steps: ['Change the call at the given location as the rule recommends.', 'Re-run the analysis to confirm it is gone.'],
     caveats: ['Only the lines shown were read.'],
   });
+}
+
+/** A challenger that lets every verdict under review stand: the evidence it was shown changes none of them. */
+function challenge(input: string): string {
+  const asked = [...input.matchAll(/^Location (\S+): current verdict (\w+)\./gm)];
+  return JSON.stringify({ readings: asked.map((m) => ({ location: m[1], stands: true, verdict: m[2], reason: 'The evidence shown does not change it.', cites: [], look_for: [] })) });
 }
 
 /** A brief naming the first open opportunity it was given. */
@@ -76,7 +91,7 @@ async function analyse(includeReasoning: boolean) {
     await new Promise((r) => setTimeout(r, 20));
   }
   const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
-  const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; tags: string[]; explanation?: { model: string; input_hash?: string; summary: string } }>;
+  const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; tags: string[]; explanation?: { model: string; input_hash?: string; summary: string; findings: FindingReading[] } }>;
   return { run: history[0], opportunities, messages: [...messages], projectId };
 }
 
@@ -86,8 +101,10 @@ beforeAll(async () => {
     req.on('data', (c: Buffer) => (raw += c.toString()));
     req.on('end', () => {
       const request: ModelRequest = { path: req.url ?? '', body: JSON.parse(raw || '{}') };
-      const isBrief = String(request.body.system ?? '').startsWith('You brief');
-      (isBrief ? briefCalls : calls).push(request);
+      const system = String(request.body.system ?? '');
+      const isBrief = system.startsWith('You brief');
+      const isChallenge = system.startsWith('You check readings');
+      (isBrief ? briefCalls : isChallenge ? debateCalls : calls).push(request);
       const input = request.body.messages[0]?.content ?? '';
       // a little latency, so the progress of the step can be seen
       setTimeout(() => {
@@ -95,7 +112,7 @@ beforeAll(async () => {
           res.writeHead(modelStatus, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
           return;
         }
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message(isBrief ? brief(input) : answer(input))));
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message(isBrief ? brief(input) : isChallenge ? challenge(input) : answer(input))));
       }, 40);
     });
   });
@@ -156,8 +173,11 @@ describe('the explanation step of an analysis', () => {
     expect(first.messages.some((m) => /^Explained \d+ of \d+ open opportunities…$/.test(m))).toBe(true);
     expect(first.run).toMatchObject({
       status: 'success', includeReasoning: true,
-      // n explanations and one brief
-      explanations: { requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', usage: { input_tokens: 400 * (n + 1), output_tokens: 120 * (n + 1) }, brief: { status: 'written' } },
+      // n explanations, the challenges of the debate and one brief
+      explanations: {
+        requested: true, considered: n, explained: n, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5',
+        usage: { input_tokens: 400 * (n + debateCalls.length + 1), output_tokens: 120 * (n + debateCalls.length + 1) }, brief: { status: 'written' },
+      },
     });
     expect(first.run.explanations.failures).toBeUndefined();
     expect(first.messages).toContain('Writing the brief of this analysis…');
@@ -166,10 +186,28 @@ describe('the explanation step of an analysis', () => {
     expect(explained.every((o) => o.explanation!.model === 'claude-opus-5-5' && /^[0-9a-f]{64}$/.test(o.explanation!.input_hash ?? ''))).toBe(true);
   });
 
+  it('debates the verdicts worth more evidence against more of the repository, and records how each ended', async () => {
+    const unclear = first.opportunities.flatMap((o) => (o.explanation?.findings ?? []).filter((f) => f.debate).map((f) => ({ o, f })));
+    expect(unclear.length).toBeGreaterThanOrEqual(1);
+    expect(unclear.every(({ f }) => f.location.startsWith('src/llm.ts'))).toBe(true);
+    expect(first.run.explanations.debate).toEqual({ debated: unclear.length, reused: 0, upheld: unclear.length, changed: 0, disputed: 0, unresolved: 0, stale_dropped: 0 });
+    expect(debateCalls).toHaveLength(new Set(unclear.map(({ o }) => o.id)).size); // one challenge per opportunity per round
+    // The challenger was shown what the first reader had not: where the model name the call sends appears
+    expect(debateCalls[0]!.body.messages[0]!.content).toContain('"gpt-4.1-mini"');
+    const { f } = unclear[0]!;
+    expect(f).toMatchObject({ verdict: 'unclear', debate: { outcome: 'upheld', first: { verdict: 'unclear' }, model: 'claude-opus-5-5' } });
+    expect(f.debate!.rounds[0]!.lookups).toContainEqual({ kind: 'mentions', term: 'gpt-4.1-mini' });
+    expect(f.debate!.rounds[0]!.challenge).toMatchObject({ stands: true, verdict: 'unclear' });
+    expect(first.messages.some((m) => /^Debating verdicts against more of the code: \d+ of \d+ (opportunity|opportunities) done…$/.test(m))).toBe(true);
+  });
+
   it('an unchanged repository is explained without asking the model again', async () => {
     calls = [];
+    debateCalls = [];
     const again = await analyse(true);
     expect(calls).toHaveLength(0);
+    expect(debateCalls).toHaveLength(0);
+    expect(again.run.explanations.debate).toMatchObject({ debated: 0, reused: first.run.explanations.debate!.debated, stale_dropped: 0 });
     expect(again.run.explanations).toMatchObject({ explained: 0, reused: first.run.explanations.considered, failed: 0 });
     // the brief is written once more: it now has a previous analysis to compare with (the health index, unchanged)
     expect(again.run.explanations.brief).toEqual({ status: 'written' });

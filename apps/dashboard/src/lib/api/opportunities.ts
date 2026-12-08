@@ -63,11 +63,48 @@ export interface ValidationPlan {
 /** The model's reading of one location whose code it was shown. */
 export type FindingVerdict = 'confirmed' | 'likely_false_positive' | 'unclear';
 
+/** A line a debater relied on: `path:line` and words copied from it. */
+export interface Citation {
+  at: string;
+  quote: string;
+}
+
+/** One round of a debate on a verdict: what the repository was asked and showed, the challenge, and its answer. */
+export interface DebateRound {
+  lookups: Array<{ kind: 'definition' | 'mentions'; term: string }>;
+  /** What was shown that had not been shown before. */
+  evidence: string[];
+  /** Absent when the exchange failed. */
+  challenge?: { stands: boolean; verdict: FindingVerdict; reason: string; cites: Citation[]; ungrounded?: boolean };
+  defence?: { concedes: boolean; reason: string; cites: Citation[]; ungrounded?: boolean };
+}
+
+/**
+ * A verdict checked against more of the repository than its first reading
+ * saw; a rule, not a model, decides how it ends.
+ */
+export interface FindingDebate {
+  outcome: 'upheld' | 'changed' | 'disputed' | 'unresolved';
+  first: { verdict: FindingVerdict; reason: string };
+  rounds: DebateRound[];
+  error?: string;
+  model: string;
+  generated_at: string;
+}
+
+/** One location's reading: the verdict (after its debate, when it had one) and why. */
+export interface FindingReading {
+  location: string;
+  verdict: FindingVerdict;
+  reason: string;
+  debate?: FindingDebate;
+}
+
 /** Written by a language model from the rule's evidence; it changes no number or rank. */
 export interface OpportunityExplanation {
   summary: string;
   /** Each location whose code the model read, and whether the code there does what the rule says. */
-  findings: Array<{ location: string; verdict: FindingVerdict; reason: string }>;
+  findings: FindingReading[];
   /** What its priority is made of and whether this project makes it more or less urgent than its rank. */
   priority: string;
   /** What the work consists of here and whether the estimate looks low or high for this code. */

@@ -72,3 +72,4 @@ export function generateReport(input: ReportInput, format: ReportFormat, options
 export { buildReport } from './model.js';
 export type { AnalysisReport, ReportBrief, ReportInput, ReportOpportunity } from './model.js';
 export { REPORT_SECTIONS, type ReportSection } from './sections.js';
+export { debateLine, debateRoundLines, debateSummary, readingLine, verdictWords } from './wording.js';

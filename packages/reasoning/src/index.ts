@@ -5,8 +5,10 @@
  * Findings, ranking, scores, effort and impact come from the deterministic
  * pipeline (`@recurrsive/engine`); models write validated, evidence-grounded
  * readings on top: per opportunity (is each checked finding real here, what
- * its priority and effort mean here, a fix plan) and per analysis (the brief:
- * where to start, likely noise, what drives the health index).
+ * its priority and effort mean here, a fix plan), per verdict (a debate in
+ * rounds that each add evidence from the repository, judged by a rule) and
+ * per analysis (the brief: where to start, likely noise, what drives the
+ * health index).
  *
  * @packageDocumentation
  */
@@ -35,5 +37,11 @@ export {
 } from './explain.js';
 export type { ExplainOptions, ExplainResult, EntityExplanation } from './explain.js';
 export { readSourceExcerpt } from './excerpt.js';
+export { codeContext, importedNames, ShownLines } from './context.js';
+export type { CodeContext, Evidence, LookupOrigin } from './context.js';
+export { debateVerdicts, debatable, withoutStaleDebates, citationProblem, DEFAULT_DEBATE_ROUNDS, DEFAULT_MAX_DEBATED } from './debate.js';
+export type { DebateOptions, DebateResult } from './debate.js';
+export { reasonOverAnalysis, llmFromEnvironment } from './step.js';
+export type { ReasoningRecord, ReasoningInput, ReasoningOptions, ReasoningResult } from './step.js';
 export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';
 export type { BriefSource, BriefOptions, BriefResult } from './brief.js';

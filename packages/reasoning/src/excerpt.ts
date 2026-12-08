@@ -23,6 +23,77 @@ export const MAX_EXCERPT_LINES = 60;
 /** Of those, how many come from the end of a construct too long to show whole. */
 const TAIL_LINES = 12;
 
+/** Characters shown of one line. */
+const MAX_LINE_CHARS = 200;
+
+/** Files larger than this are not read for excerpts or lookups. */
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The lines of a regular file inside the checkout (without the newline that
+ * ends the file), or null when it cannot or may not be read: outside the
+ * checkout, a symbolic link, a directory, a device, or too large.
+ */
+export function readCheckoutLines(root: string, file: string): string[] | null {
+  let text: string;
+  try {
+    const realRoot = realpathSync(root);
+    const full = path.resolve(realRoot, file);
+    if (!within(realRoot, full)) return null;
+    const stat = lstatSync(full);
+    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null; // a symbolic link, a directory, a device
+    if (!within(realRoot, realpathSync(full))) return null; // a parent directory that is a link
+    text = readFileSync(full, 'utf8');
+  } catch {
+    return null;
+  }
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
+  return lines;
+}
+
+/** Numbered lines of a file, some of them, with where a long stretch was left out. */
+export interface Excerpt {
+  lines: Array<{ n: number; text: string }>;
+  /** Lines left out of a construct too long to show whole. */
+  gap?: { from: number; to: number };
+}
+
+/** One line as every excerpt and lookup shows it, so a citation can name it. */
+export function numberedLine(n: number, text: string): string {
+  return `${String(n).padStart(5)} | ${text.slice(0, MAX_LINE_CHARS)}`;
+}
+
+/** Render an excerpt: numbered lines, and one line saying which were left out. */
+export function renderExcerpt(e: Excerpt): string {
+  const out: string[] = [];
+  for (const l of e.lines) {
+    if (e.gap && l.n === e.gap.to + 1) out.push(`      | … lines ${e.gap.from}–${e.gap.to} not shown …`);
+    out.push(numberedLine(l.n, l.text));
+  }
+  return out.join('\n');
+}
+
+/**
+ * From `line` to `endLine` (or `line` alone) with `context` lines either side,
+ * cut to its beginning and its end when longer than `max` lines. Null when
+ * `line` is not a line of the file.
+ */
+export function excerptOf(lines: readonly string[], line: number, endLine?: number, options: { context?: number; max?: number } = {}): Excerpt | null {
+  if (!Number.isInteger(line) || line < 1 || line > lines.length) return null;
+  const context = options.context ?? CONTEXT;
+  const max = options.max ?? MAX_EXCERPT_LINES;
+  const last = endLine !== undefined && Number.isInteger(endLine) && endLine > line ? Math.min(endLine, lines.length) : line;
+  const from = Math.max(1, line - context);
+  const to = Math.min(lines.length, last + context);
+  const take = (a: number, b: number) => lines.slice(a - 1, b).map((text, i) => ({ n: a + i, text: text.slice(0, MAX_LINE_CHARS) }));
+  if (to - from + 1 <= max) return { lines: take(from, to) };
+  const tail = Math.min(TAIL_LINES, Math.floor(max / 4));
+  const headEnd = from + (max - tail - 1) - 1;
+  const tailStart = to - tail + 1;
+  return { lines: [...take(from, headEnd), ...take(tailStart, to)], gap: { from: headEnd + 1, to: tailStart - 1 } };
+}
+
 /**
  * The code a location points at, numbered: from `line` to `endLine` (the
  * whole call, function or file the rule found, when it gave a range; else
@@ -32,26 +103,7 @@ const TAIL_LINES = 12;
  * file cannot or may not be read.
  */
 export function readSourceExcerpt(root: string, file: string, line: number, endLine?: number): string | null {
-  let text: string;
-  try {
-    const realRoot = realpathSync(root);
-    const full = path.resolve(realRoot, file);
-    if (!within(realRoot, full)) return null;
-    if (!lstatSync(full).isFile()) return null; // a symbolic link, a directory, a device
-    if (!within(realRoot, realpathSync(full))) return null; // a parent directory that is a link
-    text = readFileSync(full, 'utf8');
-  } catch {
-    return null;
-  }
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
-  if (!Number.isInteger(line) || line < 1 || line > lines.length) return null;
-  const last = endLine !== undefined && Number.isInteger(endLine) && endLine > line ? Math.min(endLine, lines.length) : line;
-  const from = Math.max(1, line - CONTEXT);
-  const to = Math.min(lines.length, last + CONTEXT);
-  const numbered = (a: number, b: number): string[] => lines.slice(a - 1, b).map((l, i) => `${String(a + i).padStart(5)} | ${l.slice(0, 200)}`);
-  if (to - from + 1 <= MAX_EXCERPT_LINES) return numbered(from, to).join('\n');
-  const headEnd = from + (MAX_EXCERPT_LINES - TAIL_LINES - 1) - 1;
-  const tailStart = to - TAIL_LINES + 1;
-  return [...numbered(from, headEnd), `      | … lines ${headEnd + 1}–${tailStart - 1} not shown …`, ...numbered(tailStart, to)].join('\n');
+  const lines = readCheckoutLines(root, file);
+  const excerpt = lines ? excerptOf(lines, line, endLine) : null;
+  return excerpt ? renderExcerpt(excerpt) : null;
 }

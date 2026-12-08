@@ -12,9 +12,9 @@
 
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { CLOSED_STATUSES, OpportunityManager } from '@recurrsive/opportunities';
-import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
-import type { BriefSource } from '@recurrsive/reasoning';
+import { OpportunityManager } from '@recurrsive/opportunities';
+import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
+import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { analyzeProject, describeCoverage, healthIndex, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
@@ -37,22 +37,8 @@ export interface AnalysisCache {
   findings: Finding[];
   /** Ranked opportunities from the deterministic pipeline (with explanations when asked for). */
   opportunities: Opportunity[];
-  /** What the explanation step did, when explanations were asked for. */
-  explanations?: {
-    explained: number;
-    reused: number;
-    failed: number;
-    /** Open opportunities the step covered (every one). */
-    considered: number;
-    model?: string;
-    error?: string;
-    /** Each opportunity a failure left without an explanation, and why. */
-    failures?: Array<{ opportunity_id: string; error: string }>;
-    /** Tokens sent to and written by the model (explanations and brief). */
-    usage?: { input_tokens: number; output_tokens: number };
-    /** What happened to the brief; `none` when nothing was open. */
-    brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
-  };
+  /** What the reasoning step did (explanations, the debate on their verdicts, the brief), when it was asked for. */
+  explanations?: ReasoningRecord;
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
   brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
@@ -166,64 +152,37 @@ export class ServerState {
     };
 
     const analysisResult = { findings: run.findings };
-    // Explanations of the previous run carry over while what they explain is unchanged
-    const root = this.projectPath!;
-    const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
+    // What the model wrote for the previous run carries over while what it describes is unchanged (reasonOverAnalysis drops the rest)
     const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
-    let opportunities: Opportunity[] = withoutStaleExplanations(
-      run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o)),
-      excerpt,
-    ).opportunities;
-    let explanations: AnalysisCache['explanations'];
-    let brief: ProjectBrief | undefined;
+    const carried = run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o));
     const index = healthIndex(run.findings, run.coverage);
-    const briefSource = (opps: Opportunity[]): BriefSource => ({
-      project: run.facts.name,
-      opportunities: opps,
-      findings: run.findings,
-      health: {
-        overall: index.overall,
-        dimensions: index.dimensions,
-        ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}),
-        ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
-      },
-      severityPoints: SEVERITY_HEALTH_POINTS,
-    });
-    if (includeReasoning) {
-      const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-      if (!apiKey) {
-        throw new Error('include_reasoning requires RECURRSIVE_LLM_API_KEY (explanations are written by an LLM)');
-      }
-      const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-      const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
-      const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
-      const adapter = createLLMAdapter({
-        llm_provider: provider, llm_model: model, llm_api_key: apiKey,
-        ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-        temperature: 0.2, // OpenAI-compatible providers only
-      });
-      const result = await explainOpportunities(opportunities, adapter, { select: open, model, excerpt });
-      for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
-      opportunities = result.opportunities;
-      explanations = {
-        considered: opportunities.filter(open).length, explained: result.explained, reused: result.reused, failed: result.failed.length,
-        ...(result.model ? { model: result.model } : {}), ...(result.failed[0] ? { error: result.failed[0].error } : {}),
-        ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
-      };
-      // The brief reads the whole analysis: the ranked opportunities with their explanations and the health index
-      const briefed = await briefProject(briefSource(opportunities), adapter, { model, ...(this.analysisCache?.brief ? { previous: this.analysisCache.brief } : {}) });
-      if (briefed.error && briefed.brief === null) logger.warn(`Brief not written: ${briefed.error}`);
-      brief = briefed.brief ?? undefined;
-      const input = result.usage.prompt_tokens + briefed.usage.prompt_tokens;
-      const output = result.usage.completion_tokens + briefed.usage.completion_tokens;
-      explanations = {
-        ...explanations,
-        brief: { status: briefed.brief ? (briefed.reused ? 'reused' : 'written') : briefed.error === 'no open opportunity to brief' ? 'none' : 'failed', ...(briefed.brief === null && briefed.error && briefed.error !== 'no open opportunity to brief' ? { error: briefed.error } : {}) },
-        ...(input + output > 0 ? { usage: { input_tokens: input, output_tokens: output } } : {}),
-      };
-    } else if (this.analysisCache?.brief && briefStillStands(this.analysisCache.brief, briefSource(opportunities))) {
-      brief = this.analysisCache.brief; // still describes this analysis
+    const llm = includeReasoning ? llmFromEnvironment() : null;
+    if (includeReasoning && !llm) {
+      throw new Error('include_reasoning requires RECURRSIVE_LLM_API_KEY (explanations are written by an LLM)');
     }
+    const reasoned = await reasonOverAnalysis(
+      {
+        root: this.projectPath!,
+        facts: run.facts,
+        opportunities: carried,
+        brief: {
+          project: run.facts.name,
+          findings: run.findings,
+          health: {
+            overall: index.overall,
+            dimensions: index.dimensions,
+            ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}),
+            ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+          },
+          severityPoints: SEVERITY_HEALTH_POINTS,
+        },
+        ...(this.analysisCache?.brief ? { previousBrief: this.analysisCache.brief } : {}),
+      },
+      { requested: includeReasoning ?? false, llm, log: { info: (m) => logger.info(m), warn: (m) => logger.warn(m) } },
+    );
+    const opportunities = reasoned.opportunities;
+    const brief = reasoned.brief;
+    const explanations = includeReasoning ? reasoned.record : undefined;
 
     // Seed the opportunity manager
     this.opportunityManager = new OpportunityManager(opportunities);

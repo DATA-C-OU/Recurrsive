@@ -37,6 +37,15 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(await screen.findByText(/Explanations: 12 of 12 open opportunities explained \(4 written by claude-opus-5-5, 8 unchanged since they were written\)\. The model read 52,310 tokens and wrote 4,120\./)).toBeInTheDocument();
   });
 
+  it('says how the debate on verdicts went: checked against more of the code, upheld, changed, disputed, kept', async () => {
+    withRun({
+      requested: true, considered: 16, explained: 16, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5',
+      debate: { debated: 11, reused: 2, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 0 },
+    });
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByTestId('debate-line')).toHaveTextContent('Debate: 11 verdicts checked against more of the code (4 upheld, 7 changed, 0 disputed); 2 kept from an earlier run.');
+  });
+
   it('a failure says why and points to Settings', async () => {
     withRun({ requested: true, considered: 10, explained: 0, reused: 0, failed: 10, stale_dropped: 0, error: 'The Anthropic API key was refused' });
     renderProjectPage(<OverviewPage />);
