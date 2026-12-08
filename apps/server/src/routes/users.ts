@@ -26,6 +26,7 @@ import {
   resetUserPassword,
 } from '../middleware/users.js';
 import type { CreateUserInput, PublicUser, UpdateUserInput } from '../middleware/users.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:users' } });
 
@@ -146,8 +147,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(201).send({ data: user });
     } catch (err) {
       if (err instanceof AccountConflictError) return conflict(reply, err);
-      logger.error('Failed to create user', { error: err });
-      return reply.status(500).send({ error: 'Internal Server Error', message: 'Failed to create user.' });
+      return sendInternalError(request, reply, err, 'Failed to create user');
     }
   });
 
@@ -201,8 +201,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(200).send({ data: user });
     } catch (err) {
       if (err instanceof AccountConflictError) return conflict(reply, err);
-      logger.error('Failed to update user', { error: err });
-      return reply.status(500).send({ error: 'Internal server error', message: 'Failed to update user.' });
+      return sendInternalError(request, reply, err, 'Failed to update user');
     }
   });
 

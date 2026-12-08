@@ -13,6 +13,9 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
+import { createUser } from '../middleware/users.js';
+import { store } from '../store.js';
+import { principalIsCurrent } from '../ws/tickets.js';
 
 let app: FastifyInstance;
 const PASSWORD = 'correct-horse-battery-1';
@@ -95,6 +98,52 @@ describe('sessions', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(a) })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(b) })).statusCode).toBe(401);
+  });
+});
+
+describe('a token acts for the account as it is now', () => {
+  const asOwnerOf = async (username: string) => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username, password: PASSWORD } });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().data.token as string;
+  };
+  const payloadOf = (tok: string) => JSON.parse(Buffer.from(tok.split('.')[1]!, 'base64url').toString()) as { role: string; sid: string };
+
+  it('an old session cannot refresh into a role the account no longer has, nor use it', async () => {
+    const user = await createUser({ username: 'demoted', email: 'demoted@example.test', password: PASSWORD, role: 'admin' });
+    const token = await asOwnerOf('demoted');
+    expect(payloadOf(token).role).toBe('admin');
+    // The role changes where no session was ended (as a provider's sign-in did before): the account now says viewer
+    const stored = await store.get<Record<string, unknown>>('users', user.id);
+    await store.set('users', user.id, { ...stored, role: 'viewer' });
+
+    const refreshed = await app.inject({ method: 'POST', url: '/api/v1/auth/refresh', headers: auth(token) });
+    expect(refreshed.statusCode, refreshed.body).toBe(200);
+    expect(refreshed.json().data.user.role).toBe('viewer');
+    expect(payloadOf(refreshed.json().data.token as string).role).toBe('viewer');
+    // and the old token itself acts as a viewer: an admin's route is refused
+    expect((await app.inject({ method: 'GET', url: '/api/v1/users', headers: auth(token) })).statusCode).toBe(403);
+  });
+
+  it('a pending account acts in no way: no sign-in, no session, no refresh, no API key, no event stream', async () => {
+    const user = await createUser({ username: 'waiting', email: 'waiting@example.test', password: PASSWORD, role: 'analyst' });
+    const token = await asOwnerOf('waiting');
+    const key = await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers: auth(token), payload: { name: 'ci' } });
+    expect(key.statusCode, key.body).toBe(201);
+    const apiKey = { 'x-api-key': key.json().data.key as string };
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: apiKey })).statusCode).toBe(200);
+    const session = payloadOf(token).sid;
+    expect(await principalIsCurrent({ userId: user.id, sessionId: session })).toBe(true);
+
+    const stored = await store.get<Record<string, unknown>>('users', user.id);
+    await store.set('users', user.id, { ...stored, status: 'pending' });
+
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: 'waiting', password: PASSWORD } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(token) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/refresh', headers: auth(token) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: apiKey })).statusCode).toBe(401);
+    expect(await principalIsCurrent({ userId: user.id, sessionId: session })).toBe(false);
+    expect(await principalIsCurrent({ userId: user.id, apiKeyId: key.json().data.id as string })).toBe(false);
   });
 });
 

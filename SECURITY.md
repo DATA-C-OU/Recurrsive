@@ -42,9 +42,14 @@ What the code does today:
 - **Deny by default**: every API route declares the role it needs (viewer,
   analyst, admin); anything not listed as public requires a session or an API
   key.
-- **Sessions** have a fixed lifetime and can be revoked; **API keys** are
-  personal, stored as hashes, act as their owner (never above the owner's
-  current role) and stop working when the owner is disabled.
+- **Sessions** have a fixed lifetime and can be revoked, and act with the
+  account's current role; **API keys** are personal, stored as hashes, act as
+  their owner (never above the owner's current role) and stop working when the
+  owner is disabled or not yet active. Sign-ins are throttled per account
+  (its username and email together) and per address, wrong current passwords
+  at a password change too; the logs never hold what was typed as a name.
+- **Errors** answer what failed and a request id, never the internal error's
+  text.
 - **Secrets at rest** (repository tokens, webhook and push secrets, metrics
   tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
   invite links are kept as hashes; passwords with scrypt.

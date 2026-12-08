@@ -1,9 +1,13 @@
 /**
  * @module @recurrsive/server/middleware/login-throttle
  *
- * Limits password guessing at `POST /api/v1/auth/login`. Failed attempts are
- * counted in a 15-minute window on three keys, and a login is refused with
- * 429 and `Retry-After` while any of them is over its limit:
+ * Limits password guessing: at `POST /api/v1/auth/login`, and for the
+ * current password `PUT /api/v1/auth/change-password` asks for. Failed
+ * attempts are counted in a 15-minute window on three keys, and an attempt
+ * is refused with 429 and `Retry-After` while any of them is over its limit.
+ * The account is the one the typed name resolves to (`throttleSubject`), so
+ * its username and its email share one budget; a name that resolves to no
+ * account is counted as typed:
  *
  * - **account + address** (5): one client guessing one account's password;
  * - **account** (20): guesses at one account spread over several addresses;
@@ -36,8 +40,16 @@ interface Failures {
 
 const failures = new Map<string, Failures>();
 
-function keysOf(username: string, address: string): Array<{ key: string; max: number }> {
-  const account = username.trim().toLowerCase();
+/**
+ * What failures are counted against: the account a sign-in resolves to, by
+ * its id (whichever of its names was typed), else the name as typed.
+ */
+export function throttleSubject(accountId: string | undefined, typed: string): string {
+  return accountId ? `id:${accountId}` : `name:${typed.trim().toLowerCase()}`;
+}
+
+function keysOf(subject: string, address: string): Array<{ key: string; max: number }> {
+  const account = subject;
   return [
     { key: `pair:${account}|${address}`, max: MAX_FAILURES_PER_ACCOUNT_AND_ADDRESS },
     { key: `account:${account}`, max: MAX_FAILURES_PER_ACCOUNT },
@@ -55,32 +67,32 @@ function live(key: string, now: number): Failures | undefined {
   return rec;
 }
 
-/** Seconds until this login may be tried again; 0 when it may be tried now. */
-export function loginRetryAfter(username: string, address: string, now = Date.now()): number {
+/** Seconds until this subject ({@link throttleSubject}) may be tried again from this address; 0 when now. */
+export function loginRetryAfter(subject: string, address: string, now = Date.now()): number {
   let wait = 0;
-  for (const { key, max } of keysOf(username, address)) {
+  for (const { key, max } of keysOf(subject, address)) {
     const rec = live(key, now);
     if (rec && rec.count >= max) wait = Math.max(wait, Math.ceil((rec.windowStartedAt + LOGIN_WINDOW_MS - now) / 1000));
   }
   return wait;
 }
 
-/** Count one failed login. */
-export function recordLoginFailure(username: string, address: string, now = Date.now()): void {
+/** Count one failed attempt. */
+export function recordLoginFailure(subject: string, address: string, now = Date.now()): void {
   // Under attack the map grows with every new account name tried: drop what has expired
   if (failures.size >= 10_000) {
     for (const [key, rec] of failures) if (now - rec.windowStartedAt >= LOGIN_WINDOW_MS) failures.delete(key);
   }
-  for (const { key } of keysOf(username, address)) {
+  for (const { key } of keysOf(subject, address)) {
     const rec = live(key, now);
     if (rec) rec.count += 1;
     else failures.set(key, { count: 1, windowStartedAt: now });
   }
 }
 
-/** A successful login: this account's failures from this address no longer count. */
-export function recordLoginSuccess(username: string, address: string): void {
-  failures.delete(keysOf(username, address)[0]!.key);
+/** A successful attempt: this account's failures from this address no longer count. */
+export function recordLoginSuccess(subject: string, address: string): void {
+  failures.delete(keysOf(subject, address)[0]!.key);
 }
 
 /** Forget every counter (tests, which share one client address). */

@@ -11,6 +11,7 @@ import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { createLogger } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:findings' } });
 
@@ -85,11 +86,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           limit,
         });
       } catch (err) {
-        logger.error('Failed to list findings', { error: err });
-        return reply.status(500).send({
-          error: 'Internal server error',
-          message: 'Failed to retrieve findings.',
-        });
+        return sendInternalError(request, reply, err, 'Failed to list findings');
       }
     },
   );
@@ -155,11 +152,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         },
       });
     } catch (err) {
-      logger.error('Failed to generate findings summary', { error: err });
-      return reply.status(500).send({
-        error: 'Internal server error',
-        message: 'Failed to generate findings summary.',
-      });
+      return sendInternalError(request, reply, err, 'Failed to generate findings summary');
     }
   });
 
@@ -203,11 +196,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
 
       return reply.status(200).send({ data: categories, total: categories.length });
     } catch (err) {
-      logger.error('Failed to generate findings categories', { error: err });
-      return reply.status(500).send({
-        error: 'Internal server error',
-        message: 'Failed to generate findings categories.',
-      });
+      return sendInternalError(request, reply, err, 'Failed to generate findings categories');
     }
   });
 
@@ -242,11 +231,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
 
         return reply.status(200).send({ data: finding });
       } catch (err) {
-        logger.error('Failed to get finding', { error: err });
-        return reply.status(500).send({
-          error: 'Internal server error',
-          message: 'Failed to retrieve finding.',
-        });
+        return sendInternalError(request, reply, err, 'Failed to get finding');
       }
     },
   );

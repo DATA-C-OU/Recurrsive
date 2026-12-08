@@ -12,13 +12,13 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import type { Entity, Relationship, EntityType } from '@recurrsive/core';
-import { nowISO, createLogger, EntitySchema, RelationshipSchema } from '@recurrsive/core';
+import { nowISO, EntitySchema, RelationshipSchema } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const PKG_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version as string;
 
-const logger = createLogger({ context: { component: 'server:routes:snapshots' } });
 
 /** Entities, and relationships, one snapshot import may hold. */
 export const MAX_IMPORT_RECORDS = 200_000;
@@ -119,12 +119,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
         )
         .send(snapshot);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error('Failed to export snapshot', { error: message });
-      return reply.status(500).send({
-        error: 'Export failed',
-        message,
-      });
+      return sendInternalError(request, reply, err, 'Failed to export snapshot');
     }
   });
 
@@ -197,12 +192,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
         },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error('Failed to import snapshot', { error: message });
-      return reply.status(500).send({
-        error: 'Import failed',
-        message,
-      });
+      return sendInternalError(request, reply, err, 'Failed to import snapshot');
     }
   });
 

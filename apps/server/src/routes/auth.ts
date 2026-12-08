@@ -10,22 +10,45 @@
  * @packageDocumentation
  */
 
+import { createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
 import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
 import type { Role } from '../middleware/rbac.js';
-import { authenticateUser, findUserById } from '../middleware/users.js';
+import { accountMayAct, authenticateUser, findAccountByLogin, findUserById } from '../middleware/users.js';
 import { hashPassword, verifyPassword } from '../middleware/passwords.js';
 import { store } from '../store.js';
 import * as S from '../schemas.js';
 import type { User } from '../middleware/users.js';
 import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
-import { loginRetryAfter, recordLoginFailure, recordLoginSuccess } from '../middleware/login-throttle.js';
+import { loginRetryAfter, recordLoginFailure, recordLoginSuccess, throttleSubject } from '../middleware/login-throttle.js';
 import { issueSocketTicket, SOCKET_TICKET_TTL_SECONDS } from '../ws/tickets.js';
 
 const logger = createLogger({ context: { component: 'server:routes:auth' } });
+
+/** Keys the hash below with a value of this process only: a hash of a short typed text cannot be looked up in a dictionary. */
+const TYPED_NAME_KEY = randomBytes(32);
+
+/**
+ * Who a sign-in attempt was for, as the logs say it: the account's id when the
+ * typed name resolves to one, else a short keyed hash of what was typed. The
+ * typed text itself is never logged: people type passwords into the username
+ * field.
+ */
+function attemptLabel(accountId: string | undefined, typed: string): string {
+  return accountId ? `account ${accountId}` : `an unknown name (#${createHmac('sha256', TYPED_NAME_KEY).update(typed.trim().toLowerCase()).digest('hex').slice(0, 12)})`;
+}
+
+/** The 429 an attempt gets while its account or its address is over the limit. */
+function throttled(retryAfter: number) {
+  return {
+    error: 'Too Many Requests',
+    message: `Too many failed sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute${retryAfter > 60 ? 's' : ''}.`,
+    code: 'LOGIN_THROTTLED',
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Request body types
@@ -77,21 +100,20 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    // Too many failed attempts for this account or from this address: refuse before checking anything
-    const retryAfter = loginRetryAfter(username, request.ip);
+    // Too many failed attempts for this account (whichever of its names was typed) or from this address:
+    // refuse before checking anything
+    const account = await findAccountByLogin(username);
+    const subject = throttleSubject(account?.id, username);
+    const retryAfter = loginRetryAfter(subject, request.ip);
     if (retryAfter > 0) {
-      logger.warn(`Login refused for '${username}' from ${request.ip}: too many failed attempts`);
-      return reply.status(429).header('Retry-After', retryAfter).send({
-        error: 'Too Many Requests',
-        message: `Too many failed sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute${retryAfter > 60 ? 's' : ''}.`,
-        code: 'LOGIN_THROTTLED',
-      });
+      logger.warn(`Login refused for ${attemptLabel(account?.id, username)} from ${request.ip}: too many failed attempts`);
+      return reply.status(429).header('Retry-After', retryAfter).send(throttled(retryAfter));
     }
 
     // 1. Try real (store-backed) users first
     const realUser = await authenticateUser(username, password);
     if (realUser) {
-      recordLoginSuccess(username, request.ip);
+      recordLoginSuccess(subject, request.ip);
       const { token } = await issueSessionToken({ id: realUser.id, role: realUser.role as Role, username: realUser.username }, request, 'password');
       logger.info(`User '${realUser.username}' logged in successfully (store)`);
       return reply.status(200).send({
@@ -102,8 +124,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    recordLoginFailure(username, request.ip);
-    logger.info(`Failed login attempt for username '${username}'`);
+    recordLoginFailure(subject, request.ip);
+    logger.info(`Failed login attempt for ${attemptLabel(account?.id, username)} from ${request.ip}`);
     return reply.status(401).send({
       error: 'Unauthorized',
       message: 'Invalid username or password',
@@ -117,8 +139,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   /**
    * Refresh an existing JWT token.
    *
-   * Accepts a valid (non-expired) token and issues a fresh one
-   * with a new `iat` and `exp`.
+   * Accepts a valid (non-expired) session token and issues a fresh one with
+   * a new `iat` and `exp`, carrying the account's role and name as they are
+   * now (never the old token's), and only while the account may act.
    */
   app.post('/api/v1/auth/refresh', {
     preHandler: authMiddleware,
@@ -129,14 +152,19 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (!session || session.revokedAt) {
       return reply.status(401).send({ error: 'Unauthorized', message: 'This token cannot be refreshed; sign in again' });
     }
-    const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+    const account = await findUserById(user.id);
+    if (!account || !accountMayAct(account)) {
+      return reply.status(401).send({ error: 'Unauthorized', message: 'This account can no longer sign in' });
+    }
+    const role: Role = account.role;
+    const token = createToken(account.id, role, undefined, account.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
 
     return reply.status(200).send({
       data: {
         token,
         user: {
-          id: user.id,
-          role: user.role,
+          id: account.id,
+          role,
         },
       },
     });
@@ -272,7 +300,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    * Change the current user's password.
    *
    * Requires authentication. Verifies the current password before
-   * updating to the new one.
+   * updating to the new one; wrong current passwords are throttled as
+   * sign-ins are (the same counters: a stolen session cannot guess the
+   * password it would need to take the account over).
    */
   app.put<{ Body: { currentPassword: string; newPassword: string } }>('/api/v1/auth/change-password', {
     preHandler: authMiddleware,
@@ -309,14 +339,23 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    // Verify the current password
+    // Verify the current password, as a sign-in is: throttled on the account and the address
+    const subject = throttleSubject(storeUser.id, storeUser.username);
+    const retryAfter = loginRetryAfter(subject, request.ip);
+    if (retryAfter > 0) {
+      logger.warn(`Password change refused for ${attemptLabel(storeUser.id, storeUser.username)} from ${request.ip}: too many failed attempts`);
+      return reply.status(429).header('Retry-After', retryAfter).send(throttled(retryAfter));
+    }
     const valid = await verifyPassword(currentPassword, storeUser.passwordHash, storeUser.passwordSalt);
     if (!valid) {
+      recordLoginFailure(subject, request.ip);
+      logger.info(`Wrong current password for ${attemptLabel(storeUser.id, storeUser.username)} from ${request.ip}`);
       return reply.status(401).send({
         error: 'Unauthorized',
         message: 'Current password is incorrect',
       });
     }
+    recordLoginSuccess(subject, request.ip);
 
     // Hash and save the new password
     const { hash, salt } = await hashPassword(newPassword);

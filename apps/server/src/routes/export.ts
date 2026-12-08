@@ -18,6 +18,7 @@ import { reportInputOf } from '../report.js';
 import { coverageReport } from '@recurrsive/engine';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:export' } });
 
@@ -457,12 +458,7 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
           )
           .send(content);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logger.error('Failed to export graph data', { error: message });
-        return reply.status(500).send({
-          error: 'Graph export failed',
-          message,
-        });
+        return sendInternalError(request, reply, err, 'Failed to export graph data');
       }
     },
   );
