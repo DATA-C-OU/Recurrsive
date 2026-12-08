@@ -154,6 +154,29 @@ push, a batch) and when someone makes a decision on an opportunity.
   what changed elsewhere. The connection is tried again for as long as the
   page is open.
 
+## Security headers
+
+All three services send them; nothing needs configuring.
+
+- **Dashboard**: every page carries a Content-Security-Policy with a nonce made
+  for that one response. Scripts run only when they carry it (`'strict-dynamic'`,
+  no inline scripts, no `eval`), so markup that reached a page some other way
+  does not run; the page may only reach the dashboard itself and the server's
+  event stream (`RECURRSIVE_WS_URL`, see "Live updates"); it cannot be framed.
+  Pages are rendered per request, which the nonce needs.
+- **Website**: static pages, served with a policy that keeps scripts, styles,
+  fonts, images and requests on the site's own origin and forbids framing. Its
+  inline scripts and styles stay allowed: a prerendered page cannot carry a
+  per-response nonce. The site loads nothing from anyone else: its fonts are
+  downloaded when it is built and served by the site.
+- **Server**: answers JSON under `default-src 'none'`; the API docs page sets
+  its own, narrower policy.
+- **HTTPS**: all three send `Strict-Transport-Security: max-age=31536000` (the
+  dashboard and the website when the proxy in front says the request came over
+  https, through `X-Forwarded-Proto`). It covers the host itself, not the
+  other hosts of your domain: those are not Recurrsive's to decide. TLS is
+  terminated by your reverse proxy.
+
 ## Backup and restore
 
 What holds state, and what a restore needs:

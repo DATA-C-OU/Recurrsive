@@ -46,7 +46,8 @@ function ProjectBreadcrumb() {
         <select
           value={current.slug}
           onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
-          className="max-w-[16rem] truncate rounded-md border border-white/10 bg-white/5 py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-blue/50 focus:outline-none"
+          // Never wider than the room the header leaves it: on a phone it shortens instead of running under the buttons
+          className="max-w-[min(16rem,100%)] truncate rounded-md border border-white/10 bg-white/5 py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-blue/50 focus:outline-none"
         >
           {(projects ?? [current]).map((p) => (
             <option key={p.id} value={p.slug}>
@@ -148,7 +149,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
 
   return (
     <>
-      <header className="border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
+      <header className="relative border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <ProjectBreadcrumb />

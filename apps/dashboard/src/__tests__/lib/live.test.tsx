@@ -10,6 +10,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LiveProvider, useLiveStatus } from '@/lib/live';
 import { useApi, useLiveApi } from '@/hooks/useApi';
+import { AnalysisStatusBar, useAnalysisStatus } from '@/components/analysis-control';
+import { ProjectsProvider } from '@/lib/projects-context';
 import { jsonResponse } from '../fixtures';
 
 const auth = vi.hoisted(() => ({ user: { userId: 'u1', username: 'ada', role: 'viewer' } as { userId: string; username: string; role: string } | null }));
@@ -241,6 +243,64 @@ describe('what the pages do with it', () => {
     await pass(300);
     expect(reads['opportunities']).toBe(2);
     expect(reads['settings']).toBe(1);
+  });
+});
+
+describe('an analysis started elsewhere', () => {
+  it('shows its progress on a page that was idle, follows it, and reads the result when it ends', async () => {
+    const idle = { phase: 'complete', progress: 100, message: 'Analysis complete', startedAt: null, completedAt: '2026-12-08T09:00:00.000Z', error: null, project_id: 'p1', running: null, queued: 0 };
+    const running = { ...idle, phase: 'analyzing', progress: 40, message: 'Running analyzers', completedAt: null, running: { projectId: 'p1', name: 'app', trigger: 'schedule' } };
+    let now: typeof idle | typeof running = idle;
+    let statusReads = 0;
+    const plain = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/api/v1/analysis/status')) {
+        statusReads += 1;
+        return Promise.resolve(jsonResponse({ data: now }));
+      }
+      if (String(url).startsWith('/api/v1/projects')) return Promise.resolve(jsonResponse({ data: [], total: 0 }));
+      return plain(url, init);
+    });
+
+    function StatusBar() {
+      return <AnalysisStatusBar status={useAnalysisStatus().data} />;
+    }
+    render(
+      <LiveProvider>
+        <ProjectsProvider>
+          <StatusBar />
+          <Opportunities />
+        </ProjectsProvider>
+      </LiveProvider>,
+    );
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    await pass(10_000);
+    // Idle: nothing is shown and nothing is asked again
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(statusReads).toBe(1);
+
+    // A schedule starts a run: the server says so, the page asks and shows it
+    now = running;
+    Socket.opened[0]!.says('analysis:started');
+    await pass(300);
+    expect(screen.getByRole('status')).toHaveTextContent('Analysis analyzing: Running analyzers (40%)');
+
+    // While it runs the page follows it by itself
+    now = { ...running, progress: 80, message: 'Ranking opportunities' };
+    await pass(1500);
+    expect(screen.getByRole('status')).toHaveTextContent('Ranking opportunities (80%)');
+
+    // It ends: the bar goes and what the page shows is read again
+    const before = reads['opportunities']!;
+    now = { ...idle, completedAt: '2026-12-08T10:00:05.000Z' };
+    Socket.opened[0]!.says('analysis:complete');
+    await pass(300);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(reads['opportunities']).toBeGreaterThan(before);
+    const settled = statusReads;
+    await pass(10_000);
+    expect(statusReads).toBe(settled);
   });
 });
 

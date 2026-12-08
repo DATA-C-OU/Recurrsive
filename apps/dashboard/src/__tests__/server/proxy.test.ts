@@ -2,14 +2,16 @@
 /**
  * The /api/v1 proxy route turns the HttpOnly cookie into a Bearer token,
  * never forwards browser cookies, and refuses cross-site writes. The page
- * gate (proxy.ts) redirects when the cookie is missing or expired.
+ * gate (proxy.ts) redirects when the cookie is missing or expired, and gives
+ * every page a Content-Security-Policy with a nonce of its own.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/v1/[...path]/route';
-import { proxy } from '../../proxy';
+import { contentSecurityPolicy, proxy, socketSource } from '../../proxy';
 import { SESSION_COOKIE } from '../../lib/server/session';
+import nextConfig from '../../../next.config';
 
 const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
@@ -132,5 +134,81 @@ describe('page gate (proxy.ts)', () => {
     expect(proxy(req('/login')).headers.get('location')).toBeNull();
     expect(proxy(req('/invite/abc')).headers.get('location')).toBeNull();
     expect(proxy(req('/api/auth/session')).headers.get('location')).toBeNull();
+  });
+});
+
+describe('content security policy (proxy.ts)', () => {
+  const policyOf = (res: Response) => res.headers.get('content-security-policy');
+  const directive = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `) || d === name);
+
+  it('every page gets a policy with a nonce of its own, signed in or not; the renderer is told the same nonce', () => {
+    const pages = [proxy(req('/', { cookie: VALID })), proxy(req('/projects/web/findings', { cookie: VALID })), proxy(req('/login')), proxy(req('/invite/abc'))];
+    const nonces = pages.map((res) => {
+      const policy = policyOf(res)!;
+      const nonce = /'nonce-([A-Za-z0-9+/=]{24})'/.exec(directive(policy, 'script-src')!)![1]!;
+      // What Next.js hands the renderer as request headers: it puts this nonce on the scripts it writes
+      expect(res.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+      expect(res.headers.get('x-middleware-request-content-security-policy')).toBe(policy);
+      return nonce;
+    });
+    expect(new Set(nonces).size).toBe(pages.length);
+  });
+
+  it('runs only scripts that carry the nonce: no inline scripts, no eval, nothing from another origin', () => {
+    const policy = policyOf(proxy(req('/', { cookie: VALID })))!;
+    const scripts = directive(policy, 'script-src')!;
+    expect(scripts).toMatch(/^script-src 'self' 'nonce-[^']+' 'strict-dynamic'$/);
+    expect(directive(policy, 'style-src')).toMatch(/^style-src 'self' 'nonce-[^']+'$/);
+    expect(directive(policy, 'default-src')).toBe("default-src 'self'");
+    expect(directive(policy, 'object-src')).toBe("object-src 'none'");
+    expect(directive(policy, 'base-uri')).toBe("base-uri 'self'");
+    expect(directive(policy, 'form-action')).toBe("form-action 'self'");
+    expect(directive(policy, 'frame-ancestors')).toBe("frame-ancestors 'none'");
+  });
+
+  it('lets the page reach this dashboard and the event stream, and nothing else', () => {
+    const saved = { ws: process.env.RECURRSIVE_WS_URL, api: process.env.NEXT_PUBLIC_API_URL };
+    try {
+      process.env.RECURRSIVE_WS_URL = 'wss://api.example.com/ws';
+      expect(directive(policyOf(proxy(req('/', { cookie: VALID })))!, 'connect-src')).toBe("connect-src 'self' wss://api.example.com");
+    } finally {
+      if (saved.ws === undefined) delete process.env.RECURRSIVE_WS_URL; else process.env.RECURRSIVE_WS_URL = saved.ws;
+    }
+    expect(socketSource({ RECURRSIVE_WS_URL: 'wss://api.example.com:8443/ws', NEXT_PUBLIC_API_URL: 'http://server:3000' })).toBe('wss://api.example.com:8443');
+    expect(socketSource({ NEXT_PUBLIC_API_URL: 'https://api.example.com' })).toBe('wss://api.example.com');
+    expect(socketSource({ NEXT_PUBLIC_API_URL: 'http://server:3000' })).toBe('ws://server:3000');
+    expect(socketSource({})).toBe('ws://localhost:3000');
+    expect(socketSource({ RECURRSIVE_WS_URL: 'not an address' })).toBeNull();
+    expect(socketSource({ RECURRSIVE_WS_URL: 'javascript:alert(1)' })).toBeNull();
+    expect(contentSecurityPolicy('n', { https: true, socket: null })).toContain("connect-src 'self';");
+  });
+
+  it('upgrades insecure requests only where the page itself came over https', () => {
+    const https = new NextRequest(new URL('/', 'http://dash.local'), { headers: { cookie: `${SESSION_COOKIE}=${VALID}`, 'x-forwarded-proto': 'https' } });
+    expect(policyOf(proxy(https))).toMatch(/; upgrade-insecure-requests$/);
+    expect(policyOf(proxy(req('/', { cookie: VALID })))).not.toContain('upgrade-insecure-requests');
+  });
+
+  it('development alone may evaluate strings and inject styles as they change', () => {
+    const dev = contentSecurityPolicy('n', { https: false, development: true, socket: null });
+    expect(dev).toContain("script-src 'self' 'nonce-n' 'strict-dynamic' 'unsafe-eval'");
+    expect(dev).toContain("style-src 'self' 'unsafe-inline'");
+    const production = contentSecurityPolicy('n', { https: false, development: false, socket: null });
+    expect(production).not.toContain('unsafe-eval');
+    expect(directive(production, 'script-src')).not.toContain('unsafe-inline');
+  });
+
+  it('a redirect to the login page and an API answer carry none: they are not pages', () => {
+    expect(policyOf(proxy(req('/findings')))).toBeNull();
+    expect(policyOf(proxy(req('/api/auth/session')))).toBeNull();
+  });
+});
+
+describe('strict transport security (next.config.ts)', () => {
+  it('says to come back over https only when the request was https, and for this host alone', async () => {
+    const secure = (await nextConfig.headers!()).find((r) => r.has)!;
+    expect(secure.source).toBe('/(.*)');
+    expect(secure.has).toEqual([{ type: 'header', key: 'x-forwarded-proto', value: 'https' }]);
+    expect(secure.headers).toEqual([{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }]);
   });
 });

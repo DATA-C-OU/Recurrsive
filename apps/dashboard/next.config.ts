@@ -26,7 +26,10 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  /** Security and caching headers. */
+  /**
+   * Security and caching headers. The Content-Security-Policy is set per
+   * response in `src/proxy.ts` (it carries a nonce).
+   */
   async headers() {
     return [
       {
@@ -40,6 +43,13 @@ const nextConfig: NextConfig = {
             value: "camera=(), microphone=(), geolocation=()",
           },
         ],
+      },
+      {
+        // Once reached over https, a browser comes back over https for a year. Sent only when the proxy in front
+        // says the request was https, and for this host alone: other hosts of the domain are not this product's to decide.
+        source: "/(.*)",
+        has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
+        headers: [{ key: "Strict-Transport-Security", value: "max-age=31536000" }],
       },
       {
         source: "/_next/static/(.*)",

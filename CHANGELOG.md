@@ -126,6 +126,19 @@ they remain in the git history.
   first message is `connected`.
 - Every request counts toward the rate limit: one carrying an
   `Upgrade: websocket` header used to be exempt, whatever it asked for.
+- Security headers on the dashboard and the website, which had none beyond
+  framing and sniffing: the dashboard's pages carry a Content-Security-Policy
+  with a per-response nonce (only scripts that carry it run; the page reaches
+  only the dashboard and the server's event stream), the website a policy that
+  keeps everything on its own origin, and both say
+  `Strict-Transport-Security` over https. The server's covers its own host
+  only, like theirs.
+- The website no longer asks Google for its fonts on every visit: they are
+  downloaded when the site is built and served by the site. Visiting it
+  contacts nobody else.
+- On a phone, the notifications panel opens within the screen (it started 18
+  px left of it), and the project switch in the header shortens instead of
+  running under the buttons beside it.
 
 ### Open source
 
