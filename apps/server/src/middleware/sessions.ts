@@ -89,17 +89,21 @@ export async function revokeSession(sid: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Revoke every live session a test selects, in one read of the sessions.
+ *
+ * @returns How many were revoked.
+ */
+export async function revokeSessions(selects: (session: Session) => boolean): Promise<number> {
+  const revoked = (await store.all<Session>(TABLE)).filter((s) => !s.revokedAt && selects(s));
+  const at = nowISO();
+  await Promise.all(revoked.map((s) => store.set<Session>(TABLE, s.id, { ...s, revokedAt: at })));
+  return revoked.length;
+}
+
 /** Revoke every live session of a user, optionally keeping one (e.g. the caller's). */
-export async function revokeUserSessions(userId: string, keep?: string): Promise<number> {
-  let n = 0;
-  for (const s of await store.all<Session>(TABLE)) {
-    if (s.userId === userId && s.id !== keep && !s.revokedAt) {
-      s.revokedAt = nowISO();
-      await store.set<Session>(TABLE, s.id, s);
-      n++;
-    }
-  }
-  return n;
+export function revokeUserSessions(userId: string, keep?: string): Promise<number> {
+  return revokeSessions((s) => s.userId === userId && s.id !== keep);
 }
 
 /** Live sessions of a user, newest first. */

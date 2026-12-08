@@ -41,12 +41,12 @@ export function getGraphStats(): Promise<GraphStats> {
   return apiFetch<GraphStats>('/api/v1/graph/stats');
 }
 
-/** `GET /api/v1/graph/entities` */
-export function getGraphEntities(params: { type?: string; search?: string; limit?: number } = {}): Promise<Page<GraphEntity>> {
+/** `GET /api/v1/graph/entities` — a page of the entities, optionally of one type, with how many there are in all. */
+export function getGraphEntities(params: { type?: string; limit?: number; offset?: number } = {}): Promise<Page<GraphEntity>> {
   return apiFetchPage<GraphEntity>(`/api/v1/graph/entities${query({ ...params })}`);
 }
 
-/** `GET /api/v1/graph/search` — full-text entity search. */
+/** `GET /api/v1/graph/search` — entities whose name, qualified name or description contains a term of the query, the closest first. */
 export async function searchGraphEntities(q: string, params: { type?: string; limit?: number } = {}): Promise<GraphEntity[]> {
   return (await apiFetchPage<GraphEntity>(`/api/v1/graph/search${query({ q, ...params })}`)).data;
 }

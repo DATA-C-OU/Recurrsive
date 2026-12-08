@@ -2,11 +2,10 @@
 
 Opportunity lifecycle (decisions, outcomes verified on re-analysis), ranking and SARIF. The report of an analysis in every format is `generateReport` in `@recurrsive/presentation`.
 
-## Installation
+## Using it
 
-```bash
-pnpm add @recurrsive/opportunities
-```
+A package of this repository's workspace, not published to npm. Another
+package of the workspace depends on it with `"@recurrsive/opportunities": "workspace:*"`.
 
 ## Usage
 

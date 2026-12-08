@@ -32,13 +32,6 @@ vi.mock('@recurrsive/opportunities', () => ({
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@recurrsive/analyzers')>()),
-  AnalyzerRegistry: vi.fn().mockImplementation(() => ({
-    register: vi.fn(),
-    getAll: vi.fn().mockReturnValue([]),
-  })),
-  AnalyzerRunner: vi.fn().mockImplementation(() => ({
-    run: vi.fn().mockResolvedValue([]),
-  })),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 

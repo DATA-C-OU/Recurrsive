@@ -12,7 +12,7 @@
  * - `health` — Show project health score
  * - `report` — Generate reports from analysis results
  * - `config` — View, validate, and inspect configuration
- * - `search` — Full-text search the knowledge graph
+ * - `search` — Search the knowledge graph
  * - `snapshot` — Export and import knowledge graph snapshots
  * - `policy` — Policy compliance checks
  * - `webhooks` — Manage webhook integrations

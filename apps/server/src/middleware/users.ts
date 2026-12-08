@@ -349,7 +349,7 @@ export async function deleteUser(id: string): Promise<boolean> {
   await assertAnotherAdmin(user, 'delete this account');
 
   await revokeUserSessions(id);
-  for (const key of await listApiKeys(id)) await revokeApiKey(key.id);
+  await Promise.all((await listApiKeys(id)).map((key) => revokeApiKey(key.id)));
   await store.delete(USERS_TABLE, id);
   // An index entry is this account's only while it points here
   if ((await store.get<string>(USERNAME_INDEX_TABLE, user.username)) === id) await store.delete(USERNAME_INDEX_TABLE, user.username);

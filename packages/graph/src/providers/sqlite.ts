@@ -17,8 +17,8 @@ import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { GraphError, plural } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
-import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions } from './types.js';
-import { migrate } from '../migrations/001_initial_schema.js';
+import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions, GraphListOptions } from './types.js';
+import { migrate } from '../migrations/index.js';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -35,6 +35,9 @@ export interface SqliteConfig {
 // ---------------------------------------------------------------------------
 // Row → Domain Mapping Helpers
 // ---------------------------------------------------------------------------
+
+/** Terms one search looks for; a longer query is cut to its first ones. */
+const MAX_SEARCH_TERMS = 8;
 
 /**
  * Convert a raw SQLite row into a Recurrsive Entity.
@@ -141,17 +144,14 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   // ── Lifecycle ───────────────────────────────────────────────────────
 
   /**
-   * Initialize the database schema via migration.
+   * Bring the database's schema up to date: every migration it has not
+   * recorded is applied, once, in order.
    *
-   * @throws {GraphError} If migration fails.
+   * @throws {GraphError} If a migration fails.
    */
   async initialize(): Promise<void> {
     try {
-      const db = this.getDb();
-      await migrate(
-        (sql) => { db.exec(sql); },
-        'sqlite',
-      );
+      migrate(this.getDb());
     } catch (error) {
       if (error instanceof GraphError) throw error;
       throw new GraphError(
@@ -189,20 +189,55 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * List entities of a given type.
+   * The entities of a type, or every entity of the graph when none is given,
+   * in a stable order (by type, then as they were stored).
    *
-   * @param type - The entity type to query.
-   * @returns Its entities.
+   * @param type - The entity type to filter by; all types when omitted.
    * @throws {GraphError} If the query fails.
    */
-  async getEntities(type: EntityType): Promise<Entity[]> {
+  async getEntities(type?: EntityType): Promise<Entity[]> {
+    return (await this.listEntities(type === undefined ? {} : { type })).data;
+  }
+
+  /**
+   * A page of the graph's entities, optionally of one type, by type and
+   * then in the order they were stored, and how many there are in all.
+   *
+   * @param options - Type filter, `limit` (default: all) and `offset`.
+   * @throws {GraphError} If the query fails.
+   */
+  async listEntities(options: GraphListOptions = {}): Promise<{ data: Entity[]; total: number }> {
+    const page = this.listRows('entities', 'type, rowid', options);
+    return { data: page.rows.map(rowToEntity), total: page.total };
+  }
+
+  /**
+   * A page of the graph's relationships, optionally of one type, in the
+   * order they were stored, and how many there are in all.
+   *
+   * @param options - Type filter, `limit` (default: all) and `offset`.
+   * @throws {GraphError} If the query fails.
+   */
+  async listRelationships(options: GraphListOptions = {}): Promise<{ data: Relationship[]; total: number }> {
+    const page = this.listRows('relationships', 'rowid', options);
+    return { data: page.rows.map(rowToRelationship), total: page.total };
+  }
+
+  /** One page of a table and its count: two queries, however many rows the graph holds. */
+  private listRows(table: 'entities' | 'relationships', order: string, options: GraphListOptions): { rows: Record<string, unknown>[]; total: number } {
     try {
       const db = this.getDb();
-      const rows = db.prepare('SELECT * FROM entities WHERE type = ?').all(type) as Record<string, unknown>[];
-      return rows.map(rowToEntity);
+      const where = options.type === undefined ? '' : ' WHERE type = ?';
+      const of = options.type === undefined ? [] : [options.type];
+      const total = (db.prepare(`SELECT COUNT(*) AS n FROM ${table}${where}`).get(...of) as { n: number }).n;
+      // SQLite reads LIMIT -1 as no limit
+      const limit = options.limit === undefined ? -1 : Math.max(0, Math.floor(options.limit));
+      const offset = Math.max(0, Math.floor(options.offset ?? 0));
+      const rows = db.prepare(`SELECT * FROM ${table}${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...of, limit, offset) as Record<string, unknown>[];
+      return { rows, total };
     } catch (error) {
       throw new GraphError(
-        `Failed to get entities of type "${type}"`,
+        options.type === undefined ? `Failed to list ${table}` : `Failed to list ${table} of type "${options.type}"`,
         'QUERY_FAILED',
         error,
       );
@@ -629,21 +664,24 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * Full-text search for entities using SQLite FTS5.
+   * Entities whose name, qualified name or description contains a term of
+   * the query, wherever in it and whatever its case (`analysis` finds
+   * `runAnalysis`). Terms are separated by spaces; an entity matching any of
+   * them is found.
    *
-   * Searches across entity name, qualified_name, and description
-   * using the Porter stemming tokenizer. Results are ranked by
-   * relevance (BM25).
+   * Ranked the same way on every run: a name that is the query first, then
+   * the entities with more of the terms in their name, a name that begins
+   * with the first term, the shorter name, and last the qualified name and
+   * the id. A match in the path or the description alone comes after every
+   * match in a name.
    *
-   * @param query - The search query string.
-   * @param options - Optional search configuration.
-   * @returns Matching entities ordered by relevance.
+   * Terms of three characters or more are answered from the trigram index
+   * (`entities_search`); a shorter one cannot be, and the entities are read
+   * through instead.
    *
-   * @example
-   * ```ts
-   * const results = await client.searchEntities('auth login');
-   * const functions = await client.searchEntities('database', { type: 'function', limit: 10 });
-   * ```
+   * @param query - The terms to look for.
+   * @param options - Only entities of `type`; at most `limit` (default 50).
+   * @returns Matching entities, the closest first.
    */
   async searchEntities(
     query: string,
@@ -652,62 +690,47 @@ export class SqliteGraphClient implements ExtendedGraphClient {
     if (!this.db) throw new GraphError('Database not initialized', 'NOT_INITIALIZED');
 
     try {
+      const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, MAX_SEARCH_TERMS);
+      if (terms.length === 0) return [];
       const limit = options?.limit ?? 50;
-      const ftsQuery = query
-        .split(/\s+/)
-        .filter(Boolean)
-        .map(term => `"${term.replace(/"/g, '""')}"*`)
-        .join(' OR ');
+      const indexed = terms.every((t) => [...t].length >= 3);
+      const params: Record<string, string | number> = { q: terms.join(' '), limit };
+      terms.forEach((t, i) => (params[`t${i}`] = t));
 
-      if (!ftsQuery) return [];
-
-      let sql: string;
-      let params: (string | number)[];
-
-      if (options?.type) {
-        sql = `
-          SELECT e.*
-          FROM entities_fts fts
-          JOIN entities e ON fts.id = e.id
-          WHERE entities_fts MATCH ?
-            AND fts.type = ?
-          ORDER BY rank
-          LIMIT ?
-        `;
-        params = [ftsQuery, options.type, limit];
+      // Which entities match: the index when it can answer, a read of the table when a term is too short for it
+      const contains = (column: string, i: number): string => `instr(lower(${column}), @t${i}) > 0`;
+      let from: string;
+      let where: string;
+      if (indexed) {
+        from = 'entities_search s JOIN entities e ON e.rowid = s.rowid';
+        where = 'entities_search MATCH @match';
+        params['match'] = terms.map((t) => `"${t.replace(/"/g, '""')}"`).join(' OR ');
       } else {
-        sql = `
-          SELECT e.*
-          FROM entities_fts fts
-          JOIN entities e ON fts.id = e.id
-          WHERE entities_fts MATCH ?
-          ORDER BY rank
-          LIMIT ?
-        `;
-        params = [ftsQuery, limit];
+        from = 'entities e';
+        where = `(${terms.map((_, i) => `${contains('e.name', i)} OR ${contains('e.qualified_name', i)} OR ${contains("coalesce(e.description, '')", i)}`).join(' OR ')})`;
+      }
+      if (options?.type) {
+        where += ' AND e.type = @type';
+        params['type'] = options.type;
       }
 
-      const rows = this.db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
-
-      return rows.map((row) => ({
-        id: String(row['id']),
-        type: String(row['type']) as EntityType,
-        name: String(row['name']),
-        qualified_name: String(row['qualified_name']),
-        description: row['description'] ? String(row['description']) : undefined,
-        source: String(row['source']),
-        source_location: row['source_location'] !== null
-          ? JSON.parse(String(row['source_location']))
-          : undefined,
-        properties: JSON.parse(String(row['properties'] ?? '{}')),
-        tags: JSON.parse(String(row['tags'] ?? '[]')),
-        created_at: String(row['created_at']),
-        updated_at: String(row['updated_at']),
-        last_seen_at: String(row['last_seen_at']),
-      }));
+      const sql = `
+        SELECT e.*
+        FROM ${from}
+        WHERE ${where}
+        ORDER BY
+          (lower(e.name) = @q) DESC,
+          (${terms.map((_, i) => `(${contains('e.name', i)})`).join(' + ')}) DESC,
+          (instr(lower(e.name), @t0) = 1) DESC,
+          length(e.name),
+          e.qualified_name,
+          e.id
+        LIMIT @limit
+      `;
+      return (this.db.prepare(sql).all(params) as Array<Record<string, unknown>>).map(rowToEntity);
     } catch (error) {
       throw new GraphError(
-        'Full-text search failed',
+        'Entity search failed',
         'QUERY_FAILED',
         error,
       );

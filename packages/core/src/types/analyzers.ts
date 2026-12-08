@@ -26,11 +26,12 @@ export interface GraphClient {
   getEntity(id: string): Promise<Entity | null>;
 
   /**
-   * List entities of a given type.
-   * @param type - The entity type to query.
-   * @returns Its entities.
+   * The entities of one type, or every entity when no type is given, in a
+   * stable order (by type, then as they were stored).
+   * @param type - The entity type to query; omit for all.
+   * @returns The entities.
    */
-  getEntities(type: EntityType): Promise<Entity[]>;
+  getEntities(type?: EntityType): Promise<Entity[]>;
 
   /**
    * Get all relationships connected to an entity.

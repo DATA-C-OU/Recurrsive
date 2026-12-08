@@ -1,547 +1,177 @@
 /**
- * Unit tests for the `recurrsive snapshot` command group.
- *
- * Tests cover:
- * - Command registration (snapshot export, snapshot import)
- * - Export generates valid JSON file with correct structure
- * - Export with --output flag
- * - Export shows stats in terminal output
- * - Import reads and upserts entities/relationships
- * - Import validates file structure
- * - Import handles missing file
- * - Import handles invalid JSON
- * - Error handling and client disposal
+ * `recurrsive snapshot export` and `snapshot import` on real graphs: each
+ * test has its own directory with a SQLite graph written through the graph
+ * client, and runs the real command. (`local-commands.test.ts` round-trips
+ * the graph of a real analysis.)
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-
-// ---------------------------------------------------------------------------
-// Mock external dependencies
-// ---------------------------------------------------------------------------
-
-const {
-  mockQuery,
-  mockUpsertEntity,
-  mockUpsertRelationship,
-  mockDispose,
-} = vi.hoisted(() => ({
-  mockQuery: vi.fn(),
-  mockUpsertEntity: vi.fn(),
-  mockUpsertRelationship: vi.fn(),
-  mockDispose: vi.fn(),
-}));
-
-vi.mock('../../config/loader.js', () => ({
-  loadConfig: vi.fn(),
-}));
-
-// `mockQuery` is the backing store; the command reads through the typed graph
-// API (getStats / getEntities / getRelationships), which is built on top of it.
-vi.mock('@recurrsive/graph', () => ({
-  createGraphClient: vi.fn().mockResolvedValue({
-    query: mockQuery,
-    getStats: async () => {
-      const ents = (await mockQuery('SELECT * FROM entities')) as Array<{ type: string }>;
-      const entityCountsByType: Record<string, number> = {};
-      for (const e of ents) entityCountsByType[e.type] = (entityCountsByType[e.type] ?? 0) + 1;
-      return { totalEntities: ents.length, entityCountsByType };
-    },
-    getEntities: async (type: string) =>
-      ((await mockQuery('SELECT * FROM entities')) as Array<{ type: string }>).filter((e) => e.type === type),
-    getRelationships: async (id: string) =>
-      ((await mockQuery('SELECT * FROM relationships')) as Array<{ source_id: string }>).filter((r) => r.source_id === id),
-    upsertEntity: mockUpsertEntity,
-    upsertRelationship: mockUpsertRelationship,
-    dispose: mockDispose,
-  }),
-}));
-
-// The graph is opened through the shared helper; route it to the mocked client.
-vi.mock('../../local/analysis-output.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
-  const graph = await import('@recurrsive/graph');
-  const open = vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' }));
-  return { ...actual, openProjectGraph: open, createProjectGraph: open };
-});
-
-vi.mock('../../output/terminal.js', () => ({
-  banner: vi.fn(),
-  header: vi.fn(),
-  success: vi.fn(),
-  error: vi.fn(),
-  info: vi.fn(),
-  bold: vi.fn((t: string) => t),
-  cyan: vi.fn((t: string) => t),
-  dim: vi.fn((t: string) => t),
-  table: vi.fn((_headers: string[], _rows: string[][]) => '<table>'),
-}));
-
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(),
-}));
-
-vi.mock('node:fs/promises', () => ({
-  readFile: vi.fn(),
-  writeFile: vi.fn(),
-  mkdir: vi.fn(),
-}));
-
-import { loadConfig } from '../../config/loader.js';
-import { createGraphClient } from '@recurrsive/graph';
-import { registerSnapshotCommand } from '../../commands/snapshot.js';
-import {
-  banner,
-  header,
-  success,
-  error as termError,
-  info,
-  table,
-} from '../../output/terminal.js';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { VERSION, type Entity, type EntityType, type Relationship } from '@recurrsive/core';
+import { createGraphClient, type GraphSnapshot } from '@recurrsive/graph';
+import { runCli } from '../helpers/run-cli.js';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const at = '2026-12-01T00:00:00.000Z';
 
-/** Default loadConfig mock return value. */
-const defaultConfigResult = {
-  config: {
-    output: { directory: '.recurrsive' },
-    graph: { provider: 'sqlite' as const },
-  },
-  configPath: '/project/.recurrsive/config.json',
-  projectRoot: '/project',
-};
-
-/** Sample entities for export tests. */
-const sampleEntities = [
-  {
-    id: 'ent-001',
-    name: 'UserService',
-    type: 'class',
-    qualified_name: 'src/services/UserService.ts::UserService',
-    description: 'Handles user management',
-    source: 'src/services/UserService.ts',
-    properties: {},
-    tags: [],
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-    last_seen_at: '2026-01-01T00:00:00Z',
-  },
-  {
-    id: 'ent-002',
-    name: 'AuthController',
-    type: 'function',
-    qualified_name: 'src/controllers/AuthController.ts::AuthController',
-    description: 'REST controller for auth endpoints',
-    source: 'src/controllers/AuthController.ts',
-    properties: {},
-    tags: [],
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-    last_seen_at: '2026-01-01T00:00:00Z',
-  },
-];
-
-/** Sample relationships for export tests. */
-const sampleRelationships = [
-  {
-    id: 'rel-001',
-    type: 'calls',
-    source_id: 'ent-002',
-    target_id: 'ent-001',
-    properties: {},
-    confidence: 1,
-    source: 'static_analysis',
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-  },
-];
-
-/** A valid snapshot object for import tests. */
-const validSnapshot = {
-  version: '0.5.7',
-  exported_at: '2026-06-30T12:00:00Z',
-  project: 'test-project',
-  entities: sampleEntities,
-  relationships: sampleRelationships,
-  stats: {
-    entity_count: 2,
-    relationship_count: 1,
-    entity_types: { class: 1, function: 1 },
-  },
-};
-
-/**
- * Create a fake Commander program that captures the sub-command action handlers
- * for `snapshot export` and `snapshot import`.
- */
-function createFakeProgram() {
-  let exportHandler: ((opts: Record<string, unknown>) => Promise<void>) | null =
-    null;
-  let importHandler:
-    | ((file: string, opts: Record<string, unknown>) => Promise<void>)
-    | null = null;
-
-  const exportChain = {
-    description: vi.fn().mockReturnThis(),
-    option: vi.fn().mockReturnThis(),
-    action: vi.fn((fn: typeof exportHandler) => {
-      exportHandler = fn;
-      return exportChain;
-    }),
-  };
-
-  const importChain = {
-    description: vi.fn().mockReturnThis(),
-    option: vi.fn().mockReturnThis(),
-    action: vi.fn((fn: typeof importHandler) => {
-      importHandler = fn;
-      return importChain;
-    }),
-  };
-
-  const snapshotChain = {
-    description: vi.fn().mockReturnThis(),
-    command: vi.fn((name: string) => {
-      if (name === 'export') return exportChain;
-      if (name === 'import <file>') return importChain;
-      return exportChain;
-    }),
-  };
-
-  const program = {
-    command: vi.fn().mockReturnValue(snapshotChain),
-  };
-
-  registerSnapshotCommand(program as any);
-
+function entity(name: string, type: EntityType): Entity {
   return {
-    program,
-    snapshotChain,
-    exportChain,
-    importChain,
-    runExport: (opts: { output?: string } = {}) => {
-      if (!exportHandler) throw new Error('export action not registered');
-      return exportHandler(opts);
-    },
-    runImport: (file: string, opts: Record<string, unknown> = {}) => {
-      if (!importHandler) throw new Error('import action not registered');
-      return importHandler(file, opts);
-    },
+    id: crypto.randomUUID(), type, name, qualified_name: `src/services.ts:${name}`, source: 'test',
+    properties: { exported: true }, tags: ['fixture'], created_at: at, updated_at: at, last_seen_at: at,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+const service = entity('UserService', 'class');
+const login = entity('login', 'function');
+const logout = entity('logout', 'function');
+const calls: Relationship = {
+  id: crypto.randomUUID(), type: 'calls', source_id: login.id, target_id: service.id,
+  properties: {}, confidence: 1, source: 'test', created_at: at, updated_at: at,
+};
 
-describe('registerSnapshotCommand', () => {
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
+let root = '';
+/** A project directory whose graph holds the three entities and the call. */
+let project = '';
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    (loadConfig as Mock).mockResolvedValue(defaultConfigResult);
-    mockQuery.mockImplementation((sql: string) => {
-      if (sql.includes('entities')) return Promise.resolve(sampleEntities);
-      if (sql.includes('relationships')) {
-        return Promise.resolve(sampleRelationships);
-      }
-      return Promise.resolve([]);
-    });
-    mockUpsertEntity.mockImplementation((e: unknown) => Promise.resolve(e));
-    mockUpsertRelationship.mockImplementation((r: unknown) =>
-      Promise.resolve(r),
-    );
-    mockDispose.mockResolvedValue(undefined);
-    (writeFile as Mock).mockResolvedValue(undefined);
-    (mkdir as Mock).mockResolvedValue(undefined);
-    consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+const graphAt = (dir: string) => createGraphClient({ provider: 'sqlite', sqlitePath: join(dir, '.recurrsive', 'graph.db') });
+
+async function emptyProject(name: string): Promise<string> {
+  const dir = join(root, name);
+  await mkdir(join(dir, '.recurrsive'), { recursive: true });
+  return dir;
+}
+
+async function statsOf(dir: string): Promise<{ entities: number; relationships: number }> {
+  const graph = await graphAt(dir);
+  try {
+    const stats = await graph.getStats();
+    return { entities: stats.totalEntities, relationships: stats.totalRelationships };
+  } finally {
+    await graph.dispose();
+  }
+}
+
+const readSnapshot = async (file: string): Promise<GraphSnapshot> => JSON.parse(await readFile(file, 'utf8')) as GraphSnapshot;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'recurrsive-cli-snapshot-'));
+  project = await emptyProject('shop');
+  const graph = await graphAt(project);
+  await graph.upsertMany([service, login, logout], [calls]);
+  await graph.dispose();
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('recurrsive snapshot export', () => {
+  it('writes the whole graph in the one snapshot format, and says what it wrote', async () => {
+    const file = join(root, 'out', 'shop.json');
+    const { output, exitCode } = await runCli(project, 'snapshot', 'export', '--output', file);
+    expect(exitCode, output).toBe(0);
+    const snapshot = await readSnapshot(file);
+    expect(snapshot).toMatchObject({ version: VERSION, project: basename(project) });
+    expect(snapshot.entities).toEqual(expect.arrayContaining([service, login, logout])); // properties and tags as objects, not JSON text
+    expect(snapshot.entities).toHaveLength(3);
+    expect(snapshot.relationships).toEqual([calls]);
+    expect(snapshot.stats).toEqual({ entity_count: 3, relationship_count: 1, entity_types: { function: 2, class: 1 }, relationship_types: { calls: 1 } });
+    expect(output).toMatch(/Entities:\s+3/);
+    expect(output).toMatch(/Relationships:\s+1/);
+    expect(output).toMatch(/function\s+│?\s*2/);
+    expect(output).toContain(`Snapshot saved to ${file}`);
   });
 
-  afterEach(() => {
-    consoleSpy.mockRestore();
+  it('names the file after the day when no --output is given', async () => {
+    const { exitCode } = await runCli(project, 'snapshot', 'export');
+    expect(exitCode).toBe(0);
+    const written = (await readdir(project)).filter((f) => f.endsWith('.json'));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatch(/^recurrsive-snapshot-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(written[0]).toBe(`recurrsive-snapshot-${(await readSnapshot(join(project, written[0]!))).exported_at.slice(0, 10)}.json`);
   });
 
-  // ── Command Registration ──────────────────────────────────────────────
+  it('fails, writing nothing, when there is no graph or the graph is empty', async () => {
+    const none = join(root, 'never-analysed');
+    await mkdir(none);
+    const missing = await runCli(none, 'snapshot', 'export', '--output', join(root, 'none.json'));
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain('No knowledge graph found. Run `recurrsive analyze` first.');
 
-  describe('command registration', () => {
-    it('registers the "snapshot" parent command', () => {
-      const { program } = createFakeProgram();
-      expect(program.command).toHaveBeenCalledWith('snapshot');
-    });
+    const empty = await emptyProject('empty');
+    await (await graphAt(empty)).dispose();
+    const nothing = await runCli(empty, 'snapshot', 'export', '--output', join(root, 'empty.json'));
+    expect(nothing.exitCode).toBe(1);
+    expect(nothing.output).toContain('No data found in the knowledge graph.');
+    expect(existsSync(join(root, 'none.json')) || existsSync(join(root, 'empty.json'))).toBe(false);
+  });
+});
 
-    it('registers "export" sub-command', () => {
-      const { snapshotChain } = createFakeProgram();
-      expect(snapshotChain.command).toHaveBeenCalledWith('export');
-    });
-
-    it('registers "import <file>" sub-command', () => {
-      const { snapshotChain } = createFakeProgram();
-      expect(snapshotChain.command).toHaveBeenCalledWith('import <file>');
-    });
-
-    it('export has --output option', () => {
-      const { exportChain } = createFakeProgram();
-      expect(exportChain.option).toHaveBeenCalledWith(
-        '--output <path>',
-        'Output file path',
-      );
-    });
+describe('recurrsive snapshot import', () => {
+  it('imports what an export wrote into another project, and says what it imported', async () => {
+    const file = join(root, 'shop.json');
+    expect((await runCli(project, 'snapshot', 'export', '--output', file)).exitCode).toBe(0);
+    const target = join(root, 'copy');
+    await mkdir(target);
+    const { output, exitCode } = await runCli(target, 'snapshot', 'import', file);
+    expect(exitCode, output).toBe(0);
+    expect(output).toContain(`Snapshot version: ${VERSION}`);
+    expect(output).toContain('Contains 3 entities and 1 relationship');
+    expect(output).toMatch(/Entities imported:\s+3/);
+    expect(output).toMatch(/Relationships imported:\s+1/);
+    expect(output).toContain('Snapshot imported successfully.');
+    expect(await statsOf(target)).toEqual({ entities: 3, relationships: 1 });
+    // The same graph: exported again it holds the same records
+    const again = join(root, 'copy.json');
+    expect((await runCli(target, 'snapshot', 'export', '--output', again)).exitCode).toBe(0);
+    const copy = await readSnapshot(again);
+    expect(copy.entities).toEqual(expect.arrayContaining([service, login, logout]));
+    expect(copy.relationships).toEqual([calls]);
   });
 
-  // ── Snapshot Export ────────────────────────────────────────────────────
+  it('refuses a file that is missing, is not JSON or is not a snapshot, before any graph is created', async () => {
+    const target = join(root, 'target');
+    await mkdir(target);
+    const missing = await runCli(target, 'snapshot', 'import', join(root, 'no-such-file.json'));
+    expect(missing.exitCode).toBe(1);
+    expect(missing.output).toContain('Snapshot file not found');
 
-  describe('snapshot export', () => {
-    it('reads entities and relationships through the graph API (not raw rows)', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
+    const notJson = join(root, 'not-json.json');
+    await writeFile(notJson, '{ not valid json !!!');
+    const corrupt = await runCli(target, 'snapshot', 'import', notJson);
+    expect(corrupt.exitCode).toBe(1);
+    expect(corrupt.output).toContain('Invalid JSON: the snapshot file could not be parsed.');
 
-      const [, content] = (writeFile as Mock).mock.calls[0];
-      const parsed = JSON.parse(content);
-      expect(parsed.entities).toHaveLength(sampleEntities.length);
-      expect(parsed.relationships).toHaveLength(sampleRelationships.length);
-    });
-
-    it('generates valid JSON file', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(writeFile).toHaveBeenCalledTimes(1);
-      const [, content] = (writeFile as Mock).mock.calls[0];
-      const parsed = JSON.parse(content);
-      expect(parsed.version).toBe('0.5.7');
-      expect(parsed.entities).toEqual(expect.arrayContaining(sampleEntities));
-      expect(parsed.relationships).toEqual(sampleRelationships);
-      expect(parsed.stats.entity_count).toBe(2);
-      expect(parsed.stats.relationship_count).toBe(1);
-    });
-
-    it('includes entity_types breakdown in stats', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      const [, content] = (writeFile as Mock).mock.calls[0];
-      const parsed = JSON.parse(content);
-      expect(parsed.stats.entity_types).toEqual({
-        class: 1,
-        function: 1,
-      });
-    });
-
-    it('uses default filename when no --output given', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      const [filePath] = (writeFile as Mock).mock.calls[0];
-      expect(filePath).toMatch(/recurrsive-snapshot-\d{4}-\d{2}-\d{2}\.json$/);
-    });
-
-    it('respects --output flag', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport({ output: '/tmp/my-snapshot.json' });
-
-      const [filePath] = (writeFile as Mock).mock.calls[0];
-      expect(filePath).toBe('/tmp/my-snapshot.json');
-    });
-
-    it('displays header and stats', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(banner).toHaveBeenCalled();
-      expect(header).toHaveBeenCalledWith('Snapshot Export');
-      expect(table).toHaveBeenCalledWith(
-        ['Entity Type', 'Count'],
-        expect.any(Array),
-      );
-      expect(success).toHaveBeenCalledWith(
-        expect.stringContaining('Snapshot saved'),
-      );
-    });
-
-    it('shows error when graph is empty', async () => {
-      mockQuery.mockResolvedValue([]);
-
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('No data found'),
-      );
-      expect(writeFile).not.toHaveBeenCalled();
-    });
-
-    it('disposes client after export', async () => {
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(mockDispose).toHaveBeenCalled();
-    });
-
-    it('disposes client even on error', async () => {
-      mockQuery.mockRejectedValue(new Error('db failure'));
-
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(mockDispose).toHaveBeenCalled();
-    });
+    for (const [name, data] of Object.entries({ 'no-lists': { version: VERSION }, 'no-relationships': { version: VERSION, entities: [] }, 'no-entities': { relationships: [] } })) {
+      const file = join(root, `${name}.json`);
+      await writeFile(file, JSON.stringify(data));
+      const refused = await runCli(target, 'snapshot', 'import', file);
+      expect(refused.exitCode, name).toBe(1);
+      expect(refused.output, name).toContain('Invalid snapshot: Not a snapshot: it must hold an "entities" list and a "relationships" list.');
+    }
+    expect(existsSync(join(target, '.recurrsive', 'graph.db'))).toBe(false);
   });
 
-  // ── Snapshot Import ────────────────────────────────────────────────────
-
-  describe('snapshot import', () => {
-    beforeEach(() => {
-      (existsSync as Mock).mockReturnValue(true);
-      (readFile as Mock).mockResolvedValue(JSON.stringify(validSnapshot));
-    });
-
-    it('reads and upserts all entities', async () => {
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(mockUpsertEntity).toHaveBeenCalledTimes(2);
-      expect(mockUpsertEntity).toHaveBeenCalledWith(sampleEntities[0]);
-      expect(mockUpsertEntity).toHaveBeenCalledWith(sampleEntities[1]);
-    });
-
-    it('reads and upserts all relationships', async () => {
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(mockUpsertRelationship).toHaveBeenCalledTimes(1);
-      expect(mockUpsertRelationship).toHaveBeenCalledWith(
-        sampleRelationships[0],
-      );
-    });
-
-    it('displays import stats', async () => {
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(success).toHaveBeenCalledWith(
-        expect.stringContaining('imported successfully'),
-      );
-    });
-
-    it('shows snapshot version info', async () => {
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('0.5.7'),
-      );
-    });
-
-    it('validates file structure — rejects missing version', async () => {
-      const badSnapshot = { entities: [], relationships: [] };
-      (readFile as Mock).mockResolvedValue(JSON.stringify(badSnapshot));
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/bad.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid snapshot format'),
-      );
-      expect(mockUpsertEntity).not.toHaveBeenCalled();
-    });
-
-    it('validates file structure — rejects missing entities', async () => {
-      const badSnapshot = { version: '0.5.7', relationships: [] };
-      (readFile as Mock).mockResolvedValue(JSON.stringify(badSnapshot));
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/bad.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid snapshot format'),
-      );
-    });
-
-    it('validates file structure — rejects missing relationships', async () => {
-      const badSnapshot = { version: '0.5.7', entities: [] };
-      (readFile as Mock).mockResolvedValue(JSON.stringify(badSnapshot));
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/bad.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid snapshot format'),
-      );
-    });
-
-    it('handles missing file', async () => {
-      (existsSync as Mock).mockReturnValue(false);
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/nonexistent.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Snapshot file not found'),
-      );
-      expect(mockUpsertEntity).not.toHaveBeenCalled();
-    });
-
-    it('handles invalid JSON', async () => {
-      (readFile as Mock).mockResolvedValue('{ not valid json !!!');
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/corrupt.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid JSON'),
-      );
-      expect(mockUpsertEntity).not.toHaveBeenCalled();
-    });
-
-    it('disposes client after import', async () => {
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(mockDispose).toHaveBeenCalled();
-    });
-
-    it('disposes client even on upsert error', async () => {
-      mockUpsertEntity.mockRejectedValue(new Error('upsert failed'));
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(mockDispose).toHaveBeenCalled();
-    });
+  it('refuses a snapshot with a record the graph would not hold, naming it, and imports none of it', async () => {
+    const file = join(root, 'bad-record.json');
+    await writeFile(file, JSON.stringify({ version: VERSION, entities: [service, { ...login, type: 'no-such-type' }], relationships: [] }));
+    const target = await emptyProject('target');
+    const { output, exitCode } = await runCli(target, 'snapshot', 'import', file);
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Invalid snapshot: entities[1] does not match the entity schema. Nothing was imported.');
+    expect(existsSync(join(target, '.recurrsive', 'graph.db'))).toBe(false);
   });
 
-  // ── Error Handling ────────────────────────────────────────────────────
-
-  describe('error handling', () => {
-    it('handles graph initialization errors on export', async () => {
-      (createGraphClient as Mock).mockRejectedValue(
-        new Error('SQLITE_CANTOPEN'),
-      );
-
-      const { runExport } = createFakeProgram();
-      await runExport();
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Export failed'),
-      );
-    });
-
-    it('handles graph initialization errors on import', async () => {
-      (existsSync as Mock).mockReturnValue(true);
-      (readFile as Mock).mockResolvedValue(JSON.stringify(validSnapshot));
-      (createGraphClient as Mock).mockRejectedValue(
-        new Error('SQLITE_CANTOPEN'),
-      );
-
-      const { runImport } = createFakeProgram();
-      await runImport('/tmp/snapshot.json');
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Import failed'),
-      );
-    });
+  it('imports a snapshot whole or not at all', async () => {
+    // The call's target is not in the snapshot: the graph refuses the relationship, and keeps nothing of the import
+    const file = join(root, 'dangling.json');
+    await writeFile(file, JSON.stringify({ version: VERSION, entities: [login], relationships: [calls] }));
+    const target = await emptyProject('target');
+    const { output, exitCode } = await runCli(target, 'snapshot', 'import', file);
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Import failed');
+    expect(await statsOf(target)).toEqual({ entities: 0, relationships: 0 });
   });
 });

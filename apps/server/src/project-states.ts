@@ -279,8 +279,11 @@ export class ProjectStates {
 
   /** Close every open state (shutdown, tests). Stored results are kept. */
   async closeAll(): Promise<void> {
-    for (const state of this.open.values()) await state.dispose();
+    // Each one closed even when another fails to; the first failure is reported once all have settled
+    const closed = await Promise.allSettled([...this.open.values()].map((state) => state.dispose()));
     this.open.clear();
+    const failed = closed.find((c): c is PromiseRejectedResult => c.status === 'rejected');
+    if (failed) throw failed.reason;
   }
 
   private touch(analysedPath: string): ServerState | undefined {

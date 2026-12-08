@@ -7,14 +7,8 @@ import { createRuleAnalyzers } from './rules/index.js';
 
 /**
  * Create every built-in analyzer. They evaluate rules over the typed facts
- * produced by `@recurrsive/engine` (`AnalysisContext.facts`).
- *
- * @example
- * ```ts
- * import { createDefaultAnalyzers, AnalyzerRegistry } from '@recurrsive/analyzers';
- * const registry = new AnalyzerRegistry();
- * for (const a of createDefaultAnalyzers()) registry.register(a);
- * ```
+ * produced by `@recurrsive/engine` (`AnalysisContext.facts`); the engine's
+ * `analyzeProject` runs them.
  */
 export function createDefaultAnalyzers(): Analyzer[] {
   return createRuleAnalyzers();

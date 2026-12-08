@@ -187,6 +187,15 @@ describe('SqliteGraphClient', () => {
       expect(classes[0]!.name).toBe('MyClass');
     });
 
+    it('returns every entity when no type is given, by type and then as stored: the whole graph in one query', async () => {
+      const b = makeEntity({ type: 'function', name: 'b' });
+      const file = makeEntity({ type: 'file', name: 'index.ts' });
+      const a = makeEntity({ type: 'function', name: 'a' });
+      for (const e of [b, file, a]) await client.upsertEntity(e);
+      expect((await client.getEntities()).map((e) => e.name)).toEqual(['index.ts', 'b', 'a']);
+      expect((await client.getEntities('function')).map((e) => e.name)).toEqual(['b', 'a']);
+    });
+
     it('returns empty array when no entities match type', async () => {
       const entity = makeEntity({ type: 'function' });
       await client.upsertEntity(entity);
@@ -369,6 +378,34 @@ describe('SqliteGraphClient', () => {
       expect(all.entities).toHaveLength(64);
       expect(all.truncated).toBe(true); // 64 entities fit, their 3,544 relationships do not fit in 640
       expect((await client.getNeighbors(clique[0]!.id, 1, { limit: 1000 })).truncated).toBe(false);
+    });
+  });
+
+  describe('listRelationships', () => {
+    it('lists the relationships as stored, a page at a time, of one type or all, with how many there are', async () => {
+      const [x, y, z] = [makeEntity({ name: 'x' }), makeEntity({ name: 'y' }), makeEntity({ name: 'z' })];
+      for (const e of [x, y, z]) await client.upsertEntity(e);
+      const rels = [
+        makeRelationship({ type: 'calls', source_id: x.id, target_id: y.id }),
+        makeRelationship({ type: 'imports', source_id: y.id, target_id: z.id }),
+        makeRelationship({ type: 'calls', source_id: z.id, target_id: x.id }),
+      ];
+      for (const r of rels) await client.upsertRelationship(r);
+
+      const all = await client.listRelationships();
+      expect(all.total).toBe(3);
+      expect(all.data.map((r) => r.id)).toEqual(rels.map((r) => r.id)); // each once, in the order stored
+      expect(all.data[0]).toEqual(rels[0]); // whole relationships, as getRelationships returns them
+
+      const calls = await client.listRelationships({ type: 'calls' });
+      expect(calls).toMatchObject({ total: 2 });
+      expect(calls.data.map((r) => r.id)).toEqual([rels[0]!.id, rels[2]!.id]);
+
+      // A page says how many there are in all, not how many it holds
+      const page = await client.listRelationships({ limit: 1, offset: 1 });
+      expect(page.total).toBe(3);
+      expect(page.data.map((r) => r.id)).toEqual([rels[1]!.id]);
+      expect(await client.listRelationships({ type: 'no-such-type' })).toEqual({ data: [], total: 0 });
     });
   });
 
@@ -657,9 +694,9 @@ describe('SqliteGraphClient', () => {
     });
   });
 
-  // ── Full-Text Search (FTS5) ──────────────────────────────────────────
+  // ── Search ────────────────────────────────────────────────────────────
 
-  describe('searchEntities (FTS5)', () => {
+  describe('searchEntities', () => {
     it('finds entities by name', async () => {
       await client.upsertEntity(makeEntity({ name: 'authenticateUser', qualified_name: 'auth:authenticateUser' }));
       await client.upsertEntity(makeEntity({ name: 'processPayment', qualified_name: 'billing:processPayment' }));
@@ -753,6 +790,55 @@ describe('SqliteGraphClient', () => {
 
       results = await client.searchEntities('toBeDeleted');
       expect(results.length).toBe(0);
+    });
+
+    it('finds a term anywhere inside a name, whatever its case', async () => {
+      for (const name of ['runAnalysis', 'getAnalysisCache', 'analysis.ts', 'ANALYSIS_LIMIT', 'unrelated']) {
+        await client.upsertEntity(makeEntity({ name, qualified_name: `src/x.ts:${name}`, description: 'x' }));
+      }
+      const names = (q: string) => client.searchEntities(q).then((r) => r.map((e) => e.name).sort());
+      const all = ['ANALYSIS_LIMIT', 'analysis.ts', 'getAnalysisCache', 'runAnalysis'];
+      expect(await names('analysis')).toEqual(all);
+      expect(await names('Analysis')).toEqual(all);
+      expect(await names('nAnal')).toEqual(['runAnalysis']);
+    });
+
+    it('finds a term too short for the index by reading the entities', async () => {
+      await client.upsertEntity(makeEntity({ name: 'db', qualified_name: 'src/db.ts:db', description: 'x' }));
+      await client.upsertEntity(makeEntity({ name: 'openDb', qualified_name: 'src/open.ts:openDb', description: 'x', type: 'class' as EntityType }));
+      await client.upsertEntity(makeEntity({ name: 'other', qualified_name: 'src/other.ts:other', description: 'x' }));
+      expect((await client.searchEntities('db')).map((e) => e.name)).toEqual(['db', 'openDb']);
+      expect((await client.searchEntities('DB', { type: 'class' })).map((e) => e.name)).toEqual(['openDb']);
+      // a short term beside a long one: both are looked for
+      expect((await client.searchEntities('db other')).map((e) => e.name).sort()).toEqual(['db', 'openDb', 'other']);
+    });
+
+    it('ranks the same way every time: the name that is the query, more terms in the name, a name that begins with it, the shorter name; names before paths and descriptions', async () => {
+      const add = (name: string, qualified_name: string, description = 'x') => client.upsertEntity(makeEntity({ name, qualified_name, description }));
+      await add('helper', 'src/graph/helper.ts:helper');          // "graph" in the path only
+      await add('render', 'src/ui.ts:render', 'Draws the graph'); // in the description only
+      await add('createGraphClient', 'src/client.ts:createGraphClient');
+      await add('graphClient', 'src/client.ts:graphClient');
+      await add('GraphStats', 'src/types.ts:GraphStats');
+      await add('graph', 'src/graph.ts:graph');
+      await add('Graph', 'src/a.ts:Graph');
+      const order = (await client.searchEntities('graph')).map((e) => e.name);
+      expect(order).toEqual(['Graph', 'graph', 'GraphStats', 'graphClient', 'createGraphClient', 'helper', 'render']);
+      expect((await client.searchEntities('graph')).map((e) => e.name)).toEqual(order);
+      // two terms: the names holding both come before the names holding one
+      expect((await client.searchEntities('graph client')).map((e) => e.name).slice(0, 2)).toEqual(['graphClient', 'createGraphClient']);
+      expect((await client.searchEntities('graph', { limit: 2 })).map((e) => e.name)).toEqual(['Graph', 'graph']);
+    });
+
+    it('reads the query as text, never as search syntax', async () => {
+      await client.upsertEntity(makeEntity({ name: 'say "hello"', qualified_name: 'src/a.ts:say', description: '100% done' }));
+      await client.upsertEntity(makeEntity({ name: 'NOT_FOUND', qualified_name: 'src/b.ts:NOT_FOUND', description: 'x' }));
+      expect((await client.searchEntities('"hello"')).map((e) => e.name)).toEqual(['say "hello"']);
+      expect((await client.searchEntities('100%')).map((e) => e.name)).toEqual(['say "hello"']);
+      expect((await client.searchEntities('NOT_FOUND')).map((e) => e.name)).toEqual(['NOT_FOUND']);
+      for (const q of ['*', '"', 'a OR', 'name:x', '-', '(', 'NEAR(', "it's"]) {
+        await expect(client.searchEntities(q), q).resolves.toBeInstanceOf(Array);
+      }
     });
 
     it('returns properly typed entities', async () => {

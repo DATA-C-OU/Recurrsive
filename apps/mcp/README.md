@@ -88,7 +88,7 @@ Local (run `analyze_project` first):
 | `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity or category |
 | `query_graph` | Knowledge-graph entities by type or name |
-| `search_graph` | Full-text search over entity names, qualified names and descriptions |
+| `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first |
 | `get_entity` | One entity with its relationships |
 | `trace_dependency` | Dependency chain from an entity |
 | `analyze_impact` | Dependents of an entity (what a change could affect) |

@@ -7,13 +7,10 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { createLogger } from '@recurrsive/core';
-import type { EntityType } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
-
-const logger = createLogger({ context: { component: 'server:routes:search' } });
+import { sendInternalError } from '../middleware/error-handler.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -43,98 +40,49 @@ interface SearchResult {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function getSearchableItems(state: ServerState): Promise<SearchItem[]> {
+/** Entities returned for one search, at most: the graph ranks them, the best first. */
+const ENTITY_RESULTS = 50;
+
+/** The findings and opportunities of the latest analysis: few enough to match one by one. */
+function analysisItems(state: ServerState): SearchItem[] {
   const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-  const items: SearchItem[] = [];
-
-  // Add live findings from analysis cache
-  if (cache?.findings?.length) {
-    for (const f of cache.findings) {
-      items.push({
-        type: 'finding',
-        id: f.id,
-        name: f.title,
-        description: f.description,
-      });
-    }
-  }
-
-  // Add live opportunities from analysis cache
-  if (cache?.opportunities?.length) {
-    for (const o of cache.opportunities) {
-      items.push({
-        type: 'opportunity',
-        id: o.id,
-        name: o.title,
-        description: o.problem,
-      });
-    }
-  }
-
-  // Query entities from the knowledge graph
-  if (state.isInitialized()) {
-    try {
-      const graph = state.getGraph();
-      const stats = await graph.getStats();
-      for (const entityType of Object.keys(stats.entityCountsByType)) {
-        try {
-          const entities = await graph.getEntities(entityType as EntityType);
-          for (const entity of entities.slice(0, 50)) {
-            items.push({
-              type: 'entity',
-              id: entity.id,
-              name: entity.name,
-              description: entity.description ?? entityType,
-            });
-          }
-        } catch {
-          // Some entity types may not be queryable — skip
-        }
-      }
-    } catch {
-      // Graph query failed — skip entities
-    }
-  }
-
-  return items;
+  return [
+    ...(cache?.findings ?? []).map((f): SearchItem => ({ type: 'finding', id: f.id, name: f.title, description: f.description })),
+    ...(cache?.opportunities ?? []).map((o): SearchItem => ({ type: 'opportunity', id: o.id, name: o.title, description: o.problem })),
+  ];
 }
 
+const SCOPE_TYPE: Record<string, SearchItem['type']> = { findings: 'finding', opportunities: 'opportunity', entities: 'entity' };
+
+/**
+ * What a search finds: findings, opportunities and entities whose name or
+ * text contains a term of the query (terms are separated by spaces),
+ * wherever in it and whatever its case. One definition for the three kinds:
+ * the graph's own search applies it to every entity through its index and
+ * returns the closest `ENTITY_RESULTS`; findings and opportunities are few
+ * enough to read through. A match in the name ranks above one in the text.
+ */
 async function searchItems(state: ServerState, query: string, scope: string): Promise<SearchResult[]> {
-  const q = query.toLowerCase();
-
-  let items = await getSearchableItems(state);
-  if (scope !== 'all') {
-    // Map plural scope names to singular type names
-    const scopeMap: Record<string, string> = {
-      findings: 'finding',
-      opportunities: 'opportunity',
-      entities: 'entity',
-    };
-    const filterType = scopeMap[scope] ?? scope;
-    items = items.filter((item) => item.type === filterType);
-  }
-
+  const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+  if (terms.length === 0) return [];
+  const holds = (text: string): boolean => terms.some((t) => text.toLowerCase().includes(t));
+  const wanted = scope === 'all' ? null : SCOPE_TYPE[scope] ?? scope;
   const results: SearchResult[] = [];
-  for (const item of items) {
-    const nameMatch = item.name.toLowerCase().includes(q);
-    const descMatch = item.description.toLowerCase().includes(q);
-
-    if (nameMatch || descMatch) {
-      // Score: name matches are weighted higher
-      const score = nameMatch ? 0.9 : 0.6;
-      results.push({
-        type: item.type,
-        id: item.id,
-        name: item.name,
-        match: nameMatch ? item.name : item.description,
-        score,
-      });
+  const add = (item: SearchItem): void => {
+    const inName = holds(item.name);
+    results.push({ type: item.type, id: item.id, name: item.name, match: inName ? item.name : item.description, score: inName ? 0.9 : 0.6 });
+  };
+  for (const item of analysisItems(state)) {
+    if ((!wanted || item.type === wanted) && (holds(item.name) || holds(item.description))) add(item);
+  }
+  if ((!wanted || wanted === 'entity') && state.isInitialized()) {
+    for (const entity of await state.getGraph().searchEntities(query, { limit: ENTITY_RESULTS })) {
+      add({ type: 'entity', id: entity.id, name: entity.name, description: entity.description ?? entity.qualified_name });
     }
   }
 
-  // Sort by score descending
-  results.sort((a, b) => b.score - a.score);
-  return results;
+  // Names first; equal scores keep the order found (the graph's own ranking, for entities)
+  return results.sort((a, b) => b.score - a.score);
 }
 
 // ---------------------------------------------------------------------------
@@ -176,15 +124,17 @@ export async function registerSearchRoutes(app: FastifyInstance): Promise<void> 
         });
       }
 
-      const results = await searchItems(await projectState(request), q.trim(), scope);
-
-      logger.debug(`Search for "${q}" (scope=${scope}) returned ${results.length} results`);
-
-      return reply.send({
-        data: results,
-        total: results.length,
-        query: q.trim(),
-      });
+      try {
+        const results = await searchItems(await projectState(request), q.trim(), scope);
+        return reply.send({
+          data: results,
+          total: results.length,
+          query: q.trim(),
+        });
+      } catch (err) {
+        // A graph that could not be searched is an error, never a shorter answer
+        return sendInternalError(request, reply, err, 'Failed to search');
+      }
     },
   );
 }

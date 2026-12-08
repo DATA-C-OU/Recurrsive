@@ -40,20 +40,28 @@ export {
   type GraphStats,
   type Neighborhood,
   type NeighborOptions,
+  type GraphListOptions,
   SqliteGraphClient,
   createSqliteClient,
   type SqliteConfig,
 } from './providers/index.js';
 
-// ─── Migrations ──────────────────────────────────────────────────────────────
+// ─── Snapshot files ──────────────────────────────────────────────────────────
 
 export {
-  migrate,
-  getMigrationStatements,
-  MIGRATION_NAME,
-  type MigrationProvider,
-  type MigrationResult,
-} from './migrations/index.js';
+  exportGraphSnapshot,
+  importGraphSnapshot,
+  readGraphSnapshot,
+  isSnapshotRefusal,
+  MAX_SNAPSHOT_RECORDS,
+  type GraphSnapshot,
+  type SnapshotImport,
+  type SnapshotRefusal,
+} from './snapshot.js';
+
+// ─── Migrations ──────────────────────────────────────────────────────────────
+
+export { migrate, MIGRATIONS, type Migration } from './migrations/index.js';
 
 // ─── Query Builders ──────────────────────────────────────────────────────────
 

@@ -117,7 +117,7 @@
     ],
     [
      "--search <pattern>",
-     "Search entities by name"
+     "Find entities whose name, path or description contains the pattern"
     ],
     [
      "--neighbors <id>",
@@ -217,7 +217,7 @@
   {
    "name": "search",
    "usage": "search [options] <query>",
-   "description": "Full-text search across the knowledge graph (FTS5)",
+   "description": "Search the knowledge graph: entities whose name, path or description contains a term of the query",
    "options": [
     [
      "--type <entityType>",

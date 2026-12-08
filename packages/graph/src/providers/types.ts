@@ -109,15 +109,43 @@ export interface ExtendedGraphClient extends GraphClient {
   clearAll(): Promise<void>;
 
   /**
-   * Full-text search across entities by name, description, and type.
-   * Returns entities ordered by relevance.
+   * Entities whose name, qualified name or description contains a term of
+   * the query (terms separated by spaces), wherever in it and whatever its
+   * case: `analysis` finds `runAnalysis`. The closest first, in the same
+   * order on every run: a name that is the query, then more of the terms in
+   * the name, a name that begins with the first term, the shorter name.
    *
-   * @param query - Search query string (space-separated terms).
-   * @param options - Optional type filter and result limit.
-   * @returns Matching entities.
+   * @param query - The terms to look for.
+   * @param options - Only entities of `type`; at most `limit` (default 50).
    */
-  searchEntities?(
+  searchEntities(
     query: string,
     options?: { type?: string; limit?: number },
   ): Promise<Entity[]>;
+
+  /**
+   * The graph's entities, optionally of one type: a page of them (`limit`,
+   * `offset`; all of them without a limit) in a stable order (by type, then
+   * as they were stored), and how many there are in all. Two queries,
+   * however many entities the graph holds.
+   */
+  listEntities(options?: GraphListOptions): Promise<{ data: Entity[]; total: number }>;
+
+  /**
+   * The graph's relationships, optionally of one type: a page of them
+   * (`limit`, `offset`; all of them without a limit) in a stable order (as
+   * they were stored), and how many there are in all. Two queries, however
+   * many entities the graph holds.
+   */
+  listRelationships(options?: GraphListOptions): Promise<{ data: Relationship[]; total: number }>;
+}
+
+/** Which entities or relationships to list. */
+export interface GraphListOptions {
+  /** Only those of this type (an entity type such as `function`, a relationship type such as `imports`). */
+  type?: string;
+  /** At most this many. Default: all. */
+  limit?: number;
+  /** Skip this many first. Default: none. */
+  offset?: number;
 }

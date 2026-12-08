@@ -24,7 +24,7 @@ import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { AccountConflictError, accountMayAct, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
 import type { PublicUser } from '../middleware/users.js';
-import { revokeSession, revokeUserSessions, type Session } from '../middleware/sessions.js';
+import { revokeSession, revokeSessions, type Session } from '../middleware/sessions.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import {
   acsUrl,
@@ -205,9 +205,8 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
     await store.delete('sso_configs', request.params.id);
     // Its sessions end with it: nobody stays signed in through a provider that is gone
-    for (const u of users) {
-      if (u.authMethod === 'sso' && u.ssoProvider === request.params.id) await revokeUserSessions(u.id);
-    }
+    const signedInThroughIt = new Set(users.filter((u) => u.authMethod === 'sso' && u.ssoProvider === request.params.id).map((u) => u.id));
+    await revokeSessions((s) => signedInThroughIt.has(s.userId));
     return reply.status(204).send();
   });
 

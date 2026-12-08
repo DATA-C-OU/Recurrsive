@@ -2,11 +2,10 @@
 
 Policy evaluation engine with recursive descent expression parser. Enforces governance rules on opportunities without using `eval()`.
 
-## Installation
+## Using it
 
-```bash
-pnpm add @recurrsive/policy
-```
+A package of this repository's workspace, not published to npm. Another
+package of the workspace depends on it with `"@recurrsive/policy": "workspace:*"`.
 
 ## Usage
 

@@ -10,7 +10,7 @@
  * - `trace_dependency` — Trace dependency chain between entities
  * - `explain_entity` — LLM-powered entity explanation (requires reasoning config)
  * - `analyze_impact` — What depends on an entity (imports, dependencies, model use)
- * - `search_graph` — Full-text search over the knowledge graph
+ * - `search_graph` — Search the knowledge graph
  *
  * @packageDocumentation
  */
@@ -679,10 +679,10 @@ ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
 
   server.tool(
     'search_graph',
-    'Full-text search for entities in the knowledge graph. Uses FTS5 with Porter stemming for ranked results across entity names, qualified names, and descriptions. Faster and more relevant than pattern matching.',
+    'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name that is the query, then names holding more of its terms, names that begin with it, shorter names; matches in a path or a description come last.',
     {
       query: z.string().describe(
-        'Search query string. Supports natural language terms. Examples: "auth login", "database connection", "payment handler".',
+        'Terms separated by spaces; an entity containing any of them is found. Examples: "auth", "payment handler", "server.ts".',
       ),
       type: z
         .string()
@@ -711,36 +711,8 @@ ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
 
       try {
         const graph = state.getGraph();
-        let results: Entity[];
-
-        // Use FTS5 search if available (SQLite client)
-        if ('searchEntities' in graph && typeof graph.searchEntities === 'function') {
-          results = await graph.searchEntities!(query, {
-            type: type || undefined,
-            limit,
-          });
-        } else {
-          // Fallback: LIKE-based search
-          if (type) {
-            const typed = await graph.getEntities(type as any);
-            const q = query.toLowerCase();
-            results = typed
-              .filter(
-                (e) =>
-                  e.name.toLowerCase().includes(q) ||
-                  e.qualified_name.toLowerCase().includes(q) ||
-                  (e.description?.toLowerCase().includes(q) ?? false),
-              )
-              .slice(0, limit);
-          } else {
-            const searchPattern = `%${query}%`;
-            const allRows = await graph.query(
-              `SELECT * FROM entities WHERE name LIKE $pattern OR qualified_name LIKE $pattern LIMIT $limit`,
-              { $pattern: searchPattern, $limit: limit },
-            );
-            results = allRows as Entity[];
-          }
-        }
+        // The graph's own search, as every surface uses it
+        const results = await graph.searchEntities(query, { ...(type ? { type } : {}), limit });
 
         if (results.length === 0) {
           return {
