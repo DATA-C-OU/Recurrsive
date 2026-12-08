@@ -213,6 +213,7 @@ export function registerSnapshotCommand(program: Command): void {
             'No data found in the knowledge graph. ' +
               `Run ${bold(cyan('recurrsive analyze'))} first.`,
           );
+          process.exitCode = 1;
           return;
         }
 
@@ -293,6 +294,7 @@ export function registerSnapshotCommand(program: Command): void {
         // Validate file exists
         if (!existsSync(filePath)) {
           error(`Snapshot file not found: ${dim(filePath)}`);
+          process.exitCode = 1;
           return;
         }
 
@@ -305,6 +307,7 @@ export function registerSnapshotCommand(program: Command): void {
           data = JSON.parse(raw);
         } catch {
           error('Invalid JSON: the snapshot file could not be parsed.');
+          process.exitCode = 1;
           return;
         }
 
@@ -313,6 +316,7 @@ export function registerSnapshotCommand(program: Command): void {
           error(
             'Invalid snapshot format: file must contain "version", "entities", and "relationships" fields.',
           );
+          process.exitCode = 1;
           return;
         }
 

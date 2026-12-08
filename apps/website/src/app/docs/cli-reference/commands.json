@@ -94,6 +94,10 @@
     [
      "--export <format>",
      "Export to json/markdown/sarif"
+    ],
+    [
+     "--json",
+     "Output the list as JSON (with --filter, --status and --top)"
     ]
    ],
    "subcommands": []

@@ -141,6 +141,13 @@ they remain in the git history.
   approval in MCP, warned everywhere) were always zero. The report now says
   what it is: nothing is prevented by it and nobody is asked to approve; the
   gate for a build is `analyze --fail-on`.
+- A CLI command that could not do what was asked exits with 1: an
+  opportunity that does not exist (`opportunities --detail`), an export
+  format it does not write, a snapshot file that is missing, is not JSON or
+  is not a snapshot, an empty knowledge graph to export, and `opportunities`
+  without any analysis output. They used to print the error and exit 0, so a
+  script could not tell. `opportunities --json` prints the list (with
+  `--filter`, `--status`, `--top`) and each one's rank.
 - Security headers on the dashboard and the website, which had none beyond
   framing and sniffing: the dashboard's pages carry a Content-Security-Policy
   with a per-response nonce (only scripts that carry it run; the page reaches
