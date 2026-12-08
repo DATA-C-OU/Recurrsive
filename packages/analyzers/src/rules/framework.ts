@@ -21,7 +21,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { stableId, nowISO, calibratedPrecision } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision } from '@recurrsive/core';
 import type { RuleFeedback } from '@recurrsive/core';
 
 export interface RuleHit {
@@ -116,6 +116,60 @@ export class FactIndex {
     return ui && !server;
   }
 
+  private hot?: number | null;
+
+  /**
+   * How many commits put a source file among the most changed tenth in the
+   * history window (at least HISTORY_DEFAULTS.minRevisions); undefined
+   * without history. One definition of "changes often" for every rule that
+   * reads history.
+   */
+  get hotThreshold(): number | undefined {
+    if (this.hot === undefined) {
+      const history = this.facts.history;
+      const commits = history ? Object.entries(history.files).filter(([path]) => this.isProduct(path)).map(([, f]) => f.commits) : [];
+      this.hot = history ? Math.max(HISTORY_DEFAULTS.minRevisions, quantile(commits, 0.9) + 1) : null;
+    }
+    return this.hot ?? undefined;
+  }
+
+  private tested?: Set<string>;
+
+  /** Whether the repository has tests that import its code at all. */
+  get hasTests(): boolean {
+    return this.testReach().size > 0;
+  }
+
+  /**
+   * Whether a test file imports this file, directly or through other files
+   * (runtime imports only). Structure, not coverage: it says a test could
+   * exercise the file, and that none can when it is false.
+   */
+  reachedByTests(file: string): boolean {
+    return this.testReach().has(file);
+  }
+
+  private testReach(): Set<string> {
+    if (this.tested) return this.tested;
+    const edges = new Map<string, string[]>();
+    for (const imp of this.facts.imports) {
+      if (imp.resolved && !imp.typeOnly) edges.set(imp.file, [...(edges.get(imp.file) ?? []), imp.resolved]);
+    }
+    const reached = new Set<string>();
+    const pending = this.facts.files.filter((f) => f.role === 'test').map((f) => f.path);
+    const seen = new Set(pending);
+    for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+      for (const next of edges.get(file) ?? []) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        if (this.role(next) !== 'test') reached.add(next);
+        pending.push(next);
+      }
+    }
+    this.tested = reached;
+    return reached;
+  }
+
   private endpointDirs?: Set<string>;
 
   /**
@@ -140,6 +194,13 @@ export const SERVER_FRAMEWORKS = new Set([
   // Python
   'fastapi', 'flask', 'django', 'starlette', 'aiohttp', 'sanic', 'tornado', 'quart', 'litestar', 'uvicorn', 'gunicorn',
 ]);
+
+/** The value at a quantile of a list of numbers (nearest rank). */
+export function quantile(values: number[], q: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!;
+}
 
 /** Group locations by file into one hit per file. */
 export function perFile<T extends { loc: FactLocation }>(

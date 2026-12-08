@@ -309,6 +309,11 @@ describe('priorityBreakdown and rankingOf', () => {
     expect(priorityFormula(priorityBreakdown(o))).toBe('severity 40 (4 locations) × confidence 90% ÷ 16 hours of effort = 2.25');
   });
 
+  it('serves the priority as one sentence with its own numbers: what every surface shows', () => {
+    const o = makeOpp({ id: 'q', severity: 'medium', confidence: 0.9, occurrences: 10, estimated_hours: 3 });
+    expect(rankingOf([o]).get('q')).toMatchObject({ rank: 1, of: 1, formula: 'severity 30 (10 locations) × confidence 90% ÷ 3 hours of effort = 9.00' });
+  });
+
   it('floors effort at one hour, as priority does', () => {
     expect(priorityBreakdown(makeOpp({ estimated_hours: 0.25 })).effort_hours).toBe(1);
   });

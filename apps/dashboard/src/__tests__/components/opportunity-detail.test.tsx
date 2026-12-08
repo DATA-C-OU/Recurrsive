@@ -183,7 +183,8 @@ describe('OpportunityDetail', () => {
   it('shows where it ranks and its priority with the rule engine\'s numbers', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open score 0.25');
-    expect(screen.getByTestId('priority-formula')).toHaveTextContent('severity 3 (1 location) × confidence 95% ÷ 1 h of effort = 2.85');
+    // The engine's sentence, as the API sends it: the same words as the CLI, the reports and MCP
+    expect(screen.getByTestId('priority-formula')).toHaveTextContent('severity 3 (1 location) × confidence 95% ÷ 1 hour of effort = 2.85');
     expect(screen.getByText('Rank 1 of 4')).toBeInTheDocument();
   });
 

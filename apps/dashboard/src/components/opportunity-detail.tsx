@@ -423,8 +423,7 @@ export function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
       </p>
       {r.rank !== null ? (
         <p className="mt-1 text-sm tabular-nums text-text-secondary" data-testid="priority-formula">
-          severity {r.severity_total} ({plural(r.occurrences, 'location')}) × confidence {formatPercent(r.confidence)} ÷ {formatHours(r.effort_hours)} of
-          effort = {r.priority.toFixed(2)}
+          {r.formula}
         </p>
       ) : (
         <p className="mt-1 text-sm text-text-secondary">Decided opportunities need no more work, so they rank below every open one.</p>

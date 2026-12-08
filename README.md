@@ -37,7 +37,7 @@ so decisions carry over between runs and each run verifies the last one's
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 45 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 47 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -66,9 +66,9 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 45 rules 
 | --- | --- | --- |
 | AI systems | 7 | LLM calls without timeout or output cap, unvalidated JSON output, retired models, no observability |
 | Security | 12 | request data followed into a URL the server fetches (SSRF) or a query through a client that bypasses row-level security (IDOR), committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
-| Reliability | 2 | outbound HTTP without timeout, swallowed errors |
+| Reliability | 3 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors |
 | Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
-| Architecture | 5 | hotspots (complex code that changes often) and files that always change together, from git history; import cycles, complex functions, oversized modules |
+| Architecture | 6 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules |
 | Dependencies | 4 | undeclared imports, unused runtime deps, version drift, missing lockfile |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
@@ -107,12 +107,17 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 
 ```yaml
 - uses: actions/checkout@v4
+  with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: Talomia/Recurrsive@<commit or tag>
   with: { fail-on: high }        # optional: fail on high or critical findings
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with: { sarif_file: recurrsive.sarif }
 ```
+
+With the default checkout (one commit) the analysis still runs; the rules that
+read history (hotspots, change coupling, files that keep needing fixes, code
+only one person changes) have nothing to read and say nothing.
 
 ### Server and dashboard
 
@@ -146,7 +151,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 45 rules |
+| `packages/analyzers` | The rule framework and the 47 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

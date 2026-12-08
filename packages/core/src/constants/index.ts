@@ -104,4 +104,6 @@ export const HISTORY_DEFAULTS = {
   minShared: 5,
   /** …in at least this share of their commits (shared ÷ the average of each file's commits). */
   minDegree: 0.3,
+  /** An author with at least this many commits in the window works on the repository regularly (a drive-by contributor does not). */
+  regularAuthorCommits: 10,
 } as const;

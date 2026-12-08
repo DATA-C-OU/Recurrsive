@@ -134,6 +134,8 @@ export interface Ranking {
   priority: number;
   /** 1 − e^(−priority/10), in [0, 1). */
   score: number;
+  /** The priority in one sentence with its own numbers, as the engine states it on every surface. */
+  formula: string;
 }
 
 export type OpportunityStatus =

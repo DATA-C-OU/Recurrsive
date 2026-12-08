@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 import { HISTORY_DEFAULTS, plural } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
-import { fileLoc, perFile, wholeFile } from './framework.js';
+import { fileLoc, perFile, quantile, wholeFile } from './framework.js';
 
 export const reliabilityRules: Rule[] = [
   {
@@ -40,6 +40,29 @@ export const reliabilityRules: Rule[] = [
       facts.errorHandling.filter((e) => e.kind === 'empty_catch' && ix.isProduct(e.loc.file)),
       (file, l) => `${plural(l.length, 'empty error handler')} in ${file}${l[0]?.enclosingSymbol ? ` (e.g. in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
     ),
+  },
+  {
+    id: 'reliability.defect-prone-file',
+    title: 'Files that keep needing fixes',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.6,
+    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}). A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a docs, style, test or tooling commit), read from the subject alone (Mockus and Votta 2000)`,
+    rationale: 'Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.',
+    fix: 'Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.',
+    effort: { baseHours: 2, perOccurrenceHours: 3 },
+    check: (facts, ix) => {
+      const history = facts.history;
+      if (!history) return [];
+      const fixed = Object.entries(history.files).filter(([path, f]) => ix.isProduct(path) && f.fixes > 0);
+      const threshold = Math.max(HISTORY_DEFAULTS.minRevisions, quantile(fixed.map(([, f]) => f.fixes), 0.9) + 1);
+      return fixed.filter(([, f]) => f.fixes >= threshold).map(([path, f]) => ({
+        key: path,
+        message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
+        locations: [wholeFile(path, ix.files.get(path)?.lines)],
+        data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.reachedByTests(path), window: history.window },
+      }));
+    },
   },
 ];
 
@@ -179,14 +202,21 @@ const HOTSPOT_MIN_COMMITS = HISTORY_DEFAULTS.minRevisions;
 /** Coupling strong enough to call out: half of the two files' changes or more (the fact keeps weaker pairs). */
 const STRONG_COUPLING = 0.5;
 
-/** The value at a quantile of a list of numbers (nearest rank). */
-function quantile(values: number[], q: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!;
+const day = (iso: string): string => iso.slice(0, 10);
+
+/** "; no test reaches it through imports", when the repository has tests and none imports this file, directly or through others. */
+function untested(ix: FactIndex, path: string): string {
+  return ix.hasTests && !ix.reachedByTests(path) ? '; no test reaches it through imports' : '';
 }
 
-const day = (iso: string): string => iso.slice(0, 10);
+/** A file with fewer commits says nothing about who knows it. */
+const KNOWLEDGE_MIN_COMMITS = 10;
+/** One author made this share of a file's changes, or more: the knowledge of it is one person's. */
+const KNOWLEDGE_SHARE = 0.9;
+/** Fewer regular authors is a solo or pair project (whatever its drive-by contributors): concentration is its normal state, not a finding. */
+const KNOWLEDGE_MIN_TEAM = 3;
+/** A main author silent in the repository for this long before HEAD has moved on. */
+const AUTHOR_GONE_DAYS = 90;
 
 /** "since 2025-01-01", or, when the clone holds less than the window, since the oldest commit it holds. */
 function sinceText(history: NonNullable<ProjectFacts['history']>): string {
@@ -243,20 +273,19 @@ export const architectureRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 4 },
     check: (facts, ix) => {
       const history = facts.history;
-      if (!history) return [];
-      const changed = Object.entries(history.files).filter(([path]) => ix.isProduct(path) && ix.files.get(path)?.role === 'source');
-      const threshold = Math.max(HOTSPOT_MIN_COMMITS, quantile(changed.map(([, f]) => f.commits), 0.9) + 1);
+      const threshold = ix.hotThreshold;
+      if (!history || threshold === undefined) return [];
       const hits: RuleHit[] = [];
-      for (const [path, file] of changed) {
-        if (file.commits < threshold) continue;
+      for (const [path, file] of Object.entries(history.files)) {
+        if (!ix.isProduct(path) || file.commits < threshold) continue;
         const complex = facts.symbols.filter((s) => s.loc.file === path && isComplexFunction(s)).sort((a, b) => b.complexity - a.complexity);
         const worst = complex[0];
         if (!worst) continue;
         hits.push({
           key: path,
-          message: `${path} changed in ${plural(file.commits, 'commit')} of ${history.window.commits} ${sinceText(history)}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}.`,
+          message: `${path} changed in ${plural(file.commits, 'commit')} of ${history.window.commits} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
           locations: [worst.loc],
-          data: { commits: file.commits, authors: file.authors, window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
+          data: { commits: file.commits, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
         });
       }
       return hits;
@@ -288,6 +317,37 @@ export const architectureRules: Rule[] = [
           problems: 1, // one dependency to make explicit
           data: { files: [c.a, c.b], together: c.together, degree: c.degree },
         }));
+    },
+  },
+  {
+    id: 'architecture.knowledge-concentration',
+    title: 'Code only one person changes',
+    category: 'developer_experience',
+    severity: 'low',
+    precision: 0.7,
+    basis: `Git history (the truck factor: Avelino et al. 2016): a product source file with at least ${plural(KNOWLEDGE_MIN_COMMITS, 'commit')} in the window, ${Math.round(KNOWLEDGE_SHARE * 100)}% or more of them by one author, that changes often or holds a complex function, in a repository where at least ${plural(KNOWLEDGE_MIN_TEAM, 'author')} work regularly (${plural(HISTORY_DEFAULTS.regularAuthorCommits, 'commit')} or more each in the window: one maintainer with drive-by contributors is not a team); medium when that author has not committed to the repository in the ${plural(AUTHOR_GONE_DAYS, 'day')} before HEAD. Authors are told apart by commit email and never named or stored; automated accounts (bots) are not counted as people`,
+    rationale: 'What the file does and why lives in one head. A holiday, a move to another team or a departure stops work on it, and a change made by anyone else is made without knowing what it relies on.',
+    fix: 'Have a second person make the next changes to it with the first reviewing, and write down what the code cannot say (why it is this way, what must stay true).',
+    effort: { baseHours: 2, perOccurrenceHours: 2 },
+    check: (facts, ix) => {
+      const history = facts.history;
+      const hot = ix.hotThreshold;
+      if (!history || hot === undefined || history.window.truncated || history.regularAuthors < KNOWLEDGE_MIN_TEAM) return [];
+      const until = Date.parse(history.window.until);
+      const hits: RuleHit[] = [];
+      for (const [path, file] of Object.entries(history.files)) {
+        if (!ix.isProduct(path) || file.commits < KNOWLEDGE_MIN_COMMITS || file.mainAuthorShare < KNOWLEDGE_SHARE) continue;
+        if (file.commits < hot && !facts.symbols.some((s) => s.loc.file === path && isComplexFunction(s))) continue;
+        const gone = until - Date.parse(file.mainAuthorLastActive) > AUTHOR_GONE_DAYS * 86_400_000;
+        hits.push({
+          key: path,
+          message: `${path}: one author made ${Math.round(file.mainAuthorShare * 100)}% of its ${plural(file.commits, 'change')} ${sinceText(history)}${gone ? `, and last committed to the repository on ${day(file.mainAuthorLastActive)}` : ''}.`,
+          locations: [wholeFile(path, ix.files.get(path)?.lines)],
+          ...(gone ? { severity: 'medium' as const } : {}),
+          data: { commits: file.commits, authors: file.authors, main_author_share: file.mainAuthorShare, main_author_last_active: file.mainAuthorLastActive },
+        });
+      }
+      return hits;
     },
   },
   {
