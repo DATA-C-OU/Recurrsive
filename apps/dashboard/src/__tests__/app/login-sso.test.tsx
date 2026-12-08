@@ -66,7 +66,9 @@ describe('the login page and single sign-on', () => {
     serve([{ id: 'okta', displayName: 'Okta' }]);
     goTo(`/login?sso_error=${reason}&sso_provider=Okta`);
     render(<LoginPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+    // The page names the provider only once the server has confirmed it: wait for the providers, then read the alert
+    await screen.findByRole('link', { name: 'Sign in with Okta' });
+    expect(screen.getByRole('alert')).toHaveTextContent(sentence);
   });
 });
 
