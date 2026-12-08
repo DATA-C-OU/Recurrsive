@@ -238,7 +238,10 @@ closed with code 4001. Every half minute the server checks that each listener
 is still signed in (the session or key the ticket was asked with, and the
 account) and closes with 4001 the sockets of those who are not; a client asks
 for a new ticket to come back. `429 TOO_MANY_TICKETS` when 1,000 tickets are
-waiting to be used.
+waiting to be used. At most `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` streams are
+open for one account (default 20) and `RECURRSIVE_MAX_SOCKETS` on the server
+(default 1,000): one more is closed with code 4029 and a reason naming the
+limit.
 
 Outbound webhooks (`/api/v1/webhooks`, admin: an address often carries a
 token) deliver the events listed by `GET /api/v1/webhooks/events`. A

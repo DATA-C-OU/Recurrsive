@@ -29,6 +29,10 @@ export const LIMITS = {
   maxRepositoryMb: { env: 'RECURRSIVE_MAX_REPOSITORY_MB', fallback: 2048, min: 1, what: 'megabytes of a cloned repository' },
   /** Files in a cloned repository's checkout (without .git). */
   maxRepositoryFiles: { env: 'RECURRSIVE_MAX_REPOSITORY_FILES', fallback: 200_000, min: 1, what: 'files of a cloned repository' },
+  /** Event stream connections open at once for one account. */
+  maxSocketsPerAccount: { env: 'RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT', fallback: 20, min: 1, what: 'event stream connections per account' },
+  /** Event stream connections open at once on the server. */
+  maxSockets: { env: 'RECURRSIVE_MAX_SOCKETS', fallback: 1000, min: 1, what: 'event stream connections on the server' },
 } as const satisfies Record<string, LimitSpec>;
 
 export type LimitName = keyof typeof LIMITS;

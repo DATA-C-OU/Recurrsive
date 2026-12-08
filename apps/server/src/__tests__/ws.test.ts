@@ -142,6 +142,36 @@ describe('opening the stream', () => {
     expect(issueSocketTicket({ userId: viewer.id }, at + SOCKET_TICKET_TTL_SECONDS * 1000)).not.toBeNull();
   });
 
+  it('holds at most RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT streams for one account and RECURRSIVE_MAX_SOCKETS on the server; one more is closed saying which', async () => {
+    process.env['RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT'] = '2';
+    process.env['RECURRSIVE_MAX_SOCKETS'] = '3';
+    try {
+      const one = await person('ws-cap-one', 'viewer');
+      const other = await person('ws-cap-other', 'viewer');
+      const third = await person('ws-cap-third', 'viewer');
+      const open = async (headers: Record<string, string>) => {
+        const stream = await listen(`?ticket=${await ticketFor(headers)}`);
+        await until('the first message or the close', () => stream.messages.length > 0 || stream.ws.readyState === stream.ws.CLOSED);
+        return stream;
+      };
+      await open(one.headers);
+      await open(one.headers);
+      const overAccount = await open(one.headers);
+      expect(await overAccount.closed).toEqual({ code: 4029, reason: 'This account has 2 event streams open, its limit (RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT); close one first' });
+      expect(overAccount.messages).toEqual([]);
+      expect(listenerCount()).toBe(2);
+      // another account still gets one, up to the server's limit
+      const second = await open(other.headers);
+      expect(second.messages[0]).toMatchObject({ type: 'connected' });
+      const overServer = await open(third.headers);
+      expect(await overServer.closed).toEqual({ code: 4029, reason: 'The server has 3 event streams open, its limit (RECURRSIVE_MAX_SOCKETS); try again later' });
+      expect(listenerCount()).toBe(3);
+    } finally {
+      delete process.env['RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT'];
+      delete process.env['RECURRSIVE_MAX_SOCKETS'];
+    }
+  });
+
   it('an API key can ask for a ticket and listen', async () => {
     const analyst = await person('ws-key', 'analyst');
     const created = await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers: analyst.headers, payload: { name: 'pipeline' } });

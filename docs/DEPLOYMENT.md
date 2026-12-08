@@ -66,7 +66,8 @@ Set them in the service environment:
 
 In every environment the server refuses to start when one of its limits
 (`RECURRSIVE_LLM_DAILY_TOKENS`, `RECURRSIVE_MAX_QUEUED_ANALYSES`,
-`RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`) is set to
+`RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`,
+`RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`, `RECURRSIVE_MAX_SOCKETS`) is set to
 something other than a whole number
 at or above its minimum, naming it: a limit nobody chose never applies
 silently. Unset, each has its default (`.env.example`).
@@ -163,7 +164,10 @@ push, a batch) and when someone makes a decision on an opportunity.
   for (valid 30 seconds, one socket). The session stays in its HttpOnly cookie:
   it is not in the socket's address, in a proxy's log or within reach of the
   page's scripts. The server closes the stream of anyone whose session ended,
-  within half a minute.
+  within half a minute. It holds at most `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`
+  streams per account (default 20) and `RECURRSIVE_MAX_SOCKETS` in all
+  (default 1,000); one more is closed with code 4029, and the dashboard tries
+  again later.
 - A page reads again at most once every three seconds while events keep
   coming, and not at all in a tab nobody is looking at (it reads once when it
   is looked at again).
