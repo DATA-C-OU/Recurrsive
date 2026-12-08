@@ -255,7 +255,7 @@ function StatusControl({ opportunity, onChanged }: { opportunity: Opportunity; o
 
 const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = {
   verified: 'Verified by re-analysis after a tracked change',
-  no_longer_detected: 'No longer detected, without a tracked change (not counted as a fix)',
+  no_longer_detected: 'No longer detected (not counted as a fix)',
   suppressed: 'Suppressed in the repository (accepted on purpose, not counted as a fix)',
 };
 

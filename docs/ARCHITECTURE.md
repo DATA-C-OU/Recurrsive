@@ -224,8 +224,20 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   by ID.
 - `outcomes.ts`: `reconcileOpportunities(previous, current)` carries decisions
   forward and classifies each previous opportunity as validated, progress,
-  regressed, resolved without being tracked, or new. `ruleFeedback` turns
-  decisions into calibration counts.
+  regressed, resolved without being tracked, or new. It compares two analyses
+  only where they were made by the same rule: every opportunity keeps what
+  its rule said it detects (`rule_basis`, the rule's own words, never the
+  confidence text a project's decisions calibrate), and the pipeline says
+  the same for each rule that ran (`ruleBasis`). Where that changed between
+  the runs, a validated opportunity that fires is reopened as found by the
+  changed rule (never "regressed"), one being worked on that no longer fires
+  is not credited as a fix, and no progress is recorded. A change in how
+  facts are extracted that a rule's words do not state is not seen this way.
+  `ruleFeedback` turns decisions into calibration counts.
+- `builder.ts` states an opportunity's problem as one statement per finding,
+  a line each: the first five, then how many more (six findings are all
+  stated: a line saying "and 1 more" would take the place of the statement
+  it hides). Every surface shows the lines as a list.
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
   schema in tests.
 

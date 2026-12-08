@@ -67,7 +67,7 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
     outcomes_recorded_after_baseline: outcomes,
     note: 'Changes are net differences between the totals the two runs recorded (null where a run predates the stored ' +
       'score). Outcomes are what the runs after the baseline recorded: fixes verified, progress, regressions and ' +
-      'findings no longer detected without a tracked change.',
+      'findings no longer detected that are not counted as fixes (nobody was working on them, or their rule changed).',
   };
 }
 

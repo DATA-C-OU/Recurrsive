@@ -60,6 +60,11 @@ export interface AnalysisRun {
    * says nothing about whether it was fixed.
    */
   rulesRun: string[];
+  /**
+   * What each of those rules detects, as it states it now. A later analysis
+   * compares with this one, rule by rule, only where this has not changed.
+   */
+  ruleBasis: Record<string, string>;
   /** What this analysis checked: every number computed from its findings is read with it. */
   coverage: AnalysisCoverage;
   /** What suppressions written in the repository took out, and those that matched nothing or cannot apply. */
@@ -188,11 +193,13 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
   }));
 
-  const rulesRun = ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules.map((r) => r.id)).filter((id) => !(options.disabledRules ?? []).includes(id)).sort();
+  const rulesChecked = ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules).filter((r) => !(options.disabledRules ?? []).includes(r.id));
+  const rulesRun = rulesChecked.map((r) => r.id).sort();
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
     rulesRun,
+    ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
     coverage: coverageOf({ analyzers: { run, failed }, rulesRun }),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,

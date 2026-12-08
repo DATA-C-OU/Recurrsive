@@ -726,6 +726,7 @@ export class ServerState {
     for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
     const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), {
       rulesRun: new Set(run.rulesRun),
+      ruleBasis: run.ruleBasis,
       suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
     });
     for (const outcome of reconciled.outcomes) {

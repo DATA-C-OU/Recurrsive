@@ -38,7 +38,7 @@ export interface AnalyticsSummary {
   open_opportunities: number;
   /** Tracked changes verified by re-analysis. */
   opportunities_validated: number;
-  /** Stopped firing without a tracked change (not counted as fixes). */
+  /** Stopped firing without a tracked change, or under a rule that changed (not counted as fixes). */
   no_longer_detected: number;
   regressions: number;
   health_score: number | null;

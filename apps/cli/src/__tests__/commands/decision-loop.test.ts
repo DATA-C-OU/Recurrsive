@@ -56,4 +56,36 @@ describe('decisions across analyze runs', () => {
     expect(after.find((o) => o.id === fixed.id)).toMatchObject({ status: 'validated', resolution: 'verified' });
     expect(after.filter((o) => o.tags[0] === rejectedRule).length).toBeGreaterThan(0);
   });
+
+  it('a rule that changed since the last analysis is not a regression, and its silence is not a fix', async () => {
+    // The state an earlier build of two rules would have left: the opportunity validated above fires again in the
+    // code, and another one, accepted, is about to stop firing. Both were stored with what their rules detected then.
+    const store = join(dir, '.recurrsive', 'opportunities.json');
+    const stored = await opportunities();
+    const validated = stored.find((o) => o.tags.includes('security.insecure-random-token'))!;
+    const accepted = stored.find((o) => o.status === 'proposed' && o.tags.includes('security.dynamic-code-evaluation'))!;
+    expect(validated.status).toBe('validated');
+    expect(accepted.rule_basis).toEqual(expect.any(String));
+    await writeFile(store, JSON.stringify(stored.map((o) => (
+      o.id === validated.id ? { ...o, rule_basis: 'What the rule detected before it was changed' }
+        : o.id === accepted.id ? { ...o, status: 'accepted', rule_basis: 'What this rule detected before it was changed' } : o))));
+
+    const server = join(dir, 'src', 'server.ts');
+    const source = await readFile(server, 'utf-8');
+    await writeFile(server, source.replace('crypto.randomUUID()', 'Math.random().toString(36)').replace(/^export function run\(code: string\) \{[\s\S]*?^\}\n/m, ''));
+
+    const third = await run(dir, 'analyze', dir);
+    expect(third.exitCode, third.output).toBe(0);
+    // Neither a regression nor a fix is claimed
+    expect(/Since last run:.*/.exec(third.output)?.[0]).toMatch(/Since last run:\S* 1 no longer detected \(not counted as a fix\), 1 new$/);
+
+    const after = await opportunities();
+    const reopened = after.find((o) => o.id === validated.id)!;
+    expect(reopened.status).toBe('proposed');
+    expect(reopened.decision_reason).toMatch(/^Found on \d{4}-\d{2}-\d{2} by a rule that has changed since this was validated: 1 occurrence\. Not a regression/);
+    expect(reopened.rule_basis).not.toBe('What the rule detected before it was changed');
+    const gone = after.find((o) => o.id === accepted.id)!;
+    expect(gone).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(gone.decision_reason).toMatch(/the rule has changed since the analysis before, so this does not show a fix\. Not counted as a fix\.$/);
+  });
 });

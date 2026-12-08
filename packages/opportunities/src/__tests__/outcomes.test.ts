@@ -69,6 +69,54 @@ describe('reconcileOpportunities', () => {
     expect(r.outcomes).toEqual([]);
   });
 
+  describe('when the rule changed between the two analyses', () => {
+    const OLD = 'A function or class a module exports that no product code imports';
+    const NEW = 'A function or class a module exports that no product code imports; and a whole module no product code imports';
+    const by = (o: Opportunity, basis: string): Opportunity => ({ ...o, rule_basis: basis });
+
+    it('a validated opportunity that fires is found by the changed rule, not regressed', () => {
+      const validated = by({ ...opp('a', 0, 'validated'), resolution: 'verified', validated_at: T0 }, OLD);
+      const r = reconcileOpportunities([validated], [by(opp('a', 2), NEW)], T1);
+      expect(r.opportunities[0]).toMatchObject({ status: 'proposed', rule_basis: NEW });
+      expect(r.opportunities[0]!.decision_reason).toBe('Found on 2026-11-27 by a rule that has changed since this was validated: 2 occurrences. Not a regression: the two analyses did not check the same thing.');
+      expect(r.opportunities[0]!.actual_impact).toBeUndefined();
+      // Nothing for the ledger: not a regression, not a fix
+      expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'new', before: 0, after: 2, at: T1 }]);
+      // The same rule: a regression, as before
+      expect(reconcileOpportunities([validated], [by(opp('a', 2), OLD)], T1).outcomes[0]!.kind).toBe('regressed');
+    });
+
+    it('an opportunity being worked on that no longer fires is not credited as a fix', () => {
+      const r = reconcileOpportunities([by(opp('a', 4, 'accepted'), OLD)], [], T1, { ruleBasis: { a: NEW } });
+      expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+      expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (4 → 0 occurrences): the rule has changed since the analysis before, so this does not show a fix. Not counted as a fix.');
+      expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'resolved_untracked', before: 4, after: 0, at: T1 }]);
+      // The same rule: verified
+      expect(reconcileOpportunities([by(opp('a', 4, 'accepted'), OLD)], [], T1, { ruleBasis: { a: OLD } }).outcomes[0]!.kind).toBe('validated');
+    });
+
+    it('a count that fell under a changed rule is not progress', () => {
+      const r = reconcileOpportunities([by(opp('a', 5, 'in_progress'), OLD)], [by(opp('a', 2), NEW)], T1);
+      expect(r.opportunities[0]).toMatchObject({ status: 'in_progress', rule_basis: NEW });
+      expect(r.opportunities[0]!.actual_impact).toBeUndefined();
+      expect(r.outcomes).toEqual([]);
+    });
+
+    it('a rule whose earlier basis is not known is taken as unchanged: what was stored before the basis was kept compares as it did', () => {
+      const validated = { ...opp('a', 0, 'validated'), resolution: 'verified' as const };
+      expect(reconcileOpportunities([validated], [by(opp('a', 1), NEW)], T1).outcomes[0]!.kind).toBe('regressed');
+      expect(reconcileOpportunities([opp('a', 3, 'implemented')], [], T1, { ruleBasis: { a: NEW } }).outcomes[0]!.kind).toBe('validated');
+      // …and so is one whose basis now is not known
+      expect(reconcileOpportunities([by(opp('a', 3, 'implemented'), OLD)], [], T1).outcomes[0]!.kind).toBe('validated');
+    });
+
+    it('a decision a person made stands whatever the rule became', () => {
+      const r = reconcileOpportunities([by(opp('a', 3, 'rejected', 'not worth it'), OLD)], [by(opp('a', 5), NEW)], T1);
+      expect(r.opportunities[0]).toMatchObject({ status: 'rejected', decision_reason: 'not worth it' });
+      expect(r.outcomes).toEqual([]);
+    });
+  });
+
   it('reports genuinely new opportunities', () => {
     expect(reconcileOpportunities([], [opp('a', 1)], T1).outcomes[0]!.kind).toBe('new');
   });
