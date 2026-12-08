@@ -22,5 +22,4 @@ export {
   dataHandling,
   qualityGates,
   BUILTIN_POLICIES,
-  getBuiltinPolicySet,
 } from './builtin.js';

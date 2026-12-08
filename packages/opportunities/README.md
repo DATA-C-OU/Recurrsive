@@ -35,7 +35,6 @@ await manager.save('.recurrsive/opportunities.json');
 |--------|-------------|
 | `computeScore(opportunity)` | Calculate composite opportunity score |
 | `rankOpportunities(list)` | Sort opportunities by priority |
-| `groupByDependency(list)` | Group related opportunities |
 
 ### Export Formats
 

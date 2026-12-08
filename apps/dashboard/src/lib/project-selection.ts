@@ -43,7 +43,3 @@ export function projectRefOf(pathname: string | null | undefined): string | null
   return m ? decodeURIComponent(m[1]!) : null;
 }
 
-/** The address of a page of a project: `projectPath('my-app', '/findings')`. */
-export function projectPath(ref: string, sub = ''): string {
-  return `/projects/${encodeURIComponent(ref)}${sub}`;
-}

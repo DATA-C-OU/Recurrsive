@@ -10,7 +10,7 @@ package of the workspace depends on it with `"@recurrsive/policy": "workspace:*"
 ## Usage
 
 ```typescript
-import { PolicyEngine, BUILTIN_POLICIES, getBuiltinPolicySet } from '@recurrsive/policy';
+import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 
 const engine = new PolicyEngine();
 
@@ -19,8 +19,8 @@ for (const policySet of BUILTIN_POLICIES) {
   engine.addPolicySet(policySet);
 }
 
-// Or load a single policy set by id
-const security = getBuiltinPolicySet('builtin:security-baseline');
+// Or load one of them by id
+const security = BUILTIN_POLICIES.find((set) => set.id === 'builtin:security-baseline');
 if (security) engine.addPolicySet(security);
 
 const result = engine.evaluate(opportunity);
@@ -62,7 +62,6 @@ Example: `severity == "critical" && confidence > 0.8`
 
 | Export | Description |
 |--------|-------------|
-| `getBuiltinPolicySet(id)` | Look up a single built-in policy set by id |
 | `evaluateCondition(condition, context)` | Evaluate a single policy condition |
 
 ## Development

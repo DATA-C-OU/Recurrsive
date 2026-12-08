@@ -29,7 +29,6 @@
 
 export {
   createGraphClient,
-  createReadOnlyGraphClient,
   type GraphConfig,
 } from './client.js';
 

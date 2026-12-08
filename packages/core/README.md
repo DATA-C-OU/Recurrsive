@@ -44,36 +44,19 @@ package of the workspace depends on it with `"@recurrsive/core": "workspace:*"`.
 |--------|-------------|
 | `createLogger()` | Structured JSON logger with level filtering |
 | `generateId()` | UUID v4 generator |
+| `stableId(...parts)` | The same UUID v5 for the same parts, on every run |
 | `nowISO()` | Current time as ISO-8601 string |
-| `isValidId(id)` | Validate ID format |
-| `qualifiedName(parts)` | Build qualified entity names |
-| `toISO(date)` / `fromISO(str)` | ISO-8601 date conversion helpers |
-| `durationMs(start, end)` | Calculate duration in milliseconds |
 | `formatDuration(ms)` | Human-readable duration (e.g., "2m 30s") |
-| `isOlderThan(date, ms)` | Check if date exceeds age threshold |
-| `contentHash(content)` | Deterministic DJB2 content fingerprint |
-| `sanitizeInput(str)` | Strip dangerous characters |
-| `validateEmail(str)` | Email format validation |
-| `validateUrl(str)` | URL format validation |
-| `truncate(str, len)` | Truncate with ellipsis |
-| `slugify(str)` | URL-safe slug conversion |
-| `deepMerge(a, b)` | Deep merge two objects |
-| `debounce(fn, ms)` | Debounce function calls |
-| `retry(fn, opts)` | Retry with exponential backoff |
 | `batchProcess(items, fn)` | Process items in configurable batches |
-| `LRUCache` | Least-recently-used cache implementation |
 
 ### Error Classes
 
 | Export | Description |
 |--------|-------------|
 | `RecurrsiveError` | Base error with `code` and `cause` chaining |
-| `CollectorError` | Data collection failures |
-| `AnalyzerError` | Analysis pipeline errors |
 | `GraphError` | Knowledge graph operations |
 | `ReasoningError` | Reasoning engine failures |
 | `ConfigError` | Configuration parsing errors |
-| `ValidationError` | Schema/data validation failures |
 
 ### Constants
 

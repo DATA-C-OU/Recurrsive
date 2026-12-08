@@ -10,7 +10,6 @@ import {
   dataHandling,
   qualityGates,
   BUILTIN_POLICIES,
-  getBuiltinPolicySet,
 } from '../builtin.js';
 import { evaluateCondition } from '../evaluator.js';
 import type { PolicySet, PolicyRule } from '@recurrsive/core';
@@ -162,29 +161,6 @@ describe('built-in policy sets', () => {
       const allowRule = qualityGates.rules.find((r) => r.id === 'qual-003');
       expect(allowRule).toBeDefined();
       expect(allowRule!.action).toBe('allow');
-    });
-  });
-
-  // -----------------------------------------------------------------------
-  // getBuiltinPolicySet
-  // -----------------------------------------------------------------------
-
-  describe('getBuiltinPolicySet', () => {
-    it('returns the correct policy set by id', () => {
-      const ps = getBuiltinPolicySet('builtin:security-baseline');
-      expect(ps).toBe(securityBaseline);
-    });
-
-    it('returns undefined for unknown id', () => {
-      const ps = getBuiltinPolicySet('builtin:nonexistent');
-      expect(ps).toBeUndefined();
-    });
-
-    it('returns each builtin policy set correctly', () => {
-      expect(getBuiltinPolicySet('builtin:change-management')).toBe(changeManagement);
-      expect(getBuiltinPolicySet('builtin:cost-governance')).toBe(costGovernance);
-      expect(getBuiltinPolicySet('builtin:data-handling')).toBe(dataHandling);
-      expect(getBuiltinPolicySet('builtin:quality-gates')).toBe(qualityGates);
     });
   });
 

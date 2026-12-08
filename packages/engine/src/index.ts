@@ -5,7 +5,7 @@
  * {@link ProjectFacts}. Shared by the CLI, MCP server and API server.
  */
 
-export { extractFacts, fileRoleIndex, packageFor } from './facts.js';
+export { extractFacts } from './facts.js';
 export type { ExtractOptions } from './facts.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES } from './inventory.js';
 export { readHistory, historyOf, parseLog, type HistoryOptions } from './history.js';

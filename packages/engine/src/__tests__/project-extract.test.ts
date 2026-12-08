@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { declarationLines, extractDocs, extractPackages, lockfilePeers, packageJsonDependencyLines, pointsToSecurityPolicy } from '../extract/project.js';
+import { declarationLines, extractDocs, extractPackages, packageJsonDependencyLines, pointsToSecurityPolicy } from '../extract/project.js';
 import type { InventoryEntry } from '../inventory.js';
 
 const entry = (path: string, content: string): InventoryEntry => ({ path, content, role: 'config', language: 'other', bytes: content.length, lines: content.split('\n').length } as InventoryEntry);
@@ -99,17 +99,17 @@ describe('a security policy kept elsewhere', () => {
 
 describe('peer dependencies from the lockfile', () => {
   it('reads every installed package\'s peers from package-lock.json and pnpm-lock.yaml', () => {
-    const npm = lockfilePeers('package-lock.json', JSON.stringify({
+    const manifest = entry('package.json', JSON.stringify({ name: 'app', dependencies: { langchain: '^0.1.0', 'd3-dsv': '^2.0.0', 'pdf-parse': '1.1.1', '@scope/ui': '1.0.0', react: '^18.0.0' } }));
+    const peersFrom = (lockfile: string, content: string) => extractPackages([manifest, entry(lockfile, content)])[0]!.requiredAsPeerBy;
+    expect(peersFrom('package-lock.json', JSON.stringify({
       lockfileVersion: 3,
       packages: {
         '': { dependencies: { langchain: '^0.1.0' } },
         'node_modules/langchain': { version: '0.1.0', peerDependencies: { 'd3-dsv': '^2.0.0', 'pdf-parse': '1.1.1' }, peerDependenciesMeta: { 'd3-dsv': { optional: true } } },
         'apps/web/node_modules/@scope/ui': { version: '1.0.0', peerDependencies: { react: '>=18' } },
       },
-    }));
-    expect([...npm.get('langchain')!]).toEqual(['d3-dsv', 'pdf-parse']);
-    expect([...npm.get('@scope/ui')!]).toEqual(['react']);
-    const pnpm = lockfilePeers('pnpm-lock.yaml', [
+    }))).toEqual({ 'd3-dsv': ['langchain'], 'pdf-parse': ['langchain'], react: ['@scope/ui'] });
+    expect(peersFrom('pnpm-lock.yaml', [
       "lockfileVersion: '9.0'",
       'packages:',
       '  langchain@0.1.0:',
@@ -119,11 +119,10 @@ describe('peer dependencies from the lockfile', () => {
       "  '@scope/ui@1.0.0':",
       '    peerDependencies:',
       "      react: '>=18'",
-    ].join('\n'));
-    expect([...pnpm.get('langchain')!]).toEqual(['d3-dsv']);
-    expect([...pnpm.get('@scope/ui')!]).toEqual(['react']);
-    expect(lockfilePeers('yarn.lock', 'langchain@^0.1.0:\n  version "0.1.0"\n').size).toBe(0);
-    expect(lockfilePeers('package-lock.json', '{ not json').size).toBe(0);
+    ].join('\n'))).toEqual({ 'd3-dsv': ['langchain'], react: ['@scope/ui'] });
+    // A yarn lockfile does not record peers, and a lockfile that cannot be read says nothing
+    expect(peersFrom('yarn.lock', 'langchain@^0.1.0:\n  version "0.1.0"\n')).toBeUndefined();
+    expect(peersFrom('package-lock.json', '{ not json')).toBeUndefined();
   });
 
   it('records the peer range each installed package accepts for a declared dependency', () => {

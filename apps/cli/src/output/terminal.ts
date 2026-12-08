@@ -52,15 +52,6 @@ export function dim(text: string): string {
   return ansi(2, 22, text);
 }
 
-/**
- * Render text with underline.
- * @param text - Text to underline.
- * @returns Underlined string.
- */
-export function underline(text: string): string {
-  return ansi(4, 24, text);
-}
-
 // ─── Colour Functions ────────────────────────────────────────────────────────
 
 /**
@@ -91,15 +82,6 @@ export function yellow(text: string): string {
 }
 
 /**
- * Render text in blue.
- * @param text - Text to colour.
- * @returns Blue-coloured string.
- */
-export function blue(text: string): string {
-  return ansi(34, 39, text);
-}
-
-/**
  * Render text in magenta.
  * @param text - Text to colour.
  * @returns Magenta-coloured string.
@@ -115,24 +97,6 @@ export function magenta(text: string): string {
  */
 export function cyan(text: string): string {
   return ansi(36, 39, text);
-}
-
-/**
- * Render text in white.
- * @param text - Text to colour.
- * @returns White-coloured string.
- */
-export function white(text: string): string {
-  return ansi(37, 39, text);
-}
-
-/**
- * Render text in gray (bright black).
- * @param text - Text to colour.
- * @returns Gray-coloured string.
- */
-export function gray(text: string): string {
-  return ansi(90, 39, text);
 }
 
 // ─── Severity Colours ────────────────────────────────────────────────────────
@@ -213,47 +177,7 @@ export function info(message: string): void {
   console.log(`${cyan('ℹ')} ${message}`);
 }
 
-/**
- * Print a step message (during pipelines).
- * @param step - Current step number.
- * @param total - Total steps.
- * @param message - The step description.
- */
-export function step(step: number, total: number, message: string): void {
-  console.log(`${dim(`[${step}/${total}]`)} ${message}`);
-}
-
 // ─── Box Drawing ─────────────────────────────────────────────────────────────
-
-/**
- * Draw a box around a title string.
- *
- * @param title - The title text.
- * @param subtitle - Optional subtitle below the title.
- * @returns The rendered box string.
- */
-export function box(title: string, subtitle?: string): string {
-  // Strip ANSI escapes for width calculation
-  const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
-  const titleLen = strip(title).length;
-  const subtitleLen = subtitle ? strip(subtitle).length : 0;
-  const width = Math.max(titleLen, subtitleLen) + 4;
-
-  const top = `╭${'─'.repeat(width)}╮`;
-  const bottom = `╰${'─'.repeat(width)}╯`;
-  const padTitle = ' '.repeat(width - titleLen - 2);
-  const line1 = `│  ${title}${padTitle}│`;
-
-  const lines = [top, line1];
-
-  if (subtitle) {
-    const padSub = ' '.repeat(width - subtitleLen - 2);
-    lines.push(`│  ${subtitle}${padSub}│`);
-  }
-
-  lines.push(bottom);
-  return lines.join('\n');
-}
 
 /**
  * Draw a section header.
@@ -405,19 +329,6 @@ export function progressBar(value: number, max: number, width = 30): string {
 
   const bar = color('█'.repeat(filled)) + dim('░'.repeat(empty));
   return `${bar} ${bold(String(Math.round(ratio * 100)))}%`;
-}
-
-/**
- * Render a visual score bar with label.
- *
- * @param label - Label text.
- * @param score - Numeric score (0–100).
- * @param width - Bar width (default: 20).
- * @returns Rendered label + bar string.
- */
-export function scoreBar(label: string, score: number, width = 20): string {
-  const padded = label.padEnd(24);
-  return `  ${padded} ${progressBar(score, 100, width)}`;
 }
 
 // ─── Banner ──────────────────────────────────────────────────────────────────
