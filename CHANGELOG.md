@@ -354,6 +354,19 @@ they remain in the git history.
   `query_graph` and `search_graph` likewise). The vocabulary is now each
   parameter's schema: a client sees the values, and any other is refused with
   the list. `search_graph`'s `limit` is a number.
+- API: a query parameter a route does not take was ignored, a filter value
+  outside its vocabulary matched nothing, and a page that was not a number
+  was clamped, defaulted or answered empty (`?sevrity=high` answered with
+  every finding, `?severity=hihg` with none, `?limit=abc` on opportunities
+  with an empty page). Every route now takes the parameters it declares and
+  no others, by a default applied where routes are registered; filters take
+  the vocabularies core defines, pages are whole numbers within bounds, and
+  the `400` names the parameter. The OpenAPI document lists every parameter.
+  Removed: `GET /api/v1/activity/feed` (nothing read it; the timeline's
+  events and the audit trail are the two records) and the
+  `GET /api/v1/notifications` alias of `/notifications/history`, which now
+  takes `limit`. Outcomes no longer carry the path the server keeps a
+  checkout at. Audit `from` and `to` are compared as moments.
 - MCP: an argument a tool does not take was dropped without a word, so a call
   with a filter the tool does not have (`export_report` with `sections`) was
   answered whole as if filtered. Every tool is now registered through one

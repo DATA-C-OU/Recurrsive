@@ -1,8 +1,8 @@
 /**
  * An invite link's token is a credential (whoever holds it joins with the
  * invited role). It must not be readable anywhere but in the answer to
- * creating the invite: not in the invite list, the store, the audit trail or
- * the activity feed a viewer reads. Real server, real store.
+ * creating the invite: not in the invite list, the store, or the audit trail
+ * as it is kept and as an admin reads it. Real server, real store.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 describe('invite tokens', () => {
-  it('are shown once, kept only as a hash, and never reach the audit trail or the activity feed', async () => {
+  it('are shown once, kept only as a hash, and never reach the audit trail, kept or read', async () => {
     const created = await app.inject({ method: 'POST', url: '/api/v1/invites', headers: admin, payload: { email: 'new.admin@example.com', role: 'admin' } });
     expect(created.statusCode, created.body).toBe(201);
     const token = created.json().data.token as string;

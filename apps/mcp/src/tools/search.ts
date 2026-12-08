@@ -72,7 +72,7 @@ export function registerSearchTools(server: McpServer): void {
         .enum(['read', 'write', 'delete', 'auth', 'admin'])
         .optional()
         .describe('Only events of this action class'),
-      method: z.string().optional().describe('Only requests with this HTTP method, e.g. POST'),
+      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional().describe('Only requests with this HTTP method'),
       status: z.enum(['2xx', '3xx', '4xx', '5xx']).optional().describe('Only responses in this status class'),
       user_id: z.string().optional().describe('Only events of this user ID'),
       limit: z.number().int().min(1).max(1000).optional().describe('Maximum events to return (default 20)'),
