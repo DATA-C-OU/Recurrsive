@@ -331,11 +331,6 @@ export function apiPost<T = unknown>(path: string, body?: unknown, options: Omit
   return apiRequest<T>(path, { ...options, method: 'POST', body: body ?? {} });
 }
 
-/** PUT → unwrapped `data`. */
-export function apiPut<T = unknown>(path: string, body?: unknown, options: Omit<ApiOptions, 'method' | 'body'> = {}): Promise<T> {
-  return apiRequest<T>(path, { ...options, method: 'PUT', body: body ?? {} });
-}
-
 /** PATCH → unwrapped `data`. */
 export function apiPatch<T = unknown>(path: string, body?: unknown, options: Omit<ApiOptions, 'method' | 'body'> = {}): Promise<T> {
   return apiRequest<T>(path, { ...options, method: 'PATCH', body: body ?? {} });

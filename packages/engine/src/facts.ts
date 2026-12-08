@@ -9,7 +9,6 @@ import type {
   ImportFact,
   Language,
   LlmProvider,
-  PackageFact,
   Presence,
   ProjectFacts,
 } from '@recurrsive/core';
@@ -218,16 +217,6 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       durationMs: Date.now() - started,
     },
   };
-}
-
-/** Index helpers used by analyzers. */
-export function fileRoleIndex(facts: ProjectFacts): Map<string, FileFact> {
-  return new Map(facts.files.map((f) => [f.path, f]));
-}
-
-export function packageFor(facts: ProjectFacts, file: string): PackageFact | undefined {
-  const f = facts.files.find((x) => x.path === file);
-  return f?.packageDir !== undefined ? facts.packages.find((p) => p.dir === f.packageDir && p.ecosystem !== 'go') : undefined;
 }
 
 export type { InventoryEntry };

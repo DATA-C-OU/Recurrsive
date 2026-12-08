@@ -35,7 +35,6 @@ await graph.dispose();
 | Export | Description |
 |--------|-------------|
 | `createGraphClient(config)` | Open a SQLite graph (a file or `:memory:`) and bring its schema up to date |
-| `createReadOnlyGraphClient(config)` | The same client, typed as the read interface (`GraphClient` of `@recurrsive/core`) that analyzers receive |
 
 ### What a client does
 

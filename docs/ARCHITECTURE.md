@@ -49,14 +49,21 @@ is `generated`, whatever its name.
   followed the same way, from its call to `JSON.parse` (the names that hold
   it, loops and callbacks over it, a stream's chunks added up): the call
   whose answer is parsed is the one that parses model output, not every call
-  that shares a function with some `JSON.parse`. Each import says what it
+  that shares a function with some `JSON.parse`.
+- `ts-module.ts`: what a module takes and gives. Each import says what it
   takes from its module (`default`, named imports by the module's own names,
-  `*` for the whole of it) and each `export … from` what it passes on; each
-  module's own exports are listed with what they are and whether the module
-  itself uses them (about 3% of extraction time).
+  `*` for the whole of it), and so does a `require` or a dynamic import where
+  the call says it (`(await import('x')).run`, `const { a } = require('x')`);
+  each `export … from` says what it passes on; each module's own exports are
+  listed with what they are and whether the module itself uses them (about
+  3% of extraction time). The imports a compiler drops (used only as types)
+  are told here too.
+- `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
+  another. `ts-syntax.ts`: the few readings of syntax these files share.
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
-  random-looking string alone is not reported).
+  random-looking string alone is not reported), and for every language the
+  test of whether a literal assigned to a secret-looking name is a real value.
   Values are redacted at extraction and never leave this module in full.
 - `project.ts`: package manifests and lockfiles (with the peer dependencies
   each installed package declares, and the source files a `package.json`
@@ -160,6 +167,9 @@ place), in files a framework reads by the names they export (pages, routes,
 configuration), in a published package's own exports, in a package with
 single-file components or MDX (their imports are not read), and wherever an
 import takes a module whole. Use only by tests is said, and is not use.
+Package READMEs are held to the same truth from the other side: every name
+one lists as an export is exported by its package's entry point, read with
+the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
 
 ### Opportunities (`packages/opportunities`)
 

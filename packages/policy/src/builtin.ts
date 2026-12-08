@@ -242,12 +242,3 @@ export const BUILTIN_POLICIES: readonly PolicySet[] = [
   qualityGates,
 ];
 
-/**
- * Retrieve a built-in policy set by its ID.
- *
- * @param id - The policy set ID (e.g. 'builtin:security-baseline')
- * @returns The policy set, or undefined if not found
- */
-export function getBuiltinPolicySet(id: string): PolicySet | undefined {
-  return BUILTIN_POLICIES.find((ps) => ps.id === id);
-}

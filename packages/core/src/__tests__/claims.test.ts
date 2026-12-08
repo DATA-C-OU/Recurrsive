@@ -1,13 +1,18 @@
 /**
- * Claims the repository's documents make about installing Recurrsive, held
- * to what is true: no package of this workspace is published to a registry
+ * Claims the repository's documents make, held to what is true.
+ *
+ * Installing: no package of this workspace is published to a registry
  * (docs/ROADMAP.md, "Installing"), so no document may tell anyone to install
  * one from there.
+ *
+ * Exports: every name a package's README lists as an export is one the
+ * package exports, read from its entry point by the TypeScript compiler.
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 
 const ROOT = resolve(__dirname, '../../../..');
 const SKIPPED = new Set(['node_modules', 'dist', '.next', '.turbo', '.git', '.claude', '.recurrsive', 'coverage', '__tests__']);
@@ -52,5 +57,56 @@ describe('what the documents say about installing', () => {
     for (const line of ['pnpm install && pnpm build', 'node apps/cli/dist/bin.js analyze .', 'recurrsive analyze .', 'pnpm --filter @recurrsive/graph build', 'npx playwright test']) {
       expect(REGISTRY_INSTALL.test(line), line).toBe(false);
     }
+  });
+});
+
+/** The names in the first column of every table of a README headed "Export" or "Function": `name`, `name(args)`, several to a cell. */
+function exportsNamed(readme: string): Array<{ name: string; line: number }> {
+  const named: Array<{ name: string; line: number }> = [];
+  let inTable = false;
+  readme.split('\n').forEach((line, i) => {
+    const cells = line.startsWith('|') ? line.split('|').slice(1, -1).map((c) => c.trim()) : [];
+    if (cells.length === 0) inTable = false;
+    else if (/^(Export|Function)s?$/.test(cells[0]!)) inTable = true;
+    else if (inTable && !/^:?-+:?$/.test(cells[0]!)) {
+      for (const m of cells[0]!.matchAll(/`([A-Za-z_$][\w$]*)[^`]*`/g)) named.push({ name: m[1]!, line: i + 1 });
+    }
+  });
+  return named;
+}
+
+/** Every name a package's entry point exports, through its re-exports. */
+function exportsOfEntry(entry: string): Set<string> {
+  const program = ts.createProgram([entry], { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, target: ts.ScriptTarget.ES2022, noEmit: true, skipLibCheck: true, jsx: ts.JsxEmit.Preserve });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(entry);
+  const symbol = source && checker.getSymbolAtLocation(source);
+  return new Set(symbol ? checker.getExportsOfModule(symbol).map((s) => s.name) : []);
+}
+
+describe('what the package READMEs say they export', () => {
+  const packages = ['packages', 'apps'].flatMap((group) => readdirSync(join(ROOT, group)).map((name) => join(ROOT, group, name)))
+    .filter((dir) => existsSync(join(dir, 'README.md')) && existsSync(join(dir, 'src', 'index.ts')));
+  const claims = packages.map((dir) => ({ dir, named: exportsNamed(readFileSync(join(dir, 'README.md'), 'utf8')) })).filter((p) => p.named.length > 0);
+
+  it('reads the export tables of the READMEs that have them', () => {
+    expect(claims.map((p) => relative(ROOT, p.dir))).toEqual(expect.arrayContaining([join('packages', 'core'), join('packages', 'graph'), join('packages', 'policy')]));
+    expect(exportsNamed('| Export | Description |\n|---|---|\n| `a(x)` / `b` | two |\n| `C` | a `d` in the description |\n\ntext\n| Method | Description |\n|---|---|\n| `m()` | not an export |')).toEqual([{ name: 'a', line: 3 }, { name: 'b', line: 3 }, { name: 'C', line: 4 }]);
+  });
+
+  it('tells an export from a name the package does not export', { timeout: 120_000 }, () => {
+    const core = exportsOfEntry(join(ROOT, 'packages', 'core', 'src', 'index.ts'));
+    expect(core.has('stableId') && core.has('Entity') && core.has('VERSION')).toBe(true); // a function, a type, a constant
+    expect(core.has('CollectorError')).toBe(false); // the README listed it for months; it never existed
+  });
+
+  it('every name listed is exported by the package', { timeout: 120_000 }, () => {
+    const missing: string[] = [];
+    for (const { dir, named } of claims) {
+      const exported = exportsOfEntry(join(dir, 'src', 'index.ts'));
+      expect(exported.size, `${relative(ROOT, dir)}: its entry point was read`).toBeGreaterThan(0);
+      for (const { name, line } of named) if (!exported.has(name)) missing.push(`${relative(ROOT, join(dir, 'README.md'))}:${line}: ${name}`);
+    }
+    expect(missing, 'remove the row, or export what it names').toEqual([]);
   });
 });

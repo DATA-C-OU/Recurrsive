@@ -1,8 +1,7 @@
 /**
  * @module __tests__/client
  *
- * Tests for the graph client factory functions (createGraphClient,
- * createReadOnlyGraphClient).
+ * Tests for the graph client factory (createGraphClient).
  *
  * Provider factories are mocked so no real database connections are made.
  */
@@ -34,7 +33,7 @@ vi.mock('../providers/sqlite.js', () => ({
 
 // ── Import after mocks ──────────────────────────────────────────────────────
 
-import { createGraphClient, createReadOnlyGraphClient } from '../client.js';
+import { createGraphClient } from '../client.js';
 import type { GraphConfig } from '../client.js';
 import { createSqliteClient } from '../providers/sqlite.js';
 
@@ -114,24 +113,3 @@ describe('createGraphClient', () => {
   });
 });
 
-// ── createReadOnlyGraphClient ────────────────────────────────────────────────
-
-describe('createReadOnlyGraphClient', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('returns a client (delegates to createGraphClient)', async () => {
-    const client = await createReadOnlyGraphClient({
-      provider: 'sqlite',
-      sqlitePath: ':memory:',
-    });
-    expect(client).toBeDefined();
-  });
-
-  it('throws GraphError for invalid config', async () => {
-    await expect(
-      createReadOnlyGraphClient({ provider: 'sqlite' }),
-    ).rejects.toThrow(GraphError);
-  });
-});

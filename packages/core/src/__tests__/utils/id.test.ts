@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { generateId, isValidId, qualifiedName } from '../../utils/id.js';
+import { validate } from 'uuid';
+import { generateId, stableId } from '../../utils/id.js';
 
 // ---------------------------------------------------------------------------
 // generateId
@@ -27,9 +28,8 @@ describe('generateId', () => {
     expect(ids.size).toBe(100);
   });
 
-  it('is recognized as valid by isValidId', () => {
-    const id = generateId();
-    expect(isValidId(id)).toBe(true);
+  it('is a well-formed UUID', () => {
+    expect(validate(generateId())).toBe(true);
   });
 
   it('returns exactly 36 characters (UUID canonical form)', () => {
@@ -39,75 +39,19 @@ describe('generateId', () => {
 });
 
 // ---------------------------------------------------------------------------
-// isValidId
+// stableId
 // ---------------------------------------------------------------------------
-describe('isValidId', () => {
-  it('returns true for a valid UUID v4', () => {
-    expect(isValidId('550e8400-e29b-41d4-a716-446655440000')).toBe(true);
+describe('stableId', () => {
+  it('gives the same UUID for the same parts, on every call', () => {
+    const id = stableId('function', 'src/a.ts', 'foo');
+    expect(validate(id)).toBe(true);
+    expect(stableId('function', 'src/a.ts', 'foo')).toBe(id);
+    expect(id).toBe('7744dcf8-4a9c-567e-897d-7a102a23d2fe'); // fixed: an ID is the same on every machine and in every release
   });
 
-  it('returns true for a generated UUID', () => {
-    expect(isValidId(generateId())).toBe(true);
-  });
-
-  it('returns false for an empty string', () => {
-    expect(isValidId('')).toBe(false);
-  });
-
-  it('returns false for a random string', () => {
-    expect(isValidId('not-a-uuid')).toBe(false);
-  });
-
-  it('returns false for a string with wrong length', () => {
-    expect(isValidId('550e8400-e29b-41d4-a716')).toBe(false);
-  });
-
-  it('returns false for a UUID with invalid characters', () => {
-    expect(isValidId('550e8400-e29b-41d4-a716-44665544gggg')).toBe(false);
-  });
-
-  it('returns false for a UUID without dashes', () => {
-    expect(isValidId('550e8400e29b41d4a716446655440000')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// qualifiedName
-// ---------------------------------------------------------------------------
-describe('qualifiedName', () => {
-  it('joins a single segment', () => {
-    expect(qualifiedName('repo')).toBe('repo');
-  });
-
-  it('joins two segments with a colon', () => {
-    expect(qualifiedName('repo', 'file')).toBe('repo:file');
-  });
-
-  it('joins multiple segments with colons', () => {
-    expect(qualifiedName('my-repo', 'src/index.ts', 'MyClass', 'myMethod')).toBe(
-      'my-repo:src/index.ts:MyClass:myMethod',
-    );
-  });
-
-  it('filters out empty string segments', () => {
-    expect(qualifiedName('a', '', 'c')).toBe('a:c');
-  });
-
-  it('throws when called with no segments', () => {
-    expect(() => qualifiedName()).toThrow('qualifiedName requires at least one non-empty segment');
-  });
-
-  it('throws an Error instance when no segments provided', () => {
-    expect(() => qualifiedName()).toThrow(Error);
-  });
-
-  it('handles segments containing colons', () => {
-    expect(qualifiedName('a:b', 'c')).toBe('a:b:c');
-  });
-
-  it('handles segments with special characters', () => {
-    expect(qualifiedName('repo', 'path/to/file.ts', '[index]')).toBe(
-      'repo:path/to/file.ts:[index]',
-    );
+  it('gives different UUIDs for different parts, and keeps the parts apart', () => {
+    expect(stableId('function', 'src/a.ts', 'foo')).not.toBe(stableId('function', 'src/a.ts', 'bar'));
+    expect(stableId('ab', 'c')).not.toBe(stableId('a', 'bc'));
+    expect(stableId('a', 1)).toBe(stableId('a', '1'));
   });
 });

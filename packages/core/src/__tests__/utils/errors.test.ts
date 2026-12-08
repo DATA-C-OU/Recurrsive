@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   RecurrsiveError,
-  AnalyzerError,
   ReasoningError,
   GraphError,
   ConfigError,
-  ValidationError,
 } from '../../utils/errors.js';
 
 // ---------------------------------------------------------------------------
@@ -90,43 +88,6 @@ describe('RecurrsiveError', () => {
       const err = new RecurrsiveError('no cause', 'NC');
       expect(err.toJSON()['cause']).toBeUndefined();
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// AnalyzerError
-// ---------------------------------------------------------------------------
-describe('AnalyzerError', () => {
-  it('constructs with message, code, and analyzerId', () => {
-    const err = new AnalyzerError('parse error', 'PARSE_FAILURE', 'security.xss');
-    expect(err.message).toBe('parse error');
-    expect(err.code).toBe('PARSE_FAILURE');
-    expect(err.analyzerId).toBe('security.xss');
-  });
-
-  it('has name "AnalyzerError"', () => {
-    const err = new AnalyzerError('fail', 'ERR', 'a');
-    expect(err.name).toBe('AnalyzerError');
-  });
-
-  it('is instanceof AnalyzerError, RecurrsiveError, and Error', () => {
-    const err = new AnalyzerError('fail', 'ERR', 'a');
-    expect(err).toBeInstanceOf(AnalyzerError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
-    expect(err).toBeInstanceOf(Error);
-  });
-
-  it('supports cause chaining', () => {
-    const cause = new SyntaxError('unexpected token');
-    const err = new AnalyzerError('parse fail', 'PARSE', 'ast', cause);
-    expect(err.cause).toBe(cause);
-  });
-
-  it('toJSON includes analyzerId', () => {
-    const err = new AnalyzerError('fail', 'ERR', 'complexity');
-    const json = err.toJSON();
-    expect(json).toHaveProperty('analyzerId', 'complexity');
-    expect(json).toHaveProperty('name', 'AnalyzerError');
   });
 });
 
@@ -239,61 +200,14 @@ describe('ConfigError', () => {
 });
 
 // ---------------------------------------------------------------------------
-// ValidationError
-// ---------------------------------------------------------------------------
-describe('ValidationError', () => {
-  it('constructs with message and validation errors', () => {
-    const validationErrors = [{ path: ['name'], message: 'required' }];
-    const err = new ValidationError('validation failed', validationErrors);
-    expect(err.message).toBe('validation failed');
-    expect(err.code).toBe('VALIDATION_ERROR');
-    expect(err.validationErrors).toEqual(validationErrors);
-  });
-
-  it('has name "ValidationError"', () => {
-    const err = new ValidationError('fail', {});
-    expect(err.name).toBe('ValidationError');
-  });
-
-  it('always has code "VALIDATION_ERROR"', () => {
-    const err = new ValidationError('fail', null);
-    expect(err.code).toBe('VALIDATION_ERROR');
-  });
-
-  it('is instanceof ValidationError, RecurrsiveError, and Error', () => {
-    const err = new ValidationError('fail', {});
-    expect(err).toBeInstanceOf(ValidationError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
-    expect(err).toBeInstanceOf(Error);
-  });
-
-  it('supports cause chaining', () => {
-    const cause = new Error('zod error');
-    const err = new ValidationError('validation', {}, cause);
-    expect(err.cause).toBe(cause);
-  });
-
-  it('toJSON includes validationErrors', () => {
-    const details = { issues: ['a', 'b'] };
-    const err = new ValidationError('fail', details);
-    const json = err.toJSON();
-    expect(json).toHaveProperty('validationErrors', details);
-    expect(json).toHaveProperty('name', 'ValidationError');
-    expect(json).toHaveProperty('code', 'VALIDATION_ERROR');
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Cross-cutting: hierarchy checks
 // ---------------------------------------------------------------------------
 describe('Error hierarchy cross-checks', () => {
   it('all subclasses are instances of RecurrsiveError', () => {
     const errors = [
-      new AnalyzerError('m', 'c', 'id'),
       new ReasoningError('m', 'c'),
       new GraphError('m', 'c'),
       new ConfigError('m', 'c'),
-      new ValidationError('m', {}),
     ];
 
     for (const err of errors) {
@@ -302,8 +216,8 @@ describe('Error hierarchy cross-checks', () => {
     }
   });
 
-  it('AnalyzerError is not instanceof GraphError', () => {
-    const err = new AnalyzerError('m', 'c', 'id');
+  it('ConfigError is not instanceof GraphError', () => {
+    const err = new ConfigError('m', 'c');
     expect(err).not.toBeInstanceOf(GraphError);
   });
 

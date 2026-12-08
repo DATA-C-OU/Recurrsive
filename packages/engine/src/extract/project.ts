@@ -86,19 +86,6 @@ export function lockedPackages(path: string, content: string): LockedPackage[] {
   return out;
 }
 
-/** The peer dependencies of every package a lockfile installs, by package name. */
-export function lockfilePeers(path: string, content: string): Map<string, Set<string>> {
-  const peers = new Map<string, Set<string>>();
-  for (const pkg of lockedPackages(path, content)) {
-    const names = Object.keys(pkg.peers);
-    if (names.length === 0) continue;
-    const set = peers.get(pkg.name) ?? new Set<string>();
-    for (const n of names) set.add(n);
-    peers.set(pkg.name, set);
-  }
-  return peers;
-}
-
 function lockfileFor(dir: string, ecosystem: PackageFact['ecosystem'], lockfiles: Map<string, string[]>): string | undefined {
   for (const d of ancestors(dir)) {
     const names = lockfiles.get(d) ?? [];

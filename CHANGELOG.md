@@ -147,7 +147,16 @@ they remain in the git history.
   hits true (15 in chatbot-ui, 35 in this repository at a pinned commit), 12
   of 12 on a private repository, none on express. It stays silent where it
   cannot know (a module nothing imports, files a framework loads by their
-  place, a published package's exports, single-file components).
+  place, a published package's exports, single-file components). A `require`
+  or a dynamic import that says what it takes (`(await import('x')).run`,
+  `const { a } = require('x')`) is read by name, so a test that loads a
+  module that way no longer counts as using all of it.
+- The 32 exports that rule found in this repository are removed, with the
+  tests that existed only for them: among them `retry`, `LRUCache`, the
+  whole of core's `utils/validation.ts`, seven terminal helpers of the CLI,
+  and `createReadOnlyGraphClient`, which returned the same writable client.
+  Every name a package README lists as an export is now held to the
+  package's real exports by a test.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

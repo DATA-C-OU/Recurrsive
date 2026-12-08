@@ -9,7 +9,6 @@
  * @packageDocumentation
  */
 
-import type { GraphClient } from '@recurrsive/core';
 import { GraphError } from '@recurrsive/core';
 import type { ExtendedGraphClient } from './providers/types.js';
 import { createSqliteClient } from './providers/sqlite.js';
@@ -92,16 +91,3 @@ export async function createGraphClient(config: GraphConfig): Promise<ExtendedGr
   }
 }
 
-/**
- * Create a read-only graph client (typed as {@link GraphClient}).
- *
- * This is a convenience wrapper that returns only the read interface,
- * useful for analyzers that should not mutate the graph.
- *
- * @param config - Graph client configuration.
- * @returns A connected, read-only graph client.
- * @throws {GraphError} If configuration or connection fails.
- */
-export async function createReadOnlyGraphClient(config: GraphConfig): Promise<GraphClient> {
-  return createGraphClient(config);
-}

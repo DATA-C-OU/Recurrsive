@@ -58,35 +58,6 @@ export class RecurrsiveError extends Error {
 }
 
 /**
- * Error thrown by analyzers when analysis fails.
- *
- * @example
- * ```ts
- * throw new AnalyzerError('Parse error in AST', 'PARSE_FAILURE', 'security.xss');
- * ```
- */
-export class AnalyzerError extends RecurrsiveError {
-  /** ID of the analyzer that failed. */
-  public readonly analyzerId: string;
-
-  /**
-   * @param message - Human-readable error message.
-   * @param code - Machine-readable error code.
-   * @param analyzerId - ID of the failing analyzer.
-   * @param cause - Optional underlying cause.
-   */
-  constructor(message: string, code: string, analyzerId: string, cause?: unknown) {
-    super(message, code, cause);
-    this.name = 'AnalyzerError';
-    this.analyzerId = analyzerId;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return { ...super.toJSON(), analyzerId: this.analyzerId };
-  }
-}
-
-/**
  * Error thrown by the reasoning (debate) engine.
  *
  * @example
@@ -146,35 +117,3 @@ export class ConfigError extends RecurrsiveError {
   }
 }
 
-/**
- * Error thrown when Zod schema validation fails.
- *
- * Wraps the Zod error as the `cause` for easy inspection.
- *
- * @example
- * ```ts
- * const result = EntitySchema.safeParse(data);
- * if (!result.success) {
- *   throw new ValidationError('Entity validation failed', result.error);
- * }
- * ```
- */
-export class ValidationError extends RecurrsiveError {
-  /** The structured validation errors. */
-  public readonly validationErrors: unknown;
-
-  /**
-   * @param message - Human-readable error message.
-   * @param validationErrors - The validation error details (e.g. ZodError).
-   * @param cause - Optional underlying cause.
-   */
-  constructor(message: string, validationErrors: unknown, cause?: unknown) {
-    super(message, 'VALIDATION_ERROR', cause);
-    this.name = 'ValidationError';
-    this.validationErrors = validationErrors;
-  }
-
-  override toJSON(): Record<string, unknown> {
-    return { ...super.toJSON(), validationErrors: this.validationErrors };
-  }
-}

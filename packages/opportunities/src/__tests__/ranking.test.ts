@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { computeScore, rankOpportunities, groupByDependency, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
+import { computeScore, rankOpportunities, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -201,103 +201,6 @@ describe('rankOpportunities', () => {
     ];
     const ranked = rankOpportunities(opps);
     expect(ranked).toHaveLength(3);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// groupByDependency tests
-// ---------------------------------------------------------------------------
-
-describe('groupByDependency', () => {
-  it('places standalone opportunities in separate groups', () => {
-    const a = makeOpp({ id: '00000000-0000-0000-0000-000000000001' });
-    const b = makeOpp({ id: '00000000-0000-0000-0000-000000000002' });
-
-    const groups = groupByDependency([a, b]);
-
-    expect(groups).toHaveLength(2);
-    expect(groups[0]!.memberIds).toHaveLength(1);
-    expect(groups[1]!.memberIds).toHaveLength(1);
-  });
-
-  it('clusters opportunities connected by dependencies', () => {
-    const a = makeOpp({
-      id: '00000000-0000-0000-0000-000000000001',
-      dependencies: ['00000000-0000-0000-0000-000000000002'],
-    });
-    const b = makeOpp({ id: '00000000-0000-0000-0000-000000000002' });
-
-    const groups = groupByDependency([a, b]);
-
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.memberIds).toHaveLength(2);
-    expect(groups[0]!.memberIds).toContain(a.id);
-    expect(groups[0]!.memberIds).toContain(b.id);
-  });
-
-  it('clusters opportunities connected by related field', () => {
-    const a = makeOpp({
-      id: '00000000-0000-0000-0000-000000000001',
-      related: ['00000000-0000-0000-0000-000000000002'],
-    });
-    const b = makeOpp({ id: '00000000-0000-0000-0000-000000000002' });
-
-    const groups = groupByDependency([a, b]);
-
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.memberIds).toHaveLength(2);
-  });
-
-  it('handles transitive dependencies (A→B, B→C becomes one group)', () => {
-    const a = makeOpp({
-      id: '00000000-0000-0000-0000-000000000001',
-      dependencies: ['00000000-0000-0000-0000-000000000002'],
-    });
-    const b = makeOpp({
-      id: '00000000-0000-0000-0000-000000000002',
-      dependencies: ['00000000-0000-0000-0000-000000000003'],
-    });
-    const c = makeOpp({ id: '00000000-0000-0000-0000-000000000003' });
-
-    const groups = groupByDependency([a, b, c]);
-
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.memberIds).toHaveLength(3);
-  });
-
-  it('ignores dependencies pointing to IDs not in the input set', () => {
-    const a = makeOpp({
-      id: '00000000-0000-0000-0000-000000000001',
-      dependencies: ['00000000-0000-0000-0000-999999999999'], // not in input
-    });
-    const b = makeOpp({ id: '00000000-0000-0000-0000-000000000002' });
-
-    const groups = groupByDependency([a, b]);
-
-    expect(groups).toHaveLength(2);
-  });
-
-  it('returns empty array for empty input', () => {
-    expect(groupByDependency([])).toEqual([]);
-  });
-
-  it('members array contains the actual Opportunity objects', () => {
-    const a = makeOpp({ id: '00000000-0000-0000-0000-000000000001' });
-    const groups = groupByDependency([a]);
-
-    expect(groups[0]!.members[0]).toBe(a);
-  });
-
-  it('rootId is one of the memberIds', () => {
-    const a = makeOpp({
-      id: '00000000-0000-0000-0000-000000000001',
-      dependencies: ['00000000-0000-0000-0000-000000000002'],
-    });
-    const b = makeOpp({ id: '00000000-0000-0000-0000-000000000002' });
-
-    const groups = groupByDependency([a, b]);
-
-    expect(groups[0]!.memberIds).toContain(groups[0]!.rootId);
   });
 });
 
