@@ -30,6 +30,6 @@ describe('Robots', () => {
   });
 
   it('includes the sitemap URL', () => {
-    expect(config.sitemap).toBe('https://recurrsive.dev/sitemap.xml');
+    expect(config.sitemap).toBe('https://recurrsive.com/sitemap.xml');
   });
 });

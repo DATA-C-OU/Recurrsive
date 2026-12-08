@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { SITE_HOST, SITE_URL } from './src/lib/site';
 
 /**
  * The site is static pages with no sign-in, no cookies and nothing a visitor
@@ -22,11 +23,21 @@ export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/** Every page of the site: a path without a file extension, outside Next's own assets. */
+export const PAGES = '/((?!_next/)[^.]*)';
+
+/** What a page is served with: shared caches may keep it (as Next says of a prerendered page); nothing in between may change it. */
+export const PAGE_CACHE_CONTROL = 's-maxage=31536000, no-transform';
+
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   experimental: {
     optimizePackageImports: ['lucide-react'],
+  },
+  async redirects() {
+    // One address for the site: `www.` goes to the apex, path and query kept
+    return [{ source: '/:path*', has: [{ type: 'host', value: `www.${SITE_HOST}` }], destination: `${SITE_URL}/:path*`, permanent: true }];
   },
   async headers() {
     return [
@@ -39,6 +50,13 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
+      },
+      {
+        // Every page (a path with no file extension): a proxy or CDN in front may cache it, and must not alter it.
+        // A CDN that adds its own script to pages (Cloudflare's analytics beacon) leaves these alone, so the site
+        // keeps loading nothing from another origin. The caching is Next's own for a prerendered page.
+        source: PAGES,
+        headers: [{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }],
       },
       {
         // Once reached over https, a browser comes back over https for a year. Sent only when the proxy in front

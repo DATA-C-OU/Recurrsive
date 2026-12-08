@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SITE_URL } from '@/lib/site';
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,7 +26,7 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: 'Recurrsive: know what to fix next, and prove it got fixed',
   description: DESCRIPTION,
-  openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: 'https://recurrsive.dev' },
+  openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: SITE_URL },
   twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
 };
 

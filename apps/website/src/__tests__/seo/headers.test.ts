@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import nextConfig, { CONTENT_SECURITY_POLICY } from '../../../next.config';
+import nextConfig, { CONTENT_SECURITY_POLICY, PAGES, PAGE_CACHE_CONTROL } from '../../../next.config';
 
 const SRC = join(__dirname, '..', '..');
 
@@ -45,6 +45,20 @@ describe('the site\'s headers', () => {
     });
     expect(CONTENT_SECURITY_POLICY).not.toContain('unsafe-eval');
     expect(CONTENT_SECURITY_POLICY).not.toMatch(/https?:|\*/);
+  });
+
+  it('says of every page that nothing in between may alter it, and of nothing else', async () => {
+    const rules = await nextConfig.headers!();
+    const pages = rules.find((r) => r.headers.some((h) => h.key === 'Cache-Control'))!;
+    expect(pages.source).toBe(PAGES);
+    expect(pages.headers).toEqual([{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }]);
+    // A CDN that adds a script to pages (Cloudflare's analytics beacon) leaves a page that says no-transform alone;
+    // shared caches may still keep it, as Next says of a prerendered page
+    expect(PAGE_CACHE_CONTROL.split(', ')).toEqual(['s-maxage=31536000', 'no-transform']);
+    // Pages are the paths without a file extension, outside Next's own assets
+    const page = new RegExp(`^${PAGES}$`);
+    for (const path of ['/', '/product', '/docs', '/docs/getting-started', '/changelog', '/contact']) expect(page.test(path), path).toBe(true);
+    for (const path of ['/_next/static/chunks/app.js', '/_next/image', '/robots.txt', '/sitemap.xml', '/favicon.ico', '/og.png']) expect(page.test(path), path).toBe(false);
   });
 
   it('says to come back over https only when the request was https, and for this host alone', async () => {
