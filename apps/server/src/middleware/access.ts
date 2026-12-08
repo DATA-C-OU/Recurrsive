@@ -39,7 +39,9 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['POST', '/api/v1/invites/:token/accept'],
   ['GET', '/api/v1/sso/login/:provider'],
   ['GET', '/api/v1/sso/metadata/:provider'],
+  ['GET', '/api/v1/sso/public'], // what a login page offers: provider ids and names
   ['POST', '/api/v1/sso/callback/:provider'], // authenticated by the verified SAML signature
+  ['POST', '/api/v1/sso/exchange'], // authenticated by the one-time code the callback issued
   ['GET', '/api/v1/openapi.json'],
   ['GET', '/api/docs'],
   ['GET', '/ws'], // the WebSocket handler verifies ?token= itself

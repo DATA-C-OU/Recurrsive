@@ -365,7 +365,6 @@ describe ('SSO endpoints', () => {
       method: 'PUT',
       url: '/api/v1/sso/providers/okta',
       payload: {
-        provider: 'okta',
         displayName: 'Test Okta',
         entityId: 'https://test.okta.com/app/recurrsive',
         ssoUrl: 'https://test.okta.com/app/recurrsive/sso/saml',
@@ -390,7 +389,6 @@ describe ('SSO endpoints', () => {
       method: 'PUT',
       url: '/api/v1/sso/providers/test-provider',
       payload: {
-        provider: 'custom',
         displayName: 'Test IdP',
         entityId: 'https://test-idp.example.com',
         ssoUrl: 'https://test-idp.example.com/sso',
@@ -430,7 +428,6 @@ describe ('SSO endpoints', () => {
       method: 'PUT',
       url: '/api/v1/sso/providers/okta',
       payload: {
-        provider: 'okta',
         displayName: 'Test Okta',
         entityId: 'https://test.okta.com/app/recurrsive',
         ssoUrl: 'https://test.okta.com/app/recurrsive/sso/saml',
@@ -440,17 +437,22 @@ describe ('SSO endpoints', () => {
       },
     });
 
-    // Without PUBLIC_URL the ACS URL cannot be built safely: SSO refuses to run.
-    const saved = process.env['PUBLIC_URL'];
+    // Without PUBLIC_URL the ACS URL cannot be built safely, and without the dashboard's address the
+    // browser could not come back: SSO refuses to start.
+    const saved = { url: process.env['PUBLIC_URL'], dashboard: process.env['DASHBOARD_URL'] };
     delete process.env['PUBLIC_URL'];
-    const unconfigured = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta' });
+    process.env['DASHBOARD_URL'] = 'https://app.example.test';
+    const unconfigured = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta?state=a-state-of-sixteen-chars' });
     expect(unconfigured.statusCode).toBe(503);
+    expect(unconfigured.json().message).toContain('PUBLIC_URL');
 
     process.env['PUBLIC_URL'] = 'https://recurrsive.example.test';
     // Public: an unauthenticated browser starts the login.
-    const res = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta' });
-    if (saved === undefined) delete process.env['PUBLIC_URL'];
-    else process.env['PUBLIC_URL'] = saved;
+    const res = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta?state=a-state-of-sixteen-chars' });
+    for (const [name, value] of [['PUBLIC_URL', saved.url], ['DASHBOARD_URL', saved.dashboard]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toHaveProperty('redirectUrl');
