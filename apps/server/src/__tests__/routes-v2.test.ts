@@ -808,7 +808,7 @@ describe ('User Management endpoints', () => {
     expect(body.data.role).toBe('analyst');
   });
 
-  it ('DELETE /api/v1/users/:id disables a user', async () => {
+  it ('DELETE /api/v1/users/:id deletes a user', async () => {
     // Create user first
     const createRes = await app.inject({
       headers: authHeaders,
@@ -828,7 +828,9 @@ describe ('User Management endpoints', () => {
       url: `/api/v1/users/${userId}`,
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().message).toContain('disabled');
+    expect(res.json().message).toBe('User deleted');
+    const gone = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/users/${userId}` });
+    expect(gone.statusCode).toBe(404);
   });
 
   it ('POST /api/v1/users returns 400 without required fields', async () => {

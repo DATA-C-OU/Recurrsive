@@ -109,9 +109,9 @@ Server-backed (role needed on the server):
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
-| `start_batch_analysis` | Analyse up to 10 directories on the server, one after another | analyst |
-| `get_batch_status` | A batch's status and each project's result | viewer |
-| `list_webhooks` | Webhooks with events, state and delivery counts (secrets masked) | viewer |
+| `start_batch_analysis` | Analyse up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
+| `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |
+| `list_webhooks` | Webhooks with events, state, whether deliveries are signed, and delivery counts (a secret is never returned) | admin |
 | `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
@@ -133,7 +133,7 @@ project an assistant reads never changes because another project was analysed.
 | `recurrsive://projects/comparison` | server | Projects ranked by health |
 | `recurrsive://projects/timeline` | server | Recorded runs of the project `RECURRSIVE_PROJECT` names, and the newest events |
 | `recurrsive://analytics/summary` | server | Runs, health score and dimensions, outcomes, per-run trend |
-| `recurrsive://webhooks/status` | server | Webhooks and the events the server sends |
+| `recurrsive://webhooks/status` | server | Webhooks and the events the server sends (needs an admin's key) |
 | `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size |
 
 ## Prompts

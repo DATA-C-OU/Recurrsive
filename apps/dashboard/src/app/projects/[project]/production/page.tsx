@@ -12,6 +12,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
 import { Page, Section, Stat, buttonClass, inputClass } from "@/components/page";
+import { ConfirmButton } from "@/components/confirm-button";
 import { DataView } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {
@@ -250,7 +251,6 @@ export default function ProductionPage() {
   }
 
   async function remove() {
-    if (!window.confirm("Remove this project's metrics source and its reads? Analyses will no longer read production.")) return;
     setResult(null);
     try {
       await deleteProductionSource();
@@ -285,9 +285,15 @@ export default function ProductionPage() {
                       </button>
                     )}
                     {isAdmin && (
-                      <button type="button" onClick={remove} className={buttonClass("danger", "sm")} aria-label="Remove the metrics source">
+                      <ConfirmButton
+                        label="Remove the metrics source"
+                        consequence="Its reads are removed and analyses no longer read production."
+                        confirm="Remove source"
+                        keep="Keep"
+                        onConfirm={remove}
+                      >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      </ConfirmButton>
                     )}
                   </div>
                 ) : undefined

@@ -66,10 +66,10 @@ describe('response envelope', () => {
     await expect(apiGetEnvelope('/api/v1/audit')).resolves.toEqual({ data: [{ id: 'e1' }], meta: { total: 22, limit: 1, offset: 0 } });
   });
 
-  it('passes through un-enveloped bodies (e.g. POST /batch/analyze)', async () => {
-    api.on('POST /api/v1/batch/analyze', { status: 202, body: { batch_id: 'batch_000001', status: 'pending', projects: [] } });
-    await expect(apiPost('/api/v1/batch/analyze', { projects: ['/p'] })).resolves.toMatchObject({ batch_id: 'batch_000001' });
-    expect(api.requests[0]!.body).toEqual({ projects: ['/p'] });
+  it('passes through un-enveloped bodies (e.g. POST /analyze)', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { status: 'started', project: { id: 'p1' } } });
+    await expect(apiPost('/api/v1/analyze', { gitUrl: 'https://example.com/a.git' })).resolves.toMatchObject({ status: 'started' });
+    expect(api.requests[0]!.body).toEqual({ gitUrl: 'https://example.com/a.git' });
     expect(api.requests[0]!.headers['content-type']).toBe('application/json');
   });
 

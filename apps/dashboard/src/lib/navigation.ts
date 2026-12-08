@@ -65,7 +65,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     key: 'integrations',
     label: 'Integrations',
     items: [
-      { href: '/webhooks', label: 'Webhooks', icon: Webhook, keywords: ['events'] },
+      { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['events'] },
       { href: '/notifications', label: 'Notifications', icon: Bell, keywords: ['slack'] },
     ],
   },

@@ -44,7 +44,7 @@ export default function BatchRunPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-white/10 text-xs text-text-secondary">
                   <tr>
-                    <th scope="col" className="px-4 py-3 font-medium">Repository</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Project</th>
                     <th scope="col" className="px-4 py-3 font-medium">Status</th>
                     <th scope="col" className="px-4 py-3 font-medium">Duration</th>
                     <th scope="col" className="px-4 py-3 font-medium">Findings</th>
@@ -53,9 +53,15 @@ export default function BatchRunPage() {
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {b.projects.map((p) => (
-                    <tr key={p.path}>
+                    <tr key={p.target}>
                       <td className="px-4 py-3">
-                        <code className="break-all text-text-primary">{p.path}</code>
+                        {p.project ? (
+                          <Link href={`/projects/${encodeURIComponent(p.project.slug)}`} className="font-medium text-blue-200 underline underline-offset-2">
+                            {p.project.name}
+                          </Link>
+                        ) : (
+                          <code className="break-all text-text-primary">{p.target}</code>
+                        )}
                         {p.error && <p className="mt-1 text-xs text-red-200">{p.error}</p>}
                       </td>
                       <td className="px-4 py-3 text-text-secondary">{p.status}</td>

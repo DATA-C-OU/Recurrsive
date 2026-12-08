@@ -7,7 +7,8 @@ import { useProjects } from "@/lib/projects-context";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
-import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { ConfirmButton } from "@/components/confirm-button";
+import { DataView, EmptyState, ErrorState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {
   createSchedule,
@@ -28,7 +29,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 6 * * 1");
   const [format, setFormat] = useState<string>("html");
-  const { projects } = useProjects();
+  const { projects, error: projectsError, reload: reloadProjects } = useProjects();
   // A project's settings link here with ?project=<slug>; a workspace of one project needs no choosing
   const wanted = useSearchParams().get("project");
   const preset = projects?.find((p) => p.slug === wanted) ?? (projects?.length === 1 ? projects[0] : undefined);
@@ -52,6 +53,13 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
     }
   }
 
+  if (!projects && projectsError) {
+    return (
+      <Section title="New schedule">
+        <ErrorState error={projectsError} onRetry={reloadProjects} title="Could not load the projects" />
+      </Section>
+    );
+  }
   if (projects?.length === 0) {
     return (
       <Section title="New schedule">
@@ -161,15 +169,16 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
               {s.status === "active" ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
               {s.status === "active" ? "Pause" : "Resume"}
             </button>
-            <button
-              type="button"
+            <ConfirmButton
+              label={`Delete schedule ${s.name}`}
+              consequence="It stops running, and its past runs and their report files are removed."
+              confirm="Delete schedule"
+              keep="Keep"
               disabled={busy}
-              onClick={() => act(() => deleteSchedule(s.id))}
-              className={buttonClass("danger", "sm")}
-              aria-label={`Delete schedule ${s.name}`}
+              onConfirm={() => act(() => deleteSchedule(s.id))}
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            </ConfirmButton>
           </div>
         )}
       </div>

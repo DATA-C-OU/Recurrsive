@@ -19,7 +19,7 @@ curl http://localhost:3000/health
 
 | Service | Port | What |
 | --- | --- | --- |
-| `postgres` | 127.0.0.1:5432 | PostgreSQL 17 for server state (never exposed publicly) |
+| `postgres` | 127.0.0.1:5432 | PostgreSQL 17 for server state (never exposed publicly). Its data is on the `pgdata` volume, mounted at `/var/lib/postgresql/data` |
 | `server` | 3000 | API and WebSocket. Knowledge graphs (one per project) are in `/app/data/graphs/` on the `server-data` volume |
 | `dashboard` | 3100 | Next.js dashboard |
 | `website` | 3200 | Public website and docs |
@@ -34,6 +34,12 @@ nobody who merely reaches a fresh deployment can claim it.
 server state (`DATABASE_URL`). It contains no secrets.
 Set them in the service environment:
 
+- `POSTGRES_PASSWORD` on the database, and the same value in the server's
+  `DATABASE_URL` in place of `<POSTGRES_PASSWORD>` (the server refuses to start
+  while the placeholder is there). The database's volume is mounted at
+  `/var/lib/postgresql/data`, where the PostgreSQL 17 image keeps its data: a
+  volume mounted one directory higher would leave the data in an anonymous
+  volume that is lost when the container is recreated;
 - `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN` (generate as above);
 - `PUBLIC_URL` (the server's public URL, needed for SAML SSO) and
   `CORS_ORIGIN` (the dashboard's URL);
@@ -50,14 +56,73 @@ Set them in the service environment:
 
 - `JWT_SECRET` is missing, shorter than 32 characters or a known placeholder;
 - `SECRETS_ENCRYPTION_KEY` (encrypts repository tokens and the push webhook secret) is missing or weak;
+- `JWT_SECRET` and `SECRETS_ENCRYPTION_KEY` are the same value (one signs
+  sessions, the other encrypts stored secrets: a leak of one must not be a leak
+  of both);
+- `DATABASE_URL` still holds a template placeholder (`<…>`), has no password,
+  or has a default one (the user name, `password`, `changeme`);
+- `CORS_ORIGIN` is unset or `*`;
 - `ALLOW_DEMO_USERS=true`.
+
+## Accounts and sign-in
+
+- Password guessing is limited. Failed sign-ins are counted over 15 minutes:
+  5 for one account from one address, 20 for one account from all addresses,
+  20 from one address across all accounts. Past a limit the sign-in answers
+  429 with `Retry-After` until the window ends. One address cannot lock a
+  person out of their account from elsewhere (that takes failures from several
+  addresses), and a successful sign-in clears that address's count for the
+  account. The address is the client's as `TRUST_PROXY` resolves it; counts are
+  kept in memory, so a restart clears them.
+- One email is one account, whatever its case, and an account signs in one
+  way: with a password, or through one SSO provider. An SSO sign-in for the
+  email of a password account is refused (it never takes the account over or
+  makes a second one); an admin deletes the password account first if the
+  person is to sign in through SSO. An SSO account has no password and none
+  can be set.
+- Somebody can always administer the server: the only active admin cannot be
+  demoted, disabled or deleted, an admin cannot lower or delete their own
+  account, and an SSO provider cannot be deleted while every active admin signs
+  in through it. Deleting a provider signs out everyone signed in through it.
+- Deleting an account ends its sessions, revokes its API keys and frees its
+  username and email; what it did stays in the audit trail under its username.
+  Disabling keeps the account and stops it signing in.
+- The audit trail keeps changes (sign-ins, writes, deletions, administration)
+  and reads apart, so opening pages never pushes who-changed-what out of it:
+  the newest `AUDIT_MAX_EVENTS` changes (default 20,000) and the newest
+  `AUDIT_MAX_READS` reads (default 5,000).
+
+## Backup and restore
+
+What holds state, and what a restore needs:
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Server state (accounts, sessions, projects, analyses, decisions, schedules, audit) | `DATABASE_PATH` (SQLite, default `/app/data/recurrsive.db`) or the PostgreSQL of `DATABASE_URL` | With PostgreSQL, `/app/data` still holds the knowledge graphs |
+| Knowledge graphs, one per project | `/app/data/graphs/` | Derived: the next analysis of a project writes its graph again. Until then the project's system map is empty |
+| `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook signing secrets and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
+
+- **SQLite**: the store is in WAL mode, so the `.db` file alone, copied while
+  the server runs, can miss recent writes. Stop the server, copy the whole
+  `/app/data` directory (the `.db`, `-wal` and `-shm` files and `graphs/`),
+  start it again; or snapshot the volume. To restore, stop the server, put the
+  directory back, start it.
+- **PostgreSQL**: `pg_dump` the database (`docker compose -f
+  docker/docker-compose.yml exec postgres pg_dump -U recurrsive recurrsive >
+  recurrsive.sql`) and keep `/app/data` if the system maps should survive
+  without re-analysis. Restore with `psql` into an empty database, then start
+  the server.
+- **Upgrading**: deploy the new image on the same volume or database. A restart
+  closes what it interrupted (running schedule runs and batches are marked
+  interrupted) and removes clones left behind.
 
 ## Checklist
 
 - TLS terminates at the reverse proxy, and `TRUST_PROXY` matches its hop count
   (proxies on a private network) or lists the proxy's addresses.
 - `CORS_ORIGIN` is the dashboard's URL only.
-- `/app/data` (or PostgreSQL) is on persistent storage and backed up.
+- `/app/data`, and PostgreSQL when it holds the server state, are on persistent
+  storage and backed up ("Backup and restore" below).
 - Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
   none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
   (default: a temporary directory) and removed after the analysis.
@@ -98,6 +163,9 @@ Set them in the service environment:
   Once an admin exists, setup stays closed: sign in instead.
 - **Clients get 429**: raise `RATE_LIMIT_MAX`, or check that `TRUST_PROXY` is set.
   Behind a proxy without it, every client shares the proxy's address.
+- **Sign-in answers 429 "Too many failed sign-in attempts"**: the limits under
+  "Accounts and sign-in". It ends by itself (`Retry-After` says when); behind a
+  proxy without `TRUST_PROXY`, everyone shares one address and one limit.
 - **Webhooks never arrive**: `GET /api/v1/webhooks/:id/deliveries` shows every
   attempt with its status code or error. Private targets need
   `OUTBOUND_ALLOWED_HOSTS`.

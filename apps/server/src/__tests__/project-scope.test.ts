@@ -176,6 +176,67 @@ describe('several projects on one server', () => {
     const none = await app.inject({ method: 'POST', url: `/api/v1/export?project=${empty.json().data.id}`, headers: auth, payload: { format: 'json', scope: 'all' } });
     expect(none.statusCode).toBe(404);
     expect(none.json().code).toBe('NO_ANALYSIS');
+    // ...and no opportunity to decide on: the same answer, not a server error
+    const decide = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/anything?project=${empty.json().data.id}`, headers: auth, payload: { status: 'accepted' } });
+    expect(decide.statusCode, decide.body).toBe(404);
+    expect(decide.json().code).toBe('NO_ANALYSIS');
+  });
+
+  it('a SARIF export is the opportunities, and says so', async () => {
+    const opportunities = (await opportunityIds(A.id)).length;
+    const sarif = await app.inject({ method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth, payload: { format: 'sarif', scope: 'all' } });
+    expect(sarif.statusCode, sarif.body).toBe(201);
+    expect(sarif.json().data).toMatchObject({ format: 'sarif', scope: 'opportunities', record_count: opportunities });
+    const log = JSON.parse((await get(sarif.json().data.download_url)).body) as { version: string; runs: Array<{ results: unknown[] }> };
+    expect(log.version).toBe('2.1.0');
+    expect(log.runs[0]!.results.length).toBeGreaterThanOrEqual(opportunities);
+
+    for (const scope of ['health', 'findings']) {
+      const refused = await app.inject({ method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth, payload: { format: 'sarif', scope } });
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json().message).toContain('SARIF holds opportunities');
+    }
+  });
+
+  it('exports the system map as CSV a spreadsheet reads as data: quoted, and never as a formula', async () => {
+    const res = await get(`/api/v1/export/graph/csv?project=${A.id}`);
+    expect(res.statusCode, res.body).toBe(200);
+    const [entities, relationships] = res.body.split('\r\n\r\n') as [string, string];
+    expect(entities.split('\r\n')[0]).toBe('kind,id,name,type,qualified_name');
+    expect(relationships.split('\r\n')[0]).toBe('kind,id,source_id,target_id,type');
+    const cells = (row: string) => row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.filter((c) => c !== '').length;
+    for (const row of entities.trim().split('\r\n')) expect(cells(row), row).toBe(5);
+    for (const row of relationships.trim().split('\r\n')) expect(cells(row), row).toBe(5);
+    // No cell opens with a character a spreadsheet takes for a formula
+    for (const row of res.body.split('\r\n')) {
+      for (const cell of row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []) expect(cell.replace(/^"/, '')).not.toMatch(/^[=+\-@]/);
+    }
+  });
+
+  it('a batch takes projects by slug or ID, and records what each analysis found', async () => {
+    const started = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: auth, payload: { projects: [A.slug, B.id, join(tmpdir(), 'recurrsive-no-such-dir')] } });
+    expect(started.statusCode, started.body).toBe(202);
+    const id = started.json().data.batch_id as string;
+    let batch: { status: string; completed_at: string | null; projects: Array<Record<string, unknown>> } | undefined;
+    for (let i = 0; i < 200; i++) {
+      batch = (await get(`/api/v1/batch/status/${id}`)).json().data;
+      if (batch!.completed_at) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(batch!.status).toBe('partial');
+    expect(batch!.projects[0]).toMatchObject({ target: A.slug, status: 'completed', project: { id: A.id, slug: A.slug, name: A.name } });
+    expect(batch!.projects[0]!['opportunities_count']).toBe((await opportunityIds(A.id)).length);
+    expect(batch!.projects[0]!['findings_count']).toBe(((await get(`/api/v1/findings?limit=500&project=${A.id}`)).json().total as number));
+    expect(batch!.projects[1]).toMatchObject({ target: B.id, status: 'completed', project: { id: B.id } });
+    expect(batch!.projects[2]).toMatchObject({ status: 'failed' });
+    expect(batch!.projects[2]).not.toHaveProperty('findings_count');
+    // No project was added for A or B: they were found, not registered again
+    const all = (await get('/api/v1/projects')).json().data as Project[];
+    expect(all.filter((p) => p.repository === dirA)).toHaveLength(1);
+
+    const twice = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: auth, payload: { projects: [A.slug, A.slug] } });
+    expect(twice.statusCode).toBe(400);
+    expect(twice.json().message).toContain('listed more than once');
   });
 
   it('evaluates policies, exports snapshots and searches the selected project', async () => {
@@ -221,6 +282,14 @@ describe('several projects on one server', () => {
     expect(creds.statusCode).toBe(400);
     const moved = await app.inject({ method: 'PUT', url: `/api/v1/projects/${A.id}`, headers: auth, payload: { repository: join(tmpdir(), 'elsewhere') } });
     expect(moved.json().code).toBe('REPOSITORY_ANALYSED');
+    // Editing a project never makes it a second project of a repository that is one already
+    const fresh = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'not yet analysed', repository: join(tmpdir(), 'not-yet-analysed') } });
+    expect(fresh.statusCode, fresh.body).toBe(201);
+    const same = await app.inject({ method: 'PUT', url: `/api/v1/projects/${fresh.json().data.id}`, headers: auth, payload: { repository: dirA } });
+    expect(same.statusCode, same.body).toBe(409);
+    expect(same.json()).toMatchObject({ code: 'PROJECT_EXISTS', project: { id: A.id } });
+    const renamed = await app.inject({ method: 'PUT', url: `/api/v1/projects/${fresh.json().data.id}`, headers: auth, payload: { name: 'renamed' } });
+    expect(renamed.statusCode, renamed.body).toBe(200);
   });
 
   it('deletes a project with everything recorded about it; a server left with one project reads it unnamed', async () => {

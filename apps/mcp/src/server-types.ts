@@ -104,13 +104,13 @@ export interface ServerHealth {
   version: string;
 }
 
-/** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts; the secret is masked). */
+/** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts, `publicWebhook`): `signed` says whether deliveries carry a signature; the secret is never returned. */
 export interface Webhook {
   id: string;
   url: string;
   events: string[];
   active: boolean;
-  secret?: string;
+  signed: boolean;
   created_at: string;
   last_delivery_at?: string;
   delivery_count: number;

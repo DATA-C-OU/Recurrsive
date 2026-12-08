@@ -20,13 +20,13 @@ import { apiGet, apiPost, apiPatch, apiDelete } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, success, error, bold, cyan, green, red, dim, table } from '../output/terminal.js';
 
-/** Webhook as returned by the server (secret is masked). */
+/** Webhook as returned by the server: `signed` says whether deliveries carry a signature; the secret is never returned. */
 interface Webhook {
   id: string;
   url: string;
   events: string[];
   active: boolean;
-  secret?: string;
+  signed: boolean;
   created_at: string;
   last_delivery_at?: string;
   delivery_count: number;
@@ -60,7 +60,7 @@ export function registerWebhooksCommand(program: Command): void {
   // ── webhooks list ──────────────────────────────────────────────────
   hooks
     .command('list')
-    .description('List registered webhooks')
+    .description('List registered webhooks (admin role)')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       let list: Webhook[];
@@ -80,11 +80,12 @@ export function registerWebhooksCommand(program: Command): void {
         return;
       }
       console.log(table(
-        ['ID', 'URL', 'Status', 'Events', 'Deliveries', 'Failures'],
+        ['ID', 'URL', 'Status', 'Signed', 'Events', 'Deliveries', 'Failures'],
         list.map((h) => [
           h.id,
           h.url.length > 40 ? `${h.url.slice(0, 40)}…` : h.url,
           h.active ? green('active') : red('inactive'),
+          h.signed ? 'yes' : dim('no'),
           h.events.join(', '),
           String(h.delivery_count),
           h.failure_count > 0 ? red(String(h.failure_count)) : dim('0'),
@@ -176,7 +177,7 @@ export function registerWebhooksCommand(program: Command): void {
   // ── webhooks deliveries ────────────────────────────────────────────
   hooks
     .command('deliveries <id>')
-    .description('Show the delivery log of a webhook')
+    .description('Show the delivery log of a webhook (admin role)')
     .option('--json', 'Output as JSON')
     .action(async (id: string, opts: { json?: boolean }) => {
       let log: DeliveryLogEntry[];
@@ -211,7 +212,7 @@ export function registerWebhooksCommand(program: Command): void {
   // ── webhooks events ────────────────────────────────────────────────
   hooks
     .command('events')
-    .description('List supported webhook event types')
+    .description('List supported webhook event types (admin role)')
     .action(async () => {
       let events: Array<{ event: string; description: string }>;
       try {

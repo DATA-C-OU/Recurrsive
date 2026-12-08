@@ -233,7 +233,7 @@ export default function ProjectsPage() {
             )}
             <Link href="/batch" className={buttonClass('secondary', 'sm')}>
               <Layers className="h-4 w-4" aria-hidden="true" />
-              Analyse several directories
+              Analyse several
             </Link>
           </>
         ) : undefined

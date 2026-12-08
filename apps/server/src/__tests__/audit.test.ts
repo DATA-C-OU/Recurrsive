@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vites
 // The cap is configurable; pin it for this test before the module loads.
 vi.hoisted(() => {
   process.env['AUDIT_MAX_EVENTS'] = '1000';
+  process.env['AUDIT_MAX_READS'] = '1000';
 });
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import Fastify from 'fastify';
@@ -409,6 +410,33 @@ describe('Audit buffer — circular buffer behaviour', () => {
 
     const buffer = await getAuditBuffer();
     expect(buffer.length).toBeLessThanOrEqual(1000);
+  });
+
+  it('reads never push changes out of the trail', async () => {
+    const changing = Fastify({ logger: false });
+    registerAuditMiddleware(changing);
+    changing.get('/api/v1/opportunities', async (_request, reply) => reply.send({}));
+    changing.patch('/api/v1/opportunities/:id', async (_request, reply) => reply.send({}));
+    changing.get('/api/v1/users', async (_request, reply) => reply.send({}));
+    await changing.ready();
+
+    await changing.inject({ method: 'PATCH', url: '/api/v1/opportunities/op-1' });
+    // More reads than the trail keeps, of two kinds (a plain read, and an admin page being opened)
+    for (let batch = 0; batch < 11; batch++) {
+      await Promise.all(Array.from({ length: 100 }, (_, i) => changing.inject({ method: 'GET', url: i % 2 ? '/api/v1/opportunities' : '/api/v1/users' })));
+    }
+    await changing.close();
+
+    const writes = await getAuditEvents({ action: 'write' });
+    expect(writes.total).toBe(1);
+    expect(writes.events[0]).toMatchObject({ method: 'PATCH', url: '/api/v1/opportunities/op-1' });
+    const all = await getAuditEvents({ limit: 1000 });
+    expect(all.total).toBeLessThanOrEqual(1001);
+    expect(all.total).toBeGreaterThan(900);
+    // The change is the oldest event of all, and still there
+    expect(all.events.some((e) => e.method === 'PATCH')).toBe(true);
+    expect((await getAuditEvents({ action: 'read' })).events.every((e) => e.method === 'GET')).toBe(true);
+    expect((await getAuditStats()).byAction['write']).toBe(1);
   });
 });
 

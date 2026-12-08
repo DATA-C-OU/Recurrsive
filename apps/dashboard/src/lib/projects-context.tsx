@@ -15,8 +15,10 @@ import { useAuth } from '@/lib/auth-context';
 import { projectRefOf } from '@/lib/project-selection';
 
 interface ProjectsValue {
-  /** Every project, most recently analysed first; undefined while loading. */
+  /** Every project, most recently analysed first; undefined while loading, and when loading failed. */
   projects: Project[] | undefined;
+  /** Why the projects could not be loaded, when they could not: never shown as "no projects". */
+  error: unknown;
   /** The project segment of the address (slug or id), or null on workspace pages. */
   currentRef: string | null;
   /** The project the address names: undefined while loading, null when there is none (or no such project). */
@@ -41,22 +43,28 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const pathname = usePathname();
   const [projects, setProjects] = useState<Project[] | undefined>(undefined);
+  const [error, setError] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
     getProjects()
-      .then((list) => { if (!cancelled) setProjects([...list].sort(byRecentAnalysis)); })
-      .catch(() => { if (!cancelled) setProjects([]); }); // pages show their own errors
+      .then((list) => {
+        if (cancelled) return;
+        setProjects([...list].sort(byRecentAnalysis));
+        setError(null);
+      })
+      // A failed load is not an empty workspace: what was loaded before stays, and the failure is told
+      .catch((err: unknown) => { if (!cancelled) setError(err); });
     return () => { cancelled = true; };
   }, [user, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const currentRef = projectRefOf(pathname);
   const value = useMemo<ProjectsValue>(
-    () => ({ projects, currentRef, current: findProject(projects, currentRef), reload }),
-    [projects, currentRef, reload],
+    () => ({ projects, error, currentRef, current: findProject(projects, currentRef), reload }),
+    [projects, error, currentRef, reload],
   );
 
   return <ProjectsContext.Provider value={value}>{children}</ProjectsContext.Provider>;

@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { FolderX } from 'lucide-react';
 import { Page } from '@/components/page';
-import { EmptyState, LoadingState } from '@/components/data-state';
+import { EmptyState, ErrorState, LoadingState } from '@/components/data-state';
 import { findProject, useProjects } from '@/lib/projects-context';
 import { getProjectScope, setProjectScope, subscribeToProjectScope } from '@/lib/project-selection';
 
@@ -22,7 +22,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const ref = decodeURIComponent(params.project);
   const pathname = usePathname();
   const router = useRouter();
-  const { projects } = useProjects();
+  const { projects, error, reload } = useProjects();
   const project = findProject(projects, ref);
   const scope = useSyncExternalStore(subscribeToProjectScope, getProjectScope, () => null);
   // Scope by slug once known (one name for the project in every request), by the URL segment until then
@@ -41,6 +41,13 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     }
   }, [project, ref, pathname, params.project, router]);
 
+  if (project === undefined && error) {
+    return (
+      <Page title="Project">
+        <ErrorState error={error} onRetry={reload} title="Could not load the projects" />
+      </Page>
+    );
+  }
   if (project === null) {
     return (
       <Page title="Project not found">

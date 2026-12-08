@@ -4,7 +4,7 @@
  * Registered projects, their cached analysis results, and batch runs.
  */
 
-import { apiFetch, apiFetchBody, apiFetchPage, apiSend, seg } from './client';
+import { apiFetch, apiFetchPage, apiSend, seg } from './client';
 
 export interface Project {
   id: string;
@@ -35,10 +35,13 @@ export interface ProjectInput {
 }
 
 export interface BatchProject {
-  path: string;
+  /** What was asked for: a project's ID or slug, a git URL, or a directory on the server. */
+  target: string;
+  /** The project it is here, known once its analysis has started. */
+  project?: { id: string; slug: string; name: string };
   status: 'pending' | 'running' | 'completed' | 'failed';
-  started_at?: string;
-  completed_at?: string;
+  started_at?: string | null;
+  completed_at?: string | null;
   error?: string;
   findings_count?: number;
   opportunities_count?: number;
@@ -48,9 +51,8 @@ export interface BatchRun {
   batch_id: string;
   status: 'pending' | 'running' | 'completed' | 'partial' | 'failed';
   projects: BatchProject[];
-  options?: Record<string, unknown>;
   created_at: string;
-  completed_at?: string;
+  completed_at?: string | null;
 }
 
 // ─── Projects ────────────────────────────────────────────────────────────────
@@ -82,7 +84,7 @@ export function getBatchRun(id: string): Promise<BatchRun> {
   return apiFetch<BatchRun>(`/api/v1/batch/status/${seg(id)}`);
 }
 
-/** `POST /api/v1/batch/analyze` — 1 to 10 server-side paths. Answers 202 without an envelope. */
+/** `POST /api/v1/batch/analyze`: 1 to 10 entries, each a project's ID or slug, a git URL, or a directory on the server. */
 export function createBatchRun(projects: string[]): Promise<BatchRun> {
-  return apiFetchBody<BatchRun>('/api/v1/batch/analyze', { method: 'POST', body: { projects } });
+  return apiFetch<BatchRun>('/api/v1/batch/analyze', { method: 'POST', body: { projects } });
 }

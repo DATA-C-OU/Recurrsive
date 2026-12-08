@@ -1,0 +1,217 @@
+/**
+ * The rules accounts keep, on the real server and store: one email one
+ * account (whatever its case), a conflict is a 409 that says why, somebody
+ * can always administer the server, an account that signs in through SSO has
+ * no password, an assertion never takes over or doubles an account, and
+ * deleting an account ends its sessions, revokes its keys and frees its
+ * names.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+import { AccountConflictError, createUser, findOrCreateSSOUser, findUserByEmail, findUserById, listUsers } from '../middleware/users.js';
+import { clearLoginThrottle } from '../middleware/login-throttle.js';
+import { activeSession, startSession } from '../middleware/sessions.js';
+import { store } from '../store.js';
+import type { SSOConfig } from '../sso/saml.js';
+
+let app: FastifyInstance;
+const PASSWORD = 'A-long-enough-passw0rd!';
+/** An operator's token that is no account in the store: it can act on every account. */
+const operator = { authorization: `Bearer ${createToken('accounts-operator', 'admin')}` };
+const as = (token: string) => ({ authorization: `Bearer ${token}` });
+
+async function login(username: string, password = PASSWORD) {
+  clearLoginThrottle();
+  return app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username, password } });
+}
+
+async function tokenOf(username: string): Promise<string> {
+  const res = await login(username);
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().data.token as string;
+}
+
+const put = (id: string, payload: Record<string, unknown>, headers = operator) =>
+  app.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers, payload });
+const del = (id: string, headers = operator) => app.inject({ method: 'DELETE', url: `/api/v1/users/${id}`, headers });
+
+beforeAll(async () => {
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('one email, one account', () => {
+  it('refuses a second account for an email with 409, whatever its case', async () => {
+    const first = await app.inject({
+      method: 'POST', url: '/api/v1/users', headers: operator,
+      payload: { username: 'ada', email: 'Ada.Lovelace@example.com', password: PASSWORD, role: 'viewer' },
+    });
+    expect(first.statusCode, first.body).toBe(201);
+
+    const again = await app.inject({
+      method: 'POST', url: '/api/v1/users', headers: operator,
+      payload: { username: 'ada2', email: 'ada.lovelace@EXAMPLE.com', password: PASSWORD, role: 'viewer' },
+    });
+    expect(again.statusCode, again.body).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
+    // The refused attempt left nothing behind: the username it asked for is still free
+    const retry = await app.inject({
+      method: 'POST', url: '/api/v1/users', headers: operator,
+      payload: { username: 'ada2', email: 'ada2@example.com', password: PASSWORD, role: 'viewer' },
+    });
+    expect(retry.statusCode, retry.body).toBe(201);
+
+    expect((await findUserByEmail('ADA.LOVELACE@example.com'))?.username).toBe('ada');
+    // Signing in by email does not depend on its case either
+    expect((await login('ada.lovelace@example.com')).statusCode).toBe(200);
+  });
+
+  it('answers a taken username or email on update with 409, and changes nothing', async () => {
+    const grace = await createUser({ username: 'grace', email: 'grace@example.com', password: PASSWORD, role: 'viewer' });
+    const name = await put(grace.id, { username: 'ada' });
+    expect(name.statusCode, name.body).toBe(409);
+    expect(name.json()).toMatchObject({ code: 'USERNAME_TAKEN' });
+    const email = await put(grace.id, { email: 'ADA.lovelace@example.com' });
+    expect(email.statusCode, email.body).toBe(409);
+    expect(email.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
+    expect(await findUserById(grace.id)).toMatchObject({ username: 'grace', email: 'grace@example.com' });
+
+    // An account may change the case of its own email
+    const recase = await put(grace.id, { email: 'Grace@Example.com' });
+    expect(recase.statusCode, recase.body).toBe(200);
+    expect((await findUserByEmail('grace@example.com'))?.id).toBe(grace.id);
+  });
+});
+
+describe('somebody can always administer the server', () => {
+  it('refuses to demote, disable or delete the only active admin', async () => {
+    const root = await createUser({ username: 'root', email: 'root@example.com', password: PASSWORD, role: 'admin' });
+    expect((await listUsers()).filter((u) => u.role === 'admin' && u.status === 'active')).toHaveLength(1);
+
+    for (const res of [await put(root.id, { role: 'analyst' }), await put(root.id, { status: 'disabled' }), await del(root.id)]) {
+      expect(res.statusCode, res.body).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'LAST_ADMIN' });
+      expect(res.json().message).toContain('root is the only active admin');
+    }
+    expect(await findUserById(root.id)).toMatchObject({ role: 'admin', status: 'active' });
+
+    // With a second admin, the first can step down
+    const second = await createUser({ username: 'root2', email: 'root2@example.com', password: PASSWORD, role: 'admin' });
+    expect((await put(root.id, { role: 'analyst' })).statusCode).toBe(200);
+    // ...and now the second is the only one
+    expect((await put(second.id, { status: 'disabled' })).json()).toMatchObject({ code: 'LAST_ADMIN' });
+    expect((await put(root.id, { role: 'admin' })).statusCode).toBe(200);
+  });
+
+  it('refuses an admin lowering, disabling or deleting their own account; another admin can', async () => {
+    const root = (await listUsers()).find((u) => u.username === 'root')!;
+    const mine = as(await tokenOf('root'));
+    for (const res of [await put(root.id, { role: 'viewer' }, mine), await put(root.id, { status: 'disabled' }, mine), await del(root.id, mine)]) {
+      expect(res.statusCode, res.body).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'OWN_ACCOUNT' });
+    }
+    // Their own name is theirs to change
+    expect((await put(root.id, { displayName: 'Root' }, mine)).statusCode).toBe(200);
+    // Another admin lowers it
+    expect((await put(root.id, { role: 'viewer' })).statusCode).toBe(200);
+    expect((await put(root.id, { role: 'admin' })).statusCode).toBe(200);
+  });
+});
+
+describe('deleting an account', () => {
+  it('ends its sessions, revokes its API keys and frees its username and email', async () => {
+    const leaver = await createUser({ username: 'leaver', email: 'leaver@example.com', password: PASSWORD, role: 'analyst' });
+    const token = await tokenOf('leaver');
+    const key = (await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers: as(token), payload: { name: 'ci' } })).json().data.key as string;
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { 'x-api-key': key } })).statusCode).toBe(200);
+
+    const res = await del(leaver.id);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ data: { id: leaver.id }, message: 'User deleted' });
+
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: as(token) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { 'x-api-key': key } })).statusCode).toBe(401);
+    expect((await login('leaver')).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/users/${leaver.id}`, headers: operator })).statusCode).toBe(404);
+    expect((await listUsers()).some((u) => u.id === leaver.id)).toBe(false);
+
+    // The same person can be given an account again
+    const back = await app.inject({
+      method: 'POST', url: '/api/v1/users', headers: operator,
+      payload: { username: 'leaver', email: 'leaver@example.com', password: PASSWORD, role: 'viewer' },
+    });
+    expect(back.statusCode, back.body).toBe(201);
+    expect(back.json().data.id).not.toBe(leaver.id);
+    expect((await del('no-such-user')).statusCode).toBe(404);
+  });
+});
+
+describe('accounts that sign in through SSO', () => {
+  const sso = (email: string, provider = 'okta', role: 'admin' | 'analyst' | 'viewer' = 'viewer') =>
+    findOrCreateSSOUser(provider, email, 'Sam', 'L', role, true);
+
+  it('an assertion for a password account\'s email is refused: no second account, no takeover', async () => {
+    const before = (await listUsers()).length;
+    await expect(sso('ADA.lovelace@example.com')).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    await expect(sso('ada.lovelace@example.com')).rejects.toBeInstanceOf(AccountConflictError);
+    expect((await listUsers()).length).toBe(before);
+    expect(await findUserByEmail('ada.lovelace@example.com')).toMatchObject({ username: 'ada', authMethod: 'local' });
+    // The password account still signs in
+    expect((await login('ada')).statusCode).toBe(200);
+  });
+
+  it('an account of one provider is not handed to another', async () => {
+    const first = await sso('sam@example.com', 'okta');
+    expect(first).toMatchObject({ authMethod: 'sso', ssoProvider: 'okta' });
+    await expect(sso('sam@example.com', 'entra')).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    // The same provider finds the same account, whatever case it sends
+    expect((await sso('Sam@Example.com', 'okta'))?.id).toBe(first!.id);
+  });
+
+  it('has no password: none can be set, and none signs it in', async () => {
+    const sam = (await findUserByEmail('sam@example.com'))!;
+    const set = await put(sam.id, { password: PASSWORD });
+    expect(set.statusCode, set.body).toBe(409);
+    expect(set.json()).toMatchObject({ code: 'SSO_ACCOUNT' });
+    const reset = await app.inject({ method: 'PUT', url: `/api/v1/users/${sam.id}/reset-password`, headers: operator, payload: { password: PASSWORD } });
+    expect(reset.statusCode, reset.body).toBe(409);
+    expect(reset.json()).toMatchObject({ code: 'SSO_ACCOUNT' });
+    expect((await login(sam.username, 'SSO_AUTH_ONLY')).statusCode).toBe(401);
+    expect((await login('sam@example.com', PASSWORD)).statusCode).toBe(401);
+  });
+
+  it('deleting a provider is refused while every active admin signs in through it', async () => {
+    const config = {
+      provider: 'okta', displayName: 'Okta', entityId: 'https://idp.example.test/metadata', ssoUrl: 'https://idp.example.test/sso', certificate: 'x',
+      attributeMapping: { userId: 'uid', email: 'email', firstName: 'givenName', lastName: 'sn', role: 'role', groups: 'groups' },
+      autoProvision: true, defaultRole: 'viewer', groupRoleMapping: {}, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } satisfies SSOConfig;
+    await store.set('sso_configs', 'okta', config);
+
+    // Make the SSO account the only active admin
+    const sam = (await findUserByEmail('sam@example.com'))!;
+    await findOrCreateSSOUser('okta', 'sam@example.com', 'Sam', 'L', 'admin', true);
+    const passwordAdmins = (await listUsers()).filter((u) => u.role === 'admin' && u.status === 'active' && u.authMethod === 'local');
+    for (const u of passwordAdmins) expect((await put(u.id, { role: 'analyst' })).statusCode).toBe(200);
+
+    const refused = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: operator });
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'LAST_ADMIN' });
+    expect(await store.has('sso_configs', 'okta')).toBe(true);
+
+    // With an admin who signs in with a password, it goes, and its sessions end
+    expect((await put(passwordAdmins[0]!.id, { role: 'admin' })).statusCode).toBe(200);
+    const session = await startSession({ id: sam.id, role: 'admin', username: sam.username }, undefined, 'sso', 'okta');
+    expect(await activeSession(session.id)).not.toBeNull();
+    const gone = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: operator });
+    expect(gone.statusCode, gone.body).toBe(204);
+    expect(await activeSession(session.id)).toBeNull();
+  });
+});

@@ -17,7 +17,7 @@ import { authMiddleware, issueSessionToken } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import { store } from '../store.js';
 import * as S from '../schemas.js';
-import { createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
+import { AccountConflictError, createUser, findUserByEmail, findUserByUsername } from '../middleware/users.js';
 
 const logger = createLogger({ context: { component: 'server:routes:invites' } });
 
@@ -132,7 +132,7 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     // Check for existing pending invite for this email
     const allInvites = await store.all<Invite>(INVITES_TABLE);
     const existingInvite = allInvites.find(
-      (i) => i.email === email && i.status === 'pending',
+      (i) => i.email.toLowerCase() === email.toLowerCase() && i.status === 'pending',
     );
     if (existingInvite) {
       return reply.status(409).send({
@@ -360,10 +360,12 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
-      return reply.status(500).send({
-        error: 'Internal Server Error',
-        message: err instanceof Error ? err.message : 'Failed to create user',
-      });
+      // The username or the email was taken between the invite and now
+      if (err instanceof AccountConflictError) {
+        return reply.status(409).send({ error: 'Conflict', message: err.message, code: err.code });
+      }
+      logger.error('Failed to create the invited user', { error: err });
+      return reply.status(500).send({ error: 'Internal Server Error', message: 'Failed to create user.' });
     }
   });
 }

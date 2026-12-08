@@ -18,6 +18,19 @@ its owner as the owner is now: never above the owner's current role, and not
 at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
 Unknown fields are rejected with `400 { error, message }`.
 
+Sign-in limits password guessing: failed attempts are counted over 15 minutes
+(5 for one account from one address, 20 for one account, 20 from one address),
+and past a limit `POST /api/v1/auth/login` answers
+`429 { code: 'LOGIN_THROTTLED' }` with `Retry-After`. Accounts (admin):
+a change the accounts do not allow answers `409` with a `code`:
+`USERNAME_TAKEN`, `EMAIL_TAKEN` (one email is one account, whatever its
+case), `LAST_ADMIN` (the only active admin cannot be demoted, disabled or
+deleted), `OWN_ACCOUNT` (nobody lowers or deletes their own account) or
+`SSO_ACCOUNT` (an account that signs in through SSO has no password).
+`DELETE /api/v1/users/:id` deletes the account: its sessions end, its API keys
+are revoked, its username and email are free; `PUT` with
+`{ status: 'disabled' }` keeps it and stops it signing in.
+
 Projects: the server keeps every analysed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
 results take `?project=<id or slug>`. Without it, a server with one project
@@ -30,6 +43,17 @@ with the `project` it belongs to; one branch of a repository is its own project.
 gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
+
+Batches: `POST /api/v1/batch/analyze` with `{ projects: [...] }` (1 to 10, each
+a project's ID or slug, a git URL, or a directory on the server) answers `202`
+with the batch; `GET /api/v1/batch/status/:id` gives, per entry, its `target`
+(what was asked for), the `project` it is, its status, and the
+`findings_count` and `opportunities_count` of its analysis.
+
+Comparing runs: `GET /api/v1/analysis/compare?baseline=<run id>` compares the
+project's latest successful run with an earlier successful one (default: the
+previous): each run's counts, `finding_delta` and `opportunity_delta`. Counts
+only: which opportunity was fixed or came back is told by the outcomes.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, analyzers?, reanalyze? }`
 reports on one project (`projectId` is its id or slug, required); `schedule` is a
@@ -128,8 +152,10 @@ error? }`. A failed step never fails the analysis.
 Real-time progress: a WebSocket at `/ws` streams `analysis:*` and
 `opportunity:updated` events.
 
-Outbound webhooks (`/api/v1/webhooks`) deliver the events listed by
-`GET /api/v1/webhooks/events`. Payloads are signed with HMAC-SHA256
+Outbound webhooks (`/api/v1/webhooks`, admin: an address often carries a
+token) deliver the events listed by `GET /api/v1/webhooks/events`. A
+registration is returned with `signed` (whether deliveries carry a signature),
+never with its secret. Payloads are signed with HMAC-SHA256
 (`X-Recurrsive-Signature: sha256=<hex>` over the raw body) when the webhook has a
 secret. Each carries `X-Recurrsive-Event` and a delivery ID
 (`X-Recurrsive-Delivery`) that stays the same across retries.

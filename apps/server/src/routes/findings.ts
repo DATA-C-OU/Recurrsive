@@ -163,48 +163,6 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     }
   });
 
-  // ── GET /api/v1/findings/page ──────────────────────────────────────────
-  // Dashboard findings page — returns findings with severity stats.
-  // Maps core Finding objects to the FindingsPageItem shape.
-
-  app.get('/api/v1/findings/page', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const state = await projectState(request);
-    try {
-      const cache = state.getAnalysisCache();
-      if (!cache) {
-        return sendNoAnalysis(reply);
-      }
-
-      const { findings } = cache;
-
-      const items = findings.map((f) => ({
-        id: f.id,
-        title: f.title,
-        severity: f.severity,
-        category: f.category,
-        status: 'open' as const,
-        assignee: '',
-        created_at: f.created_at ?? cache.analyzedAt,
-      }));
-
-      const stats = {
-        total: findings.length,
-        critical: findings.filter((f) => f.severity === 'critical').length,
-        high: findings.filter((f) => f.severity === 'high').length,
-        medium: findings.filter((f) => f.severity === 'medium').length,
-        low: findings.filter((f) => f.severity === 'low').length,
-      };
-
-      return reply.status(200).send({ data: { findings: items, stats } });
-    } catch (err) {
-      logger.error('Failed to generate findings page', { error: err });
-      return reply.status(500).send({
-        error: 'Internal server error',
-        message: 'Failed to generate findings page data.',
-      });
-    }
-  });
-
   /**
    * GET /api/v1/findings/categories
    *

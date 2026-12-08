@@ -1,8 +1,10 @@
 /**
  * @module @recurrsive/server/routes/batch
  *
- * Batch analysis routes for submitting multiple projects for sequential
- * analysis and tracking their status.
+ * Batch analysis: several projects analysed one after another in one run.
+ * Each entry names a project here (its ID or slug), a git URL, or a
+ * directory on the server; each is analysed exactly as a single analysis
+ * of it would be, and becomes or stays its own project.
  *
  * @packageDocumentation
  */
@@ -10,6 +12,7 @@
 import type { FastifyInstance } from 'fastify';
 import { store } from '../store.js';
 import { projects } from '../project-states.js';
+import { findProject, isGitUrl } from '../project-records.js';
 import { createLogger, generateId } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -25,8 +28,10 @@ export type BatchStatus = 'pending' | 'running' | 'completed' | 'partial' | 'fai
 
 /** A single project entry within a batch. */
 export interface BatchProject {
-  /** Filesystem path to the project. */
-  path: string;
+  /** What was asked for: a project's ID or slug, a git URL, or a directory on the server. */
+  target: string;
+  /** The project it is here, known once its analysis has started. */
+  project?: { id: string; slug: string; name: string };
   /** Current analysis status. */
   status: ProjectStatus;
   /** ISO timestamp of when analysis started (null if pending). */
@@ -35,6 +40,9 @@ export interface BatchProject {
   completed_at: string | null;
   /** Error message if analysis failed. */
   error?: string;
+  /** What the completed analysis found. */
+  findings_count?: number;
+  opportunities_count?: number;
 }
 
 /** A batch analysis run. */
@@ -45,8 +53,6 @@ export interface BatchRun {
   status: BatchStatus;
   /** Projects in the batch with individual status. */
   projects: BatchProject[];
-  /** Analysis options passed at submission time. */
-  options: Record<string, unknown>;
   /** ISO timestamp of when the batch was submitted. */
   created_at: string;
   /** ISO timestamp of when the batch completed (null if still running). */
@@ -59,6 +65,9 @@ export interface BatchRun {
 
 const MAX_HISTORY = 50;
 
+/** Projects one batch may hold. */
+const MAX_PROJECTS = 10;
+
 /** Unique for good: a count would hand out an ID again once old batches are trimmed. */
 function generateBatchId(): string {
   return `batch_${generateId()}`;
@@ -68,15 +77,8 @@ const batchLogger = createLogger({ context: { component: 'server:routes:batch' }
 
 
 /**
- * Run real sequential analysis on each project in a batch.
- *
- * For each project:
- * 1. Validate the path
- * 2. Initialize a fresh server state for that project
- * 3. Run the full analysis pipeline
- * 4. Update per-project status in the store
- *
- * After all projects complete, set the final batch status.
+ * Analyse each entry of a batch in turn, recording its status as it goes,
+ * then set the batch's final status.
  */
 async function runBatchAnalysis(batchId: string): Promise<void> {
   const batch = await store.get<BatchRun>('batches', batchId);
@@ -97,26 +99,39 @@ async function runBatchAnalysis(batchId: string): Promise<void> {
     await store.set<BatchRun>('batches', batchId, currentBatch);
 
     try {
-      // Same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
-      const started = await projects.start({ path: project.path, trigger: 'batch' });
+      // A project here is analysed from its repository and branch; anything else is a git URL or a server directory.
+      // Then the same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
+      const record = await findProject(project.target);
+      const repository = record?.repository ?? project.target;
+      const started = await projects.start({
+        ...(isGitUrl(repository) ? { gitUrl: repository, branch: record?.branch ?? null } : { path: repository }),
+        trigger: 'batch',
+      });
+      project.project = { id: started.project.id, slug: started.project.slug, name: started.project.name };
+      await store.set<BatchRun>('batches', batchId, currentBatch);
       await started.done;
       const status = started.state.getAnalysisStatus();
       if (status.phase === 'error') throw new Error(status.error ?? 'Analysis failed');
 
-      // Mark success
+      // Mark success, with what the analysis found
+      const cache = started.state.getAnalysisCache();
       const afterBatch = await store.get<BatchRun>('batches', batchId);
       if (!afterBatch) return;
       const afterProject = afterBatch.projects[i];
       if (afterProject) {
         afterProject.status = 'completed';
         afterProject.completed_at = new Date().toISOString();
+        if (cache) {
+          afterProject.findings_count = cache.findings.length;
+          afterProject.opportunities_count = cache.opportunities.length;
+        }
         await store.set<BatchRun>('batches', batchId, afterBatch);
       }
 
-      batchLogger.info(`Batch ${batchId}: project "${project.path}" completed`);
+      batchLogger.info(`Batch ${batchId}: "${project.target}" completed`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      batchLogger.error(`Batch ${batchId}: project "${project.path}" failed: ${message}`);
+      batchLogger.error(`Batch ${batchId}: "${project.target}" failed: ${message}`);
 
       const afterBatch = await store.get<BatchRun>('batches', batchId);
       if (!afterBatch) return;
@@ -155,118 +170,60 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/batch/analyze
    *
-   * Submit a batch of project paths for sequential analysis.
+   * Submit up to 10 projects for analysis one after another.
    *
    * Body:
-   * - projects: string[] — non-empty array of filesystem paths (max 10)
-   * - options: Record<string, unknown> (optional)
+   * - projects: string[] (each a project's ID or slug, a git URL, or a directory on the server)
    */
-  app.post<{
-    Body: {
-      projects: string[];
-      options?: Record<string, unknown>;
-    };
-  }>('/api/v1/batch/analyze', {
+  app.post<{ Body: { projects: string[] } }>('/api/v1/batch/analyze', {
     preHandler: [authMiddleware],
     schema: {
       body: {
         type: 'object',
         required: ['projects'],
+        additionalProperties: false,
         properties: {
           projects: {
             type: 'array',
-            items: { type: 'string', minLength: 1 },
+            items: { type: 'string', minLength: 1, maxLength: 4096 },
             minItems: 1,
-            maxItems: 10,
+            maxItems: MAX_PROJECTS,
           },
-          options: { type: 'object' },
         },
       },
     },
   }, async (request, reply) => {
-    const body = request.body as Record<string, unknown> | null;
-
-    if (!body || typeof body !== 'object') {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'Request body must be a JSON object.',
-      });
+    const targets = request.body.projects.map((t) => t.trim());
+    const blank = targets.findIndex((t) => t === '');
+    if (blank !== -1) {
+      return reply.status(400).send({ error: 'Invalid request', message: `projects[${blank}] must be a non-empty string.` });
     }
-
-    const projects = body['projects'];
-    const options = (body['options'] as Record<string, unknown>) ?? {};
-
-    // Validate projects field
-    if (!Array.isArray(projects)) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'projects must be an array of file paths.',
-      });
-    }
-
-    if (projects.length === 0) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'projects array must not be empty.',
-      });
-    }
-
-    if (projects.length > 10) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: `Too many projects: ${projects.length}. Maximum is 10.`,
-      });
-    }
-
-    // Validate each project is a non-empty string
-    for (let i = 0; i < projects.length; i++) {
-      if (typeof projects[i] !== 'string' || (projects[i] as string).trim() === '') {
-        return reply.status(400).send({
-          error: 'Invalid request',
-          message: `projects[${i}] must be a non-empty string.`,
-        });
-      }
+    // The same project twice in one run would only analyse it twice
+    const repeated = targets.find((t, i) => targets.indexOf(t) !== i);
+    if (repeated) {
+      return reply.status(400).send({ error: 'Invalid request', message: `"${repeated}" is listed more than once.` });
     }
 
     const batchId = generateBatchId();
-    const now = new Date().toISOString();
-
     const batchRun: BatchRun = {
       batch_id: batchId,
       status: 'pending',
-      projects: projects.map((path) => ({
-        path: path as string,
-        status: 'pending' as ProjectStatus,
-        started_at: null,
-        completed_at: null,
-      })),
-      options,
-      created_at: now,
+      projects: targets.map((target) => ({ target, status: 'pending' as ProjectStatus, started_at: null, completed_at: null })),
+      created_at: new Date().toISOString(),
       completed_at: null,
     };
 
     await store.set<BatchRun>('batches', batchId, batchRun);
-
-    // Enforce max history
     await store.trim('batches', MAX_HISTORY);
 
-    // Start real batch analysis asynchronously (runs in background)
-    // Use setImmediate to ensure the response is sent before analysis starts
+    // Answer first; the analyses run in the background
     setImmediate(() => {
       runBatchAnalysis(batchId).catch((err) => {
         batchLogger.error(`Batch ${batchId} failed: ${err instanceof Error ? err.message : String(err)}`);
       });
     });
 
-    // Return the initial batch state immediately
-    return reply.status(202).send({
-      batch_id: batchId,
-      status: 'pending',
-      projects: batchRun.projects.map((p) => ({
-        path: p.path,
-        status: p.status,
-      })),
-    });
+    return reply.status(202).send({ data: batchRun });
   });
 
   /**

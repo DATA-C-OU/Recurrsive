@@ -27,7 +27,14 @@ services:
     ports:
       - "127.0.0.1:5432:5432"  # never expose the database publicly
     volumes:
-      - pgdata:/var/lib/postgresql
+      # The image keeps its data in /var/lib/postgresql/data (and declares that path a volume):
+      # mounting the directory above it would leave the data in an anonymous volume, lost when the container is recreated
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recurrsive -d recurrsive"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
 
   # ── Recurrsive API Server ──────────────────────────────────────────────────
@@ -36,7 +43,8 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
       # Knowledge graphs: one SQLite file per project, in graphs/ next to this path (persistent volume)

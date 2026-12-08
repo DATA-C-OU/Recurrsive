@@ -1091,9 +1091,7 @@ export class ServerState {
    */
   private assertInitialized(): void {
     if (!this.isInitialized()) {
-      throw new Error(
-        'Server not initialized. Call POST /api/v1/analyze with a project path first.',
-      );
+      throw new Error('This project has not been analysed yet.');
     }
   }
 }

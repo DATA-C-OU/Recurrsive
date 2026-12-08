@@ -4,32 +4,41 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ChevronRight, Layers } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
-import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { DataView, EmptyState, ErrorState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { createBatchRun, getBatchHistory } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
+import { useProjects } from "@/lib/projects-context";
 import { formatDateTime } from "@/lib/format";
 
 const MAX_PROJECTS = 10;
 
 function NewBatchForm({ onCreated }: { onCreated: () => void }) {
-  const [paths, setPaths] = useState("");
+  const { projects, error: projectsError, reload: reloadProjects } = useProjects();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [others, setOthers] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const list = paths
+  const extra = others
     .split("\n")
     .map((p) => p.trim())
     .filter(Boolean);
+  const count = chosen.length + extra.length;
+
+  function toggle(id: string) {
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await createBatchRun(list);
-      setPaths("");
+      await createBatchRun([...chosen, ...extra]);
+      setChosen([]);
+      setOthers("");
       onCreated();
     } catch (err) {
       setError(errorMessage(err));
@@ -39,25 +48,63 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Section title="New batch" description={`Analyse up to ${MAX_PROJECTS} repositories (paths on the API server), one per line.`}>
-      <form onSubmit={submit} className="space-y-3">
+    <Section title="New batch" description={`Analyse up to ${MAX_PROJECTS} projects one after another.`}>
+      <form onSubmit={submit} className="space-y-4">
+        {!projects && Boolean(projectsError) && <ErrorState error={projectsError} onRetry={reloadProjects} title="Could not load the projects" />}
+        {projects && projects.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+              <span>Projects</span>
+              <button
+                type="button"
+                onClick={() => setChosen(chosen.length === projects.length ? [] : projects.map((p) => p.id))}
+                className="text-blue-200 underline underline-offset-2"
+              >
+                {chosen.length === projects.length ? "Clear" : "Select all"}
+              </button>
+            </legend>
+            <ul className="divide-y divide-white/5 rounded-lg border border-white/10">
+              {projects.map((p) => (
+                <li key={p.id}>
+                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm hover:bg-white/[0.03]">
+                    <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span className="min-w-0 text-text-primary">
+                      {p.name}
+                      <span className="block break-all text-xs text-text-secondary">
+                        {p.repository}
+                        {p.branch ? ` · ${p.branch}` : ""}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
         <label className="block text-xs text-text-secondary">
-          <span className="sr-only">Repository paths</span>
+          <span className="mb-1 block">
+            {projects && projects.length > 0 ? "Other repositories (optional)" : "Repositories"}: git URLs, or directories on the API server, one per line. Each becomes a project.
+          </span>
           <textarea
-            value={paths}
-            onChange={(e) => setPaths(e.target.value)}
-            rows={4}
-            placeholder={"/app/repos/service-a\n/app/repos/service-b"}
+            value={others}
+            onChange={(e) => setOthers(e.target.value)}
+            rows={3}
+            placeholder={"https://github.com/org/service-a\nhttps://github.com/org/service-b"}
             className={inputClass}
           />
         </label>
+        {count > MAX_PROJECTS && (
+          <p role="alert" className="text-sm text-red-200">
+            {count} chosen: a batch holds at most {MAX_PROJECTS}.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-red-200">
             {error}
           </p>
         )}
-        <button type="submit" disabled={saving || list.length === 0 || list.length > MAX_PROJECTS} className={buttonClass("primary")}>
-          {saving ? "Starting…" : `Start batch (${list.length})`}
+        <button type="submit" disabled={saving || count === 0 || count > MAX_PROJECTS} className={buttonClass("primary")}>
+          {saving ? "Starting…" : `Start batch (${count})`}
         </button>
       </form>
     </Section>
@@ -69,7 +116,7 @@ export default function BatchPage() {
   const history = useApi(() => getBatchHistory(), []);
 
   return (
-    <Page title="Batch analysis" subtitle="Analyse several repositories in one run">
+    <Page title="Batch analysis" subtitle="Analyse several projects in one run">
       {hasRole(user?.role, "analyst") && <NewBatchForm onCreated={history.reload} />}
       <DataView
         state={history}
@@ -93,7 +140,7 @@ export default function BatchPage() {
                         {b.batch_id} · {b.status}
                       </p>
                       <p className="mt-0.5 text-xs text-text-secondary">
-                        {b.projects.length} repositories · {done} completed · {failed} failed · started {formatDateTime(b.created_at)}
+                        {b.projects.length} project{b.projects.length === 1 ? "" : "s"} · {done} completed · {failed} failed · started {formatDateTime(b.created_at)}
                       </p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
