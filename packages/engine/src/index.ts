@@ -18,7 +18,7 @@ export type { AnalyzeOptions, AnalysisRun, PipelineStage } from './pipeline.js';
 export { factsToGraph, entityId } from './graph.js';
 export type { GraphData } from './graph.js';
 export {
-  scoreFindings, healthIndex, dimensionScore, maturityLevel,
+  scoreFindings, healthIndex, healthOfPoints, dimensionScore, maturityLevel,
   HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_HEALTH_POINTS, HEALTH_INDEX_EXPLANATION,
 } from './health.js';
 export type { DimensionHealth, HealthCoverage, HealthIndex, MaturityLevel } from './health.js';

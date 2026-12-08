@@ -167,6 +167,14 @@ they remain in the git history.
   and `createReadOnlyGraphClient`, which returned the same writable client.
   Every name a package README lists as an export is now held to the
   package's real exports by a test.
+- The brief of an analysis is written from the model's first answer. On
+  projects with more than a few opportunities every first answer had been
+  rejected by the figure guard, because the model added health points
+  together to say what would move the index most; the second answer was
+  accepted at twice the tokens, and one failed in production. The input now
+  gives, with each opportunity, the index the analysis would have without
+  its findings, computed by the engine. Measured with the real model on two
+  projects: 0 of 8 first answers accepted before, 8 of 8 after.
 - An outcome compares two analyses made by the same rule. Each opportunity
   keeps what its rule said it detects; where that changed between two runs,
   what the rule finds is reopened without being called a regression, what

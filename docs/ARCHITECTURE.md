@@ -268,7 +268,16 @@ findings add, each explanation's summary and findings check, the decided ones
 counted, and the health index with the previous one. The brief says where to
 start (an order that differs from the rank says why), which opportunities look
 like noise here, and what drives the health index. It may name only the open
-opportunities it was given.
+opportunities it was given. Every figure it may write is in its input, and
+the one its last question calls for is computed by the engine and given with
+each opportunity: the index the analysis would have without that
+opportunity's findings ("health points 40 (index 37 without them)"). Before
+that was given, the model answered the question by adding health points
+together, and the figure guard rejected the sum: on WeRhythm and chatbot-ui
+8 of 8 first answers were rejected (the second was accepted, at twice the
+tokens; in production one second answer failed too, and that analysis had
+no brief). With it, and told that a figure worked out from the ones given
+is not one of them, 8 of 8 first answers were accepted on both.
 
 The code shown for a location is the whole construct the rule found: the call
 with all its arguments, the function, the import statement, the dependency's
