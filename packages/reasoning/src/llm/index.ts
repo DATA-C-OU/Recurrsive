@@ -12,6 +12,8 @@ export type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from
 export { OpenAIAdapter } from './openai-adapter.js';
 export type { OpenAIAdapterConfig } from './openai-adapter.js';
 export { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.js';
+export { TokenBudgetAdapter, TokenBudgetSpentError, withTokenBudget } from './budget.js';
+export type { TokenBudget } from './budget.js';
 
 /** The model used for a provider when RECURRSIVE_LLM_MODEL names none. */
 export function defaultLLMModel(provider: string): string {

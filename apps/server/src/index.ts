@@ -23,6 +23,7 @@ import { redactRequestUrl, registerAuditMiddleware } from './middleware/audit.js
 import { optionalAuth } from './middleware/auth.js';
 import { registerAccessControl } from './middleware/access.js';
 import { assertSecureConfig } from './config/security.js';
+import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
 import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
 
@@ -108,8 +109,9 @@ function limitFromEnv(name: string, fallback: number): number {
 }
 
 export async function createServer(options?: ServerOptions): Promise<FastifyInstance> {
-  // Refuse to start in production with default or weak secrets.
+  // Refuse to start in production with default or weak secrets, and anywhere with a limit that is not a number
   assertSecureConfig();
+  assertLimits();
 
   const app = Fastify({
     logger: options?.logger === false ? false : {

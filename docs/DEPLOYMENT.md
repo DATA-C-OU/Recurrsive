@@ -64,6 +64,11 @@ Set them in the service environment:
   or has a default one (the user name, `password`, `changeme`);
 - `CORS_ORIGIN` is unset or `*`.
 
+In every environment the server refuses to start when one of its limits
+(`RECURRSIVE_LLM_DAILY_TOKENS`) is set to something other than a whole number
+at or above its minimum, naming it: a limit nobody chose never applies
+silently. Unset, each has its default (`.env.example`).
+
 ## Accounts and sign-in
 
 - Password guessing is limited. Failed sign-ins are counted over 15 minutes:
@@ -225,7 +230,9 @@ What holds state, and what a restore needs:
 - Optional: `RECURRSIVE_LLM_API_KEY` for the model's reasoning (explanations
   and the brief of each analysis; Claude by default, `RECURRSIVE_LLM_PROVIDER`
   and `RECURRSIVE_LLM_MODEL` to change it), `SLACK_WEBHOOK_URL` for
-  notifications.
+  notifications. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
+  per UTC day (default 3,000,000; 0 for no limit); while the analysis setting
+  `enable_reasoning` is off, only an admin can ask for it in an analysis.
 - Checking a deployment with scripts: give them an account of their own
   (an admin created for the purpose), not a person's. Recurrsive's own
   production keeps that account's credentials as `VERIFY_USER` and

@@ -9,7 +9,8 @@
 import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
 import { projects, projectState, HttpError } from '../project-states.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, type AuthUser } from '../middleware/auth.js';
+import { reasoningRequestRefusal } from '../analysis-settings.js';
 
 interface AnalyzeBody {
   path?: string;
@@ -32,7 +33,9 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
    * or an allowed local path. Answers 202 once the analysis has started, with
    * the project it belongs to; progress comes over WebSocket and
    * GET /api/v1/analysis/status?project=<id>. One analysis runs at a time: a
-   * second request gets 409.
+   * second request gets 409. `include_reasoning: true` spends on the model:
+   * it is refused (403) while the analysis setting `enable_reasoning` is off,
+   * unless an admin asks; `false` is always accepted.
    */
   app.post<{ Body: AnalyzeBody }>('/api/v1/analyze', {
     preHandler: [authMiddleware],
@@ -45,12 +48,14 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
           gitUrl: { type: 'string', minLength: 1, maxLength: 2048 },
           branch: { type: 'string', minLength: 1, maxLength: 255 },
           analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50 },
-          include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning)' },
+          include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning). true is refused (403) while that setting is off, unless an admin asks' },
         },
       },
     },
   }, async (request, reply) => {
     const { path, gitUrl, branch, analyzers, include_reasoning } = request.body;
+    const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role);
+    if (refusal) return reply.status(403).send({ error: 'Forbidden', message: refusal, code: 'REASONING_OFF' });
     try {
       const started = await projects.start({
         ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),

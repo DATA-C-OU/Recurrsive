@@ -161,6 +161,16 @@ present in its input, an explanation must read each shown location exactly
 once, and a brief must name only open opportunities; a rejected answer gets one
 more try, told why.
 
+Every call of the step goes through the adapter it is given, so a spending
+limit is an adapter too (`withTokenBudget`): it is checked before each call,
+and once the tokens it was given are used up every further call is refused
+before it reaches the provider (calls already on their way finish). The step
+then holds no debate, the brief is not written, and the run's record says why.
+The server gives it what is left of the day's budget
+(`RECURRSIVE_LLM_DAILY_TOKENS`, `model-budget.ts`), counted from the tokens
+the analysis history records, so the count needs no store of its own and
+survives a restart.
+
 Each explanation and brief carries the SHA-256 of its input. A later run reuses
 it while the input is unchanged (the model is not asked again) and drops it
 once the input changes, even when the step is off, so nothing describes code or
