@@ -223,99 +223,145 @@ export function manifestEntries(dir: string, json: Record<string, unknown>, path
   return { ...(Object.keys(entries).length > 0 ? { entries } : {}), ...(bins.length > 0 ? { bins } : {}) };
 }
 
-export function extractPackages(files: InventoryEntry[]): PackageFact[] {
-  const byPath = new Map(files.map((f) => [f.path, f]));
-  const lockfiles = new Map<string, string[]>();
-  for (const f of files) {
-    const base = posix.basename(f.path);
-    if (LOCKFILES[base]) lockfiles.set(dirOf(f.path), [...(lockfiles.get(dirOf(f.path)) ?? []), base]);
-  }
-  const pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
-  const lockedByLockfile = new Map<string, LockedPackage[]>();
-  const lockedIn = (lockfile: string | undefined): LockedPackage[] => {
-    if (!lockfile) return [];
-    if (!lockedByLockfile.has(lockfile)) {
-      const content = byPath.get(lockfile)?.content;
-      lockedByLockfile.set(lockfile, content === undefined ? [] : lockedPackages(lockfile, content));
+/** A manifest's file, with its content read. */
+type ManifestFile = InventoryEntry & { content: string };
+
+/**
+ * The package manifests of a repository, each read as its ecosystem writes
+ * it: what it declares, where, and the lockfile that pins it.
+ */
+class Manifests {
+  private readonly byPath: Map<string, InventoryEntry>;
+  private readonly paths: Set<string>;
+  private readonly lockfiles = new Map<string, string[]>();
+  private readonly pnpmWorkspaceDirs: Set<string>;
+  private readonly lockedByLockfile = new Map<string, LockedPackage[]>();
+
+  constructor(private readonly files: readonly InventoryEntry[]) {
+    this.byPath = new Map(files.map((f) => [f.path, f]));
+    this.paths = new Set(files.map((f) => f.path));
+    for (const f of files) {
+      const base = posix.basename(f.path);
+      if (LOCKFILES[base]) this.lockfiles.set(dirOf(f.path), [...(this.lockfiles.get(dirOf(f.path)) ?? []), base]);
     }
-    return lockedByLockfile.get(lockfile)!;
-  };
-  const peersIn = (lockfile: string | undefined): Map<string, Set<string>> => {
+    this.pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
+  }
+
+  all(): PackageFact[] {
+    const out: PackageFact[] = [];
+    for (const f of this.files) {
+      if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined) continue;
+      const fact = this.read({ ...f, content: f.content });
+      if (fact) out.push(fact);
+    }
+    return out;
+  }
+
+  /** The manifest a file is, read; null when it is none, or cannot be read. */
+  private read(f: ManifestFile): PackageFact | null {
+    const base = posix.basename(f.path);
+    if (base === 'package.json') return this.npm(f);
+    if (base === 'pyproject.toml') return this.pyproject(f);
+    if (base === 'go.mod') return this.goModule(f);
+    // A pyproject.toml beside it is the manifest: the requirements file then only repeats it
+    if (/^requirements(-[a-z]+)?\.txt$/.test(base) && !this.byPath.has(posix.join(dirOf(f.path), 'pyproject.toml'))) return this.requirements(f);
+    return null;
+  }
+
+  /** What a lockfile pins, read once. */
+  private lockedIn(lockfile: string | undefined): LockedPackage[] {
+    if (!lockfile) return [];
+    if (!this.lockedByLockfile.has(lockfile)) {
+      const content = this.byPath.get(lockfile)?.content;
+      this.lockedByLockfile.set(lockfile, content === undefined ? [] : lockedPackages(lockfile, content));
+    }
+    return this.lockedByLockfile.get(lockfile)!;
+  }
+
+  /** The peers each locked package asks for. */
+  private peersIn(lockfile: string | undefined): Map<string, Set<string>> {
     const peers = new Map<string, Set<string>>();
-    for (const pkg of lockedIn(lockfile)) {
+    for (const pkg of this.lockedIn(lockfile)) {
       if (Object.keys(pkg.peers).length > 0) peers.set(pkg.name, new Set([...(peers.get(pkg.name) ?? []), ...Object.keys(pkg.peers)]));
     }
     return peers;
-  };
-  const out: PackageFact[] = [];
-  const paths = new Set(files.map((f) => f.path));
-
-  for (const f of files) {
-    const base = posix.basename(f.path);
-    const dir = dirOf(f.path);
-    if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined) continue;
-    if (base === 'package.json') {
-      let json: Record<string, unknown>;
-      try {
-        json = JSON.parse(f.content) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      const lockfile = lockfileFor(dir, 'npm', lockfiles);
-      const dependencies = record(json['dependencies']);
-      const devDependencies = record(json['devDependencies']);
-      out.push({
-        manifest: f.path, dir, ecosystem: 'npm',
-        ...(typeof json['name'] === 'string' ? { name: json['name'] } : {}),
-        ...(typeof json['version'] === 'string' ? { version: json['version'] } : {}),
-        private: json['private'] === true,
-        dependencies,
-        devDependencies,
-        peerDependencies: record(json['peerDependencies']),
-        dependencyLines: packageJsonDependencyLines(f.content),
-        scripts: record(json['scripts']),
-        isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
-        ...manifestEntries(dir, json, paths),
-        ...withLock(lockfile),
-        ...requiredAsPeer({ ...devDependencies, ...dependencies }, peersIn(lockfile)),
-        ...peerConstraintsOn({ ...devDependencies, ...dependencies }, lockedIn(lockfile)),
-      });
-    } else if (base === 'pyproject.toml') {
-      const p = parsePyproject(f.content);
-      out.push({
-        manifest: f.path, dir, ecosystem: 'pypi', ...(p.name ? { name: p.name } : {}), ...(p.version ? { version: p.version } : {}),
-        private: false, dependencies: p.deps, devDependencies: p.dev, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
-        dependencyLines: declarationLines(f.content, [...Object.keys(p.deps), ...Object.keys(p.dev)]),
-        ...withLock(lockfileFor(dir, 'pypi', lockfiles)),
-      });
-    } else if (/^requirements(-[a-z]+)?\.txt$/.test(base) && !byPath.has(posix.join(dir, 'pyproject.toml'))) {
-      const deps: Record<string, string> = {};
-      for (const line of f.content.split('\n')) {
-        const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*([=<>!~][^#;]*)?/.exec(line);
-        if (m?.[1] && !line.trim().startsWith('#') && !line.trim().startsWith('-')) deps[m[1].toLowerCase()] = m[3]?.trim() || '*';
-      }
-      const pinned = Object.values(deps).length > 0 && Object.values(deps).every((v) => v.startsWith('=='));
-      out.push({
-        manifest: f.path, dir, ecosystem: 'pypi', private: false,
-        dependencies: base === 'requirements.txt' ? deps : {}, devDependencies: base === 'requirements.txt' ? {} : deps,
-        peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
-        dependencyLines: declarationLines(f.content, Object.keys(deps)),
-        // Fully pinned requirements act as their own lock.
-        ...withLock(lockfileFor(dir, 'pypi', lockfiles) ?? (pinned ? f.path : undefined)),
-      });
-    } else if (base === 'go.mod') {
-      const deps: Record<string, string> = {};
-      for (const m of f.content.matchAll(/^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)\s+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
-      const name = /^module\s+(\S+)/m.exec(f.content)?.[1];
-      out.push({
-        manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
-        dependencies: deps, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
-        dependencyLines: declarationLines(f.content, Object.keys(deps)),
-        ...withLock(lockfileFor(dir, 'go', lockfiles)),
-      });
-    }
   }
-  return out;
+
+  private npm(f: ManifestFile): PackageFact | null {
+    let json: Record<string, unknown>;
+    try {
+      json = JSON.parse(f.content) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+    const dir = dirOf(f.path);
+    const lockfile = lockfileFor(dir, 'npm', this.lockfiles);
+    const dependencies = record(json['dependencies']);
+    const devDependencies = record(json['devDependencies']);
+    return {
+      manifest: f.path, dir, ecosystem: 'npm',
+      ...(typeof json['name'] === 'string' ? { name: json['name'] } : {}),
+      ...(typeof json['version'] === 'string' ? { version: json['version'] } : {}),
+      private: json['private'] === true,
+      dependencies,
+      devDependencies,
+      peerDependencies: record(json['peerDependencies']),
+      dependencyLines: packageJsonDependencyLines(f.content),
+      scripts: record(json['scripts']),
+      isWorkspaceRoot: json['workspaces'] !== undefined || this.pnpmWorkspaceDirs.has(dir),
+      ...manifestEntries(dir, json, this.paths),
+      ...withLock(lockfile),
+      ...requiredAsPeer({ ...devDependencies, ...dependencies }, this.peersIn(lockfile)),
+      ...peerConstraintsOn({ ...devDependencies, ...dependencies }, this.lockedIn(lockfile)),
+    };
+  }
+
+  private pyproject(f: ManifestFile): PackageFact {
+    const dir = dirOf(f.path);
+    const p = parsePyproject(f.content);
+    return {
+      manifest: f.path, dir, ecosystem: 'pypi', ...(p.name ? { name: p.name } : {}), ...(p.version ? { version: p.version } : {}),
+      private: false, dependencies: p.deps, devDependencies: p.dev, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+      dependencyLines: declarationLines(f.content, [...Object.keys(p.deps), ...Object.keys(p.dev)]),
+      ...withLock(lockfileFor(dir, 'pypi', this.lockfiles)),
+    };
+  }
+
+  private requirements(f: ManifestFile): PackageFact {
+    const dir = dirOf(f.path);
+    const runtime = posix.basename(f.path) === 'requirements.txt';
+    const deps: Record<string, string> = {};
+    for (const line of f.content.split('\n')) {
+      const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*([=<>!~][^#;]*)?/.exec(line);
+      if (m?.[1] && !line.trim().startsWith('#') && !line.trim().startsWith('-')) deps[m[1].toLowerCase()] = m[3]?.trim() || '*';
+    }
+    const pinned = Object.values(deps).length > 0 && Object.values(deps).every((v) => v.startsWith('=='));
+    return {
+      manifest: f.path, dir, ecosystem: 'pypi', private: false,
+      dependencies: runtime ? deps : {}, devDependencies: runtime ? {} : deps,
+      peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+      dependencyLines: declarationLines(f.content, Object.keys(deps)),
+      // Fully pinned requirements act as their own lock.
+      ...withLock(lockfileFor(dir, 'pypi', this.lockfiles) ?? (pinned ? f.path : undefined)),
+    };
+  }
+
+  private goModule(f: ManifestFile): PackageFact {
+    const dir = dirOf(f.path);
+    const deps: Record<string, string> = {};
+    for (const m of f.content.matchAll(/^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)\s+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
+    const name = /^module\s+(\S+)/m.exec(f.content)?.[1];
+    return {
+      manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
+      dependencies: deps, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+      dependencyLines: declarationLines(f.content, Object.keys(deps)),
+      ...withLock(lockfileFor(dir, 'go', this.lockfiles)),
+    };
+  }
+}
+
+export function extractPackages(files: InventoryEntry[]): PackageFact[] {
+  return new Manifests(files).all();
 }
 
 /** Which of a package's declared dependencies another of them needs as a peer, from its lockfile. */

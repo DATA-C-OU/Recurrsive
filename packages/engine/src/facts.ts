@@ -63,36 +63,17 @@ function resolveRelative(imp: ImportFact, files: Set<string>, language: Language
   return undefined;
 }
 
-/** Extract every fact for the project rooted at `root`. */
-export async function extractFacts(rootPath: string, options: ExtractOptions = {}): Promise<ProjectFacts> {
-  const started = Date.now();
-  const root = resolve(rootPath);
-  const [entries, commit] = await Promise.all([inventory(root), gitHead(root)]);
-  const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
+/** Whether a file is code whose facts are extracted. */
+function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
+  return (e.language === 'typescript' || e.language === 'javascript' || e.language === 'python')
+    && e.role !== 'vendored' && e.role !== 'generated' && e.content !== undefined
+    && (!only || only.has(e.path));
+}
 
-  const packages = extractPackages(entries);
-  const rootPkg = packages.find((p) => p.dir === '' && p.ecosystem === 'npm') ?? packages.find((p) => p.dir === '');
-  const docs = extractDocs(entries);
-  const ci = extractCi(entries, rootPkg?.scripts ?? {});
-  const containers = extractContainers(entries);
-  const migrations = extractMigrations(entries);
-  const apiSpecs = extractApiSpecs(entries);
-  const aliasMappings = extractPathAliasMappings(entries);
-  const pathAliases = extractPathAliases(entries);
-
-  // Nearest manifest directory for each file.
-  const manifestDirs = [...new Set(packages.map((p) => p.dir))].sort((a, b) => b.length - a.length);
-  const packageDirOf = (path: string): string | undefined =>
-    manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
-
+/** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
+function extractCode(codeEntries: readonly InventoryEntry[]): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
   const all = emptyFileFacts();
   const parseErrors: ProjectFacts['stats']['parseErrors'] = [];
-  const codeEntries = entries.filter(
-    (e) => (e.language === 'typescript' || e.language === 'javascript' || e.language === 'python')
-      && e.role !== 'vendored' && e.role !== 'generated' && e.content !== undefined
-      && (!options.onlyFiles || options.onlyFiles.has(e.path)),
-  );
-  const fileLanguage = new Map(entries.map((e) => [e.path, e.language]));
   for (const e of codeEntries) {
     try {
       const facts = e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!);
@@ -104,7 +85,11 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       parseErrors.push({ file: e.path, error: err instanceof Error ? err.message : String(err) });
     }
   }
-  // Suppressions written in the repository: comments in code and config, and .recurrsiveignore
+  return { all, parseErrors };
+}
+
+/** Suppressions written in the repository: comments in code and config, and .recurrsiveignore. */
+async function readSuppressions(entries: readonly InventoryEntry[]): Promise<Pick<ProjectFacts, 'suppressions' | 'invalidSuppressions'>> {
   const { extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } = await import('./suppressions.js');
   const suppressions: ProjectFacts['suppressions'] = [];
   const invalidSuppressions: ProjectFacts['invalidSuppressions'] = [];
@@ -114,27 +99,37 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     suppressions.push(...found.suppressions);
     invalidSuppressions.push(...found.invalid);
   }
+  return { suppressions, invalidSuppressions };
+}
 
-  // Secrets in non-code text files (configs, env files, notebooks, …).
+/** Secrets in the text files that are not code (configs, env files, notebooks, …). */
+async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>): Promise<TsFileFacts['secrets']> {
   const { scanSecrets } = await import('./extract/secrets.js');
+  const secrets: TsFileFacts['secrets'] = [];
   for (const e of entries) {
-    if (e.content === undefined || codeEntries.includes(e) || e.role === 'vendored' || e.role === 'generated') continue;
+    if (e.content === undefined || code.has(e) || e.role === 'vendored' || e.role === 'generated') continue;
     if (/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path)) continue;
-    all.secrets.push(...scanSecrets(e.path, e.content));
+    secrets.push(...scanSecrets(e.path, e.content));
   }
+  return secrets;
+}
 
-  // ── Cross-file resolution ───────────────────────────────────────────────
+/** What an import names, once every file is known: a file of the repository, a workspace package, or a package from outside. */
+function resolveImports(
+  imports: ImportFact[], entries: readonly InventoryEntry[], aliasMappings: ReturnType<typeof extractPathAliasMappings>, workspaceNames: ReadonlySet<string>,
+): void {
   const filePaths = new Set(entries.map((e) => e.path));
-  const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
-  for (const imp of all.imports) {
+  const fileLanguage = new Map(entries.map((e) => [e.path, e.language]));
+  const languageOf = (file: string): Language => fileLanguage.get(file) ?? 'typescript';
+  for (const imp of imports) {
     if (imp.kind === 'relative') {
-      const r = resolveRelative(imp, filePaths, fileLanguage.get(imp.file) ?? 'typescript');
+      const r = resolveRelative(imp, filePaths, languageOf(imp.file));
       if (r) imp.resolved = r;
       else delete imp.resolved;
     } else if (imp.kind === 'package') {
       // A tsconfig path alias (`@/lib/x`) names a file of this repository: resolved, it is a relative import
       const aliased = aliasTarget(aliasMappings, imp.file, imp.specifier)
-        .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, fileLanguage.get(imp.file) ?? 'typescript'))
+        .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
         .find((r) => r !== undefined);
       if (aliased) {
         imp.kind = 'relative';
@@ -145,9 +140,10 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       }
     }
   }
+}
 
-  // An LLM call whose client lives in another file inherits the timeout
-  // setting when every client of that provider agrees.
+/** An LLM call whose client lives in another file inherits the timeout setting when every client of that provider agrees. */
+function inheritClientTimeouts(all: TsFileFacts): void {
   const clientTimeouts = new Map<LlmProvider, Set<Presence>>();
   for (const c of all.llmClients) clientTimeouts.set(c.provider, (clientTimeouts.get(c.provider) ?? new Set()).add(c.timeout));
   for (const call of all.llmCalls) {
@@ -155,14 +151,62 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     const set = clientTimeouts.get(call.provider);
     if (set && set.size === 1) call.timeout = [...set][0]!;
   }
+}
 
-  const aiProviders = new Set<LlmProvider>([...all.llmCalls.map((c) => c.provider), ...all.llmClients.map((c) => c.provider)]);
+/** The LLM providers the project uses: those it calls, and those it declares a package of. */
+function aiProvidersOf(all: TsFileFacts, packages: ProjectFacts['packages']): LlmProvider[] {
+  const providers = new Set<LlmProvider>([...all.llmCalls.map((c) => c.provider), ...all.llmClients.map((c) => c.provider)]);
   for (const p of packages) {
     for (const dep of Object.keys(p.dependencies)) {
-      const prov = PROVIDER_PACKAGES[dep];
-      if (prov) aiProviders.add(prov);
+      const provider = PROVIDER_PACKAGES[dep];
+      if (provider) providers.add(provider);
     }
   }
+  return [...providers].sort();
+}
+
+/** Packages that say which framework a project is built on, under the name the facts give it. */
+const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
+  next: 'next', react: 'react', vue: 'vue', svelte: 'svelte', '@angular/core': 'angular', fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa',
+  '@nestjs/core': 'nestjs', django: 'django', flask: 'flask', fastapi: 'fastapi', astro: 'astro', remix: 'remix', '@remix-run/node': '@remix-run/node', nuxt: 'nuxt',
+};
+
+/** The frameworks the project uses: those its code shows, and those it declares. */
+function frameworksOf(all: TsFileFacts, packages: ProjectFacts['packages']): string[] {
+  const frameworks = new Set(all.frameworks);
+  for (const p of packages) {
+    for (const dep of Object.keys({ ...p.dependencies, ...p.devDependencies })) {
+      const framework = FRAMEWORK_PACKAGES[dep];
+      if (framework) frameworks.add(framework);
+    }
+  }
+  return [...frameworks].sort();
+}
+
+/** Extract every fact for the project rooted at `root`. */
+export async function extractFacts(rootPath: string, options: ExtractOptions = {}): Promise<ProjectFacts> {
+  const started = Date.now();
+  const root = resolve(rootPath);
+  const [entries, commit] = await Promise.all([inventory(root), gitHead(root)]);
+  const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
+
+  const packages = extractPackages(entries);
+  const rootPkg = packages.find((p) => p.dir === '' && p.ecosystem === 'npm') ?? packages.find((p) => p.dir === '');
+
+  // Nearest manifest directory for each file.
+  const manifestDirs = [...new Set(packages.map((p) => p.dir))].sort((a, b) => b.length - a.length);
+  const packageDirOf = (path: string): string | undefined =>
+    manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
+
+  const codeEntries = entries.filter((e) => isCode(e, options.onlyFiles));
+  const { all, parseErrors } = extractCode(codeEntries);
+  const { suppressions, invalidSuppressions } = await readSuppressions(entries);
+  all.secrets.push(...(await secretsOutsideCode(entries, new Set(codeEntries))));
+
+  // ── Cross-file resolution ───────────────────────────────────────────────
+  const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
+  resolveImports(all.imports, entries, extractPathAliasMappings(entries), workspaceNames);
+  inheritClientTimeouts(all);
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash }) => {
@@ -172,13 +216,6 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   });
   const languages: ProjectFacts['languages'] = {};
   for (const f of files) if (f.role === 'source' || f.role === 'test') languages[f.language] = (languages[f.language] ?? 0) + 1;
-
-  const frameworks = new Set(all.frameworks);
-  for (const p of packages) {
-    for (const dep of Object.keys({ ...p.dependencies, ...p.devDependencies })) {
-      if (['next', 'react', 'vue', 'svelte', '@angular/core', 'fastify', 'express', 'hono', 'koa', '@nestjs/core', 'django', 'flask', 'fastapi', 'astro', 'remix', '@remix-run/node', 'nuxt'].includes(dep)) frameworks.add(dep.replace('@nestjs/core', 'nestjs').replace('@angular/core', 'angular'));
-    }
-  }
 
   return {
     root,
@@ -199,18 +236,18 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     performance: all.performance,
     accessibility: all.accessibility,
     packages,
-    docs,
-    ci,
-    containers,
-    migrations,
-    apiSpecs,
+    docs: extractDocs(entries),
+    ci: extractCi(entries, rootPkg?.scripts ?? {}),
+    containers: extractContainers(entries),
+    migrations: extractMigrations(entries),
+    apiSpecs: extractApiSpecs(entries),
     ...(history ? { history } : {}),
     suppressions,
     invalidSuppressions,
-    pathAliases,
+    pathAliases: extractPathAliases(entries),
     languages,
-    frameworks: [...frameworks].sort(),
-    aiProviders: [...aiProviders].sort(),
+    frameworks: frameworksOf(all, packages),
+    aiProviders: aiProvidersOf(all, packages),
     stats: {
       files: files.length,
       sourceFiles: files.filter((f) => f.role === 'source').length,

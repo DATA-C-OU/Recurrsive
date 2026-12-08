@@ -111,6 +111,18 @@ Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
 languages: each break in the flow adds one plus its nesting, else and else-if
 one, a run of one boolean operator one, a chained ternary reads as else-if.
 
+A rule that asks what code does reads the code. What a string, a template, a
+regular expression, a JSX text or a comment says is not a call, a read or a
+check: `Math.random(` inside a pattern generates no token, a comment naming
+`getUser()` signs nobody in, a docstring naming `request.json` reads no body.
+One reader gives every such rule the code with the rest blanked (`codeText`
+in `extract/typescript.ts`, built once per file from the syntax tree's
+literals and the comments between them; `pythonCodeText` in
+`extract/python.ts`, from the tree's strings and comments). A rule that also
+reads the values code is written with (`type: 'json_schema'`,
+`usage["input_tokens"]`, the name of an environment variable) keeps the
+literals and drops only the comments.
+
 The output is the typed `ProjectFacts` contract (`core/src/types/facts.ts`), the
 only input the rules see.
 
