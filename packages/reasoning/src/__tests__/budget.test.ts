@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Opportunity } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
-import { TokenBudgetSpentError, withTokenBudget } from '../llm/budget.js';
+import { TokenBudgetSpentError, tokensOf, withTokenBudget } from '../llm/budget.js';
 import { reasonOverAnalysis, type ReasoningInput } from '../step.js';
 
 const REASON = 'the daily model budget of 1,000 tokens is spent; it renews at 00:00 UTC';
@@ -78,6 +78,20 @@ describe('withTokenBudget', () => {
     expect(provider.calls).toBe(2);
     expect(budgeted.refused).toBe(2);
     expect(budgeted.getModel()).toBe('test-model');
+  });
+
+  it('tells where spend is kept what each call used, as it answers', async () => {
+    const recorded: number[] = [];
+    const budgeted = withTokenBudget(new Provider(), { tokens: Infinity, reason: REASON, record: async (t) => { recorded.push(t); } });
+    await budgeted.chat([{ role: 'user', content: 'a' }]);
+    await budgeted.chat([{ role: 'user', content: 'b' }]);
+    expect(recorded).toEqual([150, 150]);
+  });
+
+  it('counts a call whose provider reports no usage from its text, never as free', () => {
+    const response: LLMResponse = { content: 'x'.repeat(40), model: 'm', finish_reason: 'stop', usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } };
+    expect(tokensOf([{ role: 'user', content: 'y'.repeat(360) }], response)).toBe(100); // 400 characters, four a token
+    expect(tokensOf([], { ...response, usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 } })).toBe(10);
   });
 
   it('with no tokens left, makes no call at all', async () => {

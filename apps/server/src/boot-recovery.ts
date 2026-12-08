@@ -22,6 +22,7 @@ import { cloneRoot } from './security/paths.js';
 import { RUNNING_ANALYSES, type RunningAnalysis } from './project-states.js';
 import { MAX_HISTORY_ENTRIES, type AnalysisHistoryEntry, type FailedRun } from './state.js';
 import { closeQueuedDeliveries } from './push-hook.js';
+import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
@@ -52,6 +53,11 @@ export interface RecoveryReport {
   sessions: number;
 }
 
+/** Whether a project is recorded for the analysed path (an analysis records it once its clone is done). */
+async function projectExists(analysedPath: string): Promise<boolean> {
+  return (await store.all<ProjectRecord>('projects')).some((p) => analysedPathOfProject(p) === analysedPath);
+}
+
 export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
   const report: RecoveryReport = { analyses: 0, scheduleRuns: 0, batches: 0, deliveries: 0, clones: 0, duplicateCaches: 0, sessions: 0 };
   const at = nowISO();
@@ -61,7 +67,10 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
   for (const [key, running] of await store.entries<RunningAnalysis>(RUNNING_ANALYSES)) {
     const history = (await store.get<AnalysisHistoryEntry[]>('analysis_history', running.analysedPath)) ?? [];
     const started = Date.parse(running.startedAt);
-    if (!history.some((run) => Date.parse(run.startedAt) >= started)) {
+    // A first analysis interrupted before its project was recorded (mid-clone) has no project to show it: nothing to write
+    const hasProject = await projectExists(running.analysedPath);
+    if (!hasProject) logger.warn(`An analysis of ${running.name} was interrupted before its project was recorded; nothing to close`);
+    if (hasProject && !history.some((run) => Date.parse(run.startedAt) >= started)) {
       const interrupted: FailedRun = {
         id: generateId(), startedAt: running.startedAt, completedAt: at, durationMs: Math.max(0, now - started),
         includeReasoning: running.includeReasoning, status: 'error', error: INTERRUPTED, findingCount: 0, opportunityCount: 0,

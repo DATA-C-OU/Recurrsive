@@ -205,7 +205,8 @@ is unchanged keeps its explanation without asking the model again.
 `403 { code: 'REASONING_OFF' }`); `false` is always accepted. The model is
 asked within a daily budget, `RECURRSIVE_LLM_DAILY_TOKENS` (tokens read and
 written, every project together, per UTC day; default 3,000,000, `0` for no
-limit), counted from the `explanations.usage` the analysis history records.
+limit), counted as each model call answers (a per-day count of its own, which
+pruning or deleting history does not reduce).
 Past it no further call is made: the analysis completes, and its
 `explanations.error` says the budget is spent and renews at 00:00 UTC.
 

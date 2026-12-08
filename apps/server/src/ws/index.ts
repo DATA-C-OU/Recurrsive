@@ -39,6 +39,8 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
       socket.close(CLOSE_UNAUTHENTICATED, 'A one-time ticket from POST /api/v1/auth/ws-ticket is required');
       return;
     }
+    // The account check waited on the store: a client that left meanwhile takes no place under the caps
+    if (socket.readyState !== socket.OPEN) return;
     registerClient(socket, principal);
   });
 }

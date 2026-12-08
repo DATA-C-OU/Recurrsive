@@ -27,10 +27,24 @@ export class TokenBudgetSpentError extends ReasoningError {
 }
 
 export interface TokenBudget {
-  /** Tokens these calls may use, read and written together. 0 or less: none may be made. */
+  /** Tokens these calls may use, read and written together. 0 or less: none may be made; Infinity: no limit. */
   tokens: number;
   /** Why a call is refused, as a person reads it: which budget, and when it renews. */
   reason: string;
+  /** Told what each call used, as soon as it answers: where the spend is kept, so it outlasts the run. */
+  record?: (tokens: number) => Promise<void>;
+}
+
+/**
+ * What a call used. A provider that reports no usage (some OpenAI-compatible
+ * servers) is estimated at four characters a token, read and written: never
+ * counted as free.
+ */
+export function tokensOf(messages: readonly LLMMessage[], response: LLMResponse): number {
+  const reported = response.usage.prompt_tokens + response.usage.completion_tokens;
+  if (reported > 0) return reported;
+  const chars = messages.reduce((n, m) => n + m.content.length, 0) + response.content.length;
+  return Math.ceil(chars / 4);
 }
 
 /** An adapter that makes a call only while the tokens it was given are not used up. */
@@ -66,7 +80,9 @@ export class TokenBudgetAdapter implements LLMAdapter {
       throw new TokenBudgetSpentError(this.budget.reason);
     }
     const response = await this.inner.chat(messages, options);
-    this.used += response.usage.prompt_tokens + response.usage.completion_tokens;
+    const tokens = tokensOf(messages, response);
+    this.used += tokens;
+    await this.budget.record?.(tokens);
     return response;
   }
 

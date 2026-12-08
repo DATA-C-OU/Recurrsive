@@ -329,16 +329,23 @@ they remain in the git history.
   lines a debate's lookups answer with) is now redacted as it is read, with
   the patterns the engine's secret scanner uses (moved to `@recurrsive/core`,
   one list for both): a token becomes its first four characters and its
-  length, a quoted value assigned to a secret's name too, and a private key
-  keeps its header while its material is replaced line by line.
+  length, a value assigned to a secret's name too (quoted in code, or
+  unquoted on a .env, YAML or properties line), the password in a connection
+  string, and a private key keeps its header while its material is replaced
+  line by line, its short last line included. The redaction takes time
+  linear in a line's length (a review found the first version quadratic: a
+  committed 100 KB line took ten seconds of the server's thread), and a line
+  longer than 2,000 characters is not read at all.
 - An analyst could turn the model's reasoning on in a request
   (`include_reasoning: true`) while the admin's setting had it off, and model
   spend had no cap. While `enable_reasoning` is off only an admin may ask for
   it (others get 403 naming the setting; turning it off is always accepted),
   and every model call is checked against a daily budget,
   `RECURRSIVE_LLM_DAILY_TOKENS` (default 3,000,000 tokens per UTC day, every
-  project together, counted from the analysis history): past it the remaining
-  calls are not made, the analysis completes and its record says why.
+  project together, counted as each call answers, in a count of its own that
+  pruning or deleting history does not reduce; a provider that reports no
+  usage is estimated at four characters a token): past it the remaining calls
+  are not made, the analysis completes and its record says why.
 - One request could stall the server: a graph neighbourhood at depth 5
   enumerated every path, on the thread that serves every request (better-sqlite3
   is synchronous). It visits each entity once per distance, allows 3

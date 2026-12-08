@@ -30,7 +30,7 @@ export const SECRET_PATTERNS: ReadonlyArray<readonly [SecretKind, RegExp]> = [
  * Names whose string value is a credential (`password = "…"`, `apiKey: '…'`),
  * at the end of a variable, property or key name.
  */
-export const SECRET_NAME = /(passw(or)?d|secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|client[_-]?secret)$/i;
+export const SECRET_NAME = /(passw(or)?d|passphrase|secret|secret[_-]?(access[_-]?)?key|api[_-]?key|(api|auth|access|refresh|bearer|session)[_-]?token|private[_-]?key|(signing|encryption|master)[_-]?key|client[_-]?secret)$/i;
 
 /** What may be shown of a secret: its first four characters and its length. */
 export function secretPreview(value: string): string {
@@ -44,8 +44,21 @@ export const REDACTED_KEY_MATERIAL = '[private key material redacted]';
 
 /** Any token format at all: a line without one is returned as it is, after one test. */
 const ANY_TOKEN = new RegExp(SECRET_PATTERNS.filter(([kind]) => kind !== 'private_key').map(([, re]) => `(?:${re.source})`).join('|'));
-/** A quoted value assigned to a secret's name: `password = "…"`, `"apiKey": "…"`, `client_secret: '…'`. */
-const SECRET_ASSIGNMENT = /([A-Za-z_$][\w$.-]*)(["']?\s*(?::|=|:=|=>)\s*)(["'`])([^"'`\r\n]{8,200})\3/g;
+/**
+ * A quoted value assigned to a secret's name: `password = "…"`, `"apiKey": "…"`, `client_secret: '…'`.
+ * The name starts at a word's start (the lookbehind): without it, a long run of name characters is
+ * tried from each of its positions and the match takes time quadratic in the run's length.
+ */
+const SECRET_ASSIGNMENT = /(?<![\w$.-])([A-Za-z_$][\w$.-]*)(["']?\s*(?::|=|:=|=>)\s*)(["'`])([^"'`\r\n]{8,})\3/g;
+/**
+ * A whole line that assigns an unquoted value, as .env, YAML, INI and properties files write it:
+ * `DB_PASSWORD=s3cr3t`, `api_key: abc…`. Code (`password: req.body.password,`) is left alone: a value
+ * with a call, a template, a separator or an environment reference is not a literal.
+ */
+const LINE_ASSIGNMENT = /^(\s*(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*[=:]\s*)([^\s"'`#]{8,})(\s*(?:#.*)?)$/;
+const NOT_A_LITERAL = /[(){}<>,;$]|^(process\.env|os\.environ|import\.meta|env\.|ENV\[)/;
+/** The password in a connection string: `postgres://app:s3cr3t@db/app` (the scheme starts where no scheme character precedes it, which keeps the match linear). */
+const URL_PASSWORD = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`]+:)([^\s@/'"`]+)@/gi;
 
 /**
  * One line with every credential in it replaced by its preview (`AKIA… (20
@@ -72,6 +85,14 @@ export function redactSecrets(line: string): string {
   if (/[:=]/.test(out)) {
     out = out.replace(SECRET_ASSIGNMENT, (whole, name: string, op: string, quote: string, value: string) =>
       (SECRET_NAME.test(name) && !value.includes('…') ? `${name}${op}${quote}${secretPreview(value)}${quote}` : whole));
+    const line = LINE_ASSIGNMENT.exec(out);
+    if (line && SECRET_NAME.test(line[2]!) && !NOT_A_LITERAL.test(line[4]!) && !line[4]!.includes('…')) {
+      out = `${line[1]}${line[2]}${line[3]}${secretPreview(line[4]!)}${line[5]}`;
+    }
+  }
+  if (out.includes('://')) {
+    out = out.replace(URL_PASSWORD, (whole, head: string, password: string) =>
+      (/^[$<{%]/.test(password) || password.includes('…') ? whole : `${head}${secretPreview(password)}@`));
   }
   return out;
 }
@@ -81,6 +102,10 @@ export function redactSecrets(line: string): string {
  * string that goes on), or a PEM header field such as `Proc-Type: 4,ENCRYPTED`.
  */
 const KEY_MATERIAL = /^[\s"'`]*(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info|Comment): \S.*)[\s"'`,;+\\n]*$/;
+/** No line of a key's material is longer (PEM writes 64 characters, OpenSSH 70; quoted in code, a few more). */
+const MAX_KEY_LINE = 256;
+/** The last, shorter line of a key's material (`AAAAB3==`): taken as material only after a full line of it. */
+const KEY_TAIL = /^[\s"'`]*[A-Za-z0-9+/=]+[\s"'`,;+\\n]*$/;
 
 /**
  * The lines of a file with every credential redacted ({@link redactSecrets}),
@@ -93,6 +118,7 @@ const KEY_MATERIAL = /^[\s"'`]*(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info|Comm
 export function redactSecretLines(lines: readonly string[]): string[] {
   const out: string[] = [];
   let inKey = false;
+  let material = false; // a full line of the key's material has been seen
   for (const line of lines) {
     if (inKey) {
       const end = PRIVATE_KEY_END.exec(line);
@@ -105,14 +131,19 @@ export function redactSecretLines(lines: readonly string[]): string[] {
         out.push(line);
         continue;
       }
-      if (KEY_MATERIAL.test(line)) {
+      // A key's line is short: longer lines are not tested (the two patterns would backtrack on a long run of `+`)
+      if (line.length <= MAX_KEY_LINE && (KEY_MATERIAL.test(line) || (material && KEY_TAIL.test(line)))) {
+        material = true;
         out.push(REDACTED_KEY_MATERIAL);
         continue;
       }
       inKey = false; // not a key after all: code goes on
     }
     const begin = PRIVATE_KEY_BEGIN.exec(line);
-    if (begin && !PRIVATE_KEY_END.test(line.slice(begin.index + begin[0].length))) inKey = true;
+    if (begin && !PRIVATE_KEY_END.test(line.slice(begin.index + begin[0].length))) {
+      inKey = true;
+      material = false;
+    }
     out.push(redactSecrets(line));
   }
   return out;

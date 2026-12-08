@@ -57,3 +57,48 @@ describe('redactSecretLines', () => {
     expect(redactSecretLines(['a', `b = '${AWS}'`, 'c'])).toEqual(['a', "b = 'AKIA… (20 chars)'", 'c']);
   });
 });
+
+describe('what a review found the redaction missed', () => {
+  it('redacts an unquoted value in a .env, YAML or properties line, and the names providers use', () => {
+    expect(redactSecrets('AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY')).toBe('AWS_SECRET_ACCESS_KEY=wJal… (40 chars)');
+    expect(redactSecrets('export DB_PASSWORD=hunter2hunter2 # local only')).toBe('export DB_PASSWORD=hunt… (14 chars) # local only');
+    expect(redactSecrets('  api_key: abcdefgh12345678')).toBe('  api_key: abcd… (16 chars)');
+    expect(redactSecrets("SECRET_KEY = 'django-insecure-abcdefghijklmnop'")).toBe("SECRET_KEY = 'djan… (32 chars)'");
+    expect(redactSecrets('aws_secret_access_key = "wJalrXUtnFEMI/K7MDENG"')).toBe('aws_secret_access_key = "wJal… (21 chars)"');
+  });
+
+  it('redacts a long value, and the password in a connection string', () => {
+    const jwt = `eyJ${'a'.repeat(300)}`;
+    expect(redactSecrets(`accessToken = "${jwt}"`)).toBe('accessToken = "eyJa… (303 chars)"');
+    expect(redactSecrets('DATABASE_URL=postgres://app:s3cr3tpw@db:5432/app')).toBe('DATABASE_URL=postgres://app:s3cr… (8 chars)@db:5432/app');
+    expect(redactSecrets('url: "mongodb+srv://${USER}:${PASS}@cluster"')).toBe('url: "mongodb+srv://${USER}:${PASS}@cluster"');
+  });
+
+  it('leaves code and references alone: they are not credentials, and the model needs to read them', () => {
+    for (const line of [
+      '  password: req.body.password,',
+      'const password = await hash(input);',
+      'DB_PASSWORD=${DB_PASSWORD_FROM_VAULT}',
+      'apiKey: process.env.OPENAI_API_KEY',
+      "fetch(url, { credentials: 'same-origin' })",
+    ]) expect(redactSecrets(line)).toBe(line);
+  });
+
+  it('redacts the short last line of a key\'s material', () => {
+    const lines = ['-----BEGIN OPENSSH PRIVATE KEY-----', 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW', 'QyNTUxOQ==', '-----END OPENSSH PRIVATE KEY-----'];
+    expect(redactSecretLines(lines)).toEqual([lines[0], REDACTED_KEY_MATERIAL, REDACTED_KEY_MATERIAL, lines[3]]);
+  });
+
+  it('takes time linear in a line\'s length, whatever the line holds', () => {
+    const lines = [
+      `${'a'.repeat(100_000)} = 1`, // a long name run before an assignment
+      `blob = "${'ab'.repeat(50_000)}"`, // a long quoted value
+      `${'a.'.repeat(50_000)}://x`, // scheme characters before a URL
+      `${'sk-aaaa'.repeat(15_000)}`, // token prefixes over and over
+    ];
+    const started = performance.now();
+    for (const line of lines) redactSecrets(line);
+    redactSecretLines(['-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7', `${'+'.repeat(100_000)}!`]);
+    expect(performance.now() - started).toBeLessThan(500); // quadratic, these took seconds to minutes
+  });
+});

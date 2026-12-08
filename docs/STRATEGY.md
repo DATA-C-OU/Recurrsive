@@ -107,9 +107,11 @@ Why these numbers:
 What each needs before it can be sold:
 
 - Cloud: hosting where each organization's data is isolated (the server is
-  single-organization today), billing, counting active contributors (analyses
-  clone 50 commits, not 90 days of history), terms and a data processing
-  agreement, and a domain.
+  single-organization today), billing, counting active contributors (an
+  analysis reads a year of history but counts authors only and keeps no one's
+  identity; billing by contributor would need identities, which the data
+  processing terms must cover first), terms and a data processing agreement,
+  and a domain.
 - Support: a named person or company providing it, and its terms.
 
 Until then the website says that Recurrsive is free and open source and that

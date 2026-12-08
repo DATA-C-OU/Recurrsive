@@ -38,7 +38,7 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { createLogger, generateId, HISTORY_DEFAULTS, nowISO, plural } from '@recurrsive/core';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { store } from './store.js';
@@ -287,7 +287,10 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
 /**
  * Clone a git repository to a temporary directory for analysis.
  *
- * Uses shallow clone (--depth 50) to minimize disk usage and time.
+ * The files of the commit analysed, and the history the analysis reads
+ * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
+ * versions: a blobless clone holds commits and trees, which is what history
+ * needs, and fetches no file but the checkout's.
  * Returns the local path where the repo was cloned. A checkout larger than
  * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
  * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
@@ -320,7 +323,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
 
   await mkdir(path.dirname(cloneDir), { recursive: true });
 
-  logger.info(`Cloning ${gitUrl} → ${cloneDir} (shallow, depth=50)`);
+  logger.info(`Cloning ${gitUrl} → ${cloneDir} (the last ${HISTORY_DEFAULTS.maxCommits} commits, without older file contents)`);
   const startTime = Date.now();
   const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
 
@@ -334,7 +337,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
         '-c', 'http.followRedirects=false',
         // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
         '-c', 'core.symlinks=false',
-        'clone', '--depth', '50', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
+        'clone', '--filter=blob:none', '--depth', String(HISTORY_DEFAULTS.maxCommits), '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
       ],
       { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
     );

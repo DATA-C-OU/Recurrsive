@@ -3,7 +3,7 @@
  * is replaced (a local server answers like the Messages API, a real git
  * server holds the repository). An analyst cannot ask for the model's
  * reasoning while the admin's setting has it off; the day's tokens, counted
- * from the analysis history of every project, are capped by
+ * as each model call answers, are capped by
  * RECURRSIVE_LLM_DAILY_TOKENS: past it the model is not asked, the analysis
  * still completes and its record says why.
  */
@@ -122,13 +122,20 @@ describe('asking for the model\'s reasoning', () => {
 });
 
 describe('the daily model budget', () => {
-  it('counts the day\'s tokens from the analysis history, each run once, whichever copy of a history holds it', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/analysis/history', headers: admin });
-    const runs = res.json().data as Array<{ completedAt: string; explanations?: { usage?: { input_tokens: number; output_tokens: number } } }>;
-    const today = new Date().toISOString().slice(0, 10);
-    const expected = runs.filter((r) => r.completedAt.startsWith(today)).reduce((sum, r) => sum + (r.explanations?.usage ? r.explanations.usage.input_tokens + r.explanations.usage.output_tokens : 0), 0);
-    expect(expected).toBeGreaterThan(0);
-    expect(await modelTokensUsedToday()).toBe(expected);
+  it('counts every call\'s tokens as it answers, apart from the history: removing runs gives nothing back', async () => {
+    const before = await modelTokensUsedToday();
+    const callsBefore = calls;
+    await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(8);\n' }, 'octal token');
+    const run = await analyse(admin, true);
+    expect(run.status).toBe(202);
+    const made = calls - callsBefore;
+    expect(made).toBeGreaterThan(0);
+    expect(await modelTokensUsedToday()).toBe(before + made * (400 + 120)); // each answer reports 400 read, 120 written
+    // The project's history goes; the day's count stays
+    const projectId = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: admin })).json().data[0].id as string;
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/v1/projects/${projectId}`, headers: admin });
+    expect(deleted.statusCode, deleted.body).toBeLessThan(300);
+    expect(await modelTokensUsedToday()).toBe(before + made * 520);
     // another day has used nothing
     expect(await modelTokensUsedToday(new Date(Date.now() + 2 * 86_400_000))).toBe(0);
   });

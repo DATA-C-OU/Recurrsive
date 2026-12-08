@@ -119,6 +119,12 @@ describe('an analysis a restart interrupts', () => {
     const recorded = { ...earlier, id: 'run-recorded', startedAt: new Date(Date.now() - 60_000).toISOString() };
     await store.set('analysis_history', '/srv/recorded', [recorded]);
     await store.set(RUNNING_ANALYSES, '/srv/recorded', { analysedPath: '/srv/recorded', name: 'recorded', trigger: 'manual', startedAt: new Date(Date.now() - 120_000).toISOString(), includeReasoning: false });
+    const { newProjectRecord } = await import('../project-records.js');
+    const records = ['/srv/interrupted', '/srv/recorded'].map((repository) => newProjectRecord({ name: repository.slice(5), repository }));
+    for (const r of records) await store.set('projects', r.id, r);
+    // A first analysis of a repository stopped mid-clone, before its project was recorded: nothing is written for it
+    const firstClone = analysedPathOf('https://git.example.com/org/new.git', null);
+    await store.set(RUNNING_ANALYSES, firstClone, { analysedPath: firstClone, name: 'new', trigger: 'manual', startedAt: tenMinutesAgo, includeReasoning: false });
     const delivery = { at: tenMinutesAgo, event: 'push', repository: 'org/app', ref: 'refs/heads/main', message: 'Analysis of app queued.', projects: [{ id: 'p', name: 'app' }] };
     await recordDelivery({ ...delivery, id: 'delivery-queued', result: 'queued' });
     await recordDelivery({ ...delivery, id: 'delivery-done', result: 'analysed', message: 'Analysed app.' });
@@ -140,6 +146,8 @@ describe('an analysis a restart interrupts', () => {
     expect(await store.get<unknown[]>('analysis_history', '/srv/recorded')).toHaveLength(1);
     expect(await store.has(RUNNING_ANALYSES, '/srv/interrupted')).toBe(false);
     expect(await store.has(RUNNING_ANALYSES, '/srv/recorded')).toBe(false);
+    expect(await store.has('analysis_history', firstClone)).toBe(false);
+    expect(await store.has(RUNNING_ANALYSES, firstClone)).toBe(false);
     expect(await store.get('push_deliveries', 'delivery-queued')).toMatchObject({ result: 'failed', message: INTERRUPTED });
     expect(await store.get('push_deliveries', 'delivery-done')).toMatchObject({ result: 'analysed' });
     expect((await store.all<{ id: string }>('auth_sessions')).map((s) => s.id).sort()).toEqual(expect.arrayContaining(['s-live', 's-revoked-now']));
@@ -148,6 +156,7 @@ describe('an analysis a restart interrupts', () => {
     // nothing left to close the second time
     expect(await recoverAfterRestart()).toMatchObject({ analyses: 0, deliveries: 0, sessions: 0 });
     for (const key of ['/srv/interrupted', '/srv/recorded']) await store.delete('analysis_history', key);
+    for (const r of records) await store.delete('projects', r.id);
   });
 });
 

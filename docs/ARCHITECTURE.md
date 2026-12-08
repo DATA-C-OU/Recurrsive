@@ -196,9 +196,11 @@ and once the tokens it was given are used up every further call is refused
 before it reaches the provider (calls already on their way finish). The step
 then holds no debate, the brief is not written, and the run's record says why.
 The server gives it what is left of the day's budget
-(`RECURRSIVE_LLM_DAILY_TOKENS`, `model-budget.ts`), counted from the tokens
-the analysis history records, so the count needs no store of its own and
-survives a restart.
+(`RECURRSIVE_LLM_DAILY_TOKENS`, `model-budget.ts`). Every call adds what it
+used to the day's count in the store (`model_usage`) as soon as it answers,
+so the count survives a restart mid-reasoning, history pruned to its last
+runs and a deleted project; a provider that reports no usage is estimated at
+four characters a token.
 
 Each explanation and brief carries the SHA-256 of its input. A later run reuses
 it while the input is unchanged (the model is not asked again) and drops it

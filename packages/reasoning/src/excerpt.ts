@@ -12,7 +12,7 @@
 
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { redactSecretLines } from '@recurrsive/core';
+import { plural, redactSecretLines } from '@recurrsive/core';
 
 function within(root: string, child: string): boolean {
   const rel = path.relative(root, child);
@@ -35,6 +35,14 @@ const MAX_LINE_CHARS = 200;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 /**
+ * A line longer than this (minified code, an embedded blob) is not read: it
+ * is replaced by a note of its length. Only its first MAX_LINE_CHARS could be
+ * shown, and the redaction's work on a line grows with its length, so this
+ * bounds what one committed file can cost the server.
+ */
+export const MAX_READ_LINE_CHARS = 2_000;
+
+/**
  * The lines of a regular file inside the checkout (without the newline that
  * ends the file), credentials redacted, or null when it cannot or may not be
  * read: outside the checkout, a symbolic link, a directory, a device, or too
@@ -55,7 +63,7 @@ export function readCheckoutLines(root: string, file: string): string[] | null {
   }
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
-  return redactSecretLines(lines);
+  return redactSecretLines(lines.map((l) => (l.length > MAX_READ_LINE_CHARS ? `[${plural(l.length, 'character')} on this line, not read]` : l)));
 }
 
 /** Numbered lines of a file, some of them, with where a long stretch was left out. */
