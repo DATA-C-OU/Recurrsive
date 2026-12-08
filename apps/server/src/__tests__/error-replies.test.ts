@@ -14,10 +14,12 @@
  * the variable to set). A 500 never may.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import Fastify from 'fastify';
 import ts from 'typescript';
+import { registerErrorHandler, sendInternalError } from '../middleware/error-handler.js';
 
 const SRC = resolve(__dirname, '..');
 
@@ -93,6 +95,45 @@ function violationsIn(sf: ts.SourceFile): Violation[] {
 }
 
 const parse = (file: string, code: string) => ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+
+describe('a 500 on a real Fastify instance', () => {
+  it('answers what failed and the request id, and logs the detail with the credentials in its address redacted', async () => {
+    const app = Fastify({ logger: false });
+    registerErrorHandler(app);
+    app.post<{ Params: { token: string } }>('/api/v1/invites/:token/accept', async (request, reply) => {
+      try {
+        throw new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email at /srv/data/recurrsive.db');
+      } catch (err) {
+        return sendInternalError(request, reply, err, 'Failed to create the invited user');
+      }
+    });
+    app.get<{ Params: { token: string } }>('/api/v1/invites/:token/validate', async () => {
+      throw new Error('connection to postgresql://app:hunter2@db/recurrsive refused');
+    });
+    await app.ready();
+    const lines: string[] = [];
+    const spies = (['log', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' '))));
+    try {
+      const token = 'invite-token-0123456789abcdef';
+      const caught = await app.inject({ method: 'POST', url: `/api/v1/invites/${token}/accept` });
+      expect(caught.statusCode).toBe(500);
+      expect(caught.json()).toEqual({
+        error: 'Internal Server Error', statusCode: 500, requestId: caught.json().requestId,
+        message: `Failed to create the invited user. The details are in the server log under request ${caught.json().requestId}.`,
+      });
+      const thrown = await app.inject({ method: 'GET', url: `/api/v1/invites/${token}/validate` });
+      expect(thrown.statusCode).toBe(500);
+      expect(thrown.body).not.toContain('hunter2');
+      const log = lines.join('\n');
+      expect(log).toContain('UNIQUE constraint failed'); // the detail is where an operator looks
+      expect(log).toContain(caught.json().requestId);
+      expect(log).not.toContain(token);
+    } finally {
+      for (const s of spies) s.mockRestore();
+      await app.close();
+    }
+  });
+});
 
 describe('server errors in replies', () => {
   it('no 5xx reply body carries a caught error\'s message (500: never; another 5xx: only an error class written to be read)', () => {
