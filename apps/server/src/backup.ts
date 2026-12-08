@@ -22,8 +22,7 @@
  * @packageDocumentation
  */
 
-import { existsSync } from 'node:fs';
-import { mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { access, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { createLogger } from '@recurrsive/core';
@@ -121,30 +120,33 @@ async function copyDatabase(source: string, destination: string): Promise<void> 
   }
 }
 
+/** Whether a path exists, without blocking the event loop. */
+async function exists(p: string): Promise<boolean> {
+  return access(p).then(() => true, () => false);
+}
+
+/** Every file under a directory with its size, in name order. */
 async function filesOf(directory: string, relative = ''): Promise<BackupFile[]> {
-  const out: BackupFile[] = [];
-  for (const entry of (await readdir(path.join(directory, relative), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+  const entries = (await readdir(path.join(directory, relative), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+  const each = await Promise.all(entries.map(async (entry): Promise<BackupFile[]> => {
     const rel = path.posix.join(relative, entry.name);
-    if (entry.isDirectory()) out.push(...(await filesOf(directory, rel)));
-    else out.push({ file: rel, bytes: (await stat(path.join(directory, rel))).size });
-  }
-  return out;
+    return entry.isDirectory() ? filesOf(directory, rel) : [{ file: rel, bytes: (await stat(path.join(directory, rel))).size }];
+  }));
+  return each.flat();
 }
 
 /** The backups on disk, newest first. */
 export async function listBackups(): Promise<Backup[]> {
   const root = backupRoot();
-  if (!existsSync(root)) return [];
+  if (!(await exists(root))) return [];
   const names = (await readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && NAME.test(e.name)).map((e) => e.name).sort().reverse();
-  const backups: Backup[] = [];
-  for (const name of names) {
+  return Promise.all(names.map(async (name): Promise<Backup> => {
     const files = await filesOf(path.join(root, name));
-    backups.push({
+    return {
       name, taken_at: momentOf(name), store: files.some((f) => f.file === 'recurrsive.db') ? 'sqlite' : 'postgres',
       files, bytes: files.reduce((sum, f) => sum + f.bytes, 0),
-    });
-  }
-  return backups;
+    };
+  }));
 }
 
 let running = false;
@@ -161,13 +163,14 @@ export async function takeBackup(now: Date = new Date()): Promise<BackupResult> 
   const name = nameOf(now);
   const directory = path.join(root, name);
   try {
-    if (existsSync(directory)) throw new BackupInProgressError(); // two in one second: the first one stands
+    if (await exists(directory)) throw new BackupInProgressError(); // two in one second: the first one stands
     await mkdir(path.join(directory, 'graphs'), { recursive: true });
     const copied = await store.backupTo(path.join(directory, 'recurrsive.db'));
     if (copied) assertSound(path.join(directory, 'recurrsive.db'));
 
     const graphs = graphsDirectory();
-    if (existsSync(graphs)) {
+    if (await exists(graphs)) {
+      // One graph after another on purpose: each copy reads a whole database
       for (const entry of await readdir(graphs)) {
         if (!entry.endsWith('.db')) continue;
         await copyDatabase(path.join(graphs, entry), path.join(directory, 'graphs', entry));
@@ -177,7 +180,7 @@ export async function takeBackup(now: Date = new Date()): Promise<BackupResult> 
 
     const all = await listBackups();
     const removed = all.slice(backupsKept()).map((b) => b.name);
-    for (const old of removed) await rm(path.join(root, old), { recursive: true, force: true });
+    await Promise.all(removed.map((old) => rm(path.join(root, old), { recursive: true, force: true })));
     const files = await filesOf(directory);
     const bytes = files.reduce((sum, f) => sum + f.bytes, 0);
     logger.info(`Backup ${name}: ${files.length} files, ${bytes} bytes${removed.length ? `; removed ${removed.join(', ')}` : ''}`);
