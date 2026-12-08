@@ -11,6 +11,7 @@
 
 import type { FastifyInstance, FastifyError, FastifyRequest, FastifyReply } from 'fastify';
 import { createLogger } from '@recurrsive/core';
+import { redactRequestUrl } from './audit.js';
 
 const logger = createLogger({ context: { component: 'server:error-handler' } });
 
@@ -40,7 +41,7 @@ export function sendInternalError(request: FastifyRequest, reply: FastifyReply, 
   logger.error(what, {
     requestId: request.id,
     method: request.method,
-    url: request.url,
+    url: redactRequestUrl(request.url, request.params), // an invite's token, a ticket: credentials never reach the log
     error: err instanceof Error ? err.message : String(err),
     stack: err instanceof Error ? err.stack : undefined,
   });
@@ -130,7 +131,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
         logger.error('Unhandled server error', {
           requestId,
           method: request.method,
-          url: request.url,
+          url: redactRequestUrl(request.url, request.params),
           error: error.message,
           stack: error.stack,
         });

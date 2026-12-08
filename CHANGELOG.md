@@ -365,7 +365,8 @@ they remain in the git history.
   the wrong field: it logs the account's id, or a short keyed hash of an
   unknown name. Several 500 answers returned the internal error's text (graph
   queries, metrics, snapshot export and import, graph export, setup); every
-  route's 500 now names what failed and the request id, the detail logged,
+  route's 500 now names what failed and the request id, the detail logged
+  (with an invite's token in the address redacted, as the audit trail does),
   and a guard test refuses a caught error in any 5xx body.
 - The event stream accepted any number of connections. It holds at most
   `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` per account (default 20) and

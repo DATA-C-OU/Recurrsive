@@ -274,7 +274,8 @@ Fastify 5. `createServer()` in `src/index.ts`:
   first-run setup gated by `SETUP_TOKEN` with an atomic claim.
 - **Errors**: a 5xx answer never carries an error's own text. The global
   handler and `sendInternalError` (for routes that catch) log the detail
-  under the request's id and answer what failed with that id; a guard test
+  under the request's id (the address with its credentials, such as an
+  invite's token, redacted) and answer what failed with that id; a guard test
   reads every source file's syntax tree and refuses a caught error in a 5xx
   reply body (another 5xx may name one only for an error class written to be
   read, such as `SSOConfigurationError`).
