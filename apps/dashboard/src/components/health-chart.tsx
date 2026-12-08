@@ -26,6 +26,8 @@ function tickFormatter(data: HealthPoint[]): (value: string) => string {
 export interface HealthPoint {
   timestamp: string;
   score: number;
+  /** Every rule ran in that analysis (false: the score is from the rules that ran; null or absent: not recorded). */
+  complete?: boolean | null;
 }
 
 interface HealthChartProps {
@@ -40,8 +42,16 @@ function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
     <div className="rounded-xl border border-white/10 bg-surface px-3 py-2 shadow-2xl">
       <p className="text-xs text-text-secondary">{formatDateTime(point?.timestamp)}</p>
       <p className="text-sm font-semibold tabular-nums text-text-primary">Health {payload[0]?.value}</p>
+      {point?.complete === false && <p className="text-xs text-amber-200">From the rules that ran: not every rule ran in this analysis.</p>}
     </div>
   );
+}
+
+/** Points from an analysis in which not every rule ran are not like for like with the others: the caption says how many. */
+function partialNote(data: HealthPoint[]): string {
+  const partial = data.filter((p) => p.complete === false).length;
+  if (partial === 0) return '';
+  return partial === data.length ? ' Not every rule ran in these analyses.' : ` ${partial} of them from an analysis in which not every rule ran.`;
 }
 
 /** Health score recorded at each completed analysis. */
@@ -50,7 +60,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
   const summary =
     data.length === 0
       ? "No analyses recorded yet."
-      : `${data.length} analyses from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.`;
+      : `${data.length} analyses from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.${partialNote(data)}`;
 
   return (
     <figure className="glass-card p-5">

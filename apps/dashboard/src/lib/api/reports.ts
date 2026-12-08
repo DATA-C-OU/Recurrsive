@@ -6,6 +6,7 @@
 
 import { withProject } from '../project-selection';
 import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client';
+import type { Coverage } from './health';
 
 // ─── Timeline ────────────────────────────────────────────────────────────────
 
@@ -20,14 +21,17 @@ export interface EvolutionSnapshot {
   /** Open opportunities after the run. */
   opportunity_count: number;
   /** Per dimension: its score and the run's findings in it. */
-  maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
+  maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
+  /** What the run checked. */
+  coverage: Coverage;
   /** Outcomes this run observed. */
   changes: { validated: number; progress: number; regressed: number; no_longer_detected: number };
 }
 
 export interface TrendSeries {
   dimension: string;
-  data_points: Array<{ timestamp: string; value: number }>;
+  /** `complete`: every rule ran in that analysis; null when not recorded. */
+  data_points: Array<{ timestamp: string; value: number; complete: boolean | null }>;
 }
 
 export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';

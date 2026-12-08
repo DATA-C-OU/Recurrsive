@@ -227,3 +227,16 @@ describe('local tools on a real analysis', () => {
     }
   }, 60_000);
 });
+
+describe('what an analysis checked', () => {
+  it('get_health_score scores only the dimensions whose rules ran and says what was left out', async () => {
+    const { text, isError } = await callTool('analyze_project', { path: dir, analyzers: ['security'] });
+    expect(isError, text).toBe(false);
+    const health = (await callTool('get_health_score')).text;
+    expect(health).toMatch(/^# Health index: \d+\/100 \(from the rules that ran\)/);
+    expect(health).toMatch(/\*\*Rules:\*\* \d+ of \d+ rules ran; left out: /);
+    expect(health).toContain('not measured');
+    // Security was measured: its row has a number
+    expect(health).toMatch(/\| security \| \d+\/100 \| /);
+  }, 60_000);
+});

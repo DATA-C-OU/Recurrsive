@@ -54,6 +54,12 @@ they remain in the git history.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a
   project with itself over time.
+- What an analysis checked is recorded with it and said wherever a number
+  computed from its findings is shown (API `coverage`, dashboard, CLI, MCP,
+  exports): the rules that ran of all of them, analyzers that failed and why,
+  analyzers left out, rules turned off. A health dimension none of whose rules
+  ran is "not measured", never 100; `analyze --fail-on` exits 2 when an
+  analyzer failed, since nothing may be concluded from its silence.
 
 ### Server and dashboard
 

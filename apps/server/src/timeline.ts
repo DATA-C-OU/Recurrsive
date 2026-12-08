@@ -6,7 +6,7 @@
  * observed them). Nothing is estimated.
  */
 
-import { dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import type { AnalysisHistoryEntry } from './state.js';
 
 /** An outcome as stored in the ledger. */
@@ -40,14 +40,17 @@ export interface TimelineSnapshot {
   finding_count: number;
   /** Open opportunities after the run. */
   opportunity_count: number;
-  /** Per dimension, from the run's recorded finding counts. */
-  maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
+  /** Per dimension, from the run's recorded finding counts; a score of null where none of its rules ran. */
+  maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
+  /** What the run checked. */
+  coverage: CoverageReport;
   changes: RunChanges;
 }
 
 export interface TrendSeries {
   dimension: string;
-  data_points: Array<{ timestamp: string; value: number }>;
+  /** `complete`: every rule ran in that analysis (null: not recorded); a point from fewer rules is not like for like. */
+  data_points: Array<{ timestamp: string; value: number; complete: boolean | null }>;
 }
 
 export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';
@@ -112,6 +115,8 @@ export function buildTimeline(
     for (const o of during) changes[OUTCOME_EVENT[o.kind].change]++;
 
     const counts = run.dimensionCounts;
+    // A run stored before coverage was recorded is scored as it was then; its report says it was not recorded
+    const coverage = storedCoverage(run.coverage);
     snapshots.push({
       id: run.id,
       timestamp: run.completedAt,
@@ -119,7 +124,8 @@ export function buildTimeline(
       overall_health: run.healthScore,
       finding_count: run.findingCount,
       opportunity_count: run.opportunityCount,
-      maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: dimensionScore(counts[d] ?? 0), findings: counts[d] ?? 0 })),
+      maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: coverage.dimensions[d].run > 0 ? dimensionScore(counts[d] ?? 0) : null, findings: counts[d] ?? 0 })),
+      coverage: coverageReport(run.coverage),
       changes,
     });
 
@@ -141,13 +147,17 @@ export function buildTimeline(
   }
 
   const trends: TrendSeries[] = [];
-  const health = snapshots.map((s) => ({ timestamp: s.timestamp, value: s.overall_health }));
+  const health = snapshots.map((s) => ({ timestamp: s.timestamp, value: s.overall_health, complete: s.coverage.complete }));
   if (snapshots.length > 0) {
     trends.push({ dimension: 'overall_health', data_points: health });
     for (const d of HEALTH_DIMENSIONS) {
+      // A run that did not measure the dimension has no point on its line
       trends.push({
         dimension: d,
-        data_points: snapshots.map((s) => ({ timestamp: s.timestamp, value: s.maturity_scores.find((m) => m.dimension === d)!.score })),
+        data_points: snapshots.flatMap((s) => {
+          const score = s.maturity_scores.find((m) => m.dimension === d)!.score;
+          return score === null ? [] : [{ timestamp: s.timestamp, value: score, complete: s.coverage.complete }];
+        }),
       });
     }
   }

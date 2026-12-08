@@ -7,7 +7,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { join } from 'node:path';
 import type { Finding } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
-import { analyzeProject, extractFacts } from '../index.js';
+import { createDefaultAnalyzers } from '@recurrsive/analyzers';
+import { analyzeProject, describeCoverage, extractFacts, healthIndex, isConclusive } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
 const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
@@ -149,6 +150,46 @@ describe('rules: true positives and near-misses', () => {
     const drift = byRule('api.spec-drift')[0]?.metadata?.['data'] as { undocumented: string[]; stale: string[] };
     expect(drift.stale).toEqual(['GET /legacy']);
     expect(drift.undocumented).toContain('PUT /items/:id');
+  });
+});
+
+describe('what an analysis checked', () => {
+  it('records that every rule ran when nothing was left out', () => {
+    expect(run.coverage.complete).toBe(true);
+    expect(run.coverage.rules.run).toBe(run.rulesRun.length);
+    expect(run.coverage.rules.run).toBe(run.coverage.rules.total);
+    expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran.`);
+    expect(healthIndex(run.findings, run.coverage).dimensions.every((d) => d.score !== null)).toBe(true);
+  });
+
+  it('records the analyzers left out and the rules turned off, and leaves their dimensions unmeasured', async () => {
+    const partial = await analyzeProject(FIXTURE, { analyzerIds: ['security', 'docs'], disabledRules: ['docs.missing-readme'] });
+    expect(partial.coverage.complete).toBe(false);
+    expect(partial.coverage.failed).toEqual([]);
+    expect(partial.coverage.notRun).toContain('ai');
+    expect(partial.coverage.notRun).not.toContain('security');
+    expect(partial.coverage.disabledRules).toEqual(['docs.missing-readme']);
+    expect(partial.coverage.rules.run).toBe(partial.rulesRun.length);
+    const index = healthIndex(partial.findings, partial.coverage);
+    const scored = index.dimensions.filter((d) => d.score !== null).map((d) => d.dimension).sort();
+    expect(scored).toEqual(['documentation', 'security']);
+    expect(index.complete).toBe(false);
+    expect(isConclusive(partial.coverage)).toBe(true);
+  });
+
+  it('records an analyzer that failed with why, and nothing may be concluded from its silence', async () => {
+    const analyzers = createDefaultAnalyzers();
+    const broken = analyzers.find((a) => a.id === 'security')!;
+    broken.analyze = async () => { throw new Error('parser crashed on a file'); };
+    const incomplete = await analyzeProject(FIXTURE, { analyzers });
+    expect(incomplete.coverage.failed).toEqual([{ id: 'security', error: 'parser crashed on a file' }]);
+    expect(incomplete.coverage.complete).toBe(false);
+    expect(isConclusive(incomplete.coverage)).toBe(false);
+    expect(describeCoverage(incomplete.coverage)).toContain('failed: security');
+    // No security finding does not mean a clean bill: the dimension was not measured
+    expect(incomplete.findings.some((f) => f.category === 'security' && String(f.metadata?.['rule_id']).startsWith('security.'))).toBe(false);
+    const security = healthIndex(incomplete.findings, incomplete.coverage).dimensions.find((d) => d.dimension === 'security')!;
+    expect(security.rules.run).toBeLessThan(security.rules.total);
   });
 });
 

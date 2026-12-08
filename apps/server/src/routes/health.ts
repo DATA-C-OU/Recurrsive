@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
+import { coverageReport, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
@@ -102,13 +102,13 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       return sendNoAnalysis(reply);
     }
 
-    const { overall, dimensions } = health;
+    const { overall, dimensions, coverage } = health;
     // Score of the previous successful run of this project
     const scored = state.getAnalysisHistory().filter((r): r is SuccessfulRun => r.status === 'success');
     const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore : null;
 
-    // Compute dimension-specific scores
-    const dimScores: Record<string, number> = {};
+    // Each dimension's score; null for one none of whose rules ran (not measured is not 100)
+    const dimScores: Record<string, number | null> = {};
     for (const d of dimensions) {
       dimScores[d.dimension] = d.score;
     }
@@ -120,6 +120,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         overall_health: overall,
         dimensions: dimScores,
         dimension_details: dimensions,
+        /** What the analysis checked: the index and the scores are computed from the rules that ran. */
+        coverage: coverageReport(coverage),
         previous_score: previousScore,
         /** What the number is and how it is computed (the engine's one formula). */
         formula: HEALTH_INDEX_EXPLANATION,
@@ -242,6 +244,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         timestamp: entry.completedAt,
         score,
         grade,
+        // Whether every rule ran (null: not recorded): a score from fewer rules is not like for like
+        complete: entry.coverage ? entry.coverage.complete : null,
       };
     });
 

@@ -48,10 +48,12 @@ export type MaturityLevel = z.infer<typeof MaturityLevelSchema>;
 export interface MaturityScore {
   /** Which dimension this score covers. */
   dimension: MaturityDimension;
-  /** Current maturity level. */
-  level: MaturityLevel;
-  /** Numeric score (0–100). */
-  score: number;
+  /** Current maturity level; null when the dimension was not measured. */
+  level: MaturityLevel | null;
+  /** Numeric score (0–100); null when none of the dimension's rules ran: not measured is not 100. */
+  score: number | null;
+  /** The dimension's rules that ran in the analysis, of its rules. */
+  rules: { run: number; total: number };
   /** Directional trend since last snapshot. */
   trend: 'improving' | 'stable' | 'declining';
   /** Evidence supporting this score. */

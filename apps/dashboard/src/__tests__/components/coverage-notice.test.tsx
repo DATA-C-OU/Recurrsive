@@ -1,0 +1,47 @@
+/**
+ * What an analysis checked, as a page shows it next to a number computed
+ * from its findings.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { CoverageNotice, dimensionScoreText } from '../../components/coverage-notice';
+import type { Coverage } from '@/lib/api';
+
+const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], summary: 'All 40 rules ran.' };
+
+describe('CoverageNotice', () => {
+  it('says nothing when every rule ran, when nothing is known yet, or when the analysis predates the record', () => {
+    const { container, rerender } = render(<CoverageNotice coverage={base} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<CoverageNotice coverage={undefined} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<CoverageNotice coverage={{ ...base, recorded: false, complete: null, conclusive: null, rules: null, summary: 'not recorded' }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('notes rules left out on purpose, with what ran', () => {
+    const summary = '12 of 40 rules ran; left out: ai, docs.';
+    render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 12, total: 40 }, not_run: ['ai', 'docs'], summary }} />);
+    const note = screen.getByRole('status');
+    expect(note).toHaveTextContent('The numbers here are from the rules that ran.');
+    expect(note).toHaveTextContent(summary);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('alerts when an analyzer failed, naming it and why', () => {
+    render(<CoverageNotice coverage={{ ...base, complete: false, conclusive: false, rules: { run: 30, total: 40 }, failed: [{ id: 'security', error: 'parser crashed' }], summary: '30 of 40 rules ran; failed: security.' }} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('This analysis is incomplete: an analyzer failed.');
+    expect(alert).toHaveTextContent('security: parser crashed');
+    expect(alert).toHaveTextContent('What it would have found is unknown');
+  });
+});
+
+describe('dimensionScoreText', () => {
+  it('shows a number, or that the dimension was not measured (never 100 for nothing run)', () => {
+    expect(dimensionScoreText(87)).toBe('87');
+    expect(dimensionScoreText(0)).toBe('0');
+    expect(dimensionScoreText(null)).toBe('Not measured');
+  });
+});

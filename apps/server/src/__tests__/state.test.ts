@@ -30,7 +30,8 @@ vi.mock('@recurrsive/opportunities', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@recurrsive/analyzers')>()),
   AnalyzerRegistry: vi.fn().mockImplementation(() => ({
     register: vi.fn(),
     getAll: vi.fn().mockReturnValue([]),
@@ -47,7 +48,9 @@ vi.mock('@recurrsive/reasoning', () => ({
   })),
 }));
 
-vi.mock('@recurrsive/core', () => ({
+// The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)
+vi.mock('@recurrsive/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@recurrsive/core')>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),

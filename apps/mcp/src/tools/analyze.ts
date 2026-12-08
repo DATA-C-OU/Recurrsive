@@ -30,7 +30,7 @@ import {
 } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { CATEGORY_DIMENSION, type ProductionSignals } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
 
 // ---------------------------------------------------------------------------
@@ -67,12 +67,34 @@ function formatOpportunitySummary(opp: Opportunity): string {
 function computeMaturityScores(
   findings: readonly Finding[],
   opportunities: Opportunity[],
-): Array<{ dimension: string; score: number; level: string; issueCount: number; topRisks: string[] }> {
-  return computeHealthIndex(findings).dimensions.map((d) => {
-    const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && o.status !== 'archived' && o.status !== 'validated' && o.status !== 'rejected');
+  coverage: AnalysisCoverage,
+): Array<{ dimension: string; score: number | null; level: string | null; issueCount: number; rules: { run: number; total: number }; topRisks: string[] }> {
+  return computeHealthIndex(findings, coverage).dimensions.map((d) => {
+    const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && !CLOSED_STATUSES.has(o.status));
     const topRisks = open.filter((o) => o.severity === 'critical' || o.severity === 'high').slice(0, 3).map((o) => o.title);
-    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, topRisks };
+    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, rules: d.rules, topRisks };
   });
+}
+
+/**
+ * What the analysis checked, said wherever a number computed from findings is
+ * given. Nothing when every rule ran; a warning first when an analyzer failed.
+ */
+function coverageLines(coverage: AnalysisCoverage): string[] {
+  if (coverage.complete) return [];
+  const lines: string[] = [];
+  if (!isConclusive(coverage)) {
+    lines.push(
+      '## The analysis is incomplete',
+      '',
+      ...coverage.failed.map((f) => `- Analyzer \`${f.id}\` failed: ${f.error}`),
+      '',
+      'What these analyzers would have found is unknown: the absence of their findings says nothing, and the numbers below leave them out.',
+      '',
+    );
+  }
+  lines.push(`**Rules:** ${describeCoverage(coverage)}`, '');
+  return lines;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,7 +235,7 @@ export function registerAnalyzeTools(server: McpServer): void {
 
         // Compute health score
         const health = computeHealthScore(cache.findings);
-        summary.push('', `## Health index: ${health}/100`, '', HEALTH_INDEX_EXPLANATION, '');
+        summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', HEALTH_INDEX_EXPLANATION, '', ...coverageLines(cache.coverage));
 
         return {
           content: [{ type: 'text' as const, text: summary.join('\n') }],
@@ -735,26 +757,30 @@ export function registerAnalyzeTools(server: McpServer): void {
     {},
     async () => {
       try {
-        if (!state.isInitialized()) {
+        // A number needs an analysis that finished: one that failed after setup left nothing to score
+        const cache = state.isInitialized() ? state.getAnalysisCache() : null;
+        if (!cache) {
           return {
             content: [{
               type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
+              text: 'No analysis has completed yet. Use the "analyze_project" tool first.',
             }],
           };
         }
 
         const opportunities = state.getOpportunities().list();
         const stats = await state.getGraph().getStats();
-        const findings = state.getAnalysisCache()?.findings ?? [];
+        const findings = cache.findings;
+        const coverage = cache.coverage;
         const health = computeHealthScore(findings);
-        const maturity = computeMaturityScores(findings, opportunities);
+        const maturity = computeMaturityScores(findings, opportunities, coverage);
 
         const output = [
-          `# Health index: ${health}/100`,
+          `# Health index: ${health}/100${coverage.complete ? '' : ' (from the rules that ran)'}`,
           '',
           HEALTH_INDEX_EXPLANATION,
           '',
+          ...coverageLines(coverage),
           `**Project:** ${state.getProjectInfo().name}`,
           `**Total Entities:** ${stats.totalEntities}`,
           `**Total Relationships:** ${stats.totalRelationships}`,
@@ -763,22 +789,23 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
           '## Maturity by Dimension',
           '',
-          '| Dimension | Score | Level | Findings | Top open risks |',
-          '| --- | --- | --- | --- | --- |',
+          '| Dimension | Score | Level | Findings | Rules run | Top open risks |',
+          '| --- | --- | --- | --- | --- | --- |',
         ];
 
         for (const dim of maturity) {
           const risks = dim.topRisks.length > 0 ? dim.topRisks.join('; ') : '—';
-          output.push(
-            `| ${dim.dimension} | ${dim.score}/100 | ${dim.level} | ${dim.issueCount} | ${risks} |`,
-          );
+          // None of its rules ran: not measured, which is not 100
+          output.push(dim.score === null
+            ? `| ${dim.dimension} | not measured | — | — | 0 of ${dim.rules.total} | ${risks} |`
+            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.level} | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
         }
 
         output.push('');
 
         // Top risks overall
         const topRisks = opportunities
-          .filter((o: Opportunity) => o.type === 'risk' && o.status !== 'archived')
+          .filter((o: Opportunity) => o.type === 'risk' && !CLOSED_STATUSES.has(o.status))
           .slice(0, 5);
 
         if (topRisks.length > 0) {

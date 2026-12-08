@@ -22,8 +22,8 @@ describe('buildTimeline', () => {
     expect(t.snapshots.map((s) => s.overall_health)).toEqual([74, 81]);
     expect(t.snapshots[1]!.maturity_scores.find((m) => m.dimension === 'security')).toEqual({ dimension: 'security', score: 82, findings: 2 });
     expect(t.trends.find((s) => s.dimension === 'overall_health')!.data_points).toEqual([
-      { timestamp: '2026-11-01T10:00:05.000Z', value: 74 },
-      { timestamp: '2026-11-02T10:00:05.000Z', value: 81 },
+      { timestamp: '2026-11-01T10:00:05.000Z', value: 74, complete: null },
+      { timestamp: '2026-11-02T10:00:05.000Z', value: 81, complete: null },
     ]);
     expect(t.trends.find((s) => s.dimension === 'security')!.data_points.map((p) => p.value)).toEqual([61, 82]);
   });
@@ -46,6 +46,12 @@ describe('buildTimeline', () => {
     expect(t.events.find((e) => e.type === 'fix_verified')!.title).toBe('Fix verified: Insecure tokens');
     expect(t.events.find((e) => e.type === 'no_longer_detected')!.title).toBe('No longer detected: ai.y');
     expect(t.events[0]!.description).toBe('Could not clone');
+  });
+
+  it('a run stored before coverage was recorded is scored as then and reports that it was not recorded', () => {
+    const t = buildTimeline([run('old', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { dimensionCounts: { security: 1 } })], [], () => undefined);
+    expect(t.snapshots[0]!.coverage).toMatchObject({ recorded: false, complete: null, rules: null });
+    expect(t.snapshots[0]!.maturity_scores.every((m) => typeof m.score === 'number')).toBe(true);
   });
 
   it('is deterministic for the same input', () => {

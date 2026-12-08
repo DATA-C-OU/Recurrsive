@@ -10,10 +10,28 @@
 
 import { apiFetch, apiFetchBody } from './client';
 
+/** What an analysis checked: the numbers computed from its findings are read with it. */
+export interface Coverage {
+  /** Whether the analysis recorded what it checked (one stored before that was kept did not). */
+  recorded: boolean;
+  /** Every rule ran; null when not recorded. */
+  complete: boolean | null;
+  /** No analyzer failed, so the absence of a finding means something; null when not recorded. */
+  conclusive: boolean | null;
+  rules: { run: number; total: number } | null;
+  failed: Array<{ id: string; error: string }>;
+  not_run: string[];
+  disabled_rules: string[];
+  /** The same, in one sentence. */
+  summary: string;
+}
+
 export interface HealthScore {
   overall_health: number;
-  /** Score (0–100) per maturity dimension. */
-  dimensions: Record<string, number>;
+  /** Score (0–100) per maturity dimension; null where none of its rules ran (not measured). */
+  dimensions: Record<string, number | null>;
+  /** What the analysis checked. */
+  coverage: Coverage;
   finding_count: number;
   opportunity_count: number;
   analyzed_at?: string;
@@ -27,6 +45,8 @@ export interface HealthScorePoint {
   timestamp: string;
   score: number;
   grade?: string;
+  /** Every rule ran in that analysis; null when not recorded. */
+  complete: boolean | null;
 }
 
 export interface PerformanceMetric {
@@ -65,6 +85,7 @@ export async function getHealthScore(): Promise<HealthScore> {
   return {
     overall_health: raw.overall_health,
     dimensions: raw.dimensions ?? {},
+    coverage: raw.coverage,
     finding_count: raw.finding_count,
     opportunity_count: raw.opportunity_count,
     analyzed_at: raw.analyzed_at,

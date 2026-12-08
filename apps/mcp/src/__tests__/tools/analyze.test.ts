@@ -74,7 +74,8 @@ vi.mock('@recurrsive/policy', () => ({
   BUILTIN_POLICIES: [],
 }));
 
-vi.mock('@recurrsive/analyzers', () => ({
+vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@recurrsive/analyzers')>()),
   AnalyzerRegistry: vi.fn(),
   AnalyzerRunner: vi.fn(),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),

@@ -39,6 +39,13 @@ describe('HealthChart', () => {
     expect(screen.getByText(/3 analyses from .* latest score 92\./)).toBeInTheDocument();
   });
 
+  it('says how many points come from an analysis in which not every rule ran', () => {
+    const { rerender } = render(<HealthChart data={[{ ...POINTS[0]!, complete: true }, { ...POINTS[1]!, complete: false }, { ...POINTS[2]!, complete: null }]} />);
+    expect(screen.getByText(/latest score 92\. 1 of them from an analysis in which not every rule ran\./)).toBeInTheDocument();
+    rerender(<HealthChart data={POINTS.map((p) => ({ ...p, complete: false }))} />);
+    expect(screen.getByText(/Not every rule ran in these analyses\./)).toBeInTheDocument();
+  });
+
   it('does not draw a trend from a single analysis', () => {
     render(<HealthChart data={POINTS.slice(0, 1)} />);
     expect(screen.queryByTestId('area-chart')).not.toBeInTheDocument();
