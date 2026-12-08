@@ -22,7 +22,7 @@ import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
 import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
-import { analysedPathOf, analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, gitUrlProblem, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
 import { access, mkdir, rm } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
@@ -295,10 +295,15 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
     throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
   }
+  const problem = gitUrlProblem(gitUrl);
+  if (problem) throw new Error(`The git URL ${problem}.`);
   await assertPublicUrl(gitUrl);
 
-  // The directory each project is analysed in (one per repository and branch)
+  // The directory each project is analysed in (one per repository and branch); never anything outside the clone root
   const cloneDir = analysedPathOf(gitUrl, branch);
+  if (!isWithin(cloneRoot(), cloneDir) || cloneDir === cloneRoot()) {
+    throw new Error(`Refusing to clone into ${cloneDir}: it is not inside the clone directory.`);
+  }
 
   // If directory already exists from a previous clone, remove it
   if (await exists(cloneDir)) {

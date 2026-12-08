@@ -21,7 +21,7 @@ import { store } from './store.js';
 import { rm } from 'node:fs/promises';
 import { cloneRepository, projectGraphPath, removeClone, ServerState } from './state.js';
 import { deleteProductionSource } from './production.js';
-import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, isValidBranch, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
@@ -129,6 +129,8 @@ export class ProjectStates {
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     if (!request.gitUrl && !request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
+    const urlProblem = request.gitUrl ? gitUrlProblem(request.gitUrl) : null;
+    if (urlProblem) throw new HttpError(400, `"gitUrl" ${urlProblem}.`);
     const branch = request.gitUrl && request.branch ? request.branch : null;
     if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
     if (request.trigger === 'manual' && (this.running || this.waiting > 0)) {

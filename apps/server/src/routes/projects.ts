@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createLogger } from '@recurrsive/core';
-import { analysedPathOf, analysedPathOfProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { analysedPathOf, analysedPathOfProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -168,6 +168,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (hasEmbeddedCredentials(repository)) {
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
       }
+      const unusable = repositoryProblem(repository);
+      if (unusable) return reply.status(400).send({ error: 'Bad Request', message: `"repository" ${unusable}.` });
       const all = await store.all<ProjectRecord>('projects');
       if (branch && (!isGitUrl(repository) || !isValidBranch(branch))) {
         return reply.status(400).send({ error: 'Bad Request', message: isGitUrl(repository) ? `"${branch}" is not a branch name.` : 'A branch applies to git URLs only.' });
@@ -226,6 +228,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
       }
+      const unusable = body.repository !== undefined ? repositoryProblem(body.repository) : null;
+      if (unusable) return reply.status(400).send({ error: 'Bad Request', message: `"repository" ${unusable}.` });
       const others = (await store.all<ProjectRecord>('projects')).filter((p) => p.id !== project.id);
       const repository = body.repository ?? project.repository;
       const branch = body.branch !== undefined ? body.branch || null : project.branch ?? null;
