@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 41 rules in 11 analyzers, each stating its detection precision and basis;
+- 43 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
@@ -240,8 +240,13 @@ they remain in the git history.
   on one connection or transaction, over an outer set the loop changes,
   already batched with `Promise.all`, or over a few written-out items are
   not independent. Function complexity is cognitive complexity (SonarSource,
-  2017: nesting weighs, a run of one boolean operator counts once), and a
-  function that fits on a screen is flagged only when deeply nested.
+  2017: nesting weighs, a run of one boolean operator counts once), flagged
+  from 25 in a function longer than a screen and from 50 at any length.
+- Git history: each file's commits and authors over the year before HEAD (the
+  same commit gives the same history), and the files that change together.
+  Two rules read it: hotspots, complex code that changes often (Tornhill), and
+  files in different directories that change together while neither imports
+  the other. A destructive migration is flagged only while it is new.
 
 - The audit trail's "admin" category matched a URL no route has, so no event
   was ever "admin". A change through a route only an admin may use (users,

@@ -10,9 +10,11 @@
  * For each rule: how many labelled true and false positives it still flags,
  * and its precision on them (debatable ones are counted apart, never as
  * either). For each labelled false negative: whether any finding now points
- * at it (same file, within three lines). Needs git and the network to clone;
+ * at it (same file, within three lines). Needs git and the network to fetch
+ * (each repository's history without file contents, then the commit's files);
  * run `pnpm --filter @recurrsive/engine build` first. Deterministic: the
- * same rules and the same commits give the same numbers.
+ * same rules and the same commits give the same numbers (history is read
+ * up to each commit, never up to today).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -38,8 +40,11 @@ function checkout(url, commit) {
     mkdirSync(dir, { recursive: true });
     git('-C', dir, 'init', '-q');
     git('-C', dir, 'remote', 'add', 'origin', url);
-    git('-C', dir, 'fetch', '-q', '--depth', '1', 'origin', commit);
+    // The whole history without file contents (the rules that read history need it), then the commit's files
+    git('-C', dir, 'fetch', '-q', '--filter=blob:none', 'origin', commit);
     git('-C', dir, '-c', 'advice.detachedHead=false', 'checkout', '-q', 'FETCH_HEAD');
+  } else if (existsSync(join(dir, '.git', 'shallow'))) {
+    git('-C', dir, 'fetch', '-q', '--filter=blob:none', '--unshallow', 'origin', commit); // a cache made before history was read
   }
   if (git('-C', dir, 'rev-parse', 'HEAD') !== commit) throw new Error(`${dir} is not at ${commit}`);
   return dir;

@@ -37,7 +37,7 @@ so decisions carry over between runs and each run verifies the last one's
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 41 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 43 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -68,7 +68,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 41 rules 
 | Security | 10 | committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
 | Reliability | 2 | outbound HTTP without timeout, swallowed errors |
 | Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
-| Architecture | 3 | import cycles, complex functions, oversized modules |
+| Architecture | 5 | hotspots (complex code that changes often) and files that always change together, from git history; import cycles, complex functions, oversized modules |
 | Dependencies | 4 | undeclared imports, unused runtime deps, version drift, missing lockfile |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
@@ -146,7 +146,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 41 rules |
+| `packages/analyzers` | The rule framework and the 43 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

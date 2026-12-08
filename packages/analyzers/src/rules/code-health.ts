@@ -2,7 +2,8 @@
  * Reliability, performance and architecture rules.
  */
 
-import { plural } from '@recurrsive/core';
+import { posix } from 'node:path';
+import { HISTORY_DEFAULTS, plural } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { fileLoc, perFile, wholeFile } from './framework.js';
@@ -153,12 +154,46 @@ export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
   return out;
 }
 
-/** Cognitive complexity past which a function is hard to follow (SonarSource's default for functions). */
-const COMPLEX = 15;
+/**
+ * Cognitive complexity from which a function is too complex to change safely.
+ * SonarSource suggests refactoring from 15; this rule claims more (a change
+ * there is a risk), so it starts at 25: on the repositories measured, 15
+ * flagged one function in twenty of a large codebase, 25 one in fifty, and
+ * every function labelled a true positive scored 32 or more.
+ */
+const COMPLEX = 25;
 /** A function this long no longer fits on a screen, and is no longer read whole. */
 const SCREEN_LINES = 40;
 /** Complexity past which even a short function is too nested to follow. */
-const COMPLEX_AT_ANY_LENGTH = 40;
+const COMPLEX_AT_ANY_LENGTH = 50;
+
+/** The function the complex-function rule flags: hard to follow and too long to read whole, or too nested at any length. */
+export function isComplexFunction(s: ProjectFacts['symbols'][number]): boolean {
+  return (s.kind === 'function' || s.kind === 'method')
+    // A function that fits on a screen is read whole: a flat list of tests there is easy, however long the list
+    && ((s.complexity >= COMPLEX && s.lineCount > SCREEN_LINES) || s.complexity >= COMPLEX_AT_ANY_LENGTH);
+}
+
+/** A hotspot changes at least this often in the window, and more often than nine in ten of the source files that changed (the top tenth). */
+const HOTSPOT_MIN_COMMITS = HISTORY_DEFAULTS.minRevisions;
+/** Coupling strong enough to call out: half of the two files' changes or more (the fact keeps weaker pairs). */
+const STRONG_COUPLING = 0.5;
+
+/** The value at a quantile of a list of numbers (nearest rank). */
+function quantile(values: number[], q: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!;
+}
+
+const day = (iso: string): string => iso.slice(0, 10);
+
+/** "since 2025-01-01", or, when the clone holds less than the window, since the oldest commit it holds. */
+function sinceText(history: NonNullable<ProjectFacts['history']>): string {
+  return history.window.truncated
+    ? `since ${day(history.window.first)} (the oldest commit the clone holds)`
+    : `since ${day(history.window.since)}`;
+}
 
 export const architectureRules: Rule[] = [
   {
@@ -191,12 +226,69 @@ export const architectureRules: Rule[] = [
     fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
     effort: { baseHours: 1, perOccurrenceHours: 3 },
     check: (facts, ix) => perFile(
-      facts.symbols.filter((s) => (s.kind === 'function' || s.kind === 'method') && ix.isProduct(s.loc.file)
-        // A function that fits on a screen is read whole: a flat list of tests there is easy, however long the list
-        && ((s.complexity >= COMPLEX && s.lineCount > SCREEN_LINES) || s.complexity >= COMPLEX_AT_ANY_LENGTH)),
+      facts.symbols.filter((s) => isComplexFunction(s) && ix.isProduct(s.loc.file)),
       (file, l) => `${file}: ${l.sort((a, b) => b.complexity - a.complexity).slice(0, 5).map((s) => `${s.name} (cognitive complexity ${s.complexity}, ${s.lineCount} lines)`).join(', ')}.`,
       (_f, l) => ({ severity: l.some((s) => s.complexity >= 50) ? 'high' : 'medium', data: { functions: l.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) } }),
     ),
+  },
+  {
+    id: 'architecture.hotspot',
+    title: 'Complex code that changes often (hotspots)',
+    category: 'architecture',
+    severity: 'high',
+    precision: 0.8,
+    basis: `Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least ${HOTSPOT_MIN_COMMITS}), holding a function the complex-function rule flags`,
+    rationale: 'Complexity costs where code changes. Each change to a tangled file that changes often risks a defect and slows the next one; fixing these few files pays back on every later change, while complex code nobody touches can wait.',
+    fix: 'Start with the file\'s most complex function: cover its paths with tests, then split it along its branches. The next analysis shows whether its complexity fell.',
+    effort: { baseHours: 1, perOccurrenceHours: 4 },
+    check: (facts, ix) => {
+      const history = facts.history;
+      if (!history) return [];
+      const changed = Object.entries(history.files).filter(([path]) => ix.isProduct(path) && ix.files.get(path)?.role === 'source');
+      const threshold = Math.max(HOTSPOT_MIN_COMMITS, quantile(changed.map(([, f]) => f.commits), 0.9) + 1);
+      const hits: RuleHit[] = [];
+      for (const [path, file] of changed) {
+        if (file.commits < threshold) continue;
+        const complex = facts.symbols.filter((s) => s.loc.file === path && isComplexFunction(s)).sort((a, b) => b.complexity - a.complexity);
+        const worst = complex[0];
+        if (!worst) continue;
+        hits.push({
+          key: path,
+          message: `${path} changed in ${plural(file.commits, 'commit')} of ${history.window.commits} ${sinceText(history)}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}.`,
+          locations: [worst.loc],
+          data: { commits: file.commits, authors: file.authors, window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
+        });
+      }
+      return hits;
+    },
+  },
+  {
+    id: 'architecture.change-coupling',
+    title: 'Files that always change together',
+    category: 'architecture',
+    severity: 'low',
+    precision: 0.7,
+    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly, that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}`,
+    rationale: 'A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.',
+    fix: 'Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.',
+    effort: { baseHours: 1, perOccurrenceHours: 2 },
+    check: (facts, ix) => {
+      const history = facts.history;
+      if (!history) return [];
+      const source = (path: string): boolean => ix.isProduct(path) && ix.files.get(path)?.role === 'source';
+      // A pair where one imports the other says so in the code already (through a barrel it does not: the dependency is not visible where the change is made)
+      const imports = new Set(facts.imports.filter((i) => i.resolved).map((i) => `${i.file}\0${i.resolved}`));
+      const explicit = (a: string, b: string): boolean => imports.has(`${a}\0${b}`) || imports.has(`${b}\0${a}`);
+      return history.coupling
+        .filter((c) => c.degree >= STRONG_COUPLING && source(c.a) && source(c.b) && posix.dirname(c.a) !== posix.dirname(c.b) && !explicit(c.a, c.b))
+        .map((c) => ({
+          key: `${c.a}|${c.b}`,
+          message: `${c.a} and ${c.b} changed together in ${plural(c.together, 'commit')} ${sinceText(history)}, ${Math.round(c.degree * 100)}% of their changes, and neither imports the other directly.`,
+          locations: [wholeFile(c.a, ix.files.get(c.a)?.lines), wholeFile(c.b, ix.files.get(c.b)?.lines)],
+          problems: 1, // one dependency to make explicit
+          data: { files: [c.a, c.b], together: c.together, degree: c.degree },
+        }));
+    },
   },
   {
     id: 'architecture.oversized-module',

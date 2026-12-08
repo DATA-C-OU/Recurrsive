@@ -24,7 +24,8 @@ Files come from `git ls-files` (falling back to a walk that honours
 `.gitignore`), so the analysis sees what the repository ships. Each file gets a
 role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `docs`, `build`, `migration` or `asset`. Product-code rules only look at
-`source`.
+`source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
+is `generated`, whatever its name.
 
 ### Extraction (`engine/src/extract/`)
 
@@ -39,9 +40,23 @@ role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported).
   Values are redacted at extraction and never leave this module in full.
-- `project.ts`: package manifests and lockfiles, docs (README, security policy,
-  ADRs, env examples), CI workflows (with script expansion and action pinning),
+- `project.ts`: package manifests and lockfiles (with the peer dependencies
+  each installed package declares), docs (README, security policy, ADRs, env
+  examples), CI workflows (with script expansion and action pinning),
   Dockerfiles, migrations and OpenAPI documents.
+- `history.ts`: one `git log` over the year before HEAD's own commit time (so
+  the same commit gives the same history; at most 3,000 commits, merges left
+  out, exact renames followed, a shallow clone's boundary skipped): each file's
+  commits, authors (counted, never named or kept) and when it was added, and
+  the pairs of files that change in the same commits (temporal coupling:
+  Gall et al. 1998, Zimmermann et al. 2005, with code-maat's documented
+  thresholds in `HISTORY_DEFAULTS`; mass edits of more than 30 files left out).
+  When the clone ends inside the window, the history says so and every rule
+  that reads it says how far back it reaches.
+
+Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
+languages: each break in the flow adds one plus its nesting, else and else-if
+one, a run of one boolean operator one, a chained ternary reads as else-if.
 
 The output is the typed `ProjectFacts` contract (`core/src/types/facts.ts`), the
 only input the rules see.
@@ -71,7 +86,7 @@ IDs and:
   update weighted against the declared precision, and says so in the finding's
   `confidence_basis`.
 
-There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 43 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 ### Opportunities (`packages/opportunities`)
 
@@ -90,7 +105,7 @@ There are 41 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
   of: 0 to the measured daily spend", with the series and the read named. Other
   impacts stay `not_quantified`, because aggregate metrics cannot be attributed
   to the code locations a finding names.
-- `ranking.ts`: priority = `Σ weight(severity of each location) × confidence ÷ max(1, effort hours)`, with weights critical 40, high 10, medium
+- `ranking.ts`: priority = `Σ weight(severity) × problems of each finding × confidence ÷ max(1, effort hours)`, where a finding is one problem per location unless it says otherwise (an import cycle or a coupled pair is one), with weights critical 40, high 10, medium
   3, low 1 and info 0.3: the risk a fix removes per hour of work, Weighted
   Shortest Job First (Reinertsen, *The Principles of Product Development
   Flow*), with severity as the cost of delay and the effort estimate as the

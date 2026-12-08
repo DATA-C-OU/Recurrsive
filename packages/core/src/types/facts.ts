@@ -88,7 +88,7 @@ export interface ImportFact {
   kind: ImportKind;
   /** npm/PyPI package name for `package`/`workspace` imports (e.g. `@scope/pkg`). */
   packageName?: string;
-  /** Repository-relative target file for relative imports when it exists. */
+  /** Repository-relative target file when it exists: for a relative import, or one through a tsconfig/jsconfig path alias (`@/lib/x`, which then counts as relative). */
   resolved?: string;
   typeOnly: boolean;
   dynamic: boolean;
@@ -358,6 +358,54 @@ export interface InvalidSuppressionFact {
   problem: string;
 }
 
+/** One file's history over the window: how often it changed, by how many people, when. */
+export interface FileHistory {
+  /** Commits in the window that changed it (under this name or a name it was renamed from). */
+  commits: number;
+  /** Distinct authors of those commits; who they are is never kept. */
+  authors: number;
+  /** Share of its commits by the author with the most of them, 0–1. */
+  mainAuthorShare: number;
+  /** When it last changed (ISO), from the commit's own time. */
+  lastChanged: string;
+  /** When it was added, if that happened in the window (ISO). */
+  added?: string;
+}
+
+/** Two files that changed in the same commits (temporal coupling: Gall et al. 1998; Zimmermann et al. 2005). */
+export interface ChangeCoupling {
+  a: string;
+  b: string;
+  /** Commits that changed both. */
+  together: number;
+  /** together ÷ the average of each file's commits, 0–1 (as code-maat computes it). */
+  degree: number;
+}
+
+/** What the repository's git history says, over a window of commits that ends at HEAD. */
+export interface HistoryFact {
+  window: {
+    /** The window's start: a fixed span before HEAD's commit time, so the same commit gives the same history. */
+    since: string;
+    /** HEAD's commit time. */
+    until: string;
+    /** The oldest commit read: `since`, or later when the clone or the cap cut the window short. */
+    first: string;
+    /** Commits read (merges excluded). */
+    commits: number;
+    /** The clone ends inside the window (a shallow clone) or the commit cap was reached: counts are lower bounds. */
+    truncated: boolean;
+  };
+  /** Distinct authors in the window. */
+  authors: number;
+  /** Files in the tree now that changed in the window, by path; a file not listed has not changed since before it. */
+  files: Record<string, FileHistory>;
+  /** Files in the tree that no commit holds yet (new since HEAD). */
+  uncommitted: string[];
+  /** File pairs that change together, strongest first, from commits small enough to say something (a mass edit says nothing). */
+  coupling: ChangeCoupling[];
+}
+
 /** All facts extracted from one project snapshot. */
 export interface ProjectFacts {
   root: string;
@@ -383,6 +431,8 @@ export interface ProjectFacts {
   containers: ContainerFact[];
   migrations: MigrationFact[];
   apiSpecs: ApiSpecFact[];
+  /** The git history before HEAD, when the project is a git repository with commits. */
+  history?: HistoryFact;
   /** Module path aliases from tsconfig/jsconfig `paths` (e.g. `@/`, `~/`), not packages. */
   pathAliases: string[];
   /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
