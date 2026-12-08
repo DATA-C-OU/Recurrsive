@@ -50,6 +50,13 @@ describe('HealthChart', () => {
     render(<HealthChart data={POINTS.slice(0, 1)} />);
     expect(screen.queryByTestId('area-chart')).not.toBeInTheDocument();
     expect(screen.getByText('A trend appears after the second analysis.')).toBeInTheDocument();
+    // One analysis is said in the singular, without a range
+    expect(screen.getByText(/^1 analysis, on .*; score 85\.$/)).toBeInTheDocument();
+  });
+
+  it('says it of one partial analysis in the singular', () => {
+    render(<HealthChart data={[{ ...POINTS[0]!, complete: false }]} />);
+    expect(screen.getByText(/^1 analysis, on .*; score 85\. Not every rule ran in it\.$/)).toBeInTheDocument();
   });
 
   it('says when there is no history', () => {
