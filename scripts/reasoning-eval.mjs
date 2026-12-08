@@ -158,6 +158,7 @@ for (const repo of corpus.repositories) {
       o = debated.opportunities[0];
     }
     if (o.explanation) saved[o.explanation.input_hash] = o.explanation;
+    model = model ?? o.explanation?.model; // a reading kept from an earlier run names the model that wrote it
     for (const c of p.cases) {
       const read = o.explanation?.findings.find((f) => f.location === c.at);
       const first = read ? (read.debate?.first.verdict ?? read.verdict) : 'not_read';
@@ -191,6 +192,7 @@ const result = {
   cases: each.length,
   first_reading: { ...score(first), by_label: first },
   ...(final ? { after_debate: { ...score(final), by_label: final }, debate } : {}),
+  // What this run asked the model: readings kept from an earlier run cost nothing again
   asked: { readings_written: asked, readings_reused: reused, ...usage },
   ...(failures.length > 0 ? { failures } : {}),
   each,

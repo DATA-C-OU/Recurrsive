@@ -1,0 +1,797 @@
+{
+  "measured_at": "2026-12-08",
+  "recurrsive_commit": "4ca9083c327bfb2d1a737b4208fbdb803b05e0cf",
+  "model": "claude-opus-5-5",
+  "cases": 88,
+  "first_reading": {
+    "right": 50,
+    "wrong": 12,
+    "unclear": 1,
+    "read": 63,
+    "by_label": {
+      "true_positive": {
+        "confirmed": 37,
+        "unclear": 0,
+        "likely_false_positive": 0,
+        "not_read": 2
+      },
+      "false_positive": {
+        "confirmed": 12,
+        "unclear": 1,
+        "likely_false_positive": 13,
+        "not_read": 1
+      },
+      "debatable": {
+        "confirmed": 22,
+        "unclear": 0,
+        "likely_false_positive": 0,
+        "not_read": 0
+      }
+    }
+  },
+  "after_debate": {
+    "right": 51,
+    "wrong": 12,
+    "unclear": 0,
+    "read": 63,
+    "by_label": {
+      "true_positive": {
+        "confirmed": 37,
+        "unclear": 0,
+        "likely_false_positive": 0,
+        "not_read": 2
+      },
+      "false_positive": {
+        "confirmed": 12,
+        "unclear": 0,
+        "likely_false_positive": 14,
+        "not_read": 1
+      },
+      "debatable": {
+        "confirmed": 22,
+        "unclear": 0,
+        "likely_false_positive": 0,
+        "not_read": 0
+      }
+    }
+  },
+  "debate": {
+    "debated": 0,
+    "reused": 19,
+    "upheld": 18,
+    "changed": 1,
+    "disputed": 0,
+    "unresolved": 0
+  },
+  "asked": {
+    "readings_written": 0,
+    "readings_reused": 32,
+    "input_tokens": 0,
+    "output_tokens": 0
+  },
+  "each": [
+    {
+      "repository": "expressjs/express@43fca52d",
+      "rule": "docs.missing-security-policy",
+      "at": "SECURITY.md:1",
+      "label": "false_positive",
+      "first": "not_read",
+      "final": "not_read"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-output-cap",
+      "at": "app/api/chat/custom/route.ts:40",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-output-cap",
+      "at": "app/api/chat/perplexity/route.ts:26",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-timeout",
+      "at": "app/api/chat/anthropic/route.ts:58",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-timeout",
+      "at": "app/api/chat/custom/route.ts:35",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-timeout",
+      "at": "app/api/chat/openai/route.ts:22",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-timeout",
+      "at": "app/api/retrieval/retrieve/route.ts:38",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.llm-call-without-timeout",
+      "at": "app/api/retrieval/retrieve/route.ts:45",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ai.no-llm-observability",
+      "at": "app/api/chat/anthropic/route.ts:63",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/chat/anthropic/route.ts:11",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/chat/openai/route.ts:10",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/retrieval/process/docx/route.ts:10",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/retrieval/process/route.ts:16",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/retrieval/retrieve/route.ts:7",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/username/available/route.ts:6",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "api.mutating-endpoint-without-validation",
+      "at": "app/api/username/get/route.ts:6",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.complex-function",
+      "at": "components/chat/chat-input.tsx:84",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.complex-function",
+      "at": "components/messages/message.tsx:39",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.complex-function",
+      "at": "components/utility/profile-settings.tsx:48",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "components/sidebar/sidebar-switcher.tsx:15",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "components/utility/profile-settings.tsx:28",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "components/utility/theme-switcher.tsx:4",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/csv.ts:5",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/docx.ts:4",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/index.ts:1",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/json.ts:5",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/md.ts:4",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/pdf.ts:5",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "lib/retrieval/processing/txt.ts:4",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "types/chat.ts:2",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "types/index.ts:3",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.import-cycle",
+      "at": "types/llms.ts:1",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "architecture.oversized-module",
+      "at": "supabase/types.ts:1",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "data.destructive-migration",
+      "at": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql:2",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:31",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:33",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:34",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:65",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:71",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:73",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.unused-runtime-dependency",
+      "at": "package.json:85",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.version-drift",
+      "at": "__tests__/playwright-test/package.json:16",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "dependency.version-drift",
+      "at": "package.json:106",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "devex.no-ci",
+      "at": ".github/workflows:1",
+      "label": "true_positive",
+      "first": "not_read",
+      "final": "not_read"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "docs.missing-security-policy",
+      "at": "SECURITY.md:1",
+      "label": "true_positive",
+      "first": "not_read",
+      "final": "not_read"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "docs.undocumented-env-vars",
+      "at": "app/[locale]/login/page.tsx:86",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "app/[locale]/[workspaceid]/layout.tsx:100",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "components/sidebar/items/all/sidebar-update-item.tsx:296",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "components/sidebar/items/all/sidebar-update-item.tsx:393",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "components/sidebar/items/all/sidebar-update-item.tsx:401",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "components/utility/global-state.tsx:171",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "lib/openapi-conversion.ts:108",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "reliability.http-call-without-timeout",
+      "at": "app/[locale]/[workspaceid]/layout.tsx:108",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "reliability.http-call-without-timeout",
+      "at": "components/chat/chat-helpers/index.ts:61",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "reliability.http-call-without-timeout",
+      "at": "components/utility/drawing-canvas.tsx:73",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "reliability.http-call-without-timeout",
+      "at": "db/files.ts:134",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "reliability.http-call-without-timeout",
+      "at": "lib/models/fetch-models.ts:84",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "security.privileged-query-from-request",
+      "at": "app/api/retrieval/process/route.ts:155",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "security.privileged-query-from-request",
+      "at": "app/api/retrieval/process/route.ts:159",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "security.privileged-query-from-request",
+      "at": "app/api/retrieval/process/route.ts:30",
+      "label": "false_positive",
+      "first": "unclear",
+      "final": "likely_false_positive",
+      "debate": "changed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "security.privileged-query-from-request",
+      "at": "app/api/retrieval/process/route.ts:50",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/chat/chat-files-display.tsx:176",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/chat/chat-input.tsx:172",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/messages/message-replies.tsx:27",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/messages/message.tsx:315",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/messages/message.tsx:327",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/messages/message.tsx:357",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/models/model-option.tsx:37",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "mckaywrigley/chatbot-ui@81328b61",
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "at": "components/sidebar/items/files/file-item.tsx:33",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@4238d59e",
+      "rule": "security.unpinned-ci-actions",
+      "at": ".github/workflows/ci.yml:41",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "architecture.complex-function",
+      "at": "apps/server/src/state.ts:529",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "architecture.complex-function",
+      "at": "packages/engine/src/extract/project.ts:199",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "architecture.complex-function",
+      "at": "packages/engine/src/extract/python.ts:185",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "architecture.complex-function",
+      "at": "packages/engine/src/extract/typescript.ts:544",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "architecture.complex-function",
+      "at": "packages/engine/src/inventory.ts:91",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "apps/dashboard/package.json:34",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "apps/dashboard/package.json:41",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "apps/mcp/package.json:37",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "apps/website/package.json:33",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "apps/website/package.json:34",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "package.json:30",
+      "label": "true_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "packages/core/package.json:34",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "dependency.version-drift",
+      "at": "packages/reasoning/package.json:36",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "apps/server/src/middleware/users.ts:338",
+      "label": "debatable",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "apps/server/src/project-states.ts:211",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "packages/core/src/utils/async.ts:131",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "packages/engine/src/pipeline.ts:111",
+      "label": "false_positive",
+      "first": "confirmed",
+      "final": "confirmed"
+    },
+    {
+      "repository": "Talomia/Recurrsive@c86f9c21",
+      "rule": "performance.sequential-await-in-loop",
+      "at": "packages/engine/src/pipeline.ts:171",
+      "label": "false_positive",
+      "first": "likely_false_positive",
+      "final": "likely_false_positive",
+      "debate": "upheld"
+    }
+  ]
+}
