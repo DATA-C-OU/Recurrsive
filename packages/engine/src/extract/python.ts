@@ -4,10 +4,10 @@
 
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import { stableId, SECRET_NAME } from '@recurrsive/core';
+import { stableId } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
-import { looksLikeRealSecret, redact } from './secrets.js';
+import { assignsSecret, redact } from './secrets.js';
 import { scanSecrets } from './secrets.js';
 
 const require = createRequire(import.meta.url);
@@ -521,7 +521,7 @@ class PythonFile {
       for (const id of left.split(',').map((x) => x.trim())) if (/^[A-Za-z_]\w*$/.test(id)) this.top().tainted.set(id, n.endIndex);
     }
     const lit = strValue(right);
-    if (lit && SECRET_NAME.test(left.split('.').pop() ?? '') && looksLikeRealSecret(lit)) {
+    if (lit && assignsSecret(left.split('.').pop() ?? '', lit)) {
       this.out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: this.loc(n) });
     }
   }

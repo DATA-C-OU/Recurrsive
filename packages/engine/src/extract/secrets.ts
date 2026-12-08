@@ -8,7 +8,7 @@
  */
 
 import type { SecretFact } from '@recurrsive/core';
-import { SECRET_PATTERNS, secretPreview } from '@recurrsive/core';
+import { SECRET_NAME, SECRET_PATTERNS, secretPreview } from '@recurrsive/core';
 
 export function scanSecrets(path: string, content: string): SecretFact[] {
   const out: SecretFact[] = [];
@@ -41,14 +41,27 @@ const PLACEHOLDER = /(example|sample|dummy|placeholder|changeme|change-me|your[-
 export function looksLikeRealSecret(value: string): boolean {
   if (value.length < 8 || value.length > 200) return false;
   // identifiers such as `customer_api_key` or `api-token-name` are names, not values
-  if (/^[a-z0-9]+([_.-][a-z0-9]+)+$/.test(value) || /^[A-Za-z]+$/.test(value)) return false;
-  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
+  if (/^[a-z0-9]+([_.-][a-z0-9]+)+$/.test(value)) return false;
+  // A word, or words joined as a language joins them, is something said, in any script: "Parolanız", "Mot-de-passe"
+  if (/^\p{L}[\p{L}\p{M}]*(?:['’.\-][\p{L}\p{M}]+)*$/u.test(value)) return false;
+  // What a value is made of, a letter being a letter in every script (an accented one is no symbol)
+  const classes = [/\p{Ll}/u, /\p{Lu}/u, /\p{N}/u, /[^\p{L}\p{M}\p{N}]/u].filter((re) => re.test(value)).length;
   if (classes < 2) return false;
   if (PLACEHOLDER.test(value)) return false;
   if (/^[A-Z_]+$/.test(value)) return false; // env var name, not a value
   if (/^https?:\/\//.test(value) && !/:[^/@]+@/.test(value)) return false;
   if (/\s/.test(value)) return false;
   return new Set(value).size >= 6;
+}
+
+/**
+ * Whether a literal given to a name is a credential written in the code: the
+ * name is a secret's (`password`, `apiKey`), it is a name and not a phrase for
+ * people (a catalogue's key "Your password" names a label), and the value
+ * reads as a real one. The one test both languages' extractors use.
+ */
+export function assignsSecret(name: string, value: string): boolean {
+  return !/\s/.test(name) && SECRET_NAME.test(name) && looksLikeRealSecret(value);
 }
 
 /** What is kept of such a value: its first characters and its length. */

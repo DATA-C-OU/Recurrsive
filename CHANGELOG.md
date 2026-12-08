@@ -409,6 +409,15 @@ they remain in the git history.
   not independent. Function complexity is cognitive complexity (SonarSource,
   2017: nesting weighs, a run of one boolean operator counts once), flagged
   from 25 in a function longer than a screen and from 50 at any length.
+- A route is read where a handler is passed, a request where data is: a call
+  like `api.post('/items', body)` registers nothing however its receiver is
+  named (it passes data, or its answer is awaited, returned or given a
+  `.then`), so an application's own HTTP client is no longer reported as
+  routes without validation or as routes registered twice.
+- A label is not a credential: a name that is a phrase ("Your password" as a
+  catalogue's key) names nothing secret, and a word is a word in every
+  script (an accented letter is a letter, not a symbol), so a translation is
+  no longer reported as a committed credential.
 - A rule that asks what code does reads the code: what a string, a template,
   a regular expression, a JSX text or a comment says is not a call, a read or
   a check. One reader per language blanks them for every rule that looks for
