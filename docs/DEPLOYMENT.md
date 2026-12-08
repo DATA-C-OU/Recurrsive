@@ -287,7 +287,8 @@ What holds state, and what a restore needs:
   online backup, one file each, checked with `PRAGMA integrity_check`. The
   newest 7 are kept (`BACKUP_KEEP`). An admin takes one at any moment with
   `POST /api/v1/backups` and lists them with `GET /api/v1/backups`; a backup
-  never leaves the disk through the API. A backup beside the data survives a
+  never leaves the disk through the API. One backup is about the size of the
+  data, so allow for `BACKUP_KEEP` times that on the volume. A backup beside the data survives a
   bad write or a mistake, not the loss of the volume: copy the directory off
   the machine, or point `BACKUP_DIR` at a volume that is stored elsewhere.
   Do not copy the live `.db` file by hand: the store is in WAL mode and the
