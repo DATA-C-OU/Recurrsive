@@ -20,7 +20,11 @@ export {
   scoreFindings, healthIndex, dimensionScore, maturityLevel,
   HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_HEALTH_POINTS, HEALTH_INDEX_EXPLANATION,
 } from './health.js';
-export type { HealthIndex, MaturityLevel } from './health.js';
+export type { DimensionHealth, HealthCoverage, HealthIndex, MaturityLevel } from './health.js';
+export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from './coverage.js';
+export type { AnalysisCoverage, CoverageReport } from './coverage.js';
+export { severityGate } from './gate.js';
+export type { GateVerdict } from './gate.js';
 export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';

@@ -309,7 +309,9 @@ export function generateHtmlReport(
     parts.push('<table><thead><tr><th>Dimension</th><th>Level</th><th>Score</th><th>Trend</th></tr></thead><tbody>');
     for (const ms of maturityScores) {
       const trendIcon = ms.trend === 'improving' ? '📈' : ms.trend === 'declining' ? '📉' : '➡️';
-      parts.push(`<tr><td>${esc(ms.dimension)}</td><td>${esc(ms.level)}</td><td>${ms.score}/100</td><td>${trendIcon} ${esc(ms.trend)}</td></tr>`);
+      parts.push(ms.score === null || ms.level === null
+        ? `<tr><td>${esc(ms.dimension)}</td><td colspan="3">not measured</td></tr>`
+        : `<tr><td>${esc(ms.dimension)}</td><td>${esc(ms.level)}</td><td>${ms.score}/100</td><td>${trendIcon} ${esc(ms.trend)}</td></tr>`);
     }
     parts.push('</tbody></table>');
   }

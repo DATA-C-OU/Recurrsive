@@ -18,7 +18,7 @@
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
-import { healthIndex, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
+import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, healthIndex, HEALTH_INDEX_EXPLANATION, storedCoverage } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
   outputDirOf,
@@ -84,7 +84,9 @@ export function registerHealthCommand(program: Command): void {
       const bySeverity = countBySeverity(findings);
       const byCategory = countByCategory(findings);
       const byType = { risk: 0, debt: 0, opportunity: 0 } as Record<string, number>;
-      const index = healthIndex(findings);
+      // A summary written before coverage was recorded is scored as it was then; its report says so
+      const coverage = storedCoverage(summary.coverage);
+      const index = healthIndex(findings, coverage);
       for (const o of open) byType[o.type] = (byType[o.type] ?? 0) + 1;
 
       if (opts.json) {
@@ -95,7 +97,8 @@ export function registerHealthCommand(program: Command): void {
           files: summary.stats.files,
           parse_errors: summary.stats.parseErrors.length,
           analyzers: summary.analyzers,
-          health_index: { overall: index.overall, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
+          coverage: coverageReport(summary.coverage),
+          health_index: { overall: index.overall, complete: index.complete, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
           findings: { total: findings.length, by_severity: bySeverity, by_category: Object.fromEntries(byCategory.map(([c, , n]) => [c, n])) },
           opportunities: { total: opportunities.length, open: open.length, open_by_type: byType },
           top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
@@ -111,13 +114,27 @@ export function registerHealthCommand(program: Command): void {
         (summary.stats.parseErrors.length ? red(` · ${summary.stats.parseErrors.length} could not be parsed`) : ''));
       console.log(`  ${bold('Analyzers:')}  ${summary.analyzers.run.length} run` +
         (summary.analyzers.failed.length ? red(` · ${summary.analyzers.failed.length} failed (${summary.analyzers.failed.map((f) => f.id).join(', ')})`) : ''));
-      console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}`);
+      if (!summary.coverage) console.log(`  ${bold('Rules:')}      ${dim(COVERAGE_NOT_RECORDED)}`);
+      else if (!coverage.complete) console.log(`  ${bold('Rules:')}      ${coverage.failed.length ? red(describeCoverage(coverage)) : describeCoverage(coverage)}`);
+      console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}${index.complete ? '' : dim(' (from the rules that ran)')}`);
+      console.log('');
+
+      header('Health by Dimension');
+      console.log(table(
+        ['Dimension', 'Score', 'Findings', 'Rules run'],
+        index.dimensions.map((d) => [
+          d.dimension.replace(/_/g, ' '),
+          d.score === null ? dim('not measured') : String(d.score),
+          d.score === null ? dim('—') : String(d.findings),
+          `${d.rules.run} of ${d.rules.total}`,
+        ]),
+      ));
       console.log('');
 
       header('Findings by Severity');
       const sevRows = SEVERITY_ORDER.filter((s) => bySeverity[s] > 0).map((s) => [severityColor(s), String(bySeverity[s])]);
       if (sevRows.length === 0) {
-        info('No findings: none of the enabled rules matched.');
+        info(index.complete ? 'No findings: every rule ran and none matched.' : 'No findings from the rules that ran.');
       } else {
         console.log(table(['Severity', 'Findings'], sevRows));
         console.log('');

@@ -68,6 +68,19 @@ project's latest successful run with an earlier successful one (default: the
 previous): each run's counts, `finding_delta` and `opportunity_delta`. Counts
 only: which opportunity was fixed or came back is told by the outcomes.
 
+Health and what an analysis checked: `GET /api/v1/health-score` returns the
+index of the latest analysis (`overall_health`), each dimension's score
+(`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
+complete, conclusive, rules: { run, total }, failed, not_run,
+disabled_rules, summary }`. A dimension none of whose rules ran (its analyzer
+left out by `analyzers`, or failed) scores `null`, "not measured", never 100.
+`conclusive` is false when an analyzer failed: what it would have found is
+unknown. An analysis stored before coverage was recorded says
+`recorded: false` with `complete`, `conclusive` and `rules` `null`, and is
+scored as it was then. Each point of `/api/v1/health-score/history` and of the
+timeline's trends carries `complete`; each timeline snapshot its `coverage`,
+and a dimension's trend has no point for a run that did not measure it.
+
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, analyzers?, reanalyze? }`
 reports on one project (`projectId` is its id or slug, required); `schedule` is a
 5-field cron expression in UTC, at most every 15 minutes, and a server keeps at most 50.

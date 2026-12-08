@@ -181,7 +181,7 @@ export function generateMarkdownReport(
     lines.push('|-----------|-------|-------|-------|');
     for (const ms of maturityScores) {
       const trendIcon = ms.trend === 'improving' ? '📈' : ms.trend === 'declining' ? '📉' : '➡️';
-      lines.push(`| ${ms.dimension} | ${ms.level} | ${ms.score}/100 | ${trendIcon} ${ms.trend} |`);
+      lines.push(ms.score === null ? `| ${ms.dimension} | not measured | | |` : `| ${ms.dimension} | ${ms.level} | ${ms.score}/100 | ${trendIcon} ${ms.trend} |`);
     }
     lines.push('');
 

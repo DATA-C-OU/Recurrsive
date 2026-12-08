@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import type { BriefSource, LLMAdapter } from '@recurrsive/reasoning';
-import { analyzeProject, dimensionScore, HEALTH_DIMENSIONS, healthIndex, maturityLevel, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, type SuppressedLocation } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, healthIndex, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -173,6 +173,8 @@ export interface SuccessfulRun extends AnalysisRun {
   explanations: ExplanationOutcome;
   /** Locations taken out by suppressions written in the repository. */
   suppressed: number;
+  /** What the run checked (see `AnalysisCache.coverage`). */
+  coverage?: AnalysisCoverage;
 }
 
 /** A run that did not complete, and why. */
@@ -211,6 +213,11 @@ export interface AnalysisCache {
   };
   /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
   stats: ProjectFacts['stats'];
+  /**
+   * What this analysis checked (rules run, analyzers failed or left out). Read
+   * through `storedCoverage`: an analysis stored before it was recorded has none.
+   */
+  coverage?: AnalysisCoverage;
 }
 
 // ---------------------------------------------------------------------------
@@ -727,13 +734,18 @@ export class ServerState {
       await store.trim('outcomes', 10_000);
       const ranked = rankOpportunities(reconciled.opportunities);
       const opportunities: Opportunity[] = await this.explainOpportunities(ranked, includeReasoning ?? false);
-      const index = healthIndex(run.findings);
+      const index = healthIndex(run.findings, run.coverage);
       const brief = await this.briefAnalysis(
         {
           project: run.facts.name,
           opportunities,
           findings: run.findings,
-          health: { overall: index.overall, dimensions: index.dimensions, ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}) },
+          health: {
+            overall: index.overall,
+            dimensions: index.dimensions,
+            ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}),
+            ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+          },
           severityPoints: SEVERITY_HEALTH_POINTS,
         },
         previousCache?.brief,
@@ -751,6 +763,7 @@ export class ServerState {
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
         stats: run.facts.stats,
+        coverage: run.coverage,
         ...(production ? { production } : {}),
         suppressions: {
           applied: run.suppressions.applied,
@@ -796,6 +809,7 @@ export class ServerState {
         project: this.projectPath!,
         ...(production ? { production } : {}),
         suppressed: run.suppressions.applied.length,
+        coverage: run.coverage,
         explanations: this.lastExplanation,
         includeReasoning: includeReasoning ?? false,
         status: 'success',
@@ -1020,32 +1034,38 @@ export class ServerState {
    * overall = round(100 · e^(−w/200)), w = Σ severity weights of the findings
    * (critical 10, high 5, medium 2, low 0.5, info 0). Each dimension scores
    * round(100 · e^(−n/10)) for its n findings, and its trend compares n with
-   * the previous successful run of the same project.
+   * the previous successful run of the same project. A dimension none of whose
+   * rules ran in this analysis has no score: it was not measured.
+   * `coverage` is the analysis's record of what it checked, null for one
+   * stored before that was recorded (scored then as every dimension counted).
    */
-  getHealthScore(): { overall: number; dimensions: MaturityScore[] } | null {
+  getHealthScore(): { overall: number; dimensions: MaturityScore[]; coverage: AnalysisCoverage | null } | null {
     const cache = this.analysisCache;
     if (!cache) return null;
-    const { overall, counts } = scoreFindings(cache.findings);
+    const index = healthIndex(cache.findings, storedCoverage(cache.coverage));
     const runs = this._analysisHistory.filter((h): h is SuccessfulRun => h.status === 'success');
-    const previous = runs.length >= 2 ? runs[runs.length - 2]!.dimensionCounts : undefined;
-    const dimensions: MaturityScore[] = HEALTH_DIMENSIONS.map((dim) => {
-      const count = counts[dim] ?? 0;
-      const score = dimensionScore(count);
-      const before = previous?.[dim];
-      const trend = before === undefined || before === count ? 'stable' : count < before ? 'improving' : 'declining';
+    const earlier = runs.length >= 2 ? runs[runs.length - 2]! : undefined;
+    const dimensions: MaturityScore[] = index.dimensions.map((d) => {
+      // A trend compares like with like: only when the dimension was measured both times
+      const before = earlier && storedCoverage(earlier.coverage).dimensions[d.dimension].run > 0 ? earlier.dimensionCounts[d.dimension] ?? 0 : undefined;
+      const measured = d.score !== null;
+      const trend = !measured || before === undefined || before === d.findings ? 'stable' : d.findings < before ? 'improving' : 'declining';
       return {
-        dimension: dim,
-        level: maturityLevel(score),
-        score,
+        dimension: d.dimension,
+        level: d.level,
+        score: d.score,
+        rules: d.rules,
         trend,
-        evidence: [
-          `${count} finding(s) in ${dim}`,
-          before === undefined ? 'no earlier run to compare with' : `${before} in the previous run`,
-        ],
-        recommendations: count > 0 ? [`Address the ${count} ${dim} finding(s)`] : [],
+        evidence: measured
+          ? [
+              `${d.findings} finding(s) in ${d.dimension} from ${d.rules.run} of its ${d.rules.total} rules`,
+              before === undefined ? 'no earlier measurement to compare with' : `${before} in the previous run`,
+            ]
+          : [`Not measured: none of the ${d.rules.total} rules of ${d.dimension} ran in this analysis`],
+        recommendations: d.findings > 0 ? [`Address the ${d.findings} ${d.dimension} finding(s)`] : [],
       };
     });
-    return { overall, dimensions };
+    return { overall: index.overall, dimensions, coverage: cache.coverage ?? null };
   }
 
   /**

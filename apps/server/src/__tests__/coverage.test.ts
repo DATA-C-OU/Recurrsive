@@ -1,0 +1,114 @@
+/**
+ * What an analysis checked, on the real server and engine (no mocks): a full
+ * analysis says every rule ran and scores every dimension; one limited to an
+ * analyzer scores only the dimensions whose rules ran and says the others
+ * were not measured, on every surface that shows a score (health, timeline,
+ * export).
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+
+import { createServer } from '../index.js';
+import { createToken } from '../middleware/auth.js';
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+const ALL_RULES = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
+const SECURITY_RULES = ANALYZER_DEFINITIONS.find((a) => a.id === 'security')!.rules.length;
+
+let app: FastifyInstance;
+let dir = '';
+const auth = { authorization: `Bearer ${createToken('coverage-admin', 'admin')}` };
+
+async function analyze(payload: Record<string, unknown>): Promise<void> {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir, ...payload } });
+  expect(res.statusCode, res.body).toBe(202);
+  for (let i = 0; i < 100; i++) {
+    const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
+    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'error') throw new Error(s.error);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('analysis did not finish');
+}
+
+async function get<T>(url: string): Promise<T> {
+  const res = await app.inject({ method: 'GET', url, headers: auth });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().data as T;
+}
+
+async function exportMarkdown(): Promise<string> {
+  const made = await app.inject({ method: 'POST', url: '/api/v1/export', headers: auth, payload: { format: 'markdown', scope: 'health' } });
+  expect(made.statusCode, made.body).toBeLessThan(300);
+  const download = await app.inject({ method: 'GET', url: made.json().data.download_url, headers: auth });
+  expect(download.statusCode, download.body).toBe(200);
+  return download.body;
+}
+
+type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; summary: string };
+type Health = { overall_health: number; dimensions: Record<string, number | null>; dimension_details: Array<{ dimension: string; score: number | null; rules: { run: number; total: number }; evidence: string[] }>; coverage: Coverage };
+type Timeline = { snapshots: Array<{ maturity_scores: Array<{ dimension: string; score: number | null }>; coverage: Coverage }>; trends: Array<{ dimension: string; data_points: unknown[] }> };
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-coverage-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('what an analysis checked', () => {
+  it('a full analysis says every rule ran and scores every dimension', async () => {
+    await analyze({ include_reasoning: false });
+    const health = await get<Health>('/api/v1/health-score');
+    expect(health.coverage).toEqual({
+      recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
+      failed: [], not_run: [], disabled_rules: [], summary: `All ${ALL_RULES} rules ran.`,
+    });
+    expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
+  });
+
+  it('an analysis limited to one analyzer scores only what it measured and says the rest was not', async () => {
+    await analyze({ include_reasoning: false, analyzers: ['security'] });
+    const health = await get<Health>('/api/v1/health-score');
+    expect(health.coverage).toMatchObject({ recorded: true, complete: false, conclusive: true, rules: { run: SECURITY_RULES, total: ALL_RULES } });
+    expect(health.coverage.not_run).toContain('ai');
+    expect(health.coverage.summary).toMatch(new RegExp(`^${SECURITY_RULES} of ${ALL_RULES} rules ran; left out: `));
+
+    // Security was measured; a dimension with no security rule was not, and is null rather than 100
+    expect(typeof health.dimensions['security']).toBe('number');
+    const unmeasured = health.dimension_details.filter((d) => d.rules.run === 0);
+    expect(unmeasured.length).toBeGreaterThan(0);
+    for (const d of unmeasured) {
+      expect(health.dimensions[d.dimension]).toBeNull();
+      expect(d.score).toBeNull();
+      expect(d.evidence[0]).toMatch(/^Not measured: none of the \d+ rules of /);
+    }
+
+    // The timeline keeps both runs as they were: the second scores only what it measured,
+    // and an unmeasured dimension's line has no point for it
+    const timeline = await get<Timeline>('/api/v1/timeline');
+    const [first, second] = timeline.snapshots.slice(-2);
+    expect(first!.coverage.complete).toBe(true);
+    expect(second!.coverage).toMatchObject({ complete: false, rules: { run: SECURITY_RULES, total: ALL_RULES } });
+    const dim = unmeasured[0]!.dimension;
+    expect(first!.maturity_scores.find((m) => m.dimension === dim)!.score).toEqual(expect.any(Number));
+    expect(second!.maturity_scores.find((m) => m.dimension === dim)!.score).toBeNull();
+    expect(timeline.trends.find((t) => t.dimension === dim)!.data_points).toHaveLength(timeline.snapshots.length - 1);
+
+    // An export says it too
+    const markdown = await exportMarkdown();
+    expect(markdown).toContain(health.coverage.summary);
+    expect(markdown).toContain(`| ${dim} | not measured |`);
+  });
+});

@@ -49,7 +49,8 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
       dimension: t.dimension,
       baseline_score: b?.score ?? null,
       target_score: t.score,
-      score_change: b ? t.score - b.score : null,
+      // A change compares two measurements: there is none when either run did not measure the dimension
+      score_change: b && b.score !== null && t.score !== null ? t.score - b.score : null,
       baseline_findings: b?.findings ?? null,
       target_findings: t.findings,
     };

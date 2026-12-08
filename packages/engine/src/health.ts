@@ -8,7 +8,8 @@
  * - Overall = round(100 × e^(−points / 200)): 100 with no findings, about 61
  *   with 100 points, never below 0.
  * - Per dimension (the rule categories grouped as below) = round(100 ×
- *   e^(−findings / 10)), counting findings, not points.
+ *   e^(−findings / 10)), counting findings, not points. A dimension none of
+ *   whose rules ran has no score: it was not measured.
  *
  * The weights are a choice, not a measurement: the index is for comparing a
  * project with itself over time (did it improve?), not projects with each
@@ -67,21 +68,42 @@ export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'cat
   return { overall: Math.round(100 * Math.exp(-points / 200)), counts };
 }
 
-export interface HealthIndex {
-  overall: number;
-  dimensions: Array<{ dimension: MaturityDimension; score: number; level: MaturityLevel; findings: number }>;
+/** One dimension of the index. Its score is null when none of its rules ran: not measured is not 100. */
+export interface DimensionHealth {
+  dimension: MaturityDimension;
+  score: number | null;
+  level: MaturityLevel | null;
+  findings: number;
+  /** Its rules that ran, of its rules. */
+  rules: { run: number; total: number };
 }
 
-/** The full index of a set of findings. */
-export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'category'>[]): HealthIndex {
+export interface HealthIndex {
+  /** From the findings of the rules that ran (see `complete`). */
+  overall: number;
+  dimensions: DimensionHealth[];
+  /** Whether every rule ran. When not, the index describes less than the whole project. */
+  complete: boolean;
+}
+
+/** What the index needs to know about the analysis the findings came from (`AnalysisCoverage` has it). */
+export interface HealthCoverage {
+  dimensions: Readonly<Record<MaturityDimension, { run: number; total: number }>>;
+  complete: boolean;
+}
+
+/** The index of a set of findings, given what the analysis that found them checked. */
+export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'category'>[], coverage: HealthCoverage): HealthIndex {
   const { overall, counts } = scoreFindings(findings);
   return {
     overall,
     dimensions: HEALTH_DIMENSIONS.map((dimension) => {
       const n = counts[dimension] ?? 0;
-      const score = dimensionScore(n);
-      return { dimension, score, level: maturityLevel(score), findings: n };
+      const rules = coverage.dimensions[dimension];
+      const score = rules.run > 0 ? dimensionScore(n) : null;
+      return { dimension, score, level: score === null ? null : maturityLevel(score), findings: n, rules: { run: rules.run, total: rules.total } };
     }),
+    complete: coverage.complete,
   };
 }
 

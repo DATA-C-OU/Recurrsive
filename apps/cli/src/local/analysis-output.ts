@@ -20,6 +20,7 @@ import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
+import type { AnalysisCoverage } from '@recurrsive/engine';
 
 /** Severities from most to least severe. */
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -42,6 +43,8 @@ export interface AnalysisSummaryFile {
   ai_providers: string[];
   graph: { entities: number; relationships: number };
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
+  /** What the analysis checked. Read through `storedCoverage`: a summary written before it was recorded has none. */
+  coverage?: AnalysisCoverage;
   counts: { findings: number; opportunities: number };
   /** Locations suppressed in the repository, suppressions that matched nothing, and those that cannot apply. */
   suppressions?: {

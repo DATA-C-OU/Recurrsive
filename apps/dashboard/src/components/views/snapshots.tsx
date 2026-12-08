@@ -55,7 +55,15 @@ export default function SnapshotsPage() {
                   const dims = s.maturity_scores.filter((m) => m.findings > 0);
                   return (
                     <tr key={s.id}>
-                      <td className="whitespace-nowrap px-4 py-3 text-text-primary">{formatDateTime(s.timestamp)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-text-primary">
+                        {formatDateTime(s.timestamp)}
+                        {/* A run that did not check everything says so: its numbers are from the rules that ran */}
+                        {s.coverage?.complete === false && s.coverage.rules && (
+                          <span className={`block text-xs ${s.coverage.conclusive ? "text-text-secondary" : "text-red-200"}`} title={s.coverage.summary}>
+                            {s.coverage.conclusive ? `${s.coverage.rules.run} of ${s.coverage.rules.total} rules` : "incomplete: an analyzer failed"}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health}</td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>

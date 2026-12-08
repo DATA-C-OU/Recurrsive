@@ -318,8 +318,12 @@ export function formatHealthScore(score: number, maturity?: MaturityScore[]): st
     const maxDimLen = Math.max(...maturity.map((m) => m.dimension.length));
     for (const ms of maturity) {
       const trendIcon = ms.trend === 'improving' ? `${FG_GREEN}↑${RESET}` : ms.trend === 'declining' ? `${FG_RED}↓${RESET}` : `${DIM}→${RESET}`;
-      const levelColor = LEVEL_COLOR[ms.level] ?? FG_WHITE;
       const dimLabel = ms.dimension.padEnd(maxDimLen);
+      if (ms.score === null || ms.level === null) {
+        lines.push(`  ${dimLabel}  ${DIM}not measured${RESET}`);
+        continue;
+      }
+      const levelColor = LEVEL_COLOR[ms.level] ?? FG_WHITE;
       const bar = formatProgressBar(ms.score, 100, 20);
       lines.push(`  ${dimLabel}  ${bar}  ${levelColor}${ms.level}${RESET} ${trendIcon}`);
     }

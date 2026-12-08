@@ -9,6 +9,8 @@
  * @packageDocumentation
  */
 
+import type { CoverageReport } from '@recurrsive/engine';
+
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
 export interface ProjectRecord {
   id: string;
@@ -54,7 +56,9 @@ export interface TimelineSnapshot {
   overall_health: number;
   finding_count: number;
   opportunity_count: number;
-  maturity_scores: Array<{ dimension: string; score: number; findings: number }>;
+  /** A score of null: none of the dimension's rules ran in that run (not measured). */
+  maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
+  coverage: CoverageReport;
   changes: RunChanges;
 }
 
@@ -62,7 +66,7 @@ export interface TimelineSnapshot {
 export interface Timeline {
   /** Completed analyses, oldest first. */
   snapshots: TimelineSnapshot[];
-  trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number }> }>;
+  trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number; complete: boolean | null }> }>;
   /** Newest first. */
   events: Array<{ id: string; type: string; timestamp: string; title: string; description: string; metadata: Record<string, unknown> }>;
 }
@@ -83,8 +87,10 @@ export interface AnalyticsSummary {
 /** GET /api/v1/health-score (apps/server/src/routes/health.ts). */
 export interface HealthScore {
   overall: number;
-  dimensions: Record<string, number>;
-  dimension_details: Array<{ dimension: string; level: string; score: number; trend: string; evidence: string[] }>;
+  dimensions: Record<string, number | null>;
+  dimension_details: Array<{ dimension: string; level: string | null; score: number | null; rules: { run: number; total: number }; trend: string; evidence: string[] }>;
+  /** What the analysis checked. */
+  coverage: CoverageReport;
   previous_score: number | null;
   change: number | null;
   finding_count: number;

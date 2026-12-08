@@ -15,6 +15,7 @@ import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
+import { CoverageNotice, dimensionScoreText } from '@/components/coverage-notice';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
@@ -138,6 +139,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
         Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
         {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
       </p>
+      <CoverageNotice coverage={health.data?.coverage} />
       <ExplanationsLine outcome={lastRun.explanations} />
       <BriefSection outcome={lastRun.explanations} />
 
@@ -151,7 +153,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
                   {Object.entries(h.dimensions).map(([dim, score]) => (
                     <div key={dim} className="flex justify-between gap-2">
                       <dt className="text-text-secondary">{humanize(dim)}</dt>
-                      <dd className="font-medium tabular-nums text-text-primary">{score}</dd>
+                      <dd className={score === null ? "text-text-secondary" : "font-medium tabular-nums text-text-primary"}>{dimensionScoreText(score)}</dd>
                     </div>
                   ))}
                 </dl>

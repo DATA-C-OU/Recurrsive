@@ -10,7 +10,8 @@
  * the knowledge graph, and a report in the requested format.
  *
  * `--fail-on <severity>` exits with code 2 when any finding is at or above
- * that severity, for use as a CI gate.
+ * that severity, for use as a CI gate. It also exits 2 when an analyzer
+ * failed: an analysis that did not finish cannot be said to pass.
  *
  * `--metrics-url <url>` reads the deployment's Prometheus metrics first
  * (runtime evidence; the token comes from RECURRSIVE_METRICS_TOKEN, never an
@@ -23,8 +24,8 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Severity } from '@recurrsive/core';
-import { formatDuration } from '@recurrsive/core';
-import { analyzeProject, productionEstimators, readProductionMetrics } from '@recurrsive/engine';
+import { formatDuration, SeveritySchema } from '@recurrsive/core';
+import { analyzeProject, describeCoverage, isConclusive, productionEstimators, readProductionMetrics, severityGate } from '@recurrsive/engine';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
@@ -33,10 +34,10 @@ import { loadConfig } from '../config/loader.js';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
-  banner, Spinner, success, error, warning, info, header, bold, cyan, dim, table, severityColor, severityBadge,
+  banner, Spinner, success, error, warning, info, header, bold, cyan, dim, red, yellow, table, severityColor, severityBadge,
 } from '../output/terminal.js';
 
-const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+const SEVERITIES: readonly Severity[] = SeveritySchema.options;
 const STAGE_LABEL: Record<PipelineStage, string> = {
   extract: 'Extracting facts',
   graph: 'Building knowledge graph',
@@ -52,7 +53,7 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--format <format>', 'Report format: markdown, json, sarif (default: output.format in the config, else markdown)')
     .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: analyzers.enabled minus analyzers.disabled in the config, else all)')
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
-    .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity')
+    .option('--fail-on <severity>', 'Exit with code 2 if any finding is at or above this severity, or if an analyzer failed')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
     .option('--verbose', 'Show parse errors and every opportunity')
@@ -175,6 +176,7 @@ export function registerAnalyzeCommand(program: Command): void {
         ai_providers: facts.aiProviders,
         graph: { entities: run.entities.length, relationships: run.relationships.length },
         analyzers: run.analyzers,
+        coverage: run.coverage,
         counts: { findings: findings.length, opportunities: open.length },
         suppressions: {
           applied: run.suppressions.applied,
@@ -207,6 +209,8 @@ export function registerAnalyzeCommand(program: Command): void {
       if (facts.frameworks.length) console.log(`  ${bold('Frameworks:')}     ${facts.frameworks.join(', ')}`);
       if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
       console.log(`  ${bold('Knowledge graph:')} ${run.entities.length} entities, ${run.relationships.length} relationships`);
+      // Said whenever not every rule ran: the numbers below are from the rules that did
+      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${isConclusive(run.coverage) ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
       if (previous.opportunities.length > 0) {
@@ -250,15 +254,16 @@ export function registerAnalyzeCommand(program: Command): void {
         info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
       } else if (opportunities.length > 0) {
         success('Nothing open: every opportunity is validated, rejected or archived.');
+      } else if (run.coverage.complete) {
+        success('No issues found: every rule ran and none matched.');
       } else {
-        success('No issues found by the enabled rules.');
+        info(`No issues found by the rules that ran. ${describeCoverage(run.coverage)}`);
       }
 
       if (opts.failOn) {
-        const threshold = SEVERITIES.indexOf(opts.failOn as Severity);
-        const failing = findings.filter((f) => SEVERITIES.indexOf(f.severity) <= threshold);
-        if (failing.length > 0) {
-          error(`${failing.length} finding(s) at or above "${opts.failOn}".`);
+        const verdict = severityGate(findings, run.coverage, opts.failOn as Severity);
+        if (!verdict.passed) {
+          for (const reason of verdict.reasons) error(reason);
           process.exit(2);
         }
       }

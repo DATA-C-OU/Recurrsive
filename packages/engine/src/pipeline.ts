@@ -24,6 +24,7 @@ import type {
 import { nowISO } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
+import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -59,6 +60,8 @@ export interface AnalysisRun {
    * says nothing about whether it was fixed.
    */
   rulesRun: string[];
+  /** What this analysis checked: every number computed from its findings is read with it. */
+  coverage: AnalysisCoverage;
   /** What suppressions written in the repository took out, and those that matched nothing or cannot apply. */
   suppressions: Pick<SuppressionResult, 'applied' | 'unused' | 'invalid'>;
   startedAt: string;
@@ -185,10 +188,12 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
   }));
 
+  const rulesRun = ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules.map((r) => r.id)).filter((id) => !(options.disabledRules ?? []).includes(id)).sort();
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
-    rulesRun: ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules.map((r) => r.id)).filter((id) => !(options.disabledRules ?? []).includes(id)).sort(),
+    rulesRun,
+    coverage: coverageOf({ analyzers: { run, failed }, rulesRun }),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,
     durationMs: Date.now() - started,

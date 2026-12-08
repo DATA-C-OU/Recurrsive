@@ -36,7 +36,7 @@ export default function TimelinePage() {
               <HealthChart
                 key={s.dimension}
                 title={humanize(s.dimension)}
-                data={s.data_points.map((p) => ({ timestamp: p.timestamp, score: p.value }))}
+                data={s.data_points.map((p) => ({ timestamp: p.timestamp, score: p.value, complete: p.complete }))}
               />
             ))}
           </div>

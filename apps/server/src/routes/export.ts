@@ -14,6 +14,7 @@ import type { EntityType } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { generateReport } from '@recurrsive/presentation';
+import { coverageReport } from '@recurrsive/engine';
 import { store } from '../store.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -99,7 +100,7 @@ function exportData(state: ServerState, filters: Filters = {}) {
     analyzedAt: cache.analyzedAt,
     findings,
     opportunities,
-    health: health ? { overall: health.overall, dimensions: health.dimensions.map((d) => ({ dimension: d.dimension, score: d.score })) } : null,
+    health: health ? { overall: health.overall, dimensions: health.dimensions.map((d) => ({ dimension: d.dimension, score: d.score })), coverage: coverageReport(health.coverage) } : null,
   };
 }
 
@@ -112,6 +113,9 @@ function recordCount(data: NonNullable<ReturnType<typeof exportData>>, format: E
       : scope === 'health' ? health
         : data.findings.length + data.opportunities.length + health;
 }
+
+/** A dimension none of whose rules ran: said, never scored. */
+const NOT_MEASURED = 'not measured';
 
 function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: ExportFormat, scope: ExportScope): string {
   const wants = (s: Exclude<ExportScope, 'all'>) => scope === 'all' || scope === s;
@@ -139,7 +143,7 @@ function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: 
         ...data.opportunities.map((o) => [o.id, o.title, o.severity, o.category, o.status, o.tags?.[0] ?? '', o.confidence, o.locations.length, o.effort?.estimated_hours ?? ''])]));
     }
     if (wants('health') && data.health) {
-      parts.push(csv([['dimension', 'score'], ['overall', data.health.overall], ...data.health.dimensions.map((d) => [d.dimension, d.score])]));
+      parts.push(csv([['dimension', 'score'], ['overall', data.health.overall], ...data.health.dimensions.map((d) => [d.dimension, d.score ?? NOT_MEASURED])]));
     }
     return parts.join('\r\n');
   }
@@ -153,8 +157,8 @@ function renderExport(data: NonNullable<ReturnType<typeof exportData>>, format: 
       ...data.opportunities.map((o) => `| ${o.severity} | ${mdCell(o.title)} | ${o.status} | ${o.locations.length} |`), '');
   }
   if (wants('health') && data.health) {
-    lines.push('## Health', '', `Overall: ${data.health.overall}`, '', '| Dimension | Score |', '|---|---|',
-      ...data.health.dimensions.map((d) => `| ${d.dimension} | ${d.score} |`), '');
+    lines.push('## Health', '', `Overall: ${data.health.overall}`, '', data.health.coverage.summary, '', '| Dimension | Score |', '|---|---|',
+      ...data.health.dimensions.map((d) => `| ${d.dimension} | ${d.score ?? NOT_MEASURED} |`), '');
   }
   return lines.join('\n');
 }

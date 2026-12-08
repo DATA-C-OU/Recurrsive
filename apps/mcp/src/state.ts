@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { CLOSED_STATUSES, OpportunityManager } from '@recurrsive/opportunities';
 import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
 import type { BriefSource } from '@recurrsive/reasoning';
-import { analyzeProject, healthIndex, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, healthIndex, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   Opportunity,
@@ -62,6 +62,8 @@ export interface AnalysisCache {
   suppressions?: { applied: number; unused: string[]; invalid: string[] };
   /** The production metrics read for this run (metrics_url), when asked. */
   production?: ProductionSignals;
+  /** What the analysis checked: rules run, analyzers that failed or were left out. */
+  coverage: AnalysisCoverage;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,12 +173,17 @@ export class ServerState {
     ).opportunities;
     let explanations: AnalysisCache['explanations'];
     let brief: ProjectBrief | undefined;
-    const index = healthIndex(run.findings);
+    const index = healthIndex(run.findings, run.coverage);
     const briefSource = (opps: Opportunity[]): BriefSource => ({
       project: run.facts.name,
       opportunities: opps,
       findings: run.findings,
-      health: { overall: index.overall, dimensions: index.dimensions, ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}) },
+      health: {
+        overall: index.overall,
+        dimensions: index.dimensions,
+        ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}),
+        ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+      },
       severityPoints: SEVERITY_HEALTH_POINTS,
     });
     if (includeReasoning) {
@@ -231,6 +238,7 @@ export class ServerState {
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),
+      coverage: run.coverage,
     };
     this.analysisCache = cache;
 
