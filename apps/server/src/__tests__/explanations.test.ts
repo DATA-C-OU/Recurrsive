@@ -207,7 +207,8 @@ describe('the explanation step of an analysis', () => {
     const again = await analyse(true);
     expect(calls).toHaveLength(0);
     expect(debateCalls).toHaveLength(0);
-    expect(again.run.explanations.debate).toMatchObject({ debated: 0, reused: first.run.explanations.debate!.debated, stale_dropped: 0 });
+    // nothing debated again, and the record still says how the debated verdicts stand
+    expect(again.run.explanations.debate).toEqual({ ...first.run.explanations.debate, debated: 0, reused: first.run.explanations.debate!.debated });
     expect(again.run.explanations).toMatchObject({ explained: 0, reused: first.run.explanations.considered, failed: 0 });
     // the brief is written once more: it now has a previous analysis to compare with (the health index, unchanged)
     expect(again.run.explanations.brief).toEqual({ status: 'written' });

@@ -15,8 +15,10 @@ regressed.
 
 Findings, ranking, scores, effort and impact are deterministic and never
 depend on a language model. A model, if you configure one, reads them: it
-checks each finding against its code, says what each opportunity's priority
-and effort mean in your project, writes a fix plan, and briefs the whole
+checks each finding against its code, debates the readings where a wrong
+verdict costs most against more of the repository (a rule, not the model,
+decides how each debate ends), says what each opportunity's priority and
+effort mean in your project, writes a fix plan, and briefs the whole
 analysis (where to start, what looks like noise, what drives the health
 index). It changes no number, and an answer with a figure that is not in the
 evidence is rejected.
@@ -146,7 +148,7 @@ projects, timeline, reports, webhooks and audit log. See
 | `packages/analyzers` | The rule framework and the 41 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
-| `packages/reasoning` | Optional LLM explanations with a grounding guard |
+| `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
 | `packages/policy` | Policy evaluation over opportunities |
 | `apps/server` | API server |

@@ -59,18 +59,33 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
           {outcome.error ? <> First failure: {outcome.error}.</> : null}
         </>
       )}
-      {outcome.debate && outcome.debate.debated + outcome.debate.reused > 0 ? (
-        <span className="block" data-testid="debate-line">
-          Debate:{' '}
-          {outcome.debate.debated > 0
-            ? `${plural(outcome.debate.debated, 'verdict')} checked against more of the code (${outcome.debate.upheld} upheld, ${outcome.debate.changed} changed, ${outcome.debate.disputed} disputed${outcome.debate.unresolved > 0 ? `, ${outcome.debate.unresolved} unresolved` : ''})`
-            : 'no verdict needed checking again'}
-          {outcome.debate.reused > 0 ? `; ${outcome.debate.reused} kept from an earlier run` : ''}.
-          {outcome.debate.error ? ` First failure: ${outcome.debate.error}.` : ''}
-        </span>
-      ) : null}
+      <DebateLine debate={outcome.debate} />
       {failing ? <> <Link href="/settings" className="underline underline-offset-2">Settings</Link></> : null}
     </p>
+  );
+}
+
+/**
+ * How the debated verdicts of the latest analysis stand (whichever analysis
+ * debated them), how many were debated in it and how many kept from an
+ * earlier one; and debates dropped because the code they read changed.
+ */
+function DebateLine({ debate: d }: { debate: ExplanationOutcome['debate'] }) {
+  if (!d) return null;
+  const total = d.upheld + d.changed + d.disputed + d.unresolved;
+  if (total === 0 && d.stale_dropped === 0) return null;
+  const when = [
+    d.debated > 0 ? `${d.debated} in this analysis` : null,
+    d.reused > 0 ? `${d.reused} kept from an earlier one, the code they read unchanged` : null,
+  ].filter(Boolean);
+  const standing = [`${d.upheld} upheld`, `${d.changed} changed`, `${d.disputed} disputed`, ...(d.unresolved > 0 ? [`${d.unresolved} unresolved`] : [])].join(', ');
+  return (
+    <span className="block" data-testid="debate-line">
+      Debate:{' '}
+      {total > 0 ? `${plural(total, 'verdict')} checked against more of the code: ${standing}${when.length > 0 ? ` (${when.join('; ')})` : ''}` : null}
+      {d.stale_dropped > 0 ? `${total > 0 ? '; ' : ''}${plural(d.stale_dropped, 'debate')} dropped because the code ${d.stale_dropped === 1 ? 'it' : 'they'} read changed` : null}.
+      {d.error ? ` First failure: ${d.error}.` : null}
+    </span>
   );
 }
 

@@ -95,10 +95,11 @@ Why these numbers:
   (free up to 10), DeepSource about $24 per seat billed yearly (public pricing
   pages, December 2026). Recurrsive is priced below the broad scanners because
   it complements them.
-- The model's cost is measured, not guessed: on WeRhythm (1,300 files, 9 open
-  opportunities) a first analysis with every explanation and the brief cost
-  $0.45 at Claude Opus 5.5's list price and an unchanged re-analysis $0.03
-  (docs/ROADMAP.md). A team's reasoning costs cents to a few dollars a month,
+- The model's cost is measured, not guessed: on WeRhythm (1,575 files, 9 open
+  opportunities) a first analysis with every explanation, the debate on 16
+  verdicts and the brief cost $0.80 at Claude Opus 5.5's list price, and an
+  unchanged re-analysis nothing, every reading reused (production, 8 December
+  2026; docs/ROADMAP.md). A team's reasoning costs cents to a few dollars a month,
   well inside the price.
 - $6,000 a year for support is what 25 contributors pay for Cloud: the support
   a team of that size needs.

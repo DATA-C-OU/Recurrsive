@@ -128,15 +128,22 @@ export function debateRoundLines(d: FindingDebate): string[] {
   ]);
 }
 
-/** What the debate step of a run did, in one sentence; null when it debated nothing and dropped nothing. */
+/**
+ * How the debated verdicts of an analysis stand, in one sentence, with how
+ * many were debated in this analysis and how many kept from an earlier one;
+ * null when there are none and none was dropped.
+ */
 export function debateSummary(d: { debated: number; reused: number; upheld: number; changed: number; disputed: number; unresolved: number; stale_dropped: number; error?: string } | undefined): string | null {
-  if (!d || d.debated + d.reused + d.stale_dropped === 0) return null;
+  if (!d) return null;
+  const total = d.upheld + d.changed + d.disputed + d.unresolved;
+  if (total === 0 && d.stale_dropped === 0) return null;
+  const when = [
+    d.debated > 0 ? `${d.debated} in this analysis` : null,
+    d.reused > 0 ? `${d.reused} kept from an earlier one, the code they read unchanged` : null,
+  ].filter((x): x is string => x !== null);
   const parts = [
-    d.debated > 0
-      ? `${plural(d.debated, 'verdict')} debated against more of the code: ${d.upheld} upheld, ${d.changed} changed, ${d.disputed} disputed, ${d.unresolved} unresolved`
-      : 'no verdict debated',
-    d.reused > 0 ? `${d.reused} kept from an earlier run (the same reading and evidence)` : null,
-    d.stale_dropped > 0 ? `${d.stale_dropped} dropped because the code they cited changed` : null,
+    total > 0 ? `${plural(total, 'verdict')} checked against more of the code: ${d.upheld} upheld, ${d.changed} changed, ${d.disputed} disputed, ${d.unresolved} unresolved${when.length > 0 ? ` (${when.join('; ')})` : ''}` : null,
+    d.stale_dropped > 0 ? `${plural(d.stale_dropped, 'debate')} dropped because the code ${d.stale_dropped === 1 ? 'it' : 'they'} read changed` : null,
   ].filter((x): x is string => x !== null);
   return `Debate: ${parts.join('; ')}.${d.error ? ` First failure: ${d.error}` : ''}`;
 }

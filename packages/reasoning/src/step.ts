@@ -6,7 +6,7 @@
  * is asked or not; what still stands is kept and never asked for again.
  */
 
-import type { Opportunity, ProjectBrief, ProjectFacts } from '@recurrsive/core';
+import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '@recurrsive/core';
 import { isClosed } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
@@ -37,7 +37,12 @@ export interface ReasoningRecord {
   failures?: Array<{ opportunity_id: string; error: string }>;
   /** Tokens the model was sent and wrote in this run, every part together (none when everything was reused). */
   usage?: { input_tokens: number; output_tokens: number };
-  /** What the debate on verdicts did: debated in this run, kept, how they ended, and debates dropped because their evidence changed. */
+  /**
+   * The debate on verdicts: how many the model debated in this run, how many
+   * debates were kept from an earlier one (the code they read unchanged) or
+   * dropped (it changed), and how the debated verdicts of the open
+   * opportunities stand, whichever run debated them.
+   */
   debate?: {
     debated: number;
     reused: number;
@@ -108,15 +113,15 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     const previous = input.previousBrief;
     return previous && briefStillStands(previous, { ...input.brief, opportunities }) ? previous : undefined;
   };
-  const debateRecord = (r?: Partial<NonNullable<ReasoningRecord['debate']>>) => ({
-    debated: 0, reused: 0, upheld: 0, changed: 0, disputed: 0, unresolved: 0, stale_dropped: debates.dropped, ...r,
+  const debateRecord = (opportunities: readonly Opportunity[], r?: { debated: number; reused: number; error?: string }) => ({
+    debated: 0, reused: 0, ...r, ...standing(opportunities), stale_dropped: debates.dropped,
   });
 
   if (!options.requested || !options.llm) {
     const record: ReasoningRecord = {
       ...base,
       ...(options.requested ? { error: 'RECURRSIVE_LLM_API_KEY is not set' } : {}),
-      ...(debates.dropped > 0 ? { debate: debateRecord() } : {}),
+      ...(debates.dropped > 0 || debatesIn(debates.opportunities) > 0 ? { debate: debateRecord(debates.opportunities) } : {}),
     };
     if (options.requested) options.log?.warn('The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
     return { opportunities: debates.opportunities, ...withBrief(kept(debates.opportunities)), record };
@@ -154,10 +159,9 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     ...(explained.failed[0] ? { error: explained.failed[0].error } : {}),
     ...(explained.failed.length > 0 ? { failures: explained.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
     ...(input_tokens + output_tokens > 0 ? { usage: { input_tokens, output_tokens } } : {}),
-    debate: debateRecord({
+    debate: debateRecord(debated.opportunities, {
       debated: debated.debated,
       reused: debated.reused,
-      ...debated.outcomes,
       ...(debated.failed[0] ? { error: debated.failed[0].error } : {}),
     }),
     brief: { status: briefStatus, ...(briefStatus === 'failed' && briefed.error ? { error: briefed.error } : {}) },
@@ -168,6 +172,22 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     + `brief ${briefStatus} (${input_tokens} input and ${output_tokens} output tokens)`,
   );
   return { opportunities: debated.opportunities, ...withBrief(briefed.brief ?? undefined), record };
+}
+
+/** How the debated verdicts of the open opportunities stand. */
+function standing(opportunities: readonly Opportunity[]): Record<DebateOutcome, number> {
+  const counts: Record<DebateOutcome, number> = { upheld: 0, changed: 0, disputed: 0, unresolved: 0 };
+  for (const o of opportunities) {
+    if (isClosed(o)) continue;
+    for (const f of o.explanation?.findings ?? []) if (f.debate) counts[f.debate.outcome]++;
+  }
+  return counts;
+}
+
+/** Debated verdicts on the open opportunities. */
+function debatesIn(opportunities: readonly Opportunity[]): number {
+  const s = standing(opportunities);
+  return s.upheld + s.changed + s.disputed + s.unresolved;
 }
 
 function withBrief(brief: ProjectBrief | undefined): { brief?: ProjectBrief } {
