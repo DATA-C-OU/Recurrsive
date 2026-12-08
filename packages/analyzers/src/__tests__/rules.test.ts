@@ -281,6 +281,12 @@ describe('project configuration and calibration', () => {
     const [finding] = await reliability().analyze(c);
     expect(finding!.confidence).toBeLessThan(0.85);
     expect(String(finding!.metadata?.['confidence_basis'])).toMatch(/calibrated with this project's decisions \(0 confirmed, 10 false positive\)/);
+    // What the rule detects is kept as the rule states it, whatever the project's decisions did to its confidence:
+    // two analyses compare by it, and a decision is not a change of rule
+    const [plain] = await reliability().analyze(ctx(f));
+    expect(finding!.metadata?.['rule_basis']).toBe(plain!.metadata?.['rule_basis']);
+    expect(plain!.metadata?.['rule_basis']).toBe(plain!.metadata?.['confidence_basis']);
+    expect(String(finding!.metadata?.['rule_basis'])).not.toContain('calibrated');
   });
 });
 

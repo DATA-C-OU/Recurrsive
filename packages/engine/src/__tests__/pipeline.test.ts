@@ -162,6 +162,16 @@ describe('what an analysis checked', () => {
     expect(healthIndex(run.findings, run.coverage).dimensions.every((d) => d.score !== null)).toBe(true);
   });
 
+  it('says what each rule that ran detects, and builds every opportunity with its rule\'s words', async () => {
+    expect(Object.keys(run.ruleBasis).sort()).toEqual(run.rulesRun);
+    expect(Object.values(run.ruleBasis).every((basis) => basis.length > 0)).toBe(true);
+    expect(run.opportunities.length).toBeGreaterThan(0);
+    for (const o of run.opportunities) expect(o.rule_basis, o.title).toBe(run.ruleBasis[o.tags![0]!]);
+    const partial = await analyzeProject(FIXTURE, { analyzerIds: ['docs'], disabledRules: ['docs.missing-readme'] });
+    expect(Object.keys(partial.ruleBasis).sort()).toEqual(partial.rulesRun);
+    expect(partial.ruleBasis).not.toHaveProperty('docs.missing-readme');
+  });
+
   it('records the analyzers left out and the rules turned off, and leaves their dimensions unmeasured', async () => {
     const partial = await analyzeProject(FIXTURE, { analyzerIds: ['security', 'docs'], disabledRules: ['docs.missing-readme'] });
     expect(partial.coverage.complete).toBe(false);

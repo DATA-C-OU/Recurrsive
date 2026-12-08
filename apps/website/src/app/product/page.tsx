@@ -94,7 +94,9 @@ export default function ProductPage() {
           </div>
           <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginTop: 'var(--space-xl)', maxWidth: 760, marginInline: 'auto' }}>
             An opportunity that stops firing without a tracked change is archived as “no longer detected”, never
-            counted as a fix, because the code may have changed elsewhere or the rules may have improved.
+            counted as a fix, because the code may have changed elsewhere or the rules may have improved. Two
+            analyses compare as before and after only where the rule is the same in both: when a rule changes
+            what it detects, what it then finds is not a regression, and what it stops finding is not a fix.
           </p>
         </div>
       </section>

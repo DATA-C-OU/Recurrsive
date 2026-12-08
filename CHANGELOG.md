@@ -167,6 +167,15 @@ they remain in the git history.
   and `createReadOnlyGraphClient`, which returned the same writable client.
   Every name a package README lists as an export is now held to the
   package's real exports by a test.
+- An outcome compares two analyses made by the same rule. Each opportunity
+  keeps what its rule said it detects; where that changed between two runs,
+  what the rule finds is reopened without being called a regression, what
+  it no longer finds is not counted as a fix, and no progress is recorded.
+  (Found in production on this repository: an opportunity validated at
+  32 → 0 was recorded as "regressed 0 → 2" when its rule learned to report
+  whole modules. No code had regressed.)
+- An opportunity with six findings states all six, where it stated five and
+  "…and 1 more".
 - An opportunity's problem is shown as what it is, one statement per
   finding: a list on its page in the dashboard, in the HTML and Markdown
   reports, in the CLI's detail and in the MCP tools, where the statements

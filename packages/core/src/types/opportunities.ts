@@ -482,6 +482,13 @@ export const OpportunitySchema = z.object({
   related: z.array(z.string().uuid()),
   /** Current lifecycle status. */
   status: OpportunityStatusSchema,
+  /**
+   * What the rule that found this detects, as the rule stated it when the
+   * opportunity was last built (never the text calibrated with a project's
+   * decisions). Two analyses compare as before and after only when this is
+   * the same in both: a rule that changed in between checked something else.
+   */
+  rule_basis: z.string().optional(),
   /** Human- or agent-authored reason for acceptance/rejection. */
   decision_reason: z.string().optional(),
   /**
@@ -509,7 +516,8 @@ export const OpportunitySchema = z.object({
   /**
    * How a closed opportunity was closed by re-analysis: `verified` (a tracked
    * change made the rule stop firing) or `no_longer_detected` (it stopped
-   * firing without a tracked change: fixed elsewhere, or the rules changed)
+   * firing without a tracked change, or its rule changed between the two
+   * analyses: fixed elsewhere, or the rules changed)
    * or `suppressed` (every location is suppressed in the repository with a
    * `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person
    * closed it.

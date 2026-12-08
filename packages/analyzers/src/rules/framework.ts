@@ -318,6 +318,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       occurrences: hit.locations.length,
       problems: hit.problems ?? hit.locations.length,
       confidence_basis: rule.basis,
+      rule_basis: rule.basis,
       effort: rule.effort,
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
       ...(hit.data ? { data: hit.data } : {}),

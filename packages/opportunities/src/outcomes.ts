@@ -10,6 +10,12 @@
  *   recorded as its actual impact;
  * - one that still fires keeps its status and records the progress made;
  * - a `validated` opportunity that fires again is reopened as a regression;
+ * - an outcome compares two analyses made by the same rule. Where the rule
+ *   changed in between (what it says it detects is not what it said), the
+ *   two counts are not a before and an after of the code: a validated
+ *   opportunity that fires is reopened as found by the changed rule, never
+ *   as a regression; one that was being worked on and no longer fires is
+ *   not credited as a fix; and no progress is recorded;
  * - opportunities that disappear without having been worked on are reported
  *   as resolved (e.g. fixed outside the tracked flow) and kept for history;
  * - an opportunity whose rule did not run (turned off, its analyzer not
@@ -29,7 +35,7 @@ import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recu
  * - validated: a tracked change (accepted → implemented) made the rule stop firing
  * - progress: fewer occurrences than before a tracked change
  * - regressed: a validated opportunity fires again
- * - resolved_untracked: stopped firing without a tracked change (archived as no longer detected; not counted as a fix)
+ * - resolved_untracked: stopped firing without a tracked change, or under a rule that changed in between (archived as no longer detected; not counted as a fix)
  * - suppressed: every location that left was suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
@@ -39,6 +45,8 @@ export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_unt
 export interface ReconcileScope {
   /** Rules that ran; an opportunity of any other rule was not checked and is carried over unchanged. Omitted: every rule ran. */
   rulesRun?: ReadonlySet<string>;
+  /** What each rule detects, as it states it now: said for the rules that found nothing this time, whose opportunities do not carry it. Omitted: not known, and every rule is taken as unchanged. */
+  ruleBasis?: Readonly<Record<string, string>>;
   /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
   suppressed?: { before?: Readonly<Record<string, number>>; after: Readonly<Record<string, number>> };
 }
@@ -100,6 +108,15 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
   const newlySuppressed = (rule: string) => Math.max(0, suppressedNow(rule) - (scope.suppressed?.before?.[rule] ?? 0));
   /** Of `left` locations that are no longer counted, how many a suppression took out (never more than left). */
   const suppressedOf = (rule: string, left: number) => Math.min(Math.max(0, left), newlySuppressed(rule));
+  /**
+   * Whether the rule changed between the two analyses: what it stated it
+   * detects when the opportunity was last built is known, what it states now
+   * is known, and they differ. Unknown on either side is taken as unchanged.
+   */
+  const ruleChanged = (old: Opportunity, cur?: Opportunity): boolean => {
+    const now = cur?.rule_basis ?? scope.ruleBasis?.[ruleOf(old)];
+    return old.rule_basis !== undefined && now !== undefined && old.rule_basis !== now;
+  };
   /** The outcome's `suppressed`, when there is something to say. */
   const hiddenPart = (hidden: number): { suppressed?: number } => (hidden > 0 ? { suppressed: hidden } : {});
   const outcomes: Outcome[] = [];
@@ -132,6 +149,14 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
     } else if (old.status === 'archived' || old.status === 'rejected') {
       // A person's decision stands while the rule still fires.
       out.push({ ...carried, ...(old.actual_impact ? { actual_impact: old.actual_impact } : {}) });
+    } else if (old.status === 'validated' && ruleChanged(old, cur)) {
+      // It fires under a rule that is not the one it was validated with: what the rule sees now, not a fix undone
+      out.push({
+        ...carried,
+        status: 'proposed',
+        decision_reason: `Found on ${now.slice(0, 10)} by a rule that has changed since this was validated: ${plural(after, 'occurrence')}. Not a regression: the two analyses did not check the same thing.`,
+      });
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'new', before: 0, after, at: now });
     } else if (old.status === 'validated') {
       // It was fixed and is back: a regression.
       out.push({
@@ -141,7 +166,7 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'regressed', before: 0, after, at: now });
-    } else if (WORKED_ON.has(old.status) && after + suppressedOf(ruleOf(cur), before - after) < before) {
+    } else if (WORKED_ON.has(old.status) && !ruleChanged(old, cur) && after + suppressedOf(ruleOf(cur), before - after) < before) {
       // Fewer than before, and by more than the suppressions account for: some were fixed
       const hidden = hiddenPart(suppressedOf(ruleOf(cur), before - after));
       out.push({ ...carried, actual_impact: impact(`Progress: ${outcomeCounts({ kind: 'progress', before, after, ...hidden })}.`, before, after) });
@@ -177,7 +202,9 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'suppressed', before, after: 0, at: now });
       continue;
     }
-    const tracked = WORKED_ON.has(old.status);
+    // Under a rule that changed, a count that fell to 0 does not show that anyone fixed anything
+    const changed = ruleChanged(old);
+    const tracked = WORKED_ON.has(old.status) && !changed;
     const counts = outcomeCounts({ kind: tracked ? 'validated' : 'resolved_untracked', before, after: 0, ...hiddenPart(hidden) });
     if (tracked) {
       out.push({
@@ -195,7 +222,9 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
         status: 'archived',
         resolution: 'no_longer_detected',
         updated_at: now,
-        decision_reason: `No longer detected on ${now.slice(0, 10)} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
+        decision_reason: changed
+          ? `No longer detected on ${now.slice(0, 10)} (${counts}): the rule has changed since the analysis before, so this does not show a fix. Not counted as a fix.`
+          : `No longer detected on ${now.slice(0, 10)} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
       });
       outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'resolved_untracked', before, after: 0, ...hiddenPart(hidden), at: now });
     }

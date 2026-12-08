@@ -63,6 +63,9 @@ export default function ArchitecturePage() {
           Decisions persist and carry over between runs. When a tracked change makes a rule stop firing, the opportunity is validated with
           its before and after counts; partial progress is recorded; a validated fix that returns reopens as a regression. Something that
           stops firing without a tracked change is archived as &ldquo;no longer detected&rdquo; and not counted as a fix.
+          An outcome compares two analyses made by the same rule: each opportunity keeps what its rule said it detects, and
+          where that changed between the runs, what the rule finds is reopened without being called a regression, and
+          what it no longer finds is not counted as a fix.
         </p>
       </Section>
 

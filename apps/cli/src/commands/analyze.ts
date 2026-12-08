@@ -138,6 +138,7 @@ export function registerAnalyzeCommand(program: Command): void {
       for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
       const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, {
         rulesRun: new Set(run.rulesRun),
+        ruleBasis: run.ruleBasis,
         suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
       });
       const ranked = rankOpportunities(reconciled.opportunities);
@@ -280,7 +281,7 @@ export function registerAnalyzeCommand(program: Command): void {
           [outcomeCount('validated'), 'validated (fixed, confirmed by this run)'],
           [outcomeCount('progress'), 'with fewer occurrences'],
           [outcomeCount('regressed'), 'regressed'],
-          [outcomeCount('resolved_untracked'), 'no longer detected without a tracked change'],
+          [outcomeCount('resolved_untracked'), 'no longer detected (not counted as a fix)'],
           [outcomeCount('suppressed'), 'suppressed in the repository'],
           [outcomeCount('new'), 'new'],
         ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`);

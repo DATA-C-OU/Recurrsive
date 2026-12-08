@@ -2,7 +2,7 @@
 
 /**
  * What re-analysis confirmed for one project: each opportunity validated,
- * progressing, regressed, gone without a tracked change, or suppressed, with
+ * progressing, regressed, no longer detected, or suppressed, with
  * its occurrences before and after.
  */
 
@@ -16,7 +16,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   validated: "Fixed and confirmed by re-analysis",
   progress: "Fewer occurrences, not yet fixed",
   regressed: "Came back after being validated",
-  resolved_untracked: "No longer detected without a tracked change (not counted as a fix)",
+  resolved_untracked: "No longer detected (not counted as a fix)",
   suppressed: "Every location suppressed in the repository (not counted as a fix)",
 };
 

@@ -53,6 +53,7 @@ export interface BuildOptions {
 interface RuleMeta {
   rule_id: string;
   confidence_basis?: string;
+  rule_basis?: string;
   effort?: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with?: string[];
 }
@@ -79,6 +80,9 @@ function changeRisk(occurrences: number, files: number): Pick<RiskAssessment, 'l
   const where = files === 0 ? 'repository-level files (configuration or documentation)' : `${plural(occurrences, 'location')} in ${plural(files, 'file')}`;
   return { level, description: `The fix touches ${where}; ${level === 'low' ? 'a small, reviewable change' : level === 'medium' ? 'review each file and keep the change behind tests' : 'split the change and land it in steps'}.` };
 }
+
+/** How many of its findings an opportunity's problem states one by one (one statement a line); the rest are counted. */
+const STATEMENTS_SHOWN = 5;
 
 function firstParagraph(text: string): string {
   return text.split('\n\n')[0] ?? text;
@@ -135,6 +139,8 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       validation.success_criteria.push(`${quantification.metric} moves within the estimated range (${quantification.low}–${quantification.high} ${quantification.unit})`);
     }
 
+    // One finding more than are stated is stated too: "…and 1 more" would take the line of the statement it hides
+    const stated = group.length <= STATEMENTS_SHOWN + 1 ? group : group.slice(0, STATEMENTS_SHOWN);
     const services = [...new Set(locations.map((l) => l.file.split('/').slice(0, 2).join('/')))].slice(0, 20);
     const rationale = rationaleOf(lead.description);
     out.push({
@@ -145,8 +151,8 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       severity,
       severity_total: severityTotal,
       problem: [
-        ...group.slice(0, 5).map((f) => firstParagraph(f.description)),
-        ...(group.length > 5 ? [`…and ${group.length - 5} more.`] : []),
+        ...stated.map((f) => firstParagraph(f.description)),
+        ...(group.length > stated.length ? [`…and ${group.length - stated.length} more.`] : []),
       ].join('\n'),
       evidence: group.flatMap((f) => f.evidence).slice(0, 50),
       recommendation: lead.suggested_fix ?? '',
@@ -182,6 +188,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       locations,
       related: [],
       status: 'proposed',
+      ...(m.rule_basis ? { rule_basis: m.rule_basis } : {}),
       assumptions: [
         `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} = ${hours}h (rule estimate, not measured).`,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
