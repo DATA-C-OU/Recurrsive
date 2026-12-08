@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { packageRootsOf, roleOf } from '../inventory.js';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { inventory, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -66,15 +69,53 @@ describe('scripts are scripts only at the root of the repository or of a package
   const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
 
   it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
-    expect(roleOf('scripts/release.ts', 'typescript', '', roots)).toBe('script');
-    expect(roleOf('tools/gen.ts', 'typescript', '', roots)).toBe('script');
-    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', roots)).toBe('script');
-    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', roots)).toBe('script');
+    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
   });
 
   it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
-    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', roots)).toBe('source');
-    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', roots)).toBe('source');
-    expect(roleOf('src/bin/main.ts', 'typescript', '', roots)).toBe('source');
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
+  });
+});
+
+describe('files a package script writes are generated, whatever their name', () => {
+  it('reads redirections and output flags, resolved from the package directory', () => {
+    const outputs = scriptOutputs({
+      'db-types': 'supabase gen types typescript --local > supabase/types.ts',
+      api: 'openapi-typescript spec.yaml -o src/api/schema.ts',
+      bundle: 'esbuild src/index.ts --outfile=dist/out.js && tsc --outDir lib',
+      quiet: 'node run.js > /dev/null 2>&1',
+      env: 'echo $TOKEN > $OUT',
+      append: 'node stamp.js >>stamp.txt',
+    }, 'apps/web');
+    expect(outputs).toEqual([
+      { path: 'apps/web/supabase/types.ts', directory: false },
+      { path: 'apps/web/src/api/schema.ts', directory: false },
+      { path: 'apps/web/dist/out.js', directory: false },
+      { path: 'apps/web/lib', directory: true },
+      { path: 'apps/web/stamp.txt', directory: false },
+    ]);
+  });
+
+  it('marks the committed outputs of a repository\'s scripts as generated', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'recurrsive-layout-'));
+    try {
+      await mkdir(join(base, 'supabase'), { recursive: true });
+      await mkdir(join(base, 'lib'), { recursive: true });
+      await writeFile(join(base, 'package.json'), JSON.stringify({ scripts: { 'db-types': 'supabase gen types typescript --local > supabase/types.ts', build: 'tsc --outDir lib' } }));
+      await writeFile(join(base, 'supabase/types.ts'), 'export type Json = string;\n');
+      await writeFile(join(base, 'lib/index.js'), 'exports.a = 1;\n');
+      await writeFile(join(base, 'supabase/client.ts'), 'export const client = 1;\n');
+      const roles = Object.fromEntries((await inventory(base)).map((e) => [e.path, e.role]));
+      expect(roles['supabase/types.ts']).toBe('generated');
+      expect(roles['lib/index.js']).toBe('generated');
+      expect(roles['supabase/client.ts']).toBe('source');
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });

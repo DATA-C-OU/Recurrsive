@@ -36,7 +36,7 @@ describe('fact extraction', () => {
   it('extracts symbols with complexity and endpoints with validation/body facts', () => {
     const notifyAll = run.facts.symbols.find((s) => s.name === 'notifyAll');
     expect(notifyAll).toMatchObject({ kind: 'function', exported: true, async: true });
-    expect(notifyAll!.complexity).toBeGreaterThanOrEqual(4);
+    expect(notifyAll!.complexity).toBe(3); // three loops side by side, none nested: cognitive complexity 3
     const ep = (m: string, p: string) => run.facts.endpoints.find((e) => e.method === m && e.path === p);
     expect(ep('POST', '/users')).toMatchObject({ framework: 'fastify', hasValidation: false, readsBody: 'present' });
     expect(ep('POST', '/items')).toMatchObject({ hasValidation: true });

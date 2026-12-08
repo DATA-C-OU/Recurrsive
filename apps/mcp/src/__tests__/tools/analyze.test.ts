@@ -41,22 +41,6 @@ vi.mock('../../state.js', () => ({
   },
 }));
 
-vi.mock('@recurrsive/core', () => ({
-  OpportunityCategorySchema: { safeParse: vi.fn().mockReturnValue({ success: false }) },
-  SeveritySchema: { safeParse: vi.fn().mockReturnValue({ success: false }) },
-  OpportunityStatusSchema: { safeParse: vi.fn().mockReturnValue({ success: false }) },
-  EntityTypeSchema: { safeParse: vi.fn().mockReturnValue({ success: false }) },
-  SEVERITY_WEIGHTS: { critical: 5, high: 4, medium: 3, low: 2, info: 1 },
-  createLogger: vi.fn(() => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  })),
-  nowISO: vi.fn(() => '2024-01-01T00:00:00Z'),
-  generateId: vi.fn(() => 'test-id'),
-}));
-
 vi.mock('@recurrsive/graph', () => ({
   createGraphClient: vi.fn(),
 }));
@@ -84,27 +68,6 @@ vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
 vi.mock('@recurrsive/reasoning', () => ({
   ReasoningEngine: vi.fn(),
 }));
-
-vi.mock('zod', () => {
-  const mockSchema: Record<string, unknown> = {};
-  const chainable = (): Record<string, unknown> => mockSchema;
-  mockSchema.describe = vi.fn().mockImplementation(chainable);
-  mockSchema.optional = vi.fn().mockImplementation(chainable);
-  mockSchema.url = vi.fn().mockImplementation(chainable);
-  mockSchema.min = vi.fn().mockImplementation(chainable);
-  return {
-    z: {
-      string: vi.fn().mockReturnValue(mockSchema),
-      boolean: vi.fn().mockReturnValue(mockSchema),
-      number: vi.fn().mockReturnValue(mockSchema),
-      array: vi.fn().mockReturnValue(mockSchema),
-      enum: vi.fn().mockReturnValue(mockSchema),
-      unknown: vi.fn().mockReturnValue(mockSchema),
-      object: vi.fn().mockReturnValue(mockSchema),
-      record: vi.fn().mockReturnValue(mockSchema),
-    },
-  };
-});
 
 import { registerAnalyzeTools } from '../../tools/analyze.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

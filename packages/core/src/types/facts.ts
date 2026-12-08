@@ -75,7 +75,7 @@ export interface SymbolFact {
   async: boolean;
   /** Source lines spanned. */
   lineCount: number;
-  /** Cyclomatic complexity (decision points + 1); 0 for classes and types. */
+  /** Cognitive complexity (Campbell, SonarSource 2017): breaks in the flow weighted by nesting; 0 for classes and types. */
   complexity: number;
   parameterCount: number;
 }
@@ -268,6 +268,8 @@ export interface PackageFact {
   scripts: Record<string, string>;
   /** Lockfile governing this package (own dir or an ancestor workspace root). */
   lockfile?: string;
+  /** Declared dependencies that another declared dependency needs as a peer, per its lockfile entry (`d3-dsv` → [`langchain`]). */
+  requiredAsPeerBy?: Record<string, string[]>;
   /** This manifest declares workspaces (npm/yarn/pnpm). */
   isWorkspaceRoot: boolean;
 }

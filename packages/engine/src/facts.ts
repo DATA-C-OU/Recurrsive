@@ -13,7 +13,7 @@ import type {
   Presence,
   ProjectFacts,
 } from '@recurrsive/core';
-import { gitHead, inventory } from './inventory.js';
+import { gitHead, inventory, LOCKFILE } from './inventory.js';
 import type { InventoryEntry } from './inventory.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
@@ -104,7 +104,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const suppressions: ProjectFacts['suppressions'] = [];
   const invalidSuppressions: ProjectFacts['invalidSuppressions'] = [];
   for (const e of entries) {
-    if (e.content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs') continue;
+    if (e.content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs' || LOCKFILE.test(e.path)) continue;
     const found = e.path === IGNORE_FILE ? parseIgnoreFile(e.content) : extractInlineSuppressions(e.path, e.content);
     suppressions.push(...found.suppressions);
     invalidSuppressions.push(...found.invalid);

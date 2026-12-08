@@ -283,3 +283,43 @@ describe('project configuration and calibration', () => {
     expect(String(finding!.metadata?.['confidence_basis'])).toMatch(/calibrated with this project's decisions \(0 confirmed, 10 false positive\)/);
   });
 });
+
+describe('dependency.version-drift', () => {
+  it('flags ranges that no single version satisfies, never ranges that share versions', async () => {
+    const pkg = (dir: string, dependencies: Record<string, string>) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      dependencies, devDependencies: {}, peerDependencies: {}, scripts: {},
+    });
+    const f = facts({
+      packages: [
+        pkg('web', { zod: '^3.23.0', eslint: '^9', '@vitejs/plugin-react': '^4' }),
+        pkg('api', { zod: '^3.24.0', eslint: '^10.6.0', '@vitejs/plugin-react': '^4.7.0' }),
+      ],
+    });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const drift = findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.version-drift');
+    // zod ^3.23.0 and ^3.24.0 share 3.24.x, and plugin-react ^4 and ^4.7.0 share 4.7.x: one choice each, not drift
+    expect(drift.map((d) => d.metadata?.['rule_key'])).toEqual(['eslint']);
+    expect(drift[0]!.description).toContain('no version satisfies both');
+    expect(drift[0]!.locations.map((l) => l.file).sort()).toEqual(['api/package.json', 'web/package.json']);
+  });
+});
+
+describe('dependency.unused-runtime-dependency', () => {
+  it('counts a dependency an imported package needs as a peer as used', async () => {
+    const f = facts({
+      files: [file('src/csv.ts')],
+      packages: [{
+        manifest: 'package.json', dir: '', ecosystem: 'npm', private: true, isWorkspaceRoot: false, lockfile: 'package-lock.json',
+        dependencies: { langchain: '^0.1.0', 'd3-dsv': '^2.0.0', 'left-pad': '^1.0.0' }, devDependencies: {}, peerDependencies: {}, scripts: {},
+        requiredAsPeerBy: { 'd3-dsv': ['langchain'] },
+      }],
+      imports: [{ file: 'src/csv.ts', specifier: 'langchain/document_loaders/fs/csv', kind: 'package', packageName: 'langchain', typeOnly: false, dynamic: false, loc: { file: 'src/csv.ts', line: 1, column: 1 } }],
+    });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const unused = findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.unused-runtime-dependency');
+    expect(unused.map((u) => u.metadata?.['data'])).toEqual([{ packages: ['left-pad'] }]);
+  });
+});

@@ -25,8 +25,8 @@ they remain in the git history.
   findings that disappear without a tracked change are archived as "no longer
   detected", not counted as fixes.
 - Every opportunity shows where it ranks among the open ones and what its
-  priority is made of: severity weight × confidence × (1 + log2 occurrences) /
-  √effort hours, with its own numbers (API `ranking`, dashboard, CLI
+  priority is made of: the severity of each problem its findings carry ×
+  confidence ÷ effort hours, with its own numbers (API `ranking`, dashboard, CLI
   `opportunities --detail`, MCP).
 - Reasoning by a language model (Claude by default), for every open
   opportunity after an analysis that asks for it: what is wrong here and why
@@ -227,6 +227,21 @@ they remain in the git history.
   the repository or of a package (a Next.js route under `app/api/…/tools/`,
   an MCP server's `src/tools/`) is product code, no longer skipped as a
   script; the inventory reads files a few at a time.
+- Rule precision, measured on labelled findings in public repositories
+  (`evaluation/precision/labels.json`, `scripts/precision.mjs`): 63% to 93%,
+  no true positive lost. Version drift flags only ranges no single version
+  satisfies (`^3.23.0` and `^3.24.0` share 3.24.x). An import whose bindings
+  are used only as types is erased at compile time and forms no runtime
+  cycle. A file a package script writes (`gen types > supabase/types.ts`,
+  `--outDir lib`) is generated. A dependency an imported package needs as a
+  peer, per the lockfile (langchain's CSV loader and `d3-dsv`), is used. A
+  root README that links to a security policy kept elsewhere counts as one.
+  `fetch` of a `data:` or `blob:` URL is no network call. Sequential awaits
+  on one connection or transaction, over an outer set the loop changes,
+  already batched with `Promise.all`, or over a few written-out items are
+  not independent. Function complexity is cognitive complexity (SonarSource,
+  2017: nesting weighs, a run of one boolean operator counts once), and a
+  function that fits on a screen is flagged only when deeply nested.
 
 - The audit trail's "admin" category matched a URL no route has, so no event
   was ever "admin". A change through a route only an admin may use (users,

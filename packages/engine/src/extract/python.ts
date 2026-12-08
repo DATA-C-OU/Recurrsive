@@ -147,15 +147,44 @@ export function extractPython(path: string, content: string): TsFileFacts {
   const top = () => stack[stack.length - 1]!;
   const enclosing = (): { enclosingSymbol?: string } => (top().name !== '<module>' ? { enclosingSymbol: top().name } : {});
 
+  // Cognitive complexity (Campbell, 2017), as for TypeScript: breaks in the flow, weighted by nesting
   const complexity = (fn: TSNode): number => {
-    let c = 1;
-    const v = (n: TSNode): void => {
+    let total = 0;
+    const v = (n: TSNode, nesting: number): void => {
       if (n !== fn && (n.type === 'function_definition' || n.type === 'class_definition' || n.type === 'lambda')) return;
-      if (['if_statement', 'elif_clause', 'for_statement', 'while_statement', 'except_clause', 'conditional_expression', 'boolean_operator', 'case_clause', 'for_in_clause', 'if_clause'].includes(n.type)) c++;
-      n.namedChildren.forEach(v);
+      const each = (level: (c: TSNode) => number): void => n.namedChildren.forEach((c) => v(c, level(c)));
+      switch (n.type) {
+        case 'if_statement':
+        case 'for_statement':
+        case 'while_statement':
+        case 'except_clause':
+        case 'match_statement':
+          total += 1 + nesting;
+          return each((c) => (c.type === 'block' || c.type === 'case_clause' ? nesting + 1 : nesting));
+        case 'elif_clause':
+        case 'else_clause':
+          // `else` of an if, a loop or a try: one, no nesting of its own
+          total += 1;
+          return each((c) => (c.type === 'block' ? nesting + 1 : nesting));
+        case 'conditional_expression':
+          total += 1 + nesting;
+          return each(() => nesting + 1);
+        case 'boolean_operator': {
+          const op = n.childForFieldName('operator')?.type;
+          const parent = n.parent;
+          if (!(parent?.type === 'boolean_operator' && parent.childForFieldName('operator')?.type === op)) total += 1;
+          return each(() => nesting);
+        }
+        case 'for_in_clause':
+        case 'if_clause':
+          total += 1;
+          return each(() => nesting);
+        default:
+          return each(() => nesting);
+      }
     };
-    fn.namedChildren.forEach(v);
-    return c;
+    fn.namedChildren.forEach((c) => v(c, 0));
+    return total;
   };
 
   const addImport = (module: string, n: TSNode): void => {
