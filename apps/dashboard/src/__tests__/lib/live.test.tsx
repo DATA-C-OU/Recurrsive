@@ -12,12 +12,11 @@ import { LiveProvider, useLiveStatus } from '@/lib/live';
 import { useApi, useLiveApi } from '@/hooks/useApi';
 import { AnalysisStatusBar, useAnalysisStatus } from '@/components/analysis-control';
 import { ProjectsProvider } from '@/lib/projects-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 const auth = vi.hoisted(() => ({ user: { userId: 'u1', username: 'ada', role: 'viewer' } as { userId: string; username: string; role: string } | null }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 /** The network's side of a socket: what the page opened, and what the server does on it. */
 class Socket {

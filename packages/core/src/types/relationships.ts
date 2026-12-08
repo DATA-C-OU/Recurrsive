@@ -72,23 +72,23 @@ export type RelationType = z.infer<typeof RelationTypeSchema>;
  */
 export const RelationshipSchema = z.object({
   /** Globally unique identifier (UUID v4). */
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Semantic type of this relationship. */
   type: RelationTypeSchema,
   /** UUID of the source (origin) entity. */
-  source_id: z.string().uuid(),
+  source_id: z.uuid(),
   /** UUID of the target (destination) entity. */
-  target_id: z.string().uuid(),
+  target_id: z.uuid(),
   /** Arbitrary key-value properties. */
-  properties: z.record(z.unknown()),
+  properties: z.record(z.string(), z.unknown()),
   /** Confidence score between 0 (no confidence) and 1 (certain). */
   confidence: z.number().min(0).max(1).default(1),
   /** Identifier of the collector/analyzer that produced this relationship. */
   source: z.string(),
   /** ISO-8601 creation timestamp. */
-  created_at: z.string().datetime(),
+  created_at: z.iso.datetime(),
   /** ISO-8601 last-update timestamp. */
-  updated_at: z.string().datetime(),
+  updated_at: z.iso.datetime(),
 });
 
 /** Inferred TypeScript type for {@link RelationshipSchema}. */

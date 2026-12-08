@@ -8,10 +8,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import OutcomesView from '@/components/views/outcomes';
 import { answerProjects, renderProjectPage } from '../project-page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 const outcome = (ruleId: string, kind: string, before: number, after: number, counts: string, suppressed?: number) =>
   ({ opportunityId: `o-${ruleId}`, ruleId, kind, before, after, counts, at: '2026-12-08T16:06:17.000Z', ...(suppressed ? { suppressed } : {}) });

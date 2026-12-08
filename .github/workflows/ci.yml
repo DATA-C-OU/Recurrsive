@@ -44,6 +44,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # What ships carries no known high or critical advisory (a registry that does not answer is not an advisory)
+      - run: pnpm audit --prod --audit-level high --ignore-registry-errors
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint

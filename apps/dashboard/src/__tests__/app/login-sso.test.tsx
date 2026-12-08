@@ -7,11 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import LoginPage from '../../app/login/page';
 import { parseGroupRoles } from '@/lib/sso';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ login: vi.fn(), submitting: false, error: null }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 function serve(providers: Array<{ id: string; displayName: string }> | 'down') {
   fetchMock.mockReset();

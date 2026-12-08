@@ -20,7 +20,7 @@ Thank you for your interest in contributing to Recurrsive! This guide will help 
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| **Node.js** | ≥ 20.0.0 | Required for ESM support |
+| **Node.js** | ≥ 22.12 | The version CI and the Docker images run; the test runner needs it |
 | **pnpm** | ≥ 9.0.0 | Workspace-aware package manager |
 | **Git** | ≥ 2.30 | The inventory reads `git ls-files`; the server clones repositories |
 | **Docker** | (optional) | Docker Compose runs the server with PostgreSQL, the dashboard and the website |

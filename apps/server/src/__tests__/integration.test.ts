@@ -66,7 +66,7 @@ vi.mock('@recurrsive/graph', () => ({
 // the ranking is the real one; only the manager's store is replaced
 vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  OpportunityManager: vi.fn().mockImplementation(() => ({
+  OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([
       {
         id: 'opp-1',
@@ -100,7 +100,7 @@ vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
     export: vi.fn().mockReturnValue('{}'),
     exportSARIF: vi.fn().mockReturnValue('{}'),
     exportMarkdown: vi.fn().mockReturnValue('# Report'),
-  })),
+  }; }),
 }));
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
@@ -109,9 +109,9 @@ vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
 }));
 
 vi.mock('@recurrsive/reasoning', () => ({
-  ReasoningEngine: vi.fn().mockImplementation(() => ({
+  ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
-  })),
+  }; }),
 }));
 
 vi.mock('@recurrsive/policy', () => {
@@ -135,7 +135,7 @@ vi.mock('@recurrsive/policy', () => {
   ];
 
   return {
-    PolicyEngine: vi.fn().mockImplementation(() => ({
+    PolicyEngine: vi.fn(function () { return {
       getPolicies: vi.fn().mockReturnValue(mockPolicySets),
       passes: vi.fn().mockReturnValue({
         passed: true,
@@ -143,7 +143,7 @@ vi.mock('@recurrsive/policy', () => {
         violations: [],
         warnings: [],
       }),
-    })),
+    }; }),
     BUILTIN_POLICIES: mockPolicySets,
   };
 });

@@ -23,11 +23,11 @@ vi.mock('@recurrsive/graph', () => ({
 }));
 
 vi.mock('@recurrsive/opportunities', () => ({
-  OpportunityManager: vi.fn().mockImplementation(() => ({
+  OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     getTopN: vi.fn().mockReturnValue([]),
     add: vi.fn(),
-  })),
+  }; }),
 }));
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
@@ -36,9 +36,9 @@ vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
 }));
 
 vi.mock('@recurrsive/reasoning', () => ({
-  ReasoningEngine: vi.fn().mockImplementation(() => ({
+  ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
-  })),
+  }; }),
 }));
 
 // The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)

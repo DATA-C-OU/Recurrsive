@@ -2,7 +2,7 @@
  * ISO-8601 datetime utility functions.
  *
  * All functions produce strings compatible with Zod's
- * `z.string().datetime()` validation.
+ * `z.iso.datetime()` validation.
  *
  * @module
  */

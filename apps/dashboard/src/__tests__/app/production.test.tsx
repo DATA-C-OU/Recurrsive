@@ -10,12 +10,11 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ProductionPage from '../../app/projects/[project]/production/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import type { Role } from '../../lib/auth-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'admin' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 const SIGNALS = {
   source: 'https://app.example.com/metrics', read_at: '2026-11-28T07:00:00.000Z', ok: true, http_status: 200, duration_ms: 41,

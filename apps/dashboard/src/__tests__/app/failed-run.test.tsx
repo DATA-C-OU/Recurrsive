@@ -10,10 +10,9 @@ import { screen, within } from '@testing-library/react';
 import OverviewPage from '../../app/projects/[project]/page';
 import ReportsPage from '../../app/projects/[project]/reports/page';
 import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 const OK = { id: 'r1', startedAt: '2026-12-01T07:00:00.000Z', completedAt: '2026-12-01T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: false, status: 'success', error: null };
 const FAILED = { id: 'r2', startedAt: '2026-12-02T07:00:00.000Z', completedAt: '2026-12-02T07:00:01.000Z', durationMs: 1000, findingCount: 0, opportunityCount: 0, includeReasoning: false, status: 'error', error: 'Cloning the repository failed: authentication required' };

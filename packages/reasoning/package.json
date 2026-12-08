@@ -30,15 +30,15 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/sdk": "^1.18.0",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@recurrsive/engine": "workspace:*",
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.7",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   }
 }

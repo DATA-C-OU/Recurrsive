@@ -361,7 +361,7 @@ type Defence = z.infer<typeof DefenceAnswerSchema>['answers'][number] & { ungrou
 class RejectedAnswer extends Error {}
 
 /** An answer read against its schema; anything else is rejected, with why. */
-function parsed<S extends z.ZodTypeAny>(content: string, schema: S): z.infer<S> {
+function parsed<S extends z.ZodType>(content: string, schema: S): z.infer<S> {
   const json = /\{[\s\S]*\}/.exec(content)?.[0];
   if (!json) throw new RejectedAnswer('it contained no JSON object');
   let value: unknown;

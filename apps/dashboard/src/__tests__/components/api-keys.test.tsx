@@ -4,12 +4,11 @@
  * confirming; an admin sees every key with its owner. Only fetch is replaced.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WorkspaceApiKeys, YourApiKeys } from '../../components/api-keys';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 const KEY = { id: 'k1', name: 'CI', userId: 'u1', owner: 'ana', role: 'analyst', createdAt: '2026-12-01T00:00:00.000Z', lastUsedAt: null, expiresAt: '2027-03-01T00:00:00.000Z' };
 
 let requests: Array<{ url: string; method: string; body: unknown }> = [];

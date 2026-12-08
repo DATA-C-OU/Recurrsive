@@ -11,12 +11,11 @@ import ProjectsPage from '../../app/page';
 import { nav } from '../navigation';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Role } from '../../lib/auth-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ana', role: 'analyst' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 describe('Projects on first run', () => {
   let analysed = false;

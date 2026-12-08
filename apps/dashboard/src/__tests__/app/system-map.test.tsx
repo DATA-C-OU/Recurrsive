@@ -8,10 +8,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import SystemMapPage from '../../app/projects/[project]/system-map/page';
 import { answerProjects, renderProjectPage } from '../project-page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 const entity = (n: number, name = `fn${n}`) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, type: 'function', name, qualified_name: `src/app.ts:${name}` });
 const asked: string[] = [];

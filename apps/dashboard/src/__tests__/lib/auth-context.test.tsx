@@ -7,9 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth, type AuthContextValue, type LogoutResult } from '../../lib/auth-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 let api: AuthContextValue | null = null;
 const capture = (a: AuthContextValue) => {
   api = a;

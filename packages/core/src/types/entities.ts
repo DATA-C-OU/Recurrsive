@@ -82,7 +82,7 @@ export type SourceLocationRef = z.infer<typeof SourceLocationRefSchema>;
  */
 export const EntitySchema = z.object({
   /** Globally unique identifier (UUID v4). */
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Discriminated entity type. */
   type: EntityTypeSchema,
   /** Short human-readable name. */
@@ -96,15 +96,15 @@ export const EntitySchema = z.object({
   /** Where in the source tree this entity was found. */
   source_location: SourceLocationRefSchema.optional(),
   /** Arbitrary key-value properties specific to the entity type. */
-  properties: z.record(z.unknown()),
+  properties: z.record(z.string(), z.unknown()),
   /** Free-form tags for filtering and grouping. */
   tags: z.array(z.string()),
   /** ISO-8601 creation timestamp. */
-  created_at: z.string().datetime(),
+  created_at: z.iso.datetime(),
   /** ISO-8601 last-update timestamp. */
-  updated_at: z.string().datetime(),
+  updated_at: z.iso.datetime(),
   /** ISO-8601 timestamp of when this entity was last observed. */
-  last_seen_at: z.string().datetime(),
+  last_seen_at: z.iso.datetime(),
 });
 
 /** Inferred TypeScript type for {@link EntitySchema}. */

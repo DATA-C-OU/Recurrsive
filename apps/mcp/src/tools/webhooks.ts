@@ -45,7 +45,7 @@ export function registerWebhookTools(server: McpServer): void {
     '(signed with HMAC-SHA256 when a secret is given). The URL must resolve to a public address. Requires an admin\'s ' +
     'credentials.',
     {
-      url: z.string().url().describe('URL that receives the POST requests'),
+      url: z.url().describe('URL that receives the POST requests'),
       events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).describe('Events to subscribe to'),
       secret: z.string().min(1).optional().describe('Secret for the HMAC-SHA256 payload signature'),
     },

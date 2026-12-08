@@ -223,7 +223,7 @@ export const AnalyzerMetadataSchema = z.object({
   /** Categories this analyzer covers. */
   categories: z.array(OpportunityCategorySchema),
   /** Optional JSON-Schema describing the analyzer's configuration. */
-  config_schema: z.record(z.unknown()).optional(),
+  config_schema: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Inferred TypeScript type for {@link AnalyzerMetadataSchema}. */

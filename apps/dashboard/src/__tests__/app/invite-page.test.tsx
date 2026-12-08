@@ -7,14 +7,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AcceptInvitePage from '../../app/invite/[token]/page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { nav } from '../navigation';
 
 let user: { userId: string; username: string; role: string } | null = null;
 const logout = vi.fn(async () => { user = null; });
 const refresh = vi.fn(async () => { user = { userId: 'u9', username: 'grace', role: 'analyst' }; });
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user, loading: false, logout, refresh }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   user = null;

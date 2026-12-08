@@ -62,7 +62,7 @@ const mockManagerInstance = {
 
 vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@recurrsive/opportunities')>()),
-  OpportunityManager: vi.fn().mockImplementation(() => mockManagerInstance),
+  OpportunityManager: vi.fn(function () { return mockManagerInstance; }),
 }));
 
 vi.mock('../../output/terminal.js', () => ({

@@ -15,12 +15,11 @@ import ProjectLayout from '../../app/projects/[project]/layout';
 import { ProjectsProvider } from '@/lib/projects-context';
 import { navFor } from '@/lib/navigation';
 import type { Project } from '@/lib/api';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'admin' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Caime', slug: 'caime', repository: 'https://github.com/org/caime', branch: null };
 
 interface Call { url: string; method: string; body: unknown }

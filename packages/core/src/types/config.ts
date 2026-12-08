@@ -25,7 +25,7 @@ export const RecurrsiveConfigSchema = z.object({
       /** Analyzer IDs or globs to skip. */
       disabled: z.array(z.string()).default([]),
     })
-    .default({}),
+    .prefault({}),
 
   /** What `analyze` writes, and where. */
   output: z
@@ -35,7 +35,7 @@ export const RecurrsiveConfigSchema = z.object({
       /** Output directory, relative to the project root: results, reports and graph.db. */
       directory: z.string().default('.recurrsive'),
     })
-    .default({}),
+    .prefault({}),
 });
 
 /** Inferred TypeScript type for {@link RecurrsiveConfigSchema}. */
