@@ -69,7 +69,7 @@ export const aiRules: Rule[] = [
     quantifiableWith: ['Per-call output token distribution and prices from Langfuse/Helicone usage data'],
     check: (facts, ix) => perFile(
       product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.maxTokens === 'absent' && !/embed/i.test(c.api)),
-      (file, l) => `${l.length} model call(s) in ${file} set no output token limit.`,
+      (file, l) => `${plural(l.length, 'model call')} in ${file} ${l.length === 1 ? 'sets' : 'set'} no output token limit.`,
     ),
   },
   {
@@ -84,7 +84,7 @@ export const aiRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
       product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.unvalidatedJsonParse),
-      (file, l) => `${l.length} call site(s) in ${file} parse model output as JSON without validating it.`,
+      (file, l) => `${plural(l.length, 'call site')} in ${file} ${l.length === 1 ? 'parses' : 'parse'} model output as JSON without validating it.`,
     ),
   },
   {
@@ -140,7 +140,7 @@ export const aiRules: Rule[] = [
       const deps = facts.packages.flatMap((p) => Object.keys({ ...p.dependencies, ...p.devDependencies }));
       const observed = deps.some((d) => OBSERVABILITY_PACKAGES.some((o) => (o.endsWith('/') ? d.startsWith(o) : d === o)));
       if (observed || calls.some((c) => c.readsUsage)) return [];
-      return [{ key: 'project', message: `${calls.length} model call site(s) and no tracing or usage capture.`, locations: calls.map((c) => c.loc) }];
+      return [{ key: 'project', message: `${plural(calls.length, 'model call site')} and no tracing or usage capture.`, locations: calls.map((c) => c.loc) }];
     },
   },
   {
@@ -155,7 +155,7 @@ export const aiRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => !c.handled && !c.stream),
-      (file, l) => `${l.length} model call(s) in ${file} have no local error handling.`,
+      (file, l) => `${plural(l.length, 'model call')} in ${file} ${l.length === 1 ? 'has' : 'have'} no local error handling.`,
     ),
   },
 ];

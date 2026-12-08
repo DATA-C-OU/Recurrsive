@@ -60,6 +60,18 @@ they remain in the git history.
   analyzers left out, rules turned off. A health dimension none of whose rules
   ran is "not measured", never 100; `analyze --fail-on` exits 2 when an
   analyzer failed, since nothing may be concluded from its silence.
+- One report of an analysis, in Markdown, HTML, JSON and SARIF, for every
+  surface: the CLI (`analyze` writes it, `report` prints it to standard
+  output and nothing else), the server (`GET /api/v1/reports/:format`,
+  Markdown and SARIF exports, schedules) and MCP (`recurrsive://report/latest`,
+  `health/latest`, `opportunities/top`). It states the project, commit and
+  analysis time; the health index with the engine's level and formula; what
+  the analysis checked; findings; the brief; and the open opportunities in
+  rank order with their priority breakdown, locations, impact, effort,
+  evidence and explanation. Closed opportunities are counted apart, never
+  listed or counted as open (SARIF did; every other format did not). Three
+  renderers with three health label schemes were replaced by one; the same
+  analysis gives the same text everywhere, which the tests compare.
 
 ### Server and dashboard
 
@@ -244,6 +256,14 @@ they remain in the git history.
 
 ### Removed
 
+- `GET /api/v1/export/findings/:format`, `GET /api/v1/export/report` (a GET
+  that stored an export) and `GET /api/v1/opportunities/export/:format`:
+  nothing called them, and each rendered its own version of the report.
+  `recurrsive opportunities --export` (use `recurrsive report --format`).
+  A schedule's `analyzers` (it limited the opportunities while the health
+  index counted every finding) and `includeExecutiveSummary` (it switched a
+  section the report no longer has); stored schedules lose them at start.
+  MCP's `recurrsive://timeline/latest`, replaced by `report/latest`.
 - `GET /api/v1/findings/page`: nothing called it, and it gave every finding a
   status and an assignee that nothing records.
 - `supporters`, `dissenters` and `consensus_score` on every opportunity: left

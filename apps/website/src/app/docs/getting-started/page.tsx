@@ -53,7 +53,7 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
 recurrsive opportunities --detail <id>          # evidence, confidence, effort, validation plan
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
-recurrsive report --format html                 # shareable report of the latest results`}</Code>
+recurrsive report --format html > report.html   # the report of the latest analysis, to share`}</Code>
         <p>
           Each opportunity states the rule&apos;s precision and its basis, the effort formula, and either a quantified impact or the data
           that would quantify it. Decisions carry over to the next <code>analyze</code>; a rejection with <code>--false-positive</code>{' '}

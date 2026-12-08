@@ -91,8 +91,10 @@ node apps/cli/dist/bin.js opportunities                    # review and decide
 ```
 
 Outputs are `findings.json`, `opportunities.json`, `analysis.json`, `graph.db` and
-a report in Markdown, JSON or SARIF 2.1.0 (validated against the OASIS schema).
-`recurrsive report --format html` renders the latest results as HTML. Commands that need the server (`projects`, `webhooks`, `audit`, …) use
+the report of the analysis in Markdown, HTML, JSON or SARIF 2.1.0 (validated against the OASIS
+schema). `recurrsive report --format html > report.html` prints it again in any format: the same report
+the server and MCP give, with the health index, what the analysis checked and every open opportunity
+in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, …) use
 `recurrsive login --server <url>` or `RECURRSIVE_API_URL` and `RECURRSIVE_API_TOKEN` (or `RECURRSIVE_API_KEY`).
 
 ### GitHub Action

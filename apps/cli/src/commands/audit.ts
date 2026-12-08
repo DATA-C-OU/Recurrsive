@@ -10,6 +10,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -118,7 +119,7 @@ export function registerAuditCommand(program: Command): void {
     ));
     console.log('');
     const total = typeof meta['total'] === 'number' ? meta['total'] : events.length;
-    info(dim(`Showing ${events.length} of ${total} matching event(s)`));
+    info(dim(`Showing ${events.length} of ${plural(total, 'matching event')}`));
   });
 
   // ── audit export ───────────────────────────────────────────────────

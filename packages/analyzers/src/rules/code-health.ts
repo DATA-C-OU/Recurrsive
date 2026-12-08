@@ -21,7 +21,7 @@ export const reliabilityRules: Rule[] = [
     quantifiableWith: ['Dependency latency and error rates from APM or traces'],
     check: (facts, ix) => perFile(
       facts.outbound.filter((o) => o.timeout === 'absent' && ix.isProduct(o.loc.file)),
-      (file, l) => `${l.length} outbound call(s) in ${file} have no timeout${l.some((o) => o.target) ? ` (${[...new Set(l.map((o) => o.target).filter(Boolean))].slice(0, 3).join(', ')})` : ''}.`,
+      (file, l) => `${plural(l.length, 'outbound call')} in ${file} ${l.length === 1 ? 'has' : 'have'} no timeout${l.some((o) => o.target) ? ` (${[...new Set(l.map((o) => o.target).filter(Boolean))].slice(0, 3).join(', ')})` : ''}.`,
       (file) => (ix.isClientCode(file) ? { severity: 'low' } : {}),
     ),
   },
@@ -37,7 +37,7 @@ export const reliabilityRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
     check: (facts, ix) => perFile(
       facts.errorHandling.filter((e) => e.kind === 'empty_catch' && ix.isProduct(e.loc.file)),
-      (file, l) => `${l.length} empty error handler(s) in ${file}${l[0]?.enclosingSymbol ? ` (e.g. in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
+      (file, l) => `${plural(l.length, 'empty error handler')} in ${file}${l[0]?.enclosingSymbol ? ` (e.g. in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
     ),
   },
 ];
@@ -71,7 +71,7 @@ export const performanceRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
     check: (facts, ix) => perFile(
       facts.performance.filter((p) => p.kind === 'sync_io_in_async' && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc.file) && ix.servesRequests(p.loc.file)),
-      (file, l) => `${l.length} blocking call(s) in async code in ${file}: ${[...new Set(l.map((p) => p.detail))].join(', ')}.`,
+      (file, l) => `${plural(l.length, 'blocking call')} in async code in ${file}: ${[...new Set(l.map((p) => p.detail))].join(', ')}.`,
     ),
   },
 ];

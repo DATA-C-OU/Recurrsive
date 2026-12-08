@@ -157,7 +157,7 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
         resolution: 'verified',
         validated_at: now,
         updated_at: now,
-        actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrence(s).`, before, 0),
+        actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrences.`, before, 0),
       });
       outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'validated', before, after: 0, at: now });
     } else {

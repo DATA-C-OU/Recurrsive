@@ -81,9 +81,28 @@ scored as it was then. Each point of `/api/v1/health-score/history` and of the
 timeline's trends carries `complete`; each timeline snapshot its `coverage`,
 and a dimension's trend has no point for a run that did not measure it.
 
-Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, analyzers?, reanalyze? }`
-reports on one project (`projectId` is its id or slug, required); `schedule` is a
-5-field cron expression in UTC, at most every 15 minutes, and a server keeps at most 50.
+Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the
+project's latest analysis, the one report every surface renders (the CLI's `analyze` and `report`, MCP,
+schedules): the project, its commit and when it was analysed; the health index with its level
+(the engine's: initial, developing, defined, managed, optimizing), its formula and each dimension; what
+the analysis checked (`coverage`); findings by severity and category; the brief; and the open
+opportunities in rank order with their priority and what it is made of, locations, impact, effort,
+evidence and explanation. Closed ones (validated, rejected, archived) are counted apart. The same
+analysis gives the same text; JSON is the report's object (`report: "recurrsive-analysis"`,
+`version: 1`); SARIF 2.1.0 lists the open opportunities. An unknown format is answered `400` with the
+supported ones, before anything else.
+
+Exports: `POST /api/v1/export` with `{ format, scope, filters? }` stores an export and answers with its
+`download_url`. `json` and `csv` are data exports: the analysis's findings, opportunities and health as
+records, `filters` (`severity`, `category`, `status`) applied. `markdown` and `sarif` are the report
+above, `scope` choosing its parts (`health`, `findings`, `opportunities` or `all`); they refuse
+`filters` (`400`), since a report's health index is computed from every finding.
+`GET /api/v1/export/graph/:format` gives the knowledge graph as `json`, `csv` or `graphml`.
+
+Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
+writes the report of one project (`projectId` is its id or slug, required) in each format, after
+re-analysing it unless `reanalyze` is false; `schedule` is a 5-field cron expression in UTC, at most
+every 15 minutes, and a server keeps at most 50.
 
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.

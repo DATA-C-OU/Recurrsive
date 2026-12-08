@@ -436,43 +436,6 @@ describe('OpportunityManager', () => {
   });
 
   // -----------------------------------------------------------------------
-  // export
-  // -----------------------------------------------------------------------
-
-  describe('export', () => {
-    it('exports to JSON format', () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-      const json = mgr.export('json');
-
-      const parsed = JSON.parse(json);
-      expect(Array.isArray(parsed)).toBe(true);
-      expect(parsed).toHaveLength(1);
-      expect(parsed[0].id).toBe(opp.id);
-    });
-
-    it('exports to markdown format', () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-      const md = mgr.export('markdown');
-
-      expect(md).toContain('# Recurrsive Opportunity Report');
-      expect(md).toContain(opp.title);
-    });
-
-    it('exports to SARIF format', () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-      const sarif = mgr.export('sarif');
-
-      const parsed = JSON.parse(sarif);
-      expect(parsed.$schema).toBeTruthy();
-      expect(parsed.version).toBe('2.1.0');
-      expect(parsed.runs).toHaveLength(1);
-    });
-  });
-
-  // -----------------------------------------------------------------------
   // import
   // -----------------------------------------------------------------------
 

@@ -361,10 +361,10 @@ describe('Reports endpoints (require analysis cache)', async () => {
     expect(body.code).toBe('NO_ANALYSIS');
   });
 
-  it ('GET /api/v1/reports/invalid returns 404 without cache', async () => {
+  it ('GET /api/v1/reports/invalid refuses the format before looking for an analysis', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/reports/invalid' });
-    // Without cache, returns 404 before checking format
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().supported_formats).toEqual(['markdown', 'html', 'json', 'sarif']);
   });
 
   it ('GET /api/v1/reports/markdown returns 404 without cache', async () => {
@@ -497,17 +497,6 @@ describe ('Opportunities detail and update endpoints', () => {
     expect(body.message).toBe('Field "status" in the body must be one of: proposed, accepted, rejected, in_progress, implemented, validated, archived.');
   });
 
-  it ('GET /api/v1/opportunities/export/:format returns 400 for invalid format', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: '/api/v1/opportunities/export/xml',
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad request');
-    expect(body.message).toContain('Invalid format');
-  });
 
   it ('GET /api/v1/opportunities respects offset parameter', async () => {
     const res = await app.inject({

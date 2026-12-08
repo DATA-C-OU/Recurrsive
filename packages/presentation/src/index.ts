@@ -6,20 +6,9 @@
  * @packageDocumentation
  */
 
-// Reports
-export { generateReport } from './reports/index.js';
-export { generateMarkdownReport } from './reports/markdown.js';
-export { generateHtmlReport } from './reports/html.js';
-export { generateJsonReport } from './reports/json.js';
-export { generateSarifReport } from './reports/sarif.js';
-export type {
-  ReportFormat,
-  ReportOptions,
-} from './reports/index.js';
-export type { MarkdownReportOptions } from './reports/markdown.js';
-export type { HtmlReportOptions } from './reports/html.js';
-export type { JsonReportOptions } from './reports/json.js';
-export type { SarifReportOptions } from './reports/sarif.js';
+// Reports: one report of an analysis, in every format
+export { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, REPORT_SECTIONS } from './reports/index.js';
+export type { AnalysisReport, ReportBrief, ReportFormat, ReportInput, ReportOpportunity, ReportOptions, ReportSection } from './reports/index.js';
 
 // Notifications
 export type {

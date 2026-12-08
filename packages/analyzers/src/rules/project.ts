@@ -252,7 +252,7 @@ export const devexRules: Rule[] = [
     fix: 'Run the test suite in CI on every pull request and make it a required check.',
     effort: { baseHours: 1, perOccurrenceHours: 0 },
     check: (facts, ix) => (facts.ci.length > 0 && facts.stats.testFiles > 0 && !facts.ci.some((c) => c.runsTests)
-      ? [{ key: 'root', message: `${facts.ci.length} CI file(s), none runs tests.`, locations: facts.ci.map((c) => wholeFile(c.path, ix.files.get(c.path)?.lines)) }] : []),
+      ? [{ key: 'root', message: (facts.ci.length === 1 ? '1 CI file, and it runs no tests.' : `${facts.ci.length} CI files, none runs tests.`), locations: facts.ci.map((c) => wholeFile(c.path, ix.files.get(c.path)?.lines)) }] : []),
   },
 ];
 
@@ -298,7 +298,7 @@ export const uxRules: Rule[] = [
     rationale: 'Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.',
     fix: 'Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
-    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'click_on_non_interactive' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} clickable ${[...new Set(l.map((a) => `<${a.element}>`))].join('/')} element(s) in ${file} lack keyboard support.`),
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'click_on_non_interactive' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} clickable ${[...new Set(l.map((a) => `<${a.element}>`))].join('/')} ${l.length === 1 ? 'element' : 'elements'} in ${file} ${l.length === 1 ? 'lacks' : 'lack'} keyboard support.`),
   },
   {
     id: 'ux.anchor-without-href',
@@ -310,7 +310,7 @@ export const uxRules: Rule[] = [
     rationale: 'An anchor without href is not focusable and not announced as a link; it is usually a button in disguise.',
     fix: 'Give it an href, or use a <button> for actions.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
-    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'anchor_without_href' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} <a> element(s) in ${file} have no href.`),
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'anchor_without_href' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} <a> ${l.length === 1 ? 'element' : 'elements'} in ${file} ${l.length === 1 ? 'has' : 'have'} no href.`),
   },
 ];
 
@@ -327,7 +327,7 @@ export const apiRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       facts.endpoints.filter((e) => ['POST', 'PUT', 'PATCH'].includes(e.method) && !e.hasValidation && e.readsBody === 'present' && ix.isProduct(e.loc.file)),
-      (file, l) => `${l.length} write endpoint(s) in ${file} have no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
+      (file, l) => `${plural(l.length, 'write endpoint')} in ${file} ${l.length === 1 ? 'has' : 'have'} no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
     ),
   },
   {
@@ -369,7 +369,7 @@ export const apiRules: Rule[] = [
       if (undocumented.length === 0 && stale.length === 0) return [];
       return [{
         key: facts.apiSpecs.map((s) => s.path).join('|'),
-        message: `${undocumented.length} of ${code.length} routes in code are missing from ${facts.apiSpecs.map((s) => s.path).join(', ')}, and ${stale.length} documented operation(s) have no route.`,
+        message: `${undocumented.length} of ${code.length} routes in code are missing from ${facts.apiSpecs.map((s) => s.path).join(', ')}, and ${plural(stale.length, 'documented operation')} ${stale.length === 1 ? 'has' : 'have'} no route.`,
         locations: [...undocumented.map((e) => e.loc), ...facts.apiSpecs.map((s) => fileLoc(s.path))],
         data: { undocumented: undocumented.slice(0, 50).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, 50).map((o) => `${o.method} ${o.path}`) },
       }];

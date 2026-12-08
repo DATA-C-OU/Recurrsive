@@ -85,7 +85,7 @@ describe('projects', () => {
     api.on('GET /api/v1/projects/compare/health', { body: { data: [project, neverAnalysed], total: 2, avgHealth: 33 } });
     const { output } = await run('projects', 'health-compare');
     expect(last().path).toBe('/api/v1/projects/compare/health');
-    expect(output).toContain('(1 analysed project(s))');
+    expect(output).toContain('(1 analysed project)');
   });
 
   it('reports a 404 with the server message', async () => {

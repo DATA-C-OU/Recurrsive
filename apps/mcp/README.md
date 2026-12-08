@@ -124,10 +124,10 @@ project an assistant reads never changes because another project was analysed.
 
 | URI | Source | Content |
 | --- | --- | --- |
-| `recurrsive://health/latest` | local | Health score and issues per dimension |
-| `recurrsive://opportunities/top` | local | Top 10 opportunities |
+| `recurrsive://health/latest` | local | The health part of the report: index, level and formula, each dimension ("not measured" where none of its rules ran), what the analysis checked, findings |
+| `recurrsive://opportunities/top` | local | The open opportunities in rank order, the first 10 in detail; closed ones counted apart |
+| `recurrsive://report/latest` | local | The whole report of the latest analysis, as `recurrsive report` and the server give it |
 | `recurrsive://graph/summary` | local | Entity and relationship counts by type |
-| `recurrsive://timeline/latest` | local | The local run: counts, severities, graph size |
 | `recurrsive://policies/active` | local | Built-in policy sets and the compliance of the local run |
 | `recurrsive://projects/list` | server | Projects with their latest health |
 | `recurrsive://projects/comparison` | server | Projects ranked by health |
@@ -147,7 +147,7 @@ above; a test checks that every tool a prompt names exists.
 ## One health index
 
 The local tools (`analyze_project`, `get_health_score`, `recurrsive://health/latest`,
-`recurrsive://timeline/latest`) and the server compute the health index with the same formula, from the
+`recurrsive://report/latest`) and the server compute the health index with the same formula, from the
 run's findings (`healthIndex` in the engine): the same repository gives the same number in both.
 
 ## Tests

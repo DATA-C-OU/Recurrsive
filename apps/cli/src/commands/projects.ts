@@ -150,7 +150,7 @@ export function registerProjectsCommand(program: Command): void {
       console.log('');
       if (analysed.length > 0) {
         const avg = Math.round(analysed.reduce((s, r) => s + r.healthScore, 0) / analysed.length);
-        info(`${bold('Average health')} (${analysed.length} analysed project(s)): ${progressBar(avg, 100, 20)}`);
+        info(`${bold('Average health')} (${plural(analysed.length, 'analysed project')}): ${progressBar(avg, 100, 20)}`);
       } else {
         info('No project has been analysed yet, so there are no health scores to compare.');
       }

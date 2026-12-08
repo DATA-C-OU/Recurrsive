@@ -21,6 +21,7 @@ import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
 import type { AnalysisCoverage } from '@recurrsive/engine';
+import type { ReportInput } from '@recurrsive/presentation';
 
 /** Severities from most to least severe. */
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -101,6 +102,26 @@ export async function readFindings(outputDir: string): Promise<Finding[] | null>
 /** Read `analysis.json`; `null` when missing. */
 export function readAnalysisSummary(outputDir: string): Promise<AnalysisSummaryFile | null> {
   return readJson<AnalysisSummaryFile>(join(outputDir, 'analysis.json'));
+}
+
+/**
+ * The input of the one report (`@recurrsive/presentation`) from what
+ * `recurrsive analyze` wrote: the summary, the findings and the
+ * opportunities with their decisions. Null when there is no analysis output.
+ */
+export async function readReportInput(outputDir: string, title?: string): Promise<ReportInput | null> {
+  const summary = await readAnalysisSummary(outputDir);
+  const findings = await readFindings(outputDir);
+  const manager = await loadOpportunityManager(outputDir);
+  if (!summary || !findings || !manager) return null;
+  return {
+    project: { name: summary.project, commit: summary.commit ?? null },
+    analyzedAt: summary.analyzed_at,
+    findings,
+    opportunities: manager.list(),
+    coverage: summary.coverage ?? null,
+    ...(title ? { title } : {}),
+  };
 }
 
 /** Load `opportunities.json` into an {@link OpportunityManager}; `null` when missing or invalid. */

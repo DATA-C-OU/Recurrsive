@@ -199,6 +199,8 @@ export interface AnalysisCache {
   /** The model's brief of this analysis, while it still describes it (see `briefProject`). */
   brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
+  /** The commit analysed, when the repository is a git work tree. */
+  commit?: string;
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
@@ -762,6 +764,7 @@ export class ServerState {
         ...(brief ? { brief } : {}),
         analyzedAt: nowISO(),
         durationMs: Date.now() - start,
+        ...(run.facts.commit ? { commit: run.facts.commit } : {}),
         stats: run.facts.stats,
         coverage: run.coverage,
         ...(production ? { production } : {}),

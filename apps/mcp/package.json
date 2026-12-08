@@ -25,15 +25,16 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@recurrsive/core": "workspace:*",
-    "@recurrsive/graph": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@recurrsive/analyzers": "workspace:*",
-    "@recurrsive/reasoning": "workspace:*",
+    "@recurrsive/core": "workspace:*",
+    "@recurrsive/engine": "workspace:*",
+    "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/policy": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^3.23.0",
-    "@recurrsive/engine": "workspace:*"
+    "@recurrsive/presentation": "workspace:*",
+    "@recurrsive/reasoning": "workspace:*",
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "@recurrsive/server": "workspace:*",

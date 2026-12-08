@@ -25,7 +25,7 @@ const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fi
 
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
-import { runDueSchedules } from '../routes/scheduling.js';
+import { dropRetiredScheduleFields, runDueSchedules } from '../routes/scheduling.js';
 import { store } from '../store.js';
 
 let app: FastifyInstance;
@@ -104,7 +104,7 @@ describe('scheduled reports', () => {
     expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/${reportOnly.id}`, headers: auth })).statusCode).toBe(404);
   });
 
-  it('generates every requested format, filtered by analyzer, and serves the files', async () => {
+  it('writes the one report of its project in every requested format, and serves the files', async () => {
     await analyze();
     const project = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data.find((p: { repository: string }) => p.repository === dir);
     const health = await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth });
@@ -112,12 +112,18 @@ describe('scheduled reports', () => {
     expect(health.json().data).not.toHaveProperty('tech_debt');
 
     await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: 'https://hooks.example.com/r', events: ['report.generated'] } });
+    // A report covers what its analysis checked: a schedule chooses no analyzers of its own
+    for (const retired of [{ analyzers: ['security'] }, { includeExecutiveSummary: true }]) {
+      const refused = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'Weekly', schedule: '0 9 * * 1', projectId: project.id, ...retired } });
+      expect(refused.statusCode, refused.body).toBe(400);
+    }
     const created = await app.inject({
       method: 'POST', url: '/api/v1/schedules', headers: auth,
-      payload: { name: 'Weekly security', schedule: '0 9 * * 1', formats: ['json', 'sarif'], analyzers: ['security'], projectId: project.id },
+      payload: { name: 'Weekly', schedule: '0 9 * * 1', formats: ['json', 'sarif'], projectId: project.id },
     });
     expect(created.statusCode, created.body).toBe(201);
     const schedule = created.json().data;
+    expect(schedule).not.toHaveProperty('analyzers');
     expect(schedule.nextRunAt).toMatch(/T09:00:00\.000Z$/);
     expect(new Date(schedule.nextRunAt).getUTCDay()).toBe(1);
 
@@ -126,18 +132,31 @@ describe('scheduled reports', () => {
     expect(run.reanalyzed).toBe(true);
     expect(run.project).toEqual({ id: project.id, name: project.name });
     expect(run.files.map((f: { format: string }) => f.format)).toEqual(['json', 'sarif']);
+
+    const json = await app.inject({ method: 'GET', url: run.files[0].downloadUrl, headers: auth });
+    const report = JSON.parse(json.body) as { report: string; title: string; coverage: { complete: boolean }; opportunities: { open: Array<{ id: string }> } };
+    expect(report).toMatchObject({ report: 'recurrsive-analysis', title: `Weekly: ${project.name}`, coverage: { complete: true } });
+    // The run counts the open opportunities the report lists
+    expect(run.opportunityCount).toBe(report.opportunities.open.length);
     expect(run.opportunityCount).toBeGreaterThan(0);
 
     const sarif = await app.inject({ method: 'GET', url: run.files[1].downloadUrl, headers: auth });
     expect(sarif.statusCode).toBe(200);
     expect(sarif.headers['content-type']).toContain('application/sarif+json');
-    const ruleIds = JSON.parse(sarif.body).runs[0].results.map((r: { ruleId: string }) => r.ruleId);
-    expect(ruleIds.length).toBeGreaterThan(0);
-    expect(ruleIds.every((id: string) => id.startsWith('security.'))).toBe(true);
+    const ids = [...new Set(JSON.parse(sarif.body).runs[0].results.map((r: { properties: { opportunityId: string } }) => r.properties.opportunityId))];
+    expect(ids).toEqual(report.opportunities.open.map((o) => o.id));
 
     expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/runs/${run.id}/html`, headers: auth })).statusCode).toBe(404);
     await new Promise((r) => setTimeout(r, 50));
     expect(net.events).toContain('report.generated');
+  });
+
+  it('drops the fields schedules no longer have from stored ones, once', async () => {
+    await store.set('schedules', 'stored-before', { id: 'stored-before', name: 'Old', analyzers: ['security'], includeExecutiveSummary: true, formats: ['html'] });
+    expect(await dropRetiredScheduleFields()).toBe(1);
+    expect(await store.get('schedules', 'stored-before')).toEqual({ id: 'stored-before', name: 'Old', formats: ['html'] });
+    expect(await dropRetiredScheduleFields()).toBe(0);
+    await store.delete('schedules', 'stored-before');
   });
 
   it('verifies a fix without anyone re-analysing: the schedule re-analyses its project', async () => {

@@ -54,7 +54,8 @@ describe('RecurrsiveConfigSchema', () => {
     expect(RecurrsiveConfigSchema.safeParse({}).success).toBe(false);
     expect(RecurrsiveConfigSchema.safeParse({ project: {} }).success).toBe(false);
     expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, output: { format: 'pdf' } }).success).toBe(false);
-    expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, output: { format: 'html' } }).success).toBe(false); // recurrsive report writes HTML
+    // Every format of the one report is a format analyze can write
+    for (const format of ['markdown', 'html', 'json', 'sarif']) expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, output: { format } }).success).toBe(true);
     expect(RecurrsiveConfigSchema.safeParse({ ...minimalConfig, analyzers: { enabled: 'all' } }).success).toBe(false);
   });
 });

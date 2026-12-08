@@ -12,6 +12,7 @@
  * through plain `fetch`. Same text in, same signals and estimates out.
  */
 
+import { plural } from '@recurrsive/core';
 import type { Finding, ImpactQuantification } from '@recurrsive/core';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 
@@ -315,7 +316,7 @@ export function productionEstimators(signals: ProductionSignals | null | undefin
         low: 0,
         high: spend.usd,
         period: 'day',
-        formula: `0 ≤ spend through the ${calls} uncapped call site(s) ≤ measured AI spend over 24 h (${spend.series.join(' + ')} = ${spend.usd} USD)`,
+        formula: `0 ≤ spend through the ${plural(calls, 'uncapped call site')} ≤ measured AI spend over 24 h (${spend.series.join(' + ')} = ${spend.usd} USD)`,
         assumptions: [
           `Measured by the service and read from ${signals.source} at ${signals.read_at}.`,
           'The measured spend covers every model call of the deployment the metrics come from.',

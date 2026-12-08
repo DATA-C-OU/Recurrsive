@@ -36,7 +36,7 @@ const SERVER_TOOLS = [
 
 const LOCAL_RESOURCES = [
   'recurrsive://health/latest', 'recurrsive://opportunities/top', 'recurrsive://graph/summary',
-  'recurrsive://timeline/latest', 'recurrsive://policies/active',
+  'recurrsive://report/latest', 'recurrsive://policies/active',
 ];
 
 const SERVER_RESOURCES = [

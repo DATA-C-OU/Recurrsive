@@ -13,6 +13,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, ApiError } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -88,7 +89,7 @@ export function registerAnalyticsCommand(program: Command): void {
           t.date, String(t.findings), String(t.opportunities), t.health === null ? '–' : String(t.health),
         ])));
         console.log('');
-        info(dim(`${summary.trends.length} successful run(s)`));
+        info(dim(plural(summary.trends.length, 'successful run')));
       }
     });
 

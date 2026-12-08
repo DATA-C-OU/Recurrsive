@@ -98,10 +98,7 @@ export interface ReportSchedule {
   schedule: string;
   timezone: string;
   formats: string[];
-  /** Analyzer IDs whose opportunities the report includes (empty = all). */
-  analyzers: string[];
-  includeExecutiveSummary: boolean;
-  /** The project reported on (its id). */
+  /** The project reported on (its id): each run writes the one report of its latest analysis. */
   projectId: string;
   /** Re-analyse the project before writing the report. */
   reanalyze: boolean;
@@ -137,8 +134,6 @@ export interface ScheduleInput {
   description?: string;
   timezone?: string;
   formats?: string[];
-  analyzers?: string[];
-  includeExecutiveSummary?: boolean;
   /** The project reported on: its id or slug. */
   projectId: string;
   reanalyze?: boolean;

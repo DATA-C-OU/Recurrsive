@@ -87,7 +87,7 @@ export function securityConfigProblems(env: NodeJS.ProcessEnv = process.env): st
 
   const cors = env['CORS_ORIGIN'];
   if (!cors || cors.split(',').some((o) => o.trim() === '*')) {
-    problems.push('CORS_ORIGIN must list the allowed dashboard origin(s) explicitly');
+    problems.push('CORS_ORIGIN must list the allowed dashboard origins explicitly');
   }
 
   return problems;
