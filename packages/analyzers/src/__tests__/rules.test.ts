@@ -323,3 +323,86 @@ describe('dependency.unused-runtime-dependency', () => {
     expect(unused.map((u) => u.metadata?.['data'])).toEqual([{ packages: ['left-pad'] }]);
   });
 });
+
+describe('rules that read git history', () => {
+  const window = { since: '2025-01-01T00:00:00.000Z', until: '2026-01-01T00:00:00.000Z', first: '2025-01-01T00:00:00.000Z', commits: 120, truncated: false };
+  const fn = (path: string, name: string, complexity: number, lineCount: number, line = 10) => ({
+    id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line, column: 1 },
+    exported: true, async: false, lineCount, complexity, parameterCount: 1,
+  });
+  const changed = (commits: number, added?: string) => ({ commits, authors: 2, mainAuthorShare: 0.6, lastChanged: window.until, ...(added ? { added } : {}) });
+  const run = async (f: ProjectFacts) => {
+    const out: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) out.push(...(await a.analyze(ctx(f))));
+    return (rule: string) => out.filter((x) => x.metadata?.['rule_id'] === rule);
+  };
+
+  it('finds hotspots: complex functions in the files that change most, not complex code nobody touches', async () => {
+    const paths = ['src/chat.ts', 'src/quiet.ts', 'src/busy.ts', ...Array.from({ length: 20 }, (_, i) => `src/f${i}.ts`)]; // most files change rarely
+    const of = await run(facts({
+      files: paths.map((p) => file(p)),
+      symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/chat.ts', 'render', 28, 60, 300), fn('src/quiet.ts', 'legacy', 60, 400), fn('src/busy.ts', 'small', 3, 10)],
+      history: {
+        window, authors: 6, uncommitted: [], coupling: [],
+        files: { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), ...Object.fromEntries(paths.slice(3).map((p) => [p, changed(2)])) },
+      },
+    }));
+    const hotspots = of('architecture.hotspot');
+    expect(hotspots.map((h) => h.locations[0]?.file)).toEqual(['src/chat.ts']); // quiet.ts is complex but unchanged, busy.ts changes but is simple
+    expect(hotspots[0]!.severity).toBe('high');
+    expect(hotspots[0]!.description).toContain('src/chat.ts changed in 21 commits of 120 since 2025-01-01, by 2 authors; handleSend has cognitive complexity 32 over 200 lines, and 1 other function in it is complex too.');
+  });
+
+  it('says how far back a cut-short history reaches', async () => {
+    const quiet = Array.from({ length: 20 }, (_, i) => `src/q${i}.ts`);
+    const of = await run(facts({
+      files: [file('src/chat.ts'), ...quiet.map((p) => file(p))],
+      symbols: [fn('src/chat.ts', 'handleSend', 32, 200)],
+      history: {
+        window: { ...window, truncated: true, first: '2025-11-02T00:00:00.000Z', commits: 50 }, authors: 2, uncommitted: [], coupling: [],
+        files: { 'src/chat.ts': changed(9), ...Object.fromEntries(quiet.map((p) => [p, changed(1)])) },
+      },
+    }));
+    expect(of('architecture.hotspot')[0]!.description).toContain('changed in 9 commits of 50 since 2025-11-02 (the oldest commit the clone holds)');
+  });
+
+  it('says nothing about hotspots or coupling without history', async () => {
+    const of = await run(facts({ files: [file('src/a.ts')], symbols: [fn('src/a.ts', 'big', 60, 400)] }));
+    expect(of('architecture.hotspot')).toEqual([]);
+    expect(of('architecture.change-coupling')).toEqual([]);
+  });
+
+  it('finds files in different directories that change together, not neighbours, tests or weak pairs', async () => {
+    const of = await run(facts({
+      files: [file('lib/limits.ts'), file('types/models.ts'), file('src/a.ts'), file('src/b.ts'), file('test/a.test.ts', 'test'), file('lib/x.ts'), file('types/y.ts')],
+      history: {
+        window, authors: 3, uncommitted: [], files: {},
+        coupling: [
+          { a: 'lib/limits.ts', b: 'types/models.ts', together: 17, degree: 0.85 },
+          { a: 'src/a.ts', b: 'src/b.ts', together: 9, degree: 0.9 }, // same directory: cohesion, not hidden coupling
+          { a: 'src/a.ts', b: 'test/a.test.ts', together: 9, degree: 0.9 }, // a test changes with its code
+          { a: 'lib/x.ts', b: 'types/y.ts', together: 5, degree: 0.35 }, // weak
+          { a: 'lib/x.ts', b: 'src/a.ts', together: 8, degree: 0.8 }, // src/a.ts imports lib/x.ts: the code says so
+        ],
+      },
+      imports: [{ file: 'src/a.ts', specifier: '../lib/x', kind: 'relative', resolved: 'lib/x.ts', typeOnly: false, dynamic: false, loc: { file: 'src/a.ts', line: 1, column: 1 } }],
+    }));
+    const coupled = of('architecture.change-coupling');
+    expect(coupled).toHaveLength(1);
+    expect(coupled[0]!.description).toContain('lib/limits.ts and types/models.ts changed together in 17 commits since 2025-01-01, 85% of their changes, and neither imports the other directly.');
+    expect(coupled[0]!.metadata?.['problems']).toBe(1);
+  });
+
+  it('flags a destructive migration only while it is new, when history can say', async () => {
+    const migration = (path: string) => ({ path, tool: 'sql' as const, destructive: [{ statement: 'DROP TABLE old', line: 1 }] });
+    const migrations = ['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql'].map(migration);
+    const history = {
+      window, authors: 2, coupling: [], uncommitted: ['db/0010_new.sql'],
+      files: { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, // 0001 is older than the window
+    };
+    const flagged = async (h?: typeof history) => (await run(facts({ migrations, ...(h ? { history: h } : {}) })))('data.destructive-migration').map((f) => f.locations[0]?.file).sort();
+    expect(await flagged(history)).toEqual(['db/0009_recent.sql', 'db/0010_new.sql']);
+    expect(await flagged()).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']); // no history: every one
+    expect(await flagged({ ...history, window: { ...window, truncated: true } })).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
+  });
+});

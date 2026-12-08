@@ -85,3 +85,23 @@ export const EFFORT_WEIGHTS: Record<string, number> = {
   l: 4,
   xl: 5,
 } as const;
+
+/**
+ * How git history is read and when two files count as coupled: code-maat's
+ * documented defaults (Tornhill, "Your Code as a Crime Scene", 2015). One
+ * definition, read by the engine that measures and the rules that cite it.
+ */
+export const HISTORY_DEFAULTS = {
+  /** The window before HEAD's commit time, in days. */
+  days: 365,
+  /** At most this many commits are read. */
+  maxCommits: 3000,
+  /** A commit changing more files than this is a mass edit (formatting, a rename sweep) and says nothing about coupling. */
+  maxChangeset: 30,
+  /** Coupling is measured between files with at least this many commits… */
+  minRevisions: 5,
+  /** …that changed together at least this many times… */
+  minShared: 5,
+  /** …in at least this share of their commits (shared ÷ the average of each file's commits). */
+  minDegree: 0.3,
+} as const;

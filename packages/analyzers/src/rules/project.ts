@@ -33,6 +33,19 @@ function isPublishedLibrary(p: PackageFact, facts: ProjectFacts): boolean {
   return !deps.some((d) => SERVER_FRAMEWORKS.has(d));
 }
 
+/** A migration is still to apply, or was just applied, this many days after it was added. */
+const RECENT_MIGRATION_DAYS = 30;
+
+/** Whether git history shows a migration was added long before HEAD (or before the window read), so it has been applied. */
+function appliedLongAgo(facts: ProjectFacts, path: string): boolean {
+  const history = facts.history;
+  if (!history || history.window.truncated) return false; // without the whole window, when it was added is not known
+  if (history.uncommitted.includes(path)) return false; // new: not applied anywhere yet
+  const added = history.files[path]?.added;
+  if (!added) return true; // committed before the window (changed in it or not)
+  return Date.parse(history.window.until) - Date.parse(added) > RECENT_MIGRATION_DAYS * 86_400_000;
+}
+
 export const dependencyRules: Rule[] = [
   {
     id: 'dependency.undeclared-import',
@@ -277,11 +290,11 @@ export const dataRules: Rule[] = [
     category: 'data',
     severity: 'low',
     precision: 0.9,
-    basis: 'Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE',
+    basis: `Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE; with git history, only those added in the ${plural(RECENT_MIGRATION_DAYS, 'day')} before HEAD (an older one has been applied already, and there is nothing left to decide)`,
     rationale: 'Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.',
     fix: 'Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
-    check: (facts) => facts.migrations.filter((m) => m.destructive.length > 0).map((m) => ({
+    check: (facts) => facts.migrations.filter((m) => m.destructive.length > 0 && !appliedLongAgo(facts, m.path)).map((m) => ({
       key: m.path,
       message: `${m.path}: ${m.destructive.map((d) => d.statement).slice(0, 3).join('; ')}.`,
       locations: m.destructive.map((d) => ({ file: m.path, line: d.line, column: 1 })),

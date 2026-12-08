@@ -435,13 +435,54 @@ export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
 }
 
 /** Prefixes of tsconfig/jsconfig `paths` aliases (`@/*` → `@/`), so they are not mistaken for packages. */
-export function extractPathAliases(files: InventoryEntry[]): string[] {
-  const out = new Set<string>();
+/** A tsconfig/jsconfig `paths` entry: in the config's directory, `pattern` (`@/*`) maps to repository paths (`src/*`). */
+export interface PathAlias {
+  /** The directory of the config that declares it ('' at the root). */
+  dir: string;
+  pattern: string;
+  targets: string[];
+}
+
+/** Every `paths` mapping of every tsconfig/jsconfig, its targets resolved against `baseUrl` (or the config's directory). */
+export function extractPathAliasMappings(files: InventoryEntry[]): PathAlias[] {
+  const out: PathAlias[] = [];
   for (const f of files) {
     if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
-    const parsed = ts.parseConfigFileTextToJson(f.path, f.content);
-    const paths = (parsed.config as { compilerOptions?: { paths?: Record<string, unknown> } } | undefined)?.compilerOptions?.paths;
-    for (const key of Object.keys(paths ?? {})) out.add(key.replace(/\*$/, ''));
+    const config: unknown = ts.parseConfigFileTextToJson(f.path, f.content).config;
+    const options = config && typeof config === 'object' && 'compilerOptions' in config ? config.compilerOptions : undefined;
+    if (!options || typeof options !== 'object') continue;
+    const paths = 'paths' in options && options.paths && typeof options.paths === 'object' ? options.paths : {};
+    const baseUrl = 'baseUrl' in options && typeof options.baseUrl === 'string' ? options.baseUrl : '.';
+    const dir = dirOf(f.path);
+    const base = posix.normalize(posix.join(dir || '.', baseUrl));
+    for (const [pattern, values] of Object.entries(paths)) {
+      const targets = Array.isArray(values) ? values.filter((v): v is string => typeof v === 'string').map((v) => posix.normalize(posix.join(base, v))) : [];
+      if (targets.length > 0) out.push({ dir, pattern, targets });
+    }
   }
-  return [...out].sort();
+  return out;
+}
+
+export function extractPathAliases(files: InventoryEntry[]): string[] {
+  return [...new Set(extractPathAliasMappings(files).map((a) => a.pattern.replace(/\*$/, '')))].sort();
+}
+
+/**
+ * The repository path an aliased import points at, before extensions are
+ * tried (`@/lib/x` → `lib/x`), by the nearest config that declares a
+ * matching pattern; undefined when none matches.
+ */
+export function aliasTarget(aliases: readonly PathAlias[], file: string, specifier: string): string[] {
+  const applicable = aliases.filter((a) => a.dir === '' || file.startsWith(`${a.dir}/`));
+  const nearest = Math.max(-1, ...applicable.map((a) => a.dir.length));
+  for (const alias of applicable.filter((a) => a.dir.length === nearest)) {
+    const star = alias.pattern.indexOf('*');
+    let rest: string | undefined;
+    if (star < 0) rest = specifier === alias.pattern ? '' : undefined;
+    else if (specifier.startsWith(alias.pattern.slice(0, star)) && specifier.endsWith(alias.pattern.slice(star + 1))) {
+      rest = specifier.slice(star, specifier.length - (alias.pattern.length - star - 1));
+    }
+    if (rest !== undefined) return alias.targets.map((t) => posix.normalize(t.replace('*', rest!))).filter((t) => !t.startsWith('../'));
+  }
+  return [];
 }

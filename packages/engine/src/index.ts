@@ -8,6 +8,7 @@
 export { extractFacts, fileRoleIndex, packageFor } from './facts.js';
 export type { ExtractOptions } from './facts.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES } from './inventory.js';
+export { readHistory, historyOf, parseLog, type HistoryOptions } from './history.js';
 export type { InventoryEntry } from './inventory.js';
 export { extractTypeScript, packageNameOf } from './extract/typescript.js';
 export { extractPython } from './extract/python.js';

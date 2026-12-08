@@ -13,12 +13,13 @@ import type {
   Presence,
   ProjectFacts,
 } from '@recurrsive/core';
+import { readHistory, type HistoryOptions } from './history.js';
 import { gitHead, inventory, LOCKFILE } from './inventory.js';
 import type { InventoryEntry } from './inventory.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import { extractPython } from './extract/python.js';
-import { extractApiSpecs, extractPathAliases, extractCi, extractContainers, extractDocs, extractMigrations, extractPackages } from './extract/project.js';
+import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -36,6 +37,8 @@ export interface ExtractOptions {
   name?: string;
   /** Only extract these repository-relative paths' code facts (incremental runs). */
   onlyFiles?: Set<string>;
+  /** The git history window to read; `false` reads none. */
+  gitHistory?: HistoryOptions | false;
 }
 
 function emptyFileFacts(): TsFileFacts {
@@ -65,6 +68,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const started = Date.now();
   const root = resolve(rootPath);
   const [entries, commit] = await Promise.all([inventory(root), gitHead(root)]);
+  const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
 
   const packages = extractPackages(entries);
   const rootPkg = packages.find((p) => p.dir === '' && p.ecosystem === 'npm') ?? packages.find((p) => p.dir === '');
@@ -73,6 +77,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const containers = extractContainers(entries);
   const migrations = extractMigrations(entries);
   const apiSpecs = extractApiSpecs(entries);
+  const aliasMappings = extractPathAliasMappings(entries);
   const pathAliases = extractPathAliases(entries);
 
   // Nearest manifest directory for each file.
@@ -126,8 +131,18 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       const r = resolveRelative(imp, filePaths, fileLanguage.get(imp.file) ?? 'typescript');
       if (r) imp.resolved = r;
       else delete imp.resolved;
-    } else if (imp.kind === 'package' && imp.packageName && workspaceNames.has(imp.packageName)) {
-      imp.kind = 'workspace';
+    } else if (imp.kind === 'package') {
+      // A tsconfig path alias (`@/lib/x`) names a file of this repository: resolved, it is a relative import
+      const aliased = aliasTarget(aliasMappings, imp.file, imp.specifier)
+        .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, fileLanguage.get(imp.file) ?? 'typescript'))
+        .find((r) => r !== undefined);
+      if (aliased) {
+        imp.kind = 'relative';
+        imp.resolved = aliased;
+        delete imp.packageName;
+      } else if (imp.packageName && workspaceNames.has(imp.packageName)) {
+        imp.kind = 'workspace';
+      }
     }
   }
 
@@ -186,6 +201,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     containers,
     migrations,
     apiSpecs,
+    ...(history ? { history } : {}),
     suppressions,
     invalidSuppressions,
     pathAliases,

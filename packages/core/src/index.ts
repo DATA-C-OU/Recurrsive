@@ -178,4 +178,5 @@ export {
   SEVERITY_WEIGHTS,
   MATURITY_LEVEL_WEIGHTS,
   EFFORT_WEIGHTS,
+  HISTORY_DEFAULTS,
 } from './constants/index.js';
