@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
-import { stableId, SECRET_NAME } from '@recurrsive/core';
+import { stableId } from '@recurrsive/core';
 import type {
   AccessibilityFact,
   DangerousCallFact,
@@ -30,7 +30,7 @@ import type {
   SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
-import { looksLikeRealSecret, redact, scanSecrets } from './secrets.js';
+import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { containsAwait, iterationsIndependent } from './ts-loops.js';
 import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
 import { bindingNames, rootIdentifier } from './ts-syntax.js';
@@ -617,6 +617,25 @@ function interpolatesSql(a: ts.Expression): boolean {
     && isDynamicString(a) && SQL_RE.test(templateText(a));
 }
 
+/**
+ * Whether `x.post('/path', …)` registers a route or makes a request, however
+ * the receiver is named. A registration passes what handles the request: a
+ * function, or a reference or a call that gives one. A client's call passes
+ * data (an object, an array, a string, a number), or passes a name and has
+ * its answer used as an answer is: awaited, returned, or given a `.then`.
+ */
+function registersRoute(call: ts.CallExpression): boolean {
+  const last = unwrap(call.arguments[call.arguments.length - 1]!);
+  if (ts.isArrowFunction(last) || ts.isFunctionExpression(last)) return true;
+  if (!ts.isIdentifier(last) && !ts.isPropertyAccessExpression(last) && !ts.isCallExpression(last)) return false;
+  let whole: ts.Node = call;
+  while (ts.isParenthesizedExpression(whole.parent) || ts.isAsExpression(whole.parent) || ts.isNonNullExpression(whole.parent) || ts.isSatisfiesExpression(whole.parent)) whole = whole.parent;
+  const parent = whole.parent;
+  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) return false;
+  if (ts.isArrowFunction(parent) && parent.body === whole) return false;
+  return !(ts.isPropertyAccessExpression(parent) && ['then', 'catch', 'finally'].includes(parent.name.text));
+}
+
 /** Every argument along a call chain: `db.from(t).select(c).eq(k, v)` gives t, c, k and v. */
 function chainArguments(call: ts.CallExpression): ts.Expression[] {
   const args: ts.Expression[] = [];
@@ -996,6 +1015,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const route = stringValue(call.arguments[0]);
     const recv = rootIdentifier(callee);
     if (route === undefined || !(route.startsWith('/') || route === '*') || !recv || !ROUTER_RECEIVER.test(recv) || call.arguments.length < 2) return;
+    if (!registersRoute(call)) return;
     const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
     const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
     const handlerNode = call.arguments[call.arguments.length - 1]!;
@@ -1319,7 +1339,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
     // const password = "literal"
     const lit = stringValue(init);
-    if (lit && SECRET_NAME.test(name) && looksLikeRealSecret(lit)) {
+    if (lit && assignsSecret(name, lit)) {
       out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: loc(node) });
     }
   };
