@@ -247,24 +247,13 @@ export const RollbackPlanSchema = z.object({
 export type RollbackPlan = z.infer<typeof RollbackPlanSchema>;
 
 /**
- * Provenance information tracking which agents proposed, supported,
- * or dissented on an opportunity.
+ * Where an opportunity comes from: what proposed it (`rule:<id>`) and that
+ * rule's detection basis.
  */
 export const AgentProvenanceSchema = z.object({
-  /** Agent ID that originally proposed this opportunity. */
+  /** What proposed this opportunity: `rule:<rule id>`. */
   proposer: z.string(),
-  /** Agent IDs that supported the proposal. */
-  supporters: z.array(z.string()),
-  /** Agents that disagreed, with reasons. */
-  dissenters: z.array(
-    z.object({
-      agent_id: z.string(),
-      reason: z.string(),
-    }),
-  ),
-  /** Aggregate consensus score (0–1). */
-  consensus_score: z.number().min(0).max(1),
-  /** Optional link to the full reasoning trace/log. */
+  /** The detection basis of the rule that proposed it. */
   reasoning_trace: z.string().optional(),
 });
 

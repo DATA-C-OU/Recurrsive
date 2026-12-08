@@ -163,7 +163,7 @@ export class ServerState {
     const analysisResult = { findings: run.findings };
     // Explanations of the previous run carry over while what they explain is unchanged
     const root = this.projectPath!;
-    const excerpt = (file: string, line: number) => readSourceExcerpt(root, file, line);
+    const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
     const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
     let opportunities: Opportunity[] = withoutStaleExplanations(
       run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o)),

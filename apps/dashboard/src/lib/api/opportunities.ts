@@ -159,9 +159,6 @@ export interface Opportunity {
   rollback: { strategy: string; steps: string[]; estimated_duration?: string; data_impact?: string };
   reasoning: {
     proposer: string;
-    supporters: string[];
-    dissenters: Array<{ agent_id: string; reason: string }>;
-    consensus_score: number;
     /** Detection basis of the rule. */
     reasoning_trace?: string;
   };

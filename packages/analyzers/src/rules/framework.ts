@@ -153,6 +153,18 @@ export function perFile<T extends { loc: FactLocation }>(
 
 export const fileLoc = (file: string, line = 1): FactLocation => ({ file, line, column: 1 });
 
+/**
+ * A finding about a file as a whole: its first line to its last, so that
+ * whoever reads the code there (a person, or the model that explains the
+ * finding) is shown the file and not its first lines only.
+ */
+export const wholeFile = (file: string, lines: number | undefined): FactLocation =>
+  lines && lines > 1 ? { file, line: 1, column: 1, endLine: lines } : fileLoc(file);
+
+/** Where a manifest declares a dependency (its first line when the declaration could not be found). */
+export const dependencyLoc = (p: { manifest: string; dependencyLines?: Record<string, number> }, dependency: string): FactLocation =>
+  fileLoc(p.manifest, p.dependencyLines?.[dependency] ?? 1);
+
 const MAX_EVIDENCE = 25;
 
 export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, collectedAt: string): Finding {

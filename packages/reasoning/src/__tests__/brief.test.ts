@@ -19,7 +19,7 @@ function opp(id: string, rule: string, severity: Opportunity['severity'], locati
     confidence: 0.9,
     effort: { t_shirt: 's', estimated_hours: 4, skills_required: [], dependencies: [] },
     risk: { level: 'low', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
-    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: `rule:${rule}`, supporters: [], dissenters: [], consensus_score: 1 },
+    rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: `rule:${rule}` },
     locations: Array.from({ length: locations }, (_, i) => ({ file: `src/f${i}.ts`, start_line: i + 1 })), related: [], status, tags: [rule],
     created_at: '2026-12-07T00:00:00.000Z', updated_at: '2026-12-07T00:00:00.000Z',
   };

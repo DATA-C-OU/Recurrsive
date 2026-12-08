@@ -108,8 +108,8 @@ and impact come from the rules. A language model reads them, at two levels.
 opportunity (four at a time; a decided one keeps the explanation it has and is
 not asked about again). There are at most as many opportunities as rules (41),
 one per rule. The model is given the rule id, the evidence, up to forty
-locations, a few lines of code around up to six of them, the impact measured
-from runtime evidence, and the rules' numbers: the priority formula with this
+locations, the code at up to six of them, the impact measured from runtime
+evidence, and the rules' numbers: the priority formula with this
 opportunity's inputs (severity weight, confidence, occurrences, effort hours),
 the effort estimate and how it was made, and the risk of the change. Its rank
 is not given: it moves with other opportunities and would make every
@@ -127,6 +127,19 @@ counted, and the health index with the previous one. The brief says where to
 start (an order that differs from the rank says why), which opportunities look
 like noise here, and what drives the health index. It may name only the open
 opportunities it was given.
+
+The code shown for a location is the whole construct the rule found: the call
+with all its arguments, the function, the import statement, the dependency's
+line in its manifest, or the file for a finding about a file, with three lines
+either side. One longer than 60 lines is shown as its beginning and its end
+with a line naming the lines left out, so the model can tell "not there" from
+"not shown". This is what makes the readings firm: measured on two
+repositories with the real model (2026-12-08, 95 locations), showing nine
+lines around a location's first line left 16 of 90 readings `unclear` and two
+that differed between two independent readings; showing the construct left 2
+of 95 `unclear` and none that differed. Rules therefore point at the line that
+holds the evidence (the import that joins a cycle, the line that declares a
+dependency), not at line 1 of a file.
 
 Excerpts come from `readSourceExcerpt`, which reads only regular files inside
 the checkout and never follows a symbolic link (the engine's inventory does not
@@ -149,6 +162,18 @@ reused, failed, stale dropped, model, first error, each failure with its
 opportunity, the brief's status, and the tokens the model read and wrote). An
 open opportunity without an explanation says why on its page. Nothing else
 depends on it.
+
+**Measured and not adopted (2026-12-08).** Two ways of making the model argue
+with itself were run with the real model and left out, with their numbers in
+`docs/ROADMAP.md`. A debate between model personas over free-form hypotheses
+(the design of July 2026, run on one repository): 33 minutes, 231 calls and
+about 25 times the cost of the reading above, to produce essays whose claims
+its own challengers then took apart; the pipeline here does not make such
+claims in the first place, because numbers come from rules and a figure the
+evidence does not contain is rejected. And a second pass in which the model
+challenges each verdict of the first and the first defends: it disputed 3 of
+90 verdicts, every one because too little code had been shown, and none of 95
+once the whole construct was shown, for a third more cost.
 
 ## Server (`apps/server`)
 

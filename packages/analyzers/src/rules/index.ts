@@ -33,6 +33,6 @@ export function allRules(): Rule[] {
   return ANALYZER_DEFINITIONS.flatMap((d) => d.rules);
 }
 
-export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc } from './framework.js';
+export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc } from './framework.js';
 export type { Rule, RuleHit } from './framework.js';
-export { importCycles } from './code-health.js';
+export { importCycles, cycleLocations } from './code-health.js';

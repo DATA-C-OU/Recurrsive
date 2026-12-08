@@ -90,9 +90,6 @@ function makeOpp(overrides: Partial<{
     rollback: { strategy: 'manual', steps: [] },
     reasoning: {
       proposer: 'agent-1',
-      supporters: [],
-      dissenters: [],
-      consensus_score: 0.9,
     },
     locations: Array.from({ length: occurrences }, (_, i) => ({ file: `src/f${i}.ts`, start_line: 1 })),
     related,

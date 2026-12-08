@@ -88,9 +88,6 @@ function makeOpportunity(overrides: Record<string, unknown> = {}): Opportunity {
     },
     reasoning: {
       proposer: 'agent-1',
-      supporters: [],
-      dissenters: [],
-      consensus_score: 0.9,
     },
     locations: [],
     related: [],

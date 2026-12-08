@@ -81,9 +81,6 @@ function makeOpp(overrides: Partial<{
     },
     reasoning: {
       proposer: 'agent-1',
-      supporters: ['agent-2'],
-      dissenters: [],
-      consensus_score: 0.9,
     },
     locations: [{ file: 'src/index.ts', start_line: 10, end_line: 20 }],
     related: [],

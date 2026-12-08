@@ -64,9 +64,6 @@ function makeOpp(overrides: Partial<{
     rollback: { strategy: 'manual', steps: [] },
     reasoning: {
       proposer: 'agent-1',
-      supporters: [],
-      dissenters: [],
-      consensus_score: 0.9,
     },
     locations: [],
     related: [],
@@ -354,7 +351,7 @@ describe('generateHtmlReport — hostile input', () => {
       expected_impact: { summary: evil, metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [evil] } },
       confidence: 0.5, effort: { t_shirt: evil, estimated_hours: 2, skills_required: [], dependencies: [] },
       risk: { level: 'low', description: '', mitigations: [] }, validation: { steps: [], success_criteria: [] },
-      rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'x', supporters: [], dissenters: [], consensus_score: 1 },
+      rollback: { strategy: 'manual', steps: [] }, reasoning: { proposer: 'x' },
       locations: [], related: [], status: 'proposed', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
     } as never]);
     expect(html).not.toContain('<script>alert');

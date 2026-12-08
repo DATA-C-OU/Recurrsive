@@ -5,7 +5,7 @@
 
 import type { EndpointFact, PackageFact, ProjectFacts } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
-import { fileLoc, perFile, SERVER_FRAMEWORKS } from './framework.js';
+import { dependencyLoc, fileLoc, perFile, SERVER_FRAMEWORKS, wholeFile } from './framework.js';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
   'react-dom', 'next', 'typescript', 'tslib', '@swc/helpers', 'regenerator-runtime', 'core-js', 'reflect-metadata',
@@ -78,7 +78,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.6,
-    basis: 'Declared in `dependencies` but never imported by any file of the package and not referenced by its scripts; packages loaded implicitly by frameworks/drivers are excluded',
+    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`) and not referenced by its scripts; packages loaded implicitly by frameworks/drivers are excluded',
     rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
     fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
@@ -97,7 +97,8 @@ export const dependencyRules: Rule[] = [
         const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
           && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:'));
         if (unused.length && u.size > 0) {
-          hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: [fileLoc(p.manifest)], data: { packages: unused } });
+          // One location per dependency, on the line that declares it
+          hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: unused.map((d) => dependencyLoc(p, d)), data: { packages: unused } });
         }
       }
       return hits;
@@ -115,6 +116,7 @@ export const dependencyRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts) => {
       const ranges = new Map<string, Map<string, string[]>>();
+      const byManifest = new Map(facts.packages.map((p) => [p.manifest, p]));
       for (const p of facts.packages.filter((x) => x.ecosystem === 'npm')) {
         for (const [d, r] of Object.entries({ ...p.dependencies, ...p.devDependencies })) {
           if (/^(workspace:|catalog:|\*|link:|file:)/.test(r)) continue;
@@ -126,7 +128,8 @@ export const dependencyRules: Rule[] = [
       return [...ranges.entries()].filter(([, m]) => m.size > 1).map(([dep, m]) => ({
         key: dep,
         message: `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}.`,
-        locations: [...m.values()].flat().map((mf) => fileLoc(mf)),
+        // Each manifest, on the line where it declares the dependency
+        locations: [...m.values()].flat().map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
         data: { dependency: dep, ranges: Object.fromEntries(m) },
       }));
     },
@@ -147,6 +150,13 @@ export const dependencyRules: Rule[] = [
       .map((p) => ({ key: p.manifest, message: `${p.manifest} has dependencies and no lockfile.`, locations: [fileLoc(p.manifest)] })),
   },
 ];
+
+/**
+ * Routes that serve a file crawlers, browsers and scanners ask for by a fixed
+ * name. They are part of a site, not operations of its API, and no API
+ * description lists them.
+ */
+const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$/i;
 
 export const docsRules: Rule[] = [
   {
@@ -240,8 +250,8 @@ export const devexRules: Rule[] = [
     rationale: 'Tests that CI does not run rot: they break silently and stop protecting anything.',
     fix: 'Run the test suite in CI on every pull request and make it a required check.',
     effort: { baseHours: 1, perOccurrenceHours: 0 },
-    check: (facts) => (facts.ci.length > 0 && facts.stats.testFiles > 0 && !facts.ci.some((c) => c.runsTests)
-      ? [{ key: 'root', message: `${facts.ci.length} CI file(s), none runs tests.`, locations: facts.ci.map((c) => fileLoc(c.path)) }] : []),
+    check: (facts, ix) => (facts.ci.length > 0 && facts.stats.testFiles > 0 && !facts.ci.some((c) => c.runsTests)
+      ? [{ key: 'root', message: `${facts.ci.length} CI file(s), none runs tests.`, locations: facts.ci.map((c) => wholeFile(c.path, ix.files.get(c.path)?.lines)) }] : []),
   },
 ];
 
@@ -283,7 +293,7 @@ export const uxRules: Rule[] = [
     category: 'accessibility',
     severity: 'medium',
     precision: 0.85,
-    basis: 'JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler',
+    basis: 'JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)',
     rationale: 'Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.',
     fix: 'Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
@@ -344,14 +354,14 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalised, prefix differences tolerated by suffix match)',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalised, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations)',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
       if (facts.apiSpecs.length === 0) return [];
       const ops = facts.apiSpecs.flatMap((s) => s.operations.map((o) => ({ ...o, norm: normalizePath(o.path), spec: s.path })));
-      const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL');
+      const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL' && !SITE_FILE.test(e.path));
       const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
       const undocumented = code.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
       const stale = ops.filter((o) => !code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path))));
