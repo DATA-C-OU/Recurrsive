@@ -13,8 +13,8 @@
 import { plural, type MaturityLevel } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
-  LOCATIONS_SHOWN, priorityLine, projectLine,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
+  LOCATIONS_SHOWN, priorityLine, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
 
@@ -133,7 +133,10 @@ function opportunity(o: ReportOpportunity): string {
   if (e) {
     parts.push(`<div class="by-model"><p class="attribution">Explanation. ${esc(EXPLANATION_ATTRIBUTION)} Model: ${esc(e.model)}.</p><p>${esc(e.summary)}</p>`);
     if (e.findings.length > 0) {
-      parts.push(`<p>Findings checked (${e.findings.length} of ${esc(plural(o.locations.length, 'location'))}, those whose code the model read):</p><ul>${e.findings.map((f) => `<li>${esc(f.verdict.replace(/_/g, ' '))}: <code>${esc(f.location)}</code>: ${esc(f.reason)}</li>`).join('')}</ul>`);
+      parts.push(`<p>Findings checked (${e.findings.length} of ${esc(plural(o.locations.length, 'location'))}, those whose code the model read):</p><ul>${e.findings.map((f) => {
+        const debate = debateLine(f);
+        return `<li>${esc(verdictWords(f.verdict))}: <code>${esc(f.location)}</code>: ${esc(f.reason)}${debate ? ` <em>${esc(debate)}</em>` : ''}</li>`;
+      }).join('')}</ul>`);
     }
     parts.push(`<p>Priority here: ${esc(e.priority)}</p><p>Effort here: ${esc(e.effort)}</p>`);
     if (e.steps.length > 0) parts.push(`<ol>${e.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`);

@@ -1,0 +1,715 @@
+/**
+ * Debate rounds on the verdicts explanations give (does the code at this
+ * location do what the rule says?).
+ *
+ * A round is worth having only when it adds evidence the earlier reading did
+ * not have: asking again about the same lines was measured to change nothing
+ * (0 of 95 verdicts on two projects, 8 December 2026), and the July debate,
+ * whose rounds re-argued the same context and averaged the models' own
+ * confidence, moved numbers without changing a conclusion. So every round
+ * here shows more of the repository: the first, chosen by rule, the
+ * definitions of the names the code uses and the other places that name
+ * what the finding is about; the next ones, what the debaters ask to see. A
+ * challenger tries to prove the verdict wrong from it, and the holder of the
+ * verdict answers.
+ *
+ * The judge is a rule, not a model:
+ * - only grounded arguments count: a citation names a line that was shown
+ *   (`path:line`) and quotes words from it, checked mechanically;
+ * - a verdict changes when a grounded challenge is conceded, or is answered
+ *   only by a defence that cites nothing shown;
+ * - two grounded readings that still disagree when nothing new can be shown
+ *   leave the verdict "unclear" (disputed), with both arguments kept;
+ * - an exchange that fails (an error, an answer rejected twice) leaves the
+ *   first reading as it was (unresolved), never counted as agreement.
+ *
+ * No number, rank or severity is touched: verdicts are readings.
+ */
+
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
+import { FindingVerdictSchema, nowISO } from '@recurrsive/core';
+import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
+import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, type ShownCode } from './explain.js';
+import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
+import { renderExcerpt } from './excerpt.js';
+
+/** Changes when the prompts or the rules change, so debates held under the old ones are held again. */
+const PROMPT_VERSION = 'debate-1';
+
+/** Rounds per verdict, at most: the first (evidence chosen by rule) and two answering what the debaters asked for. */
+export const DEFAULT_DEBATE_ROUNDS = 3;
+
+/** Verdicts debated per analysis, at most, in rank order: a budget on what the model is asked. */
+export const DEFAULT_MAX_DEBATED = 24;
+
+/** Lookups one side may ask for per round. */
+const MAX_LOOKUPS = 3;
+
+const CONCURRENCY = 4;
+const DEFAULT_MAX_TOKENS = 16_000;
+
+const CHALLENGE_SYSTEM = [
+  'You check readings of findings from a static analysis of a software project against more of its code than the first reader saw.',
+  'A rule engine found each location and computed every number given; you change none of them. A first reader saw the code at each location and gave a verdict: "confirmed" (the code there does what the rule describes), "likely_false_positive" (it most likely does not), or "unclear" (the lines shown could not tell).',
+  'For each location under review you are given its current verdict and why, and evidence from the repository the first reader did not see: definitions of names the code uses, other places that name what the finding is about, and what was looked up on request. Each piece says what it is; its lines are numbered.',
+  'Try to prove each verdict wrong from that evidence. For "confirmed": look for what makes the rule not apply here (what the rule says is missing is done by a wrapper, a caller, a configuration or a framework default the evidence shows; the construct is not what the rule takes it for). For "likely_false_positive": look for whether the evidence shows the code does what the rule describes after all. For "unclear": say whether the evidence now settles it.',
+  'When the evidence does not change a verdict, it stands: "stands": true, with the same verdict. Propose another verdict only for a reason in lines shown, and cite them: "at" is the path and line number exactly as the evidence numbers it (path:line), "quote" is words copied exactly from that line. A citation of a line that was not shown is rejected, and an objection without a valid citation does not count.',
+  'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',
+  'When what is shown cannot settle a verdict, ask in "look_for" for up to 3 lookups that would: "definition" of a name, or "mentions" of a text (every place it appears in the repository). They are answered in the next round, if there is one.',
+  'Use only what is shown. Do not invent numbers, files or behaviour. Return one entry for each location under review, and no other.',
+].join('\n');
+
+const DEFENCE_SYSTEM = [
+  'You gave verdicts on findings from a static analysis of a software project: "confirmed" (the code at a location does what the rule describes), "likely_false_positive" (it most likely does not) or "unclear" (the lines shown cannot tell).',
+  'A reviewer disputes some of them with evidence from the repository, and cites the lines they rely on.',
+  'For each disputed location, read the cited lines and the rest of the evidence. If they show your verdict is wrong, concede ("concedes": true). Hold your verdict only when lines shown answer the objection: say how, and cite them ("at" is path:line exactly as the evidence numbers it, "quote" is words copied exactly from that line). A defence that cites no line shown counts as conceding.',
+  'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',
+  'When what is shown cannot settle it, ask in "look_for" for up to 3 lookups that would: "definition" of a name, or "mentions" of a text (every place it appears in the repository). They are answered in the next round, if there is one.',
+  'Use only what is shown. Do not invent numbers, files or behaviour. Return one entry for each disputed location, and no other.',
+].join('\n');
+
+const CITE_JSON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['at', 'quote'],
+  properties: {
+    at: { type: 'string', description: 'path:line exactly as the evidence numbers it' },
+    quote: { type: 'string', description: 'Words copied exactly from that line (under 160 characters)' },
+  },
+};
+const LOOK_JSON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'term'],
+  properties: {
+    kind: { type: 'string', enum: ['definition', 'mentions'] },
+    term: { type: 'string', description: 'A name, or a short text (under 120 characters)' },
+  },
+};
+const CHALLENGE_JSON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['readings'],
+  properties: {
+    readings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['location', 'stands', 'verdict', 'reason', 'cites', 'look_for'],
+        properties: {
+          location: { type: 'string', description: 'The location exactly as written after "Location"' },
+          stands: { type: 'boolean', description: 'true when the current verdict stands against the evidence' },
+          verdict: { type: 'string', enum: FindingVerdictSchema.options, description: 'The current verdict when it stands, else the one the evidence shows' },
+          reason: { type: 'string', description: 'One or two sentences (under 500 characters): what in the lines shown makes it so' },
+          cites: { type: 'array', items: CITE_JSON, description: 'The lines relied on; at least one when proposing another verdict' },
+          look_for: { type: 'array', items: LOOK_JSON, description: 'Up to 3 lookups that would settle what the lines shown cannot' },
+        },
+      },
+    },
+  },
+};
+const DEFENCE_JSON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['answers'],
+  properties: {
+    answers: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['location', 'concedes', 'reason', 'cites', 'look_for'],
+        properties: {
+          location: { type: 'string', description: 'The location exactly as written after "Location"' },
+          concedes: { type: 'boolean', description: 'true when the cited lines show your verdict is wrong' },
+          reason: { type: 'string', description: 'One or two sentences (under 500 characters)' },
+          cites: { type: 'array', items: CITE_JSON, description: 'The lines that answer the objection; at least one when holding' },
+          look_for: { type: 'array', items: LOOK_JSON, description: 'Up to 3 lookups that would settle what the lines shown cannot' },
+        },
+      },
+    },
+  },
+};
+
+const CiteSchema = z.object({ at: z.string().max(400), quote: z.string().max(400) });
+const LookSchema = z.object({ kind: z.enum(['definition', 'mentions']), term: z.string().max(400) });
+const ChallengeAnswerSchema = z.object({
+  readings: z.array(z.object({
+    location: z.string(),
+    stands: z.boolean(),
+    verdict: FindingVerdictSchema,
+    reason: z.string().min(3).max(800),
+    cites: z.array(CiteSchema).max(8),
+    look_for: z.array(LookSchema).max(8),
+  })),
+});
+const DefenceAnswerSchema = z.object({
+  answers: z.array(z.object({
+    location: z.string(),
+    concedes: z.boolean(),
+    reason: z.string().min(3).max(800),
+    cites: z.array(CiteSchema).max(8),
+    look_for: z.array(LookSchema).max(8),
+  })),
+});
+
+const VERDICT_WORDS: Record<FindingVerdict, string> = {
+  confirmed: 'confirmed',
+  likely_false_positive: 'a likely false positive',
+  unclear: 'unclear',
+};
+
+/**
+ * Which verdicts are worth more evidence, by default: a dismissal (a wrong
+ * one hides a real problem), an "unclear" (the first reading could not tell),
+ * and a confirmation of a critical or high finding (a wrong one sends people
+ * to the costliest work for nothing).
+ */
+export function debatable(o: Opportunity, reading: FindingReading): boolean {
+  const verdict = reading.debate?.first.verdict ?? reading.verdict;
+  return verdict !== 'confirmed' || o.severity === 'critical' || o.severity === 'high';
+}
+
+/** Collapse spaces and drop the quotation marks and ellipses a model wraps a quote in. */
+function normalized(s: string): string {
+  return s.replace(/\s+/g, ' ').trim().replace(/^(?:["'`“”‘’]|\.\.\.|…)+|(?:["'`“”‘’]|\.\.\.|…)+$/g, '').trim();
+}
+
+/** Why a citation does not hold, or null: it names a line that was shown and quotes words from it. */
+export function citationProblem(c: Citation, shown: ShownLines): string | null {
+  const m = /^(.+?):(\d+)(?:[-–](\d+))?$/.exec(c.at.trim());
+  if (!m) return `"${c.at}" is not path:line`;
+  const file = m[1]!;
+  const from = Number(m[2]);
+  const to = Math.min(m[3] ? Number(m[3]) : from, from + 20);
+  const quote = normalized(c.quote);
+  if (quote.replace(/\s/g, '').length < 3) return `the quote for ${c.at} is too short to check`;
+  let anyShown = false;
+  for (let n = from; n <= to; n++) {
+    const text = shown.text(file, n);
+    if (text === undefined) continue;
+    anyShown = true;
+    if (normalized(text).includes(quote)) return null;
+  }
+  return anyShown ? `the words quoted for ${c.at} are not on that line` : `${c.at} is not a line that was shown`;
+}
+
+/** Answer lookups in order, each leaving out what was shown before it (in this round too). */
+function gather(context: CodeContext, from: LookupOrigin, lookups: readonly Lookup[], shown: ShownLines): Evidence[] {
+  const out: Evidence[] = [];
+  for (const lookup of lookups) {
+    for (const e of context.answer(lookup, from, shown)) {
+      shown.add(e.file, e.excerpt);
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+const lookupKey = (l: Lookup): string => `${l.kind}:${l.term.trim()}`;
+
+/** The lookups a debater asked for that can be answered: a name or text of a sensible length, each once. */
+function usableLookups(asked: ReadonlyArray<{ kind: Lookup['kind']; term: string }>): Lookup[] {
+  const seen = new Set<string>();
+  const out: Lookup[] = [];
+  for (const a of asked) {
+    const term = a.term.trim().slice(0, MAX_LOOKUP_CHARS);
+    const l: Lookup = { kind: a.kind, term };
+    if (term.length < MIN_LOOKUP_CHARS || seen.has(lookupKey(l))) continue;
+    seen.add(lookupKey(l));
+    out.push(l);
+    if (out.length === MAX_LOOKUPS) break;
+  }
+  return out;
+}
+
+/** The location a reading names, as file and lines, from the code that was shown for it. */
+function parseLocation(location: string, code: readonly ShownCode[]): ShownCode | undefined {
+  return code.find((c) => c.at === location);
+}
+
+/** The lines every reader of an opportunity was shown: the code at each of its excerpted locations. */
+function initialShown(context: CodeContext, code: readonly ShownCode[]): ShownLines {
+  const shown = new ShownLines();
+  for (const c of code) {
+    const e = context.construct(c.file, c.line, c.endLine);
+    if (e) shown.add(e.file, e.excerpt);
+  }
+  return shown;
+}
+
+/** The fingerprint of a debate: what it debated and every piece of evidence shown, in order. */
+function debateHash(explanationHash: string, reading: { location: string; verdict: FindingVerdict; reason: string }, parts: readonly string[]): string {
+  return createHash('sha256')
+    .update([PROMPT_VERSION, CHALLENGE_SYSTEM, DEFENCE_SYSTEM, explanationHash, reading.location, reading.verdict, reading.reason, ...parts].join('\n\u0000\n'))
+    .digest('hex');
+}
+
+/** The code an opportunity's explanation was given, read through the context (the same lines as its excerpts). */
+function shownCode(o: Opportunity, context: CodeContext): ShownCode[] {
+  return excerptsOf(o, (file, line, endLine) => {
+    const c = context.construct(file, line, endLine);
+    return c ? renderExcerpt(c.excerpt) : null;
+  });
+}
+
+/**
+ * Whether a debate still describes the repository: the reading it debated
+ * is the one its explanation gave, and asking the recorded lookups again
+ * shows the same evidence.
+ */
+function debateStands(o: Opportunity, reading: FindingReading, context: CodeContext, code: readonly ShownCode[]): boolean {
+  const debate = reading.debate;
+  const explanation = o.explanation;
+  if (!debate || !explanation) return false;
+  const at = parseLocation(reading.location, code);
+  if (!at) return false;
+  const shown = initialShown(context, code);
+  const parts: string[] = [];
+  for (const [i, round] of debate.rounds.entries()) {
+    const lookups = i === 0 ? context.firstLookups(at.file, at.line, at.endLine) : round.lookups;
+    if (JSON.stringify(lookups) !== JSON.stringify(round.lookups)) return false;
+    parts.push(JSON.stringify(lookups), ...gather(context, { file: at.file, line: at.line }, lookups, shown).map(renderEvidence));
+  }
+  return debateHash(explanation.input_hash, { location: reading.location, ...debate.first }, parts) === debate.input_hash;
+}
+
+/** A reading as its first reader gave it, without its debate. */
+function firstReading(reading: FindingReading): FindingReading {
+  if (!reading.debate) return reading;
+  const { debate, ...rest } = reading;
+  return { ...rest, verdict: debate.first.verdict, reason: debate.first.reason };
+}
+
+/**
+ * Drop debates that no longer describe the repository (the code they cited,
+ * or what a lookup finds, changed), restoring the first reading; keep the
+ * others. Explanations whose input changed are dropped before this, by
+ * `withoutStaleExplanations`.
+ */
+export function withoutStaleDebates(opportunities: Opportunity[], context: CodeContext): { opportunities: Opportunity[]; dropped: number } {
+  let dropped = 0;
+  const out = opportunities.map((o) => {
+    const explanation = o.explanation;
+    if (!explanation || !explanation.findings.some((f) => f.debate)) return o;
+    const code = shownCode(o, context);
+    const findings = explanation.findings.map((f) => {
+      if (!f.debate || debateStands(o, f, context, code)) return f;
+      dropped++;
+      return firstReading(f);
+    });
+    return { ...o, explanation: { ...explanation, findings } };
+  });
+  return { opportunities: out, dropped };
+}
+
+export interface DebateOptions {
+  /** The repository the debaters may look into. */
+  context: CodeContext;
+  /** Which opportunities' verdicts may be debated (default: every one with an explanation), in the order given. */
+  select?: (o: Opportunity) => boolean;
+  /** Which verdicts are worth it (default: {@link debatable}). */
+  debatable?: (o: Opportunity, reading: FindingReading) => boolean;
+  /** Verdicts debated by the model per call, at most (default {@link DEFAULT_MAX_DEBATED}); kept debates do not count. */
+  maxDebated?: number;
+  /** Rounds per verdict, at most (default {@link DEFAULT_DEBATE_ROUNDS}). */
+  rounds?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+  model?: string;
+  /** Called when the debate starts (0 done) and after each opportunity's verdicts are debated or failed. */
+  onProgress?: (done: number, total: number) => void;
+}
+
+export interface DebateResult {
+  opportunities: Opportunity[];
+  /** Verdicts debated by the model in this call. */
+  debated: number;
+  /** Debates kept from an earlier call: the same reading and the same evidence. */
+  reused: number;
+  /** How the verdicts debated in this call ended. */
+  outcomes: Record<DebateOutcome, number>;
+  /** Verdicts with nothing in the repository to add to what their first reader saw: not debated. */
+  nothing_to_add: number;
+  failed: Array<{ opportunityId: string; error: string }>;
+  usage: { prompt_tokens: number; completion_tokens: number };
+  model?: string;
+}
+
+/** One verdict under debate. */
+interface Live {
+  index: number;
+  at: ShownCode;
+  first: { verdict: FindingVerdict; reason: string };
+  current: { verdict: FindingVerdict; reason: string };
+  shown: ShownLines;
+  evidence: Array<{ piece: Evidence; round: number }>;
+  rounds: DebateRound[];
+  asked: Set<string>;
+  next: Lookup[];
+  state: 'open' | 'contested' | 'upheld' | 'changed' | 'disputed' | 'failed' | 'idle';
+  error?: string;
+  parts: string[];
+}
+
+type Challenge = z.infer<typeof ChallengeAnswerSchema>['readings'][number] & { ungrounded?: boolean };
+type Defence = z.infer<typeof DefenceAnswerSchema>['answers'][number] & { ungrounded?: boolean };
+
+class RejectedAnswer extends Error {}
+
+/** An answer read against its schema; anything else is rejected, with why. */
+function parsed<S extends z.ZodTypeAny>(content: string, schema: S): z.infer<S> {
+  const json = /\{[\s\S]*\}/.exec(content)?.[0];
+  if (!json) throw new RejectedAnswer('it contained no JSON object');
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    throw new RejectedAnswer('its JSON could not be read');
+  }
+  const result = schema.safeParse(value);
+  if (!result.success) throw new RejectedAnswer(result.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; '));
+  return result.data;
+}
+
+/** One entry for each location under review, and no other. */
+function eachOnce<T extends { location: string }>(entries: readonly T[], expected: readonly string[]): Map<string, T> {
+  const named = entries.map((e) => e.location);
+  const unknown = named.filter((l) => !expected.includes(l));
+  const missing = expected.filter((l) => !named.includes(l));
+  if (unknown.length > 0 || missing.length > 0 || new Set(named).size !== named.length) {
+    throw new RejectedAnswer(`it must answer each location under review exactly once (${expected.join(', ')})${unknown.length > 0 ? `; not under review: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
+  }
+  return new Map(entries.map((e) => [e.location, e]));
+}
+
+/** The cited lines that hold, and why the others do not. */
+function citations(cites: readonly Citation[], seen: ShownLines): { valid: Citation[]; problems: string[] } {
+  const checked = cites.map((c) => ({ c, problem: citationProblem(c, seen) }));
+  return { valid: checked.filter((x) => x.problem === null).map((x) => x.c), problems: checked.flatMap((x) => (x.problem ? [x.problem] : [])) };
+}
+
+/** Rejects reasons with a figure the evidence does not hold; on the final answer, the exchange fails. */
+function checkFigures(reasons: readonly string[], input: string, final: boolean, problems: string[], side: string): void {
+  const invented = ungroundedFigures(reasons.join('\n'), input);
+  if (invented.length === 0) return;
+  if (final) throw new Error(`the ${side} introduced figures not present in the evidence: ${invented.join(', ')}`);
+  problems.push(`figures not present in the evidence: ${invented.join(', ')}`);
+}
+
+/**
+ * The challenge as the rule reads it: a proposal of another verdict counts
+ * only with a citation of a line shown; on the final answer, one without
+ * stands as the verdict it tried to change (ungrounded).
+ */
+function judgeChallenges(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Challenge> {
+  const answer = eachOnce(parsed(content, ChallengeAnswerSchema).readings, lives.map((l) => l.at.at));
+  const problems: string[] = [];
+  const settled = new Map<string, Challenge>();
+  for (const l of lives) {
+    const a = answer.get(l.at.at)!;
+    const proposes = !a.stands && a.verdict !== l.current.verdict;
+    const { valid, problems: bad } = citations(a.cites, seen);
+    if (proposes && (valid.length === 0 || bad.length > 0) && !final) {
+      problems.push(`${l.at.at}: ${bad.length > 0 ? bad.join('; ') : 'another verdict needs a citation of a line shown'}`);
+    }
+    settled.set(l.at.at, !proposes || valid.length > 0
+      ? { ...a, stands: !proposes, verdict: proposes ? a.verdict : l.current.verdict, cites: valid }
+      : { ...a, stands: true, verdict: l.current.verdict, cites: [], ungrounded: true });
+  }
+  checkFigures([...settled.values()].map((a) => a.reason), input, final, problems, 'challenge');
+  if (problems.length > 0) throw new RejectedAnswer(problems.join('; '));
+  return settled;
+}
+
+/**
+ * The defence as the rule reads it: holding counts only with a citation of a
+ * line shown; on the final answer, holding without one is conceding.
+ */
+function judgeDefences(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Defence> {
+  const answer = eachOnce(parsed(content, DefenceAnswerSchema).answers, lives.map((l) => l.at.at));
+  const problems: string[] = [];
+  const settled = new Map<string, Defence>();
+  for (const l of lives) {
+    const a = answer.get(l.at.at)!;
+    const { valid, problems: bad } = citations(a.cites, seen);
+    if (!a.concedes && (valid.length === 0 || bad.length > 0) && !final) {
+      problems.push(`${l.at.at}: ${bad.length > 0 ? bad.join('; ') : 'holding needs a citation of a line shown'}`);
+    }
+    settled.set(l.at.at, a.concedes || valid.length > 0 ? { ...a, cites: valid } : { ...a, concedes: true, cites: [], ungrounded: true });
+  }
+  checkFigures([...settled.values()].map((a) => a.reason), input, final, problems, 'defence');
+  if (problems.length > 0) throw new RejectedAnswer(problems.join('; '));
+  return settled;
+}
+
+/** What each side said in earlier rounds, for the next one. */
+function history(l: Live): string[] {
+  const cited = (c: readonly Citation[]) => (c.length > 0 ? ` (cites ${c.map((x) => x.at).join(', ')})` : '');
+  return l.rounds.flatMap((r, n) => [
+    ...(r.challenge && !r.challenge.stands ? [`Round ${n + 1}: the challenger said it is ${r.challenge.verdict}: ${r.challenge.reason}${cited(r.challenge.cites)}`] : []),
+    ...(r.defence ? [`Round ${n + 1}: the holder ${r.defence.concedes ? 'conceded' : 'held'}: ${r.defence.reason}${cited(r.defence.cites)}`] : []),
+  ]);
+}
+
+/** The evidence shown for a verdict so far, this round's marked. */
+function evidenceText(l: Live, round: number): string {
+  return l.evidence.map((e) => `${e.round === round ? '[new this round] ' : ''}${renderEvidence(e.piece)}`).join('\n\n');
+}
+
+function challengeInput(base: string, lives: readonly Live[], round: number): string {
+  return [
+    base,
+    'Under review:',
+    ...lives.map((l) => [
+      `Location ${l.at.at}: current verdict ${l.current.verdict}. ${l.current.reason}`,
+      ...history(l),
+      `Evidence the first reader did not see:\n${evidenceText(l, round)}`,
+    ].join('\n')),
+  ].join('\n\n');
+}
+
+function defenceInput(base: string, lives: readonly Live[], challenges: ReadonlyMap<string, Challenge>, round: number): string {
+  return [
+    base,
+    'Disputed:',
+    ...lives.map((l) => {
+      const c = challenges.get(l.at.at)!;
+      return [
+        `Location ${l.at.at}: your verdict ${l.current.verdict}. ${l.current.reason}`,
+        ...history(l).slice(0, -1), // this round's challenge is said next
+        `The reviewer says it is ${c.verdict}: ${c.reason}`,
+        `Cited: ${c.cites.map((x) => `${x.at} "${x.quote}"`).join('; ')}`,
+        `Evidence from the repository:\n${evidenceText(l, round)}`,
+      ].join('\n');
+    }),
+  ].join('\n\n');
+}
+
+/**
+ * This round's evidence for a verdict: the first round's lookups by rule,
+ * later ones what the debaters asked for. False when there is nothing new to
+ * argue from (asking again about the same lines changes nothing), which ends
+ * the debate: idle before any round, else upheld, or disputed when contested.
+ */
+function addEvidence(context: CodeContext, l: Live, round: number, seen: ShownLines): boolean {
+  const lookups = round === 0 ? context.firstLookups(l.at.file, l.at.line, l.at.endLine) : l.next.filter((k) => !l.asked.has(lookupKey(k)));
+  l.next = [];
+  const found = gather(context, { file: l.at.file, line: l.at.line }, lookups, l.shown);
+  for (const k of lookups) l.asked.add(lookupKey(k));
+  if (found.length === 0) {
+    l.state = round === 0 ? 'idle' : l.state === 'contested' ? 'disputed' : 'upheld';
+    return false;
+  }
+  for (const e of found) seen.add(e.file, e.excerpt);
+  l.evidence.push(...found.map((piece) => ({ piece, round })));
+  l.rounds.push({ lookups, evidence: found.map((e) => e.label) });
+  l.parts.push(JSON.stringify(lookups), ...found.map(renderEvidence));
+  return true;
+}
+
+/** Record the challenges; the verdicts they dispute go to their holder. An "unclear" that stands stays open while the challenger asks for more. */
+function applyChallenges(lives: readonly Live[], challenges: ReadonlyMap<string, Challenge>): Live[] {
+  const disputed: Live[] = [];
+  for (const l of lives) {
+    const c = challenges.get(l.at.at)!;
+    l.rounds[l.rounds.length - 1]!.challenge = { stands: c.stands, verdict: c.verdict, reason: c.reason, cites: c.cites, ...(c.ungrounded ? { ungrounded: true } : {}) };
+    if (!c.stands) {
+      disputed.push(l);
+      continue;
+    }
+    const more = usableLookups(c.look_for);
+    l.state = l.current.verdict === 'unclear' && more.length > 0 ? 'open' : 'upheld';
+    l.next = l.state === 'open' ? more : [];
+  }
+  return disputed;
+}
+
+/** Record the answers: a concession changes the verdict; a grounded defence leaves it contested, with both sides' lookups for the next round. */
+function applyDefences(lives: readonly Live[], challenges: ReadonlyMap<string, Challenge>, defences: ReadonlyMap<string, Defence>): void {
+  for (const l of lives) {
+    const c = challenges.get(l.at.at)!;
+    const d = defences.get(l.at.at)!;
+    l.rounds[l.rounds.length - 1]!.defence = { concedes: d.concedes, reason: d.reason, cites: d.cites, ...(d.ungrounded ? { ungrounded: true } : {}) };
+    if (d.concedes) {
+      l.current = { verdict: c.verdict, reason: c.reason };
+      l.state = 'changed';
+    } else {
+      l.state = 'contested';
+      l.next = usableLookups([...c.look_for, ...d.look_for]);
+    }
+  }
+}
+
+/** How a debate ended, by rule, as the reading it leaves. */
+function ending(l: Live, explanationHash: string, model: string): FindingReading & { debate: FindingDebate } {
+  const state = l.state === 'open' ? 'upheld' : l.state === 'contested' ? 'disputed' : l.state;
+  const outcome: DebateOutcome = state === 'failed' ? 'unresolved' : state === 'idle' ? 'upheld' : state;
+  const challenger = [...l.rounds].reverse().find((r) => r.challenge && !r.challenge.stands)?.challenge?.verdict ?? 'unclear';
+  const rounds = l.rounds.length === 1 ? 'one round' : `${l.rounds.length} rounds`;
+  const final = outcome === 'changed'
+    ? l.current
+    : outcome === 'disputed'
+      ? { verdict: 'unclear' as const, reason: `Disputed after ${rounds}: one reading of the evidence finds it ${VERDICT_WORDS[l.current.verdict]}, the other ${VERDICT_WORDS[challenger]}.` }
+      : l.first;
+  return {
+    location: l.at.at,
+    ...final,
+    debate: {
+      outcome,
+      first: l.first,
+      rounds: l.rounds,
+      ...(l.error ? { error: l.error } : {}),
+      model,
+      generated_at: nowISO(),
+      input_hash: debateHash(explanationHash, { location: l.at.at, ...l.first }, l.parts),
+    },
+  };
+}
+
+/**
+ * Debate the selected verdicts of explained opportunities, a few
+ * opportunities at a time; every round of one opportunity covers its
+ * verdicts still under debate. Never alters anything but the readings.
+ */
+export async function debateVerdicts(opportunities: Opportunity[], adapter: LLMAdapter, options: DebateOptions): Promise<DebateResult> {
+  const { context } = options;
+  const rounds = Math.max(1, options.rounds ?? DEFAULT_DEBATE_ROUNDS);
+  const isDebatable = options.debatable ?? debatable;
+  const usage = { prompt_tokens: 0, completion_tokens: 0 };
+  const outcomes: Record<DebateOutcome, number> = { upheld: 0, changed: 0, disputed: 0, unresolved: 0 };
+  const failed: DebateResult['failed'] = [];
+  const out = [...opportunities];
+  let debated = 0;
+  let reused = 0;
+  let nothing = 0;
+  let answeredBy: string | undefined;
+
+  // What to debate, decided before any model call: the budget goes to the first verdicts in rank order
+  let budget = options.maxDebated ?? DEFAULT_MAX_DEBATED;
+  const queue: Array<{ i: number; o: Opportunity; code: ShownCode[]; picks: number[] }> = [];
+  for (const [i, o] of opportunities.entries()) {
+    if (!o.explanation || (options.select && !options.select(o))) continue;
+    const code = shownCode(o, context);
+    // An explanation written for other code is not debated: the explanation step drops it
+    if (o.explanation.input_hash !== explanationInputHash(inputWithExcerpts(o, code))) continue;
+    const findings = o.explanation.findings.map((f) => {
+      if (!f.debate) return f;
+      // An unresolved debate is held again; a finished one is kept while its evidence is unchanged
+      if (f.debate.outcome !== 'unresolved' && debateStands(o, f, context, code)) {
+        reused++;
+        return f;
+      }
+      return firstReading(f);
+    });
+    const picks: number[] = [];
+    for (const [k, f] of findings.entries()) {
+      if (f.debate || budget === 0 || !parseLocation(f.location, code) || !isDebatable(o, f)) continue;
+      picks.push(k);
+      budget--;
+    }
+    out[i] = { ...o, explanation: { ...o.explanation, findings } };
+    if (picks.length > 0) queue.push({ i, o: out[i]!, code, picks });
+  }
+  const total = queue.length;
+  let done = 0;
+  if (total > 0) options.onProgress?.(0, total);
+
+  /** One exchange: the answer judged by `judge`; rejected once, it is asked again, told why, and the second is final. */
+  const exchange = async <T>(system: string, user: string, schema: Record<string, unknown>, judge: (content: string, final: boolean) => T): Promise<T> => {
+    const messages: LLMMessage[] = [{ role: 'system', content: system }, { role: 'user', content: user }];
+    const call = async () => {
+      const res = await adapter.chat(messages, {
+        max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: schema, effort: 'medium', timeout_ms: options.timeoutMs ?? 180_000,
+      });
+      usage.prompt_tokens += res.usage.prompt_tokens;
+      usage.completion_tokens += res.usage.completion_tokens;
+      answeredBy = res.model || options.model || answeredBy;
+      return res;
+    };
+    const first = await call();
+    try {
+      return judge(first.content, false);
+    } catch (err) {
+      if (!(err instanceof RejectedAnswer)) throw err;
+      messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${err.message}. Answer again: one entry for each location, citing only lines shown (path:line as numbered, words copied exactly from that line).` });
+      return judge((await call()).content, true);
+    }
+  };
+
+  /** Mark verdicts whose exchange failed: they end unresolved, with the first reading. */
+  const fail = (lives: readonly Live[], err: unknown) => {
+    for (const l of lives) {
+      l.state = 'failed';
+      l.error = err instanceof Error ? err.message : String(err);
+    }
+  };
+
+  const debateOne = async (item: (typeof queue)[number]): Promise<void> => {
+    const { o, code } = item;
+    const explanation = o.explanation!;
+    const base = inputWithExcerpts(o, code);
+    // Every line shown in this opportunity's exchanges: a citation may name any of them
+    const seen = initialShown(context, code);
+    const lives: Live[] = item.picks.map((k) => {
+      const f = explanation.findings[k]!;
+      return {
+        index: k, at: parseLocation(f.location, code)!, first: { verdict: f.verdict, reason: f.reason }, current: { verdict: f.verdict, reason: f.reason },
+        shown: initialShown(context, code), evidence: [], rounds: [], asked: new Set(), next: [], state: 'open', parts: [],
+      };
+    });
+
+    for (let round = 0; round < rounds; round++) {
+      const withNew = lives.filter((l) => (l.state === 'open' || l.state === 'contested') && addEvidence(context, l, round, seen));
+      if (withNew.length === 0) break;
+      const asked = challengeInput(base, withNew, round);
+      let challenges: Map<string, Challenge>;
+      try {
+        challenges = await exchange(CHALLENGE_SYSTEM, asked, CHALLENGE_JSON, (content, final) => judgeChallenges(content, withNew, seen, asked, final));
+      } catch (err) {
+        fail(withNew, err);
+        break;
+      }
+      const disputed = applyChallenges(withNew, challenges);
+      if (disputed.length === 0) continue;
+      const answered = defenceInput(base, disputed, challenges, round);
+      try {
+        applyDefences(disputed, challenges, await exchange(DEFENCE_SYSTEM, answered, DEFENCE_JSON, (content, final) => judgeDefences(content, disputed, seen, answered, final)));
+      } catch (err) {
+        fail(disputed, err);
+      }
+    }
+
+    const findings = [...explanation.findings];
+    for (const l of lives) {
+      if (l.state === 'idle') {
+        nothing++;
+        continue;
+      }
+      const reading = ending(l, explanation.input_hash, answeredBy ?? options.model ?? 'unknown');
+      findings[l.index] = { ...findings[l.index]!, verdict: reading.verdict, reason: reading.reason, debate: reading.debate };
+      outcomes[reading.debate.outcome]++;
+      debated++;
+    }
+    out[item.i] = { ...o, explanation: { ...explanation, findings } };
+    const error = lives.find((l) => l.error)?.error;
+    if (error) failed.push({ opportunityId: o.id, error });
+  };
+
+  const worker = async (): Promise<void> => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        await debateOne(next);
+      } catch (err) {
+        failed.push({ opportunityId: next.o.id, error: err instanceof Error ? err.message : String(err) });
+      }
+      done++;
+      options.onProgress?.(done, total);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+  return { opportunities: out, debated, reused, outcomes, nothing_to_add: nothing, failed, usage, ...(answeredBy ? { model: answeredBy } : {}) };
+}

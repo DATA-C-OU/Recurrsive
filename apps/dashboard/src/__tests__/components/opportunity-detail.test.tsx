@@ -128,6 +128,58 @@ describe('OpportunityDetail', () => {
     expect(screen.getByTestId('explanation-effort')).toHaveTextContent('Effort here: One install and one commit');
   });
 
+  it('shows how a debated verdict ended, the first reading it replaced, and each round with the lines it cites', () => {
+    render(
+      <OpportunityDetail
+        opportunity={makeOpportunity({
+          explanation: {
+            summary: 'A declared package nothing imports.',
+            findings: [
+              {
+                location: 'package.json:71',
+                verdict: 'likely_false_positive',
+                reason: 'The CSV loader the app uses loads it.',
+                debate: {
+                  outcome: 'changed',
+                  first: { verdict: 'unclear', reason: 'A loader may need it.' },
+                  rounds: [
+                    { lookups: [{ kind: 'mentions', term: 'd3-dsv' }], evidence: ['"d3-dsv" at package-lock.json:53'], challenge: { stands: true, verdict: 'unclear', reason: 'Only the lockfile names it.', cites: [] } },
+                    {
+                      lookups: [{ kind: 'mentions', term: 'CSVLoader' }],
+                      evidence: ['"CSVLoader" at lib/csv.ts:3'],
+                      challenge: { stands: false, verdict: 'likely_false_positive', reason: 'The CSV loader the app uses loads it.', cites: [{ at: 'lib/csv.ts:3', quote: 'import { CSVLoader }' }] },
+                      defence: { concedes: true, reason: 'The import settles it.', cites: [] },
+                    },
+                  ],
+                  model: 'claude-opus-5-5',
+                  generated_at: '2026-12-08T09:00:00.000Z',
+                },
+              },
+              { location: 'src/a.ts:3', verdict: 'confirmed', reason: 'Not debated.' },
+            ],
+            priority: 'Low.',
+            effort: 'Small.',
+            steps: ['Keep it.'],
+            caveats: [],
+            model: 'claude-opus-5-5',
+            generated_at: '2026-12-08T08:00:00.000Z',
+          },
+        })}
+      />,
+    );
+    const debates = screen.getAllByTestId('debate');
+    expect(debates).toHaveLength(1);
+    const d = debates[0]!;
+    expect(d).toHaveTextContent('Debated: changed from unclear after 2 rounds that added code the first reading had not seen. The summary and plan above were written from the first reading.');
+    expect(d).toHaveTextContent('First reading (unclear): A loader may need it.');
+    expect(within(d).getByText('How it was debated')).toBeInTheDocument();
+    expect(d).toHaveTextContent('Looked up where “CSVLoader” appears.');
+    expect(d).toHaveTextContent('"CSVLoader" at lib/csv.ts:3');
+    expect(d).toHaveTextContent('Challenge: likely false positive. The CSV loader the app uses loads it.');
+    expect(d).toHaveTextContent('lib/csv.ts:3 “import { CSVLoader }”');
+    expect(d).toHaveTextContent('Answer: conceded. The import settles it.');
+  });
+
   it('shows where it ranks and its priority with the rule engine\'s numbers', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open score 0.25');

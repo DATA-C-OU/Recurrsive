@@ -11,8 +11,8 @@
 import { plural } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
-  LOCATIONS_SHOWN, priorityLine, projectLine,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
+  LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
 
@@ -99,7 +99,10 @@ function opportunity(o: ReportOpportunity): string[] {
     lines.push(`**Explanation** _(${EXPLANATION_ATTRIBUTION} Model: ${e.model}.)_`, '', `> ${e.summary}`, '');
     if (e.findings.length > 0) {
       lines.push(`Findings checked (${e.findings.length} of ${plural(o.locations.length, 'location')}, those whose code the model read):`, '');
-      for (const f of e.findings) lines.push(`- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`);
+      for (const f of e.findings) {
+        const debate = debateLine(f);
+        lines.push(`- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`);
+      }
       lines.push('');
     }
     lines.push(`Priority here: ${e.priority}`, '', `Effort here: ${e.effort}`, '');

@@ -76,10 +76,19 @@ export default function ArchitecturePage() {
           looks like noise here, and what drives the health index.
         </p>
         <p>
+          Before the brief, the readings where a wrong verdict costs most (a dismissal, an &ldquo;unclear&rdquo;, a confirmation of a
+          critical or high finding) are debated against more of the repository than the first reading saw. Each round adds code: first
+          the definitions of the names the code uses and the other places that name what the flagged line names (or that there are none),
+          then what the debaters ask to see. A challenger tries to prove the verdict wrong and the holder answers; a rule decides, not a
+          model: only arguments citing a line that was shown, with words copied from it, count; a conceded challenge changes the verdict,
+          two grounded readings that still disagree leave it unclear, and a failed exchange leaves the first reading. Each debated verdict
+          shows how it ended, its first reading and every round with the lines it cites.
+        </p>
+        <p>
           The model sees the rule&apos;s evidence, its locations, the code at up to six of them (the whole construct the rule found: a call with its arguments, a function, an import, a dependency&apos;s line), the rules&apos; numbers
-          and any impact measured in production, so that text is sent to the model provider (only files inside the checkout; a symbolic
-          link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
-          not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations and
+          and any impact measured in production, and in a debate the lines its lookups find, so that text is sent to the model provider
+          (only files inside the checkout; a symbolic link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
+          not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations, debates and
           briefs are reused while what they read is unchanged, so re-analysing does not ask the model again, and dropped once it changes;
           each analysis records how many were written, reused or failed, why each failure failed, and the tokens the model read and
           wrote.

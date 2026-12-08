@@ -13,7 +13,7 @@ import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { VERSION } from '@recurrsive/core';
+import { plural, VERSION } from '@recurrsive/core';
 import { analyzeProject, scoreFindings } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
@@ -178,8 +178,13 @@ describe('local tools on a real analysis', () => {
       likely_noise: [],
       health: 'The findings of the first opportunity carry the most health points here.',
     });
+    // the challenger of the debate lets every verdict stand
+    const challenge = (input: string) => JSON.stringify({
+      readings: [...input.matchAll(/^Location (\S+): current verdict (\w+)\./gm)].map((m) => ({ location: m[1], stands: true, verdict: m[2], reason: 'The evidence shown does not change it.', cites: [], look_for: [] })),
+    });
     const seen: string[] = [];
     const briefs: string[] = [];
+    const debates: string[] = [];
     const api = createHttpServer((req, res) => {
       let raw = '';
       req.on('data', (c: Buffer) => (raw += c.toString()));
@@ -187,9 +192,10 @@ describe('local tools on a real analysis', () => {
         const body = JSON.parse(raw) as { system?: string; messages: Array<{ content: string }> };
         const input = body.messages[0]!.content;
         const isBrief = String(body.system ?? '').startsWith('You brief');
-        (isBrief ? briefs : seen).push(input);
+        const isChallenge = String(body.system ?? '').startsWith('You check readings');
+        (isBrief ? briefs : isChallenge ? debates : seen).push(input);
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: isBrief ? brief(input) : answer(input) }],
+          id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: isBrief ? brief(input) : isChallenge ? challenge(input) : answer(input) }],
           stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
         }));
       });
@@ -202,8 +208,12 @@ describe('local tools on a real analysis', () => {
       expect(first.isError, first.text).toBe(false);
       const n = state.getAnalysisCache()!.opportunities.length;
       expect(first.text).toContain(`## Explanations\n\n${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
-      expect(first.text).toContain(`The model read ${(n + 1) * 10} tokens and wrote ${(n + 1) * 10}.`); // n explanations and the brief
+      // n explanations, a challenge for each opportunity whose verdicts were debated, and the brief
+      expect(first.text).toContain(`The model read ${(n + debates.length + 1) * 10} tokens and wrote ${(n + debates.length + 1) * 10}.`);
       expect(seen).toHaveLength(n);
+      const debated = state.getAnalysisCache()!.opportunities.flatMap((o) => (o.explanation?.findings ?? []).filter((f) => f.debate));
+      expect(state.getAnalysisCache()!.explanations!.debate).toMatchObject({ debated: debated.length, upheld: debated.length, changed: 0, disputed: 0, unresolved: 0 });
+      if (debated.length > 0) expect(first.text).toContain(`Debate: ${plural(debated.length, 'verdict')} debated against more of the code: ${debated.length} upheld, 0 changed, 0 disputed, 0 unresolved.`);
       expect(seen.some((c) => c.includes('Code at '))).toBe(true);
       const top = state.getAnalysisCache()!.opportunities[0]!;
       expect(first.text).toContain('## Brief');

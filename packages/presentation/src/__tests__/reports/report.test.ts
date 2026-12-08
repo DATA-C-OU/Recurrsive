@@ -9,7 +9,7 @@ import { OpportunitySchema, type Opportunity } from '@recurrsive/core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
-import { healthLine, priorityLine } from '../../reports/wording.js';
+import { debateRoundLines, debateSummary, healthLine, priorityLine } from '../../reports/wording.js';
 
 const FIXTURE = resolve(__dirname, '../../../../engine/src/__tests__/fixtures/sample-app');
 let run: AnalysisRun;
@@ -174,5 +174,61 @@ describe('the HTML report', () => {
     // Ten locations, then how many more
     expect(page).toContain('<li>and 2 more</li>');
     expect(generateReport(hostileInput, 'markdown')).toContain('- and 2 more');
+  });
+});
+
+describe('a debated verdict in the report', () => {
+  const debate = {
+    outcome: 'changed' as const,
+    first: { verdict: 'unclear' as const, reason: 'A loader may need it.' },
+    rounds: [
+      {
+        lookups: [{ kind: 'mentions' as const, term: 'csv-kit' }],
+        evidence: ['"csv-kit" at package-lock.json:12 (under packages › node_modules/loaders › peerDependencies)'],
+        challenge: { stands: true, verdict: 'unclear' as const, reason: 'A peer, but is the loader used?', cites: [] },
+      },
+      {
+        lookups: [{ kind: 'mentions' as const, term: 'CsvLoader' }, { kind: 'definition' as const, term: 'load' }],
+        evidence: ['"CsvLoader" at src/csv.ts:1', 'Definition of load (declaration) at src/csv.ts:2'],
+        challenge: { stands: false, verdict: 'likely_false_positive' as const, reason: 'src/csv.ts uses the loader that needs it.', cites: [{ at: 'src/csv.ts:1', quote: "import { CsvLoader } from 'loaders/csv'" }] },
+        defence: { concedes: true, reason: 'The import settles it.', cites: [] },
+      },
+    ],
+    model: 'claude-opus-5-5', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h',
+  };
+
+  it('says in every text format what the debate did to each verdict, and keeps the whole debate in JSON', () => {
+    const o = run.opportunities[0]!;
+    const debated: Opportunity = {
+      ...o,
+      explanation: {
+        summary: 'What is wrong here.', priority: 'As ranked.', effort: 'As estimated.', steps: ['Fix it.'], caveats: [],
+        findings: [{ location: 'src/csv.ts:1', verdict: 'likely_false_positive', reason: 'src/csv.ts uses the loader that needs it.', debate }],
+        model: 'claude-opus-5-5', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h',
+      },
+    };
+    const sentence = 'Debated: changed from unclear after 2 rounds that added code the first reading had not seen (the summary and plan were written from the first reading).';
+    const reportInput = input(run, { opportunities: [debated, ...run.opportunities.slice(1)] });
+    expect(generateReport(reportInput, 'markdown')).toContain(`- likely false positive: \`src/csv.ts:1\`: src/csv.ts uses the loader that needs it. _${sentence}_`);
+    expect(generateReport(reportInput, 'html')).toContain(`<em>${html(sentence)}</em>`);
+    const json = JSON.parse(generateReport(reportInput, 'json'));
+    expect(json.opportunities.open.find((x: { id: string }) => x.id === o.id).explanation.findings[0].debate).toEqual(debate);
+  });
+
+  it('reads each round as what was looked up, what the challenger said and how it was answered', () => {
+    expect(debateRoundLines(debate)).toEqual([
+      'Round 1: looked up where "csv-kit" appears; shown: "csv-kit" at package-lock.json:12 (under packages › node_modules/loaders › peerDependencies).',
+      '  Challenge: the verdict stands. A peer, but is the loader used?',
+      'Round 2: looked up where "CsvLoader" appears, the definition of load; shown: "CsvLoader" at src/csv.ts:1; Definition of load (declaration) at src/csv.ts:2.',
+      `  Challenge: likely false positive. src/csv.ts uses the loader that needs it. (cites src/csv.ts:1 "import { CsvLoader } from 'loaders/csv'")`,
+      '  Answer: conceded. The import settles it.',
+    ]);
+  });
+
+  it('sums up the debate step of a run, and says nothing when it debated nothing', () => {
+    expect(debateSummary({ debated: 11, reused: 2, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 1 }))
+      .toBe('Debate: 11 verdicts debated against more of the code: 4 upheld, 7 changed, 0 disputed, 0 unresolved; 2 kept from an earlier run (the same reading and evidence); 1 dropped because the code they cited changed.');
+    expect(debateSummary({ debated: 0, reused: 0, upheld: 0, changed: 0, disputed: 0, unresolved: 0, stale_dropped: 0 })).toBeNull();
+    expect(debateSummary(undefined)).toBeNull();
   });
 });

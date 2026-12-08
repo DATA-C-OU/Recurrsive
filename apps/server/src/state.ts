@@ -13,8 +13,8 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { briefProject, briefStillStands, createLLMAdapter, explainOpportunities, defaultLLMModel, readSourceExcerpt, withoutStaleExplanations } from '@recurrsive/reasoning';
-import type { BriefSource, LLMAdapter } from '@recurrsive/reasoning';
+import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
+import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
 import { analyzeProject, describeCoverage, healthIndex, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
@@ -45,22 +45,6 @@ import { assertPublicUrl } from './security/outbound.js';
 const execFileAsync = promisify(execFile);
 
 const logger = createLogger({ context: { component: 'server:state' } });
-
-/** The model the server is configured with (RECURRSIVE_LLM_*), or null when no key is set. */
-function configuredModel(): { adapter: LLMAdapter; model: string } | null {
-  const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-  if (!apiKey) return null;
-  const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-  const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
-  const adapter = createLLMAdapter({
-    llm_provider: provider,
-    llm_model: model,
-    llm_api_key: apiKey,
-    ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-    temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
-  });
-  return { adapter, model };
-}
 
 // ---------------------------------------------------------------------------
 // Persistent history helpers (backed by the KV store → PostgreSQL)
@@ -115,30 +99,8 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
-/** What the explanation (reasoning) step of a run did. */
-export interface ExplanationOutcome {
-  /** Whether the run asked for explanations (the request, or the analysis default). */
-  requested: boolean;
-  /** Open opportunities the step covered (every one: decided opportunities are not asked about again). */
-  considered: number;
-  /** Written by the model in this run. */
-  explained: number;
-  /** Kept from an earlier run: the same input, so the model was not asked again. */
-  reused: number;
-  failed: number;
-  /** Explanations dropped because what they described changed. */
-  stale_dropped: number;
-  /** The model that answered. */
-  model?: string;
-  /** Why the step did not run, or the first failure. */
-  error?: string;
-  /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
-  failures?: Array<{ opportunity_id: string; error: string }>;
-  /** Tokens the model was sent and wrote in this run, explanations and brief together (none when everything was reused). */
-  usage?: { input_tokens: number; output_tokens: number };
-  /** What happened to the analysis brief (requested runs only); `none` when no opportunity was open. */
-  brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
-}
+/** What the reasoning step of a run did: explanations, the debate on their verdicts, the brief. */
+export type ExplanationOutcome = ReasoningRecord;
 
 interface AnalysisRun {
   /** Unique run identifier. */
@@ -517,88 +479,41 @@ export class ServerState {
   }
 
   /**
-   * The explanation step. Explanations whose input changed are dropped on
-   * every run (they may describe code that is gone); when explanations are
-   * asked for, every open opportunity is explained, reusing those whose input
-   * is unchanged. Requires RECURRSIVE_LLM_API_KEY; without it the analysis
-   * still completes and the run records why no explanations were written.
+   * The reasoning step (one for every surface, `reasonOverAnalysis`): what
+   * the model wrote for code or evidence that changed is dropped on every
+   * run; when the run asks for it, every open opportunity is explained, its
+   * verdicts are debated against more of the repository, and the analysis is
+   * briefed, reusing what still stands. Requires RECURRSIVE_LLM_API_KEY;
+   * without it the analysis still completes and the run records why nothing
+   * was written. A failure never fails the analysis.
    */
-  private async explainOpportunities(opportunities: Opportunity[], requested: boolean): Promise<Opportunity[]> {
-    const root = this.projectPath!;
-    const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
-    const fresh = withoutStaleExplanations(opportunities, excerpt);
-    const base = { requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: fresh.dropped };
-    if (!requested) {
-      this.lastExplanation = base;
-      return fresh.opportunities;
-    }
-    const llm = configuredModel();
-    if (!llm) {
-      this.lastExplanation = { ...base, error: 'RECURRSIVE_LLM_API_KEY is not set' };
-      logger.warn('Explanations requested but RECURRSIVE_LLM_API_KEY is not set');
-      return fresh.opportunities;
-    }
-    const { adapter, model } = llm;
-    const open = (o: Opportunity) => !CLOSED_STATUSES.has(o.status);
-    const total = fresh.opportunities.filter(open).length;
-    this.updateStatus('reasoning', 80, `Explaining ${total} open ${total === 1 ? 'opportunity' : 'opportunities'}…`);
-    const result = await explainOpportunities(fresh.opportunities, adapter, {
-      select: open,
-      model,
-      excerpt,
-      onProgress: (done, of) => {
-        const detail = `Explained ${done} of ${plural(of, 'open opportunity', 'open opportunities')}`;
-        this.updateStatus('reasoning', 80 + Math.round((12 * done) / Math.max(1, of)), `${detail}…`);
-        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
-      },
-    });
-    this.lastExplanation = {
-      ...base,
-      considered: total,
-      explained: result.explained,
-      reused: result.reused,
-      failed: result.failed.length,
-      ...(result.model ? { model: result.model } : {}),
-      ...(result.failed[0] ? { error: result.failed[0].error } : {}),
-      ...(result.failed.length > 0 ? { failures: result.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
-      ...(result.usage.prompt_tokens + result.usage.completion_tokens > 0
-        ? { usage: { input_tokens: result.usage.prompt_tokens, output_tokens: result.usage.completion_tokens } }
-        : {}),
+  private async reason(
+    opportunities: Opportunity[],
+    facts: ProjectFacts,
+    brief: Omit<BriefSource, 'opportunities'>,
+    previousBrief: ProjectBrief | undefined,
+    requested: boolean,
+  ): Promise<{ opportunities: Opportunity[]; brief?: ProjectBrief }> {
+    const progress = (stage: 'explaining' | 'debating' | 'briefing', done: number, of: number) => {
+      const [detail, from, span] = stage === 'explaining'
+        ? [`Explained ${done} of ${plural(of, 'open opportunity', 'open opportunities')}`, 80, 10]
+        : stage === 'debating'
+          ? [`Debating verdicts against more of the code: ${done} of ${plural(of, 'opportunity', 'opportunities')} done`, 90, 3]
+          : ['Writing the brief of this analysis', 93, 0];
+      this.updateStatus('reasoning', from + Math.round((span * done) / Math.max(1, of)), `${detail}…`);
+      this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
     };
-    for (const f of result.failed) logger.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
-    logger.info(
-      `Explanations: ${result.explained} written, ${result.reused} reused, ${result.failed.length} failed, ${fresh.dropped} stale dropped ` +
-      `(${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`,
+    const llm = requested ? llmFromEnvironment() : null;
+    if (llm) {
+      const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
+      this.updateStatus('reasoning', 80, `Explaining ${plural(open, 'open opportunity', 'open opportunities')}…`);
+    }
+    const result = await reasonOverAnalysis(
+      { root: this.projectPath!, facts, opportunities, brief, ...(previousBrief ? { previousBrief } : {}) },
+      { requested, llm, onProgress: progress, log: { info: (m) => logger.info(m), warn: (m) => logger.warn(m) } },
     );
-    return result.opportunities;
-  }
-
-  /**
-   * The brief step, after the explanations: the model reads the ranked open
-   * opportunities, their explanations and the health index together. With
-   * the step asked for, the brief is written, or reused while its input is
-   * unchanged; without it, the previous brief is kept only while it still
-   * describes this analysis. A failure never fails the analysis: the run
-   * records why.
-   */
-  private async briefAnalysis(source: BriefSource, previous: ProjectBrief | undefined, requested: boolean): Promise<ProjectBrief | undefined> {
-    const llm = requested ? configuredModel() : null;
-    if (!llm) return previous && briefStillStands(previous, source) ? previous : undefined;
-    this.updateStatus('reasoning', 93, 'Writing the brief of this analysis…');
-    const result = await briefProject(source, llm.adapter, { model: llm.model, ...(previous ? { previous } : {}) });
-    const status = result.brief ? (result.reused ? 'reused' : 'written') : result.error === 'no open opportunity to brief' ? 'none' : 'failed';
-    const spent = result.usage.prompt_tokens + result.usage.completion_tokens;
-    const before = this.lastExplanation.usage;
-    this.lastExplanation = {
-      ...this.lastExplanation,
-      brief: { status, ...(status === 'failed' && result.error ? { error: result.error } : {}) },
-      ...(spent > 0
-        ? { usage: { input_tokens: (before?.input_tokens ?? 0) + result.usage.prompt_tokens, output_tokens: (before?.output_tokens ?? 0) + result.usage.completion_tokens } }
-        : {}),
-    };
-    if (status === 'failed') logger.warn(`Brief failed: ${result.error}`);
-    else logger.info(`Brief ${status} (${result.usage.prompt_tokens} input and ${result.usage.completion_tokens} output tokens)`);
-    return result.brief ?? undefined;
+    this.lastExplanation = result.record;
+    return { opportunities: result.opportunities, ...(result.brief ? { brief: result.brief } : {}) };
   }
 
   /**
@@ -735,12 +650,12 @@ export class ServerState {
       }
       await store.trim('outcomes', 10_000);
       const ranked = rankOpportunities(reconciled.opportunities);
-      const opportunities: Opportunity[] = await this.explainOpportunities(ranked, includeReasoning ?? false);
       const index = healthIndex(run.findings, run.coverage);
-      const brief = await this.briefAnalysis(
+      const { opportunities, brief } = await this.reason(
+        ranked,
+        run.facts,
         {
           project: run.facts.name,
-          opportunities,
           findings: run.findings,
           health: {
             overall: index.overall,

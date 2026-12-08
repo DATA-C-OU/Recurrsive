@@ -141,8 +141,8 @@ of 95 `unclear` and none that differed. Rules therefore point at the line that
 holds the evidence (the import that joins a cycle, the line that declares a
 dependency), not at line 1 of a file.
 
-Excerpts come from `readSourceExcerpt`, which reads only regular files inside
-the checkout and never follows a symbolic link (the engine's inventory does not
+Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
+only regular files inside the checkout and never follows a symbolic link (the engine's inventory does not
 follow them either, and server clones check them out as plain files), and are
 sent to the provider with the rest. Claude is called through the official SDK
 (`claude-opus-5-5` by default, explicit effort, no sampling parameters), with
@@ -163,17 +163,46 @@ opportunity, the brief's status, and the tokens the model read and wrote). An
 open opportunity without an explanation says why on its page. Nothing else
 depends on it.
 
-**Measured and not adopted (2026-12-08).** Two ways of making the model argue
-with itself were run with the real model and left out, with their numbers in
-`docs/ROADMAP.md`. A debate between model personas over free-form hypotheses
-(the design of July 2026, run on one repository): 33 minutes, 231 calls and
-about 25 times the cost of the reading above, to produce essays whose claims
-its own challengers then took apart; the pipeline here does not make such
-claims in the first place, because numbers come from rules and a figure the
-evidence does not contain is rejected. And a second pass in which the model
-challenges each verdict of the first and the first defends: it disputed 3 of
-90 verdicts, every one because too little code had been shown, and none of 95
-once the whole construct was shown, for a third more cost.
+**Debate on verdicts (`debate.ts`, `context.ts`).** A verdict is the
+reading most worth checking when a wrong one costs the most: a dismissal
+(a real problem ignored), an "unclear" (the first reading could not tell) and
+a confirmation of a critical or high finding (the costliest work for
+nothing). Those, at most 24 per analysis in rank order, are debated against
+more of the repository than their first reading saw. A round is worth having
+only when it adds evidence: asking again about the same lines was measured to
+change nothing (0 of 95 verdicts), and the July debate, whose rounds re-argued
+the same context and averaged the models' own confidence, moved numbers
+without changing a conclusion. So each round shows code the earlier ones had
+not: the first, chosen by rule, the definitions of the names the construct
+uses, resolved as the language does (a declaration the line can see in its
+own file, then the module a named import brings it from; a member or a
+common name is not guessed), and every other place that names a text the line
+names (a package, a route, a key), spread over code, tests, configuration,
+lockfiles and docs, with where each line sits (its function, or its keys in
+a JSON or YAML document) and saying so when there is none, since an absence
+is evidence; later rounds answer the lookups the debaters ask for (the
+definition of a name, or every place a text appears). A challenger tries to
+prove the verdict wrong from that evidence, and when it proposes another
+verdict the holder answers.
+
+The judge is a rule, not a model. A citation names a line that was shown
+(`path:line`) and words copied from it, checked mechanically; an objection
+without one does not count, a defence without one counts as conceding (each
+after one more try, told why). A conceded challenge changes the verdict; two
+grounded readings that still disagree when nothing new can be shown leave it
+"unclear" (disputed) with both arguments; an exchange that fails leaves the
+first reading (unresolved, held again by the next run), never counted as
+agreement. Every debate keeps its first reading and its rounds, and the
+SHA-256 of everything it was shown: a later run asks its lookups again and
+keeps the debate while the evidence is the same, and drops it, restoring the
+first reading, once the code it read changes. No number, rank or severity is
+touched. Measured with the real model (2026-12-08, `docs/ROADMAP.md`): on
+chatbot-ui all 7 "unclear" readings were settled, each right against the code
+and the same in a second run; on WeRhythm 16 verdicts were upheld.
+
+Explanations, the debate and the brief are one step for every surface
+(`reasonOverAnalysis` in `step.ts`), run by the server and by MCP, with one
+run record.
 
 ## Server (`apps/server`)
 

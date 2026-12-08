@@ -6,6 +6,7 @@
  */
 
 import { plural } from '@recurrsive/core';
+import type { FindingDebate, FindingReading, FindingVerdict } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 
 /** "owner/repo · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z" */
@@ -79,3 +80,63 @@ export const LOCATIONS_SHOWN = 10;
 /** Who wrote a brief or an explanation, and what it may not change. */
 export const BRIEF_ATTRIBUTION = "Written by a language model from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank.";
 export const EXPLANATION_ATTRIBUTION = 'Written by a language model from the evidence and the code at the locations it read. It changes no number, rank, effort or impact.';
+
+/** How a verdict reads in a sentence. */
+export function verdictWords(v: FindingVerdict): string {
+  return v === 'likely_false_positive' ? 'likely false positive' : v;
+}
+
+/** "confirmed: `src/a.ts:12`: why" */
+export function readingLine(f: FindingReading): string {
+  return `${verdictWords(f.verdict)}: \`${f.location}\`: ${f.reason}`;
+}
+
+/**
+ * What its debate did to a reading, in one sentence; null when it was not
+ * debated. A changed or disputed verdict says that the explanation around it
+ * was written from the first reading.
+ */
+export function debateLine(f: FindingReading): string | null {
+  const d = f.debate;
+  if (!d) return null;
+  const rounds = `${plural(d.rounds.length, 'round')} that added code the first reading had not seen`;
+  switch (d.outcome) {
+    case 'upheld':
+      return `Debated: upheld after ${rounds}.`;
+    case 'changed':
+      return `Debated: changed from ${verdictWords(d.first.verdict)} after ${rounds} (the summary and plan were written from the first reading).`;
+    case 'disputed':
+      return `Debated: disputed after ${rounds}; the first reading found it ${verdictWords(d.first.verdict)} (the summary and plan were written from it).`;
+    case 'unresolved':
+      return `Debate unresolved${d.error ? ` (${d.error})` : ''}: the first reading stands.`;
+  }
+}
+
+/** The rounds of a debate, one line each: what was looked up, the challenge and its answer, with the lines they cite. */
+export function debateRoundLines(d: FindingDebate): string[] {
+  const cites = (c: ReadonlyArray<{ at: string; quote: string }>) => (c.length > 0 ? ` (cites ${c.map((x) => `${x.at} "${x.quote}"`).join('; ')})` : '');
+  return d.rounds.flatMap((r, i) => [
+    `Round ${i + 1}: looked up ${r.lookups.map((l) => (l.kind === 'definition' ? `the definition of ${l.term}` : `where "${l.term}" appears`)).join(', ')}; shown: ${r.evidence.join('; ')}.`,
+    ...(r.challenge
+      ? [r.challenge.stands
+        ? `  Challenge: the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. ${r.challenge.reason}${cites(r.challenge.cites)}`
+        : `  Challenge: ${verdictWords(r.challenge.verdict)}. ${r.challenge.reason}${cites(r.challenge.cites)}`]
+      : ['  The exchange failed.']),
+    ...(r.defence
+      ? [`  Answer: ${r.defence.concedes ? (r.defence.ungrounded ? 'held without citing a line shown, which counts as conceding' : 'conceded') : 'held'}. ${r.defence.reason}${cites(r.defence.cites)}`]
+      : []),
+  ]);
+}
+
+/** What the debate step of a run did, in one sentence; null when it debated nothing and dropped nothing. */
+export function debateSummary(d: { debated: number; reused: number; upheld: number; changed: number; disputed: number; unresolved: number; stale_dropped: number; error?: string } | undefined): string | null {
+  if (!d || d.debated + d.reused + d.stale_dropped === 0) return null;
+  const parts = [
+    d.debated > 0
+      ? `${plural(d.debated, 'verdict')} debated against more of the code: ${d.upheld} upheld, ${d.changed} changed, ${d.disputed} disputed, ${d.unresolved} unresolved`
+      : 'no verdict debated',
+    d.reused > 0 ? `${d.reused} kept from an earlier run (the same reading and evidence)` : null,
+    d.stale_dropped > 0 ? `${d.stale_dropped} dropped because the code they cited changed` : null,
+  ].filter((x): x is string => x !== null);
+  return `Debate: ${parts.join('; ')}.${d.error ? ` First failure: ${d.error}` : ''}`;
+}

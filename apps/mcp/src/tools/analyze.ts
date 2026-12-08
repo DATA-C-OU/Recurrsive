@@ -29,7 +29,7 @@ import {
   EntityTypeSchema, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { buildReport } from '@recurrsive/presentation';
+import { buildReport, debateLine, debateRoundLines, debateSummary, readingLine } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
 
@@ -115,6 +115,7 @@ export function registerAnalyzeTools(server: McpServer): void {
       `${e.explained} written${e.model ? ` by ${e.model}` : ''}, ${e.reused} reused (unchanged since they were written), ${e.failed} failed, of ${e.considered} open ${e.considered === 1 ? 'opportunity' : 'opportunities'}.`,
       ...(e.usage ? [`The model read ${plural(e.usage.input_tokens, 'token')} and wrote ${e.usage.output_tokens}.`] : []),
       ...(e.error ? [`First failure: ${e.error}`] : []),
+      ...[debateSummary(e.debate)].filter((x): x is string => x !== null),
       ...(e.brief?.status === 'failed' ? [`The brief was not written: ${e.brief.error ?? 'no reason given'}.`] : []),
       'Read one with get_opportunity_detail.',
     ];
@@ -583,7 +584,10 @@ export function registerAnalyzeTools(server: McpServer): void {
             '',
             ...(opp.explanation.findings.length > 0
               ? [`**Findings checked** (${opp.explanation.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`, '',
-                ...opp.explanation.findings.map((f) => `- ${f.verdict.replace(/_/g, ' ')}: \`${f.location}\`: ${f.reason}`), '']
+                ...opp.explanation.findings.flatMap((f) => {
+                  const debate = debateLine(f);
+                  return [`- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`, ...(f.debate ? debateRoundLines(f.debate).map((l) => `  ${l}`) : [])];
+                }), '']
               : []),
             `**Priority here:** ${opp.explanation.priority}`,
             '',
