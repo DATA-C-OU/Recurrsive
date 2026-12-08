@@ -12,7 +12,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HistoryFact } from '@recurrsive/core';
-import { historyOf, isBot, isFix, readHistory, shownSubject } from '../history.js';
+import { historyOf, isAutomated, isFix, readHistory, shownSubject } from '../history.js';
 
 let repo = '';
 let history: HistoryFact | undefined;
@@ -177,9 +177,21 @@ describe('what history says about fixes and people', () => {
     ]) expect(isFix(subject), subject).toBe(false);
   });
 
-  it('tells automated accounts from people by their email', () => {
-    for (const email of ['49699333+dependabot[bot]@users.noreply.github.com', '29139614+renovate[bot]@users.noreply.github.com', 'bot@renovateapp.com', 'release-bot@example.com']) expect(isBot(email), email).toBe(true);
-    for (const email of ['ana@example.com', 'abbott@example.com', 'robot.dev@example.com', '12345+ana@users.noreply.github.com']) expect(isBot(email), email).toBe(false);
+  it('tells automated accounts from people by their address and name', () => {
+    for (const email of [
+      '49699333+dependabot[bot]@users.noreply.github.com', '29139614+renovate[bot]@users.noreply.github.com', 'bot@renovateapp.com', 'release-bot@example.com',
+      // an address nobody reads is not a person's: what coding agents commit from
+      'noreply@vendor.example', 'no-reply@example.com', 'NoReply@example.com', 'donotreply@example.com', 'do-not-reply@example.com', 'noreply+agent@example.com',
+    ]) expect(isAutomated(email), email).toBe(true);
+    for (const email of [
+      'ana@example.com', 'abbott@example.com', 'robot.dev@example.com',
+      // GitHub's privacy address: the domain says no-reply, the account is a person's
+      '12345+ana@users.noreply.github.com',
+      'noreplying@example.com', 'ana.noreply@example.com',
+    ]) expect(isAutomated(email), email).toBe(false);
+    // an app account is one by its name, whatever address it commits from
+    expect(isAutomated('ops@example.com', 'release-please[bot]')).toBe(true);
+    expect(isAutomated('ops@example.com', 'Ana')).toBe(false);
   });
 
   it('does not count a mass edit as a fix of each file it changed', () => {
@@ -232,18 +244,26 @@ describe('what history says about fixes and people', () => {
       }
       write('src/c.ts', 'c');
       save('feat: c', 'Cy', 'cy@example.com', 20);
+      // a coding agent writes src/d.ts: twelve commits from an address nobody reads, two from a plain one under the same name
+      for (let i = 0; i < 14; i++) {
+        write('src/d.ts', `d${i}`);
+        save(`feat: d step ${i}`, 'Agent', i < 12 ? 'noreply@vendor.example' : 'agent@vendor.example', 100 - i);
+      }
       // HEAD is ben's last commit time: make it the newest
       write('src/b.ts', 'b-last');
       save('feat: b last', 'Ben', 'ben@example.com', 0);
       const present = new Set(execFileSync('git', ['-C', dir, 'ls-files']).toString().split('\n').filter(Boolean));
       const h = await readHistory(dir, present);
-      expect(h).toMatchObject({ authors: 3, regularAuthors: 2, fixes: 4 }); // ana, ben, cy; ana and ben regular; the bot is nobody
-      expect(h!.window.commits).toBe(26);
+      expect(h).toMatchObject({ authors: 3, regularAuthors: 2, fixes: 4 }); // ana, ben, cy; ana and ben regular; the bot and the agent are nobody
+      expect(h!.window.commits).toBe(40);
       // src/a.ts: 15 commits (11 ana, 1 ben, 3 bot); of the 12 people made, ana made 11
       expect(h!.files['src/a.ts']).toMatchObject({ commits: 15, fixes: 4, authors: 2, mainAuthorShare: 0.92, mainAuthorLastActive: new Date((HEAD_TIME - 200 * DAY) * 1000).toISOString() });
       expect(h!.files['src/b.ts']).toMatchObject({ commits: 11, fixes: 0, authors: 1, mainAuthorShare: 1, mainAuthorLastActive: new Date(HEAD_TIME * 1000).toISOString() });
       // only a bot changed it: no person knows it by its history
       expect(h!.files['package.json']).toMatchObject({ commits: 3, authors: 0, mainAuthorShare: 0 });
+      // only an agent changed it, under both its addresses: fourteen changes, and no person who made one
+      expect(h!.files['src/d.ts']).toMatchObject({ commits: 14, authors: 0, automatedCommits: 14, mainAuthorShare: 0 });
+      expect(h!.files['src/a.ts']).toMatchObject({ commits: 15, authors: 2, automatedCommits: 3 });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

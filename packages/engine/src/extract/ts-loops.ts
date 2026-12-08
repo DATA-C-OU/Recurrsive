@@ -31,6 +31,27 @@ function connectionParameters(loop: ts.Node): Set<string> {
 }
 
 /**
+ * The names of what an awaited call is made on and given: a connection is
+ * one whether a variable holds it (`tx.insert(…)`, `save(tx, row)`) or a
+ * property does (`ctx.db.insert(…)`, `save(this.tx, row)`).
+ */
+function handedNames(call: ts.CallExpression): string[] {
+  const names: string[] = [];
+  const held = (e: ts.Expression): void => {
+    if (ts.isIdentifier(e)) names.push(e.text);
+    else if (ts.isPropertyAccessExpression(e)) names.push(e.name.text);
+  };
+  // what the call is made on, through every step of its chain: `ctx.db.selectFrom('x').execute()` is made on `ctx`, through `db`
+  let on: ts.Expression = call.expression;
+  while (ts.isPropertyAccessExpression(on) || ts.isCallExpression(on)) {
+    on = on.expression;
+    if (!ts.isCallExpression(on)) held(on);
+  }
+  call.arguments.forEach(held);
+  return names;
+}
+
+/**
  * True when no iteration depends on the previous one: the body has no
  * break/return/continue, assigns no variable declared outside the loop and
  * changes no outer collection in place (array `.push` of results is
@@ -69,9 +90,7 @@ export function iterationsIndependent(loop: ts.IterationStatement): boolean {
     if (ts.isAwaitExpression(n) && ts.isCallExpression(n.expression)) {
       const call = n.expression;
       if (BATCHING.test(call.expression.getText())) independent = false;
-      const receiver = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression.expression) : undefined;
-      const handed = [receiver, ...call.arguments.map((a) => (ts.isIdentifier(a) ? a.text : undefined))].filter((x): x is string => !!x);
-      if (handed.some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) independent = false;
+      if (handedNames(call).some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) independent = false;
     }
     ts.forEachChild(n, check);
   };

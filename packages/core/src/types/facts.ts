@@ -454,6 +454,8 @@ export interface FileHistory {
   changes: number[];
   /** Distinct people among the authors of those commits (automated accounts left out); who they are is never kept. */
   authors: number;
+  /** Those of its commits that automated accounts made (bots, coding agents): changes like any other, by nobody who knows the code. */
+  automatedCommits: number;
   /** Share of the commits people made on it by the person with the most of them, 0–1 (0 when only bots changed it). */
   mainAuthorShare: number;
   /** When that author last committed anything in the window (ISO): whether who knows the file is still around. Who they are is never kept. */

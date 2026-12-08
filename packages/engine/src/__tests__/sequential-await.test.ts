@@ -51,6 +51,19 @@ beforeAll(async () => {
     'export async function removeFiles(db: string) {',
     "  for (const suffix of ['', '-wal', '-shm']) await fetchUser(db + suffix);", // 29: three items written out
     '}',
+    'declare const ctx: { db: { insert(row: string): { execute(): Promise<void> } }; mail: { send(to: string): Promise<void> } };',
+    'export async function connectionHeldByAContext(rows: string[]) {',
+    '  for (const r of rows) await ctx.db.insert(r).execute();', // 33: the same connection, held by a property
+    '}',
+    'export async function connectionHandedAsAProperty(rows: string[]) {',
+    '  for (const r of rows) await save(ctx.db, r);', // 36: and handed on as one
+    '}',
+    'export async function throughAContextWithoutOne(people: string[]) {',
+    '  for (const p of people) await ctx.mail.send(p);', // 39: flagged, nothing here is a connection
+    '}',
+    'export async function typedList(a: string, b: string) {',
+    '  for (const [id, kind] of [[a, "x"], [b, "y"]] as const) await fetchUser(id + kind);', // 42: two items written out, typed
+    '}',
   ].join('\n'));
   const facts = await extractFacts(dir);
   flagged = facts.performance.filter((p) => p.kind === 'await_in_loop').map((p) => p.loc.line).sort((a, b) => a - b);
@@ -64,6 +77,11 @@ describe('sequential awaits in a loop', () => {
   });
 
   it('leaves loops whose iterations depend on each other (one connection, a transaction, an outer set), that batch already, or that run over a few written-out items', () => {
-    expect(flagged).toEqual([7]);
+    expect(flagged).toEqual([7, 39]);
+  });
+
+  it('knows a connection whether a variable or a property holds it, and a written-out list however it is typed', () => {
+    for (const line of [33, 36, 42]) expect(flagged, `line ${line}`).not.toContain(line);
+    expect(flagged).toContain(39);
   });
 });

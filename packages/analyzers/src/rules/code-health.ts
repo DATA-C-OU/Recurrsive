@@ -109,28 +109,81 @@ function isRuntimeEdge(imp: ProjectFacts['imports'][number], ix: FactIndex): imp
 }
 
 /**
- * Where each module of a cycle joins it: its first import of another module
- * of the cycle (the statement to move or invert), or the file when none is
- * recorded.
+ * Where a component's cycles are made: first the imports of the cycle shown
+ * (each module's import of the next: the statements to move or invert), then
+ * every other module's first import of another module of the component, or
+ * the file when none is recorded.
  */
-export function cycleLocations(facts: ProjectFacts, ix: FactIndex, cycle: readonly string[]): FactLocation[] {
-  const members = new Set(cycle);
+export function cycleLocations(facts: ProjectFacts, ix: FactIndex, component: readonly string[], shown: readonly string[] = []): FactLocation[] {
+  const members = new Set(component);
+  const next = new Map(shown.map((module, i) => [module, shown[(i + 1) % shown.length]!]));
   const first = new Map<string, FactLocation>();
+  const step = new Map<string, FactLocation>();
+  const earlier = (kept: FactLocation | undefined, loc: FactLocation): FactLocation => (!kept || loc.line < kept.line ? loc : kept);
   for (const imp of facts.imports) {
     if (!members.has(imp.file) || !isRuntimeEdge(imp, ix) || !members.has(imp.resolved)) continue;
-    const seen = first.get(imp.file);
-    if (!seen || imp.loc.line < seen.line) first.set(imp.file, imp.loc);
+    first.set(imp.file, earlier(first.get(imp.file), imp.loc));
+    if (next.get(imp.file) === imp.resolved) step.set(imp.file, earlier(step.get(imp.file), imp.loc));
   }
-  return cycle.map((f) => first.get(f) ?? fileLoc(f));
+  return [
+    ...shown.map((module) => step.get(module) ?? fileLoc(module)),
+    ...component.filter((module) => !next.has(module)).map((module) => first.get(module) ?? fileLoc(module)),
+  ];
 }
 
-/** Strongly connected components of the runtime import graph (Tarjan). */
-export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
+/** The runtime import graph: each module and the modules it imports. */
+function runtimeImports(facts: ProjectFacts, ix: FactIndex): Map<string, Set<string>> {
   const graph = new Map<string, Set<string>>();
   for (const imp of facts.imports) {
     if (!isRuntimeEdge(imp, ix)) continue;
     graph.set(imp.file, (graph.get(imp.file) ?? new Set()).add(imp.resolved));
   }
+  return graph;
+}
+
+/**
+ * The shortest closed path of imports among a component's modules: the
+ * modules it passes through, the last importing the first. Every step is an
+ * import that exists, which the list of a component's members does not say:
+ * they reach each other, not necessarily in the order they are listed. Of
+ * several shortest, the first by name.
+ */
+function shortestCycle(graph: ReadonlyMap<string, ReadonlySet<string>>, component: readonly string[]): string[] {
+  const members = new Set(component);
+  let best: string[] = [];
+  for (const start of [...component].sort()) {
+    // breadth-first from `start` until an import leads back to it
+    const cameFrom = new Map<string, string>();
+    const queue = [start];
+    let last: string | undefined;
+    for (let i = 0; i < queue.length && last === undefined; i++) {
+      const at = queue[i]!;
+      for (const to of [...(graph.get(at) ?? [])].filter((module) => members.has(module)).sort()) {
+        if (to === start) {
+          last = at;
+          break;
+        }
+        if (!cameFrom.has(to)) {
+          cameFrom.set(to, at);
+          queue.push(to);
+        }
+      }
+    }
+    if (last === undefined) continue;
+    const path = [last];
+    while (path[0] !== start) path.unshift(cameFrom.get(path[0]!)!);
+    if (best.length === 0 || path.length < best.length) best = path;
+    if (best.length === 2) break; // two modules importing each other: none is shorter
+  }
+  return best;
+}
+
+/** Strongly connected components of the runtime import graph (Tarjan). */
+export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
+  return stronglyConnected(runtimeImports(facts, ix));
+}
+
+function stronglyConnected(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   let counter = 0;
   const index = new Map<string, number>();
   const low = new Map<string, number>();
@@ -234,6 +287,32 @@ function sinceText(history: NonNullable<ProjectFacts['history']>): string {
   return `in the ${days === 365 ? 'year' : plural(days, 'day')} before the analysed commit`;
 }
 
+/**
+ * Who made a file's commits, as far as it is known: how many people, and
+ * whether automated accounts (bots, coding agents) made some or all of them.
+ * A count of authors alone would call an agent's work nobody's, or a person's.
+ */
+function byWhom(file: { commits: number; authors: number; automatedCommits: number }): string {
+  if (file.automatedCommits === 0) return `by ${plural(file.authors, 'author')}`;
+  if (file.authors === 0) return file.commits === 1 ? 'made by an automated account' : 'all made by automated accounts';
+  return `by ${plural(file.authors, 'author')} and, for ${file.automatedCommits} of them, automated accounts`;
+}
+
+/** How many modules of a cycle a sentence walks through; a longer one is cut, and says so. */
+const CYCLE_SHOWN = 8;
+
+/**
+ * What a component of the import graph is, said with a path a reader can
+ * follow: each arrow is an import that exists. A component that is more than
+ * one ring is named by its size and its shortest cycle.
+ */
+function cycleMessage(component: readonly string[], cycle: readonly string[]): string {
+  const walked = cycle.length > CYCLE_SHOWN ? `${cycle.slice(0, CYCLE_SHOWN).join(' → ')} → … → ${cycle[0]}` : [...cycle, cycle[0]].join(' → ');
+  return cycle.length === component.length
+    ? `${component.length} modules import each other in a cycle: ${walked}.`
+    : `${component.length} modules reach each other through imports. The shortest cycle among them: ${walked}.`;
+}
+
 /** How many of a module's exports a sentence about the whole module names; the rest are counted. */
 const MODULE_EXPORTS_SHOWN = 6;
 
@@ -244,18 +323,24 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'medium',
     precision: 0.95,
-    basis: 'Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded)',
+    basis: 'Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded); each is described by the shortest cycle among its modules, every step of it an import that exists',
     rationale: 'Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.',
     fix: 'Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).',
     effort: { baseHours: 2, perOccurrenceHours: 0.5 },
-    check: (facts, ix) => importCycles(facts, ix).map((comp) => ({
-      key: comp.join('|'),
-      message: `${comp.length} modules import each other in a cycle: ${comp.slice(0, 8).join(' → ')}${comp.length > 8 ? ' → …' : ''}.`,
-      locations: cycleLocations(facts, ix, comp),
-      severity: comp.length >= 10 ? 'high' : 'medium',
-      problems: 1, // one cycle to break, however many imports form it
-      data: { modules: comp },
-    })),
+    check: (facts, ix) => {
+      const graph = runtimeImports(facts, ix);
+      return stronglyConnected(graph).map((comp) => {
+        const cycle = shortestCycle(graph, comp);
+        return {
+          key: comp.join('|'),
+          message: cycleMessage(comp, cycle),
+          locations: cycleLocations(facts, ix, comp, cycle),
+          severity: comp.length >= 10 ? 'high' : 'medium',
+          problems: 1, // one tangle to undo, however many imports form it
+          data: { modules: comp },
+        };
+      });
+    },
   },
   {
     id: 'architecture.complex-function',
@@ -295,7 +380,7 @@ export const architectureRules: Rule[] = [
         if (!worst) continue;
         hits.push({
           key: path,
-          message: `${path} changed in ${plural(file.commits, 'commit')} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
+          message: `${path} changed in ${plural(file.commits, 'commit')} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, ${byWhom(file)}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
           locations: [worst.loc],
           data: { commits: file.commits, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
           history: [commitEvidence(history, path, file.changes, (e) => `${path}: ${listedCommits(e)} that changed it ${sinceText(history)}`)],
@@ -339,7 +424,7 @@ export const architectureRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.7,
-    basis: `Git history (the truck factor: Avelino et al. 2016): a product source file with at least ${plural(KNOWLEDGE_MIN_COMMITS, 'commit')} in the window, ${Math.round(KNOWLEDGE_SHARE * 100)}% or more of them by one author, that changes often or holds a complex function, in a repository where at least ${plural(KNOWLEDGE_MIN_TEAM, 'author')} work regularly (${plural(HISTORY_DEFAULTS.regularAuthorCommits, 'commit')} or more each in the window: one maintainer with drive-by contributors is not a team); medium when that author has not committed to the repository in the ${plural(AUTHOR_GONE_DAYS, 'day')} before HEAD. Authors are told apart by commit email and never named or stored; automated accounts (bots) are not counted as people`,
+    basis: `Git history (the truck factor: Avelino et al. 2016): a product source file with at least ${plural(KNOWLEDGE_MIN_COMMITS, 'commit')} in the window, ${Math.round(KNOWLEDGE_SHARE * 100)}% or more of them by one author, that changes often or holds a complex function, in a repository where at least ${plural(KNOWLEDGE_MIN_TEAM, 'author')} work regularly (${plural(HISTORY_DEFAULTS.regularAuthorCommits, 'commit')} or more each in the window: one maintainer with drive-by contributors is not a team); medium when that author has not committed to the repository in the ${plural(AUTHOR_GONE_DAYS, 'day')} before HEAD. Authors are told apart by commit email and never named or stored; automated accounts are not counted as people: bots, and coding agents, which commit from an address nobody reads (noreply@…), under every address their name commits from`,
     rationale: 'What the file does and why lives in one head. A holiday, a move to another team or a departure stops work on it, and a change made by anyone else is made without knowing what it relies on.',
     fix: 'Have a second person make the next changes to it with the first reviewing, and write down what the code cannot say (why it is this way, what must stay true).',
     effort: { baseHours: 2, perOccurrenceHours: 2 },

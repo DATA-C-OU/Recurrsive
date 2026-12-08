@@ -190,6 +190,37 @@ describe('FactIndex', () => {
     expect(importCycles(f, new FactIndex(f))).toEqual([['a.ts', 'b.ts', 'c.ts']]);
   });
 
+  it('describes a tangle of imports by a cycle that exists: every arrow is an import', async () => {
+    const imp = (from: string, to: string, line: number) => ({
+      file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line, column: 1 },
+    });
+    // session → outbox → toast → session is a ring of three; calls hangs on it (toast → calls → session).
+    // Listed by name the four read "calls, outbox, session, toast", and calls does not import outbox.
+    const imports = [
+      imp('session.ts', 'outbox.ts', 3), imp('outbox.ts', 'toast.ts', 5), imp('toast.ts', 'session.ts', 8),
+      imp('toast.ts', 'calls.ts', 2), imp('calls.ts', 'session.ts', 4),
+      // a ring of its own, apart from the tangle
+      imp('x.ts', 'y.ts', 1), imp('y.ts', 'x.ts', 6),
+    ];
+    const f = facts({ files: ['calls.ts', 'outbox.ts', 'session.ts', 'toast.ts', 'x.ts', 'y.ts'].map((p) => file(p)), imports });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    const cycles = findings.filter((x) => x.metadata?.['rule_id'] === 'architecture.import-cycle');
+    const said = cycles.map((x) => x.description.split('\n')[0]);
+    expect(said).toEqual([
+      '4 modules reach each other through imports. The shortest cycle among them: outbox.ts → toast.ts → session.ts → outbox.ts.',
+      '2 modules import each other in a cycle: x.ts → y.ts → x.ts.',
+    ]);
+    // the rule: each step of a path a finding walks is an import the project makes
+    const made = new Set(imports.map((i) => `${i.file} → ${i.resolved}`));
+    for (const sentence of said) {
+      const walked = sentence.slice(sentence.lastIndexOf(': ') + 2, -1).split(' → ');
+      walked.slice(1).forEach((to, i) => expect(made.has(`${walked[i]} → ${to}`), `${walked[i]} → ${to}`).toBe(true));
+    }
+    // and the evidence leads with those imports, then the module that hangs on the ring
+    expect(cycles[0]!.locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['outbox.ts:5', 'toast.ts:8', 'session.ts:3', 'calls.ts:4']);
+  });
+
   it('points at the evidence: the import that joins a cycle, the line that declares a dependency, the whole of a file', async () => {
     const imp = (from: string, to: string, line: number, extra: Record<string, unknown> = {}) => ({
       file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line, column: 1 }, ...extra,
@@ -384,7 +415,7 @@ describe('rules that read git history', () => {
     exported: true, async: false, lineCount, complexity, parameterCount: 1,
   });
   const changed = (commits: number, added?: string, more: { fixes?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
-    ({ commits, authors: 2, mainAuthorShare: 0.6, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...(added ? { added } : {}), ...more });
+    ({ commits, authors: 2, automatedCommits: 0, mainAuthorShare: 0.6, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...(added ? { added } : {}), ...more });
   const run = async (f: ProjectFacts) => {
     const out: Finding[] = [];
     for (const a of createDefaultAnalyzers()) out.push(...(await a.analyze(ctx(f))));
@@ -527,8 +558,8 @@ describe('what history says about defects, tests and people', () => {
     id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line: 10, column: 1 },
     exported: true, async: false, lineCount, complexity, parameterCount: 1,
   });
-  const changed = (commits: number, more: { fixes?: number; authors?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
-    ({ commits, authors: 3, mainAuthorShare: 0.5, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...more });
+  const changed = (commits: number, more: { fixes?: number; authors?: number; automatedCommits?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
+    ({ commits, authors: 3, automatedCommits: 0, mainAuthorShare: 0.5, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...more });
   const quiet = Array.from({ length: 20 }, (_, i) => `src/q${i}.ts`);
   const imp = (from: string, to: string) => ({ file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line: 1, column: 1 } });
   const run = async (f: ProjectFacts) => {
@@ -587,6 +618,24 @@ describe('what history says about defects, tests and people', () => {
     const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
     expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analysed commit, 5 of them fixes, by 5 authors; handleSend has cognitive complexity 32 over 200 lines; no test reaches it through imports.');
     expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analysed commit, 1 of them a fix, by 2 authors; route has cognitive complexity 40 over 120 lines.');
+  });
+
+  it('says who made a hotspot\'s changes: people, automated accounts, or both', async () => {
+    const of = await run(facts({
+      files: [file('src/chat.ts'), file('src/api.ts'), ...quiet.map((p) => file(p))],
+      symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/api.ts', 'route', 40, 120)],
+      history: historyWith(window, {
+        // an agent made every change to one, and most of the changes to the other
+        'src/chat.ts': changed(21, { authors: 0, automatedCommits: 21, mainAuthorShare: 0 }),
+        'src/api.ts': changed(18, { authors: 1, automatedCommits: 15, mainAuthorShare: 1 }),
+        ...Object.fromEntries(quiet.map((p) => [p, changed(2)])),
+      }, { authors: 1, regularAuthors: 0, fixes: 0 }),
+    }));
+    const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
+    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analysed commit, all made by automated accounts; handleSend');
+    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analysed commit, by 1 author and, for 15 of them, automated accounts; route');
+    // and where only an agent works, nothing is "code only one person changes"
+    expect(of('architecture.knowledge-concentration')).toEqual([]);
   });
 
   it('finds code only one person changes, in a team, and says when that person has gone quiet', async () => {
