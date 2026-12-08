@@ -51,6 +51,34 @@ Set them in the service environment:
 - a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/recurrsive.db`), or
   `DATABASE_URL` for PostgreSQL.
 
+## Which commit is running
+
+Each of the three services says which commit it was built from: the server in
+`GET /health` (`commit`), the dashboard and the website in the
+`x-recurrsive-commit` header of every page. The value is the `GIT_SHA` build
+argument of its image. EasyPanel passes it to every build made from a
+repository; with Docker Compose, pass it yourself:
+
+```bash
+GIT_SHA=$(git rev-parse HEAD) docker compose -f docker/docker-compose.yml up -d --build
+```
+
+A build without the argument reports nothing (`commit: null`, no header): the
+service works, and cannot be checked.
+
+After a deploy, one command says whether each service runs what it should:
+
+```bash
+node scripts/deployed.mjs --server https://api.example.com --dashboard https://app.example.com \
+  --website https://example.com --ref origin/main --wait 600
+```
+
+It prints the commit each service reports beside the expected one, and exits
+with 1 when one differs, does not answer, or does not report. `--wait` asks
+again until they match or the seconds are up: a process that has restarted is
+not yet the build that was asked for, and the three services build
+separately.
+
 ## Behind a CDN (Cloudflare)
 
 A CDN in front of the reverse proxy is a second proxy, and two things follow
@@ -306,6 +334,8 @@ What holds state, and what a restore needs:
 ## Health
 
 - `GET /health`: unauthenticated liveness, used by the container health check.
+  It says the version, and the commit the server was built from (`commit`,
+  null when the build did not record one).
 - `GET /api/v1/health/detailed`: authenticated. Reports version, uptime,
   memory, load and whether a project is loaded.
 - `GET /api/v1/config`: authenticated. Reports the effective configuration:

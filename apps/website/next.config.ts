@@ -24,6 +24,15 @@ export const CONTENT_SECURITY_POLICY = [
 ].join('; ');
 
 /** Every page of the site: a path without a file extension, outside Next's own assets. */
+/** The header every response carries when the build recorded its commit. */
+export const BUILD_COMMIT_HEADER = 'x-recurrsive-commit';
+
+/** The commit this site was built from (`RECURRSIVE_BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
+export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
+}
+
 export const PAGES = '/((?!_next/)[^.]*)';
 
 /** What a page is served with: shared caches may keep it (as Next says of a prerendered page); nothing in between may change it. */
@@ -40,10 +49,13 @@ const nextConfig: NextConfig = {
     return [{ source: '/:path*', has: [{ type: 'host', value: `www.${SITE_HOST}` }], destination: `${SITE_URL}/:path*`, permanent: true }];
   },
   async headers() {
+    const commit = buildCommit();
     return [
       {
         source: '/(.*)',
         headers: [
+          // Which build served this: what a deploy is checked against. Absent when the build did not record it.
+          ...(commit ? [{ key: BUILD_COMMIT_HEADER, value: commit }] : []),
           { key: 'Content-Security-Policy', value: CONTENT_SECURITY_POLICY },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },

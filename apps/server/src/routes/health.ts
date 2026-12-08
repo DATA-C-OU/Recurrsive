@@ -20,14 +20,26 @@ import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:health' } });
 
+/**
+ * The commit this server was built from, when the build recorded it
+ * (`RECURRSIVE_BUILD_COMMIT`, set by the image's build from the `GIT_SHA`
+ * build argument); null when it did not. What a deploy is checked against:
+ * a process that restarted is not yet the build that was asked for.
+ */
+export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
+}
+
 /** Liveness: the process answers and its store does. Says nothing about projects. */
 async function liveness(reply: FastifyReply) {
+  const build = { version: VERSION, commit: buildCommit() };
   try {
     await store.count('projects');
   } catch {
-    return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), version: VERSION });
+    return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), ...build });
   }
-  return reply.status(200).send({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), version: VERSION });
+  return reply.status(200).send({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), ...build });
 }
 
 /**

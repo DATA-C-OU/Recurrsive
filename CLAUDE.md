@@ -67,9 +67,11 @@ the dashboard, CLI, MCP, website, docs and API.
 The live deployment is on EasyPanel (project `recurrsive`): three services,
 `server`, `dashboard` and `website`, each built and deployed on its own.
 After a change that reaches users, deploy every service it touches (a rule
-added or removed touches the website, which states the counts) and check it
-there: the API, the dashboard in a real browser, and the website's page read
-back. A claim about what a rule finds is checked location by location
+added or removed touches the website, which states the counts), wait until
+each runs the commit that was merged (`node scripts/deployed.mjs`, see
+docs/DEPLOYMENT.md: a restarted process is not yet the new build), and check
+it there: the API, the dashboard in a real browser, and the website's page
+read back. A claim about what a rule finds is checked location by location
 against the code before it is written down. Clean up every test artefact
 afterwards. Credentials are read from the environment and never printed.
 

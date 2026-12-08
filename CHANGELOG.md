@@ -167,6 +167,12 @@ they remain in the git history.
   and `createReadOnlyGraphClient`, which returned the same writable client.
   Every name a package README lists as an export is now held to the
   package's real exports by a test.
+- Each service says which commit it was built from: the server at `/health`,
+  the dashboard and the website in an `x-recurrsive-commit` header, from the
+  `GIT_SHA` build argument of their images. `scripts/deployed.mjs` compares
+  the three with the commit they should run, and can wait for a deploy.
+- The dashboard shows a name written in backticks as code (an export, a
+  command, a path), where it showed the backticks.
 - The brief of an analysis is written from the model's first answer. On
   projects with more than a few opportunities every first answer had been
   rejected by the figure guard, because the model added health points

@@ -69,6 +69,15 @@ export function contentSecurityPolicy(nonce: string, options: { https: boolean; 
   ].join('; ');
 }
 
+/** The header every page carries when the build recorded its commit: what a deploy is checked against. */
+export const BUILD_COMMIT_HEADER = 'x-recurrsive-commit';
+
+/** The commit this dashboard was built from (`RECURRSIVE_BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
+export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -90,6 +99,8 @@ export function proxy(request: NextRequest) {
   headers.set('content-security-policy', policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('content-security-policy', policy);
+  const commit = buildCommit();
+  if (commit) response.headers.set(BUILD_COMMIT_HEADER, commit);
   return response;
 }
 
