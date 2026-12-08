@@ -54,7 +54,8 @@ are revoked, its username and email are free; `PUT` with
 
 Projects: the server keeps every analysed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
-results take `?project=<id or slug>`. Without it, a server with one project
+results take `?project=<id or slug>`, and `/api/v1/projects/:id` takes either
+in its path. Without it, a server with one project
 reads that one, and a server with several answers
 `400 { code: 'PROJECT_REQUIRED' }` naming them (what a request reads never
 changes because another project was analysed); an unknown project answers

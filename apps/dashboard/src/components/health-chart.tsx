@@ -76,9 +76,10 @@ export default function HealthChart({ data, title = "Health score per analysis" 
           {data.length === 1 ? "A trend appears after the second analysis." : "No analyses recorded yet."}
         </p>
       ) : (
+        // The caption says what the chart shows, so the chart is hidden from assistive technology: nothing in it may take focus
         <div className="h-[240px]" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+            <AreaChart data={data} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="health-fill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.35} />

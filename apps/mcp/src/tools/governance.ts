@@ -20,6 +20,7 @@ import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@re
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { state } from '../state.js';
+import { noAnalysisResult } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -42,12 +43,7 @@ export function registerGovernanceTools(server: McpServer): void {
     async () => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         // The one snapshot format (`@recurrsive/graph`): the server and the CLI write and read the same file
@@ -83,12 +79,7 @@ export function registerGovernanceTools(server: McpServer): void {
     async ({ snapshot_path }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first to initialize the graph.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         // Validate that snapshot_path is within the project directory
@@ -182,12 +173,7 @@ export function registerGovernanceTools(server: McpServer): void {
     async ({ opportunity_ids }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const engine = new PolicyEngine(BUILTIN_POLICIES);

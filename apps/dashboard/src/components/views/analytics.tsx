@@ -52,7 +52,7 @@ export default function AnalyticsPage() {
               <Section title="Findings and open opportunities per run" description="Successful analyses of this project, oldest to newest">
                 <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${ok.length} successful analysis runs`}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chronological} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                    <BarChart data={chronological} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
                       <XAxis dataKey="date" tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
                       <YAxis allowDecimals={false} tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />

@@ -18,9 +18,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Finding, Entity, Relationship } from '@recurrsive/core';
-import { SeveritySchema, SEVERITY_WEIGHTS } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, SEVERITY_WEIGHTS } from '@recurrsive/core';
 import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
+import { noAnalysisResult } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -136,58 +137,26 @@ export function registerInspectTools(server: McpServer): void {
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
     'deterministically, into one opportunity. Supports severity and category filters.',
     {
-      severity: z
-        .string()
-        .optional()
-        .describe('Filter by severity: critical, high, medium, low, info'),
-      category: z
-        .string()
-        .optional()
-        .describe(
-          'Filter by category: architecture, performance, security, cost, ' +
-          'ai_quality, reliability, ux, accessibility, privacy, compliance, ' +
-          'developer_experience, product, data, documentation, infrastructure',
-        ),
-      limit: z
-        .number()
-        .optional()
-        .describe('Maximum number of findings to return (default: 20)'),
+      severity: SeveritySchema.optional().describe('Only findings of this severity'),
+      category: OpportunityCategorySchema.optional().describe('Only findings of this category'),
+      limit: z.number().int().min(1).optional().describe('Maximum number of findings to return (default: 20)'),
     },
     async ({ severity, category, limit }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const cache = state.getAnalysisCache();
         if (!cache) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis results cached. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         let findings = cache.findings;
 
-        // Apply severity filter
-        if (severity !== undefined) {
-          const parsed = SeveritySchema.safeParse(severity);
-          if (parsed.success) {
-            findings = findings.filter((f) => f.severity === parsed.data);
-          }
-        }
-
-        // Apply category filter
-        if (category !== undefined) {
-          findings = findings.filter((f) => f.category === category);
-        }
+        // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
+        if (severity !== undefined) findings = findings.filter((f) => f.severity === severity);
+        if (category !== undefined) findings = findings.filter((f) => f.category === category);
 
         // Sort by severity weight (descending) then confidence (descending)
         findings.sort((a, b) => {
@@ -245,12 +214,7 @@ export function registerInspectTools(server: McpServer): void {
     async ({ entity_id }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const graph = state.getGraph();
@@ -328,12 +292,7 @@ export function registerInspectTools(server: McpServer): void {
     async ({ source_id, target_id }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const graph = state.getGraph();
@@ -426,12 +385,7 @@ export function registerInspectTools(server: McpServer): void {
     async ({ entity_id }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const graph = state.getGraph();
@@ -574,12 +528,7 @@ export function registerInspectTools(server: McpServer): void {
     async ({ entity_id }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const graph = state.getGraph();
@@ -684,29 +633,13 @@ ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
       query: z.string().describe(
         'Terms separated by spaces; an entity containing any of them is found. Examples: "auth", "payment handler", "server.ts".',
       ),
-      type: z
-        .string()
-        .optional()
-        .describe(
-          'Optional: filter results by entity type (function, class, module, endpoint, etc.).',
-        ),
-      limit: z
-        .string()
-        .optional()
-        .describe('Maximum number of results to return (default 20, max 100).'),
+      type: EntityTypeSchema.optional().describe('Only entities of this type'),
+      limit: z.number().int().min(1).max(100).optional().describe('Maximum number of results to return (default 20)'),
     },
-    async ({ query, type, limit: limitStr }) => {
-      const limit = limitStr ? Math.max(1, Math.min(parseInt(limitStr, 10) || 20, 100)) : 20;
+    async ({ query, type, limit: asked }) => {
+      const limit = asked ?? 20;
       if (!state.isInitialized()) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: 'Project has not been analyzed yet. Run the analyze_project tool first.',
-            },
-          ],
-          isError: true,
-        };
+        return noAnalysisResult();
       }
 
       try {

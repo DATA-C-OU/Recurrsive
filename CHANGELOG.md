@@ -346,6 +346,19 @@ they remain in the git history.
 
 ### Fixed
 
+- MCP: a filter outside its vocabulary was silently ignored (`get_opportunities`
+  with a severity that does not exist returned everything; `list_findings`,
+  `query_graph` and `search_graph` likewise). The vocabulary is now each
+  parameter's schema: a client sees the values, and any other is refused with
+  the list. `search_graph`'s `limit` is a number.
+- MCP: before any analysis, every local tool gives the same error saying what
+  to do (there were five wordings, one of them an error); an `analyze_project`
+  that failed no longer leaves the session reading as analysed and empty.
+- A project is named by its id or its slug in `/api/v1/projects/:id` too, as
+  in `?project=`; MCP's `get_project` takes either.
+- Dashboard: a chart takes no keyboard focus inside the container that is
+  hidden from assistive technology (its caption says what it shows).
+
 - Security: a git URL look-alike (`https:/github.com/../../data`) was resolved
   as a local path and the clone step removed that directory; every entry point
   now uses one definition of a cloneable URL, and the clone step never touches

@@ -11,7 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { analysedPathOf, analysedPathOfProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -79,7 +79,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Get single project — registered AFTER static sub-paths
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
-      const project = await store.get<Project>('projects', request.params.id);
+      const project = await findProject(request.params.id);
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
@@ -92,7 +92,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Get findings for a specific project
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/findings', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
-      const project = await store.get<Project>('projects', request.params.id);
+      const project = await findProject(request.params.id);
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
@@ -111,7 +111,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Get opportunities for a specific project
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/opportunities', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
-      const project = await store.get<Project>('projects', request.params.id);
+      const project = await findProject(request.params.id);
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
@@ -202,7 +202,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     },
   }, async (request, reply) => {
     try {
-      const project = await store.get<Project>('projects', request.params.id);
+      const project = await findProject(request.params.id);
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
@@ -255,7 +255,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // Erases the project's results, decisions and history for everyone: admin only
   app.delete<{ Params: { id: string } }>('/api/v1/projects/:id', { preHandler: [authMiddleware], config: { access: 'admin' } }, async (request, reply) => {
     try {
-      const record = await store.get<ProjectRecord>('projects', request.params.id);
+      const record = await findProject(request.params.id);
       if (!record) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
