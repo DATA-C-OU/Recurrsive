@@ -249,12 +249,12 @@
   {
    "name": "policy",
    "usage": "policy",
-   "description": "Evaluate policy compliance for opportunities",
+   "description": "Report how the open opportunities fare against the built-in policy rules (a report: nothing is prevented)",
    "options": [],
    "subcommands": [
     [
      "check",
-     "Run policy checks against all opportunities"
+     "Evaluate the open opportunities against the policy rules"
     ],
     [
      "list",

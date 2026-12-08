@@ -26,7 +26,10 @@ import { evaluateCondition, type EvaluationContext } from './evaluator.js';
 export interface PolicyResult {
   /** The opportunity that was evaluated. */
   opportunityId: string;
-  /** Whether the opportunity passes all rules (no block actions). */
+  /**
+   * Whether the opportunity passes every policy: no rule that blocks or
+   * requires approval matched it. A warning does not fail it.
+   */
   passed: boolean;
   /** The most restrictive action across all matching rules. */
   effectiveAction: PolicyAction;
@@ -214,7 +217,8 @@ export class PolicyEngine {
       }
     }
 
-    const passed = effectiveAction !== 'block';
+    // One meaning everywhere: an opportunity a rule blocks, or wants approved, does not pass
+    const passed = violations.length === 0;
 
     return {
       opportunityId: opportunity.id,

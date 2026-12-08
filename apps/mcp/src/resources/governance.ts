@@ -16,6 +16,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { state } from '../state.js';
 import { apiGet, apiGetList, apiResourceError } from '../api.js';
 import type { Webhook } from '../server-types.js';
@@ -77,7 +78,8 @@ export function registerGovernanceResources(server: McpServer): void {
       // Compliance summary if analysis has been run
       if (state.isInitialized()) {
         const manager = state.getOpportunities();
-        const opportunities = manager.list();
+        // Open opportunities: a fixed or rejected one is nobody's to approve or block
+        const opportunities = manager.list().filter((o) => !CLOSED_STATUSES.has(o.status));
 
         if (opportunities.length > 0) {
           let passed = 0;
@@ -87,15 +89,10 @@ export function registerGovernanceResources(server: McpServer): void {
 
           for (const opp of opportunities) {
             const result = engine.passes(opp);
-            if (result.passed) {
-              passed++;
-            } else if (result.effectiveAction === 'block') {
-              blocked++;
-            } else if (result.effectiveAction === 'require_approval') {
-              needsApproval++;
-            } else {
-              warned++;
-            }
+            if (result.passed) passed++;
+            if (result.effectiveAction === 'block') blocked++;
+            else if (result.effectiveAction === 'require_approval') needsApproval++;
+            else if (result.effectiveAction === 'warn') warned++;
           }
 
           const total = opportunities.length;
@@ -106,11 +103,11 @@ export function registerGovernanceResources(server: McpServer): void {
             '',
             `| Metric | Value |`,
             `| --- | --- |`,
-            `| Total Opportunities | ${total} |`,
-            `| Compliant | ${passed} |`,
+            `| Open opportunities | ${total} |`,
+            `| Passing every policy | ${passed} |`,
             `| Blocked | ${blocked} |`,
-            `| Needs Approval | ${needsApproval} |`,
-            `| Warned | ${warned} |`,
+            `| Needs approval | ${needsApproval} |`,
+            `| Passing with a warning | ${warned} |`,
             `| Opportunities passing every policy | ${complianceRate}% |`,
           );
         }

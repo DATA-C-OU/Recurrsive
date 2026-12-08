@@ -393,11 +393,20 @@ describe('PolicyEngine', () => {
       const opp = makeOpportunity({ severity: 'high' });
       const result = engine.passes(opp);
 
-      // require_approval is not block → still passes
-      expect(result.passed).toBe(true);
+      // A rule wants it approved: it is listed as a violation, so it does not pass every policy
+      expect(result.passed).toBe(false);
       expect(result.effectiveAction).toBe('require_approval');
       expect(result.violations).toHaveLength(1);
       expect(result.violations[0]!.rule_id).toBe('approval-rule');
+    });
+
+    it('a warning alone does not fail an opportunity', () => {
+      const ps = makePolicySet({ rules: [makeRule({ id: 'warn-rule', condition: 'severity == "high"', action: 'warn' })] });
+      const result = new PolicyEngine([ps]).passes(makeOpportunity({ severity: 'high' }));
+      expect(result.passed).toBe(true);
+      expect(result.effectiveAction).toBe('warn');
+      expect(result.violations).toHaveLength(0);
+      expect(result.warnings).toHaveLength(1);
     });
 
     it('includes the opportunityId in the result', () => {

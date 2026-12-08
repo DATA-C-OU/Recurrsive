@@ -27,10 +27,15 @@ export interface PolicySet {
   rules: PolicyRule[];
 }
 
+/** The project's open opportunities against the policy sets. */
 export interface ComplianceReport {
   total_opportunities: number;
+  /** Open opportunities no rule blocks or wants approved. */
   compliant: number;
   blocked: number;
+  needs_approval: number;
+  /** Passing, with a warning. */
+  warned: number;
   compliance_rate: number;
   policy_sets_active: number;
 }

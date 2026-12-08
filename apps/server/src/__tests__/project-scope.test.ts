@@ -246,7 +246,12 @@ describe('several projects on one server', () => {
 
     const compliance = await get(`/api/v1/policies/compliance?project=${B.id}`);
     expect(compliance.statusCode).toBe(200);
-    expect(compliance.json().data).toHaveProperty('compliance_rate');
+    const report = compliance.json().data as { total_opportunities: number; compliant: number; blocked: number; needs_approval: number; warned: number; compliance_rate: number };
+    expect(report).toHaveProperty('compliance_rate');
+    // One meaning of "compliant": no rule blocks it or wants it approved (a warning does not fail it)
+    expect(report.compliant + report.blocked + report.needs_approval).toBe(report.total_opportunities);
+    expect(report.warned).toBeLessThanOrEqual(report.compliant);
+    expect(report.compliance_rate).toBe(Math.round((report.compliant / report.total_opportunities) * 100));
 
     const snapshot = await get(`/api/v1/snapshots/export?project=${A.id}`);
     expect(snapshot.statusCode).toBe(200);

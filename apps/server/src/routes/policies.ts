@@ -14,6 +14,7 @@ import { createLogger } from '@recurrsive/core';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { authMiddleware } from '../middleware/auth.js';
 
 const logger = createLogger({ context: { component: 'server:routes:policies' } });
@@ -152,11 +153,11 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         const manager = state.getOpportunities();
         const allOpportunities = manager.list();
 
-        // Filter if specific IDs are requested
+        // The ones asked for; otherwise the open ones (a fixed or rejected opportunity is nobody's to approve or block)
         const ids = request.body?.opportunity_ids;
         const opportunities = ids
           ? allOpportunities.filter((o) => ids.includes(o.id))
-          : allOpportunities;
+          : allOpportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
 
         const results = opportunities.map((opp) => {
           const result = pe.passes(opp);
@@ -180,7 +181,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         const passed = results.filter((r) => r.passed).length;
         const blocked = results.filter((r) => r.action === 'block').length;
         const needsApproval = results.filter((r) => r.action === 'require_approval').length;
-        const warned = results.filter((r) => !r.passed && r.action === 'warn').length;
+        const warned = results.filter((r) => r.action === 'warn').length;
 
         return reply.status(200).send({
           data: {
@@ -218,17 +219,21 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
 
     try {
       const pe = getEngine();
-      const allOpportunities = state.getOpportunities().list();
+      // Open opportunities: a fixed or rejected one is nobody's to approve or block
+      const open = state.getOpportunities().list().filter((o) => !CLOSED_STATUSES.has(o.status));
 
       let passed = 0;
       let blocked = 0;
-      let total = 0;
+      let needsApproval = 0;
+      let warned = 0;
+      const total = open.length;
 
-      for (const opp of allOpportunities) {
+      for (const opp of open) {
         const result = pe.passes(opp);
-        total++;
         if (result.passed) passed++;
         if (result.effectiveAction === 'block') blocked++;
+        else if (result.effectiveAction === 'require_approval') needsApproval++;
+        else if (result.effectiveAction === 'warn') warned++;
       }
 
       return reply.status(200).send({
@@ -236,6 +241,8 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
           total_opportunities: total,
           compliant: passed,
           blocked,
+          needs_approval: needsApproval,
+          warned,
           compliance_rate: total > 0 ? Math.round((passed / total) * 100) : 100,
           policy_sets_active: pe.getPolicies().filter((ps) => ps.enabled).length,
         },

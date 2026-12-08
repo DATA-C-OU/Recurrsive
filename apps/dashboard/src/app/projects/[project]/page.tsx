@@ -209,10 +209,11 @@ function PoliciesLine() {
   if (!compliance.data || compliance.data.total_opportunities === 0) return null;
   const c = compliance.data;
   return (
-    <Section title="Policies" description="The workspace's policy sets, applied to this project's opportunities">
+    <Section title="Policies" description="The built-in policy sets, applied to this project's open opportunities. A report: nothing is prevented by it">
       <p className="text-sm text-text-primary">
-        {c.compliant} of {c.total_opportunities} opportunities pass every policy ({c.compliance_rate}%)
-        {c.blocked > 0 ? ` · ${c.blocked} blocked` : ''} ·{' '}
+        {c.compliant} of {c.total_opportunities} open opportunities pass every policy ({c.compliance_rate}%)
+        {c.blocked > 0 ? ` · ${c.blocked} blocked` : ''}
+        {c.needs_approval > 0 ? ` · ${c.needs_approval} would need approval` : ''} ·{' '}
         <Link href="/policies" className="text-blue-300 hover:underline">
           {c.policy_sets_active} active policy {c.policy_sets_active === 1 ? 'set' : 'sets'}
         </Link>
