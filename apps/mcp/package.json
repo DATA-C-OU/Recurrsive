@@ -34,12 +34,12 @@
     "@recurrsive/policy": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
-    "zod": "^3.23.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@recurrsive/server": "workspace:*",
     "@types/node": "^22.0.0",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.6"
+    "vitest": "^4.1.11"
   }
 }
