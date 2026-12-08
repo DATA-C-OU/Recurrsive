@@ -95,6 +95,27 @@ describe('MCP server', () => {
     }
   });
 
+  it('every tool takes the arguments it declares and no others: one it does not take is refused by name, never dropped', async () => {
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(LOCAL_TOOLS.length + SERVER_TOOLS.length);
+    for (const tool of tools) {
+      // The schema a client is shown says no other argument is accepted
+      expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
+      // and a call that carries one is refused before the tool runs, naming it
+      const result = await client.callTool({ name: tool.name, arguments: { not_an_argument: true } });
+      expect(result.isError, tool.name).toBe(true);
+      expect((result.content as Array<{ text: string }>)[0]!.text, tool.name).toContain('not_an_argument');
+    }
+  });
+
+  it('a filter a tool does not have is refused beside arguments it does take (the report is not answered whole as if filtered)', async () => {
+    const result = await client.callTool({ name: 'export_report', arguments: { format: 'markdown', sections: ['gate'] } });
+    expect(result.isError).toBe(true);
+    const text = (result.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toContain('export_report');
+    expect(text).toContain('sections');
+  });
+
   it('says in each server-backed tool\'s description that it reads a Recurrsive server', async () => {
     const { tools } = await client.listTools();
     for (const tool of tools.filter((t) => SERVER_TOOLS.includes(t.name))) {

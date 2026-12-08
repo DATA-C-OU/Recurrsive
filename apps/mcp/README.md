@@ -79,8 +79,11 @@ The tool returns an error that says what to do (a resource read fails with the s
 
 ## Tools
 
-Local (run `analyze_project` first). A filter takes one of the values its schema lists; any other value is
-refused with the list, never ignored:
+Every tool takes the arguments its schema declares and no others: a call that carries one it does not take is
+refused with the argument's name, never answered as if it had been applied. A filter takes one of the values
+its schema lists; any other value is refused with the list.
+
+Local (run `analyze_project` first):
 
 | Tool | What it does |
 | --- | --- |

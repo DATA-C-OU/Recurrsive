@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { apiDelete, apiGetList, apiPatch, apiPost, apiErrorResult } from '../api.js';
 import { WEBHOOK_EVENTS, type Webhook } from '../server-types.js';
 import { jsonResult } from './result.js';
+import { defineTool } from './define.js';
 
 /**
  * Register the webhook tools on the MCP server.
@@ -23,7 +24,8 @@ import { jsonResult } from './result.js';
  * @param server - The MCP server instance.
  */
 export function registerWebhookTools(server: McpServer): void {
-  server.tool(
+  defineTool(
+    server,
     'list_webhooks',
     'List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, whether ' +
     'deliveries are signed, deliveries, failures and last successful delivery. A signing secret is never returned. ' +
@@ -39,7 +41,9 @@ export function registerWebhookTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'register_webhook',
     'Register a webhook on the Recurrsive server: it POSTs a JSON payload to the URL when a subscribed event happens ' +
     '(signed with HMAC-SHA256 when a secret is given). The URL must resolve to a public address. Requires an admin\'s ' +
@@ -59,7 +63,9 @@ export function registerWebhookTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'manage_webhook',
     'Act on a webhook registered on the Recurrsive server: "test" sends it a test event now and reports the ' +
     'delivery; "enable" and "disable" switch it on or off; "delete" removes it. Requires an admin\'s credentials.',

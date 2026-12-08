@@ -354,6 +354,12 @@ they remain in the git history.
   `query_graph` and `search_graph` likewise). The vocabulary is now each
   parameter's schema: a client sees the values, and any other is refused with
   the list. `search_graph`'s `limit` is a number.
+- MCP: an argument a tool does not take was dropped without a word, so a call
+  with a filter the tool does not have (`export_report` with `sections`) was
+  answered whole as if filtered. Every tool is now registered through one
+  definition whose input is exactly its declared arguments: another is refused
+  with its name, and the schema a client lists says so. `export_report` says
+  what the report holds.
 - MCP: before any analysis, every local tool gives the same error saying what
   to do (there were five wordings, one of them an error); an `analyze_project`
   that failed no longer leaves the session reading as analysed and empty.

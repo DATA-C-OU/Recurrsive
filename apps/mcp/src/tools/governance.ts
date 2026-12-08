@@ -20,6 +20,7 @@ import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@re
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import { state } from '../state.js';
 import { jsonResult, noAnalysisResult } from './result.js';
+import { defineTool } from './define.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -33,7 +34,9 @@ import { jsonResult, noAnalysisResult } from './result.js';
 export function registerGovernanceTools(server: McpServer): void {
   // ── export_snapshot ──────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'export_snapshot',
     'Export the knowledge graph as a portable JSON snapshot. ' +
     'Returns a full dump of all entities, relationships, and graph stats ' +
@@ -66,7 +69,9 @@ export function registerGovernanceTools(server: McpServer): void {
 
   // ── import_snapshot ──────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'import_snapshot',
     'Import entities and relationships from a previously exported snapshot ' +
     'file into the knowledge graph. Upserts all records from the snapshot.',
@@ -155,7 +160,9 @@ export function registerGovernanceTools(server: McpServer): void {
 
   // ── check_gate ─────────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'check_gate',
     'Whether the analysed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
     'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
