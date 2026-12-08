@@ -12,6 +12,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
@@ -47,12 +48,12 @@ export function registerOperationsPrompts(server: McpServer): void {
             content: {
               type: 'text' as const,
               text: [
-                `Please help me create a batch analysis plan for **${count} projects**.`,
+                `Please help me create a batch analysis plan for **${plural(count, 'project')}**.`,
                 ``,
                 `I need a structured strategy for analyzing multiple projects efficiently.`,
                 ``,
                 `## 1. Project Inventory`,
-                `Help me catalog the ${count} projects with:`,
+                `Help me catalog the ${plural(count, 'project')} with:`,
                 `- Project name and repository path`,
                 `- Estimated codebase size (S/M/L/XL)`,
                 `- Last analysis date (if any)`,

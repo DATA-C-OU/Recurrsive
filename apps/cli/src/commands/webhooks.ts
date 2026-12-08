@@ -15,6 +15,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -92,7 +93,7 @@ export function registerWebhooksCommand(program: Command): void {
         ]),
       ));
       console.log('');
-      info(`${bold('Total')}: ${cyan(String(list.length))} webhook(s)`);
+      info(`${bold('Total')}: ${cyan(plural(list.length, 'webhook'))}`);
     });
 
   // ── webhooks add ───────────────────────────────────────────────────

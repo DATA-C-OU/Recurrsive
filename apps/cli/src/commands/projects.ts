@@ -14,6 +14,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -88,7 +89,7 @@ export function registerProjectsCommand(program: Command): void {
       ]);
       console.log(table(['Name', 'ID', 'Health', 'Language', 'Last Analysis'], rows));
       console.log('');
-      info(dim(`${data.length} project(s)`));
+      info(dim(plural(data.length, 'project')));
     });
 
   // ── projects show ────────────────────────────────────────────────────

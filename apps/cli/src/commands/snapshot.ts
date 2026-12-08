@@ -11,6 +11,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
@@ -324,8 +325,8 @@ export function registerSnapshotCommand(program: Command): void {
 
         info(`Snapshot version: ${bold(snapshot.version)}`);
         info(
-          `Contains ${bold(cyan(String(snapshot.entities.length)))} entities and ` +
-            `${bold(cyan(String(snapshot.relationships.length)))} relationships`,
+          `Contains ${bold(cyan(plural(snapshot.entities.length, 'entity', 'entities')))} and ` +
+            `${bold(cyan(plural(snapshot.relationships.length, 'relationship')))}`,
         );
         console.log('');
 

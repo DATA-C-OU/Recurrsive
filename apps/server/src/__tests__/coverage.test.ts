@@ -92,7 +92,7 @@ describe('what an analysis checked', () => {
     for (const d of unmeasured) {
       expect(health.dimensions[d.dimension]).toBeNull();
       expect(d.score).toBeNull();
-      expect(d.evidence[0]).toMatch(/^Not measured: none of the \d+ rules of /);
+      expect(d.evidence[0]).toMatch(/^Not measured: no rule of \w+ ran in this analysis \(it has \d+ rules?\)$/);
     }
 
     // The timeline keeps both runs as they were: the second scores only what it measured,

@@ -245,11 +245,11 @@ describe('the findings the model checks', () => {
 
 describe('what the model is given', () => {
   it('the priority as the rules computed it, and the effort and how it was estimated', () => {
-    const o = { ...opp('a'), assumptions: ['Effort = 1h + 0.75h × 1 occurrence(s) = 1.75h (rule estimate, not measured).'] };
+    const o = { ...opp('a'), assumptions: ['Effort = 1h + 0.75h × 1 occurrence = 1.75h (rule estimate, not measured).'] };
     const input = explanationInput(o);
     // medium weight 3 × 0.85 × (1 + log2 1) ÷ √1.75 = 1.93
-    expect(input).toContain('Priority (rule engine; open opportunities are ranked by it): severity weight 3 (medium) × confidence 0.85 × (1 + log2 of 1 occurrences) ÷ √1.75 effort hours = 1.93; score 0.175');
-    expect(input).toContain('Effort (rule engine): 1.75 hours, size XS. Effort = 1h + 0.75h × 1 occurrence(s) = 1.75h (rule estimate, not measured).');
+    expect(input).toContain('Priority (rule engine; open opportunities are ranked by it): severity weight 3 (medium) × confidence 0.85 × (1 + log2 of 1 occurrence) ÷ √1.75 effort hours = 1.93; score 0.175');
+    expect(input).toContain('Effort (rule engine): 1.75 hours, size XS. Effort = 1h + 0.75h × 1 occurrence = 1.75h (rule estimate, not measured).');
     expect(input).toContain('Risk of the change: medium');
     expect(input).not.toMatch(/rank \d+ of/i); // its rank moves with other opportunities: never part of its input
   });

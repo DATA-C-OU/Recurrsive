@@ -21,7 +21,7 @@ import type {
   Relationship,
   RuleFeedback,
 } from '@recurrsive/core';
-import { nowISO } from '@recurrsive/core';
+import { nowISO, plural } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
@@ -139,7 +139,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
 
   stage('extract', 'Extracting facts');
   const facts = await extractFacts(root, options);
-  stage('extract', `${facts.stats.files} files, ${facts.symbols.length} symbols, ${facts.endpoints.length} endpoints, ${facts.llmCalls.length} LLM calls`);
+  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}`);
 
   stage('graph', 'Building knowledge graph');
   const { entities, relationships } = factsToGraph(facts, startedAt);
@@ -183,7 +183,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const suppressed = applySuppressions(findings, facts.suppressions, facts.invalidSuppressions, new Set(allRules().map((r) => r.id)));
   findings.splice(0, findings.length, ...suppressed.findings);
 
-  stage('opportunities', `${findings.length} findings`);
+  stage('opportunities', plural(findings.length, 'finding'));
   const opportunities = rankOpportunities(buildOpportunities(findings, {
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
   }));

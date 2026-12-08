@@ -85,7 +85,7 @@ export function humanize(value: string): string {
 
 /** "1 rule", "3 rules". */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 }
 
 /** Minutes → the largest whole unit that fits ("7 days", "12 hours", "45 minutes"). */

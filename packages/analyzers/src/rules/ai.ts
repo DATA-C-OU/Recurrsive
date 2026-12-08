@@ -2,6 +2,7 @@
  * AI-system rules: how the code calls language models.
  */
 
+import { plural } from '@recurrsive/core';
 import type { LlmCallFact } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -46,8 +47,8 @@ export const aiRules: Rule[] = [
       // A call through a client without a timeout inherits it and is fixed at the client: count the client once, not every call
       const bareProviders = new Set(clients.map((c) => c.provider));
       const calls = product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.timeout === 'absent' && !bareProviders.has(c.provider));
-      const hits = perFile(calls, (file, l) => `${l.length} ${l[0]!.provider} call(s) in ${file} run without a timeout.`);
-      for (const h of perFile(clients, (file, l) => `${l.length} ${l[0]!.provider} client(s) constructed in ${file} without a timeout; every call through them inherits the SDK default.`)) {
+      const hits = perFile(calls, (file, l) => `${plural(l.length, `${l[0]!.provider} call`)} in ${file} ${l.length === 1 ? 'runs' : 'run'} without a timeout.`);
+      for (const h of perFile(clients, (file, l) => `${plural(l.length, `${l[0]!.provider} client`)} constructed in ${file} without a timeout; every call through ${l.length === 1 ? 'it' : 'them'} inherits the SDK default.`)) {
         const existing = hits.find((x) => x.key === h.key);
         if (existing) existing.locations.push(...h.locations);
         else hits.push(h);

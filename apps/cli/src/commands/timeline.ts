@@ -11,6 +11,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -131,7 +132,7 @@ export function registerTimelineCommand(program: Command): void {
       if (!fromHistory) {
         info('Only the latest run is available: run history is recorded from the next `recurrsive analyze` on.');
       } else {
-        info(dim(`${runs.length} run(s) recorded · per-rule changes: ${cyan(`recurrsive timeline --compare 1,${runs.length}`)}`));
+        info(dim(`${plural(runs.length, 'run')} recorded · per-rule changes: ${cyan(`recurrsive timeline --compare 1,${runs.length}`)}`));
       }
     });
 }

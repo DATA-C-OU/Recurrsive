@@ -36,7 +36,7 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { store } from './store.js';
@@ -545,7 +545,7 @@ export class ServerState {
       model,
       excerpt,
       onProgress: (done, of) => {
-        const detail = `Explained ${done} of ${of} open opportunities`;
+        const detail = `Explained ${done} of ${plural(of, 'open opportunity', 'open opportunities')}`;
         this.updateStatus('reasoning', 80 + Math.round((12 * done) / Math.max(1, of)), `${detail}…`);
         this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
       },
@@ -1058,11 +1058,11 @@ export class ServerState {
         trend,
         evidence: measured
           ? [
-              `${d.findings} finding(s) in ${d.dimension} from ${d.rules.run} of its ${d.rules.total} rules`,
+              `${plural(d.findings, 'finding')} in ${d.dimension} from ${d.rules.run} of its ${plural(d.rules.total, 'rule')}`,
               before === undefined ? 'no earlier measurement to compare with' : `${before} in the previous run`,
             ]
-          : [`Not measured: none of the ${d.rules.total} rules of ${d.dimension} ran in this analysis`],
-        recommendations: d.findings > 0 ? [`Address the ${d.findings} ${d.dimension} finding(s)`] : [],
+          : [`Not measured: no rule of ${d.dimension} ran in this analysis (it has ${plural(d.rules.total, 'rule')})`],
+        recommendations: d.findings > 0 ? [`Address the ${plural(d.findings, `${d.dimension} finding`)}`] : [],
       };
     });
     return { overall: index.overall, dimensions, coverage: cache.coverage ?? null };

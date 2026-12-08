@@ -11,6 +11,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -149,6 +150,6 @@ export function registerNotificationsCommand(program: Command): void {
         ]),
       ));
       console.log('');
-      info(dim(`Showing ${shown.length} notification(s)`));
+      info(dim(`Showing ${plural(shown.length, 'notification')}`));
     });
 }

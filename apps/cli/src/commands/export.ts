@@ -14,6 +14,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { Command } from 'commander';
@@ -135,6 +136,6 @@ export function registerExportCommand(program: Command): void {
         items.map((i) => [i.export_id, i.format, i.scope, String(i.record_count), dim(i.generated_at)]),
       ));
       console.log('');
-      info(dim(`${items.length} export(s)`));
+      info(dim(plural(items.length, 'export')));
     });
 }

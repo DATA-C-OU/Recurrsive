@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
@@ -140,7 +141,7 @@ export function registerPolicyCommand(program: Command): void {
         // Show active policies
         info(`${bold('Active Policy Sets')}: ${cyan(String(policies.length))}`);
         for (const ps of policies) {
-          info(`  ${bold(ps.name)} ${dim(`(${ps.rules.length} rules)`)}`);
+          info(`  ${bold(ps.name)} ${dim(`(${plural(ps.rules.length, 'rule')})`)}`);
         }
         console.log();
 

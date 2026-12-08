@@ -56,7 +56,7 @@ describe('what an analysis checked', () => {
     // The fixture has a critical security finding: the gate fails on it, with the reason
     const failing = await run(dir, 'analyze', dir, '--analyzers', 'security', '--fail-on', 'critical');
     expect(failing.exitCode).toBe(2);
-    expect(failing.output).toMatch(/\d+ finding\(s\) at or above "critical"\./);
+    expect(failing.output).toMatch(/\d+ findings? at or above "critical"\./);
     // An analyzer with nothing at that severity passes, though most rules were left out
     const passing = await run(dir, 'analyze', dir, '--analyzers', 'docs', '--fail-on', 'critical');
     expect(passing.exitCode, passing.output.slice(-300)).toBe(0);

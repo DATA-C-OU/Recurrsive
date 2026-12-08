@@ -367,7 +367,7 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
     ['Record store', c.store.backend],
     ['Session lifetime', formatMinutes(c.security.session_max_age_minutes)],
     ['API rate limit', c.security.rate_limit
-      ? `${c.security.rate_limit.account_max} requests per ${c.security.rate_limit.window_seconds} s for each signed-in account; ${c.security.rate_limit.max} for an address that is not signed in`
+      ? `${plural(c.security.rate_limit.account_max, 'request')} per ${c.security.rate_limit.window_seconds} s for each signed-in account; ${c.security.rate_limit.max} for an address that is not signed in`
       : 'Off'],
     ['SAML providers', String(c.security.sso_providers)],
     ['Setup token required', c.security.setup_token_required ? 'Yes' : 'No'],

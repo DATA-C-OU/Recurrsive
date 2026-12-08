@@ -15,6 +15,7 @@
  * costs a signature check and at most one indexed read.
  */
 
+import { plural } from '@recurrsive/core';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AuthUser } from './auth.js';
 
@@ -103,7 +104,7 @@ export async function registerRateLimit(app: FastifyInstance, options?: RateLimi
       reply.header('Retry-After', resetSeconds);
       return reply.code(429).send({
         error: 'Too Many Requests',
-        message: `Rate limit exceeded. Try again in ${resetSeconds} seconds.`,
+        message: `Rate limit exceeded. Try again in ${plural(resetSeconds, 'second')}.`,
         retryAfter: resetSeconds,
       });
     }

@@ -122,6 +122,7 @@ export {
   durationMs,
   formatDuration,
   isOlderThan,
+  plural,
   Logger,
   createLogger,
   type LogLevel,

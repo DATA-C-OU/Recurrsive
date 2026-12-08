@@ -69,7 +69,7 @@ describe("the API server's status", () => {
 
   it("is not on a project's Health page", async () => {
     goTo(`/projects/${PROJECT.slug}/health`);
-    serve({ '/api/v1/health/detailed': server });
+    serve({ '/api/v1/health/detailed': server, '/api/v1/health-score': null }); // the project's health is not what this checks
     render(<HealthView />, { wrapper: ProjectsProvider });
     await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/health-score'))).toBe(true));
     expect(screen.queryByRole('heading', { name: 'API server' })).not.toBeInTheDocument();

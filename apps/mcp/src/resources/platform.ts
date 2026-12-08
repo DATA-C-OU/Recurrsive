@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { apiGet, getBaseUrl, apiResourceError } from '../api.js';
 import type { ServerHealth } from '../server-types.js';
@@ -51,7 +52,7 @@ export function registerPlatformResources(server: McpServer): void {
         `**Store:** ${cell(status.store)}`,
         `**Analysis:** ${cell(status.analysis.phase)}${status.analysis.completed_at ? ` (last completed ${status.analysis.completed_at})` : ''}`,
         ...(status.analysis.error ? [`**Last analysis error:** ${cell(status.analysis.error)}`] : []),
-        `**Knowledge graph:** ${status.graph ? `${status.graph.entities} entities, ${status.graph.relationships} relationships` : 'no project loaded'}`,
+        `**Knowledge graph:** ${status.graph ? `${plural(status.graph.entities, 'entity', 'entities')}, ${plural(status.graph.relationships, 'relationship')}` : 'no project loaded'}`,
         `**Health score:** ${status.overall_score === null ? 'no analysis yet' : `${status.overall_score}/100`}`,
         `**Server process memory:** ${status.memory_usage_percent}% of the host's memory`,
         `**Load average (1, 5, 15 min):** ${status.load_average.map((n) => n.toFixed(2)).join(', ')}`,

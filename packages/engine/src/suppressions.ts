@@ -13,6 +13,7 @@
  * nothing is reported as unused: suppressions stay honest and get cleaned up.
  */
 
+import { plural } from '@recurrsive/core';
 import ignore from 'ignore';
 import ts from 'typescript';
 import type { Finding, InvalidSuppressionFact, SuppressionFact } from '@recurrsive/core';
@@ -161,7 +162,7 @@ export function applySuppressions(findings: Finding[], suppressions: Suppression
     out.push({
       ...f,
       locations: kept,
-      description: `${f.description}\n\n${removed} location(s) suppressed in the repository (recurrsive-ignore).`,
+      description: `${f.description}\n\n${plural(removed, 'location')} suppressed in the repository (recurrsive-ignore).`,
       ...(Number.isFinite(occurrences) ? { metadata: { ...f.metadata, occurrences: Math.max(kept.length, occurrences - removed) } } : {}),
     });
   }

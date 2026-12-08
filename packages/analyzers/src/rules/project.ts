@@ -3,6 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
+import { plural } from '@recurrsive/core';
 import type { EndpointFact, PackageFact, ProjectFacts } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { dependencyLoc, fileLoc, perFile, SERVER_FRAMEWORKS, wholeFile } from './framework.js';
@@ -66,7 +67,7 @@ export const dependencyRules: Rule[] = [
       }
       return [...byManifest.entries()].map(([manifest, list]) => ({
         key: manifest,
-        message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size} file(s).`,
+        message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${plural(new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size, 'file')}.`,
         locations: list.flatMap((x) => x.locs.map((l) => l.loc)),
         data: { manifest, packages: list.map((x) => x.pkg) },
       }));
@@ -207,7 +208,7 @@ export const docsRules: Rule[] = [
       if (missing.length === 0) return [];
       return [{
         key: 'undocumented',
-        message: `${missing.length} variable(s) read in code are not in ${examples.map((e) => e.path).join(', ')}: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', …' : ''}.`,
+        message: `${plural(missing.length, 'variable')} read in code ${missing.length === 1 ? 'is' : 'are'} not in ${examples.map((e) => e.path).join(', ')}: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', …' : ''}.`,
         locations: reads.filter((r) => missing.includes(r.name)).map((r) => r.loc),
         data: { variables: missing },
       }];
@@ -285,7 +286,7 @@ export const uxRules: Rule[] = [
     rationale: 'Screen-reader users get the file name or nothing; this fails WCAG 2.2 SC 1.1.1.',
     fix: 'Add alt text that describes the image, or alt="" for purely decorative images.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
-    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'img_without_alt' && ix.isProduct(a.loc.file)), (file, l) => `${l.length} image(s) in ${file} have no alt attribute.`),
+    check: (facts, ix) => perFile(facts.accessibility.filter((a) => a.kind === 'img_without_alt' && ix.isProduct(a.loc.file)), (file, l) => `${plural(l.length, 'image')} in ${file} ${l.length === 1 ? 'has' : 'have'} no alt attribute.`),
   },
   {
     id: 'ux.click-handler-not-keyboard-accessible',

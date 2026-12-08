@@ -98,7 +98,7 @@ describe('recurrsive analyze', () => {
   it('exits with code 2 when --fail-on threshold is met', async () => {
     const { exitCode, output } = await runAnalyze(dir, '--fail-on', 'critical', '--no-graph');
     expect(exitCode).toBe(2);
-    expect(output).toMatch(/finding\(s\) at or above "critical"/);
+    expect(output).toMatch(/findings? at or above "critical"/);
   });
 
   it('rejects unknown formats, severities and missing paths', async () => {

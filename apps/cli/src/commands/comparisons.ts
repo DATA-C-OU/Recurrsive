@@ -14,6 +14,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -94,7 +95,7 @@ export function registerComparisonsCommand(program: Command): void {
         ]),
       ));
       console.log('');
-      info(dim(`${runs.length} run(s) · compare with \`recurrsive comparisons diff --baseline <run>\``));
+      info(dim(`${plural(runs.length, 'run')} · compare with \`recurrsive comparisons diff --baseline <run>\``));
     });
 
   // ── comparisons diff ───────────────────────────────────────────────
@@ -140,7 +141,7 @@ export function registerComparisonsCommand(program: Command): void {
       }
       header('Run Comparison');
       if (!result.comparison || !result.baseline) {
-        info(`Only one successful run so far: ${result.current.finding_count} findings, ${result.current.opportunity_count} opportunities (${dim(result.current.analyzed_at)}).`);
+        info(`Only one successful run so far: ${plural(result.current.finding_count, 'finding')}, ${plural(result.current.opportunity_count, 'opportunity', 'opportunities')} (${dim(result.current.analyzed_at)}).`);
         return;
       }
       const b = result.baseline;
