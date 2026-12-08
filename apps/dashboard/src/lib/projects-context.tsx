@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation';
 import { getProjects, type Project } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { projectRefOf } from '@/lib/project-selection';
+import { onDataChanged } from '@/lib/data-changed';
 
 interface ProjectsValue {
   /** Every project, most recently analysed first; undefined while loading, and when loading failed. */
@@ -61,6 +62,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   }, [user, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // A project's health and "last analysed" change when an analysis finishes, wherever it was started
+  useEffect(() => onDataChanged(reload), [reload]);
   const currentRef = projectRefOf(pathname);
   const value = useMemo<ProjectsValue>(
     () => ({ projects, error, currentRef, current: findProject(projects, currentRef), reload }),

@@ -5,14 +5,14 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getBatchRun } from "@/lib/api";
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 export default function BatchRunPage() {
   const id = useRouteParam('id');
-  const run = useApi(() => getBatchRun(id), [id]);
+  const run = useLiveApi(() => getBatchRun(id), [id]);
   const active = run.data?.status === "pending" || run.data?.status === "running";
   const { reload } = run;
 

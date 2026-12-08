@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight, Layers } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
 import { DataView, EmptyState, ErrorState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { createBatchRun, getBatchHistory } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
@@ -113,7 +113,7 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
 
 export default function BatchPage() {
   const { user } = useAuth();
-  const history = useApi(() => getBatchHistory(), []);
+  const history = useLiveApi(() => getBatchHistory(), []);
 
   return (
     <Page title="Batch analysis" subtitle="Analyse several projects in one run">

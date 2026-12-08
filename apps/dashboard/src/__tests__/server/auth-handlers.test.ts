@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
-import { currentSession, exchangeCredentials, logout, websocketToken } from '../../lib/server/auth-handlers';
+import { currentSession, exchangeCredentials, logout, websocketTicket } from '../../lib/server/auth-handlers';
 import { SESSION_COOKIE } from '../../lib/server/session';
 
 const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
@@ -141,39 +141,67 @@ describe('currentSession', () => {
   });
 });
 
-describe('websocketToken', () => {
-  it('returns the token to same-origin requests', async () => {
-    const res = websocketToken(req('/api/auth/ws-token', { cookie: TOKEN }));
+describe('websocketTicket', () => {
+  beforeEach(() => fetchMock.mockReset());
+
+  const post = (init: Parameters<typeof req>[1] = {}) => req('/api/auth/ws-ticket', { method: 'POST', ...init });
+  const ticketFromServer = () => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: { ticket: 'one-time-ticket', expires_in: 30 } }), { status: 201 }));
+
+  it('asks the API server for a ticket with the session in the cookie, and never hands the session to the page', async () => {
+    ticketFromServer();
+    const res = await websocketTicket(post({ cookie: TOKEN }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: { token: TOKEN, url: null } });
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ data: { ticket: 'one-time-ticket', url: null } });
+    expect(text).not.toContain(TOKEN);
     expect(res.headers.get('cache-control')).toBe('no-store');
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/v1\/auth\/ws-ticket$/);
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['authorization']).toBe(`Bearer ${TOKEN}`);
   });
 
   it('returns the runtime socket URL when configured', async () => {
     process.env.RECURRSIVE_WS_URL = 'wss://api.example.com/ws';
     try {
-      const res = websocketToken(req('/api/auth/ws-token', { cookie: TOKEN }));
+      ticketFromServer();
+      const res = await websocketTicket(post({ cookie: TOKEN }));
       expect((await res.json()).data.url).toBe('wss://api.example.com/ws');
     } finally {
       delete process.env.RECURRSIVE_WS_URL;
     }
   });
 
-  it('refuses cross-site requests', () => {
-    expect(websocketToken(req('/api/auth/ws-token', { cookie: TOKEN, site: 'cross-site' })).status).toBe(403);
-    expect(websocketToken(req('/api/auth/ws-token', { cookie: TOKEN, site: 'same-site' })).status).toBe(403);
+  it('refuses cross-site requests without asking the server', async () => {
+    expect((await websocketTicket(post({ cookie: TOKEN, site: 'cross-site' }))).status).toBe(403);
+    expect((await websocketTicket(post({ cookie: TOKEN, site: 'same-site' }))).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('falls back to Origin when Sec-Fetch-Site is absent', () => {
-    const same = req('/api/auth/ws-token', { cookie: TOKEN, site: null, headers: { origin: 'http://dash.local', host: 'dash.local' } });
-    const other = req('/api/auth/ws-token', { cookie: TOKEN, site: null, headers: { origin: 'http://evil.example', host: 'dash.local' } });
-    const none = req('/api/auth/ws-token', { cookie: TOKEN, site: null, headers: { host: 'dash.local' } });
-    expect(websocketToken(same).status).toBe(200);
-    expect(websocketToken(other).status).toBe(403);
-    expect(websocketToken(none).status).toBe(403);
+  it('falls back to Origin when Sec-Fetch-Site is absent', async () => {
+    const same = post({ cookie: TOKEN, site: null, headers: { origin: 'http://dash.local', host: 'dash.local' } });
+    const other = post({ cookie: TOKEN, site: null, headers: { origin: 'http://evil.example', host: 'dash.local' } });
+    const none = post({ cookie: TOKEN, site: null, headers: { host: 'dash.local' } });
+    ticketFromServer();
+    expect((await websocketTicket(same)).status).toBe(200);
+    expect((await websocketTicket(other)).status).toBe(403);
+    expect((await websocketTicket(none)).status).toBe(403);
   });
 
-  it('answers 401 without a session', () => {
-    expect(websocketToken(req('/api/auth/ws-token')).status).toBe(401);
+  it('answers 401 without a session, and passes on the server\'s 401 for one that ended', async () => {
+    expect((await websocketTicket(post())).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Unauthorized', message: 'Valid authentication required' }), { status: 401 }));
+    expect((await websocketTicket(post({ cookie: TOKEN }))).status).toBe(401);
+  });
+
+  it('says so when the API server cannot be reached or answers without a ticket', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    expect((await websocketTicket(post({ cookie: TOKEN }))).status).toBe(502);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: {} }), { status: 201 }));
+    const res = await websocketTicket(post({ cookie: TOKEN }));
+    expect(res.status).toBe(502);
+    expect((await res.json()).message).toBe('The API server did not return a ticket.');
   });
 });

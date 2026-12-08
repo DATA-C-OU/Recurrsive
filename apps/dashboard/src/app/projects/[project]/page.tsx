@@ -18,7 +18,7 @@ import ScoreGauge from '@/components/score-gauge';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
-import { useApi } from '@/hooks/useApi';
+import { useLiveApi } from '@/hooks/useApi';
 import {
   getAnalysisBrief,
   getAnalysisHistory,
@@ -70,7 +70,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
  * that failed says why.
  */
 function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) {
-  const brief = useApi(() => getAnalysisBrief(), []);
+  const brief = useLiveApi(() => getAnalysisBrief(), []);
   const href = useProjectHref();
   if (brief.loading || brief.error) return null;
   const b = brief.data;
@@ -126,11 +126,11 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
 }
 
 function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
-  const health = useApi(() => getHealthScore(), []);
-  const summary = useApi(() => getFindingsSummary(), []);
-  const opportunities = useApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
-  const history = useApi(() => getHealthScoreHistory(), []);
-  const metrics = useApi(() => getPerformanceMetrics(), []);
+  const health = useLiveApi(() => getHealthScore(), []);
+  const summary = useLiveApi(() => getFindingsSummary(), []);
+  const opportunities = useLiveApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
+  const history = useLiveApi(() => getHealthScoreHistory(), []);
+  const metrics = useLiveApi(() => getPerformanceMetrics(), []);
 
   return (
     <>
@@ -205,7 +205,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
 
 /** How the project's opportunities fare against the workspace's policy sets. */
 function PoliciesLine() {
-  const compliance = useApi(() => getComplianceReport(), []);
+  const compliance = useLiveApi(() => getComplianceReport(), []);
   if (!compliance.data || compliance.data.total_opportunities === 0) return null;
   const c = compliance.data;
   return (
@@ -228,7 +228,7 @@ export default function OverviewPage() {
   const status = useAnalysisStatus();
   const { reload: reloadProjects } = useProjects();
   // Reload when a run completes, so a new analysis appears without a page reload
-  const runs = useApi(() => getAnalysisHistory(), [status.data?.completedAt]);
+  const runs = useLiveApi(() => getAnalysisHistory(), [status.data?.completedAt]);
 
   return (
     <Page

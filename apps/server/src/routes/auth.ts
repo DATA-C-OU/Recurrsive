@@ -23,6 +23,7 @@ import * as S from '../schemas.js';
 import type { User } from '../middleware/users.js';
 import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
 import { loginRetryAfter, recordLoginFailure, recordLoginSuccess } from '../middleware/login-throttle.js';
+import { issueSocketTicket, SOCKET_TICKET_TTL_SECONDS } from '../ws/tickets.js';
 
 const logger = createLogger({ context: { component: 'server:routes:auth' } });
 
@@ -393,13 +394,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/v1/auth/sessions
   // ───────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Return active sessions for the current user.
-   *
-   * Since the server uses stateless JWT tokens, the current request
-   * represents the only "session." This endpoint returns a single
-   * entry representing the active session.
-   */
+  /** The current user's live sessions (every browser signed in), the one asking marked `current`. */
   app.get('/api/v1/auth/sessions', {
     preHandler: authMiddleware,
   }, async (request, reply) => {
@@ -430,6 +425,27 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
     await revokeSession(session.id);
     return reply.status(204).send();
+  });
+
+  // POST /api/v1/auth/ws-ticket — a one-time ticket for the event stream (`/ws?ticket=`), for whoever asks:
+  // a browser cannot send a header with a WebSocket, and a session token does not belong in an address
+  app.post('/api/v1/auth/ws-ticket', {
+    preHandler: authMiddleware,
+  }, async (request, reply) => {
+    const user = (request as typeof request & { user: AuthUser }).user;
+    const ticket = issueSocketTicket({
+      userId: user.id,
+      ...(user.sessionId ? { sessionId: user.sessionId } : {}),
+      ...(user.apiKeyId ? { apiKeyId: user.apiKeyId } : {}),
+    });
+    if (!ticket) {
+      return reply.status(429).header('Retry-After', String(SOCKET_TICKET_TTL_SECONDS)).send({
+        error: 'Too Many Requests',
+        message: 'Too many tickets are waiting to be used. Try again in half a minute.',
+        code: 'TOO_MANY_TICKETS',
+      });
+    }
+    return reply.status(201).header('Cache-Control', 'no-store').send({ data: { ticket, expires_in: SOCKET_TICKET_TTL_SECONDS } });
   });
 
   // POST /api/v1/auth/logout — end the current session

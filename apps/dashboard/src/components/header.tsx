@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, LogOut, UserRound, ChevronRight } from "lucide-react";
-import { useWebSocket } from "../hooks/useWebSocket";
+import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
 import NotificationsPanel from "./notifications-panel";
@@ -76,7 +76,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const { status, clientCount } = useWebSocket({ autoConnect: true });
+  const status = useLiveStatus();
   const { user, logout } = useAuth();
   const { current } = useProjects();
   const inProject = Boolean(current);
@@ -180,7 +180,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
               </button>
             </div>
 
-            <LiveIndicator status={status} clientCount={clientCount} showClientCount size="sm" />
+            <LiveIndicator status={status} />
 
             <NotificationsPanel />
 

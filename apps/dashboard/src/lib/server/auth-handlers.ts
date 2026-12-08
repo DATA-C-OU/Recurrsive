@@ -148,31 +148,46 @@ export async function currentSession(request: NextRequest): Promise<NextResponse
 }
 
 /**
- * Hand the session token to this dashboard's own pages so they can open the
- * WebSocket.
+ * A one-time ticket for the event stream, asked for with the session this
+ * browser holds in its HttpOnly cookie.
  *
- * Why: the server authenticates `/ws` only through a `?token=` query
- * parameter, and Next.js route handlers cannot proxy a WebSocket upgrade, so
- * the browser has to connect to the API server directly with the token. The
- * token is released only to same-origin requests (`Sec-Fetch-Site:
- * same-origin`, or a matching Origin/Referer), never cached, and the browser
- * still cannot read it from the cookie. This is weaker than keeping it
- * strictly server-side (script running on the dashboard origin can fetch
- * it); a WebSocket-capable reverse proxy that injects the header would close
- * that gap.
+ * A Next.js route handler cannot proxy a WebSocket upgrade, so the page
+ * connects to the API server itself. It does so with a ticket that opens one
+ * socket within half a minute and is worth nothing afterwards: the session
+ * token never reaches the page's scripts, an address bar or a proxy's log.
  *
  * The response also carries the socket URL from `RECURRSIVE_WS_URL`, read
  * at runtime (NEXT_PUBLIC_* values are fixed when the dashboard is built),
  * or null to let the browser use its build-time default.
  */
-export function websocketToken(request: NextRequest): NextResponse {
+export async function websocketTicket(request: NextRequest): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) return crossSite();
   const token = readSessionToken(request);
   if (!token) {
     return NextResponse.json(errorBody('Unauthorized', 'Not signed in.'), { status: 401, headers: NO_STORE });
   }
-  const url = process.env.RECURRSIVE_WS_URL || null;
-  return NextResponse.json({ data: { token, url } }, { headers: NO_STORE });
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${upstreamBaseUrl()}/api/v1/auth/ws-ticket`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, ...clientContextHeaders(request) },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch (err) {
+    return unreachable(err);
+  }
+  const body = await readJson(upstream);
+  const ticket = (body as { data?: { ticket?: unknown } } | null)?.data?.ticket;
+  if (!upstream.ok || typeof ticket !== 'string' || !ticket) {
+    const status = upstream.ok ? 502 : upstream.status;
+    return NextResponse.json(
+      upstream.ok ? errorBody('Bad Gateway', 'The API server did not return a ticket.') : (body ?? errorBody(upstream.statusText, `Request failed (${upstream.status})`)),
+      { status, headers: NO_STORE },
+    );
+  }
+  return NextResponse.json({ data: { ticket, url: process.env.RECURRSIVE_WS_URL || null } }, { headers: NO_STORE });
 }
 
 // ─── Single sign-on ──────────────────────────────────────────────────────────

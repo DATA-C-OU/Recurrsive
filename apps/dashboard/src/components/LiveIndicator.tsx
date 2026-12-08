@@ -1,169 +1,49 @@
 /**
  * @module LiveIndicator
  *
- * Visual indicator component showing real-time WebSocket connection status.
- * Displays a pulsing dot with status text and optional client count.
- *
- * @packageDocumentation
+ * Says whether this tab hears the server's events, and what that means for
+ * the person: "Live" pages update on their own; otherwise a reload shows
+ * what changed elsewhere.
  */
 
 'use client';
 
-import type { ConnectionStatus } from '../hooks/useWebSocket';
+import type { ConnectionStatus } from '@/lib/live';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface LiveIndicatorProps {
-  /** Current WebSocket connection status. */
-  status: ConnectionStatus;
-  /** Number of connected clients (optional). */
-  clientCount?: number;
-  /** Whether to show client count. Defaults to false. */
-  showClientCount?: boolean;
-  /** Size variant. Defaults to 'md'. */
-  size?: 'sm' | 'md' | 'lg';
-}
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const statusConfig: Record<
-  ConnectionStatus,
-  { color: string; pulseColor: string; label: string }
-> = {
+const STATUS: Record<ConnectionStatus, { label: string; hint: string; tone: string; dot: string }> = {
   connected: {
-    color: '#22c55e',
-    pulseColor: 'rgba(34, 197, 94, 0.4)',
     label: 'Live',
+    hint: 'Pages update on their own when an analysis runs or a decision is made.',
+    tone: 'border-emerald-400/30 text-emerald-300',
+    dot: 'bg-emerald-400',
   },
   connecting: {
-    color: '#f59e0b',
-    pulseColor: 'rgba(245, 158, 11, 0.4)',
     label: 'Connecting',
+    hint: 'Connecting for live updates.',
+    tone: 'border-amber-400/30 text-amber-200',
+    dot: 'bg-amber-300 motion-safe:animate-pulse',
   },
   reconnecting: {
-    color: '#f59e0b',
-    pulseColor: 'rgba(245, 158, 11, 0.4)',
     label: 'Reconnecting',
+    hint: 'The connection for live updates dropped; it is being opened again.',
+    tone: 'border-amber-400/30 text-amber-200',
+    dot: 'bg-amber-300 motion-safe:animate-pulse',
   },
   disconnected: {
-    color: '#9ca3af', // 7.9:1 on the surface; #6b7280 was 4.2:1
-    pulseColor: 'rgba(156, 163, 175, 0.4)',
     label: 'Offline',
+    hint: 'No connection for live updates. Reload a page to see what changed elsewhere.',
+    tone: 'border-white/15 text-slate-300',
+    dot: 'bg-slate-400',
   },
 };
 
-const sizeConfig: Record<'sm' | 'md' | 'lg', { dot: number; font: string; gap: string }> = {
-  sm: { dot: 6, font: '11px', gap: '4px' },
-  md: { dot: 8, font: '12px', gap: '6px' },
-  lg: { dot: 10, font: '14px', gap: '8px' },
-};
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
-/**
- * Renders a live connection indicator with pulsing animation.
- *
- * @example
- * ```tsx
- * import { useWebSocket } from '../hooks/useWebSocket';
- * import { LiveIndicator } from './LiveIndicator';
- *
- * function Header() {
- *   const { status, clientCount } = useWebSocket();
- *   return <LiveIndicator status={status} clientCount={clientCount} showClientCount />;
- * }
- * ```
- */
-export function LiveIndicator({
-  status,
-  clientCount = 0,
-  showClientCount = false,
-  size = 'md',
-}: LiveIndicatorProps) {
-  const config = statusConfig[status];
-  const sizeConf = sizeConfig[size];
-  const isActive = status === 'connected';
-  const isPending = status === 'connecting' || status === 'reconnecting';
-
+export function LiveIndicator({ status }: { status: ConnectionStatus }) {
+  const { label, hint, tone, dot } = STATUS[status];
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label={`Connection status: ${config.label}${showClientCount && clientCount > 0 ? `, ${clientCount} clients` : ''}`}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: sizeConf.gap,
-        padding: '4px 10px',
-        borderRadius: '9999px',
-        backgroundColor: 'rgba(0, 0, 0, 0.2)',
-        border: `1px solid ${config.color}33`,
-        fontSize: sizeConf.font,
-        fontWeight: 500,
-        color: config.color,
-        transition: 'all 0.3s ease',
-      }}
-    >
-      {/* Pulsing dot */}
-      <span
-        style={{
-          position: 'relative',
-          display: 'inline-block',
-          width: `${sizeConf.dot}px`,
-          height: `${sizeConf.dot}px`,
-        }}
-      >
-        {/* Pulse ring (only when connected or pending) */}
-        {(isActive || isPending) && (
-          <span
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: '50%',
-              backgroundColor: config.pulseColor,
-              animation: isActive
-                ? 'live-pulse 2s ease-in-out infinite'
-                : 'live-pulse 1s ease-in-out infinite',
-            }}
-          />
-        )}
-        {/* Solid dot */}
-        <span
-          style={{
-            position: 'absolute',
-            inset: 0,
-            borderRadius: '50%',
-            backgroundColor: config.color,
-          }}
-        />
-      </span>
-
-      {/* Status label */}
-      <span>{config.label}</span>
-
-      {/* Client count badge */}
-      {showClientCount && isActive && clientCount > 0 && (
-        <span
-          style={{
-            marginLeft: '2px',
-            padding: '1px 5px',
-            borderRadius: '9999px',
-            backgroundColor: `${config.color}22`,
-            fontSize: `calc(${sizeConf.font} - 1px)`,
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {clientCount}
-        </span>
-      )}
-
-      {/* Keyframe animation is in globals.css */}
-    </div>
+    <span role="status" title={hint} className={`inline-flex items-center gap-1.5 rounded-full border bg-black/20 px-2.5 py-1 text-[11px] font-medium ${tone}`}>
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      {label}
+      <span className="sr-only">. {hint}</span>
+    </span>
   );
 }

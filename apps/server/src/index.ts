@@ -107,7 +107,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   const app = Fastify({
     logger: options?.logger === false ? false : {
       serializers: {
-        // Credentials never reach the logs: the WebSocket ?token=, an invite link's token
+        // Credentials never reach the logs: the event stream's ?ticket=, an invite link's token
         req: (req: { method?: string; url?: string; hostname?: string; ip?: string }) => ({
           method: req.method, url: redactRequestUrl(req.url ?? ''), hostname: req.hostname, remoteAddress: req.ip,
         }),

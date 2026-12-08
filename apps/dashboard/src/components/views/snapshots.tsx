@@ -4,13 +4,13 @@ import { Download } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { buttonClass } from "@/components/page";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 import { withProject } from "@/lib/project-selection";
 
 export default function SnapshotsPage() {
-  const snapshots = useApi(() => getTimelineSnapshots(), []);
+  const snapshots = useLiveApi(() => getTimelineSnapshots(), []);
 
   return (
     <Page

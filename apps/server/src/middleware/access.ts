@@ -44,7 +44,7 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['POST', '/api/v1/sso/exchange'], // authenticated by the one-time code the callback issued
   ['GET', '/api/v1/openapi.json'],
   ['GET', '/api/docs'],
-  ['GET', '/ws'], // the WebSocket handler verifies ?token= itself
+  ['GET', '/ws'], // the event stream: opened with a one-time ticket, which the handler redeems
   ['POST', '/api/v1/hooks/github'], // verified by the HMAC signature of the configured secret
 ];
 

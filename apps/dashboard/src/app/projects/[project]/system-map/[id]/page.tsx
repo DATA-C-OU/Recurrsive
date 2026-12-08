@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getEntityNeighbors, getEntityWithRelationships } from "@/lib/api";
 import { humanize } from "@/lib/format";
@@ -19,8 +19,8 @@ function formatValue(v: unknown): string {
 export default function EntityPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
-  const entity = useApi(() => getEntityWithRelationships(id), [id]);
-  const neighbors = useApi(() => getEntityNeighbors(id), [id]);
+  const entity = useLiveApi(() => getEntityWithRelationships(id), [id]);
+  const neighbors = useLiveApi(() => getEntityNeighbors(id), [id]);
   const names = new Map((neighbors.data?.entities ?? []).map((e) => [e.id, e]));
 
   return (

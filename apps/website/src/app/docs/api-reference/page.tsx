@@ -76,8 +76,12 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
 
       <Section title="Real-time events">
         <p>
-          A WebSocket at <code>/ws</code> (token in the query string) streams <code>analysis:started</code>, <code>analysis:progress</code>,{' '}
-          <code>analysis:finding</code>, <code>analysis:complete</code>, <code>analysis:error</code> and <code>opportunity:updated</code>.
+          A WebSocket at <code>/ws</code> streams <code>analysis:started</code>, <code>analysis:progress</code>,{' '}
+          <code>analysis:finding</code>, <code>analysis:complete</code>, <code>analysis:error</code> and <code>opportunity:updated</code>, each
+          with the project it is about. Open it with a one-time ticket: <code>POST /api/v1/auth/ws-ticket</code> (signed in, or with an API
+          key) answers <code>{'{ ticket, expires_in }'}</code>, and <code>/ws?ticket=…</code> accepts it once within 30 seconds. No session
+          token or API key goes in the address. The stream is one-way, and it closes with code 4001 when the session or key it was opened
+          with ends.
         </p>
       </Section>
 

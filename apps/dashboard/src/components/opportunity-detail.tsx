@@ -31,7 +31,7 @@ import {
   type ImpactQuantification,
 } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
-import { useApi } from '@/hooks/useApi';
+import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
@@ -370,7 +370,7 @@ export function missingExplanationReason(run: AnalysisRun | undefined, opportuni
 }
 
 function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string; isAdmin: boolean }) {
-  const history = useApi(() => getAnalysisHistory(), []);
+  const history = useLiveApi(() => getAnalysisHistory(), []);
   if (history.loading || history.error || !history.data) return null;
   const reason = missingExplanationReason(history.data.find((r) => r.status === 'success'), opportunityId);
   return (

@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Page, buttonClass, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { searchAll, type SearchResult } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { useProjectHref } from "@/lib/projects-context";
@@ -28,7 +28,7 @@ export default function SearchPage() {
   const q = params.get("q") ?? "";
   const scope = params.get("scope") ?? "";
   const [input, setInput] = useState(q);
-  const results = useApi(() => searchAll(q, scope || undefined), [q, scope], { enabled: q.trim().length > 0 });
+  const results = useLiveApi(() => searchAll(q, scope || undefined), [q, scope], { enabled: q.trim().length > 0 });
 
   function submit(e: FormEvent) {
     e.preventDefault();

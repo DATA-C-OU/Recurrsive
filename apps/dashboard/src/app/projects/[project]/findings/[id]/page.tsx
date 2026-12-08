@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import FindingDetail from "@/components/finding-detail";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getFinding } from "@/lib/api";
 import { useProjectHref } from '@/lib/projects-context';
@@ -13,7 +13,7 @@ import { useProjectHref } from '@/lib/projects-context';
 export default function FindingPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
-  const finding = useApi(() => getFinding(id), [id]);
+  const finding = useLiveApi(() => getFinding(id), [id]);
 
   return (
     <Page

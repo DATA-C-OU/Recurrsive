@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Zap, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { useApi } from "@/hooks/useApi";
+import { useLiveApi } from "@/hooks/useApi";
 import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
 
@@ -73,7 +73,7 @@ export default function Sidebar() {
   const { currentRef, current } = useProjects();
   const projectRef = current === null ? null : (current?.slug ?? currentRef);
   const countRef = current?.slug ?? null;
-  const opportunityTotal = useApi(
+  const opportunityTotal = useLiveApi(
     () => getOpportunities({ status: 'open', limit: 1, project: countRef ?? '' }),
     [countRef],
     { enabled: !isPublic && !!user && !!countRef },

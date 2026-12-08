@@ -1,0 +1,276 @@
+/**
+ * Live updates: the tab's one connection to the server's event stream, and
+ * what the pages do when the server says something changed. Only the network
+ * is replaced: `fetch` (the ticket, the data) and the WebSocket.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LiveProvider, useLiveStatus } from '@/lib/live';
+import { useApi, useLiveApi } from '@/hooks/useApi';
+import { jsonResponse } from '../fixtures';
+
+const auth = vi.hoisted(() => ({ user: { userId: 'u1', username: 'ada', role: 'viewer' } as { userId: string; username: string; role: string } | null }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
+
+const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+
+/** The network's side of a socket: what the page opened, and what the server does on it. */
+class Socket {
+  static opened: Socket[] = [];
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  closedByPage: { code?: number; reason?: string } | null = null;
+  constructor(public url: string) {
+    Socket.opened.push(this);
+  }
+  close(code?: number, reason?: string) {
+    this.closedByPage = { code, reason };
+  }
+  /** The server says something. */
+  says(type: string, data: Record<string, unknown> = {}) {
+    act(() => this.onmessage?.({ data: JSON.stringify({ type, timestamp: '2026-12-08T10:00:00.000Z', data }) }));
+  }
+  /** The connection drops (or the server closes it). */
+  drops(code = 1006) {
+    act(() => this.onclose?.({ code }));
+  }
+}
+
+let ticketStatus = 200;
+let tickets = 0;
+let reads: Record<string, number> = {};
+
+const read = (name: string) => () => fetch(`/api/v1/${name}`).then((r) => r.json() as Promise<{ n: number }>);
+
+/** What a page shows of opportunities. */
+function Opportunities() {
+  const state = useLiveApi(read('opportunities'), []);
+  return <p>opportunities read {state.data?.n ?? 0}</p>;
+}
+
+/** What a settings form is filled from. */
+function Settings() {
+  const state = useApi(read('settings'), []);
+  return <p>settings read {state.data?.n ?? 0}</p>;
+}
+
+function Status() {
+  return <p data-testid="status">{useLiveStatus()}</p>;
+}
+
+function Page() {
+  return (
+    <LiveProvider>
+      <Status />
+      <Opportunities />
+      <Settings />
+    </LiveProvider>
+  );
+}
+
+const status = () => screen.getByTestId('status').textContent;
+/** Let promises settle and move the clock. */
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket', Socket);
+  Socket.opened = [];
+  auth.user = { userId: 'u1', username: 'ada', role: 'viewer' };
+  ticketStatus = 200;
+  tickets = 0;
+  reads = {};
+  fetchMock.mockReset();
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    if (url === '/api/auth/ws-ticket') {
+      expect(init?.method).toBe('POST');
+      tickets += 1;
+      return Promise.resolve(ticketStatus === 200
+        ? jsonResponse({ data: { ticket: `ticket-${tickets}`, url: 'wss://api.example.test/ws' } })
+        : jsonResponse({ error: 'x', message: 'x' }, ticketStatus));
+    }
+    const name = String(url).replace('/api/v1/', '');
+    reads[name] = (reads[name] ?? 0) + 1;
+    return Promise.resolve(jsonResponse({ n: reads[name] }));
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('the connection', () => {
+  it('is opened with a one-time ticket asked for by POST, and is live once the server says so', async () => {
+    render(<Page />);
+    expect(status()).toBe('connecting');
+    await pass(0);
+    expect(Socket.opened).toHaveLength(1);
+    expect(Socket.opened[0]!.url).toBe('wss://api.example.test/ws?ticket=ticket-1');
+    expect(status()).toBe('connecting');
+    Socket.opened[0]!.says('connected');
+    expect(status()).toBe('connected');
+  });
+
+  it('is not opened while nobody is signed in, and is closed on signing out', async () => {
+    auth.user = null;
+    const view = render(<Page />);
+    await pass(1000);
+    expect(tickets).toBe(0);
+    expect(status()).toBe('disconnected');
+
+    auth.user = { userId: 'u1', username: 'ada', role: 'viewer' };
+    view.rerender(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    expect(status()).toBe('connected');
+
+    auth.user = null;
+    view.rerender(<Page />);
+    expect(Socket.opened[0]!.closedByPage).toEqual({ code: 1000, reason: 'Leaving' });
+    expect(status()).toBe('disconnected');
+    await pass(60_000);
+    expect(tickets).toBe(1);
+  });
+
+  it('is opened again after a drop, each time with a new ticket, waiting longer each time up to half a minute', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    Socket.opened[0]!.drops();
+    expect(status()).toBe('reconnecting');
+    await pass(999);
+    expect(Socket.opened).toHaveLength(1);
+    await pass(1);
+    expect(Socket.opened[1]!.url).toBe('wss://api.example.test/ws?ticket=ticket-2');
+
+    // The server stays down: 2 s, 4 s, … never more than 30 s apart, and never given up
+    Socket.opened[1]!.drops();
+    await pass(2000);
+    expect(Socket.opened).toHaveLength(3);
+    Socket.opened[2]!.drops();
+    expect(status()).toBe('disconnected'); // three in a row: the header says "Offline"
+    await pass(4000);
+    for (let i = 3; i < 12; i++) {
+      Socket.opened[i]!.drops();
+      await pass(30_000);
+      expect(Socket.opened).toHaveLength(i + 2);
+    }
+
+    // And when it is back, it is live again and waits a second after the next drop, not thirty
+    Socket.opened.at(-1)!.says('connected');
+    expect(status()).toBe('connected');
+    const n = Socket.opened.length;
+    Socket.opened.at(-1)!.drops();
+    await pass(1000);
+    expect(Socket.opened).toHaveLength(n + 1);
+  });
+
+  it('stops when the ticket is refused because the session ended', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    ticketStatus = 401;
+    Socket.opened[0]!.drops(4001);
+    await pass(1000);
+    expect(status()).toBe('disconnected');
+    await pass(120_000);
+    expect(tickets).toBe(2);
+    expect(Socket.opened).toHaveLength(1);
+  });
+
+  it('keeps asking while the dashboard cannot get a ticket (the API server is restarting)', async () => {
+    ticketStatus = 502;
+    render(<Page />);
+    await pass(0);
+    expect(Socket.opened).toHaveLength(0);
+    expect(status()).toBe('reconnecting');
+    ticketStatus = 200;
+    await pass(1000);
+    expect(Socket.opened).toHaveLength(1);
+  });
+});
+
+describe('what the pages do with it', () => {
+  it.each(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated'])('%s makes what is shown of analyses and opportunities read again; a form\'s source is left alone', async (type) => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    expect(screen.getByText('opportunities read 1')).toBeInTheDocument();
+    expect(screen.getByText('settings read 1')).toBeInTheDocument();
+
+    Socket.opened[0]!.says(type);
+    await pass(300);
+    expect(screen.getByText('opportunities read 2')).toBeInTheDocument();
+    expect(screen.getByText('settings read 1')).toBeInTheDocument();
+  });
+
+  it('progress and findings of a running analysis do not: the status bar follows those itself', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    for (let i = 0; i < 20; i++) Socket.opened[0]!.says(i % 2 ? 'analysis:progress' : 'analysis:finding');
+    await pass(5000);
+    expect(reads['opportunities']).toBe(1);
+  });
+
+  it('several changes in quick succession are read once', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    for (const type of ['analysis:complete', 'analysis:started', 'opportunity:updated', 'opportunity:updated']) Socket.opened[0]!.says(type);
+    await pass(300);
+    expect(reads['opportunities']).toBe(2);
+    await pass(5000);
+    expect(reads['opportunities']).toBe(2);
+  });
+
+  it('what happened while the connection was down is read when it is back, and not on the first connection', async () => {
+    render(<Page />);
+    await pass(0);
+    Socket.opened[0]!.says('connected');
+    await pass(1000);
+    expect(reads['opportunities']).toBe(1);
+
+    Socket.opened[0]!.drops();
+    await pass(1000);
+    Socket.opened[1]!.says('connected');
+    await pass(300);
+    expect(reads['opportunities']).toBe(2);
+    expect(reads['settings']).toBe(1);
+  });
+});
+
+describe('which pages are live', () => {
+  const SRC = join(__dirname, '..', '..');
+  /** Reads that are not of analyses or opportunities, in the folders where everything else is. */
+  const NOT_LIVE = new Set([
+    'app/projects/[project]/settings/page.tsx', // the project's schedules: a form's list
+    'app/projects/[project]/production/page.tsx', // the production source and its metrics: read on demand
+  ]);
+
+  function sources(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return sources(path);
+      return entry.name.endsWith('.tsx') ? [path] : [];
+    });
+  }
+
+  it('every read on a project\'s pages and in the shared views is a live one', () => {
+    const files = [...sources(join(SRC, 'app/projects')), ...sources(join(SRC, 'components/views'))].map((f) => f.slice(SRC.length + 1));
+    expect(files.length).toBeGreaterThan(15);
+    const plain = files.filter((f) => !NOT_LIVE.has(f) && /\buseApi\(/.test(readFileSync(join(SRC, f), 'utf8')));
+    expect(plain).toEqual([]);
+    for (const f of NOT_LIVE) expect(readFileSync(join(SRC, f), 'utf8'), f).toMatch(/\buseApi\(/);
+  });
+
+  it.each(['components/sidebar.tsx', 'components/analysis-control.tsx', 'components/opportunity-detail.tsx', 'app/page.tsx', 'app/batch/page.tsx', 'app/batch/[id]/page.tsx'])('%s reads live', (file) => {
+    const text = readFileSync(join(SRC, file), 'utf8');
+    expect(text).toMatch(/\buseLiveApi\(/);
+    expect(text).not.toMatch(/\buseApi\(/);
+  });
+});

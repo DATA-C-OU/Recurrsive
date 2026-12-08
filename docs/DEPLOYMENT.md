@@ -132,6 +132,28 @@ has the detail. Between the identity provider's answer and the dashboard's
 session there is a one-time code, valid for a minute, given only to the browser
 that started the sign-in.
 
+## Live updates
+
+The dashboard's header says "Live" while the browser holds a connection to the
+server's event stream; pages then update on their own when an analysis starts,
+finishes or fails (whoever or whatever started it: a person, a schedule, a
+push, a batch) and when someone makes a decision on an opportunity.
+
+- The browser connects to the **server** directly (`wss://<server>/ws`): a
+  dashboard route cannot carry a WebSocket. Set `RECURRSIVE_WS_URL` on the
+  dashboard to the server's public `wss://…/ws` address, and let the reverse
+  proxy in front of the server pass WebSocket upgrades (Traefik, Caddy and
+  nginx with `proxy_set_header Upgrade` do).
+- The connection is opened with a one-time ticket the dashboard asks the server
+  for (valid 30 seconds, one socket). The session stays in its HttpOnly cookie:
+  it is not in the socket's address, in a proxy's log or within reach of the
+  page's scripts. The server closes the stream of anyone whose session ended,
+  within half a minute.
+- Without the connection nothing else breaks: the header says "Offline", a
+  running analysis is still followed where it was started, and a reload shows
+  what changed elsewhere. The connection is tried again for as long as the
+  page is open.
+
 ## Backup and restore
 
 What holds state, and what a restore needs:
@@ -206,6 +228,10 @@ What holds state, and what a restore needs:
 - **Sign-in answers 429 "Too many failed sign-in attempts"**: the limits under
   "Accounts and sign-in". It ends by itself (`Retry-After` says when); behind a
   proxy without `TRUST_PROXY`, everyone shares one address and one limit.
+- **The header says "Offline"**: the browser cannot open the event stream.
+  Check that `RECURRSIVE_WS_URL` on the dashboard is the server's public
+  `wss://…/ws` address and that the proxy in front of the server passes
+  WebSocket upgrades. The browser's console names the address it tried.
 - **Webhooks never arrive**: `GET /api/v1/webhooks/:id/deliveries` shows every
   attempt with its status code or error. Private targets need
   `OUTBOUND_ALLOWED_HOSTS`.

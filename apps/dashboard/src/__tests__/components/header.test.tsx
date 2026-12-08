@@ -11,14 +11,6 @@ import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 import { jsonResponse } from '../fixtures';
 
-vi.mock('../../hooks/useWebSocket', () => ({
-  useWebSocket: () => ({ status: 'connected' as const, clientCount: 3, send: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }),
-}));
-
-vi.mock('../../components/LiveIndicator', () => ({
-  LiveIndicator: ({ status }: { status: string }) => <span data-testid="live-indicator">{status}</span>,
-}));
-
 const logout = vi.fn();
 const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
@@ -140,8 +132,8 @@ describe('Header', () => {
     expect(nav.push).toHaveBeenCalledWith('/rules');
   });
 
-  it('renders the live indicator', () => {
+  it('says whether the page is live (here: no connection, so "Offline" and what to do)', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    expect(screen.getByTestId('live-indicator')).toBeInTheDocument();
+    expect(screen.getByText('Offline')).toHaveAttribute('title', 'No connection for live updates. Reload a page to see what changed elsewhere.');
   });
 });

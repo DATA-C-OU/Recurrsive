@@ -86,6 +86,8 @@ export interface AuthUser {
   username?: string;
   /** Session id for session-backed JWTs. */
   sessionId?: string;
+  /** The API key's id when the request was made with one. */
+  apiKeyId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -264,6 +266,7 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
       role: hasMinRole(ownerRole, keyInfo.role) ? keyInfo.role : ownerRole,
       ...(owner.username ? { username: owner.username } : {}),
       authMethod: 'api-key',
+      apiKeyId: keyInfo.id,
     };
   }
 
@@ -343,12 +346,4 @@ export async function issueSessionToken(
   const session = await startSession(user, request, method, provider);
   const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
   return { token, session };
-}
-
-/** Verify a token and its session (for transports outside the HTTP hooks, e.g. WebSocket). */
-export async function verifySessionToken(token: string): Promise<TokenPayload | null> {
-  const payload = verifyToken(token);
-  if (!payload) return null;
-  if (payload.sid && !(await activeSession(payload.sid))) return null;
-  return payload;
 }
