@@ -194,8 +194,10 @@ Explanations: with `include_reasoning` (or the analysis setting
 `enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
 gets an `explanation` (`summary`, `findings`, `priority`, `effort`, `steps`,
 `caveats`, `model`, `generated_at`, `input_hash`): `findings` reads each
-location whose code the model was shown (`confirmed`, `likely_false_positive`
-or `unclear`, with a reason), `priority` says what its priority is made of and
+location whose code the model was shown (`confirmed`: the code does what the
+rule describes and what the rule says is at stake can happen there;
+`likely_false_positive`: it does not, or nothing is at stake at that location;
+or `unclear`; each with a reason), `priority` says what its priority is made of and
 whether the project makes it more or less urgent than its rank, `effort` what
 the work consists of and whether the estimate looks low or high. The model
 changes no number or rank; an answer with a figure that is not in its input,

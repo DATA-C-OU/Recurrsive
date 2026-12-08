@@ -273,6 +273,38 @@ describe('what the model is given', () => {
     expect(explanationInput(opp('a'))).toContain('Locations (1 total):');
   });
 
+  it('the commits a finding made from the history counted, for the files whose code is shown', async () => {
+    const commits = [
+      { id: '5f3a2b1c9d', at: '2026-03-08T10:00:00.000Z', subject: 'fix: upload fails for docx', fix: true },
+      { id: '0a1b2c3d4e', at: '2026-02-27T09:00:00.000Z', subject: 'fix: retry when the upload stalls', fix: true },
+    ];
+    const history = (file: string) => ({
+      id: '00000000-0000-4000-8000-000000000001', type: 'historical' as const, source: 'rule:reliability.defect-prone-file',
+      description: `${file}: the 2 commits the rule read as fixes since 2025-06-23`, data: { file, commits, total: 2 },
+      entity_ids: [], collected_at: '2026-11-27T00:00:00.000Z', confidence: 0.6,
+    });
+    const o = { ...opp('a'), locations: [{ file: 'src/upload.ts', start_line: 1, end_line: 3 }], evidence: [history('src/upload.ts'), history('src/elsewhere.ts')] };
+    const excerpt = (file: string) => (file === 'src/upload.ts' ? '    1 | export const upload = () => {}' : null);
+    const input = explanationInput(o, excerpt);
+    expect(input).toContain([
+      'History (from git, as the rule counted it). src/upload.ts: the 2 commits the rule read as fixes since 2025-06-23:',
+      '```',
+      '2026-03-08 5f3a2b1c9d [fix] fix: upload fails for docx',
+      '2026-02-27 0a1b2c3d4e [fix] fix: retry when the upload stalls',
+      '```',
+    ].join('\n'));
+    // Only for files whose code is shown: a file the model does not read is not judged by its commits either
+    expect(input).not.toContain('src/elsewhere.ts: the 2 commits');
+    expect(explanationInput(o)).not.toContain('History (from git');
+    // A commit's day and id are in the evidence, so an answer may quote them; and a changed history asks again
+    const quoted = answer({ summary: 'Both fixes (5f3a2b1c9d on 2026-03-08 and 0a1b2c3d4e) repair the upload path, which has no test.', findings: [{ location: 'src/upload.ts:1', verdict: 'confirmed', reason: 'Both subjects name a fault in uploading.' }], steps: ['Cover the upload path with a test, then fix what the two repairs have in common.'] });
+    const first = await explainOpportunities([o], new RecordingAdapter(quoted), { excerpt });
+    expect(first.failed).toEqual([]);
+    expect(first.explained).toBe(1);
+    const more = { ...first.opportunities[0]!, evidence: [{ ...history('src/upload.ts'), data: { file: 'src/upload.ts', commits: [{ id: 'ffffffffff', at: '2026-04-01T00:00:00.000Z', subject: 'fix: upload again', fix: true }, ...commits], total: 3 } }] };
+    expect(withoutStaleExplanations([more], excerpt).dropped).toBe(1);
+  });
+
   it('the impact measured from runtime evidence, whose figures the model may then use', async () => {
     const quantified = {
       ...opp('a'),

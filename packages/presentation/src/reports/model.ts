@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 
-import { SeveritySchema, type Finding, type MaturityDimension, type MaturityLevel, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
+import { evidenceLines, SeveritySchema, type Finding, type MaturityDimension, type MaturityLevel, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
 import { coverageReport, healthIndex, HEALTH_INDEX_EXPLANATION, maturityLevel, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
 
@@ -52,7 +52,8 @@ export interface ReportOpportunity {
   impact: { summary: string; quantification: Opportunity['expected_impact']['quantification'] | null; metrics: Opportunity['expected_impact']['metrics'] };
   effort: { hours: number | null; t_shirt: Opportunity['effort']['t_shirt']; skills: string[] };
   locations: Array<{ file: string; start_line: number | null; end_line: number | null }>;
-  evidence: Array<{ type: string; description: string }>;
+  /** What each finding was made from: a location in the code, or (for a finding made from the history) the commits the rule counted, one line each. */
+  evidence: Array<{ type: string; description: string; commits?: string[] }>;
   /** What would show it is done. */
   validation: string[];
   /** The model's reading of it (it changes no number or rank), or null. */
@@ -115,7 +116,10 @@ function reportOpportunity(o: Opportunity, ranking: Ranking): ReportOpportunity 
     impact: { summary: o.expected_impact.summary, quantification: o.expected_impact.quantification ?? null, metrics: o.expected_impact.metrics },
     effort: { hours: o.effort.estimated_hours ?? null, t_shirt: o.effort.t_shirt, skills: o.effort.skills_required },
     locations: o.locations.map((l) => ({ file: l.file, start_line: l.start_line ?? null, end_line: l.end_line ?? null })),
-    evidence: o.evidence.map((e) => ({ type: e.type, description: e.description })),
+    evidence: o.evidence.map((e) => {
+      const [description = e.description, ...commits] = evidenceLines(e);
+      return { type: e.type, description, ...(commits.length > 0 ? { commits } : {}) };
+    }),
     validation: o.validation.success_criteria,
     explanation: o.explanation ?? null,
   };

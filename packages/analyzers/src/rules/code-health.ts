@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 import { HISTORY_DEFAULTS, plural } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
-import { fileLoc, perFile, quantile, wholeFile } from './framework.js';
+import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
 
 export const reliabilityRules: Rule[] = [
   {
@@ -47,7 +47,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.6,
-    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}). A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a docs, style, test or tooling commit), read from the subject alone (Mockus and Votta 2000)`,
+    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}). A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000)`,
     rationale: 'Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.',
     fix: 'Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.',
     effort: { baseHours: 2, perOccurrenceHours: 3 },
@@ -61,6 +61,7 @@ export const reliabilityRules: Rule[] = [
         message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
         locations: [wholeFile(path, ix.files.get(path)?.lines)],
         data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.reachedByTests(path), window: history.window },
+        history: [commitEvidence(history, path, f.changes.filter((i) => history.commits[i]?.fix), (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
       }));
     },
   },
@@ -286,6 +287,7 @@ export const architectureRules: Rule[] = [
           message: `${path} changed in ${plural(file.commits, 'commit')} of ${history.window.commits} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
           locations: [worst.loc],
           data: { commits: file.commits, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
+          history: [commitEvidence(history, path, file.changes, (e) => `${path}: ${listedCommits(e)} that changed it ${sinceText(history)}`)],
         });
       }
       return hits;
@@ -316,6 +318,7 @@ export const architectureRules: Rule[] = [
           locations: [wholeFile(c.a, ix.files.get(c.a)?.lines), wholeFile(c.b, ix.files.get(c.b)?.lines)],
           problems: 1, // one dependency to make explicit
           data: { files: [c.a, c.b], together: c.together, degree: c.degree },
+          history: [commitEvidence(history, c.a, c.shared, (e) => `${c.a} and ${c.b}: ${listedCommits(e)} that changed both ${sinceText(history)}`)],
         }));
     },
   },

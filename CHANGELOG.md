@@ -72,6 +72,26 @@ they remain in the git history.
   cites (dashboard, API, MCP, Markdown, HTML and JSON reports); debates are
   kept while their evidence is unchanged and dropped when the code they read
   changes.
+- A finding made from the git history shows the commits it was made from:
+  the rule attaches the commits it counted (the newest twelve, with how many
+  there were; day, id, subject, whether it was read as a fix; never an
+  author, and a subject without the credentials or e-mail addresses it may
+  hold) as `historical` evidence. The dashboard lists them under the
+  finding's evidence; the Markdown, HTML and JSON reports, the CLI and MCP
+  write the same lines; and the model is given them for the files it reads,
+  so its verdict says whether the commits are what the rule took them for
+  and its summary what they have in common. Before, it was shown the top of
+  the file and nothing of its history.
+- A verdict is a reading against what the rule says is at stake, with one
+  definition for the first reader and both sides of a debate: confirmed when
+  the code does what the rule describes and the harm can happen there, likely
+  a false positive when it does not or when nothing is at stake at that
+  location. What the verdicts are worth is measured
+  (`scripts/reasoning-eval.mjs` on `evaluation/reasoning/cases.json`: the
+  rules' findings at the 88 labelled locations of the precision corpus,
+  frozen): the model dismissed none of 37 real problems and none of 22
+  debatable ones, and caught 14 of 26 false alarms (12 of 26 when it judged
+  by the rule's pattern alone).
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

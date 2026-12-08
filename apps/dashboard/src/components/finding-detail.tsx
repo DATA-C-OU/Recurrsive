@@ -9,6 +9,7 @@
 
 import { FileCode2 } from "lucide-react";
 import { Section } from "@/components/page";
+import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { Finding } from "@/lib/api";
 import { formatDateTime, formatHours, formatPercent } from "@/lib/format";
@@ -114,6 +115,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
             {f.evidence.map((ev) => (
               <li key={ev.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
                 <p className="text-text-primary">{ev.description}</p>
+                <EvidenceCommits evidence={ev} />
                 <p className="mt-1 text-xs text-text-secondary">
                   {ev.type} · {ev.source} · detection confidence {formatPercent(ev.confidence)} · collected{" "}
                   {formatDateTime(ev.collected_at)}

@@ -10,6 +10,7 @@ export { generateId, stableId, RECURRSIVE_ID_NAMESPACE, isValidId, qualifiedName
 
 export { nowISO, toISO, fromISO, durationMs, formatDuration, isOlderThan } from './datetime.js';
 export { plural } from './text.js';
+export { historyEvidenceOf, commitLine, evidenceLines } from './evidence.js';
 export { SECRET_PATTERNS, SECRET_NAME, REDACTED_KEY_MATERIAL, secretPreview, redactSecrets, redactSecretLines } from './secrets.js';
 
 export {

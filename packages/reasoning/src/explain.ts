@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
-import { FindingVerdictSchema, nowISO, plural } from '@recurrsive/core';
+import { commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural } from '@recurrsive/core';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
 
@@ -58,6 +58,21 @@ const EXPLANATION_JSON_SCHEMA = {
   },
 };
 
+/**
+ * What each verdict means: one definition, given to the first reader and to
+ * both sides of a debate. A finding is judged against what its rule says is
+ * at stake, not against its pattern alone: code that matches the pattern
+ * where the harm cannot happen is a false alarm to whoever has to act on it.
+ * (Measured on the labelled corpus, evaluation/reasoning: read by the
+ * pattern alone, the model confirmed 14 of 26 false alarms.)
+ */
+export const VERDICT_MEANINGS = [
+  '"confirmed": the code at the location does what the rule describes, and what the rule says is at stake (its rationale) can happen there.',
+  '"likely_false_positive": the code most likely does not do it, or it does but what is at stake cannot happen at that location, so there is nothing there to fix.',
+  '"unclear": what is shown cannot tell.',
+  'A real problem that is small, or costly to fix, is still "confirmed": how much it is worth fixing now is a matter of priority, not of the verdict.',
+].join(' ');
+
 /** Explanations run a few at a time: faster than one by one, gentle on rate limits. */
 const CONCURRENCY = 4;
 
@@ -70,8 +85,9 @@ const SYSTEM_PROMPT = [
   'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names.',
   'If something is uncertain, say so in caveats. Be concrete and brief.',
   '"summary": 2-4 sentences on what is wrong here and why it matters for this project.',
-  '"findings": for each location whose code is shown (and only those), whether the code there does what the rule describes ("confirmed"), most likely does not ("likely_false_positive"), or cannot be told from the lines shown ("unclear"), with one sentence on why.',
-  'The code shown for a location is the whole construct the rule found (the call, the function, the declaration, or the file), with its line numbers. A line "… lines A–B not shown …" marks where a long one was cut: what is not shown may hold anything, what is shown is complete. A fact the rule measured (a line count, a complexity, a count of files) is given above and needs no confirming from the code: for such a finding the verdict says whether the measurement is of code people maintain ("confirmed") or of something it should not count, such as generated, vendored or data files ("likely_false_positive"). Whether acting on a finding is worth it here belongs in "priority", not in the verdict.',
+  `"findings": for each location whose code is shown (and only those), a verdict with one sentence on why (for a false positive, which of its two reasons, from the code shown). ${VERDICT_MEANINGS}`,
+  'The code shown for a location is the whole construct the rule found (the call, the function, the declaration, or the file), with its line numbers. A line "… lines A–B not shown …" marks where a long one was cut: what is not shown may hold anything, what is shown is complete. A fact the rule measured (a line count, a complexity, a count of files) is given above and needs no confirming from the code: for such a finding the verdict says whether what was measured is what the rationale is about ("confirmed") or something else, such as generated, vendored or data files, or a count that is high without the difficulty the rationale describes ("likely_false_positive").',
+  'A finding made from the repository\'s history lists, under "History", the commits the rule counted for a file shown: the day, the id, "[fix]" where the rule read the subject as a repair, and the subject. For such a finding the verdict says whether those commits are what the rule took them for: "confirmed" when they are (for fixes: most of them repair faults in what the file does), "likely_false_positive" when most are something else (version bumps, renames and moves, formatting, generated output, a revert of unrelated work), "unclear" when the subjects cannot tell. When the subjects show what the commits have in common, say so in the summary: it is the thing to change.',
   '"priority": what its priority is made of, from the numbers given, and whether this project\'s context (where the locations are, what the code does) makes it more or less urgent than its rank suggests, and why. Never give another number or rank.',
   '"effort": what the work consists of here, and whether the rule\'s estimate looks low or high for this code, and why. Never give another number of hours.',
   '"steps": an ordered fix plan referring to the given locations.',
@@ -103,7 +119,7 @@ export function ungroundedFigures(output: string, input: string): string[] {
 const MAX_LOCATIONS = 40;
 
 /** Changes when the prompt or the answer's shape changes, so explanations written for the old one are not reused. */
-const PROMPT_VERSION = 'explain-4';
+const PROMPT_VERSION = 'explain-5';
 
 /** The impact measured from runtime evidence, when there is one: the model may use these figures. */
 function measuredImpact(o: Opportunity): string[] {
@@ -158,7 +174,23 @@ export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excer
   return inputWithExcerpts(o, excerptsOf(o, excerpt));
 }
 
-export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<{ at: string; text: string }>): string {
+/**
+ * The commits the rule counted for the files whose code is shown (its
+ * `historical` evidence), as the model is given them: what they are, then one
+ * line each. A finding made from the history is checked against these, not
+ * against the code alone.
+ */
+function historyOf(o: Opportunity, code: ReadonlyArray<{ file: string }>): string[] {
+  const shown = new Set(code.map((c) => c.file));
+  return o.evidence.flatMap((e) => {
+    const history = historyEvidenceOf(e);
+    return history && shown.has(history.file) && history.commits.length > 0
+      ? [`History (from git, as the rule counted it). ${e.description}:\n\`\`\`\n${history.commits.map(commitLine).join('\n')}\n\`\`\``]
+      : [];
+  });
+}
+
+export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'at' | 'file' | 'text'>>): string {
   const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
   return [
     `Title: ${o.title}`,
@@ -175,6 +207,7 @@ export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<{ at: stri
     ...(code.length > 0
       ? code.map((c) => `Code at ${c.at}:\n\`\`\`\n${c.text}\n\`\`\``)
       : ['No code is shown, so "findings" is an empty list.']),
+    ...historyOf(o, code),
   ].join('\n\n');
 }
 

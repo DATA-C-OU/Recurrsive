@@ -23,6 +23,31 @@ export interface Evidence {
   confidence: number;
 }
 
+/** A commit a finding made from the git history counted: when, its id, what its subject says. Never who. */
+export interface EvidenceCommit {
+  id: string;
+  at: string;
+  subject: string;
+  /** The rule read its subject as a repair. */
+  fix: boolean;
+}
+
+/**
+ * The commits a piece of `historical` evidence lists (what the rule counted,
+ * newest first) and how many it counted in all, or null for any other
+ * evidence. `data` arrives untyped, so it is read field by field.
+ */
+export function evidenceCommits(evidence: Pick<Evidence, 'type' | 'data'>): { commits: EvidenceCommit[]; total: number } | null {
+  if (evidence.type !== 'historical' || !Array.isArray(evidence.data?.['commits'])) return null;
+  const commits = evidence.data['commits'].flatMap((c: unknown): EvidenceCommit[] => {
+    if (typeof c !== 'object' || c === null) return [];
+    const { id, at, subject, fix } = c as Record<string, unknown>;
+    return typeof id === 'string' && typeof at === 'string' && typeof subject === 'string' ? [{ id, at, subject, fix: fix === true }] : [];
+  });
+  const total = evidence.data['total'];
+  return { commits, total: typeof total === 'number' ? total : commits.length };
+}
+
 export interface SourceLocation {
   file: string;
   start_line?: number;

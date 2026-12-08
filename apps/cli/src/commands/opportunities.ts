@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
+import { evidenceLines } from '@recurrsive/core';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -151,7 +152,9 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
   if (opp.evidence.length > 0) {
     header('Evidence');
     for (const ev of opp.evidence.slice(0, 5)) {
-      console.log(`  ${dim('•')} [${ev.type}] ${ev.description}`);
+      const [description, ...commits] = evidenceLines(ev);
+      console.log(`  ${dim('•')} [${ev.type}] ${description}`);
+      for (const commit of commits) console.log(`      ${commit}`);
       console.log(`    ${dim(`Source: ${ev.source} · Confidence: ${Math.round(ev.confidence * 100)}%`)}`);
     }
   }

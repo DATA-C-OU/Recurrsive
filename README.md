@@ -21,7 +21,10 @@ decides how each debate ends), says what each opportunity's priority and
 effort mean in your project, writes a fix plan, and briefs the whole
 analysis (where to start, what looks like noise, what drives the health
 index). It changes no number, and an answer with a figure that is not in the
-evidence is rejected.
+evidence is rejected. What its verdicts are worth is measured on labelled
+code (`evaluation/reasoning/`): it dismissed none of 37 real problems and
+caught 14 of 26 false alarms, so a dismissal can be relied on and a
+confirmation means nothing it was shown contradicts the rule.
 
 ## What it does, measured
 

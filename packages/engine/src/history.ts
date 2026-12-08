@@ -16,13 +16,16 @@
  * added). Which commits repaired something is read from their subjects (the
  * keyword classification of Mockus and Votta, 2000). Authors are counted,
  * never kept: what is said of a file's main author is a share and a date.
+ * Each commit's id, time and subject are kept, so that a finding made from
+ * the history can show the commits it counted; a subject is kept without the
+ * credentials and e-mail addresses it may hold.
  */
 
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { HISTORY_DEFAULTS } from '@recurrsive/core';
-import type { ChangeCoupling, FileHistory, HistoryFact } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, redactSecrets } from '@recurrsive/core';
+import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
 
 const exec = promisify(execFile);
 
@@ -37,23 +40,45 @@ const { maxChangeset: MAX_CHANGESET, minRevisions: MIN_REVISIONS, minShared: MIN
 /** At most this many pairs are kept, strongest first. */
 const MAX_PAIRS = 500;
 
+/** Characters of a subject kept: a subject line is short, and what follows says no more. */
+const MAX_SUBJECT_CHARS = 200;
+/** Characters of a subject read at all: a first line of any length can be committed, and redaction's work grows with it. */
+const MAX_SUBJECT_READ = 1_000;
+
 interface Commit {
+  /** The first ten characters of its id. */
+  id: string;
   time: number;
   /** The author's email in lower case, or '' for an automated account (a bot is not someone who knows the code). */
   author: string;
+  /** Its subject line, as it may be shown: no credential, no e-mail address. */
+  subject: string;
   /** Its subject says it repairs something. */
   fix: boolean;
   changes: Array<{ status: string; path: string; from?: string }>;
 }
 
-/** Commit types that repair nothing even when their subject says "fix" (a typo in the docs, a lint error, a flaky test). */
-const NOT_CORRECTIVE = /^(docs?|style|chore|test|tests|ci|build|refactor)(\([^)]*\))?!?:/i;
+/** A subject as it may be kept and shown: credentials redacted as in code, e-mail addresses left out, cut to a line. */
+export function shownSubject(subject: string): string {
+  const text = redactSecrets(subject.trim().slice(0, MAX_SUBJECT_READ)).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[address]');
+  return text.length > MAX_SUBJECT_CHARS ? `${text.slice(0, MAX_SUBJECT_CHARS - 1)}…` : text;
+}
+
+/**
+ * Commit types that say what a commit is, and it is not a repair, even when
+ * its subject says "fix" (a typo in the docs, a flaky test, a feature that
+ * came "with fixes"): the Conventional Commits types other than `fix` and
+ * `revert`. The author's own type is taken over the words after it. A
+ * prefix that names a part of the code (`net/http: fix panic`) is not a
+ * type and decides nothing.
+ */
+const NOT_CORRECTIVE = /^(feat|feature|perf|docs?|style|chore|test|tests|ci|build|refactor)(\([^)]*\))?!?:/i;
 /**
  * A corrective change, by its subject: the keyword classification of Mockus
  * and Votta (2000), as fault-prediction studies use it (Śliwerski, Zimmermann
  * and Zeller 2005; Kim et al. 2007). A conventional `fix:` type, or the words
- * of a repair; never a commit whose type says it only touches docs, style,
- * tests or tooling, nor a typo.
+ * of a repair; never a commit whose type says it is something else (a
+ * feature, docs, style, tests, tooling), nor a typo.
  */
 const CORRECTIVE = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b|\b(fix(es|ed|ing)?|bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
 
@@ -93,7 +118,7 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
       if (/^[RC]/.test(status) && second) changes.push({ status: status[0]!, path: second, from: first });
       else changes.push({ status: status[0]!, path: first });
     }
-    commits.push({ time: Number(time), author: isBot(author) ? '' : author.toLowerCase(), fix: isFix(subject), changes });
+    commits.push({ id: hash.slice(0, 10), time: Number(time), author: isBot(author) ? '' : author.toLowerCase(), subject: shownSubject(subject), fix: isFix(subject), changes });
   }
   return commits;
 }
@@ -102,15 +127,16 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
  * The history of the files in `present` (the tree now), from commits newest
  * first. A rename carries a file's older commits to its current name.
  */
-export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): { files: Record<string, FileHistory>; coupling: ChangeCoupling[]; authors: number; regularAuthors: number; fixes: number } {
+export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): Pick<HistoryFact, 'commits' | 'files' | 'coupling' | 'authors' | 'regularAuthors' | 'fixes'> {
   const current = new Map<string, string>(); // a name in older commits → the name it has now
   const nameNow = (p: string): string => current.get(p) ?? p;
-  const perFile = new Map<string, { commits: number; fixes: number; authors: Map<string, number>; last: number; added?: number }>();
+  const perFile = new Map<string, { changes: number[]; fixes: number; authors: Map<string, number>; last: number; added?: number }>();
   const together = new Map<string, number>();
+  const small = new Set<number>(); // commits small enough to say which files belong together
   const lastActive = new Map<string, number>(); // each author's latest commit: read here, never kept
   const commitsBy = new Map<string, number>();
   let fixes = 0;
-  for (const commit of commits) { // newest first
+  for (const [index, commit] of commits.entries()) { // newest first
     if (commit.author) {
       if (!lastActive.has(commit.author)) lastActive.set(commit.author, commit.time);
       commitsBy.set(commit.author, (commitsBy.get(commit.author) ?? 0) + 1);
@@ -122,17 +148,18 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
       if (change.from) current.set(change.from, now); // older commits name it `from`
       if (change.status === 'D' || !present.has(now)) continue;
       touched.add(now);
-      const f = perFile.get(now) ?? { commits: 0, fixes: 0, authors: new Map<string, number>(), last: commit.time };
+      const f = perFile.get(now) ?? { changes: [], fixes: 0, authors: new Map<string, number>(), last: commit.time };
       if (change.status === 'A') f.added = commit.time;
       perFile.set(now, f);
     }
     for (const path of touched) {
       const f = perFile.get(path)!;
-      f.commits++;
+      f.changes.push(index);
       if (commit.fix) f.fixes++;
       if (commit.author) f.authors.set(commit.author, (f.authors.get(commit.author) ?? 0) + 1);
     }
     if (touched.size >= 2 && touched.size <= MAX_CHANGESET) {
+      small.add(index);
       const list = [...touched].sort();
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
@@ -149,7 +176,8 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
     const [mainAuthor = '', mainCommits = 0] = [...f.authors.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
     const byPeople = [...f.authors.values()].reduce((n, c) => n + c, 0);
     files[path] = {
-      commits: f.commits,
+      commits: f.changes.length,
+      changes: f.changes,
       authors: f.authors.size,
       mainAuthorShare: byPeople === 0 ? 0 : Math.round((mainCommits / byPeople) * 100) / 100,
       mainAuthorLastActive: new Date((lastActive.get(mainAuthor) ?? f.last) * 1000).toISOString(),
@@ -166,11 +194,14 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
     const cb = files[b]?.commits ?? 0;
     if (ca < MIN_REVISIONS || cb < MIN_REVISIONS) continue;
     const degree = Math.round((shared / ((ca + cb) / 2)) * 100) / 100;
-    if (degree >= MIN_DEGREE) coupling.push({ a, b, together: shared, degree });
+    if (degree < MIN_DEGREE) continue;
+    const inB = new Set(files[b]!.changes);
+    coupling.push({ a, b, together: shared, shared: files[a]!.changes.filter((i) => small.has(i) && inB.has(i)), degree });
   }
   coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
   const regularAuthors = [...commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
-  return { files, coupling: coupling.slice(0, MAX_PAIRS), authors: lastActive.size, regularAuthors, fixes };
+  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: new Date(c.time * 1000).toISOString(), subject: c.subject, fix: c.fix }));
+  return { commits: shown, files, coupling: coupling.slice(0, MAX_PAIRS), authors: lastActive.size, regularAuthors, fixes };
 }
 
 /** The history of the repository at `root`, or undefined when it is not a git repository or has no commits. */
@@ -209,7 +240,7 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
   const untracked = (await git(root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter((p) => p && present.has(p)).sort();
   const reachedCap = log.split('\x1e').filter((b) => b.trim()).length >= maxCommits;
   const oldest = commits.length > 0 ? commits[commits.length - 1]!.time : headTime;
-  const { files, coupling, authors, regularAuthors, fixes } = historyOf(commits, present);
+  const read = historyOf(commits, present);
   return {
     window: {
       since: new Date(since * 1000).toISOString(),
@@ -219,11 +250,12 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
       // The clone stops inside the window, or the cap cut it short
       truncated: reachedCap || (boundary.size > 0 && oldest > since),
     },
-    authors,
-    regularAuthors,
-    fixes,
-    files,
+    authors: read.authors,
+    regularAuthors: read.regularAuthors,
+    fixes: read.fixes,
+    commits: read.commits,
+    files: read.files,
     uncommitted: untracked,
-    coupling,
+    coupling: read.coupling,
   };
 }

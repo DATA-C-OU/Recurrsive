@@ -372,10 +372,28 @@ export interface InvalidSuppressionFact {
   problem: string;
 }
 
+/**
+ * One commit of the window, as it may be shown to whoever reads a finding
+ * made from the history (a person, or the model that checks it): when, and
+ * what its subject says. Who made it is never kept.
+ */
+export interface CommitFact {
+  /** The first ten characters of its id: enough to find it (`git show <id>`). */
+  id: string;
+  /** Its commit time (ISO). */
+  at: string;
+  /** Its subject line: credentials and e-mail addresses redacted, at most 200 characters. */
+  subject: string;
+  /** Its subject says it repairs something. */
+  fix: boolean;
+}
+
 /** One file's history over the window: how often it changed, by how many people, when. */
 export interface FileHistory {
   /** Commits in the window that changed it (under this name or a name it was renamed from). */
   commits: number;
+  /** Those commits, newest first, as indexes into the history's `commits`. */
+  changes: number[];
   /** Distinct people among the authors of those commits (automated accounts left out); who they are is never kept. */
   authors: number;
   /** Share of the commits people made on it by the person with the most of them, 0–1 (0 when only bots changed it). */
@@ -396,6 +414,8 @@ export interface ChangeCoupling {
   b: string;
   /** Commits that changed both. */
   together: number;
+  /** Those commits, newest first, as indexes into the history's `commits`. */
+  shared: number[];
   /** together ÷ the average of each file's commits, 0–1 (as code-maat computes it). */
   degree: number;
 }
@@ -420,6 +440,8 @@ export interface HistoryFact {
   regularAuthors: number;
   /** Commits in the window whose subject says they repair something. */
   fixes: number;
+  /** The commits read, newest first: what a file's `changes` and a pair's `shared` index. */
+  commits: CommitFact[];
   /** Files in the tree now that changed in the window, by path; a file not listed has not changed since before it. */
   files: Record<string, FileHistory>;
   /** Files in the tree that no commit holds yet (new since HEAD). */
