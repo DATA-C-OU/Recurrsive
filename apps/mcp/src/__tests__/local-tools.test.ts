@@ -213,7 +213,7 @@ describe('local tools on a real analysis', () => {
       expect(seen).toHaveLength(n);
       const debated = state.getAnalysisCache()!.opportunities.flatMap((o) => (o.explanation?.findings ?? []).filter((f) => f.debate));
       expect(state.getAnalysisCache()!.explanations!.debate).toMatchObject({ debated: debated.length, upheld: debated.length, changed: 0, disputed: 0, unresolved: 0 });
-      if (debated.length > 0) expect(first.text).toContain(`Debate: ${plural(debated.length, 'verdict')} debated against more of the code: ${debated.length} upheld, 0 changed, 0 disputed, 0 unresolved.`);
+      if (debated.length > 0) expect(first.text).toContain(`Debate: ${plural(debated.length, 'verdict')} checked against more of the code: ${debated.length} upheld, 0 changed, 0 disputed, 0 unresolved (${debated.length} in this analysis).`);
       expect(seen.some((c) => c.includes('Code at '))).toBe(true);
       const top = state.getAnalysisCache()!.opportunities[0]!;
       expect(first.text).toContain('## Brief');

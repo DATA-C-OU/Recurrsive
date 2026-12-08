@@ -37,13 +37,22 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(await screen.findByText(/Explanations: 12 of 12 open opportunities explained \(4 written by claude-opus-5-5, 8 unchanged since they were written\)\. The model read 52,310 tokens and wrote 4,120\./)).toBeInTheDocument();
   });
 
-  it('says how the debate on verdicts went: checked against more of the code, upheld, changed, disputed, kept', async () => {
+  it('says how the debated verdicts stand, how many this analysis debated and how many it kept', async () => {
     withRun({
       requested: true, considered: 16, explained: 16, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5',
-      debate: { debated: 11, reused: 2, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 0 },
+      debate: { debated: 4, reused: 7, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 0 },
     });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByTestId('debate-line')).toHaveTextContent('Debate: 11 verdicts checked against more of the code (4 upheld, 7 changed, 0 disputed); 2 kept from an earlier run.');
+    expect(await screen.findByTestId('debate-line')).toHaveTextContent('Debate: 11 verdicts checked against more of the code: 4 upheld, 7 changed, 0 disputed (4 in this analysis; 7 kept from an earlier one, the code they read unchanged).');
+  });
+
+  it('an unchanged analysis still says how its debated verdicts stand', async () => {
+    withRun({
+      requested: true, considered: 16, explained: 0, reused: 16, failed: 0, stale_dropped: 0,
+      debate: { debated: 0, reused: 6, upheld: 4, changed: 2, disputed: 0, unresolved: 0, stale_dropped: 0 },
+    });
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByTestId('debate-line')).toHaveTextContent('Debate: 6 verdicts checked against more of the code: 4 upheld, 2 changed, 0 disputed (6 kept from an earlier one, the code they read unchanged).');
   });
 
   it('a failure says why and points to Settings', async () => {

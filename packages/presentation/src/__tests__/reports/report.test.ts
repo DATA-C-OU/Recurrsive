@@ -225,9 +225,11 @@ describe('a debated verdict in the report', () => {
     ]);
   });
 
-  it('sums up the debate step of a run, and says nothing when it debated nothing', () => {
-    expect(debateSummary({ debated: 11, reused: 2, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 1 }))
-      .toBe('Debate: 11 verdicts debated against more of the code: 4 upheld, 7 changed, 0 disputed, 0 unresolved; 2 kept from an earlier run (the same reading and evidence); 1 dropped because the code they cited changed.');
+  it('says how the debated verdicts stand, which analysis debated them, and nothing when there are none', () => {
+    expect(debateSummary({ debated: 4, reused: 7, upheld: 4, changed: 7, disputed: 0, unresolved: 0, stale_dropped: 1 }))
+      .toBe('Debate: 11 verdicts checked against more of the code: 4 upheld, 7 changed, 0 disputed, 0 unresolved (4 in this analysis; 7 kept from an earlier one, the code they read unchanged); 1 debate dropped because the code it read changed.');
+    expect(debateSummary({ debated: 0, reused: 6, upheld: 4, changed: 2, disputed: 0, unresolved: 0, stale_dropped: 0 }))
+      .toBe('Debate: 6 verdicts checked against more of the code: 4 upheld, 2 changed, 0 disputed, 0 unresolved (6 kept from an earlier one, the code they read unchanged).');
     expect(debateSummary({ debated: 0, reused: 0, upheld: 0, changed: 0, disputed: 0, unresolved: 0, stale_dropped: 0 })).toBeNull();
     expect(debateSummary(undefined)).toBeNull();
   });

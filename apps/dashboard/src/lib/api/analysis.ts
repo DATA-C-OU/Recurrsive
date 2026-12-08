@@ -120,7 +120,7 @@ export interface ExplanationOutcome {
   usage?: { input_tokens: number; output_tokens: number };
   /** What happened to the brief; `none` when no opportunity was open. */
   brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
-  /** What the debate on verdicts did: debated in this run, kept, how they ended, dropped because their evidence changed. */
+  /** The debate on verdicts: debated in this run, kept from an earlier one, dropped (the code changed), and how the open opportunities' debated verdicts stand. */
   debate?: { debated: number; reused: number; upheld: number; changed: number; disputed: number; unresolved: number; stale_dropped: number; error?: string };
 }
 
