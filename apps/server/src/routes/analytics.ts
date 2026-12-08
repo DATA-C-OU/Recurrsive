@@ -10,6 +10,7 @@
  * @packageDocumentation
  */
 
+import { isClosed } from '@recurrsive/opportunities';
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
@@ -81,7 +82,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const outcomes = (await store.all<{ kind: string; project?: string }>('outcomes')).filter((o) => !o.project || o.project === project);
     const history = state.getAnalysisHistory();
     const successful = history.filter((h): h is SuccessfulRun => h.status === 'success');
-    const open = cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length;
+    const open = cache.opportunities.filter((o) => !isClosed(o)).length;
 
     const summary: AnalyticsSummary = {
       analysis_runs: history.length,

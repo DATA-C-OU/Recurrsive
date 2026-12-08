@@ -14,7 +14,7 @@ import Fastify from 'fastify';
 // Mock @recurrsive/core BEFORE any app imports
 // ---------------------------------------------------------------------------
 
-// The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)
+// The real module, with the logger silenced
 vi.mock('@recurrsive/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@recurrsive/core')>()),
   createLogger: vi.fn().mockReturnValue({
@@ -23,8 +23,6 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
     error: vi.fn(),
     debug: vi.fn(),
   }),
-  generateId: vi.fn().mockReturnValue('test-id-123'),
-  nowISO: vi.fn().mockReturnValue('2024-06-15T00:00:00.000Z'),
 }));
 
 // ---------------------------------------------------------------------------
@@ -448,11 +446,16 @@ describe('Auth middleware — Fastify integration', () => {
 
 describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
   let app: FastifyInstance;
+  /** Real accounts in the store, one per role, as first-run setup and invitations make them. */
+  const PASSWORDS = { admin: 'Admin-account-passw0rd!', analyst: 'Analyst-account-passw0rd!', viewer: 'Viewer-account-passw0rd!' } as const;
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
     await registerAuthRoutes(app);
     await app.ready();
+    for (const role of ['admin', 'analyst', 'viewer'] as const) {
+      await createUser({ username: role, email: `${role}@example.com`, password: PASSWORDS[role], role });
+    }
   });
 
   afterAll (async () => {
@@ -469,7 +472,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
@@ -483,7 +486,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'analyst', password: 'analyst' },
+      payload: { username: 'analyst', password: PASSWORDS.analyst },
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
@@ -525,7 +528,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -541,7 +544,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     // Verify the refreshed token is valid and carries the right claims
     const payload = verifyToken(body.data.token);
     expect(payload).not.toBeNull();
-    expect(payload!.sub).toBe('user-admin');
+    expect(payload!.sub).toBe(loginBody.data.user.id);
     expect(payload!.role).toBe('admin');
   });
 
@@ -559,7 +562,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'viewer', password: 'viewer' },
+      payload: { username: 'viewer', password: PASSWORDS.viewer },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -590,7 +593,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -611,7 +614,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -629,7 +632,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -657,7 +660,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;
@@ -685,7 +688,7 @@ describe('Auth routes — /api/v1/auth/*  and  /api/v1/api-keys/*', () => {
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { username: 'admin', password: 'admin' },
+      payload: { username: 'admin', password: PASSWORDS.admin },
     });
     const loginBody = JSON.parse(loginRes.payload);
     const token = loginBody.data.token;

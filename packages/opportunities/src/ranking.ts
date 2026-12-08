@@ -7,6 +7,7 @@
  */
 
 import type { Opportunity, Severity } from '@recurrsive/core';
+import { isClosed } from './status.js';
 
 /** Relative weight of a severity level (a critical issue ≈ 10 low ones). */
 export const SEVERITY_WEIGHT: Record<Severity, number> = {
@@ -84,10 +85,6 @@ export function rankingOf(opportunities: readonly Opportunity[]): Map<string, Ra
   const of = ranked.filter((o) => !isClosed(o)).length;
   let rank = 0;
   return new Map(ranked.map((o) => [o.id, { ...priorityBreakdown(o), rank: isClosed(o) ? null : ++rank, of }]));
-}
-
-function isClosed(opp: Opportunity): boolean {
-  return opp.status === 'validated' || opp.status === 'rejected' || opp.status === 'archived';
 }
 
 /**

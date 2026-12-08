@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
 import { resolveAccess, routeAccess, PUBLIC_ROUTES } from '../middleware/access.js';
+import { getAuditEvents } from '../middleware/audit.js';
 import type { Access } from '../middleware/access.js';
 
 let app: FastifyInstance;
@@ -58,6 +59,17 @@ afterAll(async () => {
 });
 
 describe('access policy', () => {
+  it('records a change only an admin may make as administration in the audit trail, and reading as a read', async () => {
+    const admin = { authorization: `Bearer ${tokens.admin}` };
+    await app.inject({ method: 'POST', url: '/api/v1/invites', headers: admin, payload: { role: 'viewer' } });
+    await app.inject({ method: 'GET', url: '/api/v1/users', headers: admin });
+    await app.inject({ method: 'POST', url: '/api/v1/auth/ws-ticket', headers: admin });
+    const events = (await getAuditEvents({ limit: 200 })).events;
+    expect(events.find((e) => e.method === 'POST' && e.url === '/api/v1/invites')?.action).toBe('admin');
+    expect(events.find((e) => e.method === 'GET' && e.url === '/api/v1/users')?.action).toBe('read');
+    expect((await getAuditEvents({ action: 'admin', limit: 200 })).events.every((e) => routeAccess.has(`${e.method} ${e.url}`) ? routeAccess.get(`${e.method} ${e.url}`) === 'admin' : true)).toBe(true);
+  });
+
   it('resolves defaults by method and prefix', () => {
     expect(resolveAccess('GET', '/health')).toBe('public');
     expect(resolveAccess('GET', '/api/v1/findings')).toBe('viewer');

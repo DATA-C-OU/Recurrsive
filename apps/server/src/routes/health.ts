@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { isClosed } from '@recurrsive/opportunities';
 import { coverageReport, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
@@ -128,7 +129,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         change: previousScore === null ? null : overall - previousScore,
         finding_count: cache.findings.length,
         /** Open opportunities (closed ones stay in the cache for history). */
-        opportunity_count: cache.opportunities.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status)).length,
+        opportunity_count: cache.opportunities.filter((o) => !isClosed(o)).length,
         analyzed_at: cache.analyzedAt,
       },
     });

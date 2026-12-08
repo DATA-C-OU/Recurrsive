@@ -2,8 +2,8 @@
  * @module @recurrsive/server/config/security
  *
  * Startup checks for security-relevant configuration. In production the
- * server refuses to start with default, placeholder or weak secrets, or with
- * demo users enabled. Nothing here has a "proceed anyway" override.
+ * server refuses to start with default, placeholder or weak secrets. Nothing
+ * here has a "proceed anyway" override. There are no built-in accounts.
  */
 
 /** Values that have shipped in this repository's examples or code. */
@@ -72,10 +72,6 @@ export function securityConfigProblems(env: NodeJS.ProcessEnv = process.env): st
   // Encrypts repository tokens and the push webhook secret at rest
   const key = weakSecretReason(env['SECRETS_ENCRYPTION_KEY']);
   if (key) problems.push(`SECRETS_ENCRYPTION_KEY ${key}`);
-
-  if (env['ALLOW_DEMO_USERS'] === 'true') {
-    problems.push('ALLOW_DEMO_USERS=true: demo accounts (admin/admin, …) are never allowed in production');
-  }
 
   // One signs sessions, the other encrypts stored secrets: a leak of one must not be a leak of both
   if (!jwt && !key && env['JWT_SECRET']!.trim() === env['SECRETS_ENCRYPTION_KEY']!.trim()) {

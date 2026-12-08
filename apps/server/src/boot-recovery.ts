@@ -11,7 +11,7 @@
 
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
 
@@ -30,10 +30,10 @@ interface BatchRecord {
   projects: Array<{ status: string; completed_at: string | null; error?: string }>;
 }
 
-export interface RecoveryReport { scheduleRuns: number; batches: number; clones: number }
+export interface RecoveryReport { scheduleRuns: number; batches: number; clones: number; duplicateCaches: number }
 
 export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
-  const report: RecoveryReport = { scheduleRuns: 0, batches: 0, clones: 0 };
+  const report: RecoveryReport = { scheduleRuns: 0, batches: 0, clones: 0, duplicateCaches: 0 };
   const at = nowISO();
 
   for (const [id, run] of await store.entries<RunRecord>('schedule_runs')) {
@@ -50,6 +50,12 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     const status = projects.every((p) => p.status === 'failed') ? 'failed' : 'partial';
     await store.set('batches', id, { ...batch, status, completed_at: at, projects });
     report.batches++;
+  }
+
+  // One copy of each analysis: its project's state keeps it under the analysed path. Copies once kept
+  // under the project's ID as well go (nothing reads them any more).
+  for (const record of await store.all<{ id: string }>('projects')) {
+    if (await store.delete('analysis_cache', record.id)) report.duplicateCaches++;
   }
 
   const root = cloneRoot();
@@ -71,8 +77,8 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     }
   }
 
-  if (report.scheduleRuns + report.batches + report.clones > 0) {
-    logger.info(`After the restart: ${report.scheduleRuns} schedule run(s) and ${report.batches} batch(es) closed as interrupted, ${report.clones} stale clone(s) removed`);
+  if (report.scheduleRuns + report.batches + report.clones + report.duplicateCaches > 0) {
+    logger.info(`After the restart: ${plural(report.scheduleRuns, 'schedule run')} and ${plural(report.batches, 'batch', 'batches')} closed as interrupted, ${plural(report.clones, 'stale clone')} and ${plural(report.duplicateCaches, 'duplicate analysis copy', 'duplicate analysis copies')} removed`);
   }
   return report;
 }

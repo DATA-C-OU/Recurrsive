@@ -192,6 +192,10 @@ they remain in the git history.
 
 ### Fixed
 
+- The audit trail's "admin" category matched a URL no route has, so no event
+  was ever "admin". A change through a route only an admin may use (users,
+  invitations, SSO, settings, webhooks) is now recorded as administration,
+  the access layer's level for the route deciding.
 - Counts read "1 findings", "1 analyses" or "finding(s)" in about sixty
   places: finding and opportunity texts, the dashboard (the activity feed,
   chart captions), the CLI, MCP and API messages. Every count a person reads
@@ -256,6 +260,20 @@ they remain in the git history.
 
 ### Removed
 
+- Code nothing used, each checked before it went: the opportunity roadmap
+  generator; seven of eight graph query builders (four returned nothing on
+  the engine's graphs); the graph's entity property filter (no caller passed
+  one, and a number or boolean never matched); presentation's terminal
+  formatters and notification channels (the server delivers its own);
+  `docker/docker-compose.dev.yml` (it mounted a package that no longer exists
+  and promised hot reload it did not do); four dashboard redirects, one of
+  them to a page that answers 404; the dashboard's `metadataBase` on a domain
+  that does not resolve.
+- Built-in demo accounts (admin/admin, analyst/analyst, viewer/viewer behind
+  `ALLOW_DEMO_USERS`). The first account is made by first-run setup, locally
+  as in production; the tests sign in with real accounts.
+- The analysis kept a second time under each project's ID: one copy, under
+  the analysed path, read by every route; copies already stored go at start.
 - `GET /api/v1/export/findings/:format`, `GET /api/v1/export/report` (a GET
   that stored an export) and `GET /api/v1/opportunities/export/:format`:
   nothing called them, and each rendered its own version of the report.

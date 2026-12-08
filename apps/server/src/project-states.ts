@@ -202,10 +202,8 @@ export class ProjectStates {
       this.open.delete(analysedPath);
       await open.dispose();
     }
-    for (const key of [analysedPath, record.id]) {
-      await store.delete('analysis_cache', key);
-      await store.delete('analysis_history', key);
-    }
+    await store.delete('analysis_cache', analysedPath);
+    await store.delete('analysis_history', analysedPath);
     for (const [id, outcome] of await store.entries<{ project?: string }>('outcomes')) {
       if (outcome.project === analysedPath) await store.delete('outcomes', id);
     }

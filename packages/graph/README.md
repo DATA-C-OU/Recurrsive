@@ -42,12 +42,7 @@ const stats = await client.getStats();
 
 | Function | Description |
 |----------|-------------|
-| `findDependencyTree()` | Recursive dependency traversal |
-| `findCircularDeps()` | Cycle detection in the graph |
-| `findEntitiesByPattern()` | Name/pattern matching |
-| `findModelUsage()` | Model usage across the graph (`uses_model` edges) |
-| `findDeadCode()`, `findCallChain()` | Need `calls` edges, which the engine does not extract: on its graphs they return nothing |
-| `findAIWorkflow()`, `findAllPromptsForAgent()` | Need agent, tool and prompt entities, which the engine does not create: on its graphs they return nothing |
+| `findDependencyTree()` | Recursive dependency traversal (`depends_on`, `imports`, `references`), cycle-safe; MCP's `trace_dependencies` uses it |
 
 ### Providers
 

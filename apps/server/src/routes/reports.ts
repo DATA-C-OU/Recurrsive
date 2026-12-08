@@ -43,7 +43,8 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
       try {
         const report = generateReport(input, format);
         const file = REPORT_FILE_TYPES[format];
-        const name = `recurrsive-${input.project.name.replace(/[^A-Za-z0-9._-]+/g, '-')}.${file.extension}`;
+        // A file name from the project's name: runs of other characters become one hyphen, none at either end
+        const name = `recurrsive-${input.project.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'report'}.${file.extension}`;
         return reply
           .header('Content-Type', file.contentType)
           .header('Content-Disposition', `attachment; filename="${name}"`)

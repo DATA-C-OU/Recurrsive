@@ -14,6 +14,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { createLogger, nowISO, generateId } from '@recurrsive/core';
 import type { AuthUser } from './auth.js';
+import { routeAccess, type Access } from './access.js';
 import { store } from '../store.js';
 
 const logger = createLogger({ context: { component: 'server:middleware:audit' } });
@@ -155,8 +156,9 @@ const _sinceLastTrim: Record<string, number> = { [AUDIT_TABLE]: 0, [READS_TABLE]
  * Classify an HTTP request into an audit action category.
  *
  * Classification rules (evaluated in order):
- * 1. Admin URL patterns → `'admin'`
- * 2. Auth URL patterns (`/api/v1/auth/*`) → `'auth'`
+ * 1. Auth URL patterns (`/api/v1/auth/*`) → `'auth'`
+ * 2. A change through a route only an admin may use (users, SSO, settings,
+ *    webhooks…) → `'admin'`: the access layer's level for the route decides
  * 3. `DELETE` method → `'delete'`
  * 4. `GET` / `HEAD` / `OPTIONS` methods → `'read'`
  * 5. `POST` / `PUT` / `PATCH` → `'write'`
@@ -164,20 +166,22 @@ const _sinceLastTrim: Record<string, number> = { [AUDIT_TABLE]: 0, [READS_TABLE]
  *
  * @param method - HTTP method.
  * @param url - Request URL path.
+ * @param access - The access level of the route that served it, when known.
  * @returns The classified {@link AuditAction}.
  */
-export function classifyAction(method: string, url: string): AuditAction {
+export function classifyAction(method: string, url: string, access?: Access): AuditAction {
   const upperMethod = method.toUpperCase();
   const normalizedUrl = url.split('?')[0] ?? url;
-
-  // Admin patterns: URLs containing /admin/ or certain admin-specific endpoints
-  if (/\/api\/v1\/admin(\/|$)/i.test(normalizedUrl)) {
-    return 'admin';
-  }
+  const reading = upperMethod === 'GET' || upperMethod === 'HEAD' || upperMethod === 'OPTIONS';
 
   // Auth patterns
   if (/\/api\/v1\/auth(\/|$)/i.test(normalizedUrl)) {
     return 'auth';
+  }
+
+  // Administration: a change only an admin may make
+  if (access === 'admin' && !reading) {
+    return 'admin';
   }
 
   // DELETE is always 'delete'
@@ -186,7 +190,7 @@ export function classifyAction(method: string, url: string): AuditAction {
   }
 
   // Read operations
-  if (upperMethod === 'GET' || upperMethod === 'HEAD' || upperMethod === 'OPTIONS') {
+  if (reading) {
     return 'read';
   }
 
@@ -283,7 +287,7 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
       method: request.method,
       url,
       statusCode: reply.statusCode,
-      action: classifyAction(request.method, request.url),
+      action: classifyAction(request.method, request.url, routeAccess.get(`${request.method.toUpperCase()} ${request.routeOptions.url ?? ''}`)),
       duration_ms: Math.round(reply.elapsedTime),
       ip: request.ip ?? 'unknown',
       userAgent: (request.headers['user-agent'] as string) ?? '',

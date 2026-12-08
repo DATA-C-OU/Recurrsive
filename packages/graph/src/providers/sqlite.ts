@@ -189,33 +189,16 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * List entities of a given type, optionally filtered by properties.
+   * List entities of a given type.
    *
    * @param type - The entity type to query.
-   * @param filter - Optional key-value filter applied to properties JSON.
-   * @returns Matching entities.
+   * @returns Its entities.
    * @throws {GraphError} If the query fails.
    */
-  async getEntities(type: EntityType, filter?: Record<string, unknown>): Promise<Entity[]> {
+  async getEntities(type: EntityType): Promise<Entity[]> {
     try {
       const db = this.getDb();
-      const params: unknown[] = [type];
-      let sql = 'SELECT * FROM entities WHERE type = ?';
-
-      if (filter && Object.keys(filter).length > 0) {
-        for (const [key, value] of Object.entries(filter)) {
-          if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) {
-            throw new GraphError(
-              `Invalid filter key "${key}": must match /^[a-zA-Z_][a-zA-Z0-9_]*$/`,
-              'INVALID_ARGUMENT',
-            );
-          }
-          sql += ` AND json_extract(properties, '$.${key}') = ?`;
-          params.push(typeof value === 'string' ? value : JSON.stringify(value));
-        }
-      }
-
-      const rows = db.prepare(sql).all(...params) as Record<string, unknown>[];
+      const rows = db.prepare('SELECT * FROM entities WHERE type = ?').all(type) as Record<string, unknown>[];
       return rows.map(rowToEntity);
     } catch (error) {
       throw new GraphError(

@@ -884,22 +884,6 @@ describe ('Store-backed login', () => {
     expect(body.data.user.role).toBe('analyst');
   });
 
-  it ('Login still works with demo users in test mode', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: {
-        username: 'admin',
-        password: 'admin',
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('token');
-    expect(body.data.user.username).toBe('admin');
-    expect(body.data.user.role).toBe('admin');
-  });
-
   it ('Login fails with wrong password for store-backed user', async () => {
     const res = await app.inject({
       method: 'POST',

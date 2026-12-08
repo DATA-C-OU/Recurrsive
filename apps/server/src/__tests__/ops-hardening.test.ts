@@ -64,8 +64,17 @@ describe('after a restart', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
     await utimes(stale, twoHoursAgo, twoHoursAgo);
 
+    // An analysis kept twice, under its analysed path and under its project's ID: the second copy goes
+    await store.set('projects', 'proj-dup', { id: 'proj-dup', name: 'dup', repository: '/tmp/dup' });
+    await store.set('analysis_cache', 'proj-dup', { findings: [] });
+    await store.set('analysis_cache', '/tmp/dup-analysed', { findings: [] });
+
     const report = await recoverAfterRestart();
-    expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1 });
+    expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1, duplicateCaches: 1 });
+    expect(await store.has('analysis_cache', 'proj-dup')).toBe(false);
+    expect(await store.has('analysis_cache', '/tmp/dup-analysed')).toBe(true);
+    await store.delete('projects', 'proj-dup');
+    await store.delete('analysis_cache', '/tmp/dup-analysed');
     expect(await store.get('schedule_runs', 'run-int')).toMatchObject({ status: 'failed', error: INTERRUPTED });
     expect(await store.get('schedule_runs', 'run-done')).toMatchObject({ status: 'completed' });
     const batch = await store.get<{ status: string; projects: Array<{ status: string; error?: string }> }>('batches', 'batch-int');
@@ -75,7 +84,7 @@ describe('after a restart', () => {
     expect(await exists(stale)).toBe(false);
     expect(await exists(fresh)).toBe(true); // may be another process's clone in progress
     // nothing left to close the second time
-    expect(await recoverAfterRestart()).toMatchObject({ scheduleRuns: 0, batches: 0 });
+    expect(await recoverAfterRestart()).toMatchObject({ scheduleRuns: 0, batches: 0, duplicateCaches: 0 });
   });
 });
 

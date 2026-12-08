@@ -4,8 +4,8 @@
  * Authentication and API key management routes.
  *
  * Provides login, token refresh, and user info endpoints, plus CRUD
- * operations for API keys. Demo users available for development
- * (only with ALLOW_DEMO_USERS=true outside production).
+ * operations for API keys. Every account is a real one: the first is made
+ * by first-run setup, the others by invitation or SSO.
  *
  * @packageDocumentation
  */
@@ -26,38 +26,6 @@ import { loginRetryAfter, recordLoginFailure, recordLoginSuccess } from '../midd
 import { issueSocketTicket, SOCKET_TICKET_TTL_SECONDS } from '../ws/tickets.js';
 
 const logger = createLogger({ context: { component: 'server:routes:auth' } });
-
-// ---------------------------------------------------------------------------
-// Demo users (hardcoded — never for production)
-// ---------------------------------------------------------------------------
-
-interface DemoUser {
-  id: string;
-  username: string;
-  password: string;
-  role: Role;
-  displayName: string;
-}
-
-const _ALL_DEMO_USERS: DemoUser[] = [
-  { id: 'user-admin', username: 'admin', password: 'admin', role: 'admin', displayName: 'Admin User' },
-  { id: 'user-analyst', username: 'analyst', password: 'analyst', role: 'analyst', displayName: 'Analyst User' },
-  { id: 'user-viewer', username: 'viewer', password: 'viewer', role: 'viewer', displayName: 'Viewer User' },
-];
-
-/**
- * Demo users exist only when explicitly enabled outside production
- * (ALLOW_DEMO_USERS=true). Production refuses to start with that flag
- * (see config/security.ts), so they can never be reached there.
- */
-const DEMO_USERS: DemoUser[] =
-  process.env['NODE_ENV'] !== 'production' && process.env['ALLOW_DEMO_USERS'] === 'true'
-    ? _ALL_DEMO_USERS
-    : [];
-
-if (DEMO_USERS.length > 0) {
-  logger.warn('Demo users admin/analyst/viewer are enabled (ALLOW_DEMO_USERS=true). Never use this outside local development.');
-}
 
 // ---------------------------------------------------------------------------
 // Request body types
@@ -90,8 +58,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   /**
    * Authenticate with username/password and receive a JWT token.
    *
-   * Authenticates using built-in accounts (admin/admin, analyst/analyst, viewer/viewer).
-   * Demo users are available only with ALLOW_DEMO_USERS=true outside production.
+   * Authenticates an account of the store (made by first-run setup or an invitation).
    */
   app.post<{ Body: LoginBody }>('/api/v1/auth/login', {
     schema: {
@@ -131,28 +98,6 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         data: {
           token,
           user: realUser,
-        },
-      });
-    }
-
-    // 2. Fall back to demo users (dev/test mode only)
-    const demo = DEMO_USERS.find(
-      (u) => u.username === username && u.password === password,
-    );
-
-    if (demo) {
-      recordLoginSuccess(username, request.ip);
-      const { token } = await issueSessionToken({ id: demo.id, role: demo.role, username: demo.username }, request, 'password');
-      logger.info(`User '${demo.username}' logged in successfully (demo)`);
-      return reply.status(200).send({
-        data: {
-          token,
-          user: {
-            id: demo.id,
-            username: demo.username,
-            role: demo.role,
-            displayName: demo.displayName,
-          },
         },
       });
     }
@@ -224,16 +169,14 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    // Fall back to demo users
-    const demo = DEMO_USERS.find((u) => u.id === user.id);
-
+    // A signed token whose account is not in the store: say what the token says
     return reply.status(200).send({
       data: {
         id: user.id,
         role: user.role,
         authMethod: user.authMethod,
-        displayName: demo?.displayName ?? user.id,
-        username: demo?.username ?? user.id,
+        displayName: user.username ?? user.id,
+        username: user.username ?? user.id,
       },
     });
   });

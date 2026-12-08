@@ -55,13 +55,4 @@ export {
 
 // ─── Query Builders ──────────────────────────────────────────────────────────
 
-export {
-  findCallChain,
-  findDependencyTree,
-  findAIWorkflow,
-  findDeadCode,
-  findCircularDeps,
-  findAllPromptsForAgent,
-  findModelUsage,
-  findEntitiesByPattern,
-} from './queries/index.js';
+export { findDependencyTree, type ParameterizedQuery } from './queries/index.js';

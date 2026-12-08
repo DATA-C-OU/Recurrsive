@@ -790,10 +790,6 @@ export class ServerState {
 
       // Persist analysis cache to database so it survives restarts
       await store.set('analysis_cache', this.projectPath!, cache);
-      if (matchingProject) {
-        await store.set('analysis_cache', matchingProject.id, cache);
-        logger.info(`Persisted analysis cache under project ID: ${matchingProject.id}`);
-      }
 
       const completedAt = nowISO();
 
@@ -1001,9 +997,7 @@ export class ServerState {
         ...this.analysisCache,
         opportunities: this.analysisCache.opportunities.map((o) => (o.id === id ? updated : o)),
       };
-      // Both copies: the project's pages read the one under its ID
       await store.set('analysis_cache', this.projectPath!, this.analysisCache);
-      if (this.projectId) await store.set('analysis_cache', this.projectId, this.analysisCache);
     }
     return updated;
   }

@@ -180,8 +180,8 @@ once the whole construct was shown, for a third more cost.
 Fastify 5. `createServer()` in `src/index.ts`:
 
 - **Configuration**: in production it refuses to boot with missing, weak or
-  placeholder `JWT_SECRET` / `SECRETS_ENCRYPTION_KEY` or with demo users on
-  (`config/security.ts`). It trusts `TRUST_PROXY` hops for client IPs, each only
+  placeholder `JWT_SECRET` / `SECRETS_ENCRYPTION_KEY` (`config/security.ts`);
+  it has no built-in accounts. It trusts `TRUST_PROXY` hops for client IPs, each only
   when it is on a private network (or the listed proxy addresses), and applies
   a strict CSP.
 - **Access**: deny by default. Every route gets an access check from its path
