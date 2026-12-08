@@ -33,7 +33,9 @@ import type {
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { containsAwait, iterationsIndependent } from './ts-loops.js';
 import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
-import { bindingNames, rootIdentifier } from './ts-syntax.js';
+import { codeText } from './ts-code-text.js';
+import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
+import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -262,124 +264,6 @@ function interpolations(node: ts.Node): ts.Expression[] {
   return [node as ts.Expression];
 }
 
-/** A stretch of a file that is not code, from a position up to another: what a literal says, or a comment. */
-interface Span {
-  from: number;
-  to: number;
-  kind: 'literal' | 'comment';
-}
-
-/** Where a literal's own text stands: between its quotes, its backticks or `}` and `${`, its slashes; all of a JSX text. */
-function literalInterior(n: ts.Node, sf: ts.SourceFile): [from: number, to: number] | undefined {
-  const start = n.getStart(sf);
-  switch (n.kind) {
-    case ts.SyntaxKind.StringLiteral:
-    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
-    case ts.SyntaxKind.TemplateTail:
-      return [start + 1, n.end - 1];
-    case ts.SyntaxKind.TemplateHead:
-    case ts.SyntaxKind.TemplateMiddle:
-      return [start + 1, n.end - 2];
-    case ts.SyntaxKind.RegularExpressionLiteral:
-      return [start + 1, start + sf.text.slice(start, n.end).lastIndexOf('/')];
-    case ts.SyntaxKind.JsxText:
-      return [n.pos, n.end];
-    default:
-      return undefined;
-  }
-}
-
-const NOT_CODE = new WeakMap<ts.SourceFile, Span[]>();
-
-/**
- * Everything in a file that is not code, in order: what its string and
- * template literals, regular expressions and JSX texts say, and its comments.
- * Read once per file: the literals from the syntax tree, the comments from
- * the text between them (a `//` inside a literal is not one).
- */
-function notCode(sf: ts.SourceFile): Span[] {
-  const known = NOT_CODE.get(sf);
-  if (known) return known;
-  const literals: Array<{ from: number; to: number; interior: [from: number, to: number] }> = [];
-  const collect = (n: ts.Node): void => {
-    const interior = literalInterior(n, sf);
-    if (interior) literals.push({ from: n.kind === ts.SyntaxKind.JsxText ? n.pos : n.getStart(sf), to: n.end, interior });
-    else ts.forEachChild(n, collect);
-  };
-  collect(sf);
-  literals.sort((a, b) => a.from - b.from);
-
-  const text = sf.text;
-  const spans: Span[] = [];
-  const lineEnd = (from: number): number => {
-    const end = text.indexOf('\n', from);
-    return end < 0 ? text.length : end;
-  };
-  let at = 0;
-  if (text.startsWith('#!')) {
-    at = lineEnd(0);
-    spans.push({ from: 0, to: at, kind: 'comment' });
-  }
-  let next = 0;
-  for (;;) {
-    const literal = literals[next];
-    if (literal && literal.from < at) { next++; continue; }
-    const slash = text.indexOf('/', at);
-    if (literal && (slash < 0 || literal.from <= slash)) {
-      if (literal.interior[1] > literal.interior[0]) spans.push({ from: literal.interior[0], to: literal.interior[1], kind: 'literal' });
-      at = Math.max(literal.to, at + 1);
-      next++;
-    } else if (slash < 0) {
-      break;
-    } else if (text[slash + 1] === '/') {
-      at = lineEnd(slash);
-      spans.push({ from: slash, to: at, kind: 'comment' });
-    } else if (text[slash + 1] === '*') {
-      const close = text.indexOf('*/', slash + 2);
-      at = close < 0 ? text.length : close + 2;
-      spans.push({ from: slash, to: at, kind: 'comment' });
-    } else {
-      at = slash + 1;
-    }
-  }
-  NOT_CODE.set(sf, spans);
-  return spans;
-}
-
-/**
- * The code of a node, with everything that is not code blanked: what its
- * string and template literals, regular expressions and JSX texts say, and
- * its comments. A rule that asks what code does (`Math.random(`, `getUser(`,
- * `req.body`) reads this: a name inside a string, a pattern or a comment is
- * not a call. A rule that also reads the values the code is written with
- * (`type: 'json_schema'`, an environment variable's name) keeps the
- * `literals`: then only comments are blanked.
- */
-function codeText(node: ts.Node, sf: ts.SourceFile, keep: 'code' | 'literals' = 'code'): string {
-  const start = node.getStart(sf);
-  const end = node.end;
-  const spans = notCode(sf);
-  let lo = 0;
-  let hi = spans.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (spans[mid]!.to <= start) lo = mid + 1;
-    else hi = mid;
-  }
-  let code = '';
-  let at = start;
-  for (let k = lo; k < spans.length && spans[k]!.from < end; k++) {
-    const span = spans[k]!;
-    if (keep === 'literals' && span.kind === 'literal') continue;
-    const from = Math.max(span.from, at);
-    const to = Math.min(span.to, end);
-    if (to <= from) continue;
-    code += sf.text.slice(at, from) + ' '.repeat(to - from);
-    at = to;
-  }
-  return code + sf.text.slice(at, end);
-}
-
 /** The variables an expression reads: identifiers in the syntax tree, not property names (`x.req`) or string contents. */
 function variablesRead(e: ts.Expression): ts.Identifier[] {
   const out: ts.Identifier[] = [];
@@ -419,7 +303,6 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<s
   });
 }
 
-const BODY_READ = /\b(req|request|ctx|c|context)\.(body|rawBody)\b|\.req\.(json|parseBody|formData|valid)\s*\(|\b(request|req)\.(json|formData|text)\s*\(|@Body\(/;
 
 function readsBody(handler: ts.Node | undefined, sf: ts.SourceFile): Presence {
   if (!handler) return 'unknown';
@@ -571,13 +454,6 @@ const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.E
 /** Array methods whose callback receives each item. */
 const ITERATORS = new Set(['map', 'forEach', 'filter', 'find', 'findLast', 'some', 'every', 'flatMap', 'reduce']);
 
-/** An expression without the wrappers that do not change its value (await, parentheses, `as`, `!`). */
-function unwrap(e: ts.Expression): ts.Expression {
-  let x = e;
-  while (ts.isAwaitExpression(x) || ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x) || ts.isSatisfiesExpression(x)) x = x.expression;
-  return x;
-}
-
 /** Whether an expression can only be one of the literals written in it (`a ? ' and x = $1' : ''`): the input chose, but none of it gets in. */
 function literalOnly(e: ts.Expression): boolean {
   const x = unwrap(e);
@@ -615,25 +491,6 @@ interface CallSite {
 function interpolatesSql(a: ts.Expression): boolean {
   return (ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken))
     && isDynamicString(a) && SQL_RE.test(templateText(a));
-}
-
-/**
- * Whether `x.post('/path', …)` registers a route or makes a request, however
- * the receiver is named. A registration passes what handles the request: a
- * function, or a reference or a call that gives one. A client's call passes
- * data (an object, an array, a string, a number), or passes a name and has
- * its answer used as an answer is: awaited, returned, or given a `.then`.
- */
-function registersRoute(call: ts.CallExpression): boolean {
-  const last = unwrap(call.arguments[call.arguments.length - 1]!);
-  if (ts.isArrowFunction(last) || ts.isFunctionExpression(last)) return true;
-  if (!ts.isIdentifier(last) && !ts.isPropertyAccessExpression(last) && !ts.isCallExpression(last)) return false;
-  let whole: ts.Node = call;
-  while (ts.isParenthesizedExpression(whole.parent) || ts.isAsExpression(whole.parent) || ts.isNonNullExpression(whole.parent) || ts.isSatisfiesExpression(whole.parent)) whole = whole.parent;
-  const parent = whole.parent;
-  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) return false;
-  if (ts.isArrowFunction(parent) && parent.body === whole) return false;
-  return !(ts.isPropertyAccessExpression(parent) && ['then', 'catch', 'finally'].includes(parent.name.text));
 }
 
 /** Every argument along a call chain: `db.from(t).select(c).eq(k, v)` gives t, c, k and v. */
@@ -1004,10 +861,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   };
 
   /** Whether a route's options, its middleware or its handler check what the request sends. */
-  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handlerText: string): boolean =>
+  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handler: ts.Node): boolean =>
     options.has('schema') || /valid|schema|zod/i.test(middlewareNames)
     || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
-    || /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(/.test(handlerText);
+    || checksInput(codeText(handler, sf)) || handsBodyToACheck(handler, sf);
 
   // Endpoints: app.get('/x', …)
   const routeCall = ({ call, callee, last }: CallSite): void => {
@@ -1025,7 +882,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       path: route,
       framework: fw,
       loc: loc(call),
-      hasValidation: routeValidates(options, middlewareNames, codeText(handlerNode, sf)),
+      hasValidation: routeValidates(options, middlewareNames, handlerNode),
       readsBody: readsBody(handlerNode, sf),
     });
   };
@@ -1416,7 +1273,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const pagesApi = NEXT_PAGES_API.exec(path);
     if (!appRoute && !pagesApi) return;
     const code = codeOf(sf);
-    const hasValidation = /\.(safeParse|parse)\(/.test(code);
+    const hasValidation = checksInput(code) || handsBodyToACheck(sf, sf);
     const readsBody: Presence = BODY_READ.test(code) ? 'present' : 'absent';
     if (appRoute) {
       const appIdx = path.lastIndexOf('app/');
