@@ -219,11 +219,18 @@ const KNOWLEDGE_MIN_TEAM = 3;
 /** A main author silent in the repository for this long before HEAD has moved on. */
 const AUTHOR_GONE_DAYS = 90;
 
-/** "since 2025-01-01", or, when the clone holds less than the window, since the oldest commit it holds. */
+/**
+ * Over what span a history finding counted: "in the year before the analysed
+ * commit", or, when the clone holds less than the window, since the oldest
+ * commit it holds. Said without the window's start date, which moves with
+ * every commit: a finding's words change when what it is about changes, so
+ * that what was written about it (the model's reading) is not thrown away
+ * by a commit elsewhere in the repository.
+ */
 function sinceText(history: NonNullable<ProjectFacts['history']>): string {
-  return history.window.truncated
-    ? `since ${day(history.window.first)} (the oldest commit the clone holds)`
-    : `since ${day(history.window.since)}`;
+  if (history.window.truncated) return `since ${day(history.window.first)} (the oldest commit the clone holds)`;
+  const days = Math.round((Date.parse(history.window.until) - Date.parse(history.window.since)) / 86_400_000);
+  return `in the ${days === 365 ? 'year' : plural(days, 'day')} before the analysed commit`;
 }
 
 export const architectureRules: Rule[] = [
@@ -284,7 +291,7 @@ export const architectureRules: Rule[] = [
         if (!worst) continue;
         hits.push({
           key: path,
-          message: `${path} changed in ${plural(file.commits, 'commit')} of ${history.window.commits} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
+          message: `${path} changed in ${plural(file.commits, 'commit')} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, by ${plural(file.authors, 'author')}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
           locations: [worst.loc],
           data: { commits: file.commits, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
           history: [commitEvidence(history, path, file.changes, (e) => `${path}: ${listedCommits(e)} that changed it ${sinceText(history)}`)],

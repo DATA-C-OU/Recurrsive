@@ -95,12 +95,29 @@ Why these numbers:
   (free up to 10), DeepSource about $24 per seat billed yearly (public pricing
   pages, December 2026). Recurrsive is priced below the broad scanners because
   it complements them.
-- The model's cost is measured, not guessed: on WeRhythm (1,575 files, 9 open
-  opportunities) a first analysis with every explanation, the debate on 16
-  verdicts and the brief cost $0.80 at Claude Opus 5.5's list price, and an
-  unchanged re-analysis nothing, every reading reused (production, 8 December
-  2026; docs/ROADMAP.md). A team's reasoning costs cents to a few dollars a month,
-  well inside the price.
+- The model's cost is measured, not guessed: on WeRhythm (12 open
+  opportunities) an analysis that wrote every explanation, debated 23 verdicts
+  and wrote the brief read 208,405 tokens and wrote 33,068, $1.49 at Claude
+  Opus 5.5's list price ($4 and $20 per million tokens); the next one, with
+  every reading reused, cost $0.06 for the one verdict left over the limit of
+  24 debated per analysis, and the one after nothing (production, 8 December
+  2026; docs/ROADMAP.md). On chatbot-ui (19 open opportunities, 20 verdicts
+  debated) the same first analysis cost $1.75. A re-analysis after new
+  commits pays for what they changed: $0.13 on chatbot-ui (1 of 19
+  explanations rewritten) and $0.54 on Recurrsive (2 of 4, and 11 verdicts
+  debated again). That second figure was a leak, since closed: every history
+  finding's words carried the window's start date and the repository's commit
+  count, so any commit made the model read them again; they now change only
+  when their files do. The earlier line here, "cents to a few dollars a
+  month", was not measured and is withdrawn: at $0.13 a re-analysis, one a day
+  is about $4 a month and one on each of 200 pushes $26, per project, so what
+  Cloud includes has to be said in analyses, not assumed (see below). The
+  server caps what a day can spend (`RECURRSIVE_LLM_DAILY_TOKENS`).
+- Decided for Cloud, before it is built: the model's reading is included for
+  one analysis a day per project. Analyses on a push in between run the rules
+  and keep every reading that still stands, which the reasoning step already
+  does when it is not asked. At the measured rates that is a few dollars a
+  month per project against $20 per contributor.
 - $6,000 a year for support is what 25 contributors pay for Cloud: the support
   a team of that size needs.
 
