@@ -39,6 +39,7 @@ import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
 import { SeverityBadge } from './category-badge';
+import { Inline } from './inline';
 import { buttonClass, inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
 
@@ -83,10 +84,10 @@ function Block({ title, children, className }: { title: string; children: React.
  */
 function Statements({ text }: { text: string }) {
   const statements = text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-  if (statements.length <= 1) return <p className="text-sm text-text-primary">{statements[0] ?? ''}</p>;
+  if (statements.length <= 1) return <p className="text-sm text-text-primary"><Inline text={statements[0] ?? ''} /></p>;
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm text-text-primary marker:text-text-secondary">
-      {statements.map((statement, i) => <li key={i} className="break-words">{statement}</li>)}
+      {statements.map((statement, i) => <li key={i} className="break-words"><Inline text={statement} /></li>)}
     </ul>
   );
 }
@@ -322,7 +323,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
   return (
     <div className="mt-1 text-xs text-text-secondary" data-testid="debate">
       <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-amber-200' : undefined}>{ending}</p>
-      {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): {d.first.reason}</p> : null}
+      {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): <Inline text={d.first.reason} /></p> : null}
       <details className="mt-1">
         <summary className="cursor-pointer text-text-primary">How it was debated</summary>
         <ol className="mt-1 list-decimal space-y-2 pl-5">
@@ -343,7 +344,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
                     {r.challenge.stands
                       ? `the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. `
                       : `${VERDICT[r.challenge.verdict].label.toLowerCase()}. `}
-                    {r.challenge.reason}
+                    <Inline text={r.challenge.reason} />
                   </p>
                   <Cites cites={r.challenge.cites} />
                 </div>
@@ -355,7 +356,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
                   <p>
                     <span className="font-medium text-text-primary">Answer: </span>
                     {r.defence.concedes ? (r.defence.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
-                    {r.defence.reason}
+                    <Inline text={r.defence.reason} />
                   </p>
                   <Cites cites={r.defence.cites} />
                 </div>
@@ -377,7 +378,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
         Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
         this project&apos;s context and changes none of them.
       </p>
-      <p className="text-sm text-text-primary">{e.summary}</p>
+      <p className="text-sm text-text-primary"><Inline text={e.summary} /></p>
       {e.findings.length > 0 && (
         <div className="mt-3">
           <p className="text-sm font-medium text-text-primary">
@@ -390,7 +391,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
                   {VERDICT[f.verdict].label}
                 </span>
                 <code className="break-all text-text-primary">{f.location}</code>
-                <span className="block text-text-secondary sm:ml-2 sm:inline">{f.reason}</span>
+                <span className="block text-text-secondary sm:ml-2 sm:inline"><Inline text={f.reason} /></span>
                 {f.debate ? <DebateNote debate={f.debate} /> : null}
               </li>
             ))}
@@ -524,7 +525,7 @@ export default function OpportunityDetail({
           <Statements text={o.problem} />
         </Block>
         <Block title="Recommendation">
-          <p className="text-sm text-text-primary">{o.recommendation}</p>
+          <p className="text-sm text-text-primary"><Inline text={o.recommendation} /></p>
         </Block>
       </div>
 
