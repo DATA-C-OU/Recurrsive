@@ -16,13 +16,14 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
-import { cloneRepository, projectGraphPath, removeClone, ServerState } from './state.js';
+import { cloneRepository, projectGraphPath, removeClone, RepositoryTooLargeError, ServerState } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
+import { limit } from './config/limits.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -122,10 +123,30 @@ export class ProjectStates {
   }
 
   /**
-   * Start an analysis. A person's request is refused with 409 while another
-   * runs; batches, schedules and pushes wait their turn.
+   * Refuse to queue another analysis when as many wait as the server queues
+   * (RECURRSIVE_MAX_QUEUED_ANALYSES, default 20): each waiting analysis is
+   * held in memory until its turn, and a full queue would take hours to
+   * drain. Checked by every way an analysis is queued, before it is.
    *
-   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed).
+   * @throws {HttpError} 429 QUEUE_FULL.
+   */
+  assertCanQueue(): void {
+    const max = limit('maxQueuedAnalyses');
+    if (this.waiting >= max) {
+      throw new HttpError(
+        429,
+        `The analysis queue is full: ${plural(this.waiting, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=${max}). Try again when some have run.`,
+        'QUEUE_FULL',
+      );
+    }
+  }
+
+  /**
+   * Start an analysis. A person's request is refused with 409 while another
+   * runs; batches, schedules and pushes wait their turn, up to
+   * RECURRSIVE_MAX_QUEUED_ANALYSES of them (429 beyond).
+   *
+   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed), 429 (queue full).
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     if (!request.gitUrl && !request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
@@ -148,6 +169,8 @@ export class ProjectStates {
     const analysedPath = localPath ?? analysedPathOf(request.gitUrl!, branch);
     const name = projectNameOf(request.gitUrl ?? localPath!);
 
+    // Checked and counted with nothing awaited between, so two requests cannot both take the last place
+    this.assertCanQueue();
     this.waiting++;
     this.waitingPaths.add(analysedPath);
     let release!: () => void;
@@ -164,7 +187,7 @@ export class ProjectStates {
         try {
           cloned = await cloneRepository(request.gitUrl, branch);
         } catch (err) {
-          throw new HttpError(422, err instanceof Error ? err.message : String(err), 'CLONE_FAILED');
+          throw new HttpError(422, err instanceof Error ? err.message : String(err), err instanceof RepositoryTooLargeError ? 'REPOSITORY_TOO_LARGE' : 'CLONE_FAILED');
         }
       }
       const project = await ensureProjectRecord({ repository: request.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });

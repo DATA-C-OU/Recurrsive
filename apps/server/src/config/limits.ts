@@ -23,6 +23,12 @@ export interface LimitSpec {
 export const LIMITS = {
   /** Model tokens (read and written) one UTC day may use, across every project. 0: no limit. */
   llmDailyTokens: { env: 'RECURRSIVE_LLM_DAILY_TOKENS', fallback: 3_000_000, min: 0, what: 'model tokens per UTC day (0: no limit)' },
+  /** Analyses waiting behind the running one (batches, schedules, pushes). */
+  maxQueuedAnalyses: { env: 'RECURRSIVE_MAX_QUEUED_ANALYSES', fallback: 20, min: 1, what: 'analyses waiting for their turn' },
+  /** Size of a cloned repository's checkout, in megabytes (without .git). */
+  maxRepositoryMb: { env: 'RECURRSIVE_MAX_REPOSITORY_MB', fallback: 2048, min: 1, what: 'megabytes of a cloned repository' },
+  /** Files in a cloned repository's checkout (without .git). */
+  maxRepositoryFiles: { env: 'RECURRSIVE_MAX_REPOSITORY_FILES', fallback: 200_000, min: 1, what: 'files of a cloned repository' },
 } as const satisfies Record<string, LimitSpec>;
 
 export type LimitName = keyof typeof LIMITS;

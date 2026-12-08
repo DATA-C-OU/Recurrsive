@@ -24,9 +24,10 @@ import { cloneRoot, isWithin } from './security/paths.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, analysedPathOfProject, gitUrlProblem, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
-import { access, mkdir, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import { budgetedAdapter } from './model-budget.js';
+import { limit } from './config/limits.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -284,7 +285,9 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
  * Clone a git repository to a temporary directory for analysis.
  *
  * Uses shallow clone (--depth 50) to minimize disk usage and time.
- * Returns the local path where the repo was cloned.
+ * Returns the local path where the repo was cloned. A checkout larger than
+ * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
+ * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
  */
 export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
   // Validate URL to prevent SSRF and injection
@@ -341,7 +344,54 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     throw new Error(explainCloneFailure(gitUrl, message));
   }
 
+  // A repository larger than the server analyses is removed before anything reads it
+  const maxFiles = limit('maxRepositoryFiles');
+  const maxMb = limit('maxRepositoryMb');
+  const size = await measureCheckout(cloneDir, { files: maxFiles, bytes: maxMb * 1024 * 1024 });
+  if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
+    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
+    const over = size.files > maxFiles
+      ? `more than ${maxFiles.toLocaleString('en-US')} files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_FILES)`
+      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_MB)`;
+    logger.warn(`Clone of ${gitUrl} removed: ${over}`);
+    throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
+  }
+
   return cloneDir;
+}
+
+/** A clone larger than the server analyses (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
+export class RepositoryTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RepositoryTooLargeError';
+  }
+}
+
+/**
+ * The files of a checkout and their bytes, without `.git` at its root,
+ * never following a symbolic link (a link counts as itself). Counting stops
+ * as soon as either total passes `stopAt`: a repository far over the limit
+ * is not walked to its end.
+ */
+export async function measureCheckout(dir: string, stopAt: { files: number; bytes: number }): Promise<{ files: number; bytes: number }> {
+  let files = 0;
+  let bytes = 0;
+  const pending = [dir];
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      if (current === dir && entry.name === '.git') continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(full);
+        continue;
+      }
+      files++;
+      bytes += (await lstat(full)).size;
+      if (files > stopAt.files || bytes > stopAt.bytes) return { files, bytes };
+    }
+  }
+  return { files, bytes };
 }
 
 /**
