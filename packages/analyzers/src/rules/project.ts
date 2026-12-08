@@ -46,6 +46,28 @@ function appliedLongAgo(facts: ProjectFacts, path: string): boolean {
   return Date.parse(history.window.until) - Date.parse(added) > RECENT_MIGRATION_DAYS * 86_400_000;
 }
 
+/**
+ * Whether the packages on an older range of `dep` are held there: each of
+ * them has, in its lockfile, an installed package whose peer range for `dep`
+ * leaves out the newest declared range. Then aligning means waiting for
+ * those packages, and this says which.
+ */
+function alignmentBlockers(dep: string, declared: string[], packagesOn: (range: string) => Array<PackageFact | undefined>): { newest: string; by: Array<{ by: string; range: string }> } | undefined {
+  const valid = declared.map((r) => ({ r, min: semver.validRange(r) ? semver.minVersion(r) : null })).filter((x): x is { r: string; min: semver.SemVer } => x.min !== null);
+  if (valid.length !== declared.length) return undefined;
+  const newest = valid.reduce((a, b) => (semver.gt(b.min, a.min) ? b : a)).r;
+  const older = declared.filter((r) => !semver.intersects(r, newest));
+  const by = new Map<string, { by: string; range: string }>();
+  for (const range of older) {
+    for (const pkg of packagesOn(range)) {
+      const blocking = (pkg?.peerConstraints?.[dep] ?? []).filter((c) => semver.validRange(c.range) && !semver.intersects(c.range, newest));
+      if (blocking.length === 0) return undefined; // this one could move: it is drift to fix
+      for (const b of blocking) by.set(b.by, b);
+    }
+  }
+  return by.size > 0 ? { newest, by: [...by.values()] } : undefined;
+}
+
 export const dependencyRules: Rule[] = [
   {
     id: 'dependency.undeclared-import',
@@ -127,7 +149,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.95,
-    basis: 'Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly)',
+    basis: 'Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly); information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)',
     rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.',
     fix: 'Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -152,12 +174,18 @@ export const dependencyRules: Rule[] = [
         const declared = [...m.keys()];
         const drifting = declared.filter((r) => declared.some((other) => other !== r && apart(r, other)));
         if (drifting.length === 0) return [];
+        const message = `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}: no version satisfies ${declared.length === 2 ? 'both' : 'all of them'}.`;
+        const blockers = alignmentBlockers(dep, declared, (r) => (m.get(r) ?? []).map((mf) => byManifest.get(mf)));
         return [{
           key: dep,
-          message: `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}: no version satisfies ${declared.length === 2 ? 'both' : 'all of them'}.`,
+          // What the lockfile installs can hold a package on the older range: then there is nothing to do yet, and the finding says what to wait for
+          message: blockers
+            ? `${message} It cannot be aligned on ${blockers.newest} yet: ${blockers.by.map((b) => `${b.by} accepts ${dep} ${b.range}`).join('; ')}.`
+            : message,
           // Each manifest whose range leaves out another's, on the line where it declares the dependency
           locations: drifting.flatMap((r) => m.get(r) ?? []).map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
-          data: { dependency: dep, ranges: Object.fromEntries(m) },
+          ...(blockers ? { severity: 'info' as const } : {}),
+          data: { dependency: dep, ranges: Object.fromEntries(m), ...(blockers ? { blocked_by: blockers.by, newest: blockers.newest } : {}) },
         }];
       });
     },

@@ -280,6 +280,8 @@ export interface PackageFact {
   lockfile?: string;
   /** Declared dependencies that another declared dependency needs as a peer, per its lockfile entry (`d3-dsv` → [`langchain`]). */
   requiredAsPeerBy?: Record<string, string[]>;
+  /** For a declared dependency, every package the lockfile installs that names it as a peer, and the range it accepts (`eslint` → eslint-plugin-react@7.37.5 accepts `^9.7`): what an upgrade must satisfy. */
+  peerConstraints?: Record<string, Array<{ by: string; range: string }>>;
   /** This manifest declares workspaces (npm/yarn/pnpm). */
   isWorkspaceRoot: boolean;
 }

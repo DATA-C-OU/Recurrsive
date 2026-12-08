@@ -126,6 +126,25 @@ describe('peer dependencies from the lockfile', () => {
     expect(lockfilePeers('package-lock.json', '{ not json').size).toBe(0);
   });
 
+  it('records the peer range each installed package accepts for a declared dependency', () => {
+    const [pkg] = extractPackages([
+      entry('package.json', JSON.stringify({ name: 'web', devDependencies: { eslint: '^9', 'eslint-config-next': '16.4.6' } })),
+      entry('pnpm-lock.yaml', [
+        "lockfileVersion: '9.0'",
+        'packages:',
+        '  eslint-plugin-react@7.37.5:',
+        '    peerDependencies:',
+        "      eslint: ^3 || ^9.7",
+        '  /eslint-plugin-import@2.32.0(eslint@9.39.4):',
+        '    peerDependencies:',
+        "      eslint: ^9",
+        '  left-pad@1.3.0:',
+        '    resolution: {integrity: sha512-x}',
+      ].join('\n')),
+    ]);
+    expect(pkg!.peerConstraints).toEqual({ eslint: [{ by: 'eslint-plugin-import@2.32.0', range: '^9' }, { by: 'eslint-plugin-react@7.37.5', range: '^3 || ^9.7' }] });
+  });
+
   it('says which declared dependency another one needs as a peer', () => {
     const [pkg] = extractPackages([
       entry('package.json', JSON.stringify({ name: 'app', dependencies: { langchain: '^0.1.0', 'd3-dsv': '^2.0.0', zod: '^3.0.0' } })),

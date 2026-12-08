@@ -304,6 +304,27 @@ describe('dependency.version-drift', () => {
     expect(drift[0]!.description).toContain('no version satisfies both');
     expect(drift[0]!.locations.map((l) => l.file).sort()).toEqual(['api/package.json', 'web/package.json']);
   });
+
+  it('says what holds a package on the older range, and leaves it as information: there is nothing to do yet', async () => {
+    const plugin = { by: 'eslint-plugin-react@7.37.5', range: '^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7' };
+    const pkg = (dir: string, dependencies: Record<string, string>, peerConstraints?: Record<string, Array<{ by: string; range: string }>>) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, ...(peerConstraints ? { peerConstraints } : {}),
+    });
+    const run = async (constraints?: Record<string, Array<{ by: string; range: string }>>) => {
+      const findings: Finding[] = [];
+      const f = facts({ packages: [pkg('web', { eslint: '^9' }, constraints), pkg('root', { eslint: '^10.6.0' }, constraints)] });
+      for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+      return findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.version-drift');
+    };
+    const blocked = await run({ eslint: [plugin, { by: 'typescript-eslint@8.62.0', range: '^8.57.0 || ^9.0.0 || ^10.0.0' }] });
+    expect(blocked[0]!.severity).toBe('info');
+    expect(blocked[0]!.description).toContain('It cannot be aligned on ^10.6.0 yet: eslint-plugin-react@7.37.5 accepts eslint ^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7.');
+    // Nothing holds it: drift to fix
+    const free = await run({ eslint: [{ by: 'typescript-eslint@8.62.0', range: '^8.57.0 || ^9.0.0 || ^10.0.0' }] });
+    expect(free[0]!.severity).toBe('low');
+    expect(free[0]!.description).not.toContain('cannot be aligned');
+  });
 });
 
 describe('dependency.unused-runtime-dependency', () => {
