@@ -4,8 +4,9 @@ Opportunity lifecycle (decisions, outcomes verified on re-analysis), ranking and
 
 ## Using it
 
-A package of this repository's workspace, not published to npm. Another
-package of the workspace depends on it with `"@recurrsive/opportunities": "workspace:*"`.
+Part of every release of `@recurrsive/cli` and `@recurrsive/mcp`, at their
+version: it is a package so that they install. Its API serves the packages of
+this repository and is not a stable interface: any release may change it.
 
 ## Usage
 

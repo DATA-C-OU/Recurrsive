@@ -1,7 +1,6 @@
 {
   "name": "@recurrsive/cli",
   "version": "0.5.7",
-  "private": true,
   "description": "Recurrsive CLI - Engineering Intelligence Platform",
   "license": "Apache-2.0",
   "repository": {
@@ -9,12 +8,23 @@
     "url": "https://github.com/Talomia/Recurrsive.git",
     "directory": "apps/cli"
   },
+  "homepage": "https://recurrsive.com",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "recurrsive": "./dist/bin.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.map"
+  ],
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",

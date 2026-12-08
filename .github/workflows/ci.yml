@@ -5,12 +5,14 @@ on:
   push:
     branches: [main, 'claude/**']
   workflow_dispatch:
+  # A release runs these same checks on the commit it publishes (release.yml)
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +52,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      # What would be published to npm keeps its rule: one version, no private dependency, tarballs holding only
+      # compiled code, and the CLI and MCP server installed from them answering as the builds tested above
+      - run: node scripts/packages.mjs check
 
   # The GitHub Action (action.yml) on this repository itself: it builds the CLI,
   # analyses, writes a SARIF report other workflows can upload, and fails when

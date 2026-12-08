@@ -5,6 +5,12 @@ finds. The model reads the rules' findings and numbers; it never finds, scores,
 ranks or estimates anything, and an answer with a figure that is not in its
 input is rejected.
 
+## Using it
+
+Part of every release of `@recurrsive/cli` and `@recurrsive/mcp`, at their
+version: it is a package so that they install. Its API serves the packages of
+this repository and is not a stable interface: any release may change it.
+
 ## What it does
 
 `explainOpportunities(opportunities, adapter, options)` asks the model about

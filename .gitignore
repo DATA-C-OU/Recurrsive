@@ -7,6 +7,10 @@ dist/
 *.tsbuildinfo
 *.wasm
 
+# The repository's licence, copied into a package only while it is packed (scripts/packages.mjs)
+packages/*/LICENSE
+apps/*/LICENSE
+
 # Turborepo
 .turbo/
 
