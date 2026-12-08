@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
-  { value: '43', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
+  { value: '45', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
   { value: '1.3 s', label: 'to analyse 587 files (this repository, 6 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: 'SARIF 2.1.0', label: 'validated against the OASIS schema', icon: BadgeCheck },
@@ -67,7 +67,7 @@ const STEPS = [
 
 const ANALYZERS = [
   { name: 'AI systems', rules: 7, examples: 'model calls without a timeout or output cap, JSON parsed without validation, retired models, no observability' },
-  { name: 'Security', rules: 10, examples: 'committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
+  { name: 'Security', rules: 12, examples: 'request data followed to a URL the server fetches or a query that bypasses access control, committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
   { name: 'Reliability', rules: 2, examples: 'outbound HTTP without a timeout, errors swallowed silently' },
   { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking I/O where requests are served' },
   { name: 'Architecture', rules: 5, examples: 'hotspots (complex code that changes often, from git history), files that always change together, import cycles, functions too complex to change safely, oversized modules' },
@@ -108,7 +108,7 @@ const AUDIENCE =
 
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
-  ['Free, every feature', 'The engine, the 43 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
+  ['Free, every feature', 'The engine, the 45 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
   ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a 1,575-file repository with 9 open opportunities: $0.80 for a first analysis with every explanation, the debate on 16 verdicts and the brief; nothing for an unchanged re-analysis, which reuses every reading (Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
@@ -219,7 +219,7 @@ export default function HomePage() {
         <div className="container">
           <SectionHeading
             badge="What it checks"
-            title={<>43 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            title={<>45 rules, each with its <span className="text-gradient">precision and basis</span></>}
             text="The full catalogue, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">

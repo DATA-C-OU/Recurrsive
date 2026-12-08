@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 43 rules in 11 analyzers, each stating its detection precision and basis;
+- 45 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
@@ -242,6 +242,15 @@ they remain in the git history.
   not independent. Function complexity is cognitive complexity (SonarSource,
   2017: nesting weighs, a run of one boolean operator counts once), flagged
   from 25 in a function longer than a screen and from 50 at any length.
+- Request data is followed to where it does harm: through variables,
+  destructuring, loops, array pushes, callbacks and closures (a number, a flag
+  or a choice among literals carries none of it), into the URL a server
+  fetches (server-side request forgery, unless the function checks the host
+  or the URL names it) and into the arguments of a query through a client
+  created with a service-role key, which bypasses row-level security (an
+  insecure direct object reference, unless an argument comes from the
+  signed-in identity; critical when the code checks no sign-in). Next.js
+  App Router bodies (`await request.json()`) are request input.
 - Git history: each file's commits and authors over the year before HEAD (the
   same commit gives the same history), and the files that change together.
   Two rules read it: hotspots, complex code that changes often (Tornhill), and

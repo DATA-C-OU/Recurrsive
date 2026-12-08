@@ -122,6 +122,10 @@ export interface OutboundCallFact {
   timeout: Presence;
   /** The call is inside a try block or has a .catch handler. */
   handled: boolean;
+  /** The URL is built from request input (the body, query, params or headers, through any variables): the request chooses where the server connects. */
+  targetFromInput?: boolean;
+  /** The function checks the URL's host before the call (an allow-list, a public-address guard). */
+  targetGuarded?: boolean;
   loc: FactLocation;
   enclosingSymbol?: string;
 }
@@ -211,7 +215,9 @@ export type DangerousKind =
   | 'inner_html'
   | 'dangerously_set_inner_html'
   | 'insecure_random_token'
-  | 'tls_verification_disabled';
+  | 'tls_verification_disabled'
+  /** A query through a client that bypasses row-level security (a service-role key). */
+  | 'privileged_query';
 
 export interface DangerousCallFact {
   kind: DangerousKind;
@@ -223,6 +229,10 @@ export interface DangerousCallFact {
    * constants and SQL-fragment builders are not.
    */
   inputDerived: boolean;
+  /** For a privileged query: the function asks who is signed in. */
+  signedIn?: boolean;
+  /** For a privileged query: one of its arguments comes from the signed-in identity, tying its rows to that person. */
+  scopedToUser?: boolean;
   snippet: string;
   loc: FactLocation;
 }

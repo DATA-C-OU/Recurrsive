@@ -406,3 +406,44 @@ describe('rules that read git history', () => {
     expect(await flagged({ ...history, window: { ...window, truncated: true } })).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
   });
 });
+
+describe('request data reaching a sensitive sink', () => {
+  const run = async (f: ProjectFacts) => {
+    const out: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) out.push(...(await a.analyze(ctx(f))));
+    return (rule: string) => out.filter((x) => x.metadata?.['rule_id'] === rule);
+  };
+  const at = (file: string, line: number) => ({ file, line, column: 1 });
+
+  it('flags a server request to a URL the request chose, not one whose host is checked', async () => {
+    const of = await run(facts({
+      files: [file('app/api/tools/route.ts'), file('app/api/proxy/route.ts')],
+      outbound: [
+        { id: 'o1', api: 'fetch', timeout: 'present', handled: true, targetFromInput: true, loc: at('app/api/tools/route.ts', 12), enclosingSymbol: 'POST' },
+        { id: 'o2', api: 'fetch', timeout: 'present', handled: true, targetFromInput: true, targetGuarded: true, loc: at('app/api/proxy/route.ts', 8) },
+        { id: 'o3', api: 'fetch', timeout: 'present', handled: true, loc: at('app/api/proxy/route.ts', 20) },
+      ],
+    }));
+    const ssrf = of('security.request-chooses-server-url');
+    expect(ssrf.map((f) => f.locations.map((l) => `${l.file}:${l.start_line}`))).toEqual([['app/api/tools/route.ts:12']]);
+    expect(ssrf[0]!.description).toContain('1 server-side request in app/api/tools/route.ts goes to a URL built from the request, with no check of its host (in POST).');
+  });
+
+  it('flags request data in a privileged query not tied to the signed-in user, critical without a sign-in check', async () => {
+    const q = (line: number, fields: { inputDerived: boolean; signedIn: boolean; scopedToUser: boolean }, file = 'app/api/files/route.ts') =>
+      ({ kind: 'privileged_query' as const, dynamic: false, snippet: `admin.from('files') #${line}`, loc: at(file, line), ...fields });
+    const of = await run(facts({
+      files: [file('app/api/files/route.ts'), file('app/api/names/route.ts')],
+      dangerous: [
+        q(10, { inputDerived: true, signedIn: true, scopedToUser: false }),
+        q(20, { inputDerived: true, signedIn: true, scopedToUser: true }), // tied to the signed-in user
+        q(30, { inputDerived: false, signedIn: true, scopedToUser: false }), // nothing from the request
+        q(5, { inputDerived: true, signedIn: false, scopedToUser: false }, 'app/api/names/route.ts'),
+      ],
+    }));
+    const found = of('security.privileged-query-from-request');
+    expect(found.map((f) => [f.locations.map((l) => l.start_line), f.severity])).toEqual([[[10], 'high'], [[5], 'critical']]);
+    expect(found[0]!.description).toContain('and nothing ties the rows to the signed-in user');
+    expect(found[1]!.description).toContain('in code that checks no sign-in');
+  });
+});
