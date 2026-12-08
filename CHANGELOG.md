@@ -253,8 +253,12 @@ they remain in the git history.
   or the URL names it) and into the arguments of a query through a client
   created with a service-role key, which bypasses row-level security (an
   insecure direct object reference, unless an argument comes from the
-  signed-in identity; critical when the code checks no sign-in). Next.js
+  signed-in identity, the function compares a value with that identity (a
+  fetched row's owner, a role) or an earlier privileged query in it was tied
+  to the user; critical when the code checks no sign-in). Next.js
   App Router bodies (`await request.json()`) are request input.
+- Analysing a subdirectory of a repository reads that directory's own
+  history, with its paths, not the whole repository's log.
 - Git history: each file's commits and authors over the year before HEAD (the
   same commit gives the same history), and the files that change together.
   Two rules read it: hotspots, complex code that changes often (Tornhill), and

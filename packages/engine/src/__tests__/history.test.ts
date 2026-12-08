@@ -109,6 +109,15 @@ describe('history', () => {
     }
   });
 
+  it('reads a subdirectory\'s own history, with paths as its analysis names them', async () => {
+    const sub = await readHistory(join(repo, 'src'), new Set(['limits.ts', 'core.ts', 'old.ts', 'new.ts']));
+    expect(sub!.window.commits).toBe(10); // the commits that touched src/: six model changes, engine, rename, core, the mass edit
+    expect(sub!.files['limits.ts']).toMatchObject({ commits: 7 });
+    expect(sub!.files['core.ts']).toMatchObject({ commits: 3 });
+    expect(Object.keys(sub!.files).sort()).toEqual(['core.ts', 'limits.ts']);
+    expect(sub!.uncommitted).toEqual(['new.ts']);
+  });
+
   it('has nothing to say outside a git repository', async () => {
     const plain = await mkdtemp(join(tmpdir(), 'recurrsive-plain-'));
     try {

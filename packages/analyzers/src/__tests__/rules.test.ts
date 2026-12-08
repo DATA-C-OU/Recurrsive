@@ -451,7 +451,7 @@ describe('request data reaching a sensitive sink', () => {
   });
 
   it('flags request data in a privileged query not tied to the signed-in user, critical without a sign-in check', async () => {
-    const q = (line: number, fields: { inputDerived: boolean; signedIn: boolean; scopedToUser: boolean }, file = 'app/api/files/route.ts') =>
+    const q = (line: number, fields: { inputDerived: boolean; signedIn: boolean; scopedToUser: boolean; ownershipChecked?: boolean }, file = 'app/api/files/route.ts') =>
       ({ kind: 'privileged_query' as const, dynamic: false, snippet: `admin.from('files') #${line}`, loc: at(file, line), ...fields });
     const of = await run(facts({
       files: [file('app/api/files/route.ts'), file('app/api/names/route.ts')],
@@ -459,6 +459,7 @@ describe('request data reaching a sensitive sink', () => {
         q(10, { inputDerived: true, signedIn: true, scopedToUser: false }),
         q(20, { inputDerived: true, signedIn: true, scopedToUser: true }), // tied to the signed-in user
         q(30, { inputDerived: false, signedIn: true, scopedToUser: false }), // nothing from the request
+        q(40, { inputDerived: true, signedIn: true, scopedToUser: false, ownershipChecked: true }), // its function compares the row's owner with the user
         q(5, { inputDerived: true, signedIn: false, scopedToUser: false }, 'app/api/names/route.ts'),
       ],
     }));

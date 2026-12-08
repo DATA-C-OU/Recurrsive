@@ -43,7 +43,9 @@ is `generated`, whatever its name.
   among literals). Its sinks: SQL and shell text, HTML, `eval`, the URL of a
   server-side fetch (and whether the function checks its host), and the
   arguments of a query through a client created with a service-role key (and
-  whether one comes from the signed-in identity, an auth call's result).
+  whether one comes from the signed-in identity, an auth call's result, or
+  the function checks ownership: it compares a value with that identity, or
+  made an earlier privileged query tied to the user).
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported).
@@ -53,7 +55,8 @@ is `generated`, whatever its name.
   examples), CI workflows (with script expansion and action pinning),
   Dockerfiles, migrations and OpenAPI documents.
 - `history.ts`: one `git log` over the year before HEAD's own commit time (so
-  the same commit gives the same history; at most 3,000 commits, merges left
+  the same commit gives the same history; the analysed directory's own commits
+  and paths when it is part of a larger repository; at most 3,000 commits, merges left
   out, exact renames followed, a shallow clone's boundary skipped): each file's
   commits, authors (counted, never named or kept) and when it was added, and
   the pairs of files that change in the same commits (temporal coupling:

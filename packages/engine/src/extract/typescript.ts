@@ -127,6 +127,12 @@ interface Scope {
   tainted: Map<string, number>;
   /** Names holding the signed-in identity (from an auth call), with where each starts to hold it. Inherited by closures. */
   identity: Map<string, number>;
+  /** Privileged queries made in this function and the closures inside it: each learns, when the function ends, whether it checks ownership. */
+  privileged: DangerousCallFact[];
+  /** The function compares a value with the signed-in identity (`row.user_id !== profile.user_id`, `user.role === 'admin'`). */
+  checksIdentity: boolean;
+  /** A privileged query tied to the signed-in user has been made (here or in an enclosing function): the rows after it were looked up as theirs. */
+  scopedQuery: boolean;
   /**
    * Depth of code that runs while an error is already being handled: a catch
    * that rethrows or uses its error, or a finally. A best-effort cleanup there
@@ -463,6 +469,7 @@ const PRIVILEGED_KEY = /SERVICE_ROLE|SERVICE_KEY|serviceRole/;
 const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSupabase|serviceRoleClient)$/;
 /** A visible check of a URL's host before it is fetched: an allow-list, a public-address guard, a comparison of its host. */
 const URL_GUARD = /(assert|check|ensure|is)(Public|Safe|Allowed|Trusted)(Url|Host|Hostname|Origin|Domain)|allow(ed)?_?(hosts?|origins?|domains?|list)|ssrf|\.(hostname|host|origin)\s*(===|!==|==|!=)|\.(includes|has)\(\s*[\w.]*\.(hostname|host|origin)\b/i;
+const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 /** Array methods whose callback receives each item. */
 const ITERATORS = new Set(['map', 'forEach', 'filter', 'find', 'findLast', 'some', 'every', 'flatMap', 'reduce']);
 
@@ -660,7 +667,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   const scope = (): Scope => scopes[scopes.length - 1]!;
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
@@ -767,6 +774,19 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // Clients that bypass row-level security, by the name they are bound to
   const privilegedClients = new Set<string>();
 
+  /**
+   * A function ends: if it compared something with the signed-in identity, its
+   * privileged queries (and its closures') are ownership-checked, wherever the
+   * comparison stands (a row is fetched, then its owner compared). They pass
+   * to the enclosing function, whose own check covers them too.
+   */
+  const leave = (): void => {
+    const done = scopes.pop();
+    if (!done) return;
+    if (done.checksIdentity) for (const q of done.privileged) q.ownershipChecked = true;
+    scope().privileged.push(...done.privileged);
+  };
+
   const visit = (node: ts.Node, qualifier: string): void => {
     let nextQualifier = qualifier;
     let pushed = false;
@@ -815,7 +835,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         pushSymbol(node, kind, name, q, (node as ts.SignatureDeclaration).parameters.length);
       }
       // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), cleanup: 0 });
+      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
       pushed = true;
     }
 
@@ -844,7 +864,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         visit(node.finallyBlock, nextQualifier);
         scope().cleanup--;
       }
-      if (pushed) scopes.pop();
+      if (pushed) leave();
       return;
     }
 
@@ -1116,12 +1136,21 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       const outermost = !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node);
       if (root && outermost && (privilegedClients.has(root) || PRIVILEGED_NAME.test(root)) && /\.(from|rpc|storage)\b|\.auth\.admin\b/.test(chainText(node.expression) ?? node.expression.getText(sf))) {
         const args = chainArguments(node);
-        out.dangerous.push({
+        const query: DangerousCallFact = {
           kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
           signedIn: AUTH_CALL.test(scope().node?.getText(sf) ?? ''), scopedToUser: args.some((a) => readsIdentity(a)),
+          // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learnt when the function ends
+          ...(scope().scopedQuery ? { ownershipChecked: true } : {}),
           snippet: snippet(node), loc: loc(node),
-        });
+        };
+        out.dangerous.push(query);
+        scope().privileged.push(query);
+        if (query.scopedToUser) scope().scopedQuery = true;
       }
+    }
+    // row.user_id !== profile.user_id, user.role === 'admin': the function decides by who is signed in
+    if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind) && (isIdentitySource(node.left) || isIdentitySource(node.right))) {
+      scope().checksIdentity = true;
     }
 
     // token = Math.random()…
@@ -1160,10 +1189,11 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
 
     ts.forEachChild(node, (child) => visit(child, nextQualifier));
-    if (pushed) scopes.pop();
+    if (pushed) leave();
   };
 
   visit(sf, '');
+  if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
   // Next.js route handlers and API routes (file-based routing)
   const nextRoute = NEXT_ROUTE_FILE.exec(path);

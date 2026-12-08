@@ -64,10 +64,14 @@ the dashboard, CLI, MCP, website, docs and API.
 
 ## Verify in production
 
-The live deployment is on EasyPanel (project `recurrsive`). After a change
-that reaches users, deploy it and check it there: the API, and the dashboard
-in a real browser. Clean up every test artefact afterwards. Credentials are
-read from the environment and never printed.
+The live deployment is on EasyPanel (project `recurrsive`): three services,
+`server`, `dashboard` and `website`, each built and deployed on its own.
+After a change that reaches users, deploy every service it touches (a rule
+added or removed touches the website, which states the counts) and check it
+there: the API, the dashboard in a real browser, and the website's page read
+back. A claim about what a rule finds is checked location by location
+against the code before it is written down. Clean up every test artefact
+afterwards. Credentials are read from the environment and never printed.
 
 ## Engineering rules
 
