@@ -16,8 +16,10 @@
  *   selected or failed) was not checked: it is carried over unchanged, never
  *   counted as fixed or gone;
  * - locations taken out by suppressions written in the repository are not a
- *   fix: they count neither as progress nor as a validation, and an
- *   opportunity whose every location is suppressed is closed as `suppressed`.
+ *   fix: they are counted apart from the locations that were fixed. Fixes
+ *   next to a suppression are still fixes (progress, or a validation that
+ *   says how many were fixed and how many suppressed); an opportunity whose
+ *   every remaining location was suppressed is closed as `suppressed`.
  */
 
 import { plural } from '@recurrsive/core';
@@ -28,7 +30,7 @@ import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recu
  * - progress: fewer occurrences than before a tracked change
  * - regressed: a validated opportunity fires again
  * - resolved_untracked: stopped firing without a tracked change (archived as no longer detected; not counted as a fix)
- * - suppressed: every location is suppressed in the repository (closed; not counted as a fix)
+ * - suppressed: every location that left was suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
 export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
@@ -47,7 +49,24 @@ export interface Outcome {
   kind: OutcomeKind;
   before: number;
   after: number;
+  /** Of the locations that left the count, how many left by a suppression written in the repository, not by a fix. Absent when none did. */
+  suppressed?: number;
   at: string;
+}
+
+/**
+ * An outcome's counts in words, the same on every surface: "11 → 0
+ * occurrences (10 fixed, 1 suppressed in the repository)". The part in
+ * brackets is said only when a suppression took locations out, so a count
+ * that fell is never read as that many fixes. What left without a tracked
+ * change is "no longer detected", never "fixed".
+ */
+export function outcomeCounts(outcome: Pick<Outcome, 'kind' | 'before' | 'after' | 'suppressed'>): string {
+  const counts = `${outcome.before} → ${plural(outcome.after, 'occurrence')}`;
+  const hidden = outcome.suppressed ?? 0;
+  if (hidden === 0) return counts;
+  const rest = Math.max(0, outcome.before - outcome.after - hidden);
+  return `${counts} (${rest} ${outcome.kind === 'resolved_untracked' ? 'no longer detected' : 'fixed'}, ${hidden} suppressed in the repository)`;
 }
 
 export interface ReconcileResult {
@@ -79,6 +98,10 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
   const suppressedNow = (rule: string) => scope.suppressed?.after[rule] ?? 0;
   /** Locations suppressed since the previous run: they left the count without a fix. */
   const newlySuppressed = (rule: string) => Math.max(0, suppressedNow(rule) - (scope.suppressed?.before?.[rule] ?? 0));
+  /** Of `left` locations that are no longer counted, how many a suppression took out (never more than left). */
+  const suppressedOf = (rule: string, left: number) => Math.min(Math.max(0, left), newlySuppressed(rule));
+  /** The outcome's `suppressed`, when there is something to say. */
+  const hiddenPart = (hidden: number): { suppressed?: number } => (hidden > 0 ? { suppressed: hidden } : {});
   const outcomes: Outcome[] = [];
   const out: Opportunity[] = [];
 
@@ -118,9 +141,11 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       });
       outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'regressed', before: 0, after, at: now });
-    } else if (WORKED_ON.has(old.status) && after + newlySuppressed(ruleOf(cur)) < before) {
-      out.push({ ...carried, actual_impact: impact(`Progress: ${before} → ${plural(after, 'occurrence')}.`, before, after) });
-      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'progress', before, after, at: now });
+    } else if (WORKED_ON.has(old.status) && after + suppressedOf(ruleOf(cur), before - after) < before) {
+      // Fewer than before, and by more than the suppressions account for: some were fixed
+      const hidden = hiddenPart(suppressedOf(ruleOf(cur), before - after));
+      out.push({ ...carried, actual_impact: impact(`Progress: ${outcomeCounts({ kind: 'progress', before, after, ...hidden })}.`, before, after) });
+      outcomes.push({ opportunityId: cur.id, ruleId: ruleOf(cur), kind: 'progress', before, after, ...hidden, at: now });
     } else {
       out.push({ ...carried, ...(old.actual_impact ? { actual_impact: old.actual_impact } : {}) });
     }
@@ -138,8 +163,10 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       out.push(old);
       continue;
     }
-    // Every location is suppressed in the repository: closed on purpose, not fixed
-    if (suppressedNow(ruleOf(old)) > 0) {
+    // What left the count by a suppression is not a fix; what left beside it is
+    const hidden = suppressedOf(ruleOf(old), before);
+    if (hidden > 0 && hidden === before) {
+      // Every location that was there is suppressed in the repository: closed on purpose, not fixed
       out.push({
         ...old,
         status: 'archived',
@@ -150,25 +177,27 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
       outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'suppressed', before, after: 0, at: now });
       continue;
     }
-    if (WORKED_ON.has(old.status)) {
+    const tracked = WORKED_ON.has(old.status);
+    const counts = outcomeCounts({ kind: tracked ? 'validated' : 'resolved_untracked', before, after: 0, ...hiddenPart(hidden) });
+    if (tracked) {
       out.push({
         ...old,
         status: 'validated',
         resolution: 'verified',
         validated_at: now,
         updated_at: now,
-        actual_impact: impact(`Verified by re-analysis: ${before} → 0 occurrences.`, before, 0),
+        actual_impact: impact(`Verified by re-analysis: ${counts}.`, before, 0),
       });
-      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'validated', before, after: 0, at: now });
+      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'validated', before, after: 0, ...hiddenPart(hidden), at: now });
     } else {
       out.push({
         ...old,
         status: 'archived',
         resolution: 'no_longer_detected',
         updated_at: now,
-        decision_reason: `No longer detected on ${now.slice(0, 10)} (${before} → 0) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
+        decision_reason: `No longer detected on ${now.slice(0, 10)} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
       });
-      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'resolved_untracked', before, after: 0, at: now });
+      outcomes.push({ opportunityId: old.id, ruleId: ruleOf(old), kind: 'resolved_untracked', before, after: 0, ...hiddenPart(hidden), at: now });
     }
   }
 

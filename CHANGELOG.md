@@ -354,6 +354,18 @@ they remain in the git history.
   was ever "admin". A change through a route only an admin may use (users,
   invitations, SSO, settings, webhooks) is now recorded as administration,
   the access layer's level for the route deciding.
+- A fix made next to a suppression was recorded as no fix at all. An accepted
+  opportunity whose locations were fixed, but for one kept on purpose with a
+  `recurrsive-ignore` comment, was closed as "Suppressed in the repository:
+  every location was accepted on purpose. Not counted as a fix." Found on
+  Recurrsive's own repository (11 loops: 10 fixed, 1 suppressed). The
+  locations a suppression took out are now counted apart from the ones that
+  were fixed: the opportunity is validated, and every surface says the same
+  sentence, "11 → 0 occurrences (10 fixed, 1 suppressed in the repository)".
+- A commit whose subject says "fix" and that changed more than 30 files (a
+  lint pass, a rename sweep) counted as a fix of each of them. It is a mass
+  edit, as it already was for which files change together, and counts as a
+  fix of none; the "[fix]" mark on a listed commit means what the count means.
 - Counts read "1 findings", "1 analyses" or "finding(s)" in about sixty
   places: finding and opportunity texts, the dashboard (the activity feed,
   chart captions), the CLI, MCP and API messages. Every count a person reads

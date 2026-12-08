@@ -14,6 +14,8 @@ import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { store } from '../store.js';
+import { outcomeCounts } from '@recurrsive/opportunities';
+import type { StoredOutcome } from '../timeline.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
 
 export { getRuleConfig, type RuleConfig };
@@ -75,8 +77,9 @@ export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
     const state = await projectState(request);
     if (!state.isInitialized()) return reply.send({ data: [], total: 0 });
     const project = state.getProjectPath();
-    const all = (await store.all<{ project?: string; at: string }>('outcomes')).filter((o) => o.project === project);
-    const outcomes = all.reverse().slice(0, request.query.limit ?? 100);
+    const all = (await store.all<StoredOutcome>('outcomes')).filter((o) => o.project === project);
+    // Each with its counts in words, the one sentence every surface shows ("11 → 0 occurrences (10 fixed, 1 suppressed in the repository)")
+    const outcomes = all.reverse().slice(0, request.query.limit ?? 100).map((o) => ({ ...o, counts: outcomeCounts(o) }));
     return reply.send({ data: outcomes, total: all.length });
   });
 }

@@ -83,6 +83,10 @@ export interface Outcome {
   /** Occurrences before and after. */
   before: number;
   after: number;
+  /** Of the occurrences that left, how many a suppression in the repository took out (absent when none). */
+  suppressed?: number;
+  /** The counts in words, as the server says them: "11 → 0 occurrences (10 fixed, 1 suppressed in the repository)". */
+  counts: string;
   at: string;
   project?: string;
 }

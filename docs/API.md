@@ -173,7 +173,11 @@ above, or a line `<rule-id> <path pattern> -- <reason>` in `.recurrsiveignore`.
 `GET /api/v1/findings/suppressed` lists what the latest analysis suppressed,
 suppressions that match nothing any more and those it could not apply (no
 rule, no reason). An opportunity whose every location is suppressed is closed
-as `suppressed`, never counted as a fix.
+as `suppressed`, never counted as a fix. Locations fixed next to a suppressed
+one are still fixed: the outcome is `validated` (or `progress`) and says both,
+in `suppressed` (how many a suppression took out) and in `counts`, the one
+sentence every surface shows: "11 → 0 occurrences (10 fixed, 1 suppressed in
+the repository)". `GET /api/v1/outcomes` serves `counts` with every outcome.
 
 Users: `POST /api/v1/invites` (admin) answers with the invitation link's token
 once; the server keeps only its hash, so a lost link is replaced by a new

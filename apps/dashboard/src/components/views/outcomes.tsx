@@ -36,7 +36,7 @@ export default function OutcomesView() {
             {list.map((o, i) => (
               <li key={`${o.opportunityId}-${o.at}-${i}`} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
                 <span className="text-text-primary">
-                  <code>{o.ruleId}</code> · {OUTCOME_LABELS[o.kind] ?? humanize(o.kind)} · occurrences {o.before} → {o.after}
+                  <code>{o.ruleId}</code> · {OUTCOME_LABELS[o.kind] ?? humanize(o.kind)} · {o.counts}
                 </span>
                 <span className="text-xs text-text-secondary">{formatDateTime(o.at)}</span>
               </li>

@@ -26,5 +26,5 @@ export { exportToSarif } from './sarif.js';
 
 
 // Outcome verification and calibration feedback
-export { reconcileOpportunities, ruleFeedback } from './outcomes.js';
+export { outcomeCounts, reconcileOpportunities, ruleFeedback } from './outcomes.js';
 export type { Outcome, OutcomeKind, ReconcileResult, ReconcileScope } from './outcomes.js';
