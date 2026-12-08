@@ -177,6 +177,65 @@ function parsePyproject(text: string): { name?: string; version?: string; deps: 
   return { ...(name ? { name } : {}), ...(version ? { version } : {}), deps, dev };
 }
 
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+/** Directories a build writes to, in a manifest's paths: the source is beside them under `src`, or one level up. */
+const BUILD_DIRS = /^(dist|build|lib|out|esm|cjs|output)\//;
+
+/**
+ * The source file a path in a manifest names: the file itself when the
+ * repository holds it, otherwise the source it is built from
+ * (`dist/index.js` → `src/index.ts`).
+ */
+export function manifestSource(dir: string, target: string, paths: ReadonlySet<string>): string | undefined {
+  const rel = target.replace(/^\.\//, '');
+  if (rel === '' || rel.includes('*')) return undefined;
+  const stem = rel.replace(/\.d\.[cm]?ts$/, '').replace(/\.[cm]?[jt]sx?$/, '');
+  const stems = [stem, ...(BUILD_DIRS.test(stem) ? [stem.replace(BUILD_DIRS, 'src/'), stem.replace(BUILD_DIRS, '')] : [])];
+  const at = (path: string): string => (dir ? `${dir}/${path}` : path);
+  if (paths.has(at(rel)) && !BUILD_DIRS.test(rel)) return at(rel);
+  for (const candidate of stems) {
+    for (const ext of SOURCE_EXTENSIONS) {
+      if (paths.has(at(candidate + ext))) return at(candidate + ext);
+      if (paths.has(at(`${candidate}/index${ext}`))) return at(`${candidate}/index${ext}`);
+    }
+  }
+  return paths.has(at(rel)) ? at(rel) : undefined;
+}
+
+/** Every file path a value of `exports` names, whatever conditions it is nested under. */
+function exportTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(exportTargets);
+  if (value && typeof value === 'object') return Object.values(value).flatMap(exportTargets);
+  return [];
+}
+
+/**
+ * The source files a package.json exposes: under `.` what `exports`, `main`,
+ * `module` or `types` name (or an `index` file when it names nothing), under
+ * `./sub` each subpath of `exports`; and the files its `bin` commands run.
+ */
+export function manifestEntries(dir: string, json: Record<string, unknown>, paths: ReadonlySet<string>): Pick<PackageFact, 'entries' | 'bins'> {
+  const entries: Record<string, string> = {};
+  const first = (targets: string[]): string | undefined => targets.map((t) => manifestSource(dir, t, paths)).find((s) => s !== undefined);
+  const exported = json['exports'];
+  const subpaths = exported && typeof exported === 'object' && !Array.isArray(exported) && Object.keys(exported).some((k) => k.startsWith('.'))
+    ? Object.entries(exported as Record<string, unknown>)
+    : exported !== undefined ? [['.', exported] as [string, unknown]] : [];
+  for (const [subpath, value] of subpaths) {
+    const source = first(exportTargets(value));
+    if (source) entries[subpath] = source;
+  }
+  if (!entries['.']) {
+    const named = ['main', 'module', 'types', 'typings', 'source'].flatMap((k) => (typeof json[k] === 'string' ? [json[k]] : []));
+    const source = first([...named, 'index.js', 'src/index.js']);
+    if (source) entries['.'] = source;
+  }
+  const bin = json['bin'];
+  const bins = [...new Set(exportTargets(bin).flatMap((t) => manifestSource(dir, t, paths) ?? []))];
+  return { ...(Object.keys(entries).length > 0 ? { entries } : {}), ...(bins.length > 0 ? { bins } : {}) };
+}
+
 export function extractPackages(files: InventoryEntry[]): PackageFact[] {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const lockfiles = new Map<string, string[]>();
@@ -202,6 +261,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
     return peers;
   };
   const out: PackageFact[] = [];
+  const paths = new Set(files.map((f) => f.path));
 
   for (const f of files) {
     const base = posix.basename(f.path);
@@ -228,6 +288,7 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
         dependencyLines: packageJsonDependencyLines(f.content),
         scripts: record(json['scripts']),
         isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
+        ...manifestEntries(dir, json, paths),
         ...withLock(lockfile),
         ...requiredAsPeer({ ...devDependencies, ...dependencies }, peersIn(lockfile)),
         ...peerConstraintsOn({ ...devDependencies, ...dependencies }, lockedIn(lockfile)),

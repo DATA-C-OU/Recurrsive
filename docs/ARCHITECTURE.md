@@ -49,13 +49,19 @@ is `generated`, whatever its name.
   followed the same way, from its call to `JSON.parse` (the names that hold
   it, loops and callbacks over it, a stream's chunks added up): the call
   whose answer is parsed is the one that parses model output, not every call
-  that shares a function with some `JSON.parse`.
+  that shares a function with some `JSON.parse`. Each import says what it
+  takes from its module (`default`, named imports by the module's own names,
+  `*` for the whole of it) and each `export … from` what it passes on; each
+  module's own exports are listed with what they are and whether the module
+  itself uses them (about 3% of extraction time).
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported).
   Values are redacted at extraction and never leave this module in full.
 - `project.ts`: package manifests and lockfiles (with the peer dependencies
-  each installed package declares), docs (README, security policy, ADRs, env
+  each installed package declares, and the source files a `package.json`
+  exposes: `main`, `exports` and `bin` mapped from the build output to the
+  source it is built from), docs (README, security policy, ADRs, env
   examples), CI workflows (with script expansion and action pinning),
   Dockerfiles, migrations and OpenAPI documents.
 - `history.ts`: one `git log` over the year before HEAD's own commit time (so
@@ -142,7 +148,18 @@ IDs and:
   update weighted against the declared precision, and says so in the finding's
   `confidence_basis`.
 
-There are 47 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 48 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+
+One of them reads the whole import graph by name (`rules/export-use.ts`):
+"exported code nothing uses" follows every import to the module it names,
+through re-exports and through a workspace package's name to the source its
+manifest exposes, and reports a function or class that no product code
+reaches and that its own module does not use. It says nothing where it
+cannot know: in a module nothing imports (a framework may load it by its
+place), in files a framework reads by the names they export (pages, routes,
+configuration), in a published package's own exports, in a package with
+single-file components or MDX (their imports are not read), and wherever an
+import takes a module whole. Use only by tests is said, and is not use.
 
 ### Opportunities (`packages/opportunities`)
 

@@ -1,713 +1,1113 @@
 {
- "labelled_at": "2026-12-08",
- "by": "independent audit",
- "repositories": [
-  {
-   "url": "https://github.com/mckaywrigley/chatbot-ui",
-   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
-   "labels": [
-    {
-     "rule": "architecture.complex-function",
-     "file": "components/utility/profile-settings.tsx",
-     "line": 48,
-     "label": "true_positive",
-     "reason": "A 716-line component with complexity 50 that mixes form state, validation and rendering."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "components/chat/chat-input.tsx",
-     "line": 84,
-     "label": "debatable",
-     "reason": "handleKeyDown is a flat 59-line key dispatch whose score comes mostly from || chains."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "components/messages/message.tsx",
-     "line": 39,
-     "label": "true_positive",
-     "reason": "A 407-line component with complexity 27 holding editing, sources and preview logic."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/chat/chat-files-display.tsx",
-     "line": 176,
-     "label": "true_positive",
-     "reason": "A cursor-pointer div with onClick and no role, tabIndex or key handler."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/chat/chat-input.tsx",
-     "line": 172,
-     "label": "true_positive",
-     "reason": "The tool chip removal is a div onClick that a keyboard cannot reach."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/messages/message-replies.tsx",
-     "line": 27,
-     "label": "true_positive",
-     "reason": "The View Replies trigger is a div onClick with no keyboard support."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/messages/message.tsx",
-     "line": 315,
-     "label": "true_positive",
-     "reason": "The sources expander is a div onClick with no keyboard support."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/messages/message.tsx",
-     "line": 327,
-     "label": "true_positive",
-     "reason": "The sources collapser is a div onClick with no keyboard support."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/messages/message.tsx",
-     "line": 357,
-     "label": "true_positive",
-     "reason": "Each file-item preview is a div onClick with no keyboard support."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/models/model-option.tsx",
-     "line": 37,
-     "label": "true_positive",
-     "reason": "Model selection is a div onClick inside a tooltip trigger, not focusable."
-    },
-    {
-     "rule": "ux.click-handler-not-keyboard-accessible",
-     "file": "components/sidebar/items/files/file-item.tsx",
-     "line": 33,
-     "label": "true_positive",
-     "reason": "The View file link is an underlined div onClick, not a link or button."
-    },
-    {
-     "rule": "reliability.http-call-without-timeout",
-     "file": "app/[locale]/[workspaceid]/layout.tsx",
-     "line": 108,
-     "label": "debatable",
-     "reason": "A browser fetch of a signed storage image URL; a timeout is a product choice there."
-    },
-    {
-     "rule": "reliability.http-call-without-timeout",
-     "file": "components/chat/chat-helpers/index.ts",
-     "line": 61,
-     "label": "debatable",
-     "reason": "A browser fetch to the app's own /api/retrieval/retrieve route."
-    },
-    {
-     "rule": "reliability.http-call-without-timeout",
-     "file": "components/utility/drawing-canvas.tsx",
-     "line": 73,
-     "label": "false_positive",
-     "reason": "fetch(dataURL) decodes a canvas data: URL; there is no network call to time out."
-    },
-    {
-     "rule": "reliability.http-call-without-timeout",
-     "file": "lib/models/fetch-models.ts",
-     "line": 84,
-     "label": "true_positive",
-     "reason": "An external call to openrouter.ai with no timeout leaves model loading hanging if it stalls."
-    },
-    {
-     "rule": "reliability.http-call-without-timeout",
-     "file": "db/files.ts",
-     "line": 134,
-     "label": "debatable",
-     "reason": "A browser call to the app's own long-running embedding job, where a short timeout would abort real work."
-    },
-    {
-     "rule": "ai.llm-call-without-timeout",
-     "file": "app/api/chat/openai/route.ts",
-     "line": 22,
-     "label": "debatable",
-     "reason": "An edge streaming chat route whose duration the platform caps and the user can stop."
-    },
-    {
-     "rule": "ai.llm-call-without-timeout",
-     "file": "app/api/chat/anthropic/route.ts",
-     "line": 58,
-     "label": "debatable",
-     "reason": "An edge streaming chat route whose duration the platform caps and the user can stop."
-    },
-    {
-     "rule": "ai.llm-call-without-timeout",
-     "file": "app/api/chat/custom/route.ts",
-     "line": 35,
-     "label": "debatable",
-     "reason": "A streaming chat client where a request timeout is a product choice."
-    },
-    {
-     "rule": "ai.llm-call-without-timeout",
-     "file": "app/api/retrieval/retrieve/route.ts",
-     "line": 38,
-     "label": "true_positive",
-     "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path."
-    },
-    {
-     "rule": "ai.llm-call-without-timeout",
-     "file": "app/api/retrieval/retrieve/route.ts",
-     "line": 45,
-     "label": "true_positive",
-     "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path."
-    },
-    {
-     "rule": "ai.llm-call-without-output-cap",
-     "file": "app/api/chat/custom/route.ts",
-     "line": 40,
-     "label": "debatable",
-     "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers."
-    },
-    {
-     "rule": "ai.llm-call-without-output-cap",
-     "file": "app/api/chat/perplexity/route.ts",
-     "line": 26,
-     "label": "debatable",
-     "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "components/sidebar/sidebar-switcher.tsx",
-     "line": 15,
-     "label": "true_positive",
-     "reason": "A runtime cycle through the SIDEBAR_ICON_SIZE constant between sidebar-switcher, profile-settings and theme-switcher."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "components/utility/profile-settings.tsx",
-     "line": 28,
-     "label": "true_positive",
-     "reason": "Imports a value constant from sidebar-switcher, which imports this module."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "components/utility/theme-switcher.tsx",
-     "line": 4,
-     "label": "true_positive",
-     "reason": "Imports a value constant from sidebar-switcher, which is part of the cycle."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/csv.ts",
-     "line": 5,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/docx.ts",
-     "line": 4,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/json.ts",
-     "line": 5,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/md.ts",
-     "line": 4,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/pdf.ts",
-     "line": 5,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/txt.ts",
-     "line": 4,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "lib/retrieval/processing/index.ts",
-     "line": 1,
-     "label": "debatable",
-     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "types/chat.ts",
-     "line": 2,
-     "label": "false_positive",
-     "reason": "Imports only the LLMID type and ChatMessage interface, which are erased at compile time."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "types/index.ts",
-     "line": 3,
-     "label": "false_positive",
-     "reason": "A barrel re-export of type-only modules; there is no runtime edge."
-    },
-    {
-     "rule": "architecture.import-cycle",
-     "file": "types/llms.ts",
-     "line": 1,
-     "label": "false_positive",
-     "reason": "Imports only the ModelProvider type, which is erased at compile time."
-    },
-    {
-     "rule": "ai.no-llm-observability",
-     "file": "app/api/chat/anthropic/route.ts",
-     "line": 63,
-     "label": "debatable",
-     "reason": "A project-level finding: there is no tracing, but for a self-hosted open-source chat UI that is a product choice."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/chat/anthropic/route.ts",
-     "line": 11,
-     "label": "debatable",
-     "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/chat/openai/route.ts",
-     "line": 10,
-     "label": "debatable",
-     "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/retrieval/retrieve/route.ts",
-     "line": 7,
-     "label": "true_positive",
-     "reason": "The request body reaches the data layer unvalidated."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/retrieval/process/docx/route.ts",
-     "line": 10,
-     "label": "true_positive",
-     "reason": "The request body reaches the data layer unvalidated."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/username/get/route.ts",
-     "line": 6,
-     "label": "true_positive",
-     "reason": "The request body reaches the data layer unvalidated."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/username/available/route.ts",
-     "line": 6,
-     "label": "debatable",
-     "reason": "The request body reaches the data layer unvalidated."
-    },
-    {
-     "rule": "api.mutating-endpoint-without-validation",
-     "file": "app/api/retrieval/process/route.ts",
-     "line": 16,
-     "label": "debatable",
-     "reason": "Form fields are not validated, but the data is checked before use."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 31,
-     "label": "true_positive",
-     "reason": "Nothing imports @azure/openai; Azure goes through the openai SDK."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 33,
-     "label": "true_positive",
-     "reason": "Nothing imports @hookform/resolvers."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 34,
-     "label": "true_positive",
-     "reason": "Nothing imports @mistralai/mistralai; Mistral goes through the openai SDK."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 65,
-     "label": "true_positive",
-     "reason": "Nothing imports @vercel/analytics."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 71,
-     "label": "false_positive",
-     "reason": "d3-dsv is a langchain peer dependency that CSVLoader (lib/retrieval/processing/csv.ts) loads at runtime."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 73,
-     "label": "true_positive",
-     "reason": "Nothing imports endent."
-    },
-    {
-     "rule": "dependency.unused-runtime-dependency",
-     "file": "package.json",
-     "line": 85,
-     "label": "false_positive",
-     "reason": "pdf-parse is a langchain peer dependency that PDFLoader (lib/retrieval/processing/pdf.ts) loads at runtime."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "__tests__/playwright-test/package.json",
-     "line": 16,
-     "label": "false_positive",
-     "reason": "@types/node ^20.11.20 and ^20 intersect, in a test harness devDependency."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "package.json",
-     "line": 106,
-     "label": "false_positive",
-     "reason": "@types/node ^20 and ^20.11.20 intersect; there is nothing to align."
-    },
-    {
-     "rule": "devex.no-ci",
-     "file": ".github/workflows",
-     "line": 1,
-     "label": "true_positive",
-     "reason": ".github holds only funding.yaml; there is no CI configuration."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "app/[locale]/[workspaceid]/layout.tsx",
-     "line": 100,
-     "label": "true_positive",
-     "reason": "On workspace load it signs, fetches and base64-encodes each assistant image one after another."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "components/sidebar/items/all/sidebar-update-item.tsx",
-     "line": 296,
-     "label": "true_positive",
-     "reason": "Independent workspace deletions run one round trip at a time."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "components/sidebar/items/all/sidebar-update-item.tsx",
-     "line": 393,
-     "label": "true_positive",
-     "reason": "Independent collection-file inserts run one at a time; one bulk insert would do."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "components/sidebar/items/all/sidebar-update-item.tsx",
-     "line": 401,
-     "label": "true_positive",
-     "reason": "Independent collection-file deletes run one at a time; one bulk delete would do."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "components/utility/global-state.tsx",
-     "line": 171,
-     "label": "true_positive",
-     "reason": "Each workspace image is fetched in turn on startup."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "lib/openapi-conversion.ts",
-     "line": 108,
-     "label": "false_positive",
-     "reason": "A local, CPU-bound $RefParser.dereference in a one-off conversion; running it concurrently gains nothing."
-    },
-    {
-     "rule": "docs.missing-security-policy",
-     "file": "SECURITY.md",
-     "line": 1,
-     "label": "true_positive",
-     "reason": "No SECURITY.md and no reporting channel in the README."
-    },
-    {
-     "rule": "data.destructive-migration",
-     "file": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql",
-     "line": 2,
-     "label": "false_positive",
-     "reason": "A migration from February 2024 that has already been applied; there is nothing to act on."
-    },
-    {
-     "rule": "docs.undocumented-env-vars",
-     "file": "app/[locale]/login/page.tsx",
-     "line": 86,
-     "label": "true_positive",
-     "reason": "EDGE_CONFIG switches config reading to Vercel Edge Config but is not in .env.local.example."
-    },
-    {
-     "rule": "architecture.oversized-module",
-     "file": "supabase/types.ts",
-     "line": 1,
-     "label": "false_positive",
-     "reason": "Generated by the db-types script (supabase gen types ... > supabase/types.ts)."
-    },
-    {
-     "rule": "security.privileged-query-from-request",
-     "file": "app/api/retrieval/process/route.ts",
-     "line": 30,
-     "label": "false_positive",
-     "reason": "The lookup by the request's file id: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
-    },
-    {
-     "rule": "security.privileged-query-from-request",
-     "file": "app/api/retrieval/process/route.ts",
-     "line": 50,
-     "label": "false_positive",
-     "reason": "The download of the file just looked up: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
-    },
-    {
-     "rule": "security.privileged-query-from-request",
-     "file": "app/api/retrieval/process/route.ts",
-     "line": 155,
-     "label": "false_positive",
-     "reason": "The upsert of the file's items: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
-    },
-    {
-     "rule": "security.privileged-query-from-request",
-     "file": "app/api/retrieval/process/route.ts",
-     "line": 159,
-     "label": "false_positive",
-     "reason": "The update of the file's token count: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
+  "labelled_at": "2026-12-08",
+  "by": "independent audit",
+  "repositories": [
+    {
+      "url": "https://github.com/mckaywrigley/chatbot-ui",
+      "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+      "labels": [
+        {
+          "rule": "architecture.complex-function",
+          "file": "components/utility/profile-settings.tsx",
+          "line": 48,
+          "label": "true_positive",
+          "reason": "A 716-line component with complexity 50 that mixes form state, validation and rendering."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "components/chat/chat-input.tsx",
+          "line": 84,
+          "label": "debatable",
+          "reason": "handleKeyDown is a flat 59-line key dispatch whose score comes mostly from || chains."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "components/messages/message.tsx",
+          "line": 39,
+          "label": "true_positive",
+          "reason": "A 407-line component with complexity 27 holding editing, sources and preview logic."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/chat/chat-files-display.tsx",
+          "line": 176,
+          "label": "true_positive",
+          "reason": "A cursor-pointer div with onClick and no role, tabIndex or key handler."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/chat/chat-input.tsx",
+          "line": 172,
+          "label": "true_positive",
+          "reason": "The tool chip removal is a div onClick that a keyboard cannot reach."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/messages/message-replies.tsx",
+          "line": 27,
+          "label": "true_positive",
+          "reason": "The View Replies trigger is a div onClick with no keyboard support."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/messages/message.tsx",
+          "line": 315,
+          "label": "true_positive",
+          "reason": "The sources expander is a div onClick with no keyboard support."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/messages/message.tsx",
+          "line": 327,
+          "label": "true_positive",
+          "reason": "The sources collapser is a div onClick with no keyboard support."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/messages/message.tsx",
+          "line": 357,
+          "label": "true_positive",
+          "reason": "Each file-item preview is a div onClick with no keyboard support."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/models/model-option.tsx",
+          "line": 37,
+          "label": "true_positive",
+          "reason": "Model selection is a div onClick inside a tooltip trigger, not focusable."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "components/sidebar/items/files/file-item.tsx",
+          "line": 33,
+          "label": "true_positive",
+          "reason": "The View file link is an underlined div onClick, not a link or button."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "app/[locale]/[workspaceid]/layout.tsx",
+          "line": 108,
+          "label": "debatable",
+          "reason": "A browser fetch of a signed storage image URL; a timeout is a product choice there."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/chat/chat-helpers/index.ts",
+          "line": 61,
+          "label": "debatable",
+          "reason": "A browser fetch to the app's own /api/retrieval/retrieve route."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/utility/drawing-canvas.tsx",
+          "line": 73,
+          "label": "false_positive",
+          "reason": "fetch(dataURL) decodes a canvas data: URL; there is no network call to time out."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "lib/models/fetch-models.ts",
+          "line": 84,
+          "label": "true_positive",
+          "reason": "An external call to openrouter.ai with no timeout leaves model loading hanging if it stalls."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "db/files.ts",
+          "line": 134,
+          "label": "debatable",
+          "reason": "A browser call to the app's own long-running embedding job, where a short timeout would abort real work."
+        },
+        {
+          "rule": "ai.llm-call-without-timeout",
+          "file": "app/api/chat/openai/route.ts",
+          "line": 22,
+          "label": "debatable",
+          "reason": "An edge streaming chat route whose duration the platform caps and the user can stop."
+        },
+        {
+          "rule": "ai.llm-call-without-timeout",
+          "file": "app/api/chat/anthropic/route.ts",
+          "line": 58,
+          "label": "debatable",
+          "reason": "An edge streaming chat route whose duration the platform caps and the user can stop."
+        },
+        {
+          "rule": "ai.llm-call-without-timeout",
+          "file": "app/api/chat/custom/route.ts",
+          "line": 35,
+          "label": "debatable",
+          "reason": "A streaming chat client where a request timeout is a product choice."
+        },
+        {
+          "rule": "ai.llm-call-without-timeout",
+          "file": "app/api/retrieval/retrieve/route.ts",
+          "line": 38,
+          "label": "true_positive",
+          "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path."
+        },
+        {
+          "rule": "ai.llm-call-without-timeout",
+          "file": "app/api/retrieval/retrieve/route.ts",
+          "line": 45,
+          "label": "true_positive",
+          "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "app/api/chat/custom/route.ts",
+          "line": 40,
+          "label": "debatable",
+          "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "app/api/chat/perplexity/route.ts",
+          "line": 26,
+          "label": "debatable",
+          "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "components/sidebar/sidebar-switcher.tsx",
+          "line": 15,
+          "label": "true_positive",
+          "reason": "A runtime cycle through the SIDEBAR_ICON_SIZE constant between sidebar-switcher, profile-settings and theme-switcher."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "components/utility/profile-settings.tsx",
+          "line": 28,
+          "label": "true_positive",
+          "reason": "Imports a value constant from sidebar-switcher, which imports this module."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "components/utility/theme-switcher.tsx",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "Imports a value constant from sidebar-switcher, which is part of the cycle."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/csv.ts",
+          "line": 5,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/docx.ts",
+          "line": 4,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/json.ts",
+          "line": 5,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/md.ts",
+          "line": 4,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/pdf.ts",
+          "line": 5,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/txt.ts",
+          "line": 4,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "lib/retrieval/processing/index.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "types/chat.ts",
+          "line": 2,
+          "label": "false_positive",
+          "reason": "Imports only the LLMID type and ChatMessage interface, which are erased at compile time."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "types/index.ts",
+          "line": 3,
+          "label": "false_positive",
+          "reason": "A barrel re-export of type-only modules; there is no runtime edge."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "types/llms.ts",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "Imports only the ModelProvider type, which is erased at compile time."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "app/api/chat/anthropic/route.ts",
+          "line": 63,
+          "label": "debatable",
+          "reason": "A project-level finding: there is no tracing, but for a self-hosted open-source chat UI that is a product choice."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/chat/anthropic/route.ts",
+          "line": 11,
+          "label": "debatable",
+          "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/chat/openai/route.ts",
+          "line": 10,
+          "label": "debatable",
+          "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/retrieval/retrieve/route.ts",
+          "line": 7,
+          "label": "true_positive",
+          "reason": "The request body reaches the data layer unvalidated."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/retrieval/process/docx/route.ts",
+          "line": 10,
+          "label": "true_positive",
+          "reason": "The request body reaches the data layer unvalidated."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/username/get/route.ts",
+          "line": 6,
+          "label": "true_positive",
+          "reason": "The request body reaches the data layer unvalidated."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/username/available/route.ts",
+          "line": 6,
+          "label": "debatable",
+          "reason": "The request body reaches the data layer unvalidated."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "app/api/retrieval/process/route.ts",
+          "line": 16,
+          "label": "debatable",
+          "reason": "Form fields are not validated, but the data is checked before use."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 31,
+          "label": "true_positive",
+          "reason": "Nothing imports @azure/openai; Azure goes through the openai SDK."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 33,
+          "label": "true_positive",
+          "reason": "Nothing imports @hookform/resolvers."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 34,
+          "label": "true_positive",
+          "reason": "Nothing imports @mistralai/mistralai; Mistral goes through the openai SDK."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 65,
+          "label": "true_positive",
+          "reason": "Nothing imports @vercel/analytics."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 71,
+          "label": "false_positive",
+          "reason": "d3-dsv is a langchain peer dependency that CSVLoader (lib/retrieval/processing/csv.ts) loads at runtime."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 73,
+          "label": "true_positive",
+          "reason": "Nothing imports endent."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 85,
+          "label": "false_positive",
+          "reason": "pdf-parse is a langchain peer dependency that PDFLoader (lib/retrieval/processing/pdf.ts) loads at runtime."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "__tests__/playwright-test/package.json",
+          "line": 16,
+          "label": "false_positive",
+          "reason": "@types/node ^20.11.20 and ^20 intersect, in a test harness devDependency."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "package.json",
+          "line": 106,
+          "label": "false_positive",
+          "reason": "@types/node ^20 and ^20.11.20 intersect; there is nothing to align."
+        },
+        {
+          "rule": "devex.no-ci",
+          "file": ".github/workflows",
+          "line": 1,
+          "label": "true_positive",
+          "reason": ".github holds only funding.yaml; there is no CI configuration."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "app/[locale]/[workspaceid]/layout.tsx",
+          "line": 100,
+          "label": "true_positive",
+          "reason": "On workspace load it signs, fetches and base64-encodes each assistant image one after another."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+          "line": 296,
+          "label": "true_positive",
+          "reason": "Independent workspace deletions run one round trip at a time."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+          "line": 393,
+          "label": "true_positive",
+          "reason": "Independent collection-file inserts run one at a time; one bulk insert would do."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+          "line": 401,
+          "label": "true_positive",
+          "reason": "Independent collection-file deletes run one at a time; one bulk delete would do."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "components/utility/global-state.tsx",
+          "line": 171,
+          "label": "true_positive",
+          "reason": "Each workspace image is fetched in turn on startup."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "lib/openapi-conversion.ts",
+          "line": 108,
+          "label": "false_positive",
+          "reason": "A local, CPU-bound $RefParser.dereference in a one-off conversion; running it concurrently gains nothing."
+        },
+        {
+          "rule": "docs.missing-security-policy",
+          "file": "SECURITY.md",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "No SECURITY.md and no reporting channel in the README."
+        },
+        {
+          "rule": "data.destructive-migration",
+          "file": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql",
+          "line": 2,
+          "label": "false_positive",
+          "reason": "A migration from February 2024 that has already been applied; there is nothing to act on."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "app/[locale]/login/page.tsx",
+          "line": 86,
+          "label": "true_positive",
+          "reason": "EDGE_CONFIG switches config reading to Vercel Edge Config but is not in .env.local.example."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "supabase/types.ts",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "Generated by the db-types script (supabase gen types ... > supabase/types.ts)."
+        },
+        {
+          "rule": "security.privileged-query-from-request",
+          "file": "app/api/retrieval/process/route.ts",
+          "line": 30,
+          "label": "false_positive",
+          "reason": "The lookup by the request's file id: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
+        },
+        {
+          "rule": "security.privileged-query-from-request",
+          "file": "app/api/retrieval/process/route.ts",
+          "line": 50,
+          "label": "false_positive",
+          "reason": "The download of the file just looked up: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
+        },
+        {
+          "rule": "security.privileged-query-from-request",
+          "file": "app/api/retrieval/process/route.ts",
+          "line": 155,
+          "label": "false_positive",
+          "reason": "The upsert of the file's items: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
+        },
+        {
+          "rule": "security.privileged-query-from-request",
+          "file": "app/api/retrieval/process/route.ts",
+          "line": 159,
+          "label": "false_positive",
+          "reason": "The update of the file's token count: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/assistants.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getAssistantById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/chat-files.ts",
+          "line": 24,
+          "label": "true_positive",
+          "reason": "`createChatFile` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/collections.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getCollectionById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/messages.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getMessageById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/messages.ts",
+          "line": 31,
+          "label": "true_positive",
+          "reason": "`createMessage` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/messages.ts",
+          "line": 76,
+          "label": "true_positive",
+          "reason": "`deleteMessage` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/models.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getModelById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/models.ts",
+          "line": 81,
+          "label": "true_positive",
+          "reason": "`createModels` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/presets.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getPresetById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/profile.ts",
+          "line": 18,
+          "label": "true_positive",
+          "reason": "`getProfilesByUserId` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/profile.ts",
+          "line": 31,
+          "label": "true_positive",
+          "reason": "`createProfile` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/profile.ts",
+          "line": 63,
+          "label": "true_positive",
+          "reason": "`deleteProfile` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/prompts.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getPromptById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "db/tools.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "`getToolById` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "lib/utils.ts",
+          "line": 8,
+          "label": "true_positive",
+          "reason": "`formatDate` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/expressjs/express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "labels": [
+        {
+          "rule": "docs.missing-security-policy",
+          "file": "SECURITY.md",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "Readme.md:161 links to the policy at github.com/expressjs/express/security/policy."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "4238d59e90784f913b5bceda34c5b2665af1b00e",
+      "labels": [
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/ci.yml",
+          "line": 41,
+          "label": "true_positive",
+          "reason": "pnpm/action-setup@v4 was referenced by a mutable tag; commit c86f9c2 pinned it."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+      "labels": [
+        {
+          "rule": "architecture.complex-function",
+          "file": "packages/engine/src/extract/typescript.ts",
+          "line": 544,
+          "label": "true_positive",
+          "reason": "A 346-line visitor with complexity 257 holding every fact kind, where most rule false positives originate."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "packages/engine/src/extract/python.ts",
+          "line": 185,
+          "label": "true_positive",
+          "reason": "A 204-line visitor with complexity 143 and about 76 branches."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "apps/server/src/state.ts",
+          "line": 529,
+          "label": "true_positive",
+          "reason": "runAnalysis is 284 lines, complexity 42, and the most-changed flagged file (50 commits in visible history)."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "packages/engine/src/inventory.ts",
+          "line": 91,
+          "label": "false_positive",
+          "reason": "roleOf is an 18-line flat chain of pattern tests; its score comes from || and && only."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "packages/engine/src/extract/project.ts",
+          "line": 199,
+          "label": "false_positive",
+          "reason": "extractDocs is a 25-line flat list of independent if-tests."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/dashboard/package.json",
+          "line": 34,
+          "label": "true_positive",
+          "reason": "eslint ^9 against ^10.6.0 at the root: different majors."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/website/package.json",
+          "line": 34,
+          "label": "true_positive",
+          "reason": "eslint ^9 against ^10.6.0 at the root: different majors."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "package.json",
+          "line": 30,
+          "label": "true_positive",
+          "reason": "eslint ^10.6.0 against ^9 in two apps: different majors."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/dashboard/package.json",
+          "line": 41,
+          "label": "false_positive",
+          "reason": "@vitejs/plugin-react ^4 and ^4.7.0 intersect and resolve to one version."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/website/package.json",
+          "line": 33,
+          "label": "false_positive",
+          "reason": "@vitejs/plugin-react ^4.7.0 and ^4 intersect and resolve to one version."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/mcp/package.json",
+          "line": 37,
+          "label": "false_positive",
+          "reason": "zod ^3.23.0 and ^3.24.0 intersect and resolve to one version."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "packages/core/package.json",
+          "line": 34,
+          "label": "false_positive",
+          "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "packages/reasoning/package.json",
+          "line": 36,
+          "label": "false_positive",
+          "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "packages/core/src/utils/async.ts",
+          "line": 131,
+          "label": "false_positive",
+          "reason": "The loop is itself a batching pool that awaits Promise.all per batch."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "packages/engine/src/pipeline.ts",
+          "line": 111,
+          "label": "false_positive",
+          "reason": "A BFS whose iterations share the seen set, on a synchronous better-sqlite3 store."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "packages/engine/src/pipeline.ts",
+          "line": 171,
+          "label": "false_positive",
+          "reason": "Analyzers run in order with progress reporting, and are CPU-bound."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "apps/server/src/project-states.ts",
+          "line": 211,
+          "label": "false_positive",
+          "reason": "Three local file deletions (db, -wal, -shm); there is nothing to gain."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "apps/server/src/middleware/users.ts",
+          "line": 338,
+          "label": "debatable",
+          "reason": "Revokes a user's keys one by one against a local store; the gain is negligible."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/config.ts",
+          "line": 335,
+          "label": "true_positive",
+          "reason": "The only other mentions are a script's table of helper names and its regular expression; nothing calls it.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 60,
+          "label": "true_positive",
+          "reason": "The other mentions of `underline` (29 lines in 20 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 98,
+          "label": "true_positive",
+          "reason": "The other mentions of `blue` (59 lines in 38 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 125,
+          "label": "true_positive",
+          "reason": "The other mentions of `white` (109 lines in 44 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 134,
+          "label": "true_positive",
+          "reason": "`gray` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 222,
+          "label": "true_positive",
+          "reason": "The other mentions of `step` (14 lines in 6 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 235,
+          "label": "true_positive",
+          "reason": "The other mentions of `box` (4 lines in 4 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/cli/src/output/terminal.ts",
+          "line": 418,
+          "label": "true_positive",
+          "reason": "`scoreBar` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/dashboard/src/lib/project-selection.ts",
+          "line": 47,
+          "label": "true_positive",
+          "reason": "The other mentions of `projectPath` (48 lines in 4 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/analyzers/src/base/helpers.ts",
+          "line": 60,
+          "label": "true_positive",
+          "reason": "`createFinding` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/analyzers/src/base/helpers.ts",
+          "line": 106,
+          "label": "true_positive",
+          "reason": "`createEvidence` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/analyzers/src/base/helpers.ts",
+          "line": 129,
+          "label": "true_positive",
+          "reason": "`locationFromEntity` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/analyzers/src/base/runner.ts",
+          "line": 103,
+          "label": "true_positive",
+          "reason": "`AnalyzerRunner` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/async.ts",
+          "line": 55,
+          "label": "true_positive",
+          "reason": "The other mentions of `retry` (11 lines in 6 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/async.ts",
+          "line": 99,
+          "label": "true_positive",
+          "reason": "`contentHash` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/async.ts",
+          "line": 123,
+          "label": "true_positive",
+          "reason": "`batchProcess` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/cache.ts",
+          "line": 39,
+          "label": "true_positive",
+          "reason": "`LRUCache` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/datetime.ts",
+          "line": 38,
+          "label": "true_positive",
+          "reason": "`toISO` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/datetime.ts",
+          "line": 78,
+          "label": "true_positive",
+          "reason": "The other mentions of `durationMs` (41 lines in 19 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/datetime.ts",
+          "line": 136,
+          "label": "true_positive",
+          "reason": "`isOlderThan` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/errors.ts",
+          "line": 162,
+          "label": "true_positive",
+          "reason": "`ValidationError` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/id.ts",
+          "line": 42,
+          "label": "true_positive",
+          "reason": "`isValidId` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/id.ts",
+          "line": 60,
+          "label": "true_positive",
+          "reason": "The other mentions of `qualifiedName` (14 lines in 7 files) are other things of the same name (a class name in markup, a local variable, a property); nothing imports this export.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 36,
+          "label": "true_positive",
+          "reason": "`sanitizeInput` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 60,
+          "label": "true_positive",
+          "reason": "The dashboard uses its own `validateEmail` (apps/dashboard/src/lib); nothing imports this one: a duplicate.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 80,
+          "label": "true_positive",
+          "reason": "`validateUrl` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 105,
+          "label": "true_positive",
+          "reason": "The CLI's search command declares its own `truncate`; nothing imports this one: a duplicate.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 127,
+          "label": "true_positive",
+          "reason": "The server declares its own `slugify` (project-records.ts); nothing imports this one: a duplicate.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 155,
+          "label": "true_positive",
+          "reason": "`deepMerge` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/core/src/utils/validation.ts",
+          "line": 205,
+          "label": "true_positive",
+          "reason": "`debounce` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/engine/src/facts.ts",
+          "line": 207,
+          "label": "true_positive",
+          "reason": "`fileRoleIndex` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/engine/src/facts.ts",
+          "line": 211,
+          "label": "true_positive",
+          "reason": "`packageFor` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/graph/src/client.ts",
+          "line": 105,
+          "label": "true_positive",
+          "reason": "`createReadOnlyGraphClient` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/opportunities/src/ranking.ts",
+          "line": 120,
+          "label": "true_positive",
+          "reason": "`groupByDependency` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/policy/src/builtin.ts",
+          "line": 251,
+          "label": "true_positive",
+          "reason": "`getBuiltinPolicySet` is written nowhere else in the repository outside tests and index files that pass it on.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        }
+      ]
     }
-   ]
-  },
-  {
-   "url": "https://github.com/expressjs/express",
-   "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-   "labels": [
+  ],
+  "false_negatives": [
     {
-     "rule": "docs.missing-security-policy",
-     "file": "SECURITY.md",
-     "line": 1,
-     "label": "false_positive",
-     "reason": "Readme.md:161 links to the policy at github.com/expressjs/express/security/policy."
+      "url": "https://github.com/mckaywrigley/chatbot-ui",
+      "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+      "file": "app/api/chat/openai/route.ts",
+      "line": 31,
+      "what": "max_tokens is null for every model except gpt-4-vision-preview and gpt-4o, so output is uncapped; the extractor records null as dynamic.",
+      "kind": "reliability"
+    },
+    {
+      "url": "https://github.com/mckaywrigley/chatbot-ui",
+      "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+      "file": "app/api/chat/azure/route.ts",
+      "line": 58,
+      "what": "max_tokens is null except for gpt-4-vision-preview, so output is uncapped.",
+      "kind": "reliability"
+    },
+    {
+      "url": "https://github.com/mckaywrigley/chatbot-ui",
+      "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+      "file": "app/api/chat/openrouter/route.ts",
+      "line": 31,
+      "what": "max_tokens: undefined leaves output uncapped.",
+      "kind": "reliability"
+    },
+    {
+      "url": "https://github.com/mckaywrigley/chatbot-ui",
+      "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+      "file": "package-lock.json",
+      "line": 13973,
+      "what": "The lockfile resolves next 14.1.0, below the fix for CVE-2024-34351 (14.1.1), per public advisories not checked online in this audit.",
+      "kind": "security"
+    },
+    {
+      "url": "https://github.com/expressjs/express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "file": "lib/view.js",
+      "line": 201,
+      "what": "fs.statSync runs on the view lookup path at render time (per request when view cache is off); the blocking-I/O rule only inspects async functions.",
+      "kind": "performance"
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+      "file": "packages/engine/src/inventory.ts",
+      "line": 168,
+      "what": "Promise.all over every repository path runs lstat and readFile with no concurrency limit, risking EMFILE and a memory spike on large monorepos.",
+      "kind": "reliability"
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+      "file": "apps/cli/src/config.ts",
+      "line": 249,
+      "what": "The CLI's request to the server has no timeout; it was missed because a spread in the options makes the extractor record 'unknown'.",
+      "kind": "reliability"
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+      "file": "apps/mcp/src/tools/analyze.ts",
+      "line": 378,
+      "what": "A tool handler with complexity 43 that is never analysed, because every apps/mcp/src/tools file is classified as a script.",
+      "kind": "maintainability"
     }
-   ]
-  },
-  {
-   "url": "https://github.com/Talomia/Recurrsive",
-   "commit": "4238d59e90784f913b5bceda34c5b2665af1b00e",
-   "labels": [
-    {
-     "rule": "security.unpinned-ci-actions",
-     "file": ".github/workflows/ci.yml",
-     "line": 41,
-     "label": "true_positive",
-     "reason": "pnpm/action-setup@v4 was referenced by a mutable tag; commit c86f9c2 pinned it."
-    }
-   ]
-  },
-  {
-   "url": "https://github.com/Talomia/Recurrsive",
-   "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
-   "labels": [
-    {
-     "rule": "architecture.complex-function",
-     "file": "packages/engine/src/extract/typescript.ts",
-     "line": 544,
-     "label": "true_positive",
-     "reason": "A 346-line visitor with complexity 257 holding every fact kind, where most rule false positives originate."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "packages/engine/src/extract/python.ts",
-     "line": 185,
-     "label": "true_positive",
-     "reason": "A 204-line visitor with complexity 143 and about 76 branches."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "apps/server/src/state.ts",
-     "line": 529,
-     "label": "true_positive",
-     "reason": "runAnalysis is 284 lines, complexity 42, and the most-changed flagged file (50 commits in visible history)."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "packages/engine/src/inventory.ts",
-     "line": 91,
-     "label": "false_positive",
-     "reason": "roleOf is an 18-line flat chain of pattern tests; its score comes from || and && only."
-    },
-    {
-     "rule": "architecture.complex-function",
-     "file": "packages/engine/src/extract/project.ts",
-     "line": 199,
-     "label": "false_positive",
-     "reason": "extractDocs is a 25-line flat list of independent if-tests."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "apps/dashboard/package.json",
-     "line": 34,
-     "label": "true_positive",
-     "reason": "eslint ^9 against ^10.6.0 at the root: different majors."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "apps/website/package.json",
-     "line": 34,
-     "label": "true_positive",
-     "reason": "eslint ^9 against ^10.6.0 at the root: different majors."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "package.json",
-     "line": 30,
-     "label": "true_positive",
-     "reason": "eslint ^10.6.0 against ^9 in two apps: different majors."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "apps/dashboard/package.json",
-     "line": 41,
-     "label": "false_positive",
-     "reason": "@vitejs/plugin-react ^4 and ^4.7.0 intersect and resolve to one version."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "apps/website/package.json",
-     "line": 33,
-     "label": "false_positive",
-     "reason": "@vitejs/plugin-react ^4.7.0 and ^4 intersect and resolve to one version."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "apps/mcp/package.json",
-     "line": 37,
-     "label": "false_positive",
-     "reason": "zod ^3.23.0 and ^3.24.0 intersect and resolve to one version."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "packages/core/package.json",
-     "line": 34,
-     "label": "false_positive",
-     "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version."
-    },
-    {
-     "rule": "dependency.version-drift",
-     "file": "packages/reasoning/package.json",
-     "line": 36,
-     "label": "false_positive",
-     "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "packages/core/src/utils/async.ts",
-     "line": 131,
-     "label": "false_positive",
-     "reason": "The loop is itself a batching pool that awaits Promise.all per batch."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "packages/engine/src/pipeline.ts",
-     "line": 111,
-     "label": "false_positive",
-     "reason": "A BFS whose iterations share the seen set, on a synchronous better-sqlite3 store."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "packages/engine/src/pipeline.ts",
-     "line": 171,
-     "label": "false_positive",
-     "reason": "Analyzers run in order with progress reporting, and are CPU-bound."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "apps/server/src/project-states.ts",
-     "line": 211,
-     "label": "false_positive",
-     "reason": "Three local file deletions (db, -wal, -shm); there is nothing to gain."
-    },
-    {
-     "rule": "performance.sequential-await-in-loop",
-     "file": "apps/server/src/middleware/users.ts",
-     "line": 338,
-     "label": "debatable",
-     "reason": "Revokes a user's keys one by one against a local store; the gain is negligible."
-    }
-   ]
-  }
- ],
- "false_negatives": [
-  {
-   "url": "https://github.com/mckaywrigley/chatbot-ui",
-   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
-   "file": "app/api/chat/openai/route.ts",
-   "line": 31,
-   "what": "max_tokens is null for every model except gpt-4-vision-preview and gpt-4o, so output is uncapped; the extractor records null as dynamic.",
-   "kind": "reliability"
-  },
-  {
-   "url": "https://github.com/mckaywrigley/chatbot-ui",
-   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
-   "file": "app/api/chat/azure/route.ts",
-   "line": 58,
-   "what": "max_tokens is null except for gpt-4-vision-preview, so output is uncapped.",
-   "kind": "reliability"
-  },
-  {
-   "url": "https://github.com/mckaywrigley/chatbot-ui",
-   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
-   "file": "app/api/chat/openrouter/route.ts",
-   "line": 31,
-   "what": "max_tokens: undefined leaves output uncapped.",
-   "kind": "reliability"
-  },
-  {
-   "url": "https://github.com/mckaywrigley/chatbot-ui",
-   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
-   "file": "package-lock.json",
-   "line": 13973,
-   "what": "The lockfile resolves next 14.1.0, below the fix for CVE-2024-34351 (14.1.1), per public advisories not checked online in this audit.",
-   "kind": "security"
-  },
-  {
-   "url": "https://github.com/expressjs/express",
-   "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-   "file": "lib/view.js",
-   "line": 201,
-   "what": "fs.statSync runs on the view lookup path at render time (per request when view cache is off); the blocking-I/O rule only inspects async functions.",
-   "kind": "performance"
-  },
-  {
-   "url": "https://github.com/Talomia/Recurrsive",
-   "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
-   "file": "packages/engine/src/inventory.ts",
-   "line": 168,
-   "what": "Promise.all over every repository path runs lstat and readFile with no concurrency limit, risking EMFILE and a memory spike on large monorepos.",
-   "kind": "reliability"
-  },
-  {
-   "url": "https://github.com/Talomia/Recurrsive",
-   "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
-   "file": "apps/cli/src/config.ts",
-   "line": 249,
-   "what": "The CLI's request to the server has no timeout; it was missed because a spread in the options makes the extractor record 'unknown'.",
-   "kind": "reliability"
-  },
-  {
-   "url": "https://github.com/Talomia/Recurrsive",
-   "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
-   "file": "apps/mcp/src/tools/analyze.ts",
-   "line": 378,
-   "what": "A tool handler with complexity 43 that is never analysed, because every apps/mcp/src/tools file is classified as a script.",
-   "kind": "maintainability"
-  }
- ],
- "note": "Labels from an independent audit of the rules against the code, 2026-12-08, on public repositories at pinned commits. Security defects found in third-party code that no rule caught are kept out of this file until they are disclosed to their maintainers."
+  ],
+  "note": "Labels from an independent audit of the rules against the code, 2026-12-08, on public repositories at pinned commits. Security defects found in third-party code that no rule caught are kept out of this file until they are disclosed to their maintainers. Labels that carry their own `by` were added later by whoever it names, and say how each was checked."
 }

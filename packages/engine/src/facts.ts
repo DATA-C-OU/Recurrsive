@@ -43,7 +43,7 @@ export interface ExtractOptions {
 
 function emptyFileFacts(): TsFileFacts {
   return {
-    symbols: [], imports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
+    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
     dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
   };
 }
@@ -185,6 +185,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     files,
     symbols: all.symbols,
     imports: all.imports,
+    exports: all.exports,
     endpoints: all.endpoints,
     outbound: all.outbound,
     llmClients: all.llmClients,

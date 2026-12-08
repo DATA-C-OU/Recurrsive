@@ -15,7 +15,7 @@ export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description
   { id: 'security', name: 'Security', description: 'Committed credentials, injection sinks, TLS, CI supply chain and container hardening.', rules: securityRules },
   { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls and swallowed errors.', rules: reliabilityRules },
   { id: 'performance', name: 'Performance', description: 'Sequential awaits and blocking I/O on the event loop.', rules: performanceRules },
-  { id: 'architecture', name: 'Architecture', description: 'Hotspots and change coupling from git history, import cycles, complex functions and oversized modules.', rules: architectureRules },
+  { id: 'architecture', name: 'Architecture', description: 'Hotspots and change coupling from git history, import cycles, complex functions, oversized modules and exported code nothing uses.', rules: architectureRules },
   { id: 'dependency', name: 'Dependencies', description: 'Undeclared, unused and drifting dependencies; lockfiles.', rules: dependencyRules },
   { id: 'docs', name: 'Documentation', description: 'README, security policy and configuration documentation.', rules: docsRules },
   { id: 'devex', name: 'Delivery', description: 'Continuous integration and automated tests.', rules: devexRules },

@@ -23,6 +23,7 @@ export const DROP_WORD_INDEX: Migration = {
     'DROP TRIGGER IF EXISTS entities_fts_insert;',
     'DROP TRIGGER IF EXISTS entities_fts_update;',
     'DROP TRIGGER IF EXISTS entities_fts_delete;',
+    // recurrsive-ignore data.destructive-migration -- the contract step of an expand/contract: the index was derived from `entities`, and nothing has read it since 002, a release earlier
     'DROP TABLE IF EXISTS entities_fts;',
   ],
 };

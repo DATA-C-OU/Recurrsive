@@ -9,7 +9,8 @@
  *
  * For each rule: how many labelled true and false positives it still flags,
  * and its precision on them (debatable ones are counted apart, never as
- * either). For each labelled false negative: whether any finding now points
+ * either). The overall figure is of the audit's labels; a label that names
+ * who added it (`by`) counts for its rule and is totalled apart. For each labelled false negative: whether any finding now points
  * at it (same file, within three lines). Needs git and the network to fetch
  * (each repository's history without file contents, then the commit's files);
  * run `pnpm --filter @recurrsive/engine build` first. Deterministic: the
@@ -36,11 +37,15 @@ const corpus = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.j
 const covers = (l, file, line, slack = 0) => l.file === file && l.start_line !== undefined
   && line >= l.start_line - slack && line <= Math.max(l.start_line, l.end_line ?? l.start_line) + slack;
 
+const empty = () => ({ true_positive: { flagged: 0, missed: 0 }, false_positive: { flagged: 0, missed: 0 }, debatable: { flagged: 0, missed: 0 } });
 const rules = new Map();
 const tally = (rule) => {
-  if (!rules.has(rule)) rules.set(rule, { true_positive: { flagged: 0, missed: 0 }, false_positive: { flagged: 0, missed: 0 }, debatable: { flagged: 0, missed: 0 } });
+  if (!rules.has(rule)) rules.set(rule, empty());
   return rules.get(rule);
 };
+// A label that names who added it (`by`) was not part of the audit: counted for its rule, and apart in the totals
+const audited = empty();
+const added = empty();
 const runs = new Map();
 const analysed = async (url, commit) => {
   const key = `${url}@${commit}`;
@@ -53,6 +58,7 @@ for (const repo of corpus.repositories) {
   for (const label of repo.labels) {
     const flagged = run.findings.some((f) => (f.metadata?.rule_id ?? f.analyzer_id) === label.rule && f.locations.some((l) => covers(l, label.file, label.line)));
     tally(label.rule)[label.label][flagged ? 'flagged' : 'missed']++;
+    (label.by ? added : audited)[label.label][flagged ? 'flagged' : 'missed']++;
   }
 }
 
@@ -65,12 +71,15 @@ for (const fn of corpus.false_negatives ?? []) {
 
 const precision = (t) => (t.true_positive.flagged + t.false_positive.flagged === 0 ? null : t.true_positive.flagged / (t.true_positive.flagged + t.false_positive.flagged));
 const table = [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rule, t]) => ({ rule, ...t, precision: precision(t) }));
-const sum = (k, s) => table.reduce((n, r) => n + r[k][s], 0);
+// The headline is the audit's labels alone; what a rule's author labelled is reported beside it, never mixed in
+const sum = (k, s) => audited[k][s];
 const overall = { true_positive: sum('true_positive', 'flagged'), false_positive: sum('false_positive', 'flagged'), debatable: sum('debatable', 'flagged') };
+const addedLater = { true_positive: added.true_positive.flagged, false_positive: added.false_positive.flagged, debatable: added.debatable.flagged, true_positives_missed: added.true_positive.missed };
 const result = {
   measured_at: new Date().toISOString().slice(0, 10),
   recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
   overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
+  labelled_by_others_than_the_audit: addedLater,
   rules: table,
   false_negatives: { total: caught.length, caught: caught.filter((c) => c.caught_by.length > 0).length, each: caught },
 };
@@ -81,6 +90,9 @@ for (const r of table) {
   console.log(r.rule.padEnd(46), `${r.true_positive.flagged}/${r.true_positive.missed}`.padStart(17), `${r.false_positive.flagged}/${r.false_positive.missed}`.padStart(18), `${r.debatable.flagged}`.padStart(9), pct(r.precision).padStart(9));
 }
 console.log(`\noverall: ${overall.true_positive} true and ${overall.false_positive} false positives flagged (${pct(result.overall.precision).trim()} precision), ${overall.debatable} debatable; ${result.overall.true_positives_missed} true positives no longer flagged, ${result.overall.false_positives_removed} false positives removed`);
+if (addedLater.true_positive + addedLater.false_positive + addedLater.debatable + addedLater.true_positives_missed > 0) {
+  console.log(`labelled later by a rule's author (not in the figure above): ${addedLater.true_positive} true and ${addedLater.false_positive} false positives flagged, ${addedLater.debatable} debatable, ${addedLater.true_positives_missed} true positives missed`);
+}
 console.log(`false negatives now caught: ${result.false_negatives.caught} of ${result.false_negatives.total}`);
 if (out) {
   writeFileSync(resolve(out), `${JSON.stringify(result, null, 2)}\n`);
