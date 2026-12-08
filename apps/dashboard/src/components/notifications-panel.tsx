@@ -46,7 +46,7 @@ export default function NotificationsPanel() {
   }, [open, close]);
 
   return (
-    <div className="relative">
+    <div className="relative max-sm:static">
       <button
         ref={triggerRef}
         type="button"
@@ -65,7 +65,9 @@ export default function NotificationsPanel() {
           id={panelId}
           role="region"
           aria-label="Recent notifications"
-          className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-2xl"
+          // On a phone the panel spans the header's width (anchored to the header, not to the bell: a 320 px panel
+          // hung from the bell would start left of the screen); from 640 px it hangs from the bell
+          className="absolute top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-2xl max-sm:inset-x-4 sm:right-0 sm:w-80"
         >
           <div className="border-b border-white/10 px-4 py-3">
             <p className="text-sm font-semibold text-text-primary">Recent notifications</p>

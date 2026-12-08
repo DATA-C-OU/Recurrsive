@@ -143,6 +143,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // JSON API: nothing should ever be rendered or framed. Routes that serve
   // HTML (the API docs page) set their own, narrower policy.
   await app.register(helmet, {
+    // Over https, come back over https for a year: for this host alone (other hosts of the domain are not
+    // this product's to decide), as the dashboard and the website say it
+    strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false },
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
