@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { OpportunityManager, rankingOf, type Ranking } from '@recurrsive/opportunities';
+import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
   header,
@@ -111,7 +111,7 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
           : 'not ranked (decided)'),
     );
     if (ranking.rank !== null) {
-      console.log(dim(`              ${opp.severity} weight ${ranking.severity_weight} × confidence ${Math.round(ranking.confidence * 100)}% × (1 + log2 ${ranking.occurrences}) / √${ranking.effort_hours}h = ${ranking.priority.toFixed(2)}`));
+      console.log(dim(`              ${priorityFormula(ranking)}`));
     }
   }
   console.log('');

@@ -214,6 +214,20 @@ they remain in the git history.
 
 ### Fixed
 
+- Security: a git URL look-alike (`https:/github.com/../../data`) was resolved
+  as a local path and the clone step removed that directory; every entry point
+  now uses one definition of a cloneable URL, and the clone step never touches
+  a directory outside the clone root.
+- What to fix first: priority is the risk a fix removes per hour of work
+  (Weighted Shortest Job First): the severity of each problem its findings
+  carry × confidence ÷ effort hours. The formula it replaced divided by
+  √effort, so the more widespread a problem the lower it ranked, and it
+  counted each import of a cycle as a problem.
+- Code under `tools/`, `scripts/`, `bin/` or `hack/` deeper than the root of
+  the repository or of a package (a Next.js route under `app/api/…/tools/`,
+  an MCP server's `src/tools/`) is product code, no longer skipped as a
+  script; the inventory reads files a few at a time.
+
 - The audit trail's "admin" category matched a URL no route has, so no event
   was ever "admin". A change through a route only an admin may use (users,
   invitations, SSO, settings, webhooks) is now recorded as administration,

@@ -14,6 +14,7 @@ import { join, posix, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
+import { batchProcess } from '@recurrsive/core';
 
 const exec = promisify(execFile);
 
@@ -88,7 +89,32 @@ const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/ver
 const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.json|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 const LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
 
-export function roleOf(path: string, language: Language, head = ''): FileRole {
+/** Files whose directory is a package root: a manifest makes it one. */
+const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
+
+/** The package roots of a repository (the root, and every directory holding a manifest), from its file list. */
+export function packageRootsOf(paths: readonly string[]): Set<string> {
+  const roots = new Set<string>(['']);
+  for (const p of paths) if (MANIFEST.test(p)) roots.add(posix.dirname(p) === '.' ? '' : posix.dirname(p));
+  return roots;
+}
+
+/**
+ * Whether a code file is a developer or ops script: under `scripts/`,
+ * `tools/`, `bin/` or `hack/` at the root of the repository or of a package.
+ * The same names deeper in a tree are product code (`app/api/chat/tools/`
+ * is a route, `src/tools/` an MCP server's tools).
+ */
+function isScriptPath(path: string, packageRoots: ReadonlySet<string>): boolean {
+  const segments = path.split('/');
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (!/^(scripts?|tools|bin|hack)$/.test(segments[i]!)) continue;
+    return packageRoots.has(segments.slice(0, i).join('/'));
+  }
+  return false;
+}
+
+export function roleOf(path: string, language: Language, head = '', packageRoots: ReadonlySet<string> = new Set([''])): FileRole {
   if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
   if (GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)) {
     return 'generated';
@@ -100,7 +126,7 @@ export function roleOf(path: string, language: Language, head = ''): FileRole {
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !CODE_LANGS.has(language)) return 'docs';
-  if (CODE_LANGS.has(language) && /(^|\/)(scripts?|tools|bin|hack)\//.test(path)) return 'script';
+  if (CODE_LANGS.has(language) && isScriptPath(path, packageRoots)) return 'script';
   if (language === 'shell') return 'script';
   if (CODE_LANGS.has(language) || language === 'sql') return 'source';
   if (language === 'json' || language === 'yaml' || language === 'toml') return 'config';
@@ -164,9 +190,12 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
     .filter((p) => !p.split('/').some((seg) => ALWAYS_IGNORED_DIRS.has(seg)))
     .sort();
 
+  const packageRoots = packageRootsOf(paths);
   const entries: InventoryEntry[] = [];
-  await Promise.all(
-    paths.map(async (path) => {
+  // A few files at a time: a large repository must not open every file at once (EMFILE) or hold them all mid-read
+  await batchProcess(
+    paths,
+    async (path) => {
       const absPath = join(root, ...path.split('/'));
       let size: number;
       try {
@@ -192,9 +221,10 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
           lines = content.length === 0 ? 0 : content.split('\n').length;
         }
       }
-      const role = roleOf(path, language, content?.slice(0, 400) ?? '');
+      const role = roleOf(path, language, content?.slice(0, 400) ?? '', packageRoots);
       entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}) });
-    }),
+    },
+    { batchSize: 64 },
   );
   return entries.sort((a, b) => a.path.localeCompare(b.path));
 }

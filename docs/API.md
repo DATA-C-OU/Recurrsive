@@ -107,10 +107,12 @@ every 15 minutes, and a server keeps at most 50.
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.
 Every opportunity the API returns (list, detail, a decision's answer) carries
-`ranking`: `{ rank, of, severity_weight, confidence, occurrences, effort_hours,
+`ranking`: `{ rank, of, severity_total, confidence, occurrences, effort_hours,
 priority, score }`, its rank among the open ones (`null` when closed) and the
-inputs of the one ranking formula, severity weight × confidence × (1 +
-log2(occurrences)) / √max(1, effort hours), with score = 1 − e^(−priority/10).
+inputs of the one ranking formula, the severity weights of its locations
+summed (`severity_total`) × confidence ÷ max(1, effort hours), with score =
+1 − e^(−priority/10). Each location in `locations` carries its own finding's
+`severity`.
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next

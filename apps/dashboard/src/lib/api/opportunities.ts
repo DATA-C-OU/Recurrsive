@@ -117,15 +117,16 @@ export interface OpportunityExplanation {
 
 /**
  * Where an opportunity ranks among the project's open ones and what its
- * priority is made of (the rule engine's numbers):
- * severity_weight × confidence × (1 + log2(occurrences)) / √effort_hours.
+ * priority is made of (the rule engine's numbers): the severity weights of
+ * its locations × confidence ÷ effort hours, the risk a fix removes per hour.
  */
 export interface Ranking {
   /** 1 for the highest priority open opportunity; null when closed. */
   rank: number | null;
   /** How many are open. */
   of: number;
-  severity_weight: number;
+  /** The severity weights of its locations, summed. */
+  severity_total: number;
   confidence: number;
   occurrences: number;
   /** Effort hours as the formula uses them (at least 1). */

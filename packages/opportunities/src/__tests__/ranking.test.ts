@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { computeScore, rankOpportunities, groupByDependency, priorityBreakdown, rankingOf } from '../ranking.js';
+import { computeScore, rankOpportunities, groupByDependency, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -105,9 +105,9 @@ function makeOpp(overrides: Partial<{
 
 describe('computeScore', () => {
   it('matches the documented formula', () => {
-    // medium (3) × 0.8 × (1 + log2(1)) / √8 = 0.8485…; score = 1 − e^(−0.8485/10)
+    // medium (3) × 0.8 ÷ 8 hours = 0.3; score = 1 − e^(−0.3/10)
     const opp = makeOpp({ severity: 'medium', confidence: 0.8, estimated_hours: 8, occurrences: 1 });
-    expect(computeScore(opp)).toBeCloseTo(1 - Math.exp(-(3 * 0.8) / Math.sqrt(8) / 10), 3);
+    expect(computeScore(opp)).toBeCloseTo(1 - Math.exp(-(3 * 0.8) / 8 / 10), 3);
   });
 
   it('ranks higher severity above lower, all else equal', () => {
@@ -122,11 +122,25 @@ describe('computeScore', () => {
     expect(computeScore(makeOpp({ estimated_hours: 1 }))).toBeGreaterThan(computeScore(makeOpp({ estimated_hours: 16 })));
   });
 
-  it('more occurrences raise the score logarithmically', () => {
+  it('counts the risk of every location: more locations for the same work rank higher', () => {
     const one = computeScore(makeOpp({ occurrences: 1, estimated_hours: 4 }));
     const eight = computeScore(makeOpp({ occurrences: 8, estimated_hours: 4 }));
     expect(eight).toBeGreaterThan(one);
-    expect(eight).toBeLessThan(Math.min(1, one * 8));
+  });
+
+  it('does not rank a problem lower for being spread: the risk removed per hour stays the same', () => {
+    // As a rule's effort grows with its locations (base + per location), 93 complex functions rank no lower than 3
+    const spread = (n: number) => priority(makeOpp({ severity: 'high', confidence: 0.9, occurrences: n, estimated_hours: 1 + 2 * n }));
+    expect(spread(93)).toBeGreaterThanOrEqual(spread(3));
+    expect(spread(3)).toBeGreaterThan(spread(1));
+  });
+
+  it('counts the severity its findings carry, as built, not the worst severity once per location', () => {
+    const worst = makeOpp({ severity: 'high', occurrences: 3, estimated_hours: 3 });
+    expect(severityTotal(worst)).toBe(30); // built without it: once per location
+    const mixed: Opportunity = { ...worst, severity_total: 12 }; // one high finding and two low ones
+    expect(severityTotal(mixed)).toBe(12);
+    expect(priority(mixed)).toBeLessThan(priority(worst));
   });
 
   it('confidence scales the score', () => {
@@ -290,8 +304,9 @@ describe('groupByDependency', () => {
 describe('priorityBreakdown and rankingOf', () => {
   it('states the inputs priority used and its result', () => {
     const o = makeOpp({ severity: 'high', confidence: 0.9, occurrences: 4, estimated_hours: 16 });
-    // 10 × 0.9 × (1 + log2 4) / √16 = 6.75
-    expect(priorityBreakdown(o)).toEqual({ severity_weight: 10, confidence: 0.9, occurrences: 4, effort_hours: 16, priority: 6.75, score: computeScore(o) });
+    // 4 high locations (40) × 0.9 ÷ 16 hours = 2.25
+    expect(priorityBreakdown(o)).toEqual({ severity_total: 40, confidence: 0.9, occurrences: 4, effort_hours: 16, priority: 2.25, score: computeScore(o) });
+    expect(priorityFormula(priorityBreakdown(o))).toBe('severity 40 (4 locations) × confidence 90% ÷ 16 hours of effort = 2.25');
   });
 
   it('floors effort at one hour, as priority does', () => {

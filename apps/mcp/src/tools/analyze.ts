@@ -31,7 +31,7 @@ import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, debateLine, debateRoundLines, debateSummary, readingLine } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -261,8 +261,8 @@ export function registerAnalyzeTools(server: McpServer): void {
   server.tool(
     'get_opportunities',
     'Get prioritized improvement opportunities from the most recent analysis. ' +
-    'Opportunities are ranked by priority = weight(severity) × confidence × ' +
-    '(1 + log2(occurrences)) ÷ √max(1, effort hours); closed ones (validated, rejected, archived) rank last.',
+    'Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ ' +
+    'max(1, effort hours), the risk a fix removes per hour; closed ones (validated, rejected, archived) rank last.',
     {
       category: z
         .string()
@@ -564,7 +564,7 @@ export function registerAnalyzeTools(server: McpServer): void {
             '## Priority',
             '',
             r.rank !== null
-              ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${opp.severity} severity weight ${r.severity_weight} × confidence ${Math.round(r.confidence * 100)}% × (1 + log2 ${r.occurrences} occurrence${r.occurrences === 1 ? '' : 's'}) / √${r.effort_hours} h of effort = ${r.priority.toFixed(2)}.`
+              ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${priorityFormula(r)}.`
               : 'Not ranked: decided opportunities need no more work, so they rank below every open one.',
             '',
           );

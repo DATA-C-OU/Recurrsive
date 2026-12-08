@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
 import { FindingVerdictSchema, nowISO, plural } from '@recurrsive/core';
-import { priorityBreakdown, SEVERITY_WEIGHT } from '@recurrsive/opportunities';
+import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
 
 /** Code excerpts sent per opportunity, at most: the locations whose findings the model checks. */
@@ -125,8 +125,7 @@ function ruleIdOf(o: Opportunity): string {
 function priorityText(o: Opportunity): string {
   // As computed while it is open: deciding it (priority 0) must not make its explanation stale
   const p = priorityBreakdown({ ...o, status: 'proposed' });
-  const weights = Object.entries(SEVERITY_WEIGHT).filter(([s]) => s !== 'info').map(([s, w]) => `${s} ${w}`).join(', ');
-  return `Priority (rule engine; open opportunities are ranked by it): severity weight ${p.severity_weight} (${o.severity}) × confidence ${p.confidence} × (1 + log2 of ${plural(p.occurrences, 'occurrence')}) ÷ √${plural(p.effort_hours, 'effort hour')} = ${p.priority.toFixed(2)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${weights}.`;
+  return `Priority (rule engine; open opportunities are ranked by it, the risk a fix removes per hour of work): ${priorityFormula(p)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${SEVERITY_WEIGHTS_TEXT}.`;
 }
 
 /** The rule engine's effort estimate and how it was made. */

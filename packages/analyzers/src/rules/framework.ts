@@ -32,6 +32,12 @@ export interface RuleHit {
   locations: FactLocation[];
   /** Overrides the rule severity for this hit. */
   severity?: Severity;
+  /**
+   * How many problems this hit is, for the ranking (default: one per
+   * location). A hit whose locations are parts of one problem says 1: an
+   * import cycle is one cycle to break, however many imports form it.
+   */
+  problems?: number;
   /** Overrides the rule precision when the hit carries stronger/weaker evidence. */
   confidence?: number;
   /** Structured data shown with the evidence (counts, names, values). */
@@ -200,6 +206,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       rule_id: rule.id,
       rule_key: hit.key,
       occurrences: hit.locations.length,
+      problems: hit.problems ?? hit.locations.length,
       confidence_basis: rule.basis,
       effort: rule.effort,
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),

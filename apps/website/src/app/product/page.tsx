@@ -72,8 +72,8 @@ export default function ProductPage() {
             ))}
           </div>
           <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginTop: 'var(--space-xl)', maxWidth: 760, marginInline: 'auto' }}>
-            Opportunities are ranked by severity weight × confidence × (1 + log₂ occurrences) ÷ √hours, so a widespread,
-            certain, cheap fix rises above a rare, uncertain, expensive one.
+            Opportunities are ranked by the risk a fix removes per hour of work: the severity of each location it fixes ×
+            the rule&apos;s confidence ÷ the effort, so a cheap fix of a serious, certain problem comes first.
           </p>
         </div>
       </section>
