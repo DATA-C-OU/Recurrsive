@@ -153,6 +153,13 @@ export function importCycles(facts: ProjectFacts, ix: FactIndex): string[][] {
   return out;
 }
 
+/** Cognitive complexity past which a function is hard to follow (SonarSource's default for functions). */
+const COMPLEX = 15;
+/** A function this long no longer fits on a screen, and is no longer read whole. */
+const SCREEN_LINES = 40;
+/** Complexity past which even a short function is too nested to follow. */
+const COMPLEX_AT_ANY_LENGTH = 40;
+
 export const architectureRules: Rule[] = [
   {
     id: 'architecture.import-cycle',
@@ -179,13 +186,15 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Cyclomatic complexity (decision points + 1) ≥ 25, computed from the AST',
-    rationale: 'Complexity this high means more paths than tests usually cover; defects and review misses concentrate in these functions.',
+    basis: `Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ ${COMPLEX} in a function longer than a screen (${plural(SCREEN_LINES, 'line')}), or ≥ ${COMPLEX_AT_ANY_LENGTH} at any length; computed from the AST`,
+    rationale: 'Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.',
     fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
     effort: { baseHours: 1, perOccurrenceHours: 3 },
     check: (facts, ix) => perFile(
-      facts.symbols.filter((s) => (s.kind === 'function' || s.kind === 'method') && s.complexity >= 25 && ix.isProduct(s.loc.file)),
-      (file, l) => `${file}: ${l.sort((a, b) => b.complexity - a.complexity).slice(0, 5).map((s) => `${s.name} (complexity ${s.complexity}, ${s.lineCount} lines)`).join(', ')}.`,
+      facts.symbols.filter((s) => (s.kind === 'function' || s.kind === 'method') && ix.isProduct(s.loc.file)
+        // A function that fits on a screen is read whole: a flat list of tests there is easy, however long the list
+        && ((s.complexity >= COMPLEX && s.lineCount > SCREEN_LINES) || s.complexity >= COMPLEX_AT_ANY_LENGTH)),
+      (file, l) => `${file}: ${l.sort((a, b) => b.complexity - a.complexity).slice(0, 5).map((s) => `${s.name} (cognitive complexity ${s.complexity}, ${s.lineCount} lines)`).join(', ')}.`,
       (_f, l) => ({ severity: l.some((s) => s.complexity >= 50) ? 'high' : 'medium', data: { functions: l.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) } }),
     ),
   },

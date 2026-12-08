@@ -38,6 +38,49 @@ function record(v: unknown): Record<string, string> {
   return out;
 }
 
+/**
+ * The peer dependencies of every package a lockfile installs, by package
+ * name: what npm's package-lock.json (v2, v3) and pnpm-lock.yaml (v6, v9)
+ * record from each package's manifest, optional peers included. A yarn or
+ * bun lockfile records none, and gives an empty map.
+ */
+export function lockfilePeers(path: string, content: string): Map<string, Set<string>> {
+  const peers = new Map<string, Set<string>>();
+  const add = (name: string, declared: unknown): void => {
+    const names = Object.keys(record(declared));
+    if (names.length === 0) return;
+    const set = peers.get(name) ?? new Set<string>();
+    for (const n of names) set.add(n);
+    peers.set(name, set);
+  };
+  try {
+    if (path.endsWith('package-lock.json')) {
+      const lock: unknown = JSON.parse(content);
+      const packages = lock && typeof lock === 'object' && 'packages' in lock ? lock.packages : undefined;
+      if (packages && typeof packages === 'object') {
+        for (const [key, entry] of Object.entries(packages)) {
+          const at = key.lastIndexOf('node_modules/');
+          if (at >= 0 && entry && typeof entry === 'object' && 'peerDependencies' in entry) add(key.slice(at + 'node_modules/'.length), entry.peerDependencies);
+        }
+      }
+    } else if (path.endsWith('pnpm-lock.yaml')) {
+      const doc = yaml.load(content);
+      const packages = doc && typeof doc === 'object' && 'packages' in doc ? doc.packages : undefined;
+      if (packages && typeof packages === 'object') {
+        for (const [key, entry] of Object.entries(packages)) {
+          // `langchain@0.1.0`, `/langchain@0.1.0(peer@1)`, `'@scope/pkg@1.0.0'`: the name ends at the @ that starts the version
+          const id = key.replace(/^\//, '');
+          const name = id.slice(0, id.indexOf('@', 1) > 0 ? id.indexOf('@', 1) : id.length);
+          if (name && entry && typeof entry === 'object' && 'peerDependencies' in entry) add(name, entry.peerDependencies);
+        }
+      }
+    }
+  } catch {
+    // A lockfile that does not parse records no peers; the manifest rules still run
+  }
+  return peers;
+}
+
 function lockfileFor(dir: string, ecosystem: PackageFact['ecosystem'], lockfiles: Map<string, string[]>): string | undefined {
   for (const d of ancestors(dir)) {
     const names = lockfiles.get(d) ?? [];
@@ -124,6 +167,15 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
     if (LOCKFILES[base]) lockfiles.set(dirOf(f.path), [...(lockfiles.get(dirOf(f.path)) ?? []), base]);
   }
   const pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
+  const peersByLockfile = new Map<string, Map<string, Set<string>>>();
+  const peersIn = (lockfile: string | undefined): Map<string, Set<string>> => {
+    if (!lockfile) return new Map();
+    if (!peersByLockfile.has(lockfile)) {
+      const content = byPath.get(lockfile)?.content;
+      peersByLockfile.set(lockfile, content === undefined ? new Map() : lockfilePeers(lockfile, content));
+    }
+    return peersByLockfile.get(lockfile)!;
+  };
   const out: PackageFact[] = [];
 
   for (const f of files) {
@@ -137,18 +189,22 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
       } catch {
         continue;
       }
+      const lockfile = lockfileFor(dir, 'npm', lockfiles);
+      const dependencies = record(json['dependencies']);
+      const devDependencies = record(json['devDependencies']);
       out.push({
         manifest: f.path, dir, ecosystem: 'npm',
         ...(typeof json['name'] === 'string' ? { name: json['name'] } : {}),
         ...(typeof json['version'] === 'string' ? { version: json['version'] } : {}),
         private: json['private'] === true,
-        dependencies: record(json['dependencies']),
-        devDependencies: record(json['devDependencies']),
+        dependencies,
+        devDependencies,
         peerDependencies: record(json['peerDependencies']),
         dependencyLines: packageJsonDependencyLines(f.content),
         scripts: record(json['scripts']),
         isWorkspaceRoot: json['workspaces'] !== undefined || pnpmWorkspaceDirs.has(dir),
-        ...withLock(lockfileFor(dir, 'npm', lockfiles)),
+        ...withLock(lockfile),
+        ...requiredAsPeer({ ...devDependencies, ...dependencies }, peersIn(lockfile)),
       });
     } else if (base === 'pyproject.toml') {
       const p = parsePyproject(f.content);
@@ -188,6 +244,17 @@ export function extractPackages(files: InventoryEntry[]): PackageFact[] {
   return out;
 }
 
+/** Which of a package's declared dependencies another of them needs as a peer, from its lockfile. */
+function requiredAsPeer(declared: Record<string, string>, peers: Map<string, Set<string>>): { requiredAsPeerBy?: Record<string, string[]> } {
+  const by: Record<string, string[]> = {};
+  for (const dependent of Object.keys(declared).sort()) {
+    for (const peer of peers.get(dependent) ?? []) {
+      if (peer in declared && peer !== dependent) by[peer] = [...(by[peer] ?? []), dependent];
+    }
+  }
+  return Object.keys(by).length > 0 ? { requiredAsPeerBy: by } : {};
+}
+
 function withLock(lockfile: string | undefined): { lockfile?: string } {
   return lockfile ? { lockfile } : {};
 }
@@ -195,6 +262,21 @@ function withLock(lockfile: string | undefined): { lockfile?: string } {
 const ADR_PATH = /(^|\/)(adr|adrs|decisions|architecture[-_]decisions|decision-records)\/[^/]+\.(md|mdx|rst|txt)$/i;
 const ADR_FILE = /(^|\/)(adr[-_ ]?\d+[^/]*|\d{3,4}-[a-z0-9-]+)\.md$/i;
 const ADR_HEADING = /^(#{1,6}\s*|\*\*)ADR[-\s]?\d+\b/m;
+
+/** A link to a security policy kept elsewhere: GitHub's policy page or private reporting, a SECURITY.md, a security.txt. */
+const SECURITY_POLICY_LINK = /\/security\/policy\b|\/security\/advisories\/new\b|\bSECURITY\.md\b|\/\.well-known\/security\.txt\b/i;
+const SECURITY_HEADING = /^#{1,4}\s*(security|reporting\s+(?:a\s+)?(?:security|vulnerabilit))[^\n]*$/gim;
+
+/** Whether a README tells a researcher where to report: a link to a policy, or a security section that says how to report. */
+export function pointsToSecurityPolicy(readme: string): boolean {
+  if (SECURITY_POLICY_LINK.test(readme)) return true;
+  for (const heading of readme.matchAll(SECURITY_HEADING)) {
+    const after = readme.slice((heading.index ?? 0) + heading[0].length);
+    const section = after.slice(0, after.search(/^#{1,4}\s/m) >= 0 ? after.search(/^#{1,4}\s/m) : 1200);
+    if (/\b(report|disclos)/i.test(section) && /@|https?:\/\/|mailto:/i.test(section)) return true;
+  }
+  return false;
+}
 
 export function extractDocs(files: InventoryEntry[]): DocFact[] {
   const out: DocFact[] = [];
@@ -206,6 +288,9 @@ export function extractDocs(files: InventoryEntry[]): DocFact[] {
     if (/^readme(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'readme', path: f.path });
     if (top && /^(license|licence|copying)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'license', path: f.path });
     if (top && lower === 'security.md') out.push({ kind: 'security', path: f.path });
+    else if (!f.path.includes('/') && /^readme(\.[a-z]+)?$/i.test(base) && f.content !== undefined && pointsToSecurityPolicy(f.content)) {
+      out.push({ kind: 'security', path: f.path }); // the policy lives elsewhere (an organization's), and the README says where
+    }
     if (top && /^contributing(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'contributing', path: f.path });
     if (top && /^(changelog|history|changes)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'changelog', path: f.path });
     if (top && /^code[_-]of[_-]conduct(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'code_of_conduct', path: f.path });

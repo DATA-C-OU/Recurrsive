@@ -20,6 +20,8 @@ const exec = promisify(execFile);
 
 /** Files above this size are inventoried but not parsed. */
 export const MAX_PARSE_BYTES = 1_000_000;
+/** A lockfile is read up to this size: a large repository's runs to several megabytes, and its peers are read from it. */
+export const MAX_LOCKFILE_BYTES = 32_000_000;
 
 const ALWAYS_IGNORED_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', 'coverage',
@@ -51,7 +53,7 @@ const CODE_LANGS = new Set<Language>(['typescript', 'javascript', 'python', 'go'
 export interface InventoryEntry extends FileFact {
   /** Absolute path on disk. */
   absPath: string;
-  /** Content for text files within MAX_PARSE_BYTES; undefined otherwise. */
+  /** Content for text files within MAX_PARSE_BYTES (a lockfile within MAX_LOCKFILE_BYTES); undefined otherwise. */
   content?: string;
 }
 
@@ -87,7 +89,7 @@ const GENERATED_PATTERNS = [
 const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i];
 const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
 const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.json|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
-const LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
+export const LOCKFILE = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
 
 /** Files whose directory is a package root: a manifest makes it one. */
 const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
@@ -114,9 +116,82 @@ function isScriptPath(path: string, packageRoots: ReadonlySet<string>): boolean 
   return false;
 }
 
-export function roleOf(path: string, language: Language, head = '', packageRoots: ReadonlySet<string> = new Set([''])): FileRole {
+/** What a repository's layout says about its files: its package roots, and the files its package scripts write. */
+export interface RepositoryLayout {
+  packageRoots: ReadonlySet<string>;
+  /** Files written by a package script (`gen > types.ts`, `-o client.ts`, `--outDir lib`): generated, whatever their name. */
+  generated: ReadonlySet<string>;
+}
+
+const OUTPUT_FLAGS = new Set(['-o', '--out', '--output', '--outfile', '--out-file', '--output-file', '--outdir', '--out-dir', '--output-dir']);
+/** Flags whose value may be a directory: everything under it is written by the script. `-o` names a file only (in some tools it means something else). */
+const DIRECTORY_FLAGS = new Set(['--out', '--output', '--outdir', '--out-dir', '--output-dir']);
+
+/**
+ * The paths a package's scripts write, relative to the repository: the
+ * target of a shell redirection (`> path`, `>> path`) and the value of an
+ * output flag (`-o`, `--out`, `--output`, `--outfile`, `--outDir`, …),
+ * resolved from the package's directory. Targets outside the repository,
+ * devices and variables are left out.
+ */
+export function scriptOutputs(scripts: Readonly<Record<string, string>>, dir: string): Array<{ path: string; directory: boolean }> {
+  const outputs: Array<{ path: string; directory: boolean }> = [];
+  for (const command of Object.values(scripts)) {
+    const tokens = command.match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]!;
+      let target: string | undefined;
+      let directory = false;
+      if (token === '>' || token === '>>' || token === '1>') target = tokens[i + 1];
+      else if (/^>>?[^>&]/.test(token)) target = token.replace(/^>>?/, '');
+      else {
+        const flag = /^(--?[A-Za-z-]+)(?:=(.+))?$/.exec(token);
+        const name = flag?.[1]?.toLowerCase();
+        if (flag && name && OUTPUT_FLAGS.has(name)) {
+          target = flag[2] ?? tokens[i + 1];
+          directory = DIRECTORY_FLAGS.has(name);
+        }
+      }
+      const clean = target?.replace(/^["']|["']$/g, '');
+      if (!clean || /^[-&$|]|^\/|^~|[*?{}]/.test(clean)) continue;
+      const path = posix.normalize(posix.join(dir, clean)).replace(/\/$/, '');
+      if (path === '.' || path.startsWith('../')) continue;
+      outputs.push({ path, directory });
+    }
+  }
+  return outputs;
+}
+
+/** The layout of a repository from its file list and its package manifests' scripts. */
+export async function layoutOf(root: string, paths: readonly string[]): Promise<RepositoryLayout> {
+  const packageRoots = packageRootsOf(paths);
+  const listed = new Set(paths);
+  const generated = new Set<string>();
+  for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(join(root, ...manifest.split('/')), 'utf8'));
+    } catch {
+      continue; // unreadable or not JSON: the manifest's own finding, not the layout's
+    }
+    const scripts = parsed && typeof parsed === 'object' && 'scripts' in parsed ? parsed.scripts : undefined;
+    if (!scripts || typeof scripts !== 'object') continue;
+    const commands = Object.fromEntries(Object.entries(scripts).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    const dir = posix.dirname(manifest) === '.' ? '' : posix.dirname(manifest);
+    for (const out of scriptOutputs(commands, dir)) {
+      if (listed.has(out.path)) generated.add(out.path);
+      else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
+    }
+  }
+  return { packageRoots, generated };
+}
+
+const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set() };
+
+export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE): FileRole {
+  const { packageRoots } = layout;
   if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
-  if (GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)) {
+  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)) {
     return 'generated';
   }
   if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
@@ -190,7 +265,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
     .filter((p) => !p.split('/').some((seg) => ALWAYS_IGNORED_DIRS.has(seg)))
     .sort();
 
-  const packageRoots = packageRootsOf(paths);
+  const layout = await layoutOf(root, paths);
   const entries: InventoryEntry[] = [];
   // A few files at a time: a large repository must not open every file at once (EMFILE) or hold them all mid-read
   await batchProcess(
@@ -213,7 +288,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       let content: string | undefined;
       let hash = '';
       let lines = 0;
-      if (!BINARY_EXT.has(ext) && size <= MAX_PARSE_BYTES) {
+      if (!BINARY_EXT.has(ext) && size <= (LOCKFILE.test(path) ? MAX_LOCKFILE_BYTES : MAX_PARSE_BYTES)) {
         const buf = await readFile(absPath);
         hash = createHash('sha256').update(buf).digest('hex');
         if (!buf.subarray(0, 8000).includes(0)) {
@@ -221,7 +296,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
           lines = content.length === 0 ? 0 : content.split('\n').length;
         }
       }
-      const role = roleOf(path, language, content?.slice(0, 400) ?? '', packageRoots);
+      const role = roleOf(path, language, content?.slice(0, 400) ?? '', layout);
       entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}) });
     },
     { batchSize: 64 },

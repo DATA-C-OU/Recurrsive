@@ -324,34 +324,67 @@ function readsBody(handler: ts.Node | undefined, sf: ts.SourceFile): Presence {
 
 const SQL_RE = /\b(select\s[\s\S]+\sfrom|insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
 
+const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+
+/**
+ * Cognitive complexity (G. Ann Campbell, SonarSource, 2017): how hard a
+ * function is to follow, not how many paths it has. Each break in the flow
+ * (if, else, a loop, switch, catch, a ternary, a labelled jump) adds one, and
+ * one more for each level it is nested at; a run of the same boolean
+ * operator adds one however long it is. A flat list of tests or a long
+ * `a || b || c` reads easily and scores low; nested branches score high.
+ * Nested functions and classes are measured on their own.
+ */
 function complexityOf(fn: ts.Node): number {
-  let n = 1;
-  const visit = (node: ts.Node): void => {
+  let total = 0;
+  const visit = (node: ts.Node, nesting: number): void => {
     if (node !== fn && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
-    switch (node.kind) {
-      case ts.SyntaxKind.IfStatement:
-      case ts.SyntaxKind.ConditionalExpression:
-      case ts.SyntaxKind.CaseClause:
-      case ts.SyntaxKind.ForStatement:
-      case ts.SyntaxKind.ForInStatement:
-      case ts.SyntaxKind.ForOfStatement:
-      case ts.SyntaxKind.WhileStatement:
-      case ts.SyntaxKind.DoStatement:
-      case ts.SyntaxKind.CatchClause:
-        n++;
-        break;
-      case ts.SyntaxKind.BinaryExpression: {
-        const k = (node as ts.BinaryExpression).operatorToken.kind;
-        if (k === ts.SyntaxKind.AmpersandAmpersandToken || k === ts.SyntaxKind.BarBarToken || k === ts.SyntaxKind.QuestionQuestionToken) n++;
-        break;
-      }
-      default:
-        break;
+    const nested = (child: ts.Node | undefined, level: number): void => { if (child) visit(child, level); };
+    if (ts.isIfStatement(node)) {
+      const elseIf = ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
+      total += elseIf ? 1 : 1 + nesting;
+      nested(node.expression, nesting);
+      nested(node.thenStatement, nesting + 1);
+      if (node.elseStatement && ts.isIfStatement(node.elseStatement)) nested(node.elseStatement, nesting);
+      else if (node.elseStatement) { total += 1; nested(node.elseStatement, nesting + 1); }
+      return;
     }
-    ts.forEachChild(node, visit);
+    if (ts.isConditionalExpression(node)) {
+      // `a ? x : b ? y : z` reads as else-if: a chained ternary adds one, not a level
+      const chained = ts.isConditionalExpression(node.parent) && node.parent.whenFalse === node;
+      total += chained ? 1 : 1 + nesting;
+      nested(node.condition, nesting);
+      nested(node.whenTrue, nesting + 1);
+      nested(node.whenFalse, ts.isConditionalExpression(node.whenFalse) ? nesting : nesting + 1);
+      return;
+    }
+    if (ts.isSwitchStatement(node)) {
+      total += 1 + nesting;
+      nested(node.expression, nesting);
+      nested(node.caseBlock, nesting + 1);
+      return;
+    }
+    if (ts.isIterationStatement(node, false)) {
+      total += 1 + nesting;
+      ts.forEachChild(node, (child) => visit(child, child === node.statement ? nesting + 1 : nesting));
+      return;
+    }
+    if (ts.isCatchClause(node)) {
+      total += 1 + nesting;
+      nested(node.block, nesting + 1);
+      return;
+    }
+    if (ts.isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)) {
+      // One for each run of the same operator: `a && b && c` is one, `a && b || c` two
+      const parent = node.parent;
+      if (!(ts.isBinaryExpression(parent) && parent.operatorToken.kind === node.operatorToken.kind)) total += 1;
+    } else if (ts.isBreakOrContinueStatement(node) && node.label) {
+      total += 1;
+    }
+    ts.forEachChild(node, (child) => visit(child, nesting));
   };
-  ts.forEachChild(fn, visit);
-  return n;
+  ts.forEachChild(fn, (child) => visit(child, 0));
+  return total;
 }
 
 function isExported(node: ts.Node): boolean {
@@ -394,8 +427,105 @@ function onlyStopsEvent(attr: ts.JsxAttribute): boolean {
     && ts.isPropertyAccessExpression(c.expression) && /^(stopPropagation|stopImmediatePropagation|preventDefault)$/.test(c.expression.name.text));
 }
 
+const IN_MEMORY_URL = /^\s*['"`](data|blob):|\.toDataURL\s*\(|\bURL\.createObjectURL\s*\(/;
+const IN_MEMORY_URL_NAME = /^(data|blob|object)_?ur[li]$/i;
+
+/**
+ * Whether a fetch argument is a URL that never leaves the process: a `data:`
+ * or `blob:` URL, written out or held in a variable made from one (a
+ * canvas's toDataURL, URL.createObjectURL). Fetching it decodes memory; there
+ * is no network call to time out.
+ */
+function isInMemoryUrl(arg: ts.Expression | undefined): boolean {
+  if (!arg) return false;
+  if (IN_MEMORY_URL.test(arg.getText())) return true;
+  if (!ts.isIdentifier(arg)) return false;
+  if (IN_MEMORY_URL_NAME.test(arg.text)) return true;
+  // The variable's declaration in an enclosing block
+  for (let n: ts.Node | undefined = arg.parent; n; n = n.parent) {
+    if (!ts.isBlock(n) && !ts.isSourceFile(n)) continue;
+    for (const st of n.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.name.text === arg.text) return !!d.initializer && IN_MEMORY_URL.test(d.initializer.getText());
+      }
+    }
+  }
+  return false;
+}
+
+/** Whether an identifier is read as a value: not a type, not a property's or declaration's name. */
+function isValueReference(id: ts.Identifier): boolean {
+  const parent = id.parent;
+  if ((ts.isPropertyAccessExpression(parent) && parent.name === id) || (ts.isQualifiedName(parent) && parent.right === id)) return false;
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent) || ts.isPropertySignature(parent)
+    || ts.isMethodDeclaration(parent) || ts.isMethodSignature(parent) || ts.isEnumMember(parent)
+    || ts.isGetAccessor(parent) || ts.isSetAccessor(parent) || ts.isJsxAttribute(parent)) && parent.name === id) return false;
+  if (ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isExportSpecifier(parent)) return false;
+  if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return false;
+  for (let n: ts.Node = id; n.parent && !ts.isSourceFile(n); n = n.parent) {
+    const p = n.parent;
+    // class A extends B: B is read at run time; implements and interface extends are types
+    if (ts.isHeritageClause(p)) return p.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(p.parent);
+    if (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) return false;
+    if (ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p)) return false;
+    if (ts.isExpressionStatement(p) || ts.isBlock(p)) return true;
+  }
+  return true;
+}
+
+/**
+ * The import declarations a TypeScript compiler drops: every binding they
+ * bring in is used only as a type (or not at all), so the module is never
+ * loaded at run time. Babel, SWC and esbuild drop the same ones. Plain
+ * JavaScript keeps every import.
+ */
+function erasedImports(sf: ts.SourceFile, path: string): Set<ts.ImportDeclaration> {
+  const erased = new Set<ts.ImportDeclaration>();
+  if (!/\.[cm]?tsx?$/.test(path)) return erased;
+  const bindings = new Map<string, ts.ImportDeclaration>();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st)) continue;
+    const clause = st.importClause;
+    if (!clause || clause.isTypeOnly) continue; // a side-effect import is kept; `import type` is already marked
+    const names: string[] = [];
+    if (clause.name) names.push(clause.name.text);
+    const nb = clause.namedBindings;
+    if (nb && ts.isNamespaceImport(nb)) names.push(nb.name.text);
+    if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) if (!el.isTypeOnly) names.push(el.name.text);
+    if (names.length === 0 && !(nb && ts.isNamedImports(nb) && nb.elements.length > 0)) continue; // `import {} from`: kept
+    erased.add(st);
+    for (const name of names) bindings.set(name, st);
+  }
+  if (bindings.size === 0) return erased;
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
+      // JSX compiles to calls on the factory (React.createElement, h) and keeps its import
+      for (const factory of ['React', 'h']) {
+        const decl = bindings.get(factory);
+        if (decl) erased.delete(decl);
+      }
+    }
+    if (ts.isIdentifier(node)) {
+      const decl = bindings.get(node.text);
+      if (decl && erased.has(decl) && isValueReference(node)) erased.delete(decl);
+    } else if (ts.isShorthandPropertyAssignment(node) || ts.isExportSpecifier(node)) {
+      const id = ts.isExportSpecifier(node) ? (node.propertyName ?? node.name) : node.name;
+      const decl = ts.isIdentifier(id) ? bindings.get(id.text) : undefined;
+      // `export { A }` of an imported binding re-exports it (TypeScript cannot tell here whether A is a type);
+      // `export { A } from './x'` names another module's A, not this one's
+      const local = !ts.isExportSpecifier(node) || (!node.isTypeOnly && !node.parent.parent.isTypeOnly && !node.parent.parent.moduleSpecifier);
+      if (decl && local) erased.delete(decl);
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const st of sf.statements) if (!ts.isImportDeclaration(st)) visit(st);
+  return erased;
+}
+
 export function extractTypeScript(path: string, content: string): TsFileFacts {
   const sf = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true, scriptKind(path));
+  const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
     secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
@@ -547,7 +677,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
     // ── Imports ───────────────────────────────────────────────────────────
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly, false);
+      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false);
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       addImport(node.moduleSpecifier.text, node, node.isTypeOnly, false);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
@@ -623,14 +753,16 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
     const isLoop = ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node);
     if (isLoop) {
-      // for await (…) is intentional sequencing: not flagged.
       // for await (…) is intentional sequencing, and while/do loops are
       // usually polling or pagination: only for/for-of/for-in whose
-      // iterations are independent are parallelisable.
+      // iterations are independent are parallelisable, and only over more
+      // than a few items (three awaits over a written-out list gain nothing).
       const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
       const body = (node as ts.IterationStatement).statement;
       const forLike = ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node);
-      if (forLike && !forAwait && containsAwait(body) && iterationsIndependent(node as ts.IterationStatement)) {
+      const fewItems = ts.isForOfStatement(node) && ts.isArrayLiteralExpression(node.expression) && node.expression.elements.length <= 3
+        && !node.expression.elements.some(ts.isSpreadElement);
+      if (forLike && !forAwait && !fewItems && containsAwait(body) && iterationsIndependent(node as ts.IterationStatement)) {
         out.performance.push({
           kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node),
           ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
@@ -694,7 +826,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       }
 
       // Outbound HTTP
-      if (ts.isIdentifier(callee) && callee.text === 'fetch') {
+      if (ts.isIdentifier(callee) && callee.text === 'fetch' && !isInMemoryUrl(node.arguments[0])) {
         const opts = node.arguments[1];
         let timeout: Presence = 'absent';
         if (opts && !ts.isObjectLiteralExpression(opts)) timeout = 'unknown';
@@ -913,10 +1045,38 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   return out;
 }
 
+/** A name that holds one connection or transaction: its queries run one at a time, in order, whatever the caller does. */
+const SHARED_CONNECTION = /^(client|conn|connection|db|tx|trx|transaction|session|em|manager|queryRunner)$/i;
+/** A call that runs a callback inside a transaction or on one connection: the callback's parameters are that connection. */
+const RUNS_ON_CONNECTION = /(transaction|withTenant|withClient|withConnection|withTx|inTx|serializable)$/i;
+/** Methods that change a collection in place: an iteration that calls one on an outer collection depends on the ones before. */
+const MUTATING_METHOD = /^(add|set|delete|clear|splice|unshift|shift|pop|sort|reverse|fill)$/;
+/** Awaiting one of these in a loop is already batching. */
+const BATCHING = /^Promise\.(all|allSettled|any|race)$/;
+
+/** The names of the connection a loop's function was handed, when it runs as the callback of a transaction or a connection. */
+function connectionParameters(loop: ts.Node): Set<string> {
+  const names = new Set<string>();
+  for (let n: ts.Node | undefined = loop.parent; n; n = n.parent) {
+    if (!ts.isFunctionLike(n)) continue;
+    const call = n.parent;
+    if (call && ts.isCallExpression(call) && call.arguments.some((a) => a === n)) {
+      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : ts.isIdentifier(call.expression) ? call.expression.text : '';
+      if (RUNS_ON_CONNECTION.test(callee)) for (const p of (n as ts.SignatureDeclaration).parameters) for (const id of bindingNames(p.name)) names.add(id);
+    }
+    break;
+  }
+  return names;
+}
+
 /**
  * True when no iteration depends on the previous one: the body has no
- * break/return/continue and assigns no variable declared outside the loop
- * (array `.push` of results is allowed).
+ * break/return/continue, assigns no variable declared outside the loop and
+ * changes no outer collection in place (array `.push` of results is
+ * allowed), its awaited calls do not share one connection or transaction
+ * (a client, a `tx`, the connection a transaction callback was handed:
+ * their queries run in order anyway), and it does not already batch with
+ * `Promise.all`.
  */
 function iterationsIndependent(loop: ts.IterationStatement): boolean {
   const local = new Set<string>();
@@ -941,8 +1101,20 @@ function iterationsIndependent(loop: ts.IterationStatement): boolean {
       const root = rootIdentifier(n.operand);
       if (!root || !local.has(root)) independent = false;
     }
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && MUTATING_METHOD.test(n.expression.name.text)) {
+      const root = rootIdentifier(n.expression.expression);
+      if (!root || !local.has(root)) independent = false;
+    }
+    if (ts.isAwaitExpression(n) && ts.isCallExpression(n.expression)) {
+      const call = n.expression;
+      if (BATCHING.test(call.expression.getText())) independent = false;
+      const receiver = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression.expression) : undefined;
+      const handed = [receiver, ...call.arguments.map((a) => (ts.isIdentifier(a) ? a.text : undefined))].filter((x): x is string => !!x);
+      if (handed.some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) independent = false;
+    }
     ts.forEachChild(n, check);
   };
+  const connections = connectionParameters(loop);
   check(loop.statement);
   return independent;
 }

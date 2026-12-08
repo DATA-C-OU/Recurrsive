@@ -7,6 +7,7 @@ import { plural } from '@recurrsive/core';
 import type { EndpointFact, PackageFact, ProjectFacts } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { dependencyLoc, fileLoc, perFile, SERVER_FRAMEWORKS, wholeFile } from './framework.js';
+import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
   'react-dom', 'next', 'typescript', 'tslib', '@swc/helpers', 'regenerator-runtime', 'core-js', 'reflect-metadata',
@@ -79,7 +80,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.6,
-    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`) and not referenced by its scripts; packages loaded implicitly by frameworks/drivers are excluded',
+    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not referenced by its scripts, and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded',
     rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
     fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
@@ -95,8 +96,10 @@ export const dependencyRules: Rule[] = [
         if (p.ecosystem !== 'npm' || p.isWorkspaceRoot) continue;
         const u = used.get(p.dir) ?? new Set<string>();
         const scripts = Object.values(p.scripts).join(' ');
+        // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
+        const neededByImported = (d: string): boolean => (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => u.has(dependent));
         const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
-          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:'));
+          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d));
         if (unused.length && u.size > 0) {
           // One location per dependency, on the line that declares it
           hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: unused.map((d) => dependencyLoc(p, d)), data: { packages: unused } });
@@ -111,7 +114,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.95,
-    basis: 'Exact comparison of declared version ranges across workspace manifests',
+    basis: 'Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly)',
     rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.',
     fix: 'Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -126,13 +129,24 @@ export const dependencyRules: Rule[] = [
           ranges.set(d, m);
         }
       }
-      return [...ranges.entries()].filter(([, m]) => m.size > 1).map(([dep, m]) => ({
-        key: dep,
-        message: `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}.`,
-        // Each manifest, on the line where it declares the dependency
-        locations: [...m.values()].flat().map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
-        data: { dependency: dep, ranges: Object.fromEntries(m) },
-      }));
+      // Two ranges drift when no version satisfies both: ^3.23.0 and ^3.24.0 share 3.24.x and are one choice, ^9 and ^10 are two
+      const apart = (a: string, b: string): boolean => {
+        const ra = semver.validRange(a);
+        const rb = semver.validRange(b);
+        return ra && rb ? !semver.intersects(ra, rb) : a !== b;
+      };
+      return [...ranges.entries()].flatMap(([dep, m]) => {
+        const declared = [...m.keys()];
+        const drifting = declared.filter((r) => declared.some((other) => other !== r && apart(r, other)));
+        if (drifting.length === 0) return [];
+        return [{
+          key: dep,
+          message: `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}: no version satisfies ${declared.length === 2 ? 'both' : 'all of them'}.`,
+          // Each manifest whose range leaves out another's, on the line where it declares the dependency
+          locations: drifting.flatMap((r) => m.get(r) ?? []).map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
+          data: { dependency: dep, ranges: Object.fromEntries(m) },
+        }];
+      });
     },
   },
   {
@@ -178,7 +192,7 @@ export const docsRules: Rule[] = [
     category: 'documentation',
     severity: 'low',
     precision: 0.95,
-    basis: 'No SECURITY.md at the root, .github/ or docs/, in a repository with 10+ source files or a published library',
+    basis: 'No SECURITY.md at the root, .github/ or docs/, and no root README that links to a security policy or has a security section saying how to report, in a repository with 10+ source files or a published library',
     rationale: 'Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.',
     fix: 'Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.',
     effort: { baseHours: 1, perOccurrenceHours: 0 },

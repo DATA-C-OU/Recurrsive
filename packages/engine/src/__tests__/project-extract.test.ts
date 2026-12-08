@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { declarationLines, extractPackages, packageJsonDependencyLines } from '../extract/project.js';
+import { declarationLines, extractDocs, extractPackages, lockfilePeers, packageJsonDependencyLines, pointsToSecurityPolicy } from '../extract/project.js';
 import type { InventoryEntry } from '../inventory.js';
 
 const entry = (path: string, content: string): InventoryEntry => ({ path, content, role: 'config', language: 'other', bytes: content.length, lines: content.split('\n').length } as InventoryEntry);
@@ -80,5 +80,57 @@ pytest = "^8.0"
   it('matches a name as a whole, not as the start of another', () => {
     expect(declarationLines('requests-toolbelt==1.0\nrequests==2.31\n', ['requests'])).toEqual({ requests: 2 });
     expect(declarationLines('nothing here\n', ['requests'])).toEqual({});
+  });
+});
+
+describe('a security policy kept elsewhere', () => {
+  it('counts a root README that links to the policy or says how to report', () => {
+    expect(pointsToSecurityPolicy('# app\n\nSee our [Security Policy](https://github.com/acme/app/security/policy).\n')).toBe(true);
+    expect(pointsToSecurityPolicy('# app\n\n## Security\n\nPlease report vulnerabilities to security@acme.dev, not as issues.\n\n## License\nMIT\n')).toBe(true);
+    expect(pointsToSecurityPolicy('# app\n\n## Security\n\nThis library escapes all output.\n\n## Report a bug\nhttps://github.com/acme/app/issues\n')).toBe(false);
+    expect(pointsToSecurityPolicy('# app\n\nA fast router.\n')).toBe(false);
+  });
+
+  it('records it as the repository\'s security document', () => {
+    const docs = extractDocs([entry('README.md', 'Report security issues: see https://github.com/acme/app/security/policy\n'), entry('docs/README.md', 'See SECURITY.md\n')]);
+    expect(docs.filter((d) => d.kind === 'security').map((d) => d.path)).toEqual(['README.md']);
+  });
+});
+
+describe('peer dependencies from the lockfile', () => {
+  it('reads every installed package\'s peers from package-lock.json and pnpm-lock.yaml', () => {
+    const npm = lockfilePeers('package-lock.json', JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { dependencies: { langchain: '^0.1.0' } },
+        'node_modules/langchain': { version: '0.1.0', peerDependencies: { 'd3-dsv': '^2.0.0', 'pdf-parse': '1.1.1' }, peerDependenciesMeta: { 'd3-dsv': { optional: true } } },
+        'apps/web/node_modules/@scope/ui': { version: '1.0.0', peerDependencies: { react: '>=18' } },
+      },
+    }));
+    expect([...npm.get('langchain')!]).toEqual(['d3-dsv', 'pdf-parse']);
+    expect([...npm.get('@scope/ui')!]).toEqual(['react']);
+    const pnpm = lockfilePeers('pnpm-lock.yaml', [
+      "lockfileVersion: '9.0'",
+      'packages:',
+      '  langchain@0.1.0:',
+      '    resolution: {integrity: sha512-x}',
+      '    peerDependencies:',
+      "      d3-dsv: ^2.0.0",
+      "  '@scope/ui@1.0.0':",
+      '    peerDependencies:',
+      "      react: '>=18'",
+    ].join('\n'));
+    expect([...pnpm.get('langchain')!]).toEqual(['d3-dsv']);
+    expect([...pnpm.get('@scope/ui')!]).toEqual(['react']);
+    expect(lockfilePeers('yarn.lock', 'langchain@^0.1.0:\n  version "0.1.0"\n').size).toBe(0);
+    expect(lockfilePeers('package-lock.json', '{ not json').size).toBe(0);
+  });
+
+  it('says which declared dependency another one needs as a peer', () => {
+    const [pkg] = extractPackages([
+      entry('package.json', JSON.stringify({ name: 'app', dependencies: { langchain: '^0.1.0', 'd3-dsv': '^2.0.0', zod: '^3.0.0' } })),
+      entry('package-lock.json', JSON.stringify({ packages: { 'node_modules/langchain': { peerDependencies: { 'd3-dsv': '^2.0.0', openai: '*' } } } })),
+    ]);
+    expect(pkg!.requiredAsPeerBy).toEqual({ 'd3-dsv': ['langchain'] });
   });
 });
