@@ -104,7 +104,8 @@ export interface ServerHealth {
   analysis: { phase: string; completed_at: string | null; error: string | null };
   graph: { entities: number; relationships: number } | null;
   store: string;
-  memory_usage_percent: number;
+  /** The server process's resident memory, in bytes. */
+  memory_rss_bytes: number;
   load_average: number[];
   uptime_seconds: number;
   version: string;

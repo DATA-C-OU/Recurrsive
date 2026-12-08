@@ -197,7 +197,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   app.get('/api/v1/health/dashboard', { preHandler: [authMiddleware] }, async (request, reply) => {
     const state = await projectState(request);
     const memUsage = process.memoryUsage();
-    const totalMem = os.totalmem();
     const health = state.isInitialized() ? state.getHealthScore() : null;
     let graph: { entities: number; relationships: number } | null = null;
     if (state.isInitialized()) {
@@ -216,7 +215,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         analysis: { phase: status.phase, completed_at: status.completedAt, error: status.error },
         graph,
         store: store.backend,
-        memory_usage_percent: Math.round((memUsage.rss / totalMem) * 100),
+        memory_rss_bytes: memUsage.rss,
         load_average: os.loadavg(),
         uptime_seconds: Math.round(process.uptime()),
         version: VERSION,

@@ -79,7 +79,8 @@ The tool returns an error that says what to do (a resource read fails with the s
 
 ## Tools
 
-Local (run `analyze_project` first):
+Local (run `analyze_project` first). A filter takes one of the values its schema lists; any other value is
+refused with the list, never ignored:
 
 | Tool | What it does |
 | --- | --- |
@@ -102,7 +103,7 @@ Server-backed (role needed on the server):
 | Tool | What it does | Role |
 | --- | --- | --- |
 | `list_projects` | Projects with repository, language, frameworks, latest health score and last analysis | viewer |
-| `get_project` | One project by ID | viewer |
+| `get_project` | One project by ID or slug | viewer |
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analysed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
@@ -134,7 +135,7 @@ project an assistant reads never changes because another project was analysed.
 | `recurrsive://projects/timeline` | server | Recorded runs of the project `RECURRSIVE_PROJECT` names, and the newest events |
 | `recurrsive://analytics/summary` | server | Runs, health score and dimensions, outcomes, per-run trend |
 | `recurrsive://webhooks/status` | server | Webhooks and the events the server sends (needs an admin's key) |
-| `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size |
+| `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size, the process's memory and the load average |
 
 ## Prompts
 

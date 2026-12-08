@@ -17,6 +17,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { generateReport, type ReportOptions } from '@recurrsive/presentation';
 import { state } from '../state.js';
+import { NO_ANALYSIS_YET } from '../tools/result.js';
 
 // ---------------------------------------------------------------------------
 // Resource Registration
@@ -35,7 +36,7 @@ export function registerReportResources(server: McpServer): void {
       return {
         contents: [input
           ? { uri: u.href, mimeType: 'text/markdown', text: generateReport(input, 'markdown', options) }
-          : { uri: u.href, mimeType: 'text/plain', text: 'No analysis has completed yet. Use the "analyze_project" tool first.' }],
+          : { uri: u.href, mimeType: 'text/plain', text: NO_ANALYSIS_YET }],
       };
     });
   };
@@ -70,7 +71,7 @@ export function registerReportResources(server: McpServer): void {
           contents: [{
             uri: uri.href,
             mimeType: 'text/plain',
-            text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
+            text: NO_ANALYSIS_YET,
           }],
         };
       }

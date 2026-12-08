@@ -54,7 +54,7 @@ export function registerPlatformResources(server: McpServer): void {
         ...(status.analysis.error ? [`**Last analysis error:** ${cell(status.analysis.error)}`] : []),
         `**Knowledge graph:** ${status.graph ? `${plural(status.graph.entities, 'entity', 'entities')}, ${plural(status.graph.relationships, 'relationship')}` : 'no project loaded'}`,
         `**Health score:** ${status.overall_score === null ? 'no analysis yet' : `${status.overall_score}/100`}`,
-        `**Server process memory:** ${status.memory_usage_percent}% of the host's memory`,
+        `**Server process memory:** ${Math.round(status.memory_rss_bytes / (1024 * 1024))} MB`,
         `**Load average (1, 5, 15 min):** ${status.load_average.map((n) => n.toFixed(2)).join(', ')}`,
       ];
       return markdownContents(uri, lines);

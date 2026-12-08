@@ -32,6 +32,7 @@ import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from
 import { buildReport, debateLine, debateRoundLines, labelledStatements, problemStatements, readingLine, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
+import { noAnalysisResult } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -255,72 +256,25 @@ export function registerAnalyzeTools(server: McpServer): void {
     'Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ ' +
     'max(1, effort hours), the risk a fix removes per hour; closed ones (validated, rejected, archived) rank last.',
     {
-      category: z
-        .string()
-        .optional()
-        .describe(
-          'Filter by category: architecture, performance, security, cost, ' +
-          'ai_quality, reliability, ux, accessibility, privacy, compliance, ' +
-          'developer_experience, product, data, documentation, infrastructure',
-        ),
-      severity: z
-        .string()
-        .optional()
-        .describe('Filter by severity: critical, high, medium, low, info'),
-      top_n: z
-        .number()
-        .optional()
-        .describe('Maximum number of opportunities to return (default: 10)'),
-      status: z
-        .string()
-        .optional()
-        .describe(
-          'Filter by status: proposed, accepted, rejected, in_progress, ' +
-          'implemented, validated, archived',
-        ),
+      category: OpportunityCategorySchema.optional().describe('Only opportunities of this category'),
+      severity: SeveritySchema.optional().describe('Only opportunities of this severity'),
+      top_n: z.number().int().min(1).optional().describe('Maximum number of opportunities to return (default: 10)'),
+      status: OpportunityStatusSchema.optional().describe('Only opportunities in this status'),
     },
     async ({ category, severity, top_n, status }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const manager = state.getOpportunities();
 
-        // Build typed filters
-        const filters: {
-          category?: ReturnType<typeof OpportunityCategorySchema.parse>;
-          severity?: ReturnType<typeof SeveritySchema.parse>;
-          status?: ReturnType<typeof OpportunityStatusSchema.parse>;
-        } = {};
-
-        if (category !== undefined) {
-          const parsed = OpportunityCategorySchema.safeParse(category);
-          if (parsed.success) {
-            filters.category = parsed.data;
-          }
-        }
-        if (severity !== undefined) {
-          const parsed = SeveritySchema.safeParse(severity);
-          if (parsed.success) {
-            filters.severity = parsed.data;
-          }
-        }
-        if (status !== undefined) {
-          const parsed = OpportunityStatusSchema.safeParse(status);
-          if (parsed.success) {
-            filters.status = parsed.data;
-          }
-        }
-
-        const opportunities = manager.list(
-          Object.keys(filters).length > 0 ? filters : undefined,
-        );
+        // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
+        const opportunities = manager.list({
+          ...(category !== undefined ? { category } : {}),
+          ...(severity !== undefined ? { severity } : {}),
+          ...(status !== undefined ? { status } : {}),
+        });
 
         const limit = top_n ?? 10;
         const limited = opportunities.slice(0, limit);
@@ -369,12 +323,7 @@ export function registerAnalyzeTools(server: McpServer): void {
     async ({ id }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const opp = state.getOpportunities().get(id);
@@ -619,24 +568,13 @@ export function registerAnalyzeTools(server: McpServer): void {
           'An entity type name (e.g. "function", "endpoint", "model") or text to find in entity names, ' +
           'such as "auth" or "server.ts"',
         ),
-      entity_type: z
-        .string()
-        .optional()
-        .describe('Optional explicit entity type filter'),
-      limit: z
-        .number()
-        .optional()
-        .describe('Maximum results to return (default: 20)'),
+      entity_type: EntityTypeSchema.optional().describe('List the entities of this type, whatever the query says'),
+      limit: z.number().int().min(1).optional().describe('Maximum results to return (default: 20)'),
     },
     async ({ query, entity_type, limit }) => {
       try {
         if (!state.isInitialized()) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has been run yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const graph = state.getGraph();
@@ -741,12 +679,7 @@ export function registerAnalyzeTools(server: McpServer): void {
         // A number needs an analysis that finished: one that failed after setup left nothing to score
         const cache = state.isInitialized() ? state.getAnalysisCache() : null;
         if (!cache) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: 'No analysis has completed yet. Use the "analyze_project" tool first.',
-            }],
-          };
+          return noAnalysisResult();
         }
 
         const opportunities = state.getOpportunities().list();

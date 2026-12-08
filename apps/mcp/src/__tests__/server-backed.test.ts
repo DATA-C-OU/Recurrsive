@@ -205,6 +205,8 @@ describe('before the server has analysed anything', () => {
     expect(text).toContain(`**Version:** ${VERSION}`);
     expect(text).toContain('**Health score:** no analysis yet');
     expect(text).toContain('**Knowledge graph:** no project loaded');
+    // The process's own memory, in a unit that says something (a share of the host's rounds to 0%)
+    expect(Number(/\*\*Server process memory:\*\* (\d+) MB/.exec(text)?.[1])).toBeGreaterThan(10);
   });
 });
 
@@ -293,9 +295,10 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     );
   });
 
-  it('get_project returns one project; an unknown ID is a clear 404', async () => {
+  it('get_project returns one project by its ID or its slug; an unknown one is a clear 404', async () => {
     const { projects } = await toolJson('list_projects');
     expect(await toolJson('get_project', { id: projects[0].id })).toEqual(projects[0]);
+    expect(await toolJson('get_project', { id: projects[0].slug })).toEqual(projects[0]);
     const { text, isError } = await callTool('get_project', { id: 'no-such-project' });
     expect(isError).toBe(true);
     expect(text).toBe('Error: could not get project no-such-project. Not found (HTTP 404: Project not found).');

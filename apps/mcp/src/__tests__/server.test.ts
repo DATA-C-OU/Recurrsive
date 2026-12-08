@@ -2,8 +2,9 @@
  * The MCP server as a client sees it (no mocks): the real SDK over an
  * in-memory transport. Checks the server's identity, the exact catalogue of
  * tools, resources and prompts, that every tool describes itself and its
- * input, that the server-backed ones say they read a Recurrsive server, and
- * that every tool a prompt tells the assistant to use exists. Then the built
+ * input, that the server-backed ones say they read a Recurrsive server, what
+ * the local tools and resources answer before any analysis, and that every
+ * tool a prompt tells the assistant to use exists. Then the built
  * binary (dist/bin.js, built before tests by turbo) over stdio, as an MCP
  * client starts it.
  */
@@ -104,6 +105,26 @@ describe('MCP server', () => {
     }
   });
 
+  it('every local tool that reads an analysis answers, before any, with one error that says what to do', async () => {
+    // The least each tool's schema accepts: what it would be asked before the assistant has analysed anything
+    const least: Record<string, Record<string, unknown>> = {
+      get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity_id: 'x' },
+      trace_dependency: { source_id: 'x' }, explain_entity: { entity_id: 'x' }, analyze_impact: { entity_id: 'x' },
+      search_graph: { query: 'x' }, import_snapshot: { snapshot_path: '/nowhere/snapshot.json' },
+    };
+    for (const name of LOCAL_TOOLS.filter((t) => t !== 'analyze_project')) {
+      const result = await client.callTool({ name, arguments: least[name] ?? {} });
+      expect(result.isError, name).toBe(true);
+      expect((result.content as Array<{ text: string }>)[0]!.text, name).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');
+    }
+  });
+
+  it('analyze_project of a directory that does not exist is an error that names it', async () => {
+    const result = await client.callTool({ name: 'analyze_project', arguments: { path: '/nowhere/at/all' } });
+    expect(result.isError).toBe(true);
+    expect((result.content as Array<{ text: string }>)[0]!.text).toContain('/nowhere/at/all');
+  });
+
   it('registers exactly the local and server-backed resources', async () => {
     const { resources } = await client.listResources();
     expect(resources.map((r) => r.uri).sort()).toEqual([...LOCAL_RESOURCES, ...SERVER_RESOURCES].sort());
@@ -116,7 +137,7 @@ describe('MCP server', () => {
   it('answers the local resources before any analysis with what to do', async () => {
     for (const uri of LOCAL_RESOURCES.filter((u) => u !== 'recurrsive://policies/active')) {
       const { contents } = await client.readResource({ uri });
-      expect((contents[0] as { text: string }).text, uri).toContain('Use the "analyze_project" tool first');
+      expect((contents[0] as { text: string }).text, uri).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');
     }
   });
 

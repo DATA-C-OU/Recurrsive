@@ -125,9 +125,11 @@ describe('ServerState', () => {
   // ── initialize() ────────────────────────────────────────────────────
 
   describe('initialize', () => {
-    it('marks the state as initialized after calling initialize()', async () => {
+    it('opens the project, which is not analysed until an analysis completes', async () => {
       await serverState.initialize('/tmp/test-project');
-      expect(serverState.isInitialized()).toBe(true);
+      // Its graph exists (an analysis can run into it), and there is nothing for a tool to read yet
+      expect(() => serverState.getGraph()).not.toThrow();
+      expect(serverState.isInitialized()).toBe(false);
     });
 
     it('stores the project path', async () => {
@@ -177,12 +179,13 @@ describe('ServerState', () => {
   // ── dispose() ───────────────────────────────────────────────────────
 
   describe('dispose', () => {
-    it('marks the state as uninitialized after dispose', async () => {
+    it('closes the project', async () => {
       await serverState.initialize('/tmp/test-project');
-      expect(serverState.isInitialized()).toBe(true);
+      expect(serverState.getProjectPath()).toBe('/tmp/test-project');
 
       await serverState.dispose();
       expect(serverState.isInitialized()).toBe(false);
+      expect(() => serverState.getProjectPath()).toThrow(/Server not initialized/);
     });
 
     it('calls dispose on the graph client', async () => {

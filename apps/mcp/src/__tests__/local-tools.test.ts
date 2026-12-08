@@ -83,6 +83,42 @@ describe('local tools on a real analysis', () => {
     expect(search.isError).toBe(false);
   });
 
+  it('a filter outside its vocabulary is refused, naming the values it takes, never ignored', async () => {
+    const refused = async (name: string, args: Record<string, unknown>): Promise<string> => {
+      const { text, isError } = await callTool(name, args);
+      expect(isError, `${name} ${JSON.stringify(args)}`).toBe(true);
+      return text;
+    };
+    expect(await refused('get_opportunities', { severity: 'urgent' })).toContain('expected one of "critical"|"high"|"medium"|"low"|"info" at severity');
+    expect(await refused('get_opportunities', { status: 'open' })).toContain('"proposed"');
+    expect(await refused('get_opportunities', { category: 'style' })).toContain('"security"');
+    expect(await refused('list_findings', { severity: 'urgent' })).toContain('at severity');
+    expect(await refused('list_findings', { category: 'style' })).toContain('at category');
+    expect(await refused('query_graph', { query: 'server', entity_type: 'widget' })).toContain('"function"');
+    expect(await refused('search_graph', { query: 'server', type: 'widget' })).toContain('"function"');
+    expect(await refused('search_graph', { query: 'server', limit: 1000 })).toContain('limit');
+    // Within the vocabulary, the filter is applied
+    const critical = await callTool('get_opportunities', { severity: 'critical' });
+    expect(critical.isError).toBe(false);
+    expect(critical.text).not.toMatch(/\*\*Severity:\*\* (high|medium|low|info)/);
+    const files = await callTool('search_graph', { query: 'server', type: 'file', limit: 5 });
+    expect(files.text).toContain('of type `file`');
+  });
+
+  it('every parameter that takes one of a vocabulary carries it in its schema', async () => {
+    // A vocabulary written into a description alone ("Filter by severity: critical, high, ...") is one a
+    // client cannot check and the tool cannot refuse: the values belong in the schema's enum
+    const listsValues = /:\s*[a-z_]+(?:,\s*[a-z_]+){2,}/;
+    const { tools } = await client.listTools();
+    const loose = tools.flatMap((tool) => Object.entries(tool.inputSchema.properties ?? {})
+      .filter(([, schema]) => {
+        const s = schema as { type?: string; enum?: unknown; description?: string };
+        return s.type === 'string' && s.enum === undefined && listsValues.test(s.description ?? '');
+      })
+      .map(([name]) => `${tool.name}.${name}`));
+    expect(loose).toEqual([]);
+  });
+
   it('get_health_score and evaluate_policies answer from the run', async () => {
     // The same index the server and dashboard show for these findings (one formula, in the engine)
     const expected = scoreFindings(state.getAnalysisCache()!.findings).overall;

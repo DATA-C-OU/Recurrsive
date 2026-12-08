@@ -113,6 +113,22 @@ describe('several projects on one server', () => {
     expect(unknown.json()).toMatchObject({ code: 'UNKNOWN_PROJECT' });
   });
 
+  it('a project is named by its id or its slug in a path as in a query', async () => {
+    for (const path of ['', '/findings', '/opportunities']) {
+      const byId = await get(`/api/v1/projects/${A.id}${path}`);
+      const bySlug = await get(`/api/v1/projects/${A.slug}${path}`);
+      expect(byId.statusCode, path).toBe(200);
+      expect(bySlug.json(), path).toEqual(byId.json());
+    }
+    expect((await get(`/api/v1/projects/${A.slug}`)).json().data.id).toBe(A.id);
+    // An update by slug changes that project, and no other
+    const described = await app.inject({ method: 'PUT', url: `/api/v1/projects/${B.slug}`, headers: auth, payload: { description: 'Named by its slug.' } });
+    expect(described.statusCode, described.body).toBe(200);
+    expect(described.json().data).toMatchObject({ id: B.id, description: 'Named by its slug.' });
+    expect((await get(`/api/v1/projects/${A.id}`)).json().data.description).not.toBe('Named by its slug.');
+    expect((await get('/api/v1/projects/nope')).statusCode).toBe(404);
+  });
+
   it('names the project on every event, so dashboards and webhooks can tell them apart', () => {
     const started = events.filter((e) => e.type === 'analysis:complete').map((e) => e.project?.id);
     expect(started).toEqual(expect.arrayContaining([A.id, B.id]));

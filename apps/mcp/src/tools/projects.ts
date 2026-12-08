@@ -5,7 +5,7 @@
  * repository). Server-backed: needs RECURRSIVE_API_URL and credentials.
  *
  * - `list_projects` — every project with its language, frameworks and latest health score
- * - `get_project` — one project by ID
+ * - `get_project` — one project by ID or slug
  * - `compare_project_health` — projects ranked by their latest health score
  * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
  *
@@ -42,10 +42,10 @@ export function registerProjectTools(server: McpServer): void {
 
   server.tool(
     'get_project',
-    'Get one project registered on the Recurrsive server by its ID (from list_projects): repository, language, ' +
+    'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, ' +
     'frameworks, latest health score and last analysis time.',
     {
-      id: z.string().min(1).describe('Project ID, as returned by list_projects'),
+      id: z.string().min(1).describe('The project\'s ID or slug, as list_projects returns them'),
     },
     async ({ id }) => {
       try {

@@ -271,11 +271,16 @@ export class ServerState {
   }
 
   /**
-   * Check whether the server state has been initialized.
-   *
-   * @returns `true` if initialized with a project path.
+   * Whether an analysis of the project has completed in this session: what
+   * every local tool and resource reads. A project that was opened and whose
+   * analysis failed is not one (it would read as analysed, and empty).
    */
   isInitialized(): boolean {
+    return this.isOpen() && this.analysisCache !== null;
+  }
+
+  /** Whether a project is open: its graph exists, analysed yet or not. */
+  private isOpen(): boolean {
     return this.graphClient !== null && this.projectPath !== null;
   }
 
@@ -300,7 +305,7 @@ export class ServerState {
    * @throws {Error} If not initialized.
    */
   private assertInitialized(): void {
-    if (!this.isInitialized()) {
+    if (!this.isOpen()) {
       throw new Error(
         'Server not initialized. Run the "analyze_project" tool first ' +
         'with a project path to initialize the server.',
