@@ -233,6 +233,8 @@ export interface DangerousCallFact {
   signedIn?: boolean;
   /** For a privileged query: one of its arguments comes from the signed-in identity, tying its rows to that person. */
   scopedToUser?: boolean;
+  /** For a privileged query: its function (or one enclosing it) compares a value with the signed-in identity (a row's owner, a role), or made an earlier privileged query tied to the user. */
+  ownershipChecked?: boolean;
   snippet: string;
   loc: FactLocation;
 }

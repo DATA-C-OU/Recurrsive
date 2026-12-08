@@ -79,9 +79,57 @@ describe('request data in a query that bypasses row-level security', () => {
   it('records each query through the privileged client, once, with where its arguments come from', () => {
     expect(queries).toHaveLength(4); // the anon client's query is not one
     expect(at('signed in, rows not tied')).toMatchObject({ inputDerived: true, signedIn: true, scopedToUser: false });
+    expect(at('signed in, rows not tied')?.ownershipChecked).toBeUndefined(); // nothing before it ties the rows to the user
     expect(at('tied to the user')).toMatchObject({ inputDerived: true, signedIn: true, scopedToUser: true });
-    expect(at('merely carry')).toMatchObject({ inputDerived: true, scopedToUser: false });
+    expect(at('merely carry')).toMatchObject({ inputDerived: true, scopedToUser: false, ownershipChecked: true }); // after a query tied to the user
     expect(at('no sign-in')).toMatchObject({ inputDerived: true, signedIn: false, scopedToUser: false });
+    expect(at('no sign-in')?.ownershipChecked).toBeUndefined();
+  });
+});
+
+describe('an ownership check', () => {
+  // Found on re-reading what the rule flagged: a route that fetches a row by a request's id with the
+  // privileged client, then compares its owner with the signed-in user and refuses, was reported
+  const source = [
+    "import { createClient } from '@supabase/supabase-js'",
+    'declare function getServerProfile(): Promise<{ user_id: string; role: string }>',
+    'const admin = createClient(process.env.URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)',
+    'export async function POST(req: Request) {',
+    '  const profile = await getServerProfile()',
+    "  const fileId = (await req.formData()).get('file_id') as string",
+    "  const { data: file } = await admin.from('files').select('*').eq('id', fileId).single() // fetched, then its owner compared",
+    "  if (file.user_id !== profile.user_id) throw new Error('Unauthorized')",
+    "  await admin.from('files').update({ tokens: 1 }).eq('id', fileId) // after the comparison",
+    '  await Promise.all([1].map(async () => {',
+    "    await admin.from('file_items').delete().eq('file_id', fileId) // in a closure of the function that checks",
+    '  }))',
+    '}',
+    'export async function DELETE(req: Request) {',
+    '  const user = await getServerProfile()',
+    "  if (user.role !== 'admin') return new Response(null, { status: 403 })",
+    '  const { id } = await req.json()',
+    "  await admin.from('accounts').delete().eq('id', id) // a role decides",
+    '}',
+    'export async function PUT(req: Request) {',
+    '  const profile = await getServerProfile()',
+    '  const { fileId, text } = await req.json()',
+    "  if (profile.user_id) console.log('signed in')",
+    "  await admin.from('file_items').upsert({ file_id: fileId, text }) // signed in, but nothing compares or ties",
+    '}',
+  ].join('\n');
+  const queries = extract(source).dangerous.filter((d) => d.kind === 'privileged_query');
+  const at = (marker: string) => queries.find((q) => q.loc.line === lineOf(source, marker));
+
+  it('covers every privileged query of a function that compares with the signed-in identity, wherever the comparison stands', () => {
+    expect(at('fetched, then its owner compared')).toMatchObject({ inputDerived: true, scopedToUser: false, ownershipChecked: true });
+    expect(at('after the comparison')).toMatchObject({ ownershipChecked: true });
+    expect(at('in a closure of the function')).toMatchObject({ ownershipChecked: true });
+    expect(at('a role decides')).toMatchObject({ ownershipChecked: true });
+  });
+
+  it('is not a sign-in alone: a function that only asks who is signed in checks nothing about the rows', () => {
+    expect(at('signed in, but nothing compares')).toMatchObject({ inputDerived: true, signedIn: true, scopedToUser: false });
+    expect(at('signed in, but nothing compares')?.ownershipChecked).toBeUndefined();
   });
 });
 
