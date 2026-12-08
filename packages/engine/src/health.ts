@@ -56,6 +56,11 @@ export function maturityLevel(score: number): MaturityLevel {
   return score >= 80 ? 'optimizing' : score >= 60 ? 'managed' : score >= 40 ? 'defined' : score >= 20 ? 'developing' : 'initial';
 }
 
+/** The overall index a sum of severity points gives: the index's formula, in one place. */
+export function healthOfPoints(points: number): number {
+  return Math.round(100 * Math.exp(-points / 200));
+}
+
 /** Overall index and findings per dimension of a set of findings. */
 export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'category'>[]): { overall: number; counts: Record<string, number> } {
   let points = 0;
@@ -65,7 +70,7 @@ export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'cat
     const dim = CATEGORY_DIMENSION[f.category];
     if (dim) counts[dim] = (counts[dim] ?? 0) + 1;
   }
-  return { overall: Math.round(100 * Math.exp(-points / 200)), counts };
+  return { overall: healthOfPoints(points), counts };
 }
 
 /** One dimension of the index. Its score is null when none of its rules ran: not measured is not 100. */

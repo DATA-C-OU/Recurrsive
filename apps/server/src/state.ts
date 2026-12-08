@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, healthIndex, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, healthIndex, healthOfPoints, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -754,6 +754,7 @@ export class ServerState {
           ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
         },
         severityPoints: SEVERITY_HEALTH_POINTS,
+        indexOfPoints: healthOfPoints,
       },
       previousCache?.brief,
       requested,

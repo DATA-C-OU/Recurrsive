@@ -33,7 +33,7 @@ import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
-import { analyzeProject, describeCoverage, healthIndex, isConclusive, productionEstimators, readProductionMetrics, scoreFindings, severityGate, SEVERITY_HEALTH_POINTS } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, healthIndex, healthOfPoints, isConclusive, productionEstimators, readProductionMetrics, scoreFindings, severityGate, SEVERITY_HEALTH_POINTS } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
@@ -165,6 +165,7 @@ export function registerAnalyzeCommand(program: Command): void {
               ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
             },
             severityPoints: SEVERITY_HEALTH_POINTS,
+            indexOfPoints: healthOfPoints,
           },
           ...(previous.brief ? { previousBrief: previous.brief } : {}),
         },

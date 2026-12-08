@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import type { Finding, Opportunity, OpportunityStatus } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { briefInput, briefProject, briefStillStands, type BriefSource } from '../brief.js';
+import { healthOfPoints } from '@recurrsive/engine';
 
 function opp(id: string, rule: string, severity: Opportunity['severity'], locations: number, status: OpportunityStatus = 'proposed'): Opportunity {
   return {
@@ -41,6 +42,7 @@ function source(overrides: Partial<BriefSource> = {}): BriefSource {
     ],
     health: { overall: 90, previous: 88, dimensions: [{ dimension: 'security', score: 74 }, { dimension: 'ai', score: 82 }] },
     severityPoints: { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 },
+    indexOfPoints: healthOfPoints,
     ...overrides,
   };
 }
@@ -70,7 +72,14 @@ describe('what the brief is written from', () => {
     expect(open.map((o) => o.id)).toEqual([A, B]);
     expect(text).toContain('Health index (rule engine): 90 of 100; previous analysis 88.');
     expect(text).toContain('Total points: 19.5, from 6 findings.');
-    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority score [0-9.]+; effort 4 hours \(S\); 3 occurrences; health points 15; impact not quantified/);
+    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority score [0-9.]+; effort 4 hours \(S\); 3 occurrences; health points 15 \(index 98 without them\); impact not quantified/);
+    // What the brief is asked (what would move the index most) is computed by the engine, opportunity by opportunity:
+    // 19.5 points give 91, 4.5 without the SQL findings give 98, 15.5 without the two timeouts give 93
+    expect(healthOfPoints(19.5)).toBe(91);
+    expect(text).toMatch(/#2 \[22222222\] [^\n]*health points 4 \(index 93 without them\)/);
+    // An opportunity whose findings carry no points says so, and nothing about the index
+    const none = briefInput(source({ opportunities: [opp(A, 'dependency.version-drift', 'info', 2)], findings: [finding('dependency.version-drift', 'info')] })).text;
+    expect(none).toMatch(/health points 0; impact/);
     expect(text).toMatch(/#2 \[22222222\] ai\.llm-call-without-timeout/);
     expect(text).toContain('Decided opportunities: 1 rejected.');
     expect(text).not.toContain('docs.no-readme (1):'); // a decided one is counted, not described
@@ -115,6 +124,11 @@ describe('briefProject', () => {
     const failing = await briefProject(source(), new Model([invented, invented]));
     expect(failing.brief).toBeNull();
     expect(failing.error).toMatch(/figures not present in the input: 97/);
+    // The second try is told that a figure worked out from the ones given is not one of them
+    const told = new Model([invented, GOOD]);
+    expect((await briefProject(source(), told)).brief).not.toBeNull();
+    expect(told.sent[1]!.at(-1)!.content).toContain('figures not present in the input: 97. Answer again');
+    expect(told.sent[1]!.at(-1)!.content).toContain('one you worked out from them (a sum, a difference, a share) does not');
   });
 
   it('is reused while its input is unchanged, and stands only for the analysis it was written from', async () => {
