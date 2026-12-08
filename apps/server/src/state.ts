@@ -104,6 +104,21 @@ export interface AnalysisStatus {
 /** Runs a project's history keeps, the newest. */
 export const MAX_HISTORY_ENTRIES = 100;
 
+/** What one run of the shared pipeline returned. */
+type PipelineRun = Awaited<ReturnType<typeof analyzeProject>>;
+
+/** A run as it began: its id, and when (as a clock reading for its duration, and as the moment it is recorded under). */
+interface RunStart {
+  runId: string;
+  start: number;
+  startedAt: string;
+}
+
+/** Open opportunities of an analysis: closed ones (validated, rejected, archived) stay in it for history. */
+function openCount(cache: Pick<AnalysisCache, 'opportunities'>): number {
+  return cache.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
+}
+
 /** What the reasoning step of a run did: explanations, the debate on their verdicts, the brief. */
 export type ExplanationOutcome = ReasoningRecord;
 
@@ -603,278 +618,272 @@ export class ServerState {
       throw new Error('Analysis already in progress. Wait for the current run to complete.');
     }
     this._analysisLock = true;
-
-    // Request values win; otherwise the admin-configured defaults apply.
-    let defaults: AnalysisSettings;
     try {
-      defaults = await getAnalysisSettings();
-    } catch (err) {
+      // Request values win; otherwise the admin-configured defaults apply. (A failure here is the caller's: no run began.)
+      const defaults: AnalysisSettings = await getAnalysisSettings();
+      const analyzers = analyzerIds && analyzerIds.length > 0 ? analyzerIds : defaults.enabled_analyzers;
+      const reasoning = includeReasoning ?? defaults.enable_reasoning ?? false;
+
+      const started = this.announceStart(reasoning);
+      try {
+        // Each phase reads what the ones before it produced; nothing is visible as complete until all of it is stored
+        const previousCache = this.analysisCache ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!));
+        const production = await this.productionEvidence();
+        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.estimators);
+        await this.storeGraph(run);
+        const outcomes = await this.recordOutcomes(run, previousCache);
+        const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
+        const cache = this.cacheOf(run, read, outcomes.suppressedByRule, production.summary, started.start);
+        await this.storeRun(cache, run, started, reasoning, production.summary);
+        this.announceComplete(cache, started.runId);
+        return cache;
+      } catch (err) {
+        await this.recordFailure(started, reasoning, err);
+        throw err;
+      }
+    } finally {
+      // Always release the analysis lock
       this._analysisLock = false;
-      throw err;
     }
-    if (!analyzerIds || analyzerIds.length === 0) analyzerIds = defaults.enabled_analyzers;
-    includeReasoning = includeReasoning ?? defaults.enable_reasoning ?? false;
+  }
 
-    const runId = generateId();
-    const start = Date.now();
-    const startedAt = nowISO();
-
+  /** A run begins: its id and start, said to whoever watches. */
+  private announceStart(includeReasoning: boolean): RunStart {
+    const started: RunStart = { runId: generateId(), start: Date.now(), startedAt: nowISO() };
     this._analysisStatus = {
       phase: 'collecting',
       progress: 0,
       message: 'Starting data collection…',
-      startedAt,
+      startedAt: started.startedAt,
       completedAt: null,
       error: null,
     };
+    this.broadcast({ type: 'analysis:started', timestamp: started.startedAt, data: { runId: started.runId, includeReasoning } });
+    return started;
+  }
 
-    this.broadcast({
-      type: 'analysis:started',
-      timestamp: startedAt,
-      data: {
-        runId,
-        includeReasoning: includeReasoning ?? false,
+  /** Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal). */
+  private async productionEvidence(): Promise<{ summary?: ProductionRunSummary; estimators: ReturnType<typeof productionEstimators> }> {
+    if (!this.projectId) return { estimators: [] };
+    this.updateStatus('collecting', 5, 'Reading production metrics…');
+    const signals = await readProduction(this.projectId);
+    return signals ? { summary: summarizeRun(signals), estimators: productionEstimators(signals) } : { estimators: [] };
+  }
+
+  /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], estimators: ReturnType<typeof productionEstimators>): Promise<PipelineRun> {
+    const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
+    const ruleConfig = await getRuleConfig();
+    const run = await analyzeProject(this.projectPath!, {
+      estimators,
+      ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
+      disabledRules: ruleConfig.disabled,
+      ruleFeedback: ruleFeedback(previous),
+      onStage: (stage, detail) => {
+        const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
+        this.updateStatus(phase, progressOf[stage], detail);
+        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
       },
     });
-
-    try {
-      // ── Shared pipeline: facts → graph → analyzers → opportunities ──────
-      const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
-      const previousCache = this.analysisCache ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!));
-      const previous = previousCache?.opportunities ?? [];
-      const ruleConfig = await getRuleConfig();
-      // Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal)
-      let production: ProductionRunSummary | undefined;
-      let estimators: ReturnType<typeof productionEstimators> = [];
-      if (this.projectId) {
-        this.updateStatus('collecting', 5, 'Reading production metrics…');
-        const signals = await readProduction(this.projectId);
-        if (signals) {
-          production = summarizeRun(signals);
-          estimators = productionEstimators(signals);
-        }
-      }
-      const run = await analyzeProject(this.projectPath!, {
-        estimators,
-        ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
-        disabledRules: ruleConfig.disabled,
-        ruleFeedback: ruleFeedback(previous),
-        onStage: (stage, detail) => {
-          const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
-          this.updateStatus(phase, progressOf[stage], detail);
-          this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
-        },
-      });
-      for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
-      if (run.facts.stats.parseErrors.length > 0) {
-        logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
-      }
-      for (const finding of run.findings) {
-        this.broadcast({
-          type: 'analysis:finding',
-          timestamp: nowISO(),
-          data: { findingId: finding.id, title: finding.title, severity: finding.severity, category: finding.category, analyzer_id: finding.analyzer_id },
-        });
-      }
-
-      // ── Persist the knowledge graph (deterministic IDs: upsert + prune) ──
-      this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
-      await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
-
-      this.projectInfo = {
-        ...this.projectInfo!,
-        languages: Object.keys(run.facts.languages),
-        frameworks: run.facts.frameworks,
-        ai_providers: run.facts.aiProviders,
-      };
-      this.lastFacts = run.facts;
-
-      logger.info(
-        `Analysis: ${run.facts.stats.files} files, ${run.entities.length} entities, ${run.findings.length} findings, ` +
-        `${run.opportunities.length} opportunities (${run.analyzers.run.length} analyzers ran, ${run.analyzers.failed.length} failed)`,
-      );
-
-      const analysisResult = { findings: run.findings };
-      // Verify outcomes: carry decisions over, validate what was fixed, reopen regressions.
-      // Only rules that ran were checked, and suppressed locations are not fixes
-      const suppressedByRule: Record<string, number> = {};
-      for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
-      const reconciled = reconcileOpportunities(previous, run.opportunities, nowISO(), {
-        rulesRun: new Set(run.rulesRun),
-        suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
-      });
-      for (const outcome of reconciled.outcomes) {
-        if (outcome.kind === 'new') continue;
-        await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
-        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome } });
-      }
-      await store.trim('outcomes', 10_000);
-      const ranked = rankOpportunities(reconciled.opportunities);
-      const index = healthIndex(run.findings, run.coverage);
-      const { opportunities, brief } = await this.reason(
-        ranked,
-        run.facts,
-        {
-          project: run.facts.name,
-          findings: run.findings,
-          health: {
-            overall: index.overall,
-            dimensions: index.dimensions,
-            ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}),
-            ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
-          },
-          severityPoints: SEVERITY_HEALTH_POINTS,
-        },
-        previousCache?.brief,
-        includeReasoning ?? false,
-      );
-
-      // Seed the opportunity manager
-      this.opportunityManager = new OpportunityManager(opportunities);
-
-      const cache: AnalysisCache = {
-        findings: analysisResult.findings,
-        opportunities,
-        explanations: this.lastExplanation,
-        ...(brief ? { brief } : {}),
-        analyzedAt: nowISO(),
-        durationMs: Date.now() - start,
-        ...(run.facts.commit ? { commit: run.facts.commit } : {}),
-        stats: run.facts.stats,
-        coverage: run.coverage,
-        ...(production ? { production } : {}),
-        suppressions: {
-          applied: run.suppressions.applied,
-          unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
-          invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
-          byRule: suppressedByRule,
-        },
-      };
-      this.analysisCache = cache;
-
-      // Find the matching project in the store using our path-matching logic
-      // The project record for this repository; analyses started by URL or
-      // path register one, so every analysed repository appears in Projects.
-      const matchingProject = await upsertProjectForAnalysis({
-        repository: this.repositoryRef ?? this.projectPath!,
-        analysedPath: this.projectPath!,
-        name: this.projectInfo?.name ?? path.basename(this.projectPath!),
-        facts: run.facts,
-      });
-      this.projectId = matchingProject.id;
-
-      // Persist analysis cache to database so it survives restarts
-      await store.set('analysis_cache', this.projectPath!, cache);
-
-      const completedAt = nowISO();
-
-      const health = scoreFindings(cache.findings);
-      // Open opportunities: closed ones (validated, rejected, archived) stay in the cache for history
-      const openOpportunities = cache.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
-      this._analysisHistory.push({
-        id: runId,
-        startedAt,
-        completedAt,
-        durationMs: cache.durationMs,
-        findingCount: cache.findings.length,
-        opportunityCount: openOpportunities,
-        healthScore: health.overall,
-        dimensionCounts: health.counts,
-        project: this.projectPath!,
-        ...(production ? { production } : {}),
-        suppressed: run.suppressions.applied.length,
-        coverage: run.coverage,
-        explanations: this.lastExplanation,
-        includeReasoning: includeReasoning ?? false,
-        status: 'success',
-        error: null,
-      });
-
-      // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
-        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
-      }
-
-      // Persist history to disk
-      await saveHistory(this.projectPath!, this._analysisHistory);
-      if (matchingProject) {
-        try {
-          await saveHistory(matchingProject.id, this._analysisHistory);
-        } catch (err) {
-          logger.warn(`Could not save the history under the project id: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-
-
-      // Record the result on the project
-      try {
-        await store.set('projects', matchingProject.id, {
-          ...matchingProject,
-          healthScore: health.overall,
-          lastAnalysis: completedAt,
-          updatedAt: completedAt,
-        });
-      } catch (err) {
-        logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
-      }
-
-      // Complete only once everything is persisted, so a reader never sees a half-saved run
-      this.updateStatus('complete', 100, 'Analysis complete');
-      this._analysisStatus.completedAt = completedAt;
-      this.broadcast({
-        type: 'analysis:complete',
-        timestamp: completedAt,
-        data: {
-          runId,
-          durationMs: cache.durationMs,
-          findingCount: cache.findings.length,
-          opportunityCount: openOpportunities,
-        },
-      });
-
-      return cache;
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      this._analysisStatus = {
-        phase: 'error',
-        progress: 0,
-        message: `Analysis failed: ${errorMessage}`,
-        startedAt,
-        completedAt: nowISO(),
-        error: errorMessage,
-      };
-
-      this._analysisHistory.push({
-        id: runId,
-        startedAt,
-        completedAt: nowISO(),
-        durationMs: Date.now() - start,
-        findingCount: 0,
-        opportunityCount: 0,
-        includeReasoning: includeReasoning ?? false,
-        status: 'error',
-        error: errorMessage,
-      });
-
-      // Cap history at 100 entries to prevent unbounded growth
-      if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
-        this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
-      }
-
-      // Persist history to disk
-      await saveHistory(this.projectPath!, this._analysisHistory);
-      this.broadcast({
-        type: 'analysis:error',
-        timestamp: nowISO(),
-        data: { runId, error: errorMessage },
-      });
-
-      throw err;
-    } finally {
-      // Always release the analysis lock
-      this._analysisLock = false;
-
+    for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
+    if (run.facts.stats.parseErrors.length > 0) {
+      logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
     }
+    for (const finding of run.findings) {
+      this.broadcast({
+        type: 'analysis:finding',
+        timestamp: nowISO(),
+        data: { findingId: finding.id, title: finding.title, severity: finding.severity, category: finding.category, analyzer_id: finding.analyzer_id },
+      });
+    }
+    logger.info(
+      `Analysis: ${run.facts.stats.files} files, ${run.entities.length} entities, ${run.findings.length} findings, ` +
+      `${run.opportunities.length} opportunities (${run.analyzers.run.length} analyzers ran, ${run.analyzers.failed.length} failed)`,
+    );
+    return run;
+  }
+
+  /** The knowledge graph holds what the code holds now (deterministic IDs: upsert and prune), and the project says what it is made of. */
+  private async storeGraph(run: PipelineRun): Promise<void> {
+    this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
+    await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+    this.projectInfo = {
+      ...this.projectInfo!,
+      languages: Object.keys(run.facts.languages),
+      frameworks: run.facts.frameworks,
+      ai_providers: run.facts.aiProviders,
+    };
+    this.lastFacts = run.facts;
+  }
+
+  /**
+   * Verify outcomes against the previous run: decisions carry over, what was
+   * fixed is validated, regressions reopen. Only rules that ran were checked,
+   * and suppressed locations are not fixes. Each outcome goes to the ledger.
+   */
+  private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
+    const suppressedByRule: Record<string, number> = {};
+    for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+    const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), {
+      rulesRun: new Set(run.rulesRun),
+      suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
+    });
+    for (const outcome of reconciled.outcomes) {
+      if (outcome.kind === 'new') continue;
+      await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
+      this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome } });
+    }
+    await store.trim('outcomes', 10_000);
+    return { opportunities: rankOpportunities(reconciled.opportunities), suppressedByRule };
+  }
+
+  /** The model's reading of the ranked opportunities and its brief, when asked for; what it wrote before is kept while it still holds. */
+  private readOpportunities(run: PipelineRun, ranked: Opportunity[], previousCache: AnalysisCache | null | undefined, requested: boolean): Promise<{ opportunities: Opportunity[]; brief?: ProjectBrief }> {
+    const index = healthIndex(run.findings, run.coverage);
+    return this.reason(
+      ranked,
+      run.facts,
+      {
+        project: run.facts.name,
+        findings: run.findings,
+        health: {
+          overall: index.overall,
+          dimensions: index.dimensions,
+          ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}),
+          ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+        },
+        severityPoints: SEVERITY_HEALTH_POINTS,
+      },
+      previousCache?.brief,
+      requested,
+    );
+  }
+
+  /** What the run found and what was said of it, as it is served and stored. */
+  private cacheOf(
+    run: PipelineRun,
+    read: { opportunities: Opportunity[]; brief?: ProjectBrief },
+    suppressedByRule: Record<string, number>,
+    production: ProductionRunSummary | undefined,
+    start: number,
+  ): AnalysisCache {
+    return {
+      findings: run.findings,
+      opportunities: read.opportunities,
+      explanations: this.lastExplanation,
+      ...(read.brief ? { brief: read.brief } : {}),
+      analyzedAt: nowISO(),
+      durationMs: Date.now() - start,
+      ...(run.facts.commit ? { commit: run.facts.commit } : {}),
+      stats: run.facts.stats,
+      coverage: run.coverage,
+      ...(production ? { production } : {}),
+      suppressions: {
+        applied: run.suppressions.applied,
+        unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
+        invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
+        byRule: suppressedByRule,
+      },
+    };
+  }
+
+  /**
+   * Keep the run: in memory, in the store (so it survives a restart), on the
+   * project's record and in its history. A run is said to be complete only
+   * after all of it is stored, so a reader never sees a half-saved one.
+   */
+  private async storeRun(cache: AnalysisCache, run: PipelineRun, started: RunStart, includeReasoning: boolean, production: ProductionRunSummary | undefined): Promise<void> {
+    this.opportunityManager = new OpportunityManager(cache.opportunities);
+    this.analysisCache = cache;
+
+    // The project record for this repository; analyses started by URL or
+    // path register one, so every analysed repository appears in Projects.
+    const project = await upsertProjectForAnalysis({
+      repository: this.repositoryRef ?? this.projectPath!,
+      analysedPath: this.projectPath!,
+      name: this.projectInfo?.name ?? path.basename(this.projectPath!),
+      facts: run.facts,
+    });
+    this.projectId = project.id;
+    await store.set('analysis_cache', this.projectPath!, cache);
+
+    const completedAt = nowISO();
+    const health = scoreFindings(cache.findings);
+    await this.appendHistory({
+      id: started.runId,
+      startedAt: started.startedAt,
+      completedAt,
+      durationMs: cache.durationMs,
+      findingCount: cache.findings.length,
+      opportunityCount: openCount(cache),
+      healthScore: health.overall,
+      dimensionCounts: health.counts,
+      project: this.projectPath!,
+      ...(production ? { production } : {}),
+      suppressed: run.suppressions.applied.length,
+      coverage: run.coverage,
+      explanations: this.lastExplanation,
+      includeReasoning,
+      status: 'success',
+      error: null,
+    });
+    try {
+      await saveHistory(project.id, this._analysisHistory);
+    } catch (err) {
+      logger.warn(`Could not save the history under the project id: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // Record the result on the project
+    try {
+      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, updatedAt: completedAt });
+    } catch (err) {
+      logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    this.updateStatus('complete', 100, 'Analysis complete');
+    this._analysisStatus.completedAt = completedAt;
+  }
+
+  /** One more run in the project's history (the newest `MAX_HISTORY_ENTRIES` are kept), saved. */
+  private async appendHistory(entry: AnalysisHistoryEntry): Promise<void> {
+    this._analysisHistory.push(entry);
+    if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
+      this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
+    }
+    await saveHistory(this.projectPath!, this._analysisHistory);
+  }
+
+  /** The run is stored: say so, with what it found. */
+  private announceComplete(cache: AnalysisCache, runId: string): void {
+    this.broadcast({
+      type: 'analysis:complete',
+      timestamp: this._analysisStatus.completedAt ?? nowISO(),
+      data: { runId, durationMs: cache.durationMs, findingCount: cache.findings.length, opportunityCount: openCount(cache) },
+    });
+  }
+
+  /** A run that failed changes nothing but the status and the history, which say that it failed and why. */
+  private async recordFailure(started: RunStart, includeReasoning: boolean, err: unknown): Promise<void> {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    this._analysisStatus = {
+      phase: 'error',
+      progress: 0,
+      message: `Analysis failed: ${errorMessage}`,
+      startedAt: started.startedAt,
+      completedAt: nowISO(),
+      error: errorMessage,
+    };
+    await this.appendHistory({
+      id: started.runId,
+      startedAt: started.startedAt,
+      completedAt: nowISO(),
+      durationMs: Date.now() - started.start,
+      findingCount: 0,
+      opportunityCount: 0,
+      includeReasoning,
+      status: 'error',
+      error: errorMessage,
+    });
+    this.broadcast({ type: 'analysis:error', timestamp: nowISO(), data: { runId: started.runId, error: errorMessage } });
   }
 
   /**
