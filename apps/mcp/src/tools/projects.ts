@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
 import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate } from '../server-types.js';
 import { jsonResult } from './result.js';
+import { defineTool } from './define.js';
 
 /**
  * Register the project tools with the MCP server.
@@ -25,7 +26,8 @@ import { jsonResult } from './result.js';
  * @param server - The MCP server instance to register tools on.
  */
 export function registerProjectTools(server: McpServer): void {
-  server.tool(
+  defineTool(
+    server,
     'list_projects',
     'List the projects registered on the Recurrsive server (one per analysed repository), sorted by name, with each ' +
     'project\'s repository, detected language and frameworks, latest health score (null until it has been analysed) ' +
@@ -41,7 +43,9 @@ export function registerProjectTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_project',
     'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, ' +
     'frameworks, latest health score and last analysis time.',
@@ -58,7 +62,9 @@ export function registerProjectTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'compare_project_health',
     'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
     'not yet analysed come last with a null score), with the average over the analysed projects.',
@@ -78,7 +84,9 @@ export function registerProjectTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_analysis_brief',
     'Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server\'s only project): where ' +
     'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
@@ -96,7 +104,9 @@ export function registerProjectTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_gate',
     'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +

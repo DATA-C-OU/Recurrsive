@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { apiGet, apiErrorResult } from '../api.js';
 import type { RunChanges, Timeline, TimelineSnapshot } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
+import { defineTool } from './define.js';
 
 function runSummary(snapshot: TimelineSnapshot, run: number) {
   return {
@@ -77,7 +78,8 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
  * @param server - The MCP server instance.
  */
 export function registerTimelineTools(server: McpServer): void {
-  server.tool(
+  defineTool(
+    server,
     'get_timeline',
     'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
     'analysis (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
@@ -107,7 +109,9 @@ export function registerTimelineTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'compare_analysis_runs',
     'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +

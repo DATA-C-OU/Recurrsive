@@ -6,7 +6,7 @@
  * the dashboard downloads). Server-backed:
  * needs RECURRSIVE_API_URL and credentials.
  *
- * - `export_report` — the report as Markdown, JSON or SARIF 2.1.0
+ * - `export_report` — the whole report as Markdown or JSON, or its open opportunities as SARIF 2.1.0
  *
  * @packageDocumentation
  */
@@ -15,6 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGetText, apiErrorResult } from '../api.js';
 import { textResult } from './result.js';
+import { defineTool } from './define.js';
 
 /**
  * Register the export tools on the MCP server.
@@ -22,10 +23,12 @@ import { textResult } from './result.js';
  * @param server - The MCP server instance.
  */
 export function registerExportTools(server: McpServer): void {
-  server.tool(
+  defineTool(
+    server,
     'export_report',
-    'Get the report the Recurrsive server generates for the project RECURRSIVE_PROJECT names (or its only project): its opportunities ' +
-    'with evidence, as Markdown (for reading), JSON (for processing) or SARIF 2.1.0 (for code-scanning tools).',
+    'Get the report the Recurrsive server generates for the project RECURRSIVE_PROJECT names (or its only project): its health, ' +
+    'whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON ' +
+    '(for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.',
     {
       format: z.enum(['markdown', 'json', 'sarif']).describe('Report format'),
     },

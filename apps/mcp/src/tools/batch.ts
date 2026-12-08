@@ -14,6 +14,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGet, apiPost, apiErrorResult } from '../api.js';
 import { jsonResult } from './result.js';
+import { defineTool } from './define.js';
 
 /**
  * Register the batch analysis tools on the MCP server.
@@ -21,7 +22,8 @@ import { jsonResult } from './result.js';
  * @param server - The MCP server instance.
  */
 export function registerBatchTools(server: McpServer): void {
-  server.tool(
+  defineTool(
+    server,
     'start_batch_analysis',
     'Start a batch analysis on the Recurrsive server: up to 10 projects analysed one after another. Each entry ' +
     'names a project on the server (its slug or ID), a git URL, or a directory on the server\'s own file system ' +
@@ -45,7 +47,9 @@ export function registerBatchTools(server: McpServer): void {
     },
   );
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_batch_status',
     'Get a batch analysis from the Recurrsive server: its status (pending, running, completed, partial or failed) ' +
     'and for each entry: what was asked for, the project it is on the server, its status, start and end times, ' +

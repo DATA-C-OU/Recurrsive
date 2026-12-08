@@ -33,6 +33,7 @@ import { buildReport, debateLine, debateRoundLines, labelledStatements, problemS
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
+import { defineTool } from './define.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -147,7 +148,9 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   // ── analyze_project ────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'analyze_project',
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
@@ -250,7 +253,9 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   // ── get_opportunities ──────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_opportunities',
     'Get prioritized improvement opportunities from the most recent analysis. ' +
     'Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ ' +
@@ -313,7 +318,9 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   // ── get_opportunity_detail ─────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_opportunity_detail',
     'Get the full detail of a specific opportunity including evidence, ' +
     'impact assessment, validation plan, and rollback plan.',
@@ -556,7 +563,9 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   // ── query_graph ────────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'query_graph',
     'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
     'dependency, pipeline, infrastructure_resource) lists those entities with their relationships; any other text ' +
@@ -668,7 +677,9 @@ export function registerAnalyzeTools(server: McpServer): void {
 
   // ── get_health_score ───────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_health_score',
     'Get the overall health score and per-dimension maturity assessment ' +
     'for the analyzed project. Returns a score from 0–100 with dimension ' +

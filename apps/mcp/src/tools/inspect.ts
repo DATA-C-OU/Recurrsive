@@ -22,6 +22,7 @@ import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, SEVERITY_W
 import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
+import { defineTool } from './define.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -131,7 +132,9 @@ function formatRelationship(rel: Relationship): string {
 export function registerInspectTools(server: McpServer): void {
   // ── list_findings ──────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'list_findings',
     'List analysis findings from the most recent analysis run. ' +
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
@@ -203,7 +206,9 @@ export function registerInspectTools(server: McpServer): void {
 
   // ── get_entity ─────────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'get_entity',
     'Get the full details of a specific entity from the knowledge graph, ' +
     'including its properties, source location, and related entities ' +
@@ -274,7 +279,9 @@ export function registerInspectTools(server: McpServer): void {
 
   // ── trace_dependency ───────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'trace_dependency',
     'Trace the dependency chain from a source entity, following depends_on, ' +
     'imports, and references edges. Optionally checks if a specific target ' +
@@ -373,7 +380,9 @@ export function registerInspectTools(server: McpServer): void {
 
   // ── explain_entity ─────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'explain_entity',
     'Use the LLM to explain what an entity does based on its knowledge ' +
     'graph context. Builds a context prompt from the entity\'s properties, ' +
@@ -517,7 +526,9 @@ export function registerInspectTools(server: McpServer): void {
 
   // ── analyze_impact ─────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'analyze_impact',
     'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
     'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
@@ -626,7 +637,9 @@ ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
 
   // ── search_graph ─────────────────────────────────────────────────────
 
-  server.tool(
+  defineTool(
+
+    server,
     'search_graph',
     'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name that is the query, then names holding more of its terms, names that begin with it, shorter names; matches in a path or a description come last.',
     {
