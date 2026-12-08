@@ -40,6 +40,38 @@ export function isGitUrl(repository: string): boolean {
   return /^(https?|ssh|git):\/\//i.test(repository) || /^git@/.test(repository);
 }
 
+/**
+ * Why a git URL cannot be cloned, or null. The one definition every entry
+ * point uses: https (http where the deployment allows it), a host, a
+ * repository path, no credentials, nothing else. A string that only looks
+ * like a URL (`https:/host/../../data`, which a URL parser reads as
+ * https://host/data) is refused, never taken for a local path.
+ */
+export function gitUrlProblem(gitUrl: string): string | null {
+  if (/[\x00-\x20\x7f]/.test(gitUrl)) return 'contains spaces or control characters';
+  const http = process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true';
+  if (!(http ? /^https?:\/\/[^/]/i : /^https:\/\/[^/]/i).test(gitUrl)) return `is not an ${http ? 'http(s)' : 'https'}:// URL`;
+  let url: URL;
+  try {
+    url = new URL(gitUrl);
+  } catch {
+    return 'is not a URL';
+  }
+  if (url.username || url.password) return 'holds credentials: remove them; an admin can add a read-only token for its host under Settings → Repository access';
+  if (url.pathname === '/' || url.pathname === '') return 'names no repository';
+  return null;
+}
+
+/**
+ * Why a project's repository cannot be used, or null: one with a scheme is a
+ * URL and must be one git can clone; only a plain path is a local directory
+ * (checked against the allowed roots when it is analysed).
+ */
+export function repositoryProblem(repository: string): string | null {
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.test(repository) && !/^[a-z]:[\\/]/i.test(repository); // not a Windows drive
+  return scheme || isGitUrl(repository) ? gitUrlProblem(repository) : null;
+}
+
 /** A branch name git accepts and that cannot be read as an option. */
 export function isValidBranch(branch: string): boolean {
   return /^[A-Za-z0-9._/-]{1,200}$/.test(branch) && !branch.startsWith('-') && !branch.includes('..')

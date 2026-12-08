@@ -59,7 +59,7 @@ describe('private repositories', () => {
   it('refuses credentials embedded in the URL', async () => {
     const r = await analyze(`https://x-access-token:${TOKEN}@${host}/app.git`);
     expect(r.status).not.toBe(202);
-    expect(r.message).toMatch(/Remove the credentials/);
+    expect(r.message).toMatch(/holds credentials: remove them; an admin can add a read-only token/);
     expect(JSON.stringify(await store.all('projects'))).not.toContain(TOKEN);
   });
 
