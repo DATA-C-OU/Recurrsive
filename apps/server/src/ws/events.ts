@@ -10,17 +10,26 @@
  * each one still is (the session or API key the socket was opened with, and
  * the account behind it) and closes the sockets of those who are not, so
  * signing out, a revoked session or a disabled account ends the stream too.
+ *
+ * Each open socket holds memory and is written to on every event, so their
+ * number is bounded: RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT per account (default
+ * 20: a person's tabs, a script or two) and RECURRSIVE_MAX_SOCKETS on the
+ * server (default 1000). One more is closed at once with code 4029 and a
+ * reason saying which limit; the others are untouched.
  */
 
 import type { WebSocket } from '@fastify/websocket';
 import { createLogger, nowISO } from '@recurrsive/core';
 import type { WSEvent } from '../state.js';
 import { principalIsCurrent, type SocketPrincipal } from './tickets.js';
+import { limit } from '../config/limits.js';
 
 const logger = createLogger({ context: { component: 'server:ws' } });
 
 /** Close code for "not signed in (any more)": a client must not reconnect with what it has. */
 export const CLOSE_UNAUTHENTICATED = 4001;
+/** Close code for "too many connections" (as HTTP 429): one of the limits on open sockets is reached. */
+export const CLOSE_TOO_MANY = 4029;
 
 /** The first message on a socket: the stream is open and events follow as they happen. */
 export interface ConnectedMessage {
@@ -49,8 +58,32 @@ export function setHeartbeatMs(ms: number): void {
   }
 }
 
-/** Add a listener whose ticket was accepted. */
-export function registerClient(socket: WebSocket, principal: SocketPrincipal): void {
+/**
+ * Why one more socket for this account may not open, or null when it may:
+ * the server's limit, then the account's.
+ */
+export function admissionRefusal(principal: SocketPrincipal): string | null {
+  const max = limit('maxSockets');
+  if (listeners.size >= max) return `The server has ${max} event stream${max === 1 ? '' : 's'} open, its limit (RECURRSIVE_MAX_SOCKETS); try again later`;
+  const perAccount = limit('maxSocketsPerAccount');
+  let mine = 0;
+  for (const l of listeners.values()) if (l.principal.userId === principal.userId) mine++;
+  if (mine >= perAccount) return `This account has ${perAccount} event stream${perAccount === 1 ? '' : 's'} open, its limit (RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT); close one first`;
+  return null;
+}
+
+/**
+ * Add a listener whose ticket was accepted, unless a limit on open sockets
+ * is reached: the socket is then closed with {@link CLOSE_TOO_MANY} and the
+ * reason. Returns whether it was added.
+ */
+export function registerClient(socket: WebSocket, principal: SocketPrincipal): boolean {
+  const refusal = admissionRefusal(principal);
+  if (refusal) {
+    logger.warn(`Event stream refused for ${principal.userId}: ${refusal}`);
+    socket.close(CLOSE_TOO_MANY, refusal);
+    return false;
+  }
   listeners.set(socket, { principal, alive: true });
   if (listeners.size === 1) startHeartbeat();
   logger.info(`Event stream opened for ${principal.userId} (listeners: ${listeners.size})`);
@@ -67,6 +100,7 @@ export function registerClient(socket: WebSocket, principal: SocketPrincipal): v
     logger.warn(`Event stream error: ${err.message}`);
     remove(socket);
   });
+  return true;
 }
 
 /** Send an event to every listener. */

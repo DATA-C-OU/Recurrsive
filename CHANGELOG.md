@@ -365,6 +365,11 @@ they remain in the git history.
   route's 500 now names what failed and the request id, the detail logged,
   and a guard test refuses a caught error in any 5xx body.
 
+- The event stream accepted any number of connections. It holds at most
+  `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` per account (default 20) and
+  `RECURRSIVE_MAX_SOCKETS` in all (default 1,000); one more is closed with
+  code 4029 and a reason naming the limit.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

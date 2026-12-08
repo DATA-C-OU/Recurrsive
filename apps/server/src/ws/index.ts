@@ -10,7 +10,9 @@
  * Messages are JSON, server to client only: first `{ type: "connected" }`,
  * then each event as it happens (`analysis:started`, `analysis:progress`,
  * `analysis:finding`, `analysis:complete`, `analysis:error`,
- * `opportunity:updated`), with the project it is about.
+ * `opportunity:updated`), with the project it is about. A socket beyond the
+ * limits on open streams (per account, and on the server) is closed with
+ * code 4029 and a reason naming the limit.
  */
 
 import type { FastifyInstance } from 'fastify';
