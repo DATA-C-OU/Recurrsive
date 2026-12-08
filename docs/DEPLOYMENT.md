@@ -74,10 +74,13 @@ node scripts/deployed.mjs --server https://api.example.com --dashboard https://a
 ```
 
 It prints the commit each service reports beside the expected one, and exits
-with 1 when one differs, does not answer, or does not report. `--wait` asks
-again until they match or the seconds are up: a process that has restarted is
-not yet the build that was asked for, and the three services build
-separately.
+with 1 when one is behind, does not answer, or does not report. A service is
+up to date when it runs that commit, or an earlier one since which nothing it
+is built from has changed: a merge of documents, or of another service's
+code, needs no deploy of this one, and the command says so. `--wait` asks
+again until they are up to date or the seconds are up: a process that has
+restarted is not yet the build that was asked for, and the three services
+build separately.
 
 ## Behind a CDN (Cloudflare)
 
