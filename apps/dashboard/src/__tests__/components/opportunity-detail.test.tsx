@@ -46,6 +46,22 @@ describe('OpportunityDetail', () => {
     expect(screen.getAllByRole('list', { name: 'Commits counted' })).toHaveLength(1);
   });
 
+  it('shows the problem as its statements: one paragraph for one, a list for several', () => {
+    const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ problem: 'src/a.ts has 1,700 lines.' })} />);
+    const one = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    expect(within(one).getByText('src/a.ts has 1,700 lines.').tagName).toBe('P');
+    expect(within(one).queryByRole('list')).toBeNull();
+    unmount();
+
+    render(<OpportunityDetail opportunity={makeOpportunity({ problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' })} />);
+    const several = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    expect(within(several).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '`a` is exported from src/a.ts, and no product code uses it.',
+      '`b` and `c` are exported from src/b.ts, and no product code uses them.',
+      '…and 3 more.',
+    ]);
+  });
+
   it('says the impact is not quantified and lists the missing data', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     const block = screen.getByTestId('impact-not-quantified');

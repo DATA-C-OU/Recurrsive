@@ -29,7 +29,7 @@ import {
   EntityTypeSchema, evidenceLines, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { buildReport, debateLine, debateRoundLines, readingLine, reasoningLines } from '@recurrsive/presentation';
+import { buildReport, debateLine, debateRoundLines, labelledStatements, problemStatements, readingLine, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
 
@@ -55,7 +55,7 @@ function formatOpportunitySummary(opp: Opportunity): string {
     `- **Effort:** ${opp.effort.t_shirt}`,
     `- **Risk Level:** ${opp.risk.level}`,
     '',
-    `**Problem:** ${opp.problem}`,
+    ...labelledStatements('Problem', opp.problem),
     '',
     `**Recommendation:** ${opp.recommendation}`,
     '',
@@ -402,7 +402,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
           '## Problem',
           '',
-          opp.problem,
+          ...(problemStatements(opp.problem).length > 1 ? problemStatements(opp.problem).map((s) => `- ${s}`) : [opp.problem]),
           '',
           '## Recommendation',
           '',

@@ -63,6 +63,15 @@ describe('local tools on a real analysis', () => {
     expect(detail.isError).toBe(false);
     expect(detail.text).toContain(`**ID:** ${id}`);
     expect(detail.text).toContain('## Evidence');
+
+    // A problem of several statements (one per finding) is a list, in the detail and in the list of opportunities
+    const run = await analyzeProject(dir);
+    const several = run.opportunities.find((o) => o.problem.includes('\n'))!;
+    const bullets = several.problem.split('\n').map((s) => `- ${s}`).join('\n');
+    expect((await callTool('get_opportunity_detail', { id: several.id })).text).toContain(`## Problem\n\n${bullets}\n`);
+    expect((await callTool('get_opportunities', { top_n: run.opportunities.length })).text).toContain(`**Problem:**\n\n${bullets}\n`);
+    const one = run.opportunities.find((o) => !o.problem.includes('\n'))!;
+    expect((await callTool('get_opportunity_detail', { id: one.id })).text).toContain(`## Problem\n\n${one.problem}\n`);
   });
 
   it('list_findings, query_graph and search_graph read the run\'s findings and graph', async () => {

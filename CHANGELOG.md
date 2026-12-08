@@ -167,6 +167,10 @@ they remain in the git history.
   and `createReadOnlyGraphClient`, which returned the same writable client.
   Every name a package README lists as an export is now held to the
   package's real exports by a test.
+- An opportunity's problem is shown as what it is, one statement per
+  finding: a list on its page in the dashboard, in the HTML and Markdown
+  reports, in the CLI's detail and in the MCP tools, where the statements
+  had been run together into one paragraph.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

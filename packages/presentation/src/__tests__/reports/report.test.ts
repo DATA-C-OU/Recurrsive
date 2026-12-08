@@ -9,7 +9,7 @@ import { OpportunitySchema, type Opportunity } from '@recurrsive/core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
-import { debateRoundLines, debateSummary, healthLine, priorityLine } from '../../reports/wording.js';
+import { debateRoundLines, debateSummary, healthLine, labelledStatements, priorityLine, problemStatements } from '../../reports/wording.js';
 
 const FIXTURE = resolve(__dirname, '../../../../engine/src/__tests__/fixtures/sample-app');
 let run: AnalysisRun;
@@ -98,7 +98,7 @@ describe('the report of an analysis', () => {
       'Closed, not listed: 1 validated, 1 rejected.',
       `Open opportunities (${report.opportunities.open.length})`,
       'https://example.test/sample-app.git · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z',
-      ...report.opportunities.open.flatMap((o) => [priorityLine(o), o.problem, o.recommendation]),
+      ...report.opportunities.open.flatMap((o) => [priorityLine(o), ...problemStatements(o.problem), o.recommendation]),
     ];
     for (const s of sentences) {
       expect(md, s).toContain(s);
@@ -107,6 +107,26 @@ describe('the report of an analysis', () => {
     for (const d of report.health.dimensions) {
       expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
     }
+  });
+
+  it('shows a problem as its statements: one beside its label, several as a list, in Markdown and HTML', () => {
+    const [first, second, ...rest] = run.opportunities;
+    const opportunities = [
+      { ...first!, problem: 'src/a.ts has 1,700 lines.' },
+      { ...second!, problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' },
+      ...rest,
+    ];
+    const md = generateReport(input(run, { opportunities }), 'markdown');
+    const page = generateReport(input(run, { opportunities }), 'html');
+    expect(md).toContain('**Problem:** src/a.ts has 1,700 lines.');
+    expect(md).toContain('**Problem:**\n\n- `a` is exported from src/a.ts, and no product code uses it.\n- `b` and `c` are exported from src/b.ts, and no product code uses them.\n- …and 3 more.\n');
+    expect(page).toContain('<p><span class="label">Problem:</span> src/a.ts has 1,700 lines.</p>');
+    expect(page).toContain('<p><span class="label">Problem:</span></p>\n<ul><li>`a` is exported from src/a.ts, and no product code uses it.</li><li>`b` and `c` are exported from src/b.ts, and no product code uses them.</li><li>…and 3 more.</li></ul>');
+    // The statements themselves: lines of the problem, blank ones dropped
+    expect(problemStatements('one\n\n  two  \n')).toEqual(['one', 'two']);
+    expect(labelledStatements('Problem', '')).toEqual(['**Problem:** ']);
+    // Every real opportunity of the analysis: each statement its finding wrote is in both formats
+    for (const o of buildReport(input(run)).opportunities.open) expect(problemStatements(o.problem).length).toBeGreaterThan(0);
   });
 
   it('says what was not measured, in every format, when not every rule ran', () => {

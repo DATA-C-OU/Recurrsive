@@ -76,6 +76,21 @@ function Block({ title, children, className }: { title: string; children: React.
   );
 }
 
+/**
+ * A text the server writes as one statement per line (an opportunity's
+ * problem: a finding each, then how many more): one paragraph when it is one
+ * statement, a list when it is several.
+ */
+function Statements({ text }: { text: string }) {
+  const statements = text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  if (statements.length <= 1) return <p className="text-sm text-text-primary">{statements[0] ?? ''}</p>;
+  return (
+    <ul className="list-disc space-y-2 pl-5 text-sm text-text-primary marker:text-text-secondary">
+      {statements.map((statement, i) => <li key={i} className="break-words">{statement}</li>)}
+    </ul>
+  );
+}
+
 export function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
   const impact = opportunity.expected_impact;
   const q = impact.quantification;
@@ -506,7 +521,7 @@ export default function OpportunityDetail({
 
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="Problem">
-          <p className="text-sm text-text-primary">{o.problem}</p>
+          <Statements text={o.problem} />
         </Block>
         <Block title="Recommendation">
           <p className="text-sm text-text-primary">{o.recommendation}</p>

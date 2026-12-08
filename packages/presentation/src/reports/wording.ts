@@ -10,6 +10,22 @@ import { priorityFormula } from '@recurrsive/opportunities';
 import type { FindingDebate, FindingReading, FindingVerdict } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 
+/**
+ * The statements of an opportunity's problem. An opportunity gathers the
+ * findings of one rule and says one statement per line: a finding each,
+ * then how many more there are. Every surface shows them as what they are,
+ * one statement, or a list of several, never run together.
+ */
+export function problemStatements(problem: string): string[] {
+  return problem.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+}
+
+/** A labelled text in Markdown: beside its label when it is one statement, a list under the label when it is several. */
+export function labelledStatements(label: string, text: string): string[] {
+  const statements = problemStatements(text);
+  return statements.length <= 1 ? [`**${label}:** ${statements[0] ?? ''}`] : [`**${label}:**`, '', ...statements.map((s) => `- ${s}`)];
+}
+
 /** "owner/repo · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z" */
 export function projectLine(report: AnalysisReport): string {
   const p = report.project;
