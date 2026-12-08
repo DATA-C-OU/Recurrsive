@@ -99,7 +99,11 @@ is `generated`, whatever its name.
   `feat:`, `docs:` or `chore:`), counted per file; how many people
   work on the repository regularly; and of each file, the share of its
   changes one person made and when that person last committed. Automated
-  accounts (dependabot, renovate, any `[bot]`) are changes, never people.
+  accounts are changes, never people: bots (dependabot, renovate, any
+  `[bot]`) and coding agents, which commit from an address nobody reads
+  (`noreply@…`); an account is automated under every address its name
+  commits from, and each file's history says how many of its commits
+  automation made.
   Each commit read is kept as its abbreviated id, its time, its subject and
   whether it was read as a fix (`HistoryFact.commits`; a file's `changes`
   and a pair's `shared` index it), so a finding made from the history carries

@@ -364,6 +364,20 @@ they remain in the git history.
 
 ### Fixed
 
+- History: a coding agent is not a person. An account whose address nobody
+  reads (`noreply@…`), which is what coding agents commit from, was counted as
+  an author, so "code only one person changes" could name an agent as that
+  person and a hotspot count it among a file's authors. Such an account is now
+  automated, under every address its name commits from (GitHub's privacy
+  addresses stay a person's); a file's history says how many of its commits
+  automation made, and a hotspot says who made its changes.
+- Import cycles: a tangle of modules was described by its members in name
+  order joined by arrows, which reads as a path that may not exist. It is now
+  described by its shortest cycle, every arrow an import, and its evidence
+  leads with those imports.
+- Sequential awaits: a connection is one whether a variable or a property
+  holds it (`ctx.db.insert(…)`, `save(ctx.db, row)`), and a list written out
+  in a loop is one however it is typed (`[a, b] as const`).
 - MCP: a filter outside its vocabulary was silently ignored (`get_opportunities`
   with a severity that does not exist returned everything; `list_findings`,
   `query_graph` and `search_graph` likewise). The vocabulary is now each

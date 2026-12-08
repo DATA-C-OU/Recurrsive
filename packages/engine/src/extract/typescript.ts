@@ -856,8 +856,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
    */
   const awaitInLoop = (node: ts.ForStatement | ts.ForOfStatement | ts.ForInStatement): void => {
     const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
-    const fewItems = ts.isForOfStatement(node) && ts.isArrayLiteralExpression(node.expression) && node.expression.elements.length <= 3
-      && !node.expression.elements.some(ts.isSpreadElement);
+    // a list written out in the loop, however it is typed (`[a, b] as const`)
+    const listed = ts.isForOfStatement(node) ? unwrap(node.expression) : undefined;
+    const fewItems = !!listed && ts.isArrayLiteralExpression(listed) && listed.elements.length <= 3 && !listed.elements.some(ts.isSpreadElement);
     if (forAwait || fewItems || !containsAwait(node.statement) || !iterationsIndependent(node)) return;
     out.performance.push({ kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node), ...enclosing() });
   };

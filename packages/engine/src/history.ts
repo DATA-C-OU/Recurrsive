@@ -49,7 +49,7 @@ interface Commit {
   /** The first ten characters of its id. */
   id: string;
   time: number;
-  /** The author's email in lower case, or '' for an automated account (a bot is not someone who knows the code). */
+  /** The author's email in lower case, or '' for an automated account (a bot or a coding agent is not someone who knows the code). */
   author: string;
   /** Its subject line, as it may be shown: no credential, no e-mail address. */
   subject: string;
@@ -82,14 +82,22 @@ const NOT_CORRECTIVE = /^(feat|feature|perf|docs?|style|chore|test|tests|ci|buil
  */
 const CORRECTIVE = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b|\b(fix(es|ed|ing)?|bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
 
+/** An address nobody reads: `noreply@`, `no-reply@`, `donotreply@`, with or without a tag after it. */
+const NO_REPLY = /^(no-?reply|do-?not-?reply)([+._-][^@]*)?@/i;
+
 /**
- * An automated account, by its email: GitHub's app accounts
- * (`123+dependabot[bot]@users.noreply.github.com`), and the addresses update
- * bots commit from. Their commits are changes like any other; they are not
- * people who know the code.
+ * An automated account, by the address and the name it commits with: GitHub's
+ * app accounts (`123+dependabot[bot]@users.noreply.github.com`), the addresses
+ * update bots commit from, and an address nobody reads (`noreply@…`), which is
+ * what coding agents commit from. GitHub's privacy addresses
+ * (`123+ana@users.noreply.github.com`) are a person's: there the domain says
+ * no-reply, the account does not. Their commits are changes like any other;
+ * they are not people who know the code.
  */
-export function isBot(email: string): boolean {
-  return /\[bot\]@|(^|[.+_-])bot@|^(renovate|dependabot|github-actions|greenkeeper|snyk-bot|semantic-release-bot)\b/i.test(email);
+export function isAutomated(email: string, name = ''): boolean {
+  return /\[bot\]$/i.test(name.trim())
+    || /\[bot\]@|(^|[.+_-])bot@|^(renovate|dependabot|github-actions|greenkeeper|snyk-bot|semantic-release-bot)\b/i.test(email)
+    || NO_REPLY.test(email);
 }
 
 /** Whether a commit subject says the commit repairs something. */
@@ -102,13 +110,20 @@ export function isFix(subject: string): boolean {
 const git = async (root: string, args: string[]): Promise<string> =>
   (await exec('git', ['-C', root, '-c', 'core.quotePath=false', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout;
 
-/** Parse `git log --format=%x1e%H%x1f%ct%x1f%aE%x1f%s --name-status`. */
+/**
+ * Parse `git log --format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN --name-status`.
+ *
+ * An account is one identity under every address it commits from: a name that
+ * commits from an automated address is automated from its other addresses too
+ * (an agent that commits as `noreply@…` in one place and from a plain address
+ * in another is one agent, not an agent and a person).
+ */
 export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): Commit[] {
-  const commits: Commit[] = [];
+  const read: Array<Omit<Commit, 'author'> & { email: string; name: string }> = [];
   for (const block of text.split('\x1e')) {
     if (!block.trim()) continue;
     const [header = '', ...lines] = block.split('\n');
-    const [hash = '', time = '0', author = '', subject = ''] = header.split('\x1f');
+    const [hash = '', time = '0', email = '', subject = '', name = ''] = header.split('\x1f');
     if (skip.has(hash)) continue;
     const changes: Commit['changes'] = [];
     for (const line of lines) {
@@ -118,12 +133,15 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
       if (/^[RC]/.test(status) && second) changes.push({ status: status[0]!, path: second, from: first });
       else changes.push({ status: status[0]!, path: first });
     }
-    commits.push({ id: hash.slice(0, 10), time: Number(time), author: isBot(author) ? '' : author.toLowerCase(), subject: shownSubject(subject), fix: isFix(subject), changes });
+    read.push({ id: hash.slice(0, 10), time: Number(time), email, name: name.trim(), subject: shownSubject(subject), fix: isFix(subject), changes });
   }
-  return commits;
+  const automatedNames = new Set(read.filter((c) => c.name && isAutomated(c.email, c.name)).map((c) => c.name));
+  return read.map(({ email, name, ...commit }) => ({
+    ...commit,
+    author: isAutomated(email, name) || automatedNames.has(name) ? '' : email.toLowerCase(),
+  }));
 }
 
-/** What the walk through the commits counts for one file. */
 interface FileTally { changes: number[]; fixes: number; authors: Map<string, number>; last: number; added?: number }
 
 /**
@@ -203,6 +221,7 @@ function fileHistories(tally: HistoryTally): Record<string, FileHistory> {
       commits: f.changes.length,
       changes: f.changes,
       authors: f.authors.size,
+      automatedCommits: f.changes.length - byPeople,
       mainAuthorShare: byPeople === 0 ? 0 : Math.round((mainCommits / byPeople) * 100) / 100,
       mainAuthorLastActive: isoOf(tally.lastActive.get(mainAuthor) ?? f.last),
       fixes: f.fixes,
@@ -273,7 +292,7 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     'log', '--no-merges', '-M100%', `--max-count=${maxCommits}`, `--since=${since}`,
     // The analysed directory's own history, its paths as the analysis names them: a package of a larger
     // repository reads the commits that touched it, never the whole repository's
-    '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s', '--name-status', '--relative', 'HEAD', '--', '.',
+    '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN', '--name-status', '--relative', 'HEAD', '--', '.',
   ]);
   const commits = parseLog(log, boundary);
   const untracked = (await git(root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter((p) => p && present.has(p)).sort();
