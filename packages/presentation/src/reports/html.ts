@@ -127,7 +127,7 @@ function opportunity(o: ReportOpportunity): string {
   const [summary, ...detail] = impactLines(o);
   parts.push(`<p><span class="label">Impact:</span> ${esc(summary)}${detail.map((d) => `<br>${esc(d)}`).join('')}</p>`);
   parts.push(`<p><span class="label">Effort:</span> ${esc(effortLine(o))}</p>`);
-  if (o.evidence.length > 0) parts.push(`<p class="label">Evidence</p><ul>${o.evidence.map((e) => `<li><em>${esc(e.type)}</em>: ${esc(e.description)}</li>`).join('')}</ul>`);
+  if (o.evidence.length > 0) parts.push(`<p class="label">Evidence</p><ul>${o.evidence.map((e) => `<li><em>${esc(e.type)}</em>: ${esc(e.description)}${e.commits ? `<ul>${e.commits.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`);
   if (o.validation.length > 0) parts.push(`<p class="label">Done when</p><ul>${o.validation.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`);
   const e = o.explanation;
   if (e) {

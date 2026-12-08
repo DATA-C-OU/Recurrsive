@@ -345,6 +345,32 @@ describe('dependency.unused-runtime-dependency', () => {
   });
 });
 
+/**
+ * A history whose commit list agrees with each file's counts, as the engine
+ * reads it: every file gets commits of its own, its first `fixes` of them
+ * read as fixes.
+ */
+type Counts = Omit<NonNullable<ProjectFacts['history']>['files'][string], 'changes'>;
+function historyWith(
+  window: NonNullable<ProjectFacts['history']>['window'],
+  files: Record<string, Counts>,
+  more: Partial<Omit<NonNullable<ProjectFacts['history']>, 'window' | 'files' | 'commits'>> = {},
+): NonNullable<ProjectFacts['history']> {
+  const commits: NonNullable<ProjectFacts['history']>['commits'] = [];
+  const out: NonNullable<ProjectFacts['history']>['files'] = {};
+  for (const [path, counts] of Object.entries(files)) {
+    const changes = Array.from({ length: counts.commits }, (_, i) => {
+      const fix = i < counts.fixes;
+      commits.push({ id: String(commits.length).padStart(10, '0'), at: window.until, subject: fix ? `fix: ${path} breaks (${i + 1})` : `change ${path} (${i + 1})`, fix });
+      return commits.length - 1;
+    });
+    out[path] = { ...counts, changes };
+  }
+  return { window, authors: 3, regularAuthors: 3, fixes: 0, uncommitted: [], coupling: [], ...more, commits, files: out };
+}
+
+const historical = (f: Finding) => f.evidence.filter((e) => e.type === 'historical').map((e) => ({ description: e.description, ...(e.data as { file: string; commits: Array<{ id: string; subject: string; fix: boolean }>; total: number }) }));
+
 describe('rules that read git history', () => {
   const window = { since: '2025-01-01T00:00:00.000Z', until: '2026-01-01T00:00:00.000Z', first: '2025-01-01T00:00:00.000Z', commits: 120, truncated: false };
   const fn = (path: string, name: string, complexity: number, lineCount: number, line = 10) => ({
@@ -364,15 +390,16 @@ describe('rules that read git history', () => {
     const of = await run(facts({
       files: paths.map((p) => file(p)),
       symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/chat.ts', 'render', 28, 60, 300), fn('src/quiet.ts', 'legacy', 60, 400), fn('src/busy.ts', 'small', 3, 10)],
-      history: {
-        window, authors: 6, regularAuthors: 4, fixes: 0, uncommitted: [], coupling: [],
-        files: { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), ...Object.fromEntries(paths.slice(3).map((p) => [p, changed(2)])) },
-      },
+      history: historyWith(window, { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), ...Object.fromEntries(paths.slice(3).map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4 }),
     }));
     const hotspots = of('architecture.hotspot');
     expect(hotspots.map((h) => h.locations[0]?.file)).toEqual(['src/chat.ts']); // quiet.ts is complex but unchanged, busy.ts changes but is simple
     expect(hotspots[0]!.severity).toBe('high');
     expect(hotspots[0]!.description).toContain('src/chat.ts changed in 21 commits of 120 since 2025-01-01, by 2 authors; handleSend has cognitive complexity 32 over 200 lines, and 1 other function in it is complex too.');
+    // The commits it counted are its evidence: the newest listed, with how many there were
+    const [history] = historical(hotspots[0]!);
+    expect(history).toMatchObject({ file: 'src/chat.ts', total: 21, description: 'src/chat.ts: the latest 12 of the 21 commits that changed it since 2025-01-01' });
+    expect(history!.commits.map((c) => c.subject)).toEqual(Array.from({ length: 12 }, (_, i) => `change src/chat.ts (${i + 1})`));
   });
 
   it('says how far back a cut-short history reaches', async () => {
@@ -380,10 +407,7 @@ describe('rules that read git history', () => {
     const of = await run(facts({
       files: [file('src/chat.ts'), ...quiet.map((p) => file(p))],
       symbols: [fn('src/chat.ts', 'handleSend', 32, 200)],
-      history: {
-        window: { ...window, truncated: true, first: '2025-11-02T00:00:00.000Z', commits: 50 }, authors: 2, regularAuthors: 2, fixes: 0, uncommitted: [], coupling: [],
-        files: { 'src/chat.ts': changed(9), ...Object.fromEntries(quiet.map((p) => [p, changed(1)])) },
-      },
+      history: historyWith({ ...window, truncated: true, first: '2025-11-02T00:00:00.000Z', commits: 50 }, { 'src/chat.ts': changed(9), ...Object.fromEntries(quiet.map((p) => [p, changed(1)])) }),
     }));
     expect(of('architecture.hotspot')[0]!.description).toContain('changed in 9 commits of 50 since 2025-11-02 (the oldest commit the clone holds)');
   });
@@ -398,13 +422,13 @@ describe('rules that read git history', () => {
     const of = await run(facts({
       files: [file('lib/limits.ts'), file('types/models.ts'), file('src/a.ts'), file('src/b.ts'), file('test/a.test.ts', 'test'), file('lib/x.ts'), file('types/y.ts')],
       history: {
-        window, authors: 3, regularAuthors: 3, fixes: 0, uncommitted: [], files: {},
+        ...historyWith(window, { 'lib/limits.ts': changed(20), 'types/models.ts': changed(20) }),
         coupling: [
-          { a: 'lib/limits.ts', b: 'types/models.ts', together: 17, degree: 0.85 },
-          { a: 'src/a.ts', b: 'src/b.ts', together: 9, degree: 0.9 }, // same directory: cohesion, not hidden coupling
-          { a: 'src/a.ts', b: 'test/a.test.ts', together: 9, degree: 0.9 }, // a test changes with its code
-          { a: 'lib/x.ts', b: 'types/y.ts', together: 5, degree: 0.35 }, // weak
-          { a: 'lib/x.ts', b: 'src/a.ts', together: 8, degree: 0.8 }, // src/a.ts imports lib/x.ts: the code says so
+          { a: 'lib/limits.ts', b: 'types/models.ts', together: 17, degree: 0.85, shared: Array.from({ length: 17 }, (_, i) => i) },
+          { a: 'src/a.ts', b: 'src/b.ts', together: 9, degree: 0.9, shared: [] }, // same directory: cohesion, not hidden coupling
+          { a: 'src/a.ts', b: 'test/a.test.ts', together: 9, degree: 0.9, shared: [] }, // a test changes with its code
+          { a: 'lib/x.ts', b: 'types/y.ts', together: 5, degree: 0.35, shared: [] }, // weak
+          { a: 'lib/x.ts', b: 'src/a.ts', together: 8, degree: 0.8, shared: [] }, // src/a.ts imports lib/x.ts: the code says so
         ],
       },
       imports: [{ file: 'src/a.ts', specifier: '../lib/x', kind: 'relative', resolved: 'lib/x.ts', typeOnly: false, dynamic: false, loc: { file: 'src/a.ts', line: 1, column: 1 } }],
@@ -413,15 +437,13 @@ describe('rules that read git history', () => {
     expect(coupled).toHaveLength(1);
     expect(coupled[0]!.description).toContain('lib/limits.ts and types/models.ts changed together in 17 commits since 2025-01-01, 85% of their changes, and neither imports the other directly.');
     expect(coupled[0]!.metadata?.['problems']).toBe(1);
+    expect(historical(coupled[0]!)).toMatchObject([{ file: 'lib/limits.ts', total: 17, description: 'lib/limits.ts and types/models.ts: the latest 12 of the 17 commits that changed both since 2025-01-01' }]);
   });
 
   it('flags a destructive migration only while it is new, when history can say', async () => {
     const migration = (path: string) => ({ path, tool: 'sql' as const, destructive: [{ statement: 'DROP TABLE old', line: 1 }] });
     const migrations = ['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql'].map(migration);
-    const history = {
-      window, authors: 2, regularAuthors: 2, fixes: 0, coupling: [], uncommitted: ['db/0010_new.sql'],
-      files: { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, // 0001 is older than the window
-    };
+    const history = historyWith(window, { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, { uncommitted: ['db/0010_new.sql'] }); // 0001 is older than the window
     const flagged = async (h?: typeof history) => (await run(facts({ migrations, ...(h ? { history: h } : {}) })))('data.destructive-migration').map((f) => f.locations[0]?.file).sort();
     expect(await flagged(history)).toEqual(['db/0009_recent.sql', 'db/0010_new.sql']);
     expect(await flagged()).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']); // no history: every one
@@ -492,21 +514,24 @@ describe('what history says about defects, tests and people', () => {
       files: [file('src/reply.ts'), file('src/router.ts'), file('src/util.ts'), file('test/router.test.ts', 'test'), ...quiet.map((p) => file(p))],
       // The test imports the router, which imports util: both are reached; reply is not
       imports: [imp('test/router.test.ts', 'src/router.ts'), imp('src/router.ts', 'src/util.ts')],
-      history: {
-        window, authors: 9, regularAuthors: 5, fixes: 80, uncommitted: [], coupling: [],
-        files: {
-          'src/reply.ts': changed(24, { fixes: 15 }),
-          'src/router.ts': changed(30, { fixes: 9 }),
-          'src/util.ts': changed(12, { fixes: 2 }),
-          ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])),
-        },
-      },
+      history: historyWith(window, {
+        'src/reply.ts': changed(24, { fixes: 15 }),
+        'src/router.ts': changed(30, { fixes: 9 }),
+        'src/util.ts': changed(12, { fixes: 2 }),
+        ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])),
+      }, { authors: 9, regularAuthors: 5, fixes: 80 }),
     }));
     const prone = of('reliability.defect-prone-file');
     expect(prone.map((f) => f.locations[0]?.file).sort()).toEqual(['src/reply.ts', 'src/router.ts']); // util's 2 fixes are ordinary
     expect(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!.description).toContain('src/reply.ts was changed by 15 fix commits among its 24 commits since 2025-01-01; no test reaches it through imports.');
     expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.description).toContain('src/router.ts was changed by 9 fix commits among its 30 commits since 2025-01-01.');
     expect(prone[0]!.metadata?.['data']).toMatchObject({ reached_by_tests: expect.any(Boolean) });
+    // Its evidence is the commits the rule read as fixes, and only those: what a reader checks the finding against
+    const [fixes] = historical(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!);
+    expect(fixes).toMatchObject({ file: 'src/router.ts', total: 9, description: 'src/router.ts: the 9 commits the rule read as fixes since 2025-01-01' });
+    expect(fixes!.commits).toHaveLength(9);
+    expect(fixes!.commits.every((c) => c.fix && c.subject.startsWith('fix: src/router.ts'))).toBe(true);
+    expect(historical(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!)[0]).toMatchObject({ total: 15, description: 'src/reply.ts: the latest 12 of the 15 commits the rule read as fixes since 2025-01-01' });
   });
 
   it('says of a hotspot how many of its changes were fixes and whether a test reaches it', async () => {
@@ -514,10 +539,7 @@ describe('what history says about defects, tests and people', () => {
       files: [file('src/chat.ts'), file('src/api.ts'), file('test/api.test.ts', 'test'), ...quiet.map((p) => file(p))],
       symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/api.ts', 'route', 40, 120)],
       imports: [imp('test/api.test.ts', 'src/api.ts')],
-      history: {
-        window, authors: 6, regularAuthors: 4, fixes: 30, uncommitted: [], coupling: [],
-        files: { 'src/chat.ts': changed(21, { fixes: 5, authors: 5 }), 'src/api.ts': changed(18, { fixes: 1, authors: 2 }), ...Object.fromEntries(quiet.map((p) => [p, changed(2)])) },
-      },
+      history: historyWith(window, { 'src/chat.ts': changed(21, { fixes: 5, authors: 5 }), 'src/api.ts': changed(18, { fixes: 1, authors: 2 }), ...Object.fromEntries(quiet.map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4, fixes: 30 }),
     }));
     const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
     expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits of 300 since 2025-01-01, 5 of them fixes, by 5 authors; handleSend has cognitive complexity 32 over 200 lines; no test reaches it through imports.');
@@ -525,17 +547,14 @@ describe('what history says about defects, tests and people', () => {
   });
 
   it('finds code only one person changes, in a team, and says when that person has gone quiet', async () => {
-    const history = (regularAuthors: number) => ({
-      window, authors: 12, regularAuthors, fixes: 10, uncommitted: [], coupling: [],
-      files: {
-        'src/billing.ts': changed(20, { authors: 2, mainAuthorShare: 0.95, mainAuthorLastActive: '2025-08-01T00:00:00.000Z' }), // gone five months; holds a complex function
-        'src/search.ts': changed(22, { authors: 1, mainAuthorShare: 1 }), // still here; among the most changed
-        'src/shared.ts': changed(25, { authors: 6, mainAuthorShare: 0.4 }), // many hands
-        'src/small.ts': changed(4, { authors: 1, mainAuthorShare: 1 }), // too little history to say
-        'src/rare.ts': changed(11, { authors: 1, mainAuthorShare: 1 }), // one person's, but neither changed often nor complex: it can wait
-        ...Object.fromEntries(quiet.map((p) => [p, changed(2)])),
-      },
-    });
+    const history = (regularAuthors: number) => historyWith(window, {
+      'src/billing.ts': changed(20, { authors: 2, mainAuthorShare: 0.95, mainAuthorLastActive: '2025-08-01T00:00:00.000Z' }), // gone five months; holds a complex function
+      'src/search.ts': changed(22, { authors: 1, mainAuthorShare: 1 }), // still here; among the most changed
+      'src/shared.ts': changed(25, { authors: 6, mainAuthorShare: 0.4 }), // many hands
+      'src/small.ts': changed(4, { authors: 1, mainAuthorShare: 1 }), // too little history to say
+      'src/rare.ts': changed(11, { authors: 1, mainAuthorShare: 1 }), // one person's, but neither changed often nor complex: it can wait
+      ...Object.fromEntries(quiet.map((p) => [p, changed(2)])),
+    }, { authors: 12, regularAuthors, fixes: 10 });
     const files = ['src/billing.ts', 'src/search.ts', 'src/shared.ts', 'src/small.ts', 'src/rare.ts', ...quiet].map((p) => file(p));
     const symbols = [fn('src/billing.ts', 'charge', 30, 80)];
     const team = (await run(facts({ files, symbols, history: history(4) })))('architecture.knowledge-concentration');

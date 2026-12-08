@@ -108,6 +108,31 @@ export const EvidenceSchema = z.object({
 export type Evidence = z.infer<typeof EvidenceSchema>;
 
 /**
+ * What `data` holds for `historical` evidence made from the git history: the
+ * commits a rule counted for a file, so that whoever reads the finding (a
+ * person on any surface, or the model that checks it) reads the same commits
+ * the rule did. Never an author.
+ */
+export const HistoryEvidenceSchema = z.object({
+  /** The file whose history this is (the first of the two, for a pair). */
+  file: z.string(),
+  /** The commits listed, newest first. */
+  commits: z.array(z.object({
+    /** The first ten characters of the commit's id. */
+    id: z.string(),
+    /** Its commit time (ISO). */
+    at: z.string(),
+    /** Its subject line, credentials and e-mail addresses redacted. */
+    subject: z.string(),
+    /** The rule read its subject as a repair. */
+    fix: z.boolean(),
+  })),
+  /** How many commits the rule counted; more than are listed when the list was cut. */
+  total: z.number().int().nonnegative(),
+});
+export type HistoryEvidence = z.infer<typeof HistoryEvidenceSchema>;
+
+/**
  * How (and whether) an impact was quantified. Numbers appear only when they
  * are computed from collected evidence with a stated formula; otherwise the
  * impact is explicitly `not_quantified` and explained qualitatively.

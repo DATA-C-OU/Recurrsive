@@ -26,7 +26,7 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, plural } from '@recurrsive/core';
+  EntityTypeSchema, evidenceLines, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, debateLine, debateRoundLines, debateSummary, readingLine } from '@recurrsive/presentation';
@@ -425,7 +425,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           detail.push(
             `### ${ev.type} evidence (confidence: ${(ev.confidence * 100).toFixed(0)}%)`,
             '',
-            ev.description,
+            ...evidenceLines(ev),
             '',
             `- **Source:** ${ev.source}`,
             `- **Collected:** ${ev.collected_at}`,

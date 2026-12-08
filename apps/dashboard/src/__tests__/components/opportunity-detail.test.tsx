@@ -28,6 +28,24 @@ describe('OpportunityDetail', () => {
     authState.user = { userId: 'u1', username: 'ana', role: 'analyst' };
   });
 
+  it('lists the commits a finding made from the history counted, under its evidence', () => {
+    const history = {
+      id: '0b1c2d3e-4f50-4a61-8b72-c3d4e5f6a7b9', type: 'historical', source: 'rule:reliability.defect-prone-file',
+      description: 'src/upload.ts: the 2 commits the rule read as fixes since 2025-06-23',
+      data: { file: 'src/upload.ts', total: 2, commits: [
+        { id: '5f3a2b1c9d', at: '2026-03-08T10:00:00.000Z', subject: 'fix: upload fails for docx', fix: true },
+        { id: '0a1b2c3d4e', at: '2026-02-27T09:00:00.000Z', subject: 'Revert the retry', fix: true },
+      ] },
+      entity_ids: [], collected_at: '2026-11-27T20:25:41.673Z', confidence: 0.6,
+    };
+    render(<OpportunityDetail opportunity={makeOpportunity({ evidence: [...makeOpportunity().evidence, history] })} />);
+    expect(screen.getByText(history.description)).toBeInTheDocument();
+    const commits = within(screen.getByRole('list', { name: 'Commits counted' })).getAllByRole('listitem');
+    expect(commits.map((c) => c.textContent)).toEqual(['2026-03-085f3a2b1c9dfixfix: upload fails for docx', '2026-02-270a1b2c3d4efixRevert the retry']);
+    // Evidence that is a place in the code lists no commits
+    expect(screen.getAllByRole('list', { name: 'Commits counted' })).toHaveLength(1);
+  });
+
   it('says the impact is not quantified and lists the missing data', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     const block = screen.getByTestId('impact-not-quantified');

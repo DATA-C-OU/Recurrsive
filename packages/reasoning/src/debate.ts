@@ -31,12 +31,12 @@ import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
 import { FindingVerdictSchema, nowISO } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
-import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, type ShownCode } from './explain.js';
+import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
 import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
 import { renderExcerpt } from './excerpt.js';
 
 /** Changes when the prompts or the rules change, so debates held under the old ones are held again. */
-const PROMPT_VERSION = 'debate-1';
+const PROMPT_VERSION = 'debate-2';
 
 /** Rounds per verdict, at most: the first (evidence chosen by rule) and two answering what the debaters asked for. */
 export const DEFAULT_DEBATE_ROUNDS = 3;
@@ -52,9 +52,9 @@ const DEFAULT_MAX_TOKENS = 16_000;
 
 const CHALLENGE_SYSTEM = [
   'You check readings of findings from a static analysis of a software project against more of its code than the first reader saw.',
-  'A rule engine found each location and computed every number given; you change none of them. A first reader saw the code at each location and gave a verdict: "confirmed" (the code there does what the rule describes), "likely_false_positive" (it most likely does not), or "unclear" (the lines shown could not tell).',
+  `A rule engine found each location and computed every number given; you change none of them. A first reader saw the code at each location and gave a verdict. ${VERDICT_MEANINGS}`,
   'For each location under review you are given its current verdict and why, and evidence from the repository the first reader did not see: definitions of names the code uses, other places that name what the finding is about, and what was looked up on request. Each piece says what it is; its lines are numbered.',
-  'Try to prove each verdict wrong from that evidence. For "confirmed": look for what makes the rule not apply here (what the rule says is missing is done by a wrapper, a caller, a configuration or a framework default the evidence shows; the construct is not what the rule takes it for). For "likely_false_positive": look for whether the evidence shows the code does what the rule describes after all. For "unclear": say whether the evidence now settles it.',
+  'Try to prove each verdict wrong from that evidence. For "confirmed": look for what makes the rule not apply here (what the rule says is missing is done by a wrapper, a caller, a configuration or a framework default the evidence shows; the construct is not what the rule takes it for; what the rule says is at stake cannot happen here). For "likely_false_positive": look for whether the evidence shows the code does what the rule describes after all. For "unclear": say whether the evidence now settles it.',
   'When the evidence does not change a verdict, it stands: "stands": true, with the same verdict. Propose another verdict only for a reason in lines shown, and cite them: "at" is the path and line number exactly as the evidence numbers it (path:line), "quote" is words copied exactly from that line. A citation of a line that was not shown is rejected, and an objection without a valid citation does not count.',
   'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',
   'When what is shown cannot settle a verdict, ask in "look_for" for up to 3 lookups that would: "definition" of a name, or "mentions" of a text (every place it appears in the repository). They are answered in the next round, if there is one.',
@@ -62,7 +62,7 @@ const CHALLENGE_SYSTEM = [
 ].join('\n');
 
 const DEFENCE_SYSTEM = [
-  'You gave verdicts on findings from a static analysis of a software project: "confirmed" (the code at a location does what the rule describes), "likely_false_positive" (it most likely does not) or "unclear" (the lines shown cannot tell).',
+  `You gave verdicts on findings from a static analysis of a software project. ${VERDICT_MEANINGS}`,
   'A reviewer disputes some of them with evidence from the repository, and cites the lines they rely on.',
   'For each disputed location, read the cited lines and the rest of the evidence. If they show your verdict is wrong, concede ("concedes": true). Hold your verdict only when lines shown answer the objection: say how, and cite them ("at" is path:line exactly as the evidence numbers it, "quote" is words copied exactly from that line). A defence that cites no line shown counts as conceding.',
   'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',

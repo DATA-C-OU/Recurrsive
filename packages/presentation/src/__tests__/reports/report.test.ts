@@ -57,6 +57,28 @@ describe('the report of an analysis', () => {
     expect(report.opportunities.closed).toEqual({ validated: 1, rejected: 1, archived: 0 });
   });
 
+  it('lists the commits a finding made from the history counted, the same lines in every format', () => {
+    const lead = run.opportunities[0]!;
+    const commits = [
+      { id: '5f3a2b1c9d', at: '2026-03-08T10:00:00.000Z', subject: 'fix: upload fails for <docx>', fix: true },
+      { id: '0a1b2c3d4e', at: '2026-02-27T09:00:00.000Z', subject: 'Add retries', fix: false },
+    ];
+    const history = {
+      id: '0b1c2d3e-4f50-4a61-8b72-c3d4e5f6a7b9', type: 'historical' as const, source: 'rule:architecture.hotspot',
+      description: 'src/upload.ts: the 2 commits that changed it since 2025-06-23', data: { file: 'src/upload.ts', commits, total: 2 },
+      entity_ids: [], collected_at: '2026-12-08T00:00:00.000Z', confidence: 0.8,
+    };
+    const opportunities = run.opportunities.map((o) => (o.id === lead.id ? { ...o, evidence: [...o.evidence, history] } : o));
+    const lines = ['2026-03-08 5f3a2b1c9d [fix] fix: upload fails for <docx>', '2026-02-27 0a1b2c3d4e Add retries'];
+    const report = buildReport(input(run, { opportunities }));
+    expect(report.opportunities.open.find((o) => o.id === lead.id)!.evidence.at(-1)).toEqual({ type: 'historical', description: history.description, commits: lines });
+    const markdown = generateReport(input(run, { opportunities }), 'markdown');
+    expect(markdown).toContain(`- _historical_: ${history.description}\n  - \`${lines[0]}\`\n  - \`${lines[1]}\``);
+    const page = generateReport(input(run, { opportunities }), 'html');
+    expect(page).toContain(`<li><em>historical</em>: ${html(history.description)}<ul><li><code>${html(lines[0]!)}</code></li><li><code>${html(lines[1]!)}</code></li></ul></li>`);
+    expect(generateReport(input(run, { opportunities }), 'json')).toContain(JSON.stringify(lines[0]));
+  });
+
   it('is deterministic: the same analysis gives the same text in every format', () => {
     for (const format of ['markdown', 'html', 'json', 'sarif'] as const) {
       expect(generateReport(input(run), format)).toBe(generateReport(input(run), format));

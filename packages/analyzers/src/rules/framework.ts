@@ -17,11 +17,13 @@ import type {
   FileRole,
   Finding,
   OpportunityCategory,
+  HistoryEvidence,
+  HistoryFact,
   PackageFact,
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural } from '@recurrsive/core';
 import type { RuleFeedback } from '@recurrsive/core';
 
 export interface RuleHit {
@@ -42,6 +44,38 @@ export interface RuleHit {
   confidence?: number;
   /** Structured data shown with the evidence (counts, names, values). */
   data?: Record<string, unknown>;
+  /**
+   * The commits the hit was made from, when it was made from the history
+   * (`commitEvidence`): kept on the finding as `historical` evidence, so
+   * whoever reads it sees what the rule counted.
+   */
+  history?: HitHistory[];
+}
+
+/** The commits a hit counted for one file, with the sentence that says what they are. */
+export interface HitHistory extends HistoryEvidence {
+  description: string;
+}
+
+/** Commits listed with a finding made from the history, at most (the newest). */
+export const MAX_COMMITS_LISTED = 12;
+
+/**
+ * The commits a rule counted for a file, as evidence: the newest of them
+ * listed, with how many there were. `indexes` are a file's `changes` or a
+ * pair's `shared`, already narrowed to the ones the rule counted.
+ */
+export function commitEvidence(history: HistoryFact, file: string, indexes: readonly number[], describe: (evidence: HistoryEvidence) => string): HitHistory {
+  const counted = indexes.flatMap((i) => (history.commits[i] ? [history.commits[i]] : []));
+  const evidence = { file, commits: counted.slice(0, MAX_COMMITS_LISTED), total: counted.length };
+  return { ...evidence, description: describe(evidence) };
+}
+
+/** "the 8 commits" or "the latest 12 of the 17 commits": how many of the commits a rule counted its evidence lists. */
+export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): string {
+  return evidence.commits.length < evidence.total
+    ? `the latest ${evidence.commits.length} of the ${plural(evidence.total, noun)}`
+    : `the ${plural(evidence.total, noun)}`;
 }
 
 export interface Rule {
@@ -246,6 +280,19 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
     collected_at: collectedAt,
     confidence,
   }));
+  // What a hit made from the history counted: its commits, one piece of evidence per file
+  for (const h of hit.history ?? []) {
+    evidence.push({
+      id: stableId('evidence', rule.id, hit.key, 'history', h.file),
+      type: 'historical',
+      source: `rule:${rule.id}`,
+      description: h.description,
+      data: { file: h.file, commits: h.commits, total: h.total },
+      entity_ids: [stableId('file', h.file)],
+      collected_at: collectedAt,
+      confidence,
+    });
+  }
   return {
     id: stableId('finding', rule.id, hit.key),
     analyzer_id: analyzerId,

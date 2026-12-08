@@ -76,6 +76,16 @@ export default function ArchitecturePage() {
           looks like noise here, and what drives the health index.
         </p>
         <p>
+          A finding is confirmed when the code does what the rule describes and what the rule says is at stake can happen there; it is
+          likely a false positive when it does not, or when nothing is at stake at that location. What these verdicts are worth is
+          measured on code people labelled by hand (88 locations in public repositories at pinned commits, including the false alarms
+          the rules have since stopped raising): the model dismissed none of 37 real problems and caught 14 of 26 false alarms. A
+          dismissal can be relied on; a confirmation means that nothing the model was shown contradicts the rule. A finding made
+          from the git history (a hotspot, a file that keeps needing fixes, files that change together) carries the commits the rule
+          counted, and the model is given them: its verdict says whether they are what the rule took them for, and its summary what
+          they have in common. People see the same commits under the finding&apos;s evidence.
+        </p>
+        <p>
           Before the brief, the readings where a wrong verdict costs most (a dismissal, an &ldquo;unclear&rdquo;, a confirmation of a
           critical or high finding) are debated against more of the repository than the first reading saw. Each round adds code: first
           the definitions of the names the code uses and the other places that name what the flagged line names (or that there are none),
@@ -85,7 +95,7 @@ export default function ArchitecturePage() {
           shows how it ended, its first reading and every round with the lines it cites.
         </p>
         <p>
-          The model sees the rule&apos;s evidence, its locations, the code at up to six of them (the whole construct the rule found: a call with its arguments, a function, an import, a dependency&apos;s line), the rules&apos; numbers
+          The model sees the rule&apos;s evidence, its locations, the code at up to six of them (the whole construct the rule found: a call with its arguments, a function, an import, a dependency&apos;s line), for a finding made from the history the subjects of the commits it counted (never their authors; credentials and e-mail addresses in a subject are redacted), the rules&apos; numbers
           and any impact measured in production, and in a debate the lines its lookups find, so that text is sent to the model provider
           (only files inside the checkout; a symbolic link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
           not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations, debates and

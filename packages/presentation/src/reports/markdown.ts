@@ -86,7 +86,7 @@ function opportunity(o: ReportOpportunity): string[] {
   lines.push(`**Effort:** ${effortLine(o)}`, '');
   if (o.evidence.length > 0) {
     lines.push('**Evidence:**', '');
-    for (const e of o.evidence) lines.push(`- _${e.type}_: ${e.description}`);
+    for (const e of o.evidence) lines.push(`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``));
     lines.push('');
   }
   if (o.validation.length > 0) {

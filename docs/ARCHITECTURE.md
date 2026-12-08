@@ -66,10 +66,17 @@ is `generated`, whatever its name.
   that reads it says how far back it reaches. It also says which commits
   repaired something, from their subjects (the keyword classification of
   Mockus and Votta, 2000: a `fix:` type or the words of a repair, never a
-  docs, style, test or tooling commit), counted per file; how many people
+  commit whose Conventional Commits type says it is something else, such as
+  `feat:`, `docs:` or `chore:`), counted per file; how many people
   work on the repository regularly; and of each file, the share of its
   changes one person made and when that person last committed. Automated
   accounts (dependabot, renovate, any `[bot]`) are changes, never people.
+  Each commit read is kept as its abbreviated id, its time, its subject and
+  whether it was read as a fix (`HistoryFact.commits`; a file's `changes`
+  and a pair's `shared` index it), so a finding made from the history carries
+  the commits it counted. A subject is kept without the credentials and
+  e-mail addresses it may hold (`shownSubject`: the same redaction as code,
+  read up to 1,000 characters and cut to 200); an author is never kept.
 
 Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
 languages: each break in the flow adds one plus its nesting, else and else-if
@@ -192,6 +199,62 @@ of 95 `unclear` and none that differed. Rules therefore point at the line that
 holds the evidence (the import that joins a cycle, the line that declares a
 dependency), not at line 1 of a file.
 
+A finding made from the git history (a hotspot, a file that keeps needing
+fixes, two files that change together) is checked against what it was made
+from: the rule attaches the commits it counted as `historical` evidence
+(`commitEvidence`: the newest twelve, with how many there were, one piece per
+file), and for each file whose code is shown the model is given them, one line
+each: the day, the id, `[fix]` where the rule read the subject as a repair,
+and the subject. The verdict then says whether those commits are what the rule
+took them for, and the summary what they have in common. Before this the model
+was shown the top of the file and nothing of its history, so it confirmed what
+it could not see. Read with the real model on chatbot-ui (2026-12-08), it named
+what the fixes to the upload path share (a size limit added, reverted and
+fixed again across three files), found the duplicated Azure client set-up
+behind three retrieval routes that change together, and read one coupled pair
+as a false alarm because a `Record<LLMID, …>` type already ties its two files;
+each of those was checked true against the code. The same evidence is what
+people see: the dashboard lists the commits under the evidence, and the
+reports, the CLI and MCP write the same lines (`evidenceLines` in
+`@recurrsive/core`).
+
+**What a verdict means, and what it is worth.** One definition is given to
+the first reader and to both sides of a debate (`VERDICT_MEANINGS`): a finding
+is `confirmed` when the code does what the rule describes and what the rule
+says is at stake can happen there; a `likely_false_positive` when it does not,
+or when it does but nothing is at stake at that location; `unclear` when what
+is shown cannot tell. How much a real problem is worth fixing now stays a
+matter of priority. Judged by the rule's pattern alone, a finding that matches
+where the harm cannot happen was "confirmed": a false alarm to whoever has to
+act on it.
+
+This is measured, not asserted (`scripts/reasoning-eval.mjs`,
+`evaluation/reasoning/`): the findings the rules made at the 88 labelled
+locations of the precision corpus are frozen (from the rules as they are where
+they still flag the location, else from the rule version that did, so the
+false alarms the rules have since stopped raising are still there to be
+caught), read by the model exactly as an analysis has them read, and each
+verdict compared with the label a person gave. On 2026-12-08 (`claude-opus-5-5`;
+63 locations labelled true or false had code to read):
+
+| | Real problems (37) | False alarms (26) | Debatable (22) |
+| --- | --- | --- | --- |
+| Verdict by the rule's pattern (before) | 37 confirmed | 12 called false, 14 confirmed | 22 confirmed |
+| Verdict by what is at stake (now) | 37 confirmed | 14 called false, 12 confirmed | 22 confirmed |
+
+So a dismissal can be relied on (every one was right, and no real or
+debatable finding was dismissed), and a confirmation means that nothing the
+model was shown contradicts the rule: it still confirmed 12 of 26 false
+alarms. Those are the ones whose falseness is not in the code at the location:
+seven are two version ranges that resolve to one version (the old drift rule's
+defect, since fixed in the rule), two are packages a library loads as a peer,
+one a migration applied long ago; the other two are judgements on code (a
+flat chain of tests counted as complex, a traversal whose reads gain nothing
+from running together). The first ten are the rules' work, done with facts
+about the whole project, and the reason today's rules flag 2 false alarms
+among the corpus's 41 true or false locations they still flag. Three labelled
+locations have no line to read (a missing file) and get no verdict.
+
 Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
 only regular files inside the checkout and never follows a symbolic link (the engine's inventory does not
 follow them either, and server clones check them out as plain files), and are
@@ -269,7 +332,14 @@ keeps the debate while the evidence is the same, and drops it, restoring the
 first reading, once the code it read changes. No number, rank or severity is
 touched. Measured with the real model (2026-12-08, `docs/ROADMAP.md`): on
 chatbot-ui all 7 "unclear" readings were settled, each right against the code
-and the same in a second run; on WeRhythm 16 verdicts were upheld.
+and the same in a second run; on WeRhythm 16 verdicts were upheld. On the
+labelled corpus the debate settled every "unclear": the 5 there were before
+the verdict's meaning changed (4 to the label, 1 against it) and the 1 left
+after (to the label). Debating
+every verdict instead of the ones chosen was tried (`--debate-all`): 57 more
+debates, each upheld, no verdict changed, right or wrong. The choice of
+verdicts leaves nothing on the table; what the model still confirms wrongly
+needs facts a lookup of a name or a text does not bring.
 
 Explanations, the debate and the brief are one step for every surface
 (`reasonOverAnalysis` in `step.ts`), run by the server and by MCP, with one

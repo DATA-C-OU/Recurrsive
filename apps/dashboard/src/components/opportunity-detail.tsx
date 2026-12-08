@@ -17,6 +17,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Bot, CheckCircle2, CircleSlash, FileCode2 } from 'lucide-react';
 import clsx from 'clsx';
+import { EvidenceCommits } from '@/components/evidence-commits';
 import {
   CLOSED_STATUSES,
   STATUS_MOVES,
@@ -608,6 +609,7 @@ export default function OpportunityDetail({
                   <span className="ml-2 text-xs text-text-secondary">
                     {ev.source} · detection confidence {formatPercent(ev.confidence)}
                   </span>
+                  <EvidenceCommits evidence={ev} />
                 </span>
               </li>
             ))}

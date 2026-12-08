@@ -12,7 +12,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HistoryFact } from '@recurrsive/core';
-import { isBot, isFix, readHistory } from '../history.js';
+import { isBot, isFix, readHistory, shownSubject } from '../history.js';
 
 let repo = '';
 let history: HistoryFact | undefined;
@@ -87,7 +87,29 @@ describe('history', () => {
   });
 
   it('finds files that change together, leaving out a mass edit', () => {
-    expect(history!.coupling).toEqual([{ a: 'src/limits.ts', b: 'types/models.ts', together: 6, degree: 0.75 }]);
+    expect(history!.coupling).toMatchObject([{ a: 'src/limits.ts', b: 'types/models.ts', together: 6, degree: 0.75 }]);
+  });
+
+  it('keeps each commit and which files it changed, so a finding can show the commits it counted', () => {
+    const subjects = (indexes: number[]) => indexes.map((i) => history!.commits[i]!.subject);
+    expect(history!.commits).toHaveLength(history!.window.commits);
+    expect(history!.commits[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f]{10}$/), at: new Date(HEAD_TIME * 1000).toISOString(), subject: 'drop old', fix: false });
+    // A file's changes, newest first: as many as its count, the rename's older name included
+    expect(subjects(history!.files['src/limits.ts']!.changes)).toEqual(['format everything', 'model 6', 'model 5', 'model 4', 'model 3', 'model 2', 'model 1']);
+    expect(subjects(history!.files['src/core.ts']!.changes)).toEqual(['core', 'rename', 'engine']);
+    // A pair's shared commits are the ones counted: the mass edit changed both and is not among them
+    expect(subjects(history!.coupling[0]!.shared)).toEqual(['model 6', 'model 5', 'model 4', 'model 3', 'model 2', 'model 1']);
+    // Nobody's name or address is in what is kept
+    expect(JSON.stringify(history)).not.toMatch(/ana|ben|example\.com/);
+  });
+
+  it('keeps a subject without the credentials and addresses it may hold, cut to a line', () => {
+    expect(shownSubject('fix: rotate key AKIAIOSFODNN7EXAMPLE reported by dev@example.com')).toBe('fix: rotate key AKIA… (20 chars) reported by [address]');
+    expect(shownSubject(`  ${'x'.repeat(500)}`)).toHaveLength(200);
+    // A first line of any length can be committed: reading one takes no time to speak of
+    const started = Date.now();
+    shownSubject(`${'a.b-c+d'.repeat(40_000)}@`);
+    expect(Date.now() - started).toBeLessThan(200);
   });
 
   it('says when a file was added, and which files no commit holds yet', () => {
@@ -138,9 +160,12 @@ describe('what history says about fixes and people', () => {
       'Revert "Add file size limit for uploads"',
       'Resolve dashboard crashes and graph entity duplication',
       'security: fix 5 critical vulnerabilities found in review',
+      'net/http: fix panic on an empty header', // a prefix that names a part of the code is not a type
     ]) expect(isFix(subject), subject).toBe(true);
     for (const subject of [
       'feat: add Reply.prototype.mediaType (#6932)',
+      'feat: team invites, password management, audit fixes', // its author's type says what it is: a feature
+      'perf(query): fix the slow path by caching',
       'docs: fix typo in the guide',
       'chore(deps): fix lockfile',
       'test: fix flaky websocket test',

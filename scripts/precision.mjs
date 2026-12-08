@@ -18,10 +18,11 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkout } from './corpus.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -31,24 +32,6 @@ const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'))
 
 const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.js'));
 const corpus = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.json'), 'utf8'));
-
-/** A clone of the repository at the commit, made once and kept in the cache. */
-function checkout(url, commit) {
-  const dir = join(cache, `${url.split('/').slice(-2).join('-')}-${commit.slice(0, 12)}`);
-  const git = (...a) => execFileSync('git', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-  if (!existsSync(join(dir, '.git'))) {
-    mkdirSync(dir, { recursive: true });
-    git('-C', dir, 'init', '-q');
-    git('-C', dir, 'remote', 'add', 'origin', url);
-    // The whole history without file contents (the rules that read history need it), then the commit's files
-    git('-C', dir, 'fetch', '-q', '--filter=blob:none', 'origin', commit);
-    git('-C', dir, '-c', 'advice.detachedHead=false', 'checkout', '-q', 'FETCH_HEAD');
-  } else if (existsSync(join(dir, '.git', 'shallow'))) {
-    git('-C', dir, 'fetch', '-q', '--filter=blob:none', '--unshallow', 'origin', commit); // a cache made before history was read
-  }
-  if (git('-C', dir, 'rev-parse', 'HEAD') !== commit) throw new Error(`${dir} is not at ${commit}`);
-  return dir;
-}
 
 const covers = (l, file, line, slack = 0) => l.file === file && l.start_line !== undefined
   && line >= l.start_line - slack && line <= Math.max(l.start_line, l.end_line ?? l.start_line) + slack;
@@ -61,7 +44,7 @@ const tally = (rule) => {
 const runs = new Map();
 const analysed = async (url, commit) => {
   const key = `${url}@${commit}`;
-  if (!runs.has(key)) runs.set(key, await analyzeProject(checkout(url, commit)));
+  if (!runs.has(key)) runs.set(key, await analyzeProject(checkout(cache, url, commit)));
   return runs.get(key);
 };
 

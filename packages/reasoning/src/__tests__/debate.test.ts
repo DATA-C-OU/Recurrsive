@@ -17,7 +17,7 @@ import { extractFacts } from '@recurrsive/engine';
 import type { LLMAdapter, LLMMessage, LLMResponse } from '../llm/adapter.js';
 import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
-import { explanationInput, explanationInputHash } from '../explain.js';
+import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
 import { readSourceExcerpt } from '../excerpt.js';
 import { ShownLines } from '../context.js';
 
@@ -130,6 +130,22 @@ describe('a debate on a verdict', () => {
     const { explanation: after, ...restAfter } = r.opportunities[0]!;
     expect(restAfter).toEqual(rest);
     expect({ ...after!, findings: [] }).toEqual({ ...before!, findings: [] });
+  });
+
+  it('gives the first reader and both debaters one definition of a verdict: against what the rule says is at stake', async () => {
+    const o = explained('a', 'low', [{ file: 'package.json', line: lineOf('csv-kit'), verdict: 'unclear', reason: 'A loader may need it.' }]);
+    const debaters = scripted((t) => (isChallenge(t)
+      ? { readings: [{ location: location('csv-kit'), stands: false, verdict: 'likely_false_positive', reason: 'The loaders package declares it as a peer.', cites: [{ at: PEER(), quote: '"csv-kit": "^1.0.0"' }], look_for: [] }] }
+      : { answers: [{ location: location('csv-kit'), concedes: true, reason: 'The import settles it.', cites: [], look_for: [] }] }));
+    await debateVerdicts([o], debaters, { context });
+    const reader = scripted(() => ({ ...o.explanation, findings: o.explanation!.findings.map(({ location: at, verdict, reason }) => ({ location: at, verdict, reason })) }));
+    await explainOpportunities([{ ...o, explanation: undefined }], reader, { excerpt });
+    const systems = [reader.turns[0]!.system, ...debaters.turns.map((t) => t.system)];
+    expect(systems).toHaveLength(3); // the first reader, the challenger, the holder
+    for (const system of systems) expect(system).toContain(VERDICT_MEANINGS);
+    // A finding whose pattern matches where nothing is at stake is a false alarm; a small real problem is not
+    expect(VERDICT_MEANINGS).toContain('it does but what is at stake cannot happen at that location, so there is nothing there to fix');
+    expect(VERDICT_MEANINGS).toContain('A real problem that is small, or costly to fix, is still "confirmed"');
   });
 
   it('does not count an objection that cites no line it was shown, even after being told why', async () => {

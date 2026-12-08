@@ -1,0 +1,2822 @@
+{
+ "frozen_at": "2026-12-08",
+ "note": "The findings the rules made at each labelled location of evaluation/precision/labels.json, frozen: from the rules as they were on 2026-12-08 where they still flagged the location, else from the rule version that did (rules_at, a commit of this repository). scripts/reasoning-eval.mjs asks the model to read each one and compares its verdict with the label. Frozen so that a change of the rules does not change what the model is measured on.",
+ "repositories": [
+  {
+   "url": "https://github.com/mckaywrigley/chatbot-ui",
+   "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+   "findings": [
+    {
+     "key": "0f1320d2-60e0-5324-b07b-d3e7cd787936@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "0f1320d2-60e0-5324-b07b-d3e7cd787936",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "components/utility/profile-settings.tsx: ProfileSettings (cognitive complexity 60, 716 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "high",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "components/utility/profile-settings.tsx",
+       "start_line": 48,
+       "start_column": 58,
+       "end_line": 763
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "components/utility/profile-settings.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "a18448cd-29c0-5c77-a270-72853db8d17e@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "a18448cd-29c0-5c77-a270-72853db8d17e",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "components/chat/chat-input.tsx: handleKeyDown (cognitive complexity 30, 59 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "components/chat/chat-input.tsx",
+       "start_line": 84,
+       "start_column": 25,
+       "end_line": 142
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "components/chat/chat-input.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "6d4c717c-d9e0-5938-87bf-0f82d9c15180@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "6d4c717c-d9e0-5938-87bf-0f82d9c15180",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "components/messages/message.tsx: Message (cognitive complexity 32, 407 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "components/messages/message.tsx",
+       "start_line": 39,
+       "start_column": 42,
+       "end_line": 445
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "components/messages/message.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "8e45b2f9-aa6a-5a7e-9e6f-d57e02591b5d@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "8e45b2f9-aa6a-5a7e-9e6f-d57e02591b5d",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "1 clickable <div> element in components/chat/chat-files-display.tsx lacks keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/chat/chat-files-display.tsx",
+       "start_line": 176,
+       "start_column": 17,
+       "end_line": 180
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/chat/chat-files-display.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "aeb5ffc9-bd1e-54bb-888a-d387d526aa35@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "aeb5ffc9-bd1e-54bb-888a-d387d526aa35",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "1 clickable <div> element in components/chat/chat-input.tsx lacks keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/chat/chat-input.tsx",
+       "start_line": 172,
+       "start_column": 13,
+       "end_line": 182
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/chat/chat-input.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "3e392ee0-a280-57f1-9d8f-01d50251852d@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "3e392ee0-a280-57f1-9d8f-01d50251852d",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "1 clickable <div> element in components/messages/message-replies.tsx lacks keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/messages/message-replies.tsx",
+       "start_line": 27,
+       "start_column": 13,
+       "end_line": 30
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/messages/message-replies.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "4db7ad10-15e5-5bbe-b4de-318f458a85ee@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "4db7ad10-15e5-5bbe-b4de-318f458a85ee",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "3 clickable <div> elements in components/messages/message.tsx lack keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/messages/message.tsx",
+       "start_line": 315,
+       "start_column": 15,
+       "end_line": 318
+      },
+      {
+       "file": "components/messages/message.tsx",
+       "start_line": 327,
+       "start_column": 17,
+       "end_line": 330
+      },
+      {
+       "file": "components/messages/message.tsx",
+       "start_line": 357,
+       "start_column": 27,
+       "end_line": 364
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/messages/message.tsx",
+      "occurrences": 3,
+      "problems": 3,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "3bbc68b3-a882-5a39-afd7-a9dde60af2a1@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "3bbc68b3-a882-5a39-afd7-a9dde60af2a1",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "1 clickable <div> element in components/models/model-option.tsx lacks keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/models/model-option.tsx",
+       "start_line": 37,
+       "start_column": 9,
+       "end_line": 40
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/models/model-option.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "e9df6386-dc05-5929-8d40-a6476ef89e51@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "e9df6386-dc05-5929-8d40-a6476ef89e51",
+     "analyzer_id": "ux",
+     "title": "Clickable elements that keyboards cannot reach",
+     "description": "1 clickable <div> element in components/sidebar/items/files/file-item.tsx lacks keyboard support.\n\nWhy it matters: Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
+     "severity": "medium",
+     "category": "accessibility",
+     "locations": [
+      {
+       "file": "components/sidebar/items/files/file-item.tsx",
+       "start_line": 33,
+       "start_column": 11,
+       "end_line": 36
+      }
+     ],
+     "suggested_fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ux.click-handler-not-keyboard-accessible",
+      "rule_key": "components/sidebar/items/files/file-item.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "96b7058b-0473-5362-84c9-9f10ea530c92@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "96b7058b-0473-5362-84c9-9f10ea530c92",
+     "analyzer_id": "reliability",
+     "title": "Outbound HTTP calls without a timeout",
+     "description": "1 outbound call in app/[locale]/[workspaceid]/layout.tsx has no timeout.\n\nWhy it matters: Python requests and axios wait indefinitely by default, Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "app/[locale]/[workspaceid]/layout.tsx",
+       "start_line": 108,
+       "start_column": 32,
+       "end_line": 108
+      }
+     ],
+     "suggested_fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "reliability.http-call-without-timeout",
+      "rule_key": "app/[locale]/[workspaceid]/layout.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: fetch/axios/requests call with an options object that has no timeout or abort signal",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "b10aa302-569a-5216-91be-72d3146a56d6@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "b10aa302-569a-5216-91be-72d3146a56d6",
+     "analyzer_id": "reliability",
+     "title": "Outbound HTTP calls without a timeout",
+     "description": "1 outbound call in components/chat/chat-helpers/index.ts has no timeout (/api/retrieval/retrieve).\n\nWhy it matters: Python requests and axios wait indefinitely by default, Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "components/chat/chat-helpers/index.ts",
+       "start_line": 61,
+       "start_column": 26,
+       "end_line": 69
+      }
+     ],
+     "suggested_fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "reliability.http-call-without-timeout",
+      "rule_key": "components/chat/chat-helpers/index.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: fetch/axios/requests call with an options object that has no timeout or abort signal",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "80f8d43a-2b7c-576b-9ebf-3ead172f07c5@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "80f8d43a-2b7c-576b-9ebf-3ead172f07c5",
+     "analyzer_id": "reliability",
+     "title": "Outbound HTTP calls without a timeout",
+     "description": "1 outbound call in components/utility/drawing-canvas.tsx has no timeout.\n\nWhy it matters: Python requests and axios wait indefinitely by default, Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "components/utility/drawing-canvas.tsx",
+       "start_line": 73,
+       "start_column": 7,
+       "end_line": 73
+      }
+     ],
+     "suggested_fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "reliability.http-call-without-timeout",
+      "rule_key": "components/utility/drawing-canvas.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: fetch/axios/requests call with an options object that has no timeout or abort signal",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "aa0e018a-2d96-5bca-8f89-4d01fe2c80b9@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "aa0e018a-2d96-5bca-8f89-4d01fe2c80b9",
+     "analyzer_id": "reliability",
+     "title": "Outbound HTTP calls without a timeout",
+     "description": "3 outbound calls in lib/models/fetch-models.ts have no timeout (/api/keys, https://openrouter.ai/api/v1/models).\n\nWhy it matters: Python requests and axios wait indefinitely by default, Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "lib/models/fetch-models.ts",
+       "start_line": 16,
+       "start_column": 28,
+       "end_line": 16
+      },
+      {
+       "file": "lib/models/fetch-models.ts",
+       "start_line": 57,
+       "start_column": 28,
+       "end_line": 59
+      },
+      {
+       "file": "lib/models/fetch-models.ts",
+       "start_line": 84,
+       "start_column": 28,
+       "end_line": 84
+      }
+     ],
+     "suggested_fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "reliability.http-call-without-timeout",
+      "rule_key": "lib/models/fetch-models.ts",
+      "occurrences": 3,
+      "problems": 3,
+      "confidence_basis": "AST: fetch/axios/requests call with an options object that has no timeout or abort signal",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "abdbd2b8-eb6b-563a-a0be-1ef97eb5d45b@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "abdbd2b8-eb6b-563a-a0be-1ef97eb5d45b",
+     "analyzer_id": "reliability",
+     "title": "Outbound HTTP calls without a timeout",
+     "description": "2 outbound calls in db/files.ts have no timeout (/api/retrieval/process, /api/retrieval/process/docx).\n\nWhy it matters: Python requests and axios wait indefinitely by default, Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "db/files.ts",
+       "start_line": 134,
+       "start_column": 26,
+       "end_line": 137
+      },
+      {
+       "file": "db/files.ts",
+       "start_line": 190,
+       "start_column": 26,
+       "end_line": 201
+      }
+     ],
+     "suggested_fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "reliability.http-call-without-timeout",
+      "rule_key": "db/files.ts",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "AST: fetch/axios/requests call with an options object that has no timeout or abort signal",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "460a6fe1-e25f-580e-bb9b-501e380de36b@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "460a6fe1-e25f-580e-bb9b-501e380de36b",
+     "analyzer_id": "ai",
+     "title": "LLM calls without a timeout",
+     "description": "1 openai client constructed in app/api/chat/openai/route.ts without a timeout; every call through it inherits the SDK default.\n\nWhy it matters: Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "app/api/chat/openai/route.ts",
+       "start_line": 22,
+       "start_column": 20,
+       "end_line": 25
+      }
+     ],
+     "suggested_fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-timeout",
+      "rule_key": "app/api/chat/openai/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "1cfcc70a-66db-5415-8bb2-8c9b1de0e4b1@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "1cfcc70a-66db-5415-8bb2-8c9b1de0e4b1",
+     "analyzer_id": "ai",
+     "title": "LLM calls without a timeout",
+     "description": "1 anthropic client constructed in app/api/chat/anthropic/route.ts without a timeout; every call through it inherits the SDK default.\n\nWhy it matters: Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "app/api/chat/anthropic/route.ts",
+       "start_line": 58,
+       "start_column": 23,
+       "end_line": 60
+      }
+     ],
+     "suggested_fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-timeout",
+      "rule_key": "app/api/chat/anthropic/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "0cc210ad-7fff-5307-8ca9-fd49bf2588a1@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "0cc210ad-7fff-5307-8ca9-fd49bf2588a1",
+     "analyzer_id": "ai",
+     "title": "LLM calls without a timeout",
+     "description": "1 openai client constructed in app/api/chat/custom/route.ts without a timeout; every call through it inherits the SDK default.\n\nWhy it matters: Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "app/api/chat/custom/route.ts",
+       "start_line": 35,
+       "start_column": 20,
+       "end_line": 38
+      }
+     ],
+     "suggested_fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-timeout",
+      "rule_key": "app/api/chat/custom/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "53b9cf43-51ec-54fe-9a8f-d740602381c3@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "53b9cf43-51ec-54fe-9a8f-d740602381c3",
+     "analyzer_id": "ai",
+     "title": "LLM calls without a timeout",
+     "description": "2 openai clients constructed in app/api/retrieval/retrieve/route.ts without a timeout; every call through them inherits the SDK default.\n\nWhy it matters: Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
+     "severity": "medium",
+     "category": "reliability",
+     "locations": [
+      {
+       "file": "app/api/retrieval/retrieve/route.ts",
+       "start_line": 38,
+       "start_column": 16,
+       "end_line": 43
+      },
+      {
+       "file": "app/api/retrieval/retrieve/route.ts",
+       "start_line": 45,
+       "start_column": 16,
+       "end_line": 48
+      }
+     ],
+     "suggested_fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-timeout",
+      "rule_key": "app/api/retrieval/retrieve/route.ts",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "2f998ddd-0583-5ccd-a477-175e7c9d36e1@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "2f998ddd-0583-5ccd-a477-175e7c9d36e1",
+     "analyzer_id": "ai",
+     "title": "LLM calls without an output token limit",
+     "description": "1 model call in app/api/chat/custom/route.ts sets no output token limit.\n\nWhy it matters: Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.",
+     "severity": "medium",
+     "category": "cost",
+     "locations": [
+      {
+       "file": "app/api/chat/custom/route.ts",
+       "start_line": 40,
+       "start_column": 28,
+       "end_line": 45
+      }
+     ],
+     "suggested_fix": "Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-output-cap",
+      "rule_key": "app/api/chat/custom/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "76047514-3900-5a72-a8ad-84b8fb4642ff@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "76047514-3900-5a72-a8ad-84b8fb4642ff",
+     "analyzer_id": "ai",
+     "title": "LLM calls without an output token limit",
+     "description": "1 model call in app/api/chat/perplexity/route.ts sets no output token limit.\n\nWhy it matters: Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.",
+     "severity": "medium",
+     "category": "cost",
+     "locations": [
+      {
+       "file": "app/api/chat/perplexity/route.ts",
+       "start_line": 26,
+       "start_column": 28,
+       "end_line": 30
+      }
+     ],
+     "suggested_fix": "Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "ai.llm-call-without-output-cap",
+      "rule_key": "app/api/chat/perplexity/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "7bbdb625-1644-55d0-bcf1-cf32998c6f0e@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "7bbdb625-1644-55d0-bcf1-cf32998c6f0e",
+     "analyzer_id": "architecture",
+     "title": "Circular dependencies between modules",
+     "description": "3 modules import each other in a cycle: components/sidebar/sidebar-switcher.tsx → components/utility/profile-settings.tsx → components/utility/theme-switcher.tsx.\n\nWhy it matters: Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "components/sidebar/sidebar-switcher.tsx",
+       "start_line": 15,
+       "start_column": 1,
+       "end_line": 15
+      },
+      {
+       "file": "components/utility/profile-settings.tsx",
+       "start_line": 28,
+       "start_column": 1,
+       "end_line": 28
+      },
+      {
+       "file": "components/utility/theme-switcher.tsx",
+       "start_line": 4,
+       "start_column": 1,
+       "end_line": 4
+      }
+     ],
+     "suggested_fix": "Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "architecture.import-cycle",
+      "rule_key": "components/sidebar/sidebar-switcher.tsx|components/utility/profile-settings.tsx|components/utility/theme-switcher.tsx",
+      "occurrences": 3,
+      "problems": 1,
+      "confidence_basis": "Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded)",
+      "effort": {
+       "baseHours": 2,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "2310f362-57cd-5950-8fb2-fe33a2215480",
+     "analyzer_id": "architecture",
+     "title": "Circular dependencies between modules",
+     "description": "7 modules import each other in a cycle: lib/retrieval/processing/csv.ts → lib/retrieval/processing/docx.ts → lib/retrieval/processing/index.ts → lib/retrieval/processing/json.ts → lib/retrieval/processing/md.ts → lib/retrieval/processing/pdf.ts → lib/retrieval/processing/txt.ts.\n\nWhy it matters: Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "lib/retrieval/processing/csv.ts",
+       "start_line": 5,
+       "start_column": 1,
+       "end_line": 5
+      },
+      {
+       "file": "lib/retrieval/processing/docx.ts",
+       "start_line": 4,
+       "start_column": 1,
+       "end_line": 4
+      },
+      {
+       "file": "lib/retrieval/processing/index.ts",
+       "start_line": 1,
+       "start_column": 1,
+       "end_line": 1
+      },
+      {
+       "file": "lib/retrieval/processing/json.ts",
+       "start_line": 5,
+       "start_column": 1,
+       "end_line": 5
+      },
+      {
+       "file": "lib/retrieval/processing/md.ts",
+       "start_line": 4,
+       "start_column": 1,
+       "end_line": 4
+      },
+      {
+       "file": "lib/retrieval/processing/pdf.ts",
+       "start_line": 5,
+       "start_column": 1,
+       "end_line": 5
+      },
+      {
+       "file": "lib/retrieval/processing/txt.ts",
+       "start_line": 4,
+       "start_column": 1,
+       "end_line": 4
+      }
+     ],
+     "suggested_fix": "Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "architecture.import-cycle",
+      "rule_key": "lib/retrieval/processing/csv.ts|lib/retrieval/processing/docx.ts|lib/retrieval/processing/index.ts|lib/retrieval/processing/json.ts|lib/retrieval/processing/md.ts|lib/retrieval/processing/pdf.ts|lib/retrieval/processing/txt.ts",
+      "occurrences": 7,
+      "problems": 1,
+      "confidence_basis": "Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded)",
+      "effort": {
+       "baseHours": 2,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "11299eb6-28bb-5055-8df4-7feac37f7206@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "11299eb6-28bb-5055-8df4-7feac37f7206",
+     "analyzer_id": "architecture",
+     "title": "Circular dependencies between modules",
+     "description": "3 modules import each other in a cycle: types/chat.ts → types/index.ts → types/llms.ts.\n\nWhy it matters: Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "types/chat.ts",
+       "start_line": 2,
+       "start_column": 1,
+       "end_line": 2
+      },
+      {
+       "file": "types/index.ts",
+       "start_line": 3,
+       "start_column": 1,
+       "end_line": 3
+      },
+      {
+       "file": "types/llms.ts",
+       "start_line": 1,
+       "start_column": 1,
+       "end_line": 1
+      }
+     ],
+     "suggested_fix": "Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "architecture.import-cycle",
+      "rule_key": "types/chat.ts|types/index.ts|types/llms.ts",
+      "occurrences": 3,
+      "problems": 1,
+      "confidence_basis": "Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded)",
+      "effort": {
+       "baseHours": 2,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "e90a6ac6-b2e6-5d78-b014-b8917daee937@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "e90a6ac6-b2e6-5d78-b014-b8917daee937",
+     "analyzer_id": "ai",
+     "title": "Model calls are not observable",
+     "description": "11 model call sites and no tracing or usage capture.\n\nWhy it matters: Without per-call traces (prompt, model, tokens, latency, errors) you cannot see cost per feature, catch quality regressions, debug bad answers, or measure the effect of a prompt or model change.",
+     "severity": "medium",
+     "category": "ai_quality",
+     "locations": [
+      {
+       "file": "app/api/chat/anthropic/route.ts",
+       "start_line": 63,
+       "start_column": 30,
+       "end_line": 71
+      },
+      {
+       "file": "app/api/chat/azure/route.ts",
+       "start_line": 54,
+       "start_column": 28,
+       "end_line": 60
+      },
+      {
+       "file": "app/api/chat/custom/route.ts",
+       "start_line": 40,
+       "start_column": 28,
+       "end_line": 45
+      },
+      {
+       "file": "app/api/chat/groq/route.ts",
+       "start_line": 26,
+       "start_column": 28,
+       "end_line": 32
+      },
+      {
+       "file": "app/api/chat/mistral/route.ts",
+       "start_line": 27,
+       "start_column": 28,
+       "end_line": 33
+      },
+      {
+       "file": "app/api/chat/openai/route.ts",
+       "start_line": 27,
+       "start_column": 28,
+       "end_line": 37
+      },
+      {
+       "file": "app/api/chat/openrouter/route.ts",
+       "start_line": 27,
+       "start_column": 28,
+       "end_line": 33
+      },
+      {
+       "file": "app/api/chat/perplexity/route.ts",
+       "start_line": 26,
+       "start_column": 28,
+       "end_line": 30
+      },
+      {
+       "file": "app/api/chat/tools/route.ts",
+       "start_line": 62,
+       "start_column": 33,
+       "end_line": 66
+      },
+      {
+       "file": "app/api/chat/tools/route.ts",
+       "start_line": 201,
+       "start_column": 34,
+       "end_line": 205
+      },
+      {
+       "file": "app/api/command/route.ts",
+       "start_line": 23,
+       "start_column": 28,
+       "end_line": 40
+      }
+     ],
+     "suggested_fix": "Instrument model calls with an LLM observability tool (Langfuse, Helicone, Arize/OpenInference, OpenTelemetry GenAI conventions) or record usage, latency and outcome per call yourself.",
+     "confidence": 0.75,
+     "metadata": {
+      "rule_id": "ai.no-llm-observability",
+      "rule_key": "project",
+      "occurrences": 11,
+      "problems": 11,
+      "confidence_basis": "No LLM observability/tracing dependency in any manifest and no call site reads token usage",
+      "effort": {
+       "baseHours": 4,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "8625c7ac-be89-5dcf-9202-28f1d698b6e0@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "8625c7ac-be89-5dcf-9202-28f1d698b6e0",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/chat/anthropic/route.ts has no visible validation: POST /api/chat/anthropic.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/chat/anthropic/route.ts",
+       "start_line": 11,
+       "start_column": 1,
+       "end_line": 111
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/chat/anthropic/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "fe4781ee-ad06-5960-8997-2e9b3d81f613@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "fe4781ee-ad06-5960-8997-2e9b3d81f613",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/chat/openai/route.ts has no visible validation: POST /api/chat/openai.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/chat/openai/route.ts",
+       "start_line": 10,
+       "start_column": 1,
+       "end_line": 58
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/chat/openai/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "ddc0feef-09d4-5869-add4-d5eb962bce40@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "ddc0feef-09d4-5869-add4-d5eb962bce40",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/retrieval/retrieve/route.ts has no visible validation: POST /api/retrieval/retrieve.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/retrieval/retrieve/route.ts",
+       "start_line": 7,
+       "start_column": 1,
+       "end_line": 102
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/retrieval/retrieve/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "f332398a-bd00-51a1-bc24-cd57ddb93f30@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "f332398a-bd00-51a1-bc24-cd57ddb93f30",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/retrieval/process/docx/route.ts has no visible validation: POST /api/retrieval/process/docx.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/retrieval/process/docx/route.ts",
+       "start_line": 10,
+       "start_column": 1,
+       "end_line": 121
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/retrieval/process/docx/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "10d99f32-da8a-5286-a285-ba284a991079@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "10d99f32-da8a-5286-a285-ba284a991079",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/username/get/route.ts has no visible validation: POST /api/username/get.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/username/get/route.ts",
+       "start_line": 6,
+       "start_column": 1,
+       "end_line": 38
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/username/get/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "af53c39e-c273-5749-95b0-a52b650d27cb@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "af53c39e-c273-5749-95b0-a52b650d27cb",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/username/available/route.ts has no visible validation: POST /api/username/available.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/username/available/route.ts",
+       "start_line": 6,
+       "start_column": 1,
+       "end_line": 37
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/username/available/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "c6d87819-bc0f-588a-84b0-534c717f2925@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "c6d87819-bc0f-588a-84b0-534c717f2925",
+     "analyzer_id": "api-contract",
+     "title": "Write endpoints without input validation",
+     "description": "1 write endpoint in app/api/retrieval/process/route.ts has no visible validation: POST /api/retrieval/process.\n\nWhy it matters: Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/retrieval/process/route.ts",
+       "start_line": 16,
+       "start_column": 1,
+       "end_line": 175
+      }
+     ],
+     "suggested_fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+     "confidence": 0.55,
+     "metadata": {
+      "rule_id": "api.mutating-endpoint-without-validation",
+      "rule_key": "app/api/retrieval/process/route.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "25ca51bd-51db-5af1-900c-b3985ac60aef",
+     "analyzer_id": "dependency",
+     "title": "Runtime dependencies that nothing imports",
+     "description": "package.json declares `@azure/openai`, `@hookform/resolvers`, `@mistralai/mistralai`, `@vercel/analytics`, `endent` but no file in the package imports them.\n\nWhy it matters: Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
+     "severity": "low",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "package.json",
+       "start_line": 31,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 33,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 34,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 65,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 73,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "dependency.unused-runtime-dependency",
+      "rule_key": "package.json",
+      "occurrences": 5,
+      "problems": 5,
+      "confidence_basis": "Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not referenced by its scripts, and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.1
+      }
+     }
+    },
+    {
+     "key": "25ca51bd-51db-5af1-900c-b3985ac60aef@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "25ca51bd-51db-5af1-900c-b3985ac60aef",
+     "analyzer_id": "dependency",
+     "title": "Runtime dependencies that nothing imports",
+     "description": "package.json declares `@azure/openai`, `@hookform/resolvers`, `@mistralai/mistralai`, `@vercel/analytics`, `d3-dsv`, `endent`, `pdf-parse` but no file in the package imports them.\n\nWhy it matters: Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
+     "severity": "low",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "package.json",
+       "start_line": 31,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 33,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 34,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 65,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 71,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 73,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 85,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "dependency.unused-runtime-dependency",
+      "rule_key": "package.json",
+      "occurrences": 7,
+      "problems": 7,
+      "confidence_basis": "Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`) and not referenced by its scripts; packages loaded implicitly by frameworks/drivers are excluded",
+      "effort": {
+       "baseHours": 0.25,
+       "perOccurrenceHours": 0.1
+      }
+     }
+    },
+    {
+     "key": "dd7d31e5-82d0-552e-b3f2-f32427f47f3e@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "dd7d31e5-82d0-552e-b3f2-f32427f47f3e",
+     "analyzer_id": "dependency",
+     "title": "Same dependency at different versions across packages",
+     "description": "`@types/node` is declared as ^20.11.20 (1), ^20 (1).\n\nWhy it matters: Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.",
+     "severity": "low",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "__tests__/playwright-test/package.json",
+       "start_line": 16,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 106,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "dependency.version-drift",
+      "rule_key": "@types/node",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "Exact comparison of declared version ranges across workspace manifests",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "dec2fc1e-9085-59ac-9713-3fd5cb1d5684@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "dec2fc1e-9085-59ac-9713-3fd5cb1d5684",
+     "analyzer_id": "devex",
+     "title": "No continuous integration",
+     "description": "No CI configuration was found.\n\nWhy it matters: Nothing checks a change before it merges, so breakage is found by users or the next developer.",
+     "severity": "medium",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": ".github/workflows",
+       "start_line": 1,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Add a CI workflow that installs with the lockfile and runs lint, typecheck and tests on every pull request.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "devex.no-ci",
+      "rule_key": "root",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "No CI configuration (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket, Jenkins)",
+      "effort": {
+       "baseHours": 3,
+       "perOccurrenceHours": 0
+      }
+     }
+    },
+    {
+     "key": "6342443a-c6d4-538c-94b6-daca75014cb1@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "6342443a-c6d4-538c-94b6-daca75014cb1",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in app/[locale]/[workspaceid]/layout.tsx awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "app/[locale]/[workspaceid]/layout.tsx",
+       "start_line": 100,
+       "start_column": 5,
+       "end_line": 132
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "app/[locale]/[workspaceid]/layout.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "45d9e6bd-262d-538f-9b71-ab28b7ea9a1f@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "45d9e6bd-262d-538f-9b71-ab28b7ea9a1f",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "9 loops in components/sidebar/items/all/sidebar-update-item.tsx await each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 296,
+       "start_column": 5,
+       "end_line": 298
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 393,
+       "start_column": 7,
+       "end_line": 399
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 401,
+       "start_column": 7,
+       "end_line": 403
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 440,
+       "start_column": 7,
+       "end_line": 446
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 448,
+       "start_column": 7,
+       "end_line": 450
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 468,
+       "start_column": 7,
+       "end_line": 474
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 476,
+       "start_column": 7,
+       "end_line": 478
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 493,
+       "start_column": 7,
+       "end_line": 499
+      },
+      {
+       "file": "components/sidebar/items/all/sidebar-update-item.tsx",
+       "start_line": 501,
+       "start_column": 7,
+       "end_line": 503
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "components/sidebar/items/all/sidebar-update-item.tsx",
+      "occurrences": 9,
+      "problems": 9,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "c5a9d2fb-4113-50e2-ab41-65756fa14648@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "c5a9d2fb-4113-50e2-ab41-65756fa14648",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in components/utility/global-state.tsx awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "components/utility/global-state.tsx",
+       "start_line": 171,
+       "start_column": 7,
+       "end_line": 194
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "components/utility/global-state.tsx",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "898065aa-9d86-50f1-9199-ab0ff72fbba4@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "898065aa-9d86-50f1-9199-ab0ff72fbba4",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in lib/openapi-conversion.ts awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "lib/openapi-conversion.ts",
+       "start_line": 108,
+       "start_column": 5,
+       "end_line": 158
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "lib/openapi-conversion.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "3668ba80-3a66-5a13-9a28-086cb3e02be0@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "3668ba80-3a66-5a13-9a28-086cb3e02be0",
+     "analyzer_id": "docs",
+     "title": "No security policy",
+     "description": "No SECURITY.md found.\n\nWhy it matters: Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.",
+     "severity": "low",
+     "category": "documentation",
+     "locations": [
+      {
+       "file": "SECURITY.md",
+       "start_line": 1,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "docs.missing-security-policy",
+      "rule_key": "root",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "No SECURITY.md at the root, .github/ or docs/, and no root README that links to a security policy or has a security section saying how to report, in a repository with 10+ source files or a published library",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0
+      }
+     }
+    },
+    {
+     "key": "86ce0b6e-b4fe-5dd7-99ce-dbec2d6ad55b@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "86ce0b6e-b4fe-5dd7-99ce-dbec2d6ad55b",
+     "analyzer_id": "data",
+     "title": "Destructive schema migrations",
+     "description": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql: DROP COLUMN request_in_body.\n\nWhy it matters: Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.",
+     "severity": "low",
+     "category": "data",
+     "locations": [
+      {
+       "file": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql",
+       "start_line": 2,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "data.destructive-migration",
+      "rule_key": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "c33cda62-fd9d-5a26-9a5b-5b390b84f666@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "c33cda62-fd9d-5a26-9a5b-5b390b84f666",
+     "analyzer_id": "docs",
+     "title": "Environment variables missing from the env example",
+     "description": "1 variable read in code is not in .env.local.example: EDGE_CONFIG.\n\nWhy it matters: Configuration the example does not mention is discovered at runtime, usually as a production incident or a broken local setup.",
+     "severity": "low",
+     "category": "documentation",
+     "locations": [
+      {
+       "file": "app/[locale]/login/page.tsx",
+       "start_line": 86,
+       "start_column": 9,
+       "end_line": 86
+      }
+     ],
+     "suggested_fix": "Add each variable to the env example with a comment saying what it does and whether it is required.",
+     "confidence": 0.85,
+     "metadata": {
+      "rule_id": "docs.undocumented-env-vars",
+      "rule_key": "undocumented",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Names read via process.env / os.environ in product code compared with the keys of every .env example file",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.1
+      }
+     }
+    },
+    {
+     "key": "35650709-8600-5d2d-a561-ce7b308d1dc9@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "35650709-8600-5d2d-a561-ce7b308d1dc9",
+     "analyzer_id": "architecture",
+     "title": "Oversized source files",
+     "description": "supabase/types.ts has 1,824 lines.\n\nWhy it matters: Very large files usually hold several responsibilities; they are hard to review, cause merge conflicts and hide dead code.",
+     "severity": "low",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "supabase/types.ts",
+       "start_line": 1,
+       "start_column": 1,
+       "end_line": 1824
+      }
+     ],
+     "suggested_fix": "Split along the responsibilities the file already has (routes, data access, mapping, validation).",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.oversized-module",
+      "rule_key": "supabase/types.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Line count ≥ 1,500 for a product source file",
+      "effort": {
+       "baseHours": 2,
+       "perOccurrenceHours": 4
+      }
+     }
+    },
+    {
+     "key": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f@bd539a3",
+     "rules_at": "bd539a3",
+     "id": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f",
+     "analyzer_id": "security",
+     "title": "Request data reaches a client that bypasses access control",
+     "description": "4 queries in app/api/retrieval/process/route.ts take request data through a client that bypasses row-level security, and nothing ties the rows to the signed-in user: `supabaseAdmin .from(\"files\") .select(\"*\") .eq(\"id\", file_id) .single()`; `supabaseAdmin.storage .from(\"files\") .download(fileMetadata.file_path)`; `supabaseAdmin.from(\"file_items\").upsert(file_items)`; `supabaseAdmin .from(\"files\") .update({ tokens: totalTokens }) .eq(\"id\"`.\n\nWhy it matters: Row-level security is what keeps one account from another's rows; a service-role client turns it off. When the request names the rows (an id, a list of ids) and nothing ties them to the signed-in person, anyone who can call the route reads or changes anyone's data (an insecure direct object reference).",
+     "severity": "high",
+     "category": "security",
+     "locations": [
+      {
+       "file": "app/api/retrieval/process/route.ts",
+       "start_line": 30,
+       "start_column": 64,
+       "end_line": 34
+      },
+      {
+       "file": "app/api/retrieval/process/route.ts",
+       "start_line": 50,
+       "start_column": 52,
+       "end_line": 52
+      },
+      {
+       "file": "app/api/retrieval/process/route.ts",
+       "start_line": 155,
+       "start_column": 11,
+       "end_line": 155
+      },
+      {
+       "file": "app/api/retrieval/process/route.ts",
+       "start_line": 159,
+       "start_column": 11,
+       "end_line": 162
+      }
+     ],
+     "suggested_fix": "Query through the signed-in user's client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).",
+     "confidence": 0.7,
+     "metadata": {
+      "rule_id": "security.privileged-query-from-request",
+      "rule_key": "app/api/retrieval/process/route.ts",
+      "occurrences": 4,
+      "problems": 4,
+      "confidence_basis": "AST data flow within a file: a query through a client created with a service-role key (it bypasses row-level security) takes an argument built from request input, and none of its arguments comes from the signed-in identity (an auth call's result); critical when the function checks no sign-in at all",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 1
+      }
+     }
+    }
+   ],
+   "cases": [
+    {
+     "rule": "architecture.complex-function",
+     "at": "components/utility/profile-settings.tsx:48",
+     "label": "true_positive",
+     "reason": "A 716-line component with complexity 50 that mixes form state, validation and rendering.",
+     "finding": "0f1320d2-60e0-5324-b07b-d3e7cd787936@ee4af22"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "components/chat/chat-input.tsx:84",
+     "label": "debatable",
+     "reason": "handleKeyDown is a flat 59-line key dispatch whose score comes mostly from || chains.",
+     "finding": "a18448cd-29c0-5c77-a270-72853db8d17e@ee4af22"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "components/messages/message.tsx:39",
+     "label": "true_positive",
+     "reason": "A 407-line component with complexity 27 holding editing, sources and preview logic.",
+     "finding": "6d4c717c-d9e0-5938-87bf-0f82d9c15180@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/chat/chat-files-display.tsx:176",
+     "label": "true_positive",
+     "reason": "A cursor-pointer div with onClick and no role, tabIndex or key handler.",
+     "finding": "8e45b2f9-aa6a-5a7e-9e6f-d57e02591b5d@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/chat/chat-input.tsx:172",
+     "label": "true_positive",
+     "reason": "The tool chip removal is a div onClick that a keyboard cannot reach.",
+     "finding": "aeb5ffc9-bd1e-54bb-888a-d387d526aa35@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/messages/message-replies.tsx:27",
+     "label": "true_positive",
+     "reason": "The View Replies trigger is a div onClick with no keyboard support.",
+     "finding": "3e392ee0-a280-57f1-9d8f-01d50251852d@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/messages/message.tsx:315",
+     "label": "true_positive",
+     "reason": "The sources expander is a div onClick with no keyboard support.",
+     "finding": "4db7ad10-15e5-5bbe-b4de-318f458a85ee@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/messages/message.tsx:327",
+     "label": "true_positive",
+     "reason": "The sources collapser is a div onClick with no keyboard support.",
+     "finding": "4db7ad10-15e5-5bbe-b4de-318f458a85ee@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/messages/message.tsx:357",
+     "label": "true_positive",
+     "reason": "Each file-item preview is a div onClick with no keyboard support.",
+     "finding": "4db7ad10-15e5-5bbe-b4de-318f458a85ee@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/models/model-option.tsx:37",
+     "label": "true_positive",
+     "reason": "Model selection is a div onClick inside a tooltip trigger, not focusable.",
+     "finding": "3bbc68b3-a882-5a39-afd7-a9dde60af2a1@ee4af22"
+    },
+    {
+     "rule": "ux.click-handler-not-keyboard-accessible",
+     "at": "components/sidebar/items/files/file-item.tsx:33",
+     "label": "true_positive",
+     "reason": "The View file link is an underlined div onClick, not a link or button.",
+     "finding": "e9df6386-dc05-5929-8d40-a6476ef89e51@ee4af22"
+    },
+    {
+     "rule": "reliability.http-call-without-timeout",
+     "at": "app/[locale]/[workspaceid]/layout.tsx:108",
+     "label": "debatable",
+     "reason": "A browser fetch of a signed storage image URL; a timeout is a product choice there.",
+     "finding": "96b7058b-0473-5362-84c9-9f10ea530c92@ee4af22"
+    },
+    {
+     "rule": "reliability.http-call-without-timeout",
+     "at": "components/chat/chat-helpers/index.ts:61",
+     "label": "debatable",
+     "reason": "A browser fetch to the app's own /api/retrieval/retrieve route.",
+     "finding": "b10aa302-569a-5216-91be-72d3146a56d6@ee4af22"
+    },
+    {
+     "rule": "reliability.http-call-without-timeout",
+     "at": "components/utility/drawing-canvas.tsx:73",
+     "label": "false_positive",
+     "reason": "fetch(dataURL) decodes a canvas data: URL; there is no network call to time out.",
+     "finding": "80f8d43a-2b7c-576b-9ebf-3ead172f07c5@7e5f4cb"
+    },
+    {
+     "rule": "reliability.http-call-without-timeout",
+     "at": "lib/models/fetch-models.ts:84",
+     "label": "true_positive",
+     "reason": "An external call to openrouter.ai with no timeout leaves model loading hanging if it stalls.",
+     "finding": "aa0e018a-2d96-5bca-8f89-4d01fe2c80b9@ee4af22"
+    },
+    {
+     "rule": "reliability.http-call-without-timeout",
+     "at": "db/files.ts:134",
+     "label": "debatable",
+     "reason": "A browser call to the app's own long-running embedding job, where a short timeout would abort real work.",
+     "finding": "abdbd2b8-eb6b-563a-a0be-1ef97eb5d45b@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-timeout",
+     "at": "app/api/chat/openai/route.ts:22",
+     "label": "debatable",
+     "reason": "An edge streaming chat route whose duration the platform caps and the user can stop.",
+     "finding": "460a6fe1-e25f-580e-bb9b-501e380de36b@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-timeout",
+     "at": "app/api/chat/anthropic/route.ts:58",
+     "label": "debatable",
+     "reason": "An edge streaming chat route whose duration the platform caps and the user can stop.",
+     "finding": "1cfcc70a-66db-5415-8bb2-8c9b1de0e4b1@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-timeout",
+     "at": "app/api/chat/custom/route.ts:35",
+     "label": "debatable",
+     "reason": "A streaming chat client where a request timeout is a product choice.",
+     "finding": "0cc210ad-7fff-5307-8ca9-fd49bf2588a1@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-timeout",
+     "at": "app/api/retrieval/retrieve/route.ts:38",
+     "label": "true_positive",
+     "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path.",
+     "finding": "53b9cf43-51ec-54fe-9a8f-d740602381c3@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-timeout",
+     "at": "app/api/retrieval/retrieve/route.ts:45",
+     "label": "true_positive",
+     "reason": "The embedding client on the Node runtime inherits the 10-minute SDK default on a request path.",
+     "finding": "53b9cf43-51ec-54fe-9a8f-d740602381c3@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-output-cap",
+     "at": "app/api/chat/custom/route.ts:40",
+     "label": "debatable",
+     "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers.",
+     "finding": "2f998ddd-0583-5ccd-a477-175e7c9d36e1@ee4af22"
+    },
+    {
+     "rule": "ai.llm-call-without-output-cap",
+     "at": "app/api/chat/perplexity/route.ts:26",
+     "label": "debatable",
+     "reason": "Uncapped, but in a bring-your-own-key chat client the user pays and wants complete answers.",
+     "finding": "76047514-3900-5a72-a8ad-84b8fb4642ff@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "components/sidebar/sidebar-switcher.tsx:15",
+     "label": "true_positive",
+     "reason": "A runtime cycle through the SIDEBAR_ICON_SIZE constant between sidebar-switcher, profile-settings and theme-switcher.",
+     "finding": "7bbdb625-1644-55d0-bcf1-cf32998c6f0e@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "components/utility/profile-settings.tsx:28",
+     "label": "true_positive",
+     "reason": "Imports a value constant from sidebar-switcher, which imports this module.",
+     "finding": "7bbdb625-1644-55d0-bcf1-cf32998c6f0e@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "components/utility/theme-switcher.tsx:4",
+     "label": "true_positive",
+     "reason": "Imports a value constant from sidebar-switcher, which is part of the cycle.",
+     "finding": "7bbdb625-1644-55d0-bcf1-cf32998c6f0e@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/csv.ts:5",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/docx.ts:4",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/json.ts:5",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/md.ts:4",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/pdf.ts:5",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/txt.ts:4",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "lib/retrieval/processing/index.ts:1",
+     "label": "debatable",
+     "reason": "A real barrel cycle, but the constants are only read inside functions, so it is inert.",
+     "finding": "2310f362-57cd-5950-8fb2-fe33a2215480@ee4af22"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "types/chat.ts:2",
+     "label": "false_positive",
+     "reason": "Imports only the LLMID type and ChatMessage interface, which are erased at compile time.",
+     "finding": "11299eb6-28bb-5055-8df4-7feac37f7206@7e5f4cb"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "types/index.ts:3",
+     "label": "false_positive",
+     "reason": "A barrel re-export of type-only modules; there is no runtime edge.",
+     "finding": "11299eb6-28bb-5055-8df4-7feac37f7206@7e5f4cb"
+    },
+    {
+     "rule": "architecture.import-cycle",
+     "at": "types/llms.ts:1",
+     "label": "false_positive",
+     "reason": "Imports only the ModelProvider type, which is erased at compile time.",
+     "finding": "11299eb6-28bb-5055-8df4-7feac37f7206@7e5f4cb"
+    },
+    {
+     "rule": "ai.no-llm-observability",
+     "at": "app/api/chat/anthropic/route.ts:63",
+     "label": "debatable",
+     "reason": "A project-level finding: there is no tracing, but for a self-hosted open-source chat UI that is a product choice.",
+     "finding": "e90a6ac6-b2e6-5d78-b014-b8917daee937@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/chat/anthropic/route.ts:11",
+     "label": "debatable",
+     "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it.",
+     "finding": "8625c7ac-be89-5dcf-9202-28f1d698b6e0@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/chat/openai/route.ts:10",
+     "label": "debatable",
+     "reason": "The body is cast, not validated, but it is forwarded to the provider, which validates it.",
+     "finding": "fe4781ee-ad06-5960-8997-2e9b3d81f613@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/retrieval/retrieve/route.ts:7",
+     "label": "true_positive",
+     "reason": "The request body reaches the data layer unvalidated.",
+     "finding": "ddc0feef-09d4-5869-add4-d5eb962bce40@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/retrieval/process/docx/route.ts:10",
+     "label": "true_positive",
+     "reason": "The request body reaches the data layer unvalidated.",
+     "finding": "f332398a-bd00-51a1-bc24-cd57ddb93f30@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/username/get/route.ts:6",
+     "label": "true_positive",
+     "reason": "The request body reaches the data layer unvalidated.",
+     "finding": "10d99f32-da8a-5286-a285-ba284a991079@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/username/available/route.ts:6",
+     "label": "debatable",
+     "reason": "The request body reaches the data layer unvalidated.",
+     "finding": "af53c39e-c273-5749-95b0-a52b650d27cb@ee4af22"
+    },
+    {
+     "rule": "api.mutating-endpoint-without-validation",
+     "at": "app/api/retrieval/process/route.ts:16",
+     "label": "debatable",
+     "reason": "Form fields are not validated, but the data is checked before use.",
+     "finding": "c6d87819-bc0f-588a-84b0-534c717f2925@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:31",
+     "label": "true_positive",
+     "reason": "Nothing imports @azure/openai; Azure goes through the openai SDK.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:33",
+     "label": "true_positive",
+     "reason": "Nothing imports @hookform/resolvers.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:34",
+     "label": "true_positive",
+     "reason": "Nothing imports @mistralai/mistralai; Mistral goes through the openai SDK.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:65",
+     "label": "true_positive",
+     "reason": "Nothing imports @vercel/analytics.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:71",
+     "label": "false_positive",
+     "reason": "d3-dsv is a langchain peer dependency that CSVLoader (lib/retrieval/processing/csv.ts) loads at runtime.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@7e5f4cb"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:73",
+     "label": "true_positive",
+     "reason": "Nothing imports endent.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@ee4af22"
+    },
+    {
+     "rule": "dependency.unused-runtime-dependency",
+     "at": "package.json:85",
+     "label": "false_positive",
+     "reason": "pdf-parse is a langchain peer dependency that PDFLoader (lib/retrieval/processing/pdf.ts) loads at runtime.",
+     "finding": "25ca51bd-51db-5af1-900c-b3985ac60aef@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "__tests__/playwright-test/package.json:16",
+     "label": "false_positive",
+     "reason": "@types/node ^20.11.20 and ^20 intersect, in a test harness devDependency.",
+     "finding": "dd7d31e5-82d0-552e-b3f2-f32427f47f3e@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "package.json:106",
+     "label": "false_positive",
+     "reason": "@types/node ^20 and ^20.11.20 intersect; there is nothing to align.",
+     "finding": "dd7d31e5-82d0-552e-b3f2-f32427f47f3e@7e5f4cb"
+    },
+    {
+     "rule": "devex.no-ci",
+     "at": ".github/workflows:1",
+     "label": "true_positive",
+     "reason": ".github holds only funding.yaml; there is no CI configuration.",
+     "finding": "dec2fc1e-9085-59ac-9713-3fd5cb1d5684@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "app/[locale]/[workspaceid]/layout.tsx:100",
+     "label": "true_positive",
+     "reason": "On workspace load it signs, fetches and base64-encodes each assistant image one after another.",
+     "finding": "6342443a-c6d4-538c-94b6-daca75014cb1@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "components/sidebar/items/all/sidebar-update-item.tsx:296",
+     "label": "true_positive",
+     "reason": "Independent workspace deletions run one round trip at a time.",
+     "finding": "45d9e6bd-262d-538f-9b71-ab28b7ea9a1f@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "components/sidebar/items/all/sidebar-update-item.tsx:393",
+     "label": "true_positive",
+     "reason": "Independent collection-file inserts run one at a time; one bulk insert would do.",
+     "finding": "45d9e6bd-262d-538f-9b71-ab28b7ea9a1f@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "components/sidebar/items/all/sidebar-update-item.tsx:401",
+     "label": "true_positive",
+     "reason": "Independent collection-file deletes run one at a time; one bulk delete would do.",
+     "finding": "45d9e6bd-262d-538f-9b71-ab28b7ea9a1f@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "components/utility/global-state.tsx:171",
+     "label": "true_positive",
+     "reason": "Each workspace image is fetched in turn on startup.",
+     "finding": "c5a9d2fb-4113-50e2-ab41-65756fa14648@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "lib/openapi-conversion.ts:108",
+     "label": "false_positive",
+     "reason": "A local, CPU-bound $RefParser.dereference in a one-off conversion; running it concurrently gains nothing.",
+     "finding": "898065aa-9d86-50f1-9199-ab0ff72fbba4@ee4af22"
+    },
+    {
+     "rule": "docs.missing-security-policy",
+     "at": "SECURITY.md:1",
+     "label": "true_positive",
+     "reason": "No SECURITY.md and no reporting channel in the README.",
+     "finding": "3668ba80-3a66-5a13-9a28-086cb3e02be0@ee4af22"
+    },
+    {
+     "rule": "data.destructive-migration",
+     "at": "supabase/migrations/20240213040255_remove_request_in_body_from_tools.sql:2",
+     "label": "false_positive",
+     "reason": "A migration from February 2024 that has already been applied; there is nothing to act on.",
+     "finding": "86ce0b6e-b4fe-5dd7-99ce-dbec2d6ad55b@7e5f4cb"
+    },
+    {
+     "rule": "docs.undocumented-env-vars",
+     "at": "app/[locale]/login/page.tsx:86",
+     "label": "true_positive",
+     "reason": "EDGE_CONFIG switches config reading to Vercel Edge Config but is not in .env.local.example.",
+     "finding": "c33cda62-fd9d-5a26-9a5b-5b390b84f666@ee4af22"
+    },
+    {
+     "rule": "architecture.oversized-module",
+     "at": "supabase/types.ts:1",
+     "label": "false_positive",
+     "reason": "Generated by the db-types script (supabase gen types ... > supabase/types.ts).",
+     "finding": "35650709-8600-5d2d-a561-ce7b308d1dc9@7e5f4cb"
+    },
+    {
+     "rule": "security.privileged-query-from-request",
+     "at": "app/api/retrieval/process/route.ts:30",
+     "label": "false_positive",
+     "reason": "The lookup by the request's file id: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own.",
+     "finding": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f@bd539a3"
+    },
+    {
+     "rule": "security.privileged-query-from-request",
+     "at": "app/api/retrieval/process/route.ts:50",
+     "label": "false_positive",
+     "reason": "The download of the file just looked up: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own.",
+     "finding": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f@bd539a3"
+    },
+    {
+     "rule": "security.privileged-query-from-request",
+     "at": "app/api/retrieval/process/route.ts:155",
+     "label": "false_positive",
+     "reason": "The upsert of the file's items: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own.",
+     "finding": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f@bd539a3"
+    },
+    {
+     "rule": "security.privileged-query-from-request",
+     "at": "app/api/retrieval/process/route.ts:159",
+     "label": "false_positive",
+     "reason": "The update of the file's token count: the route compares the fetched file's user_id with the signed-in profile's and refuses (line 48), so the rows are the caller's own.",
+     "finding": "3bd11b3e-2a5f-56b0-9540-91f8ebc82e5f@bd539a3"
+    }
+   ]
+  },
+  {
+   "url": "https://github.com/expressjs/express",
+   "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+   "findings": [
+    {
+     "key": "3668ba80-3a66-5a13-9a28-086cb3e02be0@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "3668ba80-3a66-5a13-9a28-086cb3e02be0",
+     "analyzer_id": "docs",
+     "title": "No security policy",
+     "description": "No SECURITY.md found.\n\nWhy it matters: Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.",
+     "severity": "low",
+     "category": "documentation",
+     "locations": [
+      {
+       "file": "SECURITY.md",
+       "start_line": 1,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "docs.missing-security-policy",
+      "rule_key": "root",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "No SECURITY.md at the root, .github/ or docs/, in a repository with 10+ source files or a published library",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 0
+      }
+     }
+    }
+   ],
+   "cases": [
+    {
+     "rule": "docs.missing-security-policy",
+     "at": "SECURITY.md:1",
+     "label": "false_positive",
+     "reason": "Readme.md:161 links to the policy at github.com/expressjs/express/security/policy.",
+     "finding": "3668ba80-3a66-5a13-9a28-086cb3e02be0@7e5f4cb"
+    }
+   ]
+  },
+  {
+   "url": "https://github.com/Talomia/Recurrsive",
+   "commit": "4238d59e90784f913b5bceda34c5b2665af1b00e",
+   "findings": [
+    {
+     "key": "d359277e-2fea-5f89-b7cf-b549e5fab2b6@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "d359277e-2fea-5f89-b7cf-b549e5fab2b6",
+     "analyzer_id": "security",
+     "title": "Third-party CI actions referenced by mutable tag",
+     "description": ".github/workflows/ci.yml uses 1 third-party action by tag: pnpm/action-setup@v4.\n\nWhy it matters: A tag can be moved to malicious code (as in the tj-actions/changed-files compromise); the workflow then runs it with your repository token and secrets.",
+     "severity": "medium",
+     "category": "security",
+     "locations": [
+      {
+       "file": ".github/workflows/ci.yml",
+       "start_line": 41,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Pin third-party actions to a full commit SHA (with the version in a comment) and let Dependabot/Renovate update the pins.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "security.unpinned-ci-actions",
+      "rule_key": ".github/workflows/ci.yml",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "CI file: `uses: owner/action@ref` where ref is not a full commit SHA (GitHub-owned actions excluded)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.1
+      }
+     }
+    }
+   ],
+   "cases": [
+    {
+     "rule": "security.unpinned-ci-actions",
+     "at": ".github/workflows/ci.yml:41",
+     "label": "true_positive",
+     "reason": "pnpm/action-setup@v4 was referenced by a mutable tag; commit c86f9c2 pinned it.",
+     "finding": "d359277e-2fea-5f89-b7cf-b549e5fab2b6@ee4af22"
+    }
+   ]
+  },
+  {
+   "url": "https://github.com/Talomia/Recurrsive",
+   "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+   "findings": [
+    {
+     "key": "f770a380-0286-5eef-8b42-6d933acdab56@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "f770a380-0286-5eef-8b42-6d933acdab56",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "packages/engine/src/extract/typescript.ts: visit (cognitive complexity 366, 346 lines), extractTypeScript (cognitive complexity 40, 518 lines), recordLlmCall (cognitive complexity 35, 48 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "high",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "packages/engine/src/extract/typescript.ts",
+       "start_line": 544,
+       "start_column": 17,
+       "end_line": 889
+      },
+      {
+       "file": "packages/engine/src/extract/typescript.ts",
+       "start_line": 397,
+       "start_column": 1,
+       "end_line": 914
+      },
+      {
+       "file": "packages/engine/src/extract/typescript.ts",
+       "start_line": 495,
+       "start_column": 25,
+       "end_line": 542
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "packages/engine/src/extract/typescript.ts",
+      "occurrences": 3,
+      "problems": 3,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "3435a706-0dc1-5675-a601-6af453b2c126@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "3435a706-0dc1-5675-a601-6af453b2c126",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "packages/engine/src/extract/python.ts: visit (cognitive complexity 272, 204 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "high",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "packages/engine/src/extract/python.ts",
+       "start_line": 185,
+       "start_column": 17,
+       "end_line": 388
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "packages/engine/src/extract/python.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "769828e0-7d83-5d94-971c-81bd2f5001de@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "769828e0-7d83-5d94-971c-81bd2f5001de",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "apps/server/src/state.ts: runAnalysis (cognitive complexity 48, 284 lines).\n\nWhy it matters: Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "apps/server/src/state.ts",
+       "start_line": 529,
+       "start_column": 3,
+       "end_line": 812
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "apps/server/src/state.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "f4a7e99a-f48c-5b52-8fe9-a7c759e45771@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "f4a7e99a-f48c-5b52-8fe9-a7c759e45771",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "packages/engine/src/inventory.ts: roleOf (complexity 28, 18 lines).\n\nWhy it matters: Complexity this high means more paths than tests usually cover; defects and review misses concentrate in these functions.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "packages/engine/src/inventory.ts",
+       "start_line": 91,
+       "start_column": 1,
+       "end_line": 108
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "packages/engine/src/inventory.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "Cyclomatic complexity (decision points + 1) ≥ 25, computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "3c25ab6c-a839-5c44-91d1-c16177001f41@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "3c25ab6c-a839-5c44-91d1-c16177001f41",
+     "analyzer_id": "architecture",
+     "title": "Functions too complex to change safely",
+     "description": "packages/engine/src/extract/project.ts: extractPackages (complexity 32, 71 lines), extractDocs (complexity 28, 25 lines).\n\nWhy it matters: Complexity this high means more paths than tests usually cover; defects and review misses concentrate in these functions.",
+     "severity": "medium",
+     "category": "architecture",
+     "locations": [
+      {
+       "file": "packages/engine/src/extract/project.ts",
+       "start_line": 119,
+       "start_column": 1,
+       "end_line": 189
+      },
+      {
+       "file": "packages/engine/src/extract/project.ts",
+       "start_line": 199,
+       "start_column": 1,
+       "end_line": 223
+      }
+     ],
+     "suggested_fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+     "confidence": 0.9,
+     "metadata": {
+      "rule_id": "architecture.complex-function",
+      "rule_key": "packages/engine/src/extract/project.ts",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "Cyclomatic complexity (decision points + 1) ≥ 25, computed from the AST",
+      "effort": {
+       "baseHours": 1,
+       "perOccurrenceHours": 3
+      }
+     }
+    },
+    {
+     "key": "bfd7f93f-e0a0-5e38-96d6-7a20d4d15d2a@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "bfd7f93f-e0a0-5e38-96d6-7a20d4d15d2a",
+     "analyzer_id": "dependency",
+     "title": "Same dependency at different versions across packages",
+     "description": "`eslint` is declared as ^9 (2), ^10.6.0 (1): no version satisfies both. It cannot be aligned on ^10.6.0 yet: eslint-plugin-import@2.32.0 accepts eslint ^2 || ^3 || ^4 || ^5 || ^6 || ^7.2.0 || ^8 || ^9; eslint-plugin-jsx-a11y@6.10.2 accepts eslint ^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9; eslint-plugin-react@7.37.5 accepts eslint ^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7.\n\nWhy it matters: Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.",
+     "severity": "info",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "apps/dashboard/package.json",
+       "start_line": 34,
+       "start_column": 1
+      },
+      {
+       "file": "apps/website/package.json",
+       "start_line": 34,
+       "start_column": 1
+      },
+      {
+       "file": "package.json",
+       "start_line": 30,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "dependency.version-drift",
+      "rule_key": "eslint",
+      "occurrences": 3,
+      "problems": 3,
+      "confidence_basis": "Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly); information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "a9e3ea94-1eef-5070-95dd-7fe4e53a2e73@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "a9e3ea94-1eef-5070-95dd-7fe4e53a2e73",
+     "analyzer_id": "dependency",
+     "title": "Same dependency at different versions across packages",
+     "description": "`@vitejs/plugin-react` is declared as ^4 (1), ^4.7.0 (1).\n\nWhy it matters: Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.",
+     "severity": "low",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "apps/dashboard/package.json",
+       "start_line": 41,
+       "start_column": 1
+      },
+      {
+       "file": "apps/website/package.json",
+       "start_line": 33,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "dependency.version-drift",
+      "rule_key": "@vitejs/plugin-react",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "Exact comparison of declared version ranges across workspace manifests",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "9cef5202-aae0-53e2-8f28-a6e75c545984@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "9cef5202-aae0-53e2-8f28-a6e75c545984",
+     "analyzer_id": "dependency",
+     "title": "Same dependency at different versions across packages",
+     "description": "`zod` is declared as ^3.23.0 (1), ^3.24.0 (2).\n\nWhy it matters: Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.",
+     "severity": "low",
+     "category": "developer_experience",
+     "locations": [
+      {
+       "file": "apps/mcp/package.json",
+       "start_line": 37,
+       "start_column": 1
+      },
+      {
+       "file": "packages/core/package.json",
+       "start_line": 34,
+       "start_column": 1
+      },
+      {
+       "file": "packages/reasoning/package.json",
+       "start_line": 36,
+       "start_column": 1
+      }
+     ],
+     "suggested_fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
+     "confidence": 0.95,
+     "metadata": {
+      "rule_id": "dependency.version-drift",
+      "rule_key": "zod",
+      "occurrences": 3,
+      "problems": 3,
+      "confidence_basis": "Exact comparison of declared version ranges across workspace manifests",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.25
+      }
+     }
+    },
+    {
+     "key": "6a452c5f-6dbd-502f-904e-11aef509e737@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "6a452c5f-6dbd-502f-904e-11aef509e737",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in packages/core/src/utils/async.ts awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "packages/core/src/utils/async.ts",
+       "start_line": 131,
+       "start_column": 3,
+       "end_line": 137
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "packages/core/src/utils/async.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "2 loops in packages/engine/src/pipeline.ts await each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "packages/engine/src/pipeline.ts",
+       "start_line": 111,
+       "start_column": 7,
+       "end_line": 120
+      },
+      {
+       "file": "packages/engine/src/pipeline.ts",
+       "start_line": 171,
+       "start_column": 3,
+       "end_line": 180
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "packages/engine/src/pipeline.ts",
+      "occurrences": 2,
+      "problems": 2,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in packages/engine/src/pipeline.ts awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "packages/engine/src/pipeline.ts",
+       "start_line": 171,
+       "start_column": 3,
+       "end_line": 180
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "packages/engine/src/pipeline.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "918e13d5-9025-5dd3-a5d9-8eedca6ed691@7e5f4cb",
+     "rules_at": "7e5f4cb",
+     "id": "918e13d5-9025-5dd3-a5d9-8eedca6ed691",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "5 loops in apps/server/src/project-states.ts await each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "apps/server/src/project-states.ts",
+       "start_line": 207,
+       "start_column": 5,
+       "end_line": 209
+      },
+      {
+       "file": "apps/server/src/project-states.ts",
+       "start_line": 211,
+       "start_column": 31,
+       "end_line": 211
+      },
+      {
+       "file": "apps/server/src/project-states.ts",
+       "start_line": 220,
+       "start_column": 5,
+       "end_line": 222
+      },
+      {
+       "file": "apps/server/src/project-states.ts",
+       "start_line": 225,
+       "start_column": 7,
+       "end_line": 225
+      },
+      {
+       "file": "apps/server/src/project-states.ts",
+       "start_line": 234,
+       "start_column": 5,
+       "end_line": 234
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "apps/server/src/project-states.ts",
+      "occurrences": 5,
+      "problems": 5,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    },
+    {
+     "key": "54883811-0342-58d7-803b-4c7fad8de65d@ee4af22",
+     "rules_at": "ee4af22",
+     "id": "54883811-0342-58d7-803b-4c7fad8de65d",
+     "analyzer_id": "performance",
+     "title": "Independent async calls awaited one at a time",
+     "description": "1 loop in apps/server/src/middleware/users.ts awaits each iteration sequentially.\n\nWhy it matters: Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
+     "severity": "low",
+     "category": "performance",
+     "locations": [
+      {
+       "file": "apps/server/src/middleware/users.ts",
+       "start_line": 338,
+       "start_column": 3,
+       "end_line": 338
+      }
+     ],
+     "suggested_fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
+     "confidence": 0.6,
+     "metadata": {
+      "rule_id": "performance.sequential-await-in-loop",
+      "rule_key": "apps/server/src/middleware/users.ts",
+      "occurrences": 1,
+      "problems": 1,
+      "confidence_basis": "AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return, no writes to outer variables except array pushes)",
+      "effort": {
+       "baseHours": 0.5,
+       "perOccurrenceHours": 0.5
+      }
+     }
+    }
+   ],
+   "cases": [
+    {
+     "rule": "architecture.complex-function",
+     "at": "packages/engine/src/extract/typescript.ts:544",
+     "label": "true_positive",
+     "reason": "A 346-line visitor with complexity 257 holding every fact kind, where most rule false positives originate.",
+     "finding": "f770a380-0286-5eef-8b42-6d933acdab56@ee4af22"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "packages/engine/src/extract/python.ts:185",
+     "label": "true_positive",
+     "reason": "A 204-line visitor with complexity 143 and about 76 branches.",
+     "finding": "3435a706-0dc1-5675-a601-6af453b2c126@ee4af22"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "apps/server/src/state.ts:529",
+     "label": "true_positive",
+     "reason": "runAnalysis is 284 lines, complexity 42, and the most-changed flagged file (50 commits in visible history).",
+     "finding": "769828e0-7d83-5d94-971c-81bd2f5001de@ee4af22"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "packages/engine/src/inventory.ts:91",
+     "label": "false_positive",
+     "reason": "roleOf is an 18-line flat chain of pattern tests; its score comes from || and && only.",
+     "finding": "f4a7e99a-f48c-5b52-8fe9-a7c759e45771@7e5f4cb"
+    },
+    {
+     "rule": "architecture.complex-function",
+     "at": "packages/engine/src/extract/project.ts:199",
+     "label": "false_positive",
+     "reason": "extractDocs is a 25-line flat list of independent if-tests.",
+     "finding": "3c25ab6c-a839-5c44-91d1-c16177001f41@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "apps/dashboard/package.json:34",
+     "label": "true_positive",
+     "reason": "eslint ^9 against ^10.6.0 at the root: different majors.",
+     "finding": "bfd7f93f-e0a0-5e38-96d6-7a20d4d15d2a@ee4af22"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "apps/website/package.json:34",
+     "label": "true_positive",
+     "reason": "eslint ^9 against ^10.6.0 at the root: different majors.",
+     "finding": "bfd7f93f-e0a0-5e38-96d6-7a20d4d15d2a@ee4af22"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "package.json:30",
+     "label": "true_positive",
+     "reason": "eslint ^10.6.0 against ^9 in two apps: different majors.",
+     "finding": "bfd7f93f-e0a0-5e38-96d6-7a20d4d15d2a@ee4af22"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "apps/dashboard/package.json:41",
+     "label": "false_positive",
+     "reason": "@vitejs/plugin-react ^4 and ^4.7.0 intersect and resolve to one version.",
+     "finding": "a9e3ea94-1eef-5070-95dd-7fe4e53a2e73@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "apps/website/package.json:33",
+     "label": "false_positive",
+     "reason": "@vitejs/plugin-react ^4.7.0 and ^4 intersect and resolve to one version.",
+     "finding": "a9e3ea94-1eef-5070-95dd-7fe4e53a2e73@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "apps/mcp/package.json:37",
+     "label": "false_positive",
+     "reason": "zod ^3.23.0 and ^3.24.0 intersect and resolve to one version.",
+     "finding": "9cef5202-aae0-53e2-8f28-a6e75c545984@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "packages/core/package.json:34",
+     "label": "false_positive",
+     "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version.",
+     "finding": "9cef5202-aae0-53e2-8f28-a6e75c545984@7e5f4cb"
+    },
+    {
+     "rule": "dependency.version-drift",
+     "at": "packages/reasoning/package.json:36",
+     "label": "false_positive",
+     "reason": "zod ^3.24.0 and ^3.23.0 intersect and resolve to one version.",
+     "finding": "9cef5202-aae0-53e2-8f28-a6e75c545984@7e5f4cb"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "packages/core/src/utils/async.ts:131",
+     "label": "false_positive",
+     "reason": "The loop is itself a batching pool that awaits Promise.all per batch.",
+     "finding": "6a452c5f-6dbd-502f-904e-11aef509e737@7e5f4cb"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "packages/engine/src/pipeline.ts:111",
+     "label": "false_positive",
+     "reason": "A BFS whose iterations share the seen set, on a synchronous better-sqlite3 store.",
+     "finding": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8@7e5f4cb"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "packages/engine/src/pipeline.ts:171",
+     "label": "false_positive",
+     "reason": "Analyzers run in order with progress reporting, and are CPU-bound.",
+     "finding": "d3cf1dbb-30ce-5c29-99f4-1744697f4ce8@ee4af22"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "apps/server/src/project-states.ts:211",
+     "label": "false_positive",
+     "reason": "Three local file deletions (db, -wal, -shm); there is nothing to gain.",
+     "finding": "918e13d5-9025-5dd3-a5d9-8eedca6ed691@7e5f4cb"
+    },
+    {
+     "rule": "performance.sequential-await-in-loop",
+     "at": "apps/server/src/middleware/users.ts:338",
+     "label": "debatable",
+     "reason": "Revokes a user's keys one by one against a local store; the gain is negligible.",
+     "finding": "54883811-0342-58d7-803b-4c7fad8de65d@ee4af22"
+    }
+   ]
+  }
+ ]
+}
