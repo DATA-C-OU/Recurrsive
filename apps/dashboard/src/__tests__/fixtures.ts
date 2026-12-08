@@ -3,7 +3,11 @@
  * (captured from the server's analysis of packages/core).
  */
 
+import type { Mock } from 'vitest';
 import type { Opportunity } from '../lib/api';
+
+/** `fetch` as the setup replaces it: every request a page or a handler makes passes through it. */
+export const fetchMock = global.fetch as Mock;
 
 export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportunity {
   return {

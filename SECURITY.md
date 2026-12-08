@@ -72,6 +72,6 @@ What the code does today:
 
 CI analyses this repository with Recurrsive itself and keeps the SARIF report
 as a build artifact. GitHub's Dependabot alerts and security updates are on
-for this repository (they open pull requests against `main`); dependencies are
-also checked with `pnpm audit --prod` when they are upgraded (docs/ROADMAP.md,
-"Dependencies"). Code scanning is not configured.
+for this repository (they open pull requests against `main`), and CI refuses a
+change while what ships carries a known high or critical advisory
+(`pnpm audit --prod --audit-level high`). Code scanning is not configured.

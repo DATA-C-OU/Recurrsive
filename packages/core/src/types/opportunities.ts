@@ -76,7 +76,7 @@ export type OpportunityStatus = z.infer<typeof OpportunityStatusSchema>;
  */
 export const EvidenceSchema = z.object({
   /** Globally unique identifier (UUID v4). */
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Kind of evidence. */
   type: z.enum([
     'code',
@@ -95,11 +95,11 @@ export const EvidenceSchema = z.object({
   /** Natural language description of the evidence. */
   description: z.string(),
   /** Arbitrary structured data payload. */
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   /** IDs of knowledge-graph entities this evidence relates to. */
-  entity_ids: z.array(z.string().uuid()),
+  entity_ids: z.array(z.uuid()),
   /** ISO-8601 timestamp of when this evidence was collected. */
-  collected_at: z.string().datetime(),
+  collected_at: z.iso.datetime(),
   /** Confidence in the evidence quality (0–1). */
   confidence: z.number().min(0).max(1),
 });
@@ -378,7 +378,7 @@ export const FindingDebateSchema = z.object({
   /** Why the debate could not finish, when unresolved. */
   error: z.string().optional(),
   model: z.string(),
-  generated_at: z.string().datetime(),
+  generated_at: z.iso.datetime(),
   /** SHA-256 of the reading it debated and every piece of evidence shown: the debate stands while they are unchanged. */
   input_hash: z.string(),
 });
@@ -406,7 +406,7 @@ export const OpportunityExplanationSchema = z.object({
   steps: z.array(z.string()),
   caveats: z.array(z.string()),
   model: z.string(),
-  generated_at: z.string().datetime(),
+  generated_at: z.iso.datetime(),
   /**
    * SHA-256 of everything the model was given (prompt, evidence, code
    * excerpts). The explanation stands while the same input would be sent, and
@@ -432,7 +432,7 @@ export const ProjectBriefSchema = z.object({
   /** What drives the health index and what would move it most. */
   health: z.string(),
   model: z.string(),
-  generated_at: z.string().datetime(),
+  generated_at: z.iso.datetime(),
   /** SHA-256 of everything the model was given; the brief is reused while it is unchanged. */
   input_hash: z.string(),
 });
@@ -440,7 +440,7 @@ export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
 export const OpportunitySchema = z.object({
   /** Globally unique identifier (UUID v4). */
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Human-readable title. */
   title: z.string(),
   /** Whether this is an opportunity, risk, or debt item. */
@@ -479,7 +479,7 @@ export const OpportunitySchema = z.object({
   severity_total: z.number().nonnegative().optional(),
   locations: z.array(SourceLocationSchema),
   /** IDs of related opportunities. */
-  related: z.array(z.string().uuid()),
+  related: z.array(z.uuid()),
   /** Current lifecycle status. */
   status: OpportunityStatusSchema,
   /**
@@ -506,13 +506,13 @@ export const OpportunitySchema = z.object({
   actual_impact: ImpactSchema.optional(),
   explanation: OpportunityExplanationSchema.optional(),
   /** ISO-8601 creation timestamp. */
-  created_at: z.string().datetime(),
+  created_at: z.iso.datetime(),
   /** ISO-8601 last-update timestamp. */
-  updated_at: z.string().datetime(),
+  updated_at: z.iso.datetime(),
   /** ISO-8601 timestamp of when the change was deployed. */
-  implemented_at: z.string().datetime().optional(),
+  implemented_at: z.iso.datetime().optional(),
   /** ISO-8601 timestamp of when validation completed. */
-  validated_at: z.string().datetime().optional(),
+  validated_at: z.iso.datetime().optional(),
   /**
    * How a closed opportunity was closed by re-analysis: `verified` (a tracked
    * change made the rule stop firing) or `no_longer_detected` (it stopped

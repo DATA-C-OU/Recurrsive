@@ -12,13 +12,12 @@ import ProjectSettingsPage from '../../app/projects/[project]/settings/page';
 import ProjectHistoryPage from '../../app/projects/[project]/history/page';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Role } from '../../lib/auth-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'admin' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 function serve(extra: (url: string, init?: RequestInit) => Response | null = () => null) {
   fetchMock.mockReset();

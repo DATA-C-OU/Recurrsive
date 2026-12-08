@@ -10,12 +10,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SchedulingPage from '../../app/scheduling/page';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Project } from '@/lib/api';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'admin' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Caime', slug: 'caime', repository: 'https://github.com/org/caime', branch: null };
 
 let posted: Record<string, unknown> | null = null;

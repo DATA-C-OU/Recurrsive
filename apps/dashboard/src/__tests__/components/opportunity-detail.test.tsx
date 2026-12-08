@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
-import { jsonResponse, makeOpportunity } from '../fixtures';
+import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus } from '../../lib/api';
 
@@ -15,7 +15,6 @@ const authState: { user: { userId: string; username: string; role: Role }; loadi
 };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => authState }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 /** The decision's answer for the PATCH; the opportunity view's other reads (the latest analysis) answer empty. */
 function answerDecision(response: Response) {

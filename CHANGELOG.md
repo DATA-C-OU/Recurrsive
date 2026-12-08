@@ -494,6 +494,13 @@ they remain in the git history.
 
 ### Security
 
+- No known advisory is left in what ships or in the tooling (`pnpm audit`:
+  none; it had found 45, two of them in what ships). zod moved to 4 (an
+  out-of-memory advisory on oversized constrained collections), the MCP SDK's
+  `@hono/node-server` to 2, the test runner to vitest 5 on vite 8, and the
+  dashboard's charts to Recharts 3 (2 is no longer maintained). CI now refuses
+  a change while what ships carries a known high or critical advisory. Node.js
+  22.12 is the lowest version the repository is built and tested on.
 - A hardcoded credential was sent to the model provider in full: a secret
   finding points at the credential's own line, and its excerpt showed that
   line. Every line read from the checkout for the model (excerpts and the

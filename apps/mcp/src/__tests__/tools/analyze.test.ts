@@ -20,11 +20,11 @@ const mockResource = vi.fn();
 const mockPrompt = vi.fn();
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn().mockImplementation(() => ({
+  McpServer: vi.fn(function () { return {
     tool: mockTool,
     resource: mockResource,
     prompt: mockPrompt,
-  })),
+  }; }),
 }));
 
 vi.mock('../../state.js', () => ({
@@ -46,11 +46,11 @@ vi.mock('@recurrsive/graph', () => ({
 }));
 
 vi.mock('@recurrsive/opportunities', () => ({
-  OpportunityManager: vi.fn().mockImplementation(() => ({
+  OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     get: vi.fn(),
     getTopN: vi.fn().mockReturnValue([]),
-  })),
+  }; }),
 }));
 
 vi.mock('@recurrsive/policy', () => ({

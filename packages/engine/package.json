@@ -30,17 +30,17 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@recurrsive/core": "workspace:*",
-    "ignore": "^7.0.5",
-    "js-yaml": "^4.3.2",
-    "tree-sitter": "^0.22.0",
-    "tree-sitter-python": "^0.23.0",
-    "typescript": "^5.9.3",
     "@recurrsive/analyzers": "workspace:*",
-    "@recurrsive/opportunities": "workspace:*"
+    "@recurrsive/core": "workspace:*",
+    "@recurrsive/opportunities": "workspace:*",
+    "ignore": "^7.0.17",
+    "js-yaml": "^4.3.3",
+    "tree-sitter": "^0.22.4",
+    "tree-sitter-python": "^0.23.6",
+    "typescript": "^5.9.3"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   }
 }

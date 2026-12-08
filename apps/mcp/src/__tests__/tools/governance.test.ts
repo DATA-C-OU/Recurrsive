@@ -17,11 +17,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockTool = vi.fn();
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn().mockImplementation(() => ({
+  McpServer: vi.fn(function () { return {
     tool: mockTool,
     resource: vi.fn(),
     prompt: vi.fn(),
-  })),
+  }; }),
 }));
 
 vi.mock('../../state.js', () => ({
@@ -44,7 +44,7 @@ vi.mock('@recurrsive/core', () => ({
 }));
 
 vi.mock('@recurrsive/policy', () => ({
-  PolicyEngine: vi.fn().mockImplementation(() => ({
+  PolicyEngine: vi.fn(function () { return {
     getPolicies: vi.fn().mockReturnValue([]),
     passes: vi.fn().mockReturnValue({
       passed: true,
@@ -52,7 +52,7 @@ vi.mock('@recurrsive/policy', () => ({
       violations: [],
       warnings: [],
     }),
-  })),
+  }; }),
   BUILTIN_POLICIES: [],
 }));
 

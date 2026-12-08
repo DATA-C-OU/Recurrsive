@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Sidebar from '../../components/sidebar';
 import type { Role } from '../../lib/auth-context';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 
@@ -18,7 +18,6 @@ const auth: { user: { userId: string; username: string; role: Role } | null } = 
 };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 describe('Sidebar on workspace pages', () => {
   beforeEach(() => {

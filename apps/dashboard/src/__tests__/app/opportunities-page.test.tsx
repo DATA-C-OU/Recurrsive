@@ -10,12 +10,11 @@ import OpportunitiesPage from '../../app/projects/[project]/opportunities/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus } from '../../lib/api';
-import { jsonResponse, makeOpportunity } from '../fixtures';
+import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'analyst' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 const opp = (id: string, title: string, status: OpportunityStatus) => makeOpportunity({ id, title, status });
 

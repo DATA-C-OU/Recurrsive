@@ -5,12 +5,12 @@
  * /api/auth/session validates it, and the WebSocket token is same-origin only.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { currentSession, exchangeCredentials, logout, websocketTicket } from '../../lib/server/auth-handlers';
 import { SESSION_COOKIE } from '../../lib/server/session';
+import { fetchMock } from '../fixtures';
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 /** A JWT-shaped token (unsigned; the dashboard never verifies, the server does). */
 function token(payload: Record<string, unknown>): string {

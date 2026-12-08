@@ -17,7 +17,7 @@ import {
  */
 export const FindingSchema = z.object({
   /** Globally unique identifier (UUID v4). */
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Identifier of the analyzer that produced this finding. */
   analyzer_id: z.string(),
   /** Human-readable title. */
@@ -41,9 +41,9 @@ export const FindingSchema = z.object({
   /** Tags for filtering and grouping. */
   tags: z.array(z.string()),
   /** Arbitrary structured metadata from the analyzer. */
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
   /** ISO-8601 creation timestamp. */
-  created_at: z.string().datetime(),
+  created_at: z.iso.datetime(),
 });
 
 /** Inferred TypeScript type for {@link FindingSchema}. */

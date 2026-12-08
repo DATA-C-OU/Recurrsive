@@ -9,10 +9,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Header, { switchProjectPath } from '../../components/header';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 const logout = vi.fn();
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({

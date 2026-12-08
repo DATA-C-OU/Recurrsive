@@ -6,14 +6,14 @@
  * every page a Content-Security-Policy with a nonce of its own.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/v1/[...path]/route';
 import { BUILD_COMMIT_HEADER, contentSecurityPolicy, proxy, socketSource } from '../../proxy';
 import { SESSION_COOKIE } from '../../lib/server/session';
 import nextConfig from '../../../next.config';
+import { fetchMock } from '../fixtures';
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 function token(exp: number): string {
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');

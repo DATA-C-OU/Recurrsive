@@ -17,11 +17,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockTool = vi.fn();
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn().mockImplementation(() => ({
+  McpServer: vi.fn(function () { return {
     tool: mockTool,
     resource: vi.fn(),
     prompt: vi.fn(),
-  })),
+  }; }),
 }));
 
 vi.mock('../../state.js', () => ({

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { decodeSegment, useRouteParam } from '../../hooks/useRouteParam';
 import { getPolicy } from '../../lib/api';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'builtin%3Asecurity-baseline' }),
@@ -18,7 +18,6 @@ describe('useRouteParam', () => {
     const { result } = renderHook(() => useRouteParam('id'));
     expect(result.current).toBe('builtin:security-baseline');
 
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 'builtin:security-baseline' } }));
     await getPolicy(result.current);
     expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/v1/policies/builtin%3Asecurity-baseline');

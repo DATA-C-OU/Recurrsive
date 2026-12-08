@@ -7,10 +7,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import OverviewPage from '../../app/projects/[project]/page';
 import { answerProjects, renderProjectPage } from '../project-page';
-import { jsonResponse } from '../fixtures';
+import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 
 function withRun(explanations: Record<string, unknown> | undefined, brief: unknown = null) {
   fetchMock.mockReset();

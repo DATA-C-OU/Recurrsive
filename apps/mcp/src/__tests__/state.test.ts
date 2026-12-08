@@ -39,11 +39,11 @@ vi.mock('@recurrsive/graph', () => ({
 }));
 
 vi.mock('@recurrsive/opportunities', () => ({
-  OpportunityManager: vi.fn().mockImplementation(() => ({
+  OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     get: vi.fn(),
     getTopN: vi.fn().mockReturnValue([]),
-  })),
+  }; }),
 }));
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({

@@ -6,12 +6,12 @@
  * replaced.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { completeSso, startSso } from '../../lib/server/auth-handlers';
 import { SESSION_COOKIE } from '../../lib/server/session';
+import { fetchMock } from '../fixtures';
 
-const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const TOKEN = `${b64({ alg: 'HS256' })}.${b64({ sub: 'u1', role: 'viewer', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 const CODE = 'c0de'.repeat(16);

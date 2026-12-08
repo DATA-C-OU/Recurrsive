@@ -8,7 +8,7 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  type TooltipProps,
+  type TooltipContentProps,
 } from "recharts";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
 
@@ -35,7 +35,7 @@ interface HealthChartProps {
   title?: string;
 }
 
-function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
+function ChartTooltip({ active, payload }: TooltipContentProps) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload as HealthPoint | undefined;
   return (
@@ -95,7 +95,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
                 minTickGap={24}
               />
               <YAxis domain={[0, 100]} tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<ChartTooltip />} />
+              <Tooltip content={ChartTooltip} />
               <Area type="monotone" dataKey="score" name="Health" stroke="#3b82f6" strokeWidth={2} fill="url(#health-fill)" />
             </AreaChart>
           </ResponsiveContainer>

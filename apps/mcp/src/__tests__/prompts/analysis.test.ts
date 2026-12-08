@@ -19,11 +19,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockPrompt = vi.fn();
 
 vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn().mockImplementation(() => ({
+  McpServer: vi.fn(function () { return {
     tool: vi.fn(),
     resource: vi.fn(),
     prompt: mockPrompt,
-  })),
+  }; }),
 }));
 
 vi.mock('zod', () => {

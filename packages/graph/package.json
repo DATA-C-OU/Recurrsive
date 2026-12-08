@@ -32,13 +32,13 @@
   },
   "dependencies": {
     "@recurrsive/core": "workspace:*",
-    "pg": "^8.13.0",
-    "better-sqlite3": "^11.0.0"
+    "better-sqlite3": "^11.10.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.11.0",
-    "@types/better-sqlite3": "^7.6.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/pg": "^8.23.1",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   }
 }

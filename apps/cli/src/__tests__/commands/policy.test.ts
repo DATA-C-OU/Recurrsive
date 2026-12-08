@@ -33,9 +33,9 @@ vi.mock('@recurrsive/graph', () => ({
 
 vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@recurrsive/opportunities')>()),
-  OpportunityManager: vi.fn().mockImplementation(() => ({
-    list: vi.fn().mockReturnValue([]),
-  })),
+  OpportunityManager: vi.fn(function () {
+    return { list: vi.fn().mockReturnValue([]) };
+  }),
 }));
 
 // `policy check` reads opportunities.json written by `recurrsive analyze`.
@@ -46,7 +46,8 @@ vi.mock('../../local/analysis-output.js', async (importOriginal) => {
 });
 
 vi.mock('@recurrsive/policy', () => ({
-  PolicyEngine: vi.fn().mockImplementation(() => ({
+  PolicyEngine: vi.fn(function () {
+    return {
     getPolicies: vi.fn().mockReturnValue([
       {
         id: 'security-baseline',
@@ -72,7 +73,8 @@ vi.mock('@recurrsive/policy', () => ({
       warnings: [],
       evaluations: [],
     }),
-  })),
+    };
+  }),
   BUILTIN_POLICIES: [
     {
       id: 'security-baseline',
