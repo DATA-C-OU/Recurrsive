@@ -121,9 +121,10 @@ The schema is a list of migrations (`graph/src/migrations/`), applied when a
 graph file is opened: each once, in order, in a transaction of its own,
 recorded by name. They are append-only. One that removes something an
 earlier release reads comes a release after the code stopped reading it:
-`002_entity_search` adds the trigram index and leaves the word index of the
-first schema in place and current, so the release before can still run on a
-graph this one has opened.
+`002_entity_search` added the trigram index and left the word index of the
+first schema in place and current, so the release before could still run on a
+graph it had opened; `003_drop_word_index` removes that index a release
+later, after `002` had run in production on every stored graph.
 
 SQLite is the only graph store. The server keeps it at
 `GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.

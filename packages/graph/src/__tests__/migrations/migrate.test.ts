@@ -12,6 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -37,37 +38,36 @@ afterEach(async () => {
 
 describe('migrate', () => {
   it('applies every migration to a new database, in order, and records each', () => {
-    expect(MIGRATIONS.map((m) => m.name)).toEqual(['001_initial_schema', '002_entity_search']);
+    expect(MIGRATIONS.map((m) => m.name)).toEqual(ALL);
     expect(new Set(MIGRATIONS.map((m) => m.name)).size).toBe(MIGRATIONS.length);
-    expect(migrate(db)).toEqual(['001_initial_schema', '002_entity_search']);
-    expect(recorded()).toEqual(['001_initial_schema', '002_entity_search']);
-    expect(objects('table')).toEqual(expect.arrayContaining(['entities', 'relationships', 'recurrsive_migrations', 'entities_fts', 'entities_search']));
+    expect(migrate(db)).toEqual(ALL);
+    expect(recorded()).toEqual(ALL);
+    expect(objects('table')).toEqual(expect.arrayContaining(['entities', 'relationships', 'recurrsive_migrations', 'entities_search']));
     expect(objects('index')).toEqual(expect.arrayContaining(['idx_entities_type', 'idx_relationships_source_id', 'idx_relationships_target_id']));
-    expect(objects('trigger')).toEqual([
-      'entities_fts_delete', 'entities_fts_insert', 'entities_fts_update',
-      'entities_search_delete', 'entities_search_insert', 'entities_search_update',
-    ]);
+    // One search index, kept by its triggers; the word index of the first schema is gone
+    expect(objects('trigger')).toEqual(['entities_search_delete', 'entities_search_insert', 'entities_search_update']);
+    expect(objects('table').filter((t) => t.startsWith('entities_fts'))).toEqual([]);
   });
 
   it('applies nothing to a database that is up to date', () => {
     migrate(db);
     addEntity('runAnalysis');
     expect(migrate(db)).toEqual([]);
-    expect(recorded()).toEqual(['001_initial_schema', '002_entity_search']);
+    expect(recorded()).toEqual(ALL);
     expect(db.prepare('SELECT COUNT(*) AS n FROM entities').get()).toEqual({ n: 1 });
   });
 
   it('applies only what a database written by an earlier release lacks', () => {
     expect(migrate(db, [MIGRATIONS[0]!])).toEqual(['001_initial_schema']);
     expect(objects('table')).not.toContain('entities_search');
-    expect(migrate(db)).toEqual(['002_entity_search']);
+    expect(migrate(db)).toEqual(ALL.slice(1));
   });
 
   it('applies a migration whole or not at all, and keeps the ones before it', () => {
     const broken: Migration = { name: '900_broken', statements: ['CREATE TABLE half_made (id TEXT);', 'CREATE TABLE half_made (id TEXT);'] };
     const after: Migration = { name: '901_after', statements: ['CREATE TABLE never_reached (id TEXT);'] };
     expect(() => migrate(db, [...MIGRATIONS, broken, after])).toThrow(/half_made/);
-    expect(recorded()).toEqual(['001_initial_schema', '002_entity_search']);
+    expect(recorded()).toEqual(ALL);
     expect(objects('table')).not.toContain('half_made');
     expect(objects('table')).not.toContain('never_reached');
   });
@@ -75,7 +75,7 @@ describe('migrate', () => {
   it('is applied once when two connections open the same new file', () => {
     const other = new Database(file);
     try {
-      expect([...migrate(db), ...migrate(other)]).toEqual(['001_initial_schema', '002_entity_search']);
+      expect([...migrate(db), ...migrate(other)]).toEqual(ALL);
     } finally {
       other.close();
     }
@@ -106,11 +106,31 @@ describe('002_entity_search on a graph written by the first schema', () => {
     db = new Database(file);
   });
 
-  it('leaves the word index in place and current, so the release before can still run on the graph', () => {
-    expect(migrate(db)).toEqual(['002_entity_search']);
+  it('002 leaves the word index in place and current, so the release before it can still run on the graph', () => {
+    expect(migrate(db, MIGRATIONS.slice(0, 2))).toEqual(['002_entity_search']);
     addEntity('analysisLater');
     const words = db.prepare(`SELECT e.name FROM entities_fts f JOIN entities e ON e.id = f.id WHERE entities_fts MATCH '"analysis"*' ORDER BY e.name`).all();
     expect(words).toEqual([{ name: 'analysisLater' }, { name: 'analysisOf' }]);
     db.exec(`INSERT INTO entities_fts(entities_fts) VALUES ('integrity-check')`);
+  });
+});
+
+describe('003_drop_word_index: the contract step, a release after nothing reads the word index', () => {
+  it('removes the word index and its triggers from a graph the release before wrote, and nothing else', async () => {
+    migrate(db, MIGRATIONS.slice(0, 2));
+    addEntity('runAnalysis');
+    addEntity('analysisOf');
+    const before = db.prepare('SELECT id, name FROM entities ORDER BY name').all();
+    expect(migrate(db)).toEqual(['003_drop_word_index']);
+    expect(objects('table').filter((t) => t.startsWith('entities_fts'))).toEqual([]);
+    expect(objects('trigger')).toEqual(['entities_search_delete', 'entities_search_insert', 'entities_search_update']);
+    // The entities are what they were, writes still work, and search answers from the trigram index
+    expect(db.prepare('SELECT id, name FROM entities ORDER BY name').all()).toEqual(before);
+    addEntity('lateAnalysis');
+    db.close();
+    const client = await createSqliteClient({ path: file }, true);
+    expect((await client.searchEntities('analysis')).map((e) => e.name)).toEqual(['analysisOf', 'runAnalysis', 'lateAnalysis']);
+    await client.dispose();
+    db = new Database(file);
   });
 });
