@@ -39,6 +39,11 @@ export default function ReportsPage() {
             title="Latest successful analysis"
             description={`Started ${formatDateTime(lastSuccess.startedAt)} · ${plural(lastSuccess.findingCount, 'finding')} · ${plural(lastSuccess.opportunityCount, 'open opportunity', 'open opportunities')}`}
           >
+            <p className="mb-3 text-sm text-text-secondary">
+              Each format is the same report: the health index with its level and what the analysis checked, the findings, and the open
+              opportunities in rank order with what their priority is made of. Closed ones are counted, not listed. SARIF lists the open
+              opportunities for code scanning. <code>recurrsive report</code> and MCP give the same report.
+            </p>
             <ul className="flex flex-wrap gap-3">
               {REPORT_FORMATS.map((f) => (
                 <li key={f}>
