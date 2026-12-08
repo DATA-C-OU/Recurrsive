@@ -1,0 +1,12 @@
+# Keeps the GitHub Actions this repository and its Action use pinned to a
+# commit (a tag can be moved to other code) and current: Dependabot proposes
+# the new commit, with the version in the comment, as a pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

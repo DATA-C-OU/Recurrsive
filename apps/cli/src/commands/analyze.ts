@@ -148,13 +148,8 @@ export function registerAnalyzeCommand(program: Command): void {
         try {
           const graph = await createProjectGraph(outputDir);
           try {
-            if (graph.syncSnapshot) {
-              const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
-              if (opts.verbose) info(`Graph synced: ${r.upserted} upserted, ${r.removed} stale removed`);
-            } else {
-              for (const e of run.entities) await graph.upsertEntity(e);
-              for (const r of run.relationships) await graph.upsertRelationship(r);
-            }
+            const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
+            if (opts.verbose) info(`Graph synced: ${r.upserted} upserted, ${r.removed} stale removed`);
           } finally {
             await graph.dispose();
           }
