@@ -325,6 +325,15 @@ they remain in the git history.
   length, a quoted value assigned to a secret's name too, and a private key
   keeps its header while its material is replaced line by line.
 
+- An analyst could turn the model's reasoning on in a request
+  (`include_reasoning: true`) while the admin's setting had it off, and model
+  spend had no cap. While `enable_reasoning` is off only an admin may ask for
+  it (others get 403 naming the setting; turning it off is always accepted),
+  and every model call is checked against a daily budget,
+  `RECURRSIVE_LLM_DAILY_TOKENS` (default 3,000,000 tokens per UTC day, every
+  project together, counted from the analysis history): past it the remaining
+  calls are not made, the analysis completes and its record says why.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

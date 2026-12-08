@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-export { createLLMAdapter, defaultLLMModel, OpenAIAdapter, AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './llm/index.js';
+export { createLLMAdapter, defaultLLMModel, OpenAIAdapter, AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL, TokenBudgetAdapter, TokenBudgetSpentError, withTokenBudget } from './llm/index.js';
 export type {
   LLMAdapter,
   LLMConfig,
@@ -23,6 +23,7 @@ export type {
   TokenUsage,
   OpenAIAdapterConfig,
   AnthropicAdapterConfig,
+  TokenBudget,
 } from './llm/index.js';
 
 export {

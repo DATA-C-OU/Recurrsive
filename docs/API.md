@@ -176,6 +176,14 @@ changes no number or rank; an answer with a figure that is not in its input,
 or that does not read each shown location exactly once, is rejected. One whose
 input (evidence, locations, code at its first locations, the rules' numbers)
 is unchanged keeps its explanation without asking the model again.
+`include_reasoning: true` spends on the model, so while the setting
+`enable_reasoning` is off only an admin may send it (others get
+`403 { code: 'REASONING_OFF' }`); `false` is always accepted. The model is
+asked within a daily budget, `RECURRSIVE_LLM_DAILY_TOKENS` (tokens read and
+written, every project together, per UTC day; default 3,000,000, `0` for no
+limit), counted from the `explanations.usage` the analysis history records.
+Past it no further call is made: the analysis completes, and its
+`explanations.error` says the budget is spent and renews at 00:00 UTC.
 
 The brief: after the explanations, the model reads the whole analysis (the
 ranked open opportunities, their explanations, the health index and the points

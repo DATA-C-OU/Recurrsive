@@ -26,6 +26,7 @@ import { analysedPathOf, analysedPathOfProject, gitUrlProblem, upsertProjectForA
 import { createHash } from 'node:crypto';
 import { access, mkdir, rm } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
+import { budgetedAdapter } from './model-budget.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -490,7 +491,9 @@ export class ServerState {
    * verdicts are debated against more of the repository, and the analysis is
    * briefed, reusing what still stands. Requires RECURRSIVE_LLM_API_KEY;
    * without it the analysis still completes and the run records why nothing
-   * was written. A failure never fails the analysis.
+   * was written. The model is asked only within the day's budget
+   * (`model-budget.ts`): past it, the remaining calls are not made and the
+   * run records why. A failure never fails the analysis.
    */
   private async reason(
     opportunities: Opportunity[],
@@ -508,7 +511,9 @@ export class ServerState {
       this.updateStatus('reasoning', from + Math.round((span * done) / Math.max(1, of)), `${detail}…`);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
     };
-    const llm = requested ? llmFromEnvironment() : null;
+    // Every model call of the step goes through today's budget (RECURRSIVE_LLM_DAILY_TOKENS)
+    const configured = requested ? llmFromEnvironment() : null;
+    const llm = configured ? { adapter: await budgetedAdapter(configured.adapter), model: configured.model } : null;
     if (llm) {
       const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
       this.updateStatus('reasoning', 80, `Explaining ${plural(open, 'open opportunity', 'open opportunities')}…`);
