@@ -88,6 +88,16 @@ function firstParagraph(text: string): string {
   return text.split('\n\n')[0] ?? text;
 }
 
+/** The problem a group of findings states: one statement a line, a finding each, then how many more there are. */
+function problemOf(group: readonly Finding[]): string {
+  // One finding more than are stated is stated too: "…and 1 more" would take the line of the statement it hides
+  const stated = group.length <= STATEMENTS_SHOWN + 1 ? group : group.slice(0, STATEMENTS_SHOWN);
+  return [
+    ...stated.map((f) => firstParagraph(f.description)),
+    ...(group.length > stated.length ? [`…and ${group.length - stated.length} more.`] : []),
+  ].join('\n');
+}
+
 function rationaleOf(text: string): string {
   const i = text.indexOf('Why it matters: ');
   return i >= 0 ? text.slice(i + 'Why it matters: '.length) : '';
@@ -139,8 +149,6 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       validation.success_criteria.push(`${quantification.metric} moves within the estimated range (${quantification.low}–${quantification.high} ${quantification.unit})`);
     }
 
-    // One finding more than are stated is stated too: "…and 1 more" would take the line of the statement it hides
-    const stated = group.length <= STATEMENTS_SHOWN + 1 ? group : group.slice(0, STATEMENTS_SHOWN);
     const services = [...new Set(locations.map((l) => l.file.split('/').slice(0, 2).join('/')))].slice(0, 20);
     const rationale = rationaleOf(lead.description);
     out.push({
@@ -150,10 +158,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       category: lead.category,
       severity,
       severity_total: severityTotal,
-      problem: [
-        ...stated.map((f) => firstParagraph(f.description)),
-        ...(group.length > stated.length ? [`…and ${group.length - stated.length} more.`] : []),
-      ].join('\n'),
+      problem: problemOf(group),
       evidence: group.flatMap((f) => f.evidence).slice(0, 50),
       recommendation: lead.suggested_fix ?? '',
       expected_impact: {
