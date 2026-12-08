@@ -786,6 +786,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The model calls whose answers an expression reads, through the names that hold them. */
   const answersReadIn = (e: ts.Node): Set<string> => {
     const calls = new Set<string>();
+    if (scope().answers.size === 0) return calls; // most code holds no model's answer: nothing to look for
     for (const identifier of variablesReadIn(e)) {
       const held = scope().answers.get(identifier.text);
       if (held && identifier.getStart(sf) >= held.from) for (const c of held.calls) calls.add(c);
