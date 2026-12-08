@@ -123,54 +123,78 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
   return commits;
 }
 
+/** What the walk through the commits counts for one file. */
+interface FileTally { changes: number[]; fixes: number; authors: Map<string, number>; last: number; added?: number }
+
 /**
- * The history of the files in `present` (the tree now), from commits newest
- * first. A rename carries a file's older commits to its current name.
+ * The commits read once, newest first: what was done to each file that is
+ * still in the tree, by whom, and which files changed together. A rename
+ * carries a file's older commits to its current name.
  */
-export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): Pick<HistoryFact, 'commits' | 'files' | 'coupling' | 'authors' | 'regularAuthors' | 'fixes'> {
-  const current = new Map<string, string>(); // a name in older commits → the name it has now
-  const nameNow = (p: string): string => current.get(p) ?? p;
-  const perFile = new Map<string, { changes: number[]; fixes: number; authors: Map<string, number>; last: number; added?: number }>();
-  const together = new Map<string, number>();
-  const small = new Set<number>(); // commits small enough to say which files belong together
-  const lastActive = new Map<string, number>(); // each author's latest commit: read here, never kept
-  const commitsBy = new Map<string, number>();
-  let fixes = 0;
-  for (const [index, commit] of commits.entries()) { // newest first
+class HistoryTally {
+  /** A name in older commits → the name it has now. */
+  private readonly current = new Map<string, string>();
+  readonly perFile = new Map<string, FileTally>();
+  /** How often each pair of files changed in one small commit, by `a\0b`. */
+  readonly together = new Map<string, number>();
+  /** Commits small enough to say which files belong together. */
+  readonly small = new Set<number>();
+  /** Each author's latest commit: read here, never kept. */
+  readonly lastActive = new Map<string, number>();
+  readonly commitsBy = new Map<string, number>();
+  fixes = 0;
+
+  constructor(private readonly present: ReadonlySet<string>) {}
+
+  add(commit: Commit, index: number): void {
     if (commit.author) {
-      if (!lastActive.has(commit.author)) lastActive.set(commit.author, commit.time);
-      commitsBy.set(commit.author, (commitsBy.get(commit.author) ?? 0) + 1);
+      if (!this.lastActive.has(commit.author)) this.lastActive.set(commit.author, commit.time);
+      this.commitsBy.set(commit.author, (this.commitsBy.get(commit.author) ?? 0) + 1);
     }
-    if (commit.fix) fixes++;
-    const touched = new Set<string>();
-    for (const change of commit.changes) {
-      const now = nameNow(change.path);
-      if (change.from) current.set(change.from, now); // older commits name it `from`
-      if (change.status === 'D' || !present.has(now)) continue;
-      touched.add(now);
-      const f = perFile.get(now) ?? { changes: [], fixes: 0, authors: new Map<string, number>(), last: commit.time };
-      if (change.status === 'A') f.added = commit.time;
-      perFile.set(now, f);
-    }
+    if (commit.fix) this.fixes++;
+    const touched = this.touchedBy(commit);
     for (const path of touched) {
-      const f = perFile.get(path)!;
+      const f = this.perFile.get(path)!;
       f.changes.push(index);
       if (repairsItsFiles({ fix: commit.fix, files: commit.changes.length })) f.fixes++;
       if (commit.author) f.authors.set(commit.author, (f.authors.get(commit.author) ?? 0) + 1);
     }
-    if (touched.size >= 2 && touched.size <= MAX_CHANGESET) {
-      small.add(index);
-      const list = [...touched].sort();
-      for (let i = 0; i < list.length; i++) {
-        for (let j = i + 1; j < list.length; j++) {
-          const key = `${list[i]}\0${list[j]}`;
-          together.set(key, (together.get(key) ?? 0) + 1);
-        }
+    if (touched.size >= 2 && touched.size <= MAX_CHANGESET) this.changedTogether(touched, index);
+  }
+
+  /** The files of the tree a commit changed, under the names they have now. */
+  private touchedBy(commit: Commit): Set<string> {
+    const touched = new Set<string>();
+    for (const change of commit.changes) {
+      const now = this.current.get(change.path) ?? change.path;
+      if (change.from) this.current.set(change.from, now); // older commits name it `from`
+      if (change.status === 'D' || !this.present.has(now)) continue;
+      touched.add(now);
+      const f = this.perFile.get(now) ?? { changes: [], fixes: 0, authors: new Map<string, number>(), last: commit.time };
+      if (change.status === 'A') f.added = commit.time;
+      this.perFile.set(now, f);
+    }
+    return touched;
+  }
+
+  private changedTogether(touched: ReadonlySet<string>, index: number): void {
+    this.small.add(index);
+    const list = [...touched].sort();
+    for (const [i, a] of list.entries()) {
+      for (const b of list.slice(i + 1)) {
+        const key = `${a}\0${b}`;
+        this.together.set(key, (this.together.get(key) ?? 0) + 1);
       }
     }
   }
+}
+
+const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString();
+
+/** Each file's history, in path order. */
+function fileHistories(tally: HistoryTally): Record<string, FileHistory> {
   const files: Record<string, FileHistory> = {};
-  for (const [path, f] of [...perFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [path, f] of [...tally.perFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     // The person with the most commits on the file (the earliest name among equals, so the same history gives the same
     // answer), and their share of the commits people made: a bot's commits are changes, never knowledge
     const [mainAuthor = '', mainCommits = 0] = [...f.authors.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
@@ -180,14 +204,19 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
       changes: f.changes,
       authors: f.authors.size,
       mainAuthorShare: byPeople === 0 ? 0 : Math.round((mainCommits / byPeople) * 100) / 100,
-      mainAuthorLastActive: new Date((lastActive.get(mainAuthor) ?? f.last) * 1000).toISOString(),
+      mainAuthorLastActive: isoOf(tally.lastActive.get(mainAuthor) ?? f.last),
       fixes: f.fixes,
-      lastChanged: new Date(f.last * 1000).toISOString(),
-      ...(f.added !== undefined ? { added: new Date(f.added * 1000).toISOString() } : {}),
+      lastChanged: isoOf(f.last),
+      ...(f.added !== undefined ? { added: isoOf(f.added) } : {}),
     };
   }
+  return files;
+}
+
+/** The pairs of files that changed together often enough to say so, the strongest first. */
+function changeCouplings(tally: HistoryTally, files: Readonly<Record<string, FileHistory>>): ChangeCoupling[] {
   const coupling: ChangeCoupling[] = [];
-  for (const [key, shared] of together) {
+  for (const [key, shared] of tally.together) {
     if (shared < MIN_SHARED) continue;
     const [a = '', b = ''] = key.split('\0');
     const ca = files[a]?.commits ?? 0;
@@ -196,12 +225,22 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
     const degree = Math.round((shared / ((ca + cb) / 2)) * 100) / 100;
     if (degree < MIN_DEGREE) continue;
     const inB = new Set(files[b]!.changes);
-    coupling.push({ a, b, together: shared, shared: files[a]!.changes.filter((i) => small.has(i) && inB.has(i)), degree });
+    coupling.push({ a, b, together: shared, shared: files[a]!.changes.filter((i) => tally.small.has(i) && inB.has(i)), degree });
   }
-  coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
-  const regularAuthors = [...commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
-  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: new Date(c.time * 1000).toISOString(), subject: c.subject, fix: c.fix, files: c.changes.length }));
-  return { commits: shown, files, coupling: coupling.slice(0, MAX_PAIRS), authors: lastActive.size, regularAuthors, fixes };
+  return coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
+}
+
+/**
+ * The history of the files in `present` (the tree now), from commits newest
+ * first. A rename carries a file's older commits to its current name.
+ */
+export function historyOf(commits: readonly Commit[], present: ReadonlySet<string>): Pick<HistoryFact, 'commits' | 'files' | 'coupling' | 'authors' | 'regularAuthors' | 'fixes'> {
+  const tally = new HistoryTally(present);
+  for (const [index, commit] of commits.entries()) tally.add(commit, index); // newest first
+  const files = fileHistories(tally);
+  const regularAuthors = [...tally.commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
+  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: isoOf(c.time), subject: c.subject, fix: c.fix, files: c.changes.length }));
+  return { commits: shown, files, coupling: changeCouplings(tally, files).slice(0, MAX_PAIRS), authors: tally.lastActive.size, regularAuthors, fixes: tally.fixes };
 }
 
 /** The history of the repository at `root`, or undefined when it is not a git repository or has no commits. */

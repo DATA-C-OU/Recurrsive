@@ -41,44 +41,75 @@ function parseValue(raw: string): number | null {
   return Number(raw);
 }
 
+/** A place in a line being read; each reader below moves it past what it read. */
+interface Cursor { line: string; at: number }
+
+/** Move past any run of `chars`. */
+function skip(c: Cursor, chars: string): void {
+  while (c.at < c.line.length && chars.includes(c.line[c.at]!)) c.at++;
+}
+
+/** The quoted value at the cursor (`"a\"b"`, with `\n` a newline), or null when it does not open or never closes. */
+function quotedValue(c: Cursor): string | null {
+  if (c.line[c.at] !== '"') return null;
+  c.at++;
+  let value = '';
+  for (;;) {
+    const ch = c.line[c.at];
+    if (ch === undefined) return null;
+    if (ch === '"') {
+      c.at++;
+      return value;
+    }
+    if (ch === '\\') {
+      const next = c.line[c.at + 1];
+      value += next === 'n' ? '\n' : next ?? '';
+      c.at += 2;
+    } else {
+      value += ch;
+      c.at++;
+    }
+  }
+}
+
+/** One `name="value"` pair at the cursor, or null when it is not one. */
+function labelPair(c: Cursor): [string, string] | null {
+  const label = LABEL_NAME.exec(c.line.slice(c.at))?.[0];
+  if (!label) return null;
+  c.at += label.length;
+  skip(c, ' ');
+  if (c.line[c.at] !== '=') return null;
+  c.at++;
+  skip(c, ' ');
+  const value = quotedValue(c);
+  return value === null ? null : [label, value];
+}
+
+/** The label set at the cursor (`{a="b",c="d"}`): empty when there is none, null when it is malformed. */
+function labelSet(c: Cursor): Record<string, string> | null {
+  const labels: Record<string, string> = {};
+  if (c.line[c.at] !== '{') return labels;
+  c.at++;
+  for (;;) {
+    skip(c, ' ,');
+    if (c.line[c.at] === '}') {
+      c.at++;
+      return labels;
+    }
+    const pair = labelPair(c);
+    if (!pair) return null;
+    labels[pair[0]] = pair[1];
+  }
+}
+
 /** One series line (`name{a="b"} 1.5 [timestamp]`), or null when it is not one. */
 function parseLine(line: string): MetricSeries | null {
   const name = NAME.exec(line)?.[0];
   if (!name) return null;
-  let i = name.length;
-  const labels: Record<string, string> = {};
-  if (line[i] === '{') {
-    i++;
-    for (;;) {
-      while (line[i] === ' ' || line[i] === ',') i++;
-      if (line[i] === '}') { i++; break; }
-      const label = LABEL_NAME.exec(line.slice(i))?.[0];
-      if (!label) return null;
-      i += label.length;
-      while (line[i] === ' ') i++;
-      if (line[i] !== '=') return null;
-      i++;
-      while (line[i] === ' ') i++;
-      if (line[i] !== '"') return null;
-      i++;
-      let value = '';
-      for (;;) {
-        const c = line[i];
-        if (c === undefined) return null;
-        if (c === '"') { i++; break; }
-        if (c === '\\') {
-          const next = line[i + 1];
-          value += next === 'n' ? '\n' : next ?? '';
-          i += 2;
-          continue;
-        }
-        value += c;
-        i++;
-      }
-      labels[label] = value;
-    }
-  }
-  const rest = line.slice(i).trim().split(/\s+/);
+  const cursor: Cursor = { line, at: name.length };
+  const labels = labelSet(cursor);
+  if (!labels) return null;
+  const rest = line.slice(cursor.at).trim().split(/\s+/);
   if (rest.length < 1 || rest.length > 2 || !rest[0]) return null;
   const value = parseValue(rest[0]);
   return value === null ? null : { name, labels, value };

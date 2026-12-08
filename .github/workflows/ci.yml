@@ -52,7 +52,8 @@ jobs:
       - run: pnpm test
 
   # The GitHub Action (action.yml) on this repository itself: it builds the CLI,
-  # analyses, and writes a SARIF report other workflows can upload.
+  # analyses, writes a SARIF report other workflows can upload, and fails when
+  # this repository fails its own gate (an open opportunity at "high" or above).
   action:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -66,6 +67,7 @@ jobs:
         id: recurrsive
         with:
           path: .
+          gate: true
       - name: The report is SARIF 2.1.0
         env:
           SARIF: ${{ steps.recurrsive.outputs.sarif }}

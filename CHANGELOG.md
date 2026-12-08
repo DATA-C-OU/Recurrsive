@@ -390,6 +390,14 @@ they remain in the git history.
   not independent. Function complexity is cognitive complexity (SonarSource,
   2017: nesting weighs, a run of one boolean operator counts once), flagged
   from 25 in a function longer than a screen and from 50 at any length.
+- A rule that asks what code does reads the code: what a string, a template,
+  a regular expression, a JSX text or a comment says is not a call, a read or
+  a check. One reader per language blanks them for every rule that looks for
+  a call or a read (a token made with `Math.random()`, who is signed in, a
+  host check before a fetch, a route reading or validating its body, request
+  input held by a name); the rules about a model's answer keep the values the
+  call is written with and drop only comments. Found on this repository,
+  where the token rule flagged the function that looks for the call.
 - Version drift that a package the lockfile installs holds in place (a plugin
   whose peer range for the dependency leaves out the newest declared one) is
   reported as information naming what to wait for, not as work to do; each

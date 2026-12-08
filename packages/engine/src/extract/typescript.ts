@@ -262,19 +262,122 @@ function interpolations(node: ts.Node): ts.Expression[] {
   return [node as ts.Expression];
 }
 
-/** The code of an expression with the contents of its string literals blanked: what they say is not code. */
-function codeText(e: ts.Expression, sf: ts.SourceFile): string {
-  const start = e.getStart(sf);
-  const chars = e.getText(sf).split('');
-  const blank = (n: ts.Node) => {
-    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
-      for (let i = n.getStart(sf) + 1 - start; i < n.end - 1 - start; i++) chars[i] = ' ';
-      return;
-    }
-    ts.forEachChild(n, blank);
+/** A stretch of a file that is not code, from a position up to another: what a literal says, or a comment. */
+interface Span {
+  from: number;
+  to: number;
+  kind: 'literal' | 'comment';
+}
+
+/** Where a literal's own text stands: between its quotes, its backticks or `}` and `${`, its slashes; all of a JSX text. */
+function literalInterior(n: ts.Node, sf: ts.SourceFile): [from: number, to: number] | undefined {
+  const start = n.getStart(sf);
+  switch (n.kind) {
+    case ts.SyntaxKind.StringLiteral:
+    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+    case ts.SyntaxKind.TemplateTail:
+      return [start + 1, n.end - 1];
+    case ts.SyntaxKind.TemplateHead:
+    case ts.SyntaxKind.TemplateMiddle:
+      return [start + 1, n.end - 2];
+    case ts.SyntaxKind.RegularExpressionLiteral:
+      return [start + 1, start + sf.text.slice(start, n.end).lastIndexOf('/')];
+    case ts.SyntaxKind.JsxText:
+      return [n.pos, n.end];
+    default:
+      return undefined;
+  }
+}
+
+const NOT_CODE = new WeakMap<ts.SourceFile, Span[]>();
+
+/**
+ * Everything in a file that is not code, in order: what its string and
+ * template literals, regular expressions and JSX texts say, and its comments.
+ * Read once per file: the literals from the syntax tree, the comments from
+ * the text between them (a `//` inside a literal is not one).
+ */
+function notCode(sf: ts.SourceFile): Span[] {
+  const known = NOT_CODE.get(sf);
+  if (known) return known;
+  const literals: Array<{ from: number; to: number; interior: [from: number, to: number] }> = [];
+  const collect = (n: ts.Node): void => {
+    const interior = literalInterior(n, sf);
+    if (interior) literals.push({ from: n.kind === ts.SyntaxKind.JsxText ? n.pos : n.getStart(sf), to: n.end, interior });
+    else ts.forEachChild(n, collect);
   };
-  blank(e);
-  return chars.join('');
+  collect(sf);
+  literals.sort((a, b) => a.from - b.from);
+
+  const text = sf.text;
+  const spans: Span[] = [];
+  const lineEnd = (from: number): number => {
+    const end = text.indexOf('\n', from);
+    return end < 0 ? text.length : end;
+  };
+  let at = 0;
+  if (text.startsWith('#!')) {
+    at = lineEnd(0);
+    spans.push({ from: 0, to: at, kind: 'comment' });
+  }
+  let next = 0;
+  for (;;) {
+    const literal = literals[next];
+    if (literal && literal.from < at) { next++; continue; }
+    const slash = text.indexOf('/', at);
+    if (literal && (slash < 0 || literal.from <= slash)) {
+      if (literal.interior[1] > literal.interior[0]) spans.push({ from: literal.interior[0], to: literal.interior[1], kind: 'literal' });
+      at = Math.max(literal.to, at + 1);
+      next++;
+    } else if (slash < 0) {
+      break;
+    } else if (text[slash + 1] === '/') {
+      at = lineEnd(slash);
+      spans.push({ from: slash, to: at, kind: 'comment' });
+    } else if (text[slash + 1] === '*') {
+      const close = text.indexOf('*/', slash + 2);
+      at = close < 0 ? text.length : close + 2;
+      spans.push({ from: slash, to: at, kind: 'comment' });
+    } else {
+      at = slash + 1;
+    }
+  }
+  NOT_CODE.set(sf, spans);
+  return spans;
+}
+
+/**
+ * The code of a node, with everything that is not code blanked: what its
+ * string and template literals, regular expressions and JSX texts say, and
+ * its comments. A rule that asks what code does (`Math.random(`, `getUser(`,
+ * `req.body`) reads this: a name inside a string, a pattern or a comment is
+ * not a call. A rule that also reads the values the code is written with
+ * (`type: 'json_schema'`, an environment variable's name) keeps the
+ * `literals`: then only comments are blanked.
+ */
+function codeText(node: ts.Node, sf: ts.SourceFile, keep: 'code' | 'literals' = 'code'): string {
+  const start = node.getStart(sf);
+  const end = node.end;
+  const spans = notCode(sf);
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (spans[mid]!.to <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  let code = '';
+  let at = start;
+  for (let k = lo; k < spans.length && spans[k]!.from < end; k++) {
+    const span = spans[k]!;
+    if (keep === 'literals' && span.kind === 'literal') continue;
+    const from = Math.max(span.from, at);
+    const to = Math.min(span.to, end);
+    if (to <= from) continue;
+    code += sf.text.slice(at, from) + ' '.repeat(to - from);
+    at = to;
+  }
+  return code + sf.text.slice(at, end);
 }
 
 /** The variables an expression reads: identifiers in the syntax tree, not property names (`x.req`) or string contents. */
@@ -320,7 +423,7 @@ const BODY_READ = /\b(req|request|ctx|c|context)\.(body|rawBody)\b|\.req\.(json|
 
 function readsBody(handler: ts.Node | undefined, sf: ts.SourceFile): Presence {
   if (!handler) return 'unknown';
-  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return BODY_READ.test(handler.getText(sf)) ? 'present' : 'absent';
+  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return BODY_READ.test(codeText(handler, sf)) ? 'present' : 'absent';
   return 'unknown';
 }
 
@@ -500,6 +603,20 @@ function fixedHost(url: ts.Node): boolean {
   return text !== undefined && /^https?:\/\/[^/?#]+[/?#]/i.test(text);
 }
 
+/** A call as its readers see it: the callee, its dotted text (`client.messages.create`) and its last name (`create`). */
+interface CallSite {
+  call: ts.CallExpression;
+  callee: ts.Expression;
+  text: string | undefined;
+  last: string | undefined;
+}
+
+/** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
+function interpolatesSql(a: ts.Expression): boolean {
+  return (ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken))
+    && isDynamicString(a) && SQL_RE.test(templateText(a));
+}
+
 /** Every argument along a call chain: `db.from(t).select(c).eq(k, v)` gives t, c, k and v. */
 function chainArguments(call: ts.CallExpression): ts.Expression[] {
   const args: ts.Expression[] = [];
@@ -540,6 +657,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     return { file: path, line: start.line + 1, column: start.character + 1, endLine: end.line + 1 };
   };
   const snippet = (node: ts.Node): string => node.getText(sf).replace(/\s+/g, ' ').slice(0, 160);
+  /** The code of a node (nothing when there is none): see {@link codeText}. */
+  const codeOf = (node: ts.Node | undefined, keep: 'code' | 'literals' = 'code'): string => (node ? codeText(node, sf, keep) : '');
 
   // Identifier → module specifier, for provider/framework attribution.
   const importedFrom = new Map<string, string>();
@@ -598,6 +717,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
+  /** The code of the function being read. */
+  const functionCode = (): string => codeOf(scope().node);
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
     const l = loc(node);
@@ -653,7 +774,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const clientKey = tail?.split('.').slice(0, tail.startsWith('this.') ? 2 : 1).join('.');
     const client = (clientKey && clientBindings.get(clientKey)) || (recv && clientBindings.get(recv));
     if (timeout === 'unknown' && client) timeout = client.timeout;
-    const fnText = scope().node?.getText(sf) ?? '';
+    // The function as written, values included (`type: 'json_schema'` is one), never what its comments say
+    const fnText = codeOf(scope().node, 'literals');
     const schemaValidated = /\.(safeParse|parse|parseAsync|safeParseAsync)\s*\(/.test(fnText.replace(/JSON\.parse\s*\(/g, ''))
       || /zodResponseFormat|zodTextFormat|generateObject|streamObject|\.chat\.completions\.parse|responses\.parse|output_format|json_schema|ajv|validate\(/.test(fnText);
     const id = stableId('llm_call', path, call.getStart(sf));
@@ -726,7 +848,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   };
 
   /** Whether an expression reads a name that holds the signed-in identity, or asks for it there. */
-  const readsIdentity = (e: ts.Node): boolean => AUTH_CALL.test(e.getText(sf)) || variablesReadIn(e).some((id) => {
+  const readsIdentity = (e: ts.Node): boolean => AUTH_CALL.test(codeText(e, sf)) || variablesReadIn(e).some((id) => {
     const from = scope().identity.get(id.text);
     return from !== undefined && id.getStart(sf) >= from;
   });
@@ -746,7 +868,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** Where an outbound call's URL comes from: the request, and whether the function checks its host. */
   const targetOrigin = (url: ts.Node | undefined): { targetFromInput?: boolean; targetGuarded?: boolean } => {
     if (!url || !readsInput(url) || fixedHost(url)) return {};
-    return { targetFromInput: true, ...(URL_GUARD.test(scope().node?.getText(sf) ?? '') ? { targetGuarded: true } : {}) };
+    return { targetFromInput: true, ...(URL_GUARD.test(functionCode()) ? { targetGuarded: true } : {}) };
   };
   // Clients that bypass row-level security, by the name they are bound to
   const privilegedClients = new Set<string>();
@@ -764,11 +886,11 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     scope().privileged.push(...done.privileged);
   };
 
-  const visit = (node: ts.Node, qualifier: string): void => {
-    let nextQualifier = qualifier;
-    let pushed = false;
+  /** The function a fact stands in, when it stands in one. */
+  const enclosing = (): { enclosingSymbol?: string } => (scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {});
 
-    // ── Imports ───────────────────────────────────────────────────────────
+  // ── Imports ─────────────────────────────────────────────────────────────
+  const importStatement = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node));
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -778,444 +900,519 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       const spec = stringValue(node.moduleReference.expression);
       if (spec) addImport(spec, node, node.isTypeOnly, false);
     }
+  };
 
-    // ── Symbols and scopes ────────────────────────────────────────────────
-    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
-      const name = node.name?.text ?? (ts.isVariableDeclaration(node.parent) ? propName(node.parent.name) : undefined);
-      if (name) {
-        pushSymbol(node, 'class', name, qualifier ? `${qualifier}.${name}` : name, 0);
-        nextQualifier = qualifier ? `${qualifier}.${name}` : name;
-      }
-    } else if (ts.isInterfaceDeclaration(node)) {
-      pushSymbol(node, 'interface', node.name.text, node.name.text, 0);
-    } else if (ts.isTypeAliasDeclaration(node)) {
-      pushSymbol(node, 'type', node.name.text, node.name.text, 0);
-    } else if (ts.isFunctionLike(node) && 'body' in node && node.body) {
-      let name: string | undefined;
-      let kind: SymbolFact['kind'] = 'function';
-      if (ts.isFunctionDeclaration(node)) name = node.name?.text ?? 'default';
-      else if (ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) {
-        name = propName(node.name);
-        kind = 'method';
-      } else if (ts.isConstructorDeclaration(node)) {
-        name = 'constructor';
-        kind = 'method';
-      } else if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node))) {
-        const p = node.parent;
-        if (ts.isVariableDeclaration(p)) name = propName(p.name);
-        else if (ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)) {
-          name = propName(p.name);
-          kind = ts.isPropertyDeclaration(p) ? 'method' : 'function';
-        }
-      }
-      const q = name ? (qualifier ? `${qualifier}.${name}` : name) : `${scope().name}.<anonymous@${loc(node).line}>`;
-      if (name) {
-        pushSymbol(node, kind, name, q, (node as ts.SignatureDeclaration).parameters.length);
-      }
-      // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-      scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
-      pushed = true;
+  // ── Symbols and scopes ──────────────────────────────────────────────────
+  /** A class is a symbol, and qualifies what is declared inside it. Returns the qualifier of its members. */
+  const classSymbol = (node: ts.ClassDeclaration | ts.ClassExpression, qualifier: string): string => {
+    const name = node.name?.text ?? (ts.isVariableDeclaration(node.parent) ? propName(node.parent.name) : undefined);
+    if (!name) return qualifier;
+    const qualified = qualifier ? `${qualifier}.${name}` : name;
+    pushSymbol(node, 'class', name, qualified, 0);
+    return qualified;
+  };
+
+  /** The name a function is known by (its own, or what it is assigned to) and the kind of symbol that makes it. */
+  const functionName = (node: ts.SignatureDeclaration): { name: string | undefined; kind: SymbolFact['kind'] } => {
+    if (ts.isFunctionDeclaration(node)) return { name: node.name?.text ?? 'default', kind: 'function' };
+    if (ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) return { name: propName(node.name), kind: 'method' };
+    if (ts.isConstructorDeclaration(node)) return { name: 'constructor', kind: 'method' };
+    if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return { name: undefined, kind: 'function' };
+    const p = node.parent;
+    if (ts.isVariableDeclaration(p) || ts.isPropertyAssignment(p)) return { name: propName(p.name), kind: 'function' };
+    if (ts.isPropertyDeclaration(p)) return { name: propName(p.name), kind: 'method' };
+    return { name: undefined, kind: 'function' };
+  };
+
+  /** A function is a symbol when it has a name, and opens its scope either way. */
+  const enterFunction = (node: ts.SignatureDeclaration, qualifier: string): void => {
+    const { name, kind } = functionName(node);
+    const q = name ? (qualifier ? `${qualifier}.${name}` : name) : `${scope().name}.<anonymous@${loc(node).line}>`;
+    if (name) pushSymbol(node, kind, name, q, node.parameters.length);
+    // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
+    scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
+  };
+
+  // ── Control flow ────────────────────────────────────────────────────────
+  /** A try statement is walked part by part: each part knows whether an error is being caught or handled around it. */
+  const tryStatement = (node: ts.TryStatement, qualifier: string): void => {
+    scope().tryDepth++;
+    visit(node.tryBlock, qualifier);
+    scope().tryDepth--;
+    if (node.catchClause) catchClause(node.catchClause, qualifier);
+    if (node.finallyBlock) {
+      scope().cleanup++;
+      visit(node.finallyBlock, qualifier);
+      scope().cleanup--;
     }
+  };
 
-    // ── Control flow ─────────────────────────────────────────────────────
-    if (ts.isTryStatement(node)) {
-      scope().tryDepth++;
-      visit(node.tryBlock, nextQualifier);
-      scope().tryDepth--;
-      if (node.catchClause) {
-        const block = node.catchClause.block;
-        // An empty catch that carries a comment is a documented, deliberate choice.
-        const commented = /\/\/|\/\*/.test(block.getText(sf));
-        if (block.statements.length === 0 && !commented) {
-          out.errorHandling.push({
-            kind: 'empty_catch', loc: loc(node.catchClause),
-            ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-          });
-        }
-        const handles = handlesCaughtError(node.catchClause, sf);
-        if (handles) scope().cleanup++;
-        visit(node.catchClause, nextQualifier);
-        if (handles) scope().cleanup--;
-      }
-      if (node.finallyBlock) {
-        scope().cleanup++;
-        visit(node.finallyBlock, nextQualifier);
-        scope().cleanup--;
-      }
-      if (pushed) leave();
-      return;
+  const catchClause = (clause: ts.CatchClause, qualifier: string): void => {
+    // An empty catch that carries a comment is a documented, deliberate choice.
+    const commented = /\/\/|\/\*/.test(clause.block.getText(sf));
+    if (clause.block.statements.length === 0 && !commented) {
+      out.errorHandling.push({ kind: 'empty_catch', loc: loc(clause), ...enclosing() });
     }
+    const handles = handlesCaughtError(clause, sf);
+    if (handles) scope().cleanup++;
+    visit(clause, qualifier);
+    if (handles) scope().cleanup--;
+  };
 
-    const isLoop = ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node);
-    if (isLoop) {
-      // for await (…) is intentional sequencing, and while/do loops are
-      // usually polling or pagination: only for/for-of/for-in whose
-      // iterations are independent are parallelisable, and only over more
-      // than a few items (three awaits over a written-out list gain nothing).
-      const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
-      const body = (node as ts.IterationStatement).statement;
-      const forLike = ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node);
-      const fewItems = ts.isForOfStatement(node) && ts.isArrayLiteralExpression(node.expression) && node.expression.elements.length <= 3
-        && !node.expression.elements.some(ts.isSpreadElement);
-      if (forLike && !forAwait && !fewItems && containsAwait(body) && iterationsIndependent(node as ts.IterationStatement)) {
-        out.performance.push({
-          kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node),
-          ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-        });
-      }
+  /**
+   * An await inside a loop whose iterations could run together. `for await`
+   * is intentional sequencing, and while/do loops are usually polling or
+   * pagination: only for/for-of/for-in whose iterations are independent are
+   * parallelisable, and only over more than a few items (three awaits over a
+   * written-out list gain nothing).
+   */
+  const awaitInLoop = (node: ts.ForStatement | ts.ForOfStatement | ts.ForInStatement): void => {
+    const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
+    const fewItems = ts.isForOfStatement(node) && ts.isArrayLiteralExpression(node.expression) && node.expression.elements.length <= 3
+      && !node.expression.elements.some(ts.isSpreadElement);
+    if (forAwait || fewItems || !containsAwait(node.statement) || !iterationsIndependent(node)) return;
+    out.performance.push({ kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node), ...enclosing() });
+  };
+
+  // ── Calls ───────────────────────────────────────────────────────────────
+  // require('x') / import('x')
+  const moduleLoad = ({ call, callee }: CallSite): void => {
+    const dynamic = callee.kind === ts.SyntaxKind.ImportKeyword;
+    const required = ts.isIdentifier(callee) && callee.text === 'require' && call.arguments.length === 1;
+    if (!required && !dynamic) return;
+    const spec = stringValue(call.arguments[0]);
+    if (spec) addImport(spec, call, false, dynamic, takenFrom(call));
+  };
+
+  /** Whether a route's options, its middleware or its handler check what the request sends. */
+  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handlerText: string): boolean =>
+    options.has('schema') || /valid|schema|zod/i.test(middlewareNames)
+    || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
+    || /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(/.test(handlerText);
+
+  // Endpoints: app.get('/x', …)
+  const routeCall = ({ call, callee, last }: CallSite): void => {
+    if (!ts.isPropertyAccessExpression(callee) || !last || !HTTP_METHODS.has(last.toLowerCase())) return;
+    const route = stringValue(call.arguments[0]);
+    const recv = rootIdentifier(callee);
+    if (route === undefined || !(route.startsWith('/') || route === '*') || !recv || !ROUTER_RECEIVER.test(recv) || call.arguments.length < 2) return;
+    const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
+    const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
+    const handlerNode = call.arguments[call.arguments.length - 1]!;
+    out.endpoints.push({
+      id: stableId('endpoint', path, last.toUpperCase(), route, call.getStart(sf)),
+      method: last.toUpperCase(),
+      path: route,
+      framework: fw,
+      loc: loc(call),
+      hasValidation: routeValidates(options, middlewareNames, codeText(handlerNode, sf)),
+      readsBody: readsBody(handlerNode, sf),
+    });
+  };
+
+  // fastify.route({ method, url, schema })
+  const routeObject = ({ call, callee, last }: CallSite): void => {
+    const options = call.arguments[0];
+    if (!ts.isPropertyAccessExpression(callee) || last !== 'route' || !options || !ts.isObjectLiteralExpression(options)) return;
+    const p = objectProps(options);
+    const url = stringValue(p.get('url') ?? p.get('path'));
+    if (!url) return;
+    const m = p.get('method');
+    const methods = m && ts.isArrayLiteralExpression(m) ? m.elements.map((e) => stringValue(e) ?? '?') : [stringValue(m) ?? 'ALL'];
+    for (const method of methods) {
+      out.endpoints.push({
+        id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
+        method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
+        readsBody: readsBody(p.get('handler'), sf),
+      });
     }
+  };
 
-    // ── Calls ─────────────────────────────────────────────────────────────
-    if (ts.isCallExpression(node)) {
-      // JSON.parse(<what a model answered>): the call that answered has its output parsed, validated or not
-      if (isJsonParse(node) && node.arguments[0]) {
-        for (const id of answersReadIn(node.arguments[0])) {
-          const answered = llmCallsById.get(id);
-          if (answered && !answered.schemaValidated) answered.unvalidatedJsonParse = true;
-        }
-      }
-      const callee = node.expression;
-      const text = chainText(callee);
-      const last = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : undefined;
+  // Outbound HTTP
+  const fetchCall = (call: ts.CallExpression): void => {
+    const url = call.arguments[0];
+    const opts = call.arguments[1];
+    let timeout: Presence = 'absent';
+    if (opts && !ts.isObjectLiteralExpression(opts)) timeout = 'unknown';
+    else if (opts && (objectProps(opts).has('signal') || hasSpread(opts))) timeout = objectProps(opts).has('signal') ? 'present' : 'unknown';
+    const target = stringValue(url) ?? (url && ts.isTemplateExpression(url) ? url.head.text : undefined);
+    out.outbound.push({
+      id: stableId('outbound', path, call.getStart(sf)), api: 'fetch', ...(target ? { target } : {}), timeout,
+      handled: scope().tryDepth > 0 || handledByCatch(call), ...targetOrigin(url), loc: loc(call),
+      ...enclosing(),
+    });
+  };
 
-      // require('x') / import('x')
-      if (ts.isIdentifier(callee) && callee.text === 'require' && node.arguments.length === 1) {
-        const spec = stringValue(node.arguments[0]);
-        if (spec) addImport(spec, node, false, false, takenFrom(node));
-      } else if (callee.kind === ts.SyntaxKind.ImportKeyword) {
-        const spec = stringValue(node.arguments[0]);
-        if (spec) addImport(spec, node, false, true, takenFrom(node));
-      }
+  const axiosCall = (call: ts.CallExpression, text: string): void => {
+    const first = call.arguments[0];
+    const cfg = text === 'axios' ? first : call.arguments[text.endsWith('get') || text.endsWith('delete') || text.endsWith('head') ? 1 : 2];
+    const timeout: Presence = cfg ? (objectProps(cfg).has('timeout') || objectProps(cfg).has('signal') ? 'present' : ts.isObjectLiteralExpression(cfg) ? 'absent' : 'unknown') : 'absent';
+    const target = text === 'axios' ? stringValue(objectProps(first).get('url')) : stringValue(first);
+    out.outbound.push({
+      id: stableId('outbound', path, call.getStart(sf)), api: 'axios', ...(target ? { target } : {}), timeout,
+      handled: scope().tryDepth > 0 || handledByCatch(call), ...targetOrigin(text === 'axios' ? objectProps(first).get('url') ?? first : first), loc: loc(call),
+      ...enclosing(),
+    });
+  };
 
-      // Endpoints: app.get('/x', …)
-      if (ts.isPropertyAccessExpression(callee) && last && HTTP_METHODS.has(last.toLowerCase())) {
-        const route = stringValue(node.arguments[0]);
-        const recv = rootIdentifier(callee);
-        if (route !== undefined && (route.startsWith('/') || route === '*') && recv && ROUTER_RECEIVER.test(recv) && node.arguments.length >= 2) {
-          const opts = node.arguments.length >= 3 ? node.arguments[1] : undefined;
-          const optProps = objectProps(opts);
-          const middlewareNames = node.arguments.slice(1, -1).map((a) => a.getText(sf)).join(' ');
-          const handlerNode = node.arguments[node.arguments.length - 1]!;
-          const handlerText = handlerNode.getText(sf);
-          out.endpoints.push({
-            id: stableId('endpoint', path, last.toUpperCase(), route, node.getStart(sf)),
-            method: last.toUpperCase(),
-            path: route,
-            framework: fw,
-            loc: loc(node),
-            hasValidation: optProps.has('schema') || /valid|schema|zod/i.test(middlewareNames)
-              || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(optProps.get(k)?.getText(sf) ?? ''))
-              || /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(/.test(handlerText),
-            readsBody: readsBody(handlerNode, sf),
-          });
-        }
-      }
-      // fastify.route({ method, url, schema })
-      if (ts.isPropertyAccessExpression(callee) && last === 'route' && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
-        const p = objectProps(node.arguments[0]);
-        const url = stringValue(p.get('url') ?? p.get('path'));
-        const m = p.get('method');
-        if (url) {
-          const methods = m && ts.isArrayLiteralExpression(m) ? m.elements.map((e) => stringValue(e) ?? '?') : [stringValue(m) ?? 'ALL'];
-          for (const method of methods) {
-            out.endpoints.push({
-              id: stableId('endpoint', path, method.toUpperCase(), url, node.getStart(sf)),
-              method: method.toUpperCase(), path: url, framework: fw, loc: loc(node), hasValidation: p.has('schema'),
-              readsBody: readsBody(p.get('handler'), sf),
-            });
-          }
-        }
-      }
+  const outboundRequest = ({ call, callee, text }: CallSite): void => {
+    if (ts.isIdentifier(callee) && callee.text === 'fetch' && !isInMemoryUrl(call.arguments[0])) fetchCall(call);
+    else if (text && /^axios(\.(get|post|put|patch|delete|head|request))?$/.test(text) && importedFrom.get('axios')) axiosCall(call, text);
+  };
 
-      // Outbound HTTP
-      if (ts.isIdentifier(callee) && callee.text === 'fetch' && !isInMemoryUrl(node.arguments[0])) {
-        const opts = node.arguments[1];
-        let timeout: Presence = 'absent';
-        if (opts && !ts.isObjectLiteralExpression(opts)) timeout = 'unknown';
-        else if (opts && (objectProps(opts).has('signal') || hasSpread(opts))) timeout = objectProps(opts).has('signal') ? 'present' : 'unknown';
-        const target = stringValue(node.arguments[0]) ?? (node.arguments[0] && ts.isTemplateExpression(node.arguments[0]) ? node.arguments[0].head.text : undefined);
-        out.outbound.push({
-          id: stableId('outbound', path, node.getStart(sf)), api: 'fetch', ...(target ? { target } : {}), timeout,
-          handled: scope().tryDepth > 0 || handledByCatch(node), ...targetOrigin(node.arguments[0]), loc: loc(node),
-          ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-        });
-      } else if (text && /^axios(\.(get|post|put|patch|delete|head|request))?$/.test(text) && importedFrom.get('axios')) {
-        const cfg = text === 'axios' ? node.arguments[0] : node.arguments[text.endsWith('get') || text.endsWith('delete') || text.endsWith('head') ? 1 : 2];
-        const timeout: Presence = cfg ? (objectProps(cfg).has('timeout') || objectProps(cfg).has('signal') ? 'present' : ts.isObjectLiteralExpression(cfg) ? 'absent' : 'unknown') : 'absent';
-        const target = text === 'axios' ? stringValue(objectProps(node.arguments[0]).get('url')) : stringValue(node.arguments[0]);
-        out.outbound.push({
-          id: stableId('outbound', path, node.getStart(sf)), api: 'axios', ...(target ? { target } : {}), timeout,
-          handled: scope().tryDepth > 0 || handledByCatch(node), ...targetOrigin(text === 'axios' ? objectProps(node.arguments[0]).get('url') ?? node.arguments[0] : node.arguments[0]), loc: loc(node),
-          ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-        });
-      }
+  // LLM calls
+  /** A call that ends like a known SDK's (`.messages.create`), attributed only when the file uses an LLM SDK or a known client. */
+  const sdkModelCall = ({ call, callee }: CallSite, text: string, chain: (typeof LLM_CHAINS)[number]): void => {
+    const recv = rootIdentifier(callee);
+    const binding = recv ? clientBindings.get(recv) ?? clientBindings.get(text.split('.').slice(0, 2).join('.')) : undefined;
+    const provider = binding?.provider ?? providerForIdentifier(recv, importedFrom)
+      ?? (fileProviders.size === 1 ? [...fileProviders][0] : undefined) ?? chain.provider;
+    if (!provider || !(binding || fileProviders.size > 0 || chain.provider === 'anthropic' || chain.provider === 'openai')) return;
+    // `.completions.create` without a known provider is too ambiguous.
+    if (chain.api === 'completions.create' && !binding && fileProviders.size === 0) return;
+    recordLlmCall(call, provider, chain.api);
+  };
 
-      // LLM calls
-      if (text) {
-        const chain = LLM_CHAINS.find((c) => c.re.test(text));
-        if (chain) {
-          const recv = rootIdentifier(callee);
-          const binding = recv ? clientBindings.get(recv) ?? clientBindings.get(text.split('.').slice(0, 2).join('.')) : undefined;
-          const provider = binding?.provider ?? providerForIdentifier(recv, importedFrom)
-            ?? (fileProviders.size === 1 ? [...fileProviders][0] : undefined) ?? chain.provider;
-          // Only attribute when the file actually uses an LLM SDK or a known client.
-          if (provider && (binding || fileProviders.size > 0 || chain.provider === 'anthropic' || chain.provider === 'openai')) {
-            // `.completions.create` without a known provider is too ambiguous.
-            if (!(chain.api === 'completions.create' && !binding && fileProviders.size === 0)) recordLlmCall(node, provider, chain.api);
-          }
-        } else if (ts.isIdentifier(callee) && VERCEL_AI_FUNCS.has(callee.text) && importedFrom.get(callee.text) === 'ai') {
-          recordLlmCall(node, 'vercel_ai', callee.text);
-        } else if (text === 'ollama.chat' || text === 'ollama.generate') {
-          if (fileProviders.has('ollama')) recordLlmCall(node, 'ollama', text);
-        }
-      }
+  const modelCall = (site: CallSite): void => {
+    const { call, callee, text } = site;
+    if (!text) return;
+    const chain = LLM_CHAINS.find((c) => c.re.test(text));
+    if (chain) sdkModelCall(site, text, chain);
+    else if (ts.isIdentifier(callee) && VERCEL_AI_FUNCS.has(callee.text) && importedFrom.get(callee.text) === 'ai') recordLlmCall(call, 'vercel_ai', callee.text);
+    else if ((text === 'ollama.chat' || text === 'ollama.generate') && fileProviders.has('ollama')) recordLlmCall(call, 'ollama', text);
+  };
 
-      // Dangerous calls
-      if (ts.isIdentifier(callee) && callee.text === 'eval') {
-        const a0 = node.arguments[0];
-        out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), inputDerived: !!a0 && isInputDerived(a0, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
-      }
-      if (last && /^(exec|execSync)$/.test(last)) {
-        const fromCp = ts.isIdentifier(callee)
-          ? /child_process$/.test(importedFrom.get(callee.text) ?? '')
-          : /^(cp|childProcess|child_process|child)$/.test(rootIdentifier(callee) ?? '');
-        if (fromCp && node.arguments[0]) {
-          out.dangerous.push({ kind: 'child_process_exec', dynamic: isDynamicString(node.arguments[0]), inputDerived: isInputDerived(node.arguments[0], sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
-        }
-      }
-      if (last && /^(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe|unsafe|exec)$/.test(last) && node.arguments[0]) {
-        const a = node.arguments[0];
-        if ((ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken)) && isDynamicString(a) && SQL_RE.test(templateText(a))) {
-          out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, inputDerived: isInputDerived(a, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
-        }
-      }
+  // Dangerous calls
+  /** Whether `exec`/`execSync` is child_process's: imported from it, or called on a name that usually holds it. */
+  const fromChildProcess = (callee: ts.Expression): boolean => (ts.isIdentifier(callee)
+    ? /child_process$/.test(importedFrom.get(callee.text) ?? '')
+    : /^(cp|childProcess|child_process|child)$/.test(rootIdentifier(callee) ?? ''));
 
-      // Sync I/O inside async functions
-      if (last && SYNC_IO.has(last) && scope().async && scope().name !== '<module>') {
-        out.performance.push({
-          kind: 'sync_io_in_async', detail: last, loc: loc(node),
-          ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-        });
-      }
+  const dangerousCall = ({ call, callee, last }: CallSite): void => {
+    const a0 = call.arguments[0];
+    if (ts.isIdentifier(callee) && callee.text === 'eval') {
+      out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), inputDerived: !!a0 && isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+    }
+    if (last && /^(exec|execSync)$/.test(last) && fromChildProcess(callee) && a0) {
+      out.dangerous.push({ kind: 'child_process_exec', dynamic: isDynamicString(a0), inputDerived: isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+    }
+    if (last && /^(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe|unsafe|exec)$/.test(last) && a0 && interpolatesSql(a0)) {
+      out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, inputDerived: isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+    }
+  };
 
-      // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
-      if (last === 'catch' && node.arguments.length === 1 && scope().cleanup === 0) {
-        const h = node.arguments[0]!;
-        if ((ts.isArrowFunction(h) || ts.isFunctionExpression(h)) && ts.isBlock(h.body) && h.body.statements.length === 0 && !/\/\/|\/\*/.test(h.body.getText(sf))) {
-          out.errorHandling.push({
-            kind: 'empty_catch', loc: loc(node),
-            ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
-          });
-        }
-      }
+  // Sync I/O inside async functions
+  const syncIo = ({ call, last }: CallSite): void => {
+    if (!last || !SYNC_IO.has(last) || !scope().async || scope().name === '<module>') return;
+    out.performance.push({ kind: 'sync_io_in_async', detail: last, loc: loc(call), ...enclosing() });
+  };
 
-      // Env vars: Deno.env.get('X')
-      if (text === 'Deno.env.get') {
-        const name = stringValue(node.arguments[0]);
-        if (name) out.envVars.push({ name, hasDefault: hasDefaultValue(node), loc: loc(node) });
+  // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
+  const emptyCatchHandler = ({ call, last }: CallSite): void => {
+    if (last !== 'catch' || call.arguments.length !== 1 || scope().cleanup !== 0) return;
+    const h = call.arguments[0]!;
+    if ((ts.isArrowFunction(h) || ts.isFunctionExpression(h)) && ts.isBlock(h.body) && h.body.statements.length === 0 && !/\/\/|\/\*/.test(h.body.getText(sf))) {
+      out.errorHandling.push({ kind: 'empty_catch', loc: loc(call), ...enclosing() });
+    }
+  };
+
+  // Env vars: Deno.env.get('X')
+  const denoEnvRead = ({ call, text }: CallSite): void => {
+    if (text !== 'Deno.env.get') return;
+    const name = stringValue(call.arguments[0]);
+    if (name) out.envVars.push({ name, hasDefault: hasDefaultValue(call), loc: loc(call) });
+  };
+
+  /** Everything a call says, in the order its facts are recorded. */
+  const call = (node: ts.CallExpression): void => {
+    // JSON.parse(<what a model answered>): the call that answered has its output parsed, validated or not
+    if (isJsonParse(node) && node.arguments[0]) {
+      for (const id of answersReadIn(node.arguments[0])) {
+        const answered = llmCallsById.get(id);
+        if (answered && !answered.schemaValidated) answered.unvalidatedJsonParse = true;
       }
     }
+    const callee = node.expression;
+    const site: CallSite = {
+      call: node, callee, text: chainText(callee),
+      last: ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : undefined,
+    };
+    moduleLoad(site);
+    routeCall(site);
+    routeObject(site);
+    outboundRequest(site);
+    modelCall(site);
+    dangerousCall(site);
+    syncIo(site);
+    emptyCatchHandler(site);
+    denoEnvRead(site);
+  };
 
-    // new X(…) — LLM clients, new Function
-    if (ts.isNewExpression(node)) {
-      const cls = ts.isIdentifier(node.expression) ? node.expression.text
-        : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined;
-      if (cls === 'Function') {
-        const lastArg = node.arguments?.[node.arguments.length - 1];
-        out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), inputDerived: !!lastArg && isInputDerived(lastArg, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
-      }
-      // A known client class imported from a known SDK module.
-      const fromModule = cls ? providerForIdentifier(cls, importedFrom) : undefined;
-      const mapped = cls ? CLIENT_CLASSES[cls] : undefined;
-      const prov: LlmProvider | undefined = fromModule && mapped ? (mapped === 'azure_openai' ? mapped : fromModule) : undefined;
-      if (prov) {
-        const opts = node.arguments?.[0];
-        const props = objectProps(opts);
-        const retries = props.get('maxRetries');
-        const timeout: Presence = props.has('timeout') || props.has('httpOptions') ? 'present'
-          : opts && (!ts.isObjectLiteralExpression(opts) || hasSpread(opts)) ? 'unknown' : 'absent';
-        let binding: string | undefined;
-        const p = node.parent;
-        if (ts.isVariableDeclaration(p)) binding = propName(p.name);
-        else if (ts.isPropertyDeclaration(p)) binding = `this.${propName(p.name)}`;
-        else if (ts.isBinaryExpression(p) && ts.isPropertyAccessExpression(p.left)) binding = chainText(p.left);
-        const fact: LlmClientFact = {
-          id: stableId('llm_client', path, node.getStart(sf)), provider: prov, timeout, loc: loc(node),
-          ...(binding ? { binding } : {}),
-          ...(retries && ts.isNumericLiteral(retries) ? { maxRetries: Number(retries.text) } : {}),
-        };
-        out.llmClients.push(fact);
-        if (binding) clientBindings.set(binding, fact);
-      }
+  // ── new X(…): LLM clients, new Function ─────────────────────────────────
+  /** The name a new client is bound to: a variable, a property, or what it is assigned to. */
+  const boundTo = (node: ts.NewExpression): string | undefined => {
+    const p = node.parent;
+    if (ts.isVariableDeclaration(p)) return propName(p.name);
+    if (ts.isPropertyDeclaration(p)) return `this.${propName(p.name)}`;
+    if (ts.isBinaryExpression(p) && ts.isPropertyAccessExpression(p.left)) return chainText(p.left);
+    return undefined;
+  };
+
+  const llmClient = (node: ts.NewExpression, provider: LlmProvider): void => {
+    const opts = node.arguments?.[0];
+    const props = objectProps(opts);
+    const retries = props.get('maxRetries');
+    const timeout: Presence = props.has('timeout') || props.has('httpOptions') ? 'present'
+      : opts && (!ts.isObjectLiteralExpression(opts) || hasSpread(opts)) ? 'unknown' : 'absent';
+    const binding = boundTo(node);
+    const fact: LlmClientFact = {
+      id: stableId('llm_client', path, node.getStart(sf)), provider, timeout, loc: loc(node),
+      ...(binding ? { binding } : {}),
+      ...(retries && ts.isNumericLiteral(retries) ? { maxRetries: Number(retries.text) } : {}),
+    };
+    out.llmClients.push(fact);
+    if (binding) clientBindings.set(binding, fact);
+  };
+
+  const construction = (node: ts.NewExpression): void => {
+    const cls = ts.isIdentifier(node.expression) ? node.expression.text
+      : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined;
+    if (cls === 'Function') {
+      const lastArg = node.arguments?.[node.arguments.length - 1];
+      out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), inputDerived: !!lastArg && isInputDerived(lastArg, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
     }
+    // A known client class imported from a known SDK module.
+    const fromModule = cls ? providerForIdentifier(cls, importedFrom) : undefined;
+    const mapped = cls ? CLIENT_CLASSES[cls] : undefined;
+    if (fromModule && mapped) llmClient(node, mapped === 'azure_openai' ? mapped : fromModule);
+  };
 
-    // process.env.X / process.env['X'] / import.meta.env.X
-    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const objText = chainText(node.expression);
-      if (objText === 'process.env' || objText === 'import.meta.env') {
-        const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringValue(node.argumentExpression);
-        if (name && !(ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) {
-          out.envVars.push({ name, hasDefault: hasDefaultValue(node), loc: loc(node) });
-        }
-      }
-      if (objText === 'process.env' && ts.isPropertyAccessExpression(node) && node.name.text === 'NODE_TLS_REJECT_UNAUTHORIZED'
-        && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
-        && stringValue(node.parent.right) === '0') {
-        out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node.parent), loc: loc(node.parent) });
-      }
+  // ── Environment and unsafe writes ───────────────────────────────────────
+  // process.env.X / process.env['X'] / import.meta.env.X
+  const environmentRead = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression): void => {
+    const objText = chainText(node.expression);
+    const assigned = ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+    if (objText === 'process.env' || objText === 'import.meta.env') {
+      const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringValue(node.argumentExpression);
+      if (name && !assigned) out.envVars.push({ name, hasDefault: hasDefaultValue(node), loc: loc(node) });
     }
+    if (objText === 'process.env' && ts.isPropertyAccessExpression(node) && node.name.text === 'NODE_TLS_REJECT_UNAUTHORIZED'
+      && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      && stringValue(node.parent.right) === '0') {
+      out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node.parent), loc: loc(node.parent) });
+    }
+  };
 
+  const unsafeWrite = (node: ts.Node): void => {
     // x.innerHTML = nonLiteral
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')) {
-      if (isDynamicString(node.right)) {
-        out.dangerous.push({ kind: 'inner_html', dynamic: true, inputDerived: isInputDerived(node.right, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
-      }
+      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')
+      && isDynamicString(node.right)) {
+      out.dangerous.push({ kind: 'inner_html', dynamic: true, inputDerived: isInputDerived(node.right, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
     }
-
     // rejectUnauthorized: false
     if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword) {
       out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node), loc: loc(node) });
     }
+  };
 
-    // const x = req.body.x / const { a } = req.query → x, a are request-derived; so is what is computed
-    // from them (const url = schema.url + path), unless it is reduced to a number or a flag
-    if (ts.isVariableDeclaration(node) && node.initializer) {
-      const init = node.initializer;
-      if (!sanitizes(init) && (INPUT_NAME.test(codeText(init, sf)) || readsInput(init))) {
-        for (const n of bindingNames(node.name)) scope().tainted.set(n, node.end);
-      }
-      // const message = res.choices[0].message: what is read from a model's answer is still its answer
-      const answered = answersReadIn(init);
-      for (const n of bindingNames(node.name)) holdsAnswer(n, node.end, answered);
-      // The identity is the auth call's result and what is read straight from it (user, user.id, profile.user_id),
-      // never data that merely contains it: rows built with the user's id still name what the request chose
-      if (isIdentitySource(init)) {
-        for (const n of bindingNames(node.name)) scope().identity.set(n, node.end);
-      }
-      const created = unwrap(init);
-      if (ts.isCallExpression(created) && /^create\w*Client$/.test(chainText(created.expression)?.split('.').pop() ?? '') && PRIVILEGED_KEY.test(created.arguments.map((a) => a.getText(sf)).join(' '))) {
-        for (const n of bindingNames(node.name)) privilegedClients.add(n);
-      }
+  // ── What names hold: request input, a model's answer, the signed-in identity ──
+  // const x = req.body.x / const { a } = req.query → x, a are request-derived; so is what is computed
+  // from them (const url = schema.url + path), unless it is reduced to a number or a flag
+  const declared = (node: ts.VariableDeclaration, init: ts.Expression): void => {
+    const names = bindingNames(node.name);
+    if (!sanitizes(init) && (INPUT_NAME.test(codeText(init, sf)) || readsInput(init))) {
+      for (const n of names) scope().tainted.set(n, node.end);
     }
+    // const message = res.choices[0].message: what is read from a model's answer is still its answer
+    const answered = answersReadIn(init);
+    for (const n of names) holdsAnswer(n, node.end, answered);
+    // The identity is the auth call's result and what is read straight from it (user, user.id, profile.user_id),
+    // never data that merely contains it: rows built with the user's id still name what the request chose
+    if (isIdentitySource(init)) {
+      for (const n of names) scope().identity.set(n, node.end);
+    }
+    const created = unwrap(init);
+    if (ts.isCallExpression(created) && /^create\w*Client$/.test(chainText(created.expression)?.split('.').pop() ?? '') && PRIVILEGED_KEY.test(created.arguments.map((a) => codeText(a, sf, 'literals')).join(' '))) {
+      for (const n of names) privilegedClients.add(n);
+    }
+  };
+
+  const assigned = (node: ts.BinaryExpression): void => {
+    if (!ts.isIdentifier(node.left)) return;
+    const operator = node.operatorToken.kind;
     // x = <request input> taints x from here on
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && !sanitizes(node.right) && readsInput(node.right)) {
+    if (operator === ts.SyntaxKind.EqualsToken && !sanitizes(node.right) && readsInput(node.right)) {
       scope().tainted.set(node.left.text, node.end);
     }
     // text = res.content, text += chunk.delta: the name holds the answer from here on
-    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.EqualsToken || node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) && ts.isIdentifier(node.left)) {
+    if (operator === ts.SyntaxKind.EqualsToken || operator === ts.SyntaxKind.PlusEqualsToken) {
       holdsAnswer(node.left.text, node.end, answersReadIn(node.right));
     }
+  };
+
+  const iterated = (node: ts.ForOfStatement | ts.ForInStatement): void => {
+    if (!ts.isVariableDeclarationList(node.initializer)) return;
     // for (const tool of tools): each item of request input is request input
-    if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && ts.isVariableDeclarationList(node.initializer) && readsInput(node.expression)) {
+    if (readsInput(node.expression)) {
       for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) scope().tainted.set(n, d.getStart(sf));
     }
     // for await (const chunk of stream): each piece of an answer is the answer
-    if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
+    if (ts.isForOfStatement(node)) {
       const answered = answersReadIn(node.expression);
       for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) holdsAnswer(n, d.getStart(sf), answered);
     }
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const method = node.expression.name.text;
-      const receiver = node.expression.expression;
-      // list.push(<request input>) makes the list request input
-      if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver) && node.arguments.some((a) => readsInput(a))) {
-        scope().tainted.set(receiver.text, node.end);
-      }
-      if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver)) {
-        for (const a of node.arguments) holdsAnswer(receiver.text, node.end, answersReadIn(a));
-      }
-      // tools.map((tool) => …): the callback's item is request input
-      const callback = node.arguments[0];
-      if (ITERATORS.has(method) && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && readsInput(receiver)) {
-        const item = callback.parameters[method === 'reduce' ? 1 : 0];
-        if (item) for (const n of bindingNames(item.name)) scope().tainted.set(n, item.getStart(sf));
-      }
-      // toolCalls.map((call) => …), res.then((message) => …): the callback's item is the answer
-      if ((ITERATORS.has(method) || method === 'then') && callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) {
-        const item = callback.parameters[method === 'reduce' ? 1 : 0];
-        if (item) for (const n of bindingNames(item.name)) holdsAnswer(n, item.getStart(sf), answersReadIn(receiver));
-      }
-      // A query through a privileged client, read once at the outermost call of its chain
-      const root = rootIdentifier(node.expression);
-      const outermost = !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node);
-      if (root && outermost && (privilegedClients.has(root) || PRIVILEGED_NAME.test(root)) && /\.(from|rpc|storage)\b|\.auth\.admin\b/.test(chainText(node.expression) ?? node.expression.getText(sf))) {
-        const args = chainArguments(node);
-        const query: DangerousCallFact = {
-          kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
-          signedIn: AUTH_CALL.test(scope().node?.getText(sf) ?? ''), scopedToUser: args.some((a) => readsIdentity(a)),
-          // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learnt when the function ends
-          ...(scope().scopedQuery ? { ownershipChecked: true } : {}),
-          snippet: snippet(node), loc: loc(node),
-        };
-        out.dangerous.push(query);
-        scope().privileged.push(query);
-        if (query.scopedToUser) scope().scopedQuery = true;
-      }
+  };
+
+  /** list.push(x): the list holds what x holds, request input or a model's answer. */
+  const appended = (node: ts.CallExpression, list: ts.Identifier): void => {
+    if (node.arguments.some((a) => readsInput(a))) scope().tainted.set(list.text, node.end);
+    for (const a of node.arguments) holdsAnswer(list.text, node.end, answersReadIn(a));
+  };
+
+  /** The item a callback is given is what its receiver holds: `tools.map((tool) => …)`, `res.then((message) => …)`. */
+  const callbackItem = (method: string, receiver: ts.Expression, callback: ts.ArrowFunction | ts.FunctionExpression): void => {
+    const iterates = ITERATORS.has(method);
+    if (!iterates && method !== 'then') return;
+    const item = callback.parameters[method === 'reduce' ? 1 : 0];
+    if (!item) return;
+    const names = bindingNames(item.name);
+    if (iterates && readsInput(receiver)) for (const n of names) scope().tainted.set(n, item.getStart(sf));
+    for (const n of names) holdsAnswer(n, item.getStart(sf), answersReadIn(receiver));
+  };
+
+  // A query through a privileged client, read once at the outermost call of its chain
+  const privilegedQuery = (node: ts.CallExpression, callee: ts.PropertyAccessExpression): void => {
+    const root = rootIdentifier(callee);
+    const outermost = !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node);
+    if (!root || !outermost || !(privilegedClients.has(root) || PRIVILEGED_NAME.test(root))) return;
+    if (!/\.(from|rpc|storage)\b|\.auth\.admin\b/.test(chainText(callee) ?? callee.getText(sf))) return;
+    const args = chainArguments(node);
+    const query: DangerousCallFact = {
+      kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
+      signedIn: AUTH_CALL.test(functionCode()), scopedToUser: args.some((a) => readsIdentity(a)),
+      // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learnt when the function ends
+      ...(scope().scopedQuery ? { ownershipChecked: true } : {}),
+      snippet: snippet(node), loc: loc(node),
+    };
+    out.dangerous.push(query);
+    scope().privileged.push(query);
+    if (query.scopedToUser) scope().scopedQuery = true;
+  };
+
+  const methodCall = (node: ts.CallExpression, callee: ts.PropertyAccessExpression): void => {
+    const method = callee.name.text;
+    const receiver = callee.expression;
+    if ((method === 'push' || method === 'unshift') && ts.isIdentifier(receiver)) appended(node, receiver);
+    const callback = node.arguments[0];
+    if (callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) callbackItem(method, receiver, callback);
+    privilegedQuery(node, callee);
+  };
+
+  // ── Secrets written in the code ─────────────────────────────────────────
+  const weakSecret = (node: ts.VariableDeclaration | ts.PropertyAssignment, init: ts.Expression): void => {
+    const name = propName(node.name);
+    if (!name) return;
+    // token = Math.random()…
+    if (TOKENISH_NAME.test(name) && /Math\.random\s*\(/.test(codeText(init, sf))) {
+      out.dangerous.push({ kind: 'insecure_random_token', dynamic: false, inputDerived: false, snippet: snippet(node), loc: loc(node) });
     }
+    // const password = "literal"
+    const lit = stringValue(init);
+    if (lit && SECRET_NAME.test(name) && looksLikeRealSecret(lit)) {
+      out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: loc(node) });
+    }
+  };
+
+  // ── JSX ─────────────────────────────────────────────────────────────────
+  const jsx = (node: ts.JsxSelfClosingElement | ts.JsxOpeningElement): void => {
+    const tag = node.tagName.getText(sf);
+    const attrs = new Map<string, ts.JsxAttribute>();
+    let spread = false;
+    for (const a of node.attributes.properties) {
+      if (ts.isJsxSpreadAttribute(a)) spread = true;
+      else if (ts.isJsxAttribute(a)) attrs.set(a.name.getText(sf), a);
+    }
+    if (attrs.has('dangerouslySetInnerHTML')) {
+      const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic: true, inputDerived: !!html && INPUT_NAME.test(codeText(html, sf)), snippet: snippet(node), loc: loc(node) });
+    }
+    // Attributes spread in may carry what is looked for: nothing is said about the element
+    if (spread) return;
+    if (tag === 'img' && !attrs.has('alt')) out.accessibility.push({ kind: 'img_without_alt', element: tag, loc: loc(node) });
+    if (tag === 'a' && !attrs.has('href')) out.accessibility.push({ kind: 'anchor_without_href', element: tag, loc: loc(node) });
+    const keyboard = attrs.has('role') || attrs.has('onKeyDown') || attrs.has('onKeyUp') || attrs.has('onKeyPress');
+    if (NON_INTERACTIVE.has(tag) && attrs.has('onClick') && !onlyStopsEvent(attrs.get('onClick')!) && !keyboard) {
+      out.accessibility.push({ kind: 'click_on_non_interactive', element: tag, loc: loc(node) });
+    }
+  };
+
+  /** What one node says. The order is the order its facts are recorded in. */
+  const read = (node: ts.Node): void => {
+    if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) awaitInLoop(node);
+    if (ts.isCallExpression(node)) call(node);
+    if (ts.isNewExpression(node)) construction(node);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
+    unsafeWrite(node);
+    if (ts.isVariableDeclaration(node) && node.initializer) declared(node, node.initializer);
+    if (ts.isBinaryExpression(node)) assigned(node);
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
     // row.user_id !== profile.user_id, user.role === 'admin': the function decides by who is signed in
     if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind) && (isIdentitySource(node.left) || isIdentitySource(node.right))) {
       scope().checksIdentity = true;
     }
+    if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) weakSecret(node, node.initializer);
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) jsx(node);
+  };
 
-    // token = Math.random()…
-    if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) {
-      const name = propName(node.name);
-      if (name && TOKENISH_NAME.test(name) && /Math\.random\s*\(/.test(node.initializer.getText(sf))) {
-        out.dangerous.push({ kind: 'insecure_random_token', dynamic: false, inputDerived: false, snippet: snippet(node), loc: loc(node) });
-      }
-      // const password = "literal"
-      const lit = stringValue(node.initializer);
-      if (name && lit && SECRET_NAME.test(name) && looksLikeRealSecret(lit)) {
-        out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: loc(node) });
-      }
+  /** The walk: a declaration names what is inside it, a function opens a scope, and every node is read before its children. */
+  const visit = (node: ts.Node, qualifier: string): void => {
+    importStatement(node);
+    let inside = qualifier;
+    let opened = false;
+    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) inside = classSymbol(node, qualifier);
+    else if (ts.isInterfaceDeclaration(node)) pushSymbol(node, 'interface', node.name.text, node.name.text, 0);
+    else if (ts.isTypeAliasDeclaration(node)) pushSymbol(node, 'type', node.name.text, node.name.text, 0);
+    else if (ts.isFunctionLike(node) && 'body' in node && node.body) {
+      enterFunction(node, qualifier);
+      opened = true;
     }
-
-    // JSX
-    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
-      const tag = node.tagName.getText(sf);
-      const attrs = new Map<string, ts.JsxAttribute>();
-      let spread = false;
-      for (const a of node.attributes.properties) {
-        if (ts.isJsxSpreadAttribute(a)) spread = true;
-        else if (ts.isJsxAttribute(a)) attrs.set(a.name.getText(sf), a);
-      }
-      if (attrs.has('dangerouslySetInnerHTML')) {
-        const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
-        out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic: true, inputDerived: !!html && INPUT_NAME.test(html.getText(sf)), snippet: snippet(node), loc: loc(node) });
-      }
-      if (!spread) {
-        if (tag === 'img' && !attrs.has('alt')) out.accessibility.push({ kind: 'img_without_alt', element: tag, loc: loc(node) });
-        if (tag === 'a' && !attrs.has('href')) out.accessibility.push({ kind: 'anchor_without_href', element: tag, loc: loc(node) });
-        if (NON_INTERACTIVE.has(tag) && attrs.has('onClick') && !onlyStopsEvent(attrs.get('onClick')!) && !attrs.has('role') && !attrs.has('onKeyDown') && !attrs.has('onKeyUp') && !attrs.has('onKeyPress')) {
-          out.accessibility.push({ kind: 'click_on_non_interactive', element: tag, loc: loc(node) });
-        }
-      }
+    if (ts.isTryStatement(node)) {
+      tryStatement(node, inside);
+    } else {
+      read(node);
+      ts.forEachChild(node, (child) => visit(child, inside));
     }
-
-    ts.forEachChild(node, (child) => visit(child, nextQualifier));
-    if (pushed) leave();
+    if (opened) leave();
   };
 
   visit(sf, '');
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
-  // Next.js route handlers and API routes (file-based routing)
-  const nextRoute = NEXT_ROUTE_FILE.exec(path);
-  if (nextRoute) {
-    const appIdx = path.lastIndexOf('app/');
-    const routePath = `/${path.slice(appIdx + 4).replace(/\/?route\.[cm]?[jt]sx?$/, '')}`.replace(/\/\([^/]+\)/g, '') || '/';
-    for (const s of out.symbols) {
-      if (s.exported && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(s.name)) {
-        out.endpoints.push({ id: stableId('endpoint', path, s.name, routePath), method: s.name, path: routePath, framework: 'nextjs', loc: s.loc, handler: s.qualifiedName, hasValidation: /\.(safeParse|parse)\(/.test(content), readsBody: BODY_READ.test(content) ? 'present' : 'absent' });
+  // Next.js route handlers and API routes (file-based routing): what the file's code does is what each route does
+  const fileRoutes = (): void => {
+    const appRoute = NEXT_ROUTE_FILE.test(path);
+    const pagesApi = NEXT_PAGES_API.exec(path);
+    if (!appRoute && !pagesApi) return;
+    const code = codeOf(sf);
+    const hasValidation = /\.(safeParse|parse)\(/.test(code);
+    const readsBody: Presence = BODY_READ.test(code) ? 'present' : 'absent';
+    if (appRoute) {
+      const appIdx = path.lastIndexOf('app/');
+      const routePath = `/${path.slice(appIdx + 4).replace(/\/?route\.[cm]?[jt]sx?$/, '')}`.replace(/\/\([^/]+\)/g, '') || '/';
+      for (const s of out.symbols) {
+        if (s.exported && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(s.name)) {
+          out.endpoints.push({ id: stableId('endpoint', path, s.name, routePath), method: s.name, path: routePath, framework: 'nextjs', loc: s.loc, handler: s.qualifiedName, hasValidation, readsBody });
+        }
       }
+      out.frameworks.add('next');
     }
-    out.frameworks.add('next');
-  }
-  const pagesApi = NEXT_PAGES_API.exec(path);
-  if (pagesApi && /export\s+default/.test(content)) {
-    out.endpoints.push({ id: stableId('endpoint', path, 'ALL'), method: 'ALL', path: `/api/${pagesApi[2]}`.replace(/\/index$/, ''), framework: 'nextjs', loc: { file: path, line: 1, column: 1 }, hasValidation: /\.(safeParse|parse)\(/.test(content), readsBody: BODY_READ.test(content) ? 'present' : 'absent' });
-  }
+    if (pagesApi && /export\s+default/.test(code)) {
+      out.endpoints.push({ id: stableId('endpoint', path, 'ALL'), method: 'ALL', path: `/api/${pagesApi[2]}`.replace(/\/index$/, ''), framework: 'nextjs', loc: { file: path, line: 1, column: 1 }, hasValidation, readsBody });
+    }
+  };
+  fileRoutes();
   // NestJS: @Controller('x') + @Get('y')
   if (fw === 'nestjs') extractNest(sf, path, loc, out);
 

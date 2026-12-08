@@ -81,12 +81,8 @@ async function saveOpportunities(
   await manager.save(filePath);
 }
 
-/**
- * Format an opportunity for detailed display.
- *
- * @param opp - The opportunity to format.
- */
-function printDetail(opp: Opportunity, ranking?: Ranking): void {
+/** The head of an opportunity's detail: what it is, how sure, how much work, where it ranks. */
+function printSummary(opp: Opportunity, ranking?: Ranking): void {
   console.log('');
   console.log(bold(`  ${opp.title}`));
   console.log(`  ${dim(opp.id)}`);
@@ -105,28 +101,25 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
   const effortAssumption = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
   if (effortAssumption) console.log(dim(`              ${effortAssumption}`));
   console.log(`  ${bold('Risk:')}       ${opp.risk.level}`);
-  if (ranking) {
-    console.log(
-      `  ${bold('Priority:')}   ` +
-        (ranking.rank !== null
-          ? `rank ${ranking.rank} of ${ranking.of} open, score ${ranking.score.toFixed(2)}`
-          : 'not ranked (decided)'),
-    );
-    if (ranking.rank !== null) {
-      console.log(dim(`              ${priorityFormula(ranking)}`));
-    }
-  }
+  if (ranking) printRanking(ranking);
   console.log('');
+}
 
-  header('Problem');
-  for (const statement of problemStatements(opp.problem)) console.log(`  ${statement}`);
+/** Where an opportunity stands among the open ones, with the formula that put it there. */
+function printRanking(ranking: Ranking): void {
+  if (ranking.rank === null) {
+    console.log(`  ${bold('Priority:')}   not ranked (decided)`);
+    return;
+  }
+  console.log(`  ${bold('Priority:')}   rank ${ranking.rank} of ${ranking.of} open, score ${ranking.score.toFixed(2)}`);
+  console.log(dim(`              ${priorityFormula(ranking)}`));
+}
 
-  header('Recommendation');
-  console.log(`  ${opp.recommendation}`);
-
+/** What fixing it is expected to change: the quantified range when there is one, or what is missing to state it. */
+function printImpact(impact: Opportunity['expected_impact']): void {
   header('Expected Impact');
-  console.log(`  ${opp.expected_impact.summary}`);
-  const q = opp.expected_impact.quantification;
+  console.log(`  ${impact.summary}`);
+  const q = impact.quantification;
   console.log('');
   if (q?.status === 'quantified') {
     console.log(`  ${bold('Quantified:')} ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''} (${q.metric})`);
@@ -137,19 +130,21 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
     const missing = q?.status === 'not_quantified' ? q.missing_data : [];
     if (missing.length > 0) console.log(`  ${bold('Missing data:')} ${missing.join('; ')}`);
   }
-  if (opp.expected_impact.metrics.length > 0) {
+  if (impact.metrics.length > 0) {
     console.log('');
-    for (const metric of opp.expected_impact.metrics) {
-      const change = metric.change_percent
-        ? ` (${metric.direction === 'decrease' ? '' : '+'}${metric.change_percent}%)`
-        : '';
+    for (const metric of impact.metrics) {
+      const sign = metric.direction === 'decrease' ? '' : '+';
+      const change = metric.change_percent ? ` (${sign}${metric.change_percent}%)` : '';
       console.log(`  • ${metric.name}: ${metric.current_value ?? '?'} → ${metric.expected_value ?? '?'}${change}`);
     }
   }
-  if (opp.expected_impact.affected_services.length > 0) {
-    console.log(`\n  ${bold('Affected services:')} ${opp.expected_impact.affected_services.join(', ')}`);
+  if (impact.affected_services.length > 0) {
+    console.log(`\n  ${bold('Affected services:')} ${impact.affected_services.join(', ')}`);
   }
+}
 
+/** What it was found on: the first evidence items with their source, and the first locations. */
+function printEvidence(opp: Opportunity): void {
   if (opp.evidence.length > 0) {
     header('Evidence');
     for (const ev of opp.evidence.slice(0, 5)) {
@@ -159,38 +154,49 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
       console.log(`    ${dim(`Source: ${ev.source} · Confidence: ${Math.round(ev.confidence * 100)}%`)}`);
     }
   }
-
   if (opp.locations.length > 0) {
     header('Locations');
     for (const loc of opp.locations.slice(0, 10)) {
-      console.log(
-        `  ${dim('→')} ${loc.file}${loc.start_line ? `:${loc.start_line}` : ''}`,
-      );
+      console.log(`  ${dim('→')} ${loc.file}${loc.start_line ? `:${loc.start_line}` : ''}`);
     }
   }
+}
 
+/** What acting on it risks, and how it is checked afterwards. */
+function printRiskAndValidation(opp: Opportunity): void {
   header('Risk Assessment');
   console.log(`  ${bold('Level:')} ${opp.risk.level}`);
   console.log(`  ${opp.risk.description}`);
   if (opp.risk.mitigations.length > 0) {
     console.log(`\n  ${bold('Mitigations:')}`);
-    for (const m of opp.risk.mitigations) {
-      console.log(`    • ${m}`);
-    }
+    for (const m of opp.risk.mitigations) console.log(`    • ${m}`);
   }
 
   header('Validation Plan');
-  if (opp.validation.steps.length > 0) {
-    for (const s of opp.validation.steps) {
-      console.log(`  ${dim('•')} [${s.type}] ${s.description}`);
-    }
-  }
+  for (const s of opp.validation.steps) console.log(`  ${dim('•')} [${s.type}] ${s.description}`);
   if (opp.validation.success_criteria.length > 0) {
     console.log(`\n  ${bold('Success criteria:')}`);
-    for (const c of opp.validation.success_criteria) {
-      console.log(`    ✓ ${c}`);
-    }
+    for (const c of opp.validation.success_criteria) console.log(`    ✓ ${c}`);
   }
+}
+
+/**
+ * An opportunity in full: what it is and where it ranks, the problem and the
+ * recommendation, the expected impact, the evidence, the risk and how the fix
+ * is checked, the decision recorded on it and the model's reading when there is one.
+ */
+function printDetail(opp: Opportunity, ranking?: Ranking): void {
+  printSummary(opp, ranking);
+
+  header('Problem');
+  for (const statement of problemStatements(opp.problem)) console.log(`  ${statement}`);
+
+  header('Recommendation');
+  console.log(`  ${opp.recommendation}`);
+
+  printImpact(opp.expected_impact);
+  printEvidence(opp);
+  printRiskAndValidation(opp);
 
   if (opp.decision_reason) {
     header('Decision');
