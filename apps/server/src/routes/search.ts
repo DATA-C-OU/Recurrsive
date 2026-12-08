@@ -11,14 +11,17 @@ import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
+import * as Q from './query.js';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
+const SEARCH_SCOPES = ['findings', 'opportunities', 'entities', 'all'] as const;
+
 interface SearchQuery {
-  q?: string;
-  scope?: string;
+  q: string;
+  scope: (typeof SEARCH_SCOPES)[number];
 }
 
 interface SearchItem {
@@ -105,24 +108,17 @@ export async function registerSearchRoutes(app: FastifyInstance): Promise<void> 
    */
   app.get<{ Querystring: SearchQuery }>(
     '/api/v1/search',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: Q.queryOf({
+          q: { type: 'string', maxLength: 200, description: 'What to look for' },
+          scope: { ...Q.oneOf(SEARCH_SCOPES, 'Where to look (default: all)'), default: 'all' },
+        }, ['q']),
+      },
+    },
     async (request, reply) => {
-      const { q, scope = 'all' } = request.query;
-
-      if (q === undefined || typeof q !== 'string') {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: 'Query parameter "q" is required',
-        });
-      }
-
-      const validScopes = ['findings', 'opportunities', 'entities', 'all'];
-      if (!validScopes.includes(scope)) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: `Invalid scope "${scope}". Valid scopes: ${validScopes.join(', ')}`,
-        });
-      }
+      const { q, scope } = request.query;
 
       try {
         const results = await searchItems(await projectState(request), q.trim(), scope);

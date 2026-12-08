@@ -40,12 +40,11 @@ describe('invite tokens', () => {
     expect(audited).not.toContain(token);
     expect(audited).toContain('/api/v1/invites/[REDACTED]/validate');
 
-    const viewerFeed = (await app.inject({ method: 'GET', url: '/api/v1/activity/feed', headers: viewer })).body;
-    expect(viewerFeed).not.toContain(token);
-    expect(viewerFeed).not.toContain('/api/v1/invites/');
-    const adminFeed = (await app.inject({ method: 'GET', url: '/api/v1/activity/feed', headers: admin })).body;
-    expect(adminFeed).not.toContain(token);
-    expect(adminFeed).toContain('/api/v1/invites/[REDACTED]/validate');
+    // The audit trail as it is read: an admin sees the request without the token, a viewer does not read it at all
+    expect((await app.inject({ method: 'GET', url: '/api/v1/audit', headers: viewer })).statusCode).toBe(403);
+    const trail = (await app.inject({ method: 'GET', url: '/api/v1/audit?limit=1000', headers: admin })).body;
+    expect(trail).not.toContain(token);
+    expect(trail).toContain('/api/v1/invites/[REDACTED]/validate');
 
     // the link still works for the person it was sent to
     const accepted = await app.inject({ method: 'POST', url: `/api/v1/invites/${token}/accept`, payload: { username: 'newadmin', password: 'A-long-enough-passw0rd!' } });

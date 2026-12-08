@@ -31,7 +31,11 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
   // What the projects emit reaches the listeners
   setWSBroadcast(broadcastEvent);
 
-  app.get('/ws', { websocket: true }, async (socket, request) => {
+  // The one parameter the stream takes is the ticket that opens it. This route alone leaves its query open: a
+  // socket is refused in its own protocol (close code 4001, saying where a ticket comes from), which a client
+  // library can show, where a 400 to the upgrade request is only a failed connection
+  const query = { type: 'object', additionalProperties: true, properties: { ticket: { type: 'string' } } };
+  app.get('/ws', { websocket: true, schema: { querystring: query } }, async (socket, request) => {
     const ticket = new URL(request.url, 'http://localhost').searchParams.get('ticket');
     const principal = ticket ? redeemSocketTicket(ticket) : null;
     if (!principal || !(await principalIsCurrent(principal))) {

@@ -143,7 +143,10 @@ describe('the lists of entities and relationships', () => {
       }
       expect(ids.size, what).toBe(total);
       expect((await list(what, `&limit=500&offset=${total}`)).data).toEqual([]);
-      expect((await list(what, '&limit=9999')).limit).toBe(500);
+      // More than a page holds is refused, naming the bound: never answered with fewer as if that were all that was asked
+      const tooMany = await app.inject({ method: 'GET', url: `/api/v1/graph/${what}?project=${project}&limit=9999`, headers: admin });
+      expect(tooMany.statusCode).toBe(400);
+      expect(tooMany.json().message).toBe('Query parameter "limit" must be <= 500.');
     }
   });
 
@@ -155,7 +158,10 @@ describe('the lists of entities and relationships', () => {
     const calls = await list('relationships', '&type=calls&limit=5');
     expect(calls.total).toBe(s.relationships_by_type['calls']);
     expect(calls.data.every((r) => r.type === 'calls')).toBe(true);
-    expect(await list('relationships', '&type=no-such-type')).toMatchObject({ data: [], total: 0 });
+    // A type the graph does not have is refused with the types it has: never "none found"
+    const unknown = await app.inject({ method: 'GET', url: `/api/v1/graph/relationships?project=${project}&type=no-such-type`, headers: admin });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json().message).toMatch(/^Query parameter "type" must be one of: contains, imports, /);
   });
 });
 

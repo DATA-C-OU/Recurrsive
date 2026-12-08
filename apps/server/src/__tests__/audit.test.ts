@@ -712,7 +712,8 @@ describe('Audit routes — /api/v1/audit', () => {
 
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid filter');
+    // This file's server carries no error handler of its own: the refusal names the parameter in Fastify's words
+    expect(body.message).toContain('action must be equal to one of the allowed values');
   });
 
   it ('GET /api/v1/audit supports limit parameter', async () => {

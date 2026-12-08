@@ -36,7 +36,6 @@ import { registerProjectRoutes } from './projects.js';
 import { registerSchedulingRoutes } from './scheduling.js';
 import { registerOpenAPIRoutes } from './openapi.js';
 import { registerOpportunityRoutes } from './opportunities.js';
-import { registerActivityRoutes } from './activity.js';
 import { registerRuleRoutes } from './rules.js';
 import { registerProductionRoutes } from './production.js';
 import { registerSSORoutes } from './sso.js';
@@ -97,7 +96,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerProjectRoutes(app);
   await registerSchedulingRoutes(app);
   await registerOpenAPIRoutes(app);
-  await registerActivityRoutes(app);
   await registerRuleRoutes(app);
   await registerProductionRoutes(app);
   await registerSSORoutes(app);

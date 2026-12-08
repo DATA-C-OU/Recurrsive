@@ -8,7 +8,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { EntityTypeSchema, RelationTypeSchema } from '@recurrsive/core';
 import { sendNoAnalysis } from './errors.js';
+import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
@@ -19,18 +21,8 @@ import { sendInternalError } from '../middleware/error-handler.js';
 
 interface GraphListQuery {
   type?: string;
-  limit?: string;
-  offset?: string;
-}
-
-/** The page a list request asks for: 50 by default, at most 500, from `offset`. */
-function pageOf(query: GraphListQuery): { limit: number; offset: number } {
-  const limit = query.limit ? parseInt(query.limit, 10) : 50;
-  const offset = query.offset ? parseInt(query.offset, 10) : 0;
-  return {
-    limit: Number.isNaN(limit) ? 50 : Math.max(1, Math.min(limit, 500)),
-    offset: Number.isNaN(offset) ? 0 : Math.max(0, offset),
-  };
+  limit: number;
+  offset: number;
 }
 
 interface EntityParams {
@@ -38,13 +30,17 @@ interface EntityParams {
 }
 
 interface NeighborsQuery {
-  depth?: number;
+  depth: number;
 }
 
 /** Hops a neighbourhood may span: each one multiplies what is within reach. */
 export const MAX_NEIGHBOR_DEPTH = 3;
 /** Entities a neighbourhood returns at most (nearest first); relationships between them at most ten times as many. */
 export const MAX_NEIGHBORS = 500;
+
+/** The kinds of entity and of relationship the graph holds: what a `type` filter takes. */
+const ENTITY_TYPE = Q.oneOf(EntityTypeSchema.options, 'Kind of entity');
+const RELATIONSHIP_TYPE = Q.oneOf(RelationTypeSchema.options, 'Kind of relationship');
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -99,15 +95,14 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get<{ Querystring: GraphListQuery }>(
     '/api/v1/graph/entities',
-    { preHandler: [authMiddleware] },
+    { preHandler: [authMiddleware], schema: { querystring: Q.queryOf({ type: ENTITY_TYPE, ...Q.page(50, 500) }) } },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }
 
-      const { type } = request.query;
-      const { limit, offset } = pageOf(request.query);
+      const { type, limit, offset } = request.query;
 
       try {
         // One query for the page and one for the count, however large the graph
@@ -181,7 +176,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       schema: {
         querystring: {
           type: 'object', additionalProperties: false,
-          properties: { depth: { type: 'integer', minimum: 1, maximum: MAX_NEIGHBOR_DEPTH, description: `Hops from the entity (1 to ${MAX_NEIGHBOR_DEPTH}, default 1)` } },
+          properties: { depth: { type: 'integer', minimum: 1, maximum: MAX_NEIGHBOR_DEPTH, default: 1, description: `Hops from the entity (1 to ${MAX_NEIGHBOR_DEPTH}, default 1)` } },
         },
       },
     },
@@ -192,7 +187,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const { id } = request.params;
-      const depth = request.query.depth ?? 1;
+      const { depth } = request.query;
 
       try {
         const graph = state.getGraph();
@@ -236,9 +231,12 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * Return all relationships connected to a specific entity,
    * optionally filtered by direction (in, out, both).
    */
-  app.get<{ Params: EntityParams; Querystring: { direction?: string } }>(
+  app.get<{ Params: EntityParams; Querystring: { direction: 'in' | 'out' | 'both' } }>(
     '/api/v1/graph/entities/:id/relationships',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: { querystring: Q.queryOf({ direction: { ...Q.oneOf(['in', 'out', 'both'], 'Relationships into the entity, out of it, or both (default)'), default: 'both' } }) },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
@@ -246,14 +244,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const { id } = request.params;
-      const validDirections = ['in', 'out', 'both'] as const;
-      const direction = request.query.direction ?? 'both';
-      if (!validDirections.includes(direction as typeof validDirections[number])) {
-        return reply.status(400).send({
-          error: 'Bad Request',
-          message: 'direction must be "in", "out", or "both"',
-        });
-      }
+      const { direction } = request.query;
 
       try {
         const graph = state.getGraph();
@@ -296,15 +287,14 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get<{ Querystring: GraphListQuery }>(
     '/api/v1/graph/relationships',
-    { preHandler: [authMiddleware] },
+    { preHandler: [authMiddleware], schema: { querystring: Q.queryOf({ type: RELATIONSHIP_TYPE, ...Q.page(50, 500) }) } },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }
 
-      const { type } = request.query;
-      const { limit, offset } = pageOf(request.query);
+      const { type, limit, offset } = request.query;
 
       try {
         const graph = state.getGraph();
@@ -336,36 +326,36 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * - `type` (optional) — Filter by entity type.
    * - `limit` (optional) — Maximum results (default 50, max 200).
    */
-  app.get<{ Querystring: { q?: string; type?: string; limit?: string } }>(
+  app.get<{ Querystring: { q: string; type?: string; limit: number } }>(
     '/api/v1/graph/search',
-    { preHandler: [authMiddleware] },
+    {
+      preHandler: [authMiddleware],
+      schema: { querystring: Q.queryOf({ q: Q.text('What to look for in entity names, qualified names and descriptions'), type: ENTITY_TYPE, limit: Q.page(50, 200).limit }, ['q']) },
+    },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }
 
-      const { q, type, limit: limitStr } = request.query;
+      const { type, limit } = request.query;
+      const q = request.query.q.trim();
 
-      if (!q || q.trim().length === 0) {
-        return reply.status(400).send({
-          error: 'Bad request',
-          message: 'Query parameter "q" is required.',
-        });
+      // Only spaces: nothing to look for
+      if (q.length === 0) {
+        return reply.status(400).send({ error: 'Bad Request', message: 'Query parameter "q" is required.' });
       }
 
-      const parsedLimit = limitStr ? parseInt(limitStr, 10) : 50;
-      const limit = Number.isNaN(parsedLimit) ? 50 : Math.max(1, Math.min(parsedLimit, 200));
 
       try {
         const graph = state.getGraph();
 
-        const results = await graph.searchEntities(q.trim(), { ...(type ? { type } : {}), limit });
+        const results = await graph.searchEntities(q, { ...(type ? { type } : {}), limit });
         return reply.status(200).send({
           data: results,
           total: results.length,
           limit,
-          query: q.trim(),
+          query: q,
         });
       } catch (err) {
         return sendInternalError(request, reply, err, 'Failed to search graph entities');

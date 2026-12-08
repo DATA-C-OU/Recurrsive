@@ -22,6 +22,7 @@ import { registerErrorHandler } from './middleware/error-handler.js';
 import { redactRequestUrl, registerAuditMiddleware } from './middleware/audit.js';
 import { optionalAuth } from './middleware/auth.js';
 import { registerAccessControl } from './middleware/access.js';
+import { registerQueryContract } from './routes/query.js';
 import { assertSecureConfig } from './config/security.js';
 import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
@@ -209,6 +210,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
       if (typeof selector === 'string' && selector.length > 0) request.projectSelector = selector;
     }
   });
+
+  // Closed by default: every route registered below takes the query parameters it declares and no others
+  registerQueryContract(app);
 
   // Deny by default: attach an access check to every route registered below
   registerAccessControl(app);

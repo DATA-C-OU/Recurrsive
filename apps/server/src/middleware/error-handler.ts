@@ -59,6 +59,40 @@ export function sendInternalError(request: FastifyRequest, reply: FastifyReply, 
 // ---------------------------------------------------------------------------
 
 /**
+ * A request that failed its schema, said with the name of what is wrong: a
+ * field of the body, or a query parameter. `unknown` is a name the route
+ * does not take; the others are a value it does not take (outside its list,
+ * missing, of the wrong type or out of range). Null when ajv's error names
+ * nothing to say it about.
+ */
+function validationProblem(error: FastifyError): { kind: 'unknown' | 'value'; message: string } | null {
+  const v = error.validation?.[0];
+  if (!v) return null;
+  const inQuery = error.validationContext === 'querystring';
+  const where = !inQuery && error.validationContext ? ` in the ${error.validationContext}` : '';
+  const named = (name: string): string => (inQuery ? `Query parameter "${name}"` : `Field "${name}"`);
+  const path = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
+
+  const unknown = v.params?.['additionalProperty'];
+  if (v.keyword === 'additionalProperties' && typeof unknown === 'string') {
+    // "must NOT have additional properties" does not say which one
+    return { kind: 'unknown', message: inQuery ? `Unknown query parameter "${unknown}".` : `Unknown field "${unknown}"${where}.` };
+  }
+  const allowed = v.params?.['allowedValues'];
+  if (v.keyword === 'enum' && Array.isArray(allowed)) {
+    // "must be equal to one of the allowed values" names neither the field nor the values
+    return { kind: 'value', message: `${path ? named(path) : 'The value'}${where} must be one of: ${allowed.join(', ')}.` };
+  }
+  const missing = v.params?.['missingProperty'];
+  if (v.keyword === 'required' && typeof missing === 'string') {
+    return { kind: 'value', message: `${named(path ? `${path}.${missing}` : missing)} is required${where}.` };
+  }
+  // A query parameter of the wrong type, out of range or not in its format: its name, then ajv's own words ("must be <= 500")
+  if (inQuery && path && v.message) return { kind: 'value', message: `${named(path)} ${v.message}.` };
+  return null;
+}
+
+/**
  * Register a global error handler on the Fastify instance.
  *
  * - Maps known Fastify validation errors to 400
@@ -69,24 +103,6 @@ export function sendInternalError(request: FastifyRequest, reply: FastifyReply, 
  *
  * @param app - The Fastify instance.
  */
-/** "Field "status" must be one of: a, b." for an enum failure, else null. */
-function enumError(error: FastifyError): string | null {
-  const v = error.validation?.find((x) => x.keyword === 'enum');
-  const allowed = v?.params?.['allowedValues'];
-  if (!v || !Array.isArray(allowed)) return null;
-  const field = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
-  return `${field ? `Field "${field}"` : 'The value'}${error.validationContext ? ` in the ${error.validationContext}` : ''} must be one of: ${allowed.join(', ')}.`;
-}
-
-/** "body must have required property 'x'" → `Field "x" is required in the body.` */
-function requiredError(error: FastifyError): string | null {
-  const v = error.validation?.find((x) => x.keyword === 'required');
-  const missing = v?.params?.['missingProperty'];
-  if (!v || typeof missing !== 'string') return null;
-  const parent = v.instancePath.replace(/^\//, '').replace(/\//g, '.');
-  return `Field "${parent ? `${parent}.${missing}` : missing}" is required${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
-}
-
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
@@ -97,22 +113,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
       let errorType = 'Internal Server Error';
       let message = 'An unexpected error occurred';
 
-      const unknownField = error.validation?.find((v) => v.keyword === 'additionalProperties')?.params?.['additionalProperty'];
-      if (error.validation && typeof unknownField === 'string') {
-        // Name the field: "body must NOT have additional properties" does not say which one
+      const problem = validationProblem(error);
+      if (problem) {
         statusCode = 400;
-        errorType = 'Validation Error';
-        message = `Unknown field "${unknownField}"${error.validationContext ? ` in the ${error.validationContext}` : ''}.`;
-      } else if (error.validation && enumError(error)) {
-        // Name the field and the values it takes: "must be equal to one of the allowed values" says neither
-        statusCode = 400;
-        errorType = statusCodeName(400);
-        message = enumError(error)!;
-      } else if (error.validation && requiredError(error)) {
-        // Name the field in a sentence, as for the two cases above
-        statusCode = 400;
-        errorType = statusCodeName(400);
-        message = requiredError(error)!;
+        errorType = problem.kind === 'unknown' ? 'Validation Error' : statusCodeName(400);
+        message = problem.message;
       } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
         errorType = statusCodeName(statusCode);
