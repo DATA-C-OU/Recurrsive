@@ -11,12 +11,11 @@
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
-import { createLogger } from '@recurrsive/core';
 import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
 import { authMiddleware } from '../middleware/auth.js';
 import { reportInputOf } from '../report.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
-const logger = createLogger({ context: { component: 'server:routes:reports' } });
 
 function formatOf(value: string): ReportFormat | null {
   const v = value.toLowerCase() === 'md' ? 'markdown' : value.toLowerCase();
@@ -50,8 +49,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
           .header('Content-Disposition', `attachment; filename="${name}"`)
           .send(report);
       } catch (err) {
-        logger.error('Failed to generate report', { error: err instanceof Error ? err.message : String(err), format });
-        return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
+        return sendInternalError(request, reply, err, 'Failed to generate report');
       }
     },
   );

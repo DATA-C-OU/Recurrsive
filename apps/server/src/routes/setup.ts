@@ -17,6 +17,7 @@ import { createLogger } from '@recurrsive/core';
 import { issueSessionToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { createUser, countUsers } from '../middleware/users.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:setup' } });
 
@@ -159,11 +160,7 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       // Release the claim so setup can be retried after a failure.
       await store.delete('system', 'setup');
-      logger.error(`Setup failed: ${err instanceof Error ? err.message : String(err)}`);
-      return reply.status(500).send({
-        error: 'Internal Server Error',
-        message: err instanceof Error ? err.message : 'Failed to create admin user',
-      });
+      return sendInternalError(request, reply, err, 'Setup failed; it can be tried again');
     }
   });
 }

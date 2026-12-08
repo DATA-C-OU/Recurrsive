@@ -79,8 +79,17 @@ silently. Unset, each has its default (`.env.example`).
   429 with `Retry-After` until the window ends. One address cannot lock a
   person out of their account from elsewhere (that takes failures from several
   addresses), and a successful sign-in clears that address's count for the
-  account. The address is the client's as `TRUST_PROXY` resolves it; counts are
-  kept in memory, so a restart clears them.
+  account. The account is the one the typed name resolves to, so its username
+  and its email share one count (a name that is no account is counted as
+  typed), and wrong current passwords at a password change are counted on the
+  same counters. The address is the client's as `TRUST_PROXY` resolves it;
+  counts are kept in memory, so a restart clears them. A failed sign-in is
+  logged with the account's id, or a short keyed hash of what was typed when
+  it names no account: never the typed text, which is sometimes a password.
+- Only an active account acts. A `disabled` or `pending` account cannot sign
+  in, and its sessions, token refreshes, API keys and event stream stop
+  working. A session acts with the account's role as it is now; a role an SSO
+  sign-in changes ends the account's other sessions, as an admin's change does.
 - One email is one account, whatever its case, and an account signs in one
   way: with a password, or through one SSO provider. An SSO sign-in for the
   email of a password account is refused (it never takes the account over or

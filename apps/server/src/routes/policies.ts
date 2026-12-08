@@ -10,14 +10,13 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { createLogger } from '@recurrsive/core';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { authMiddleware } from '../middleware/auth.js';
+import { sendInternalError } from '../middleware/error-handler.js';
 
-const logger = createLogger({ context: { component: 'server:routes:policies' } });
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -69,8 +68,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         builtin_count: BUILTIN_POLICIES.length,
       });
     } catch (err) {
-      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
-      return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
+      return sendInternalError(request, reply, err, 'Failed to list policies');
     }
   });
 
@@ -111,8 +109,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
-      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
-      return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
+      return sendInternalError(request, reply, err, 'Failed to get the policy');
     }
   });
 
@@ -199,8 +196,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
           },
         });
       } catch (err) {
-        logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
-        return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
+        return sendInternalError(request, reply, err, 'Failed to evaluate policies');
       }
     },
   );
@@ -248,8 +244,7 @@ export async function registerPolicyRoutes(app: FastifyInstance): Promise<void> 
         },
       });
     } catch (err) {
-      logger.error('Operation failed.', { url: request.url, error: err instanceof Error ? err.message : String(err) });
-      return reply.status(500).send({ error: 'Internal server error', message: 'Operation failed.' });
+      return sendInternalError(request, reply, err, 'Failed to compute policy compliance');
     }
   });
 }

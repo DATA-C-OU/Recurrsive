@@ -18,7 +18,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHookHandler } from 'fastify';
 import { createLogger } from '@recurrsive/core';
 import { hasMinRole, type Role } from './rbac.js';
-import { findUserById } from './users.js';
+import { accountMayAct, findUserById } from './users.js';
 import { validateApiKey } from './api-keys.js';
 import { activeSession, startSession } from './sessions.js';
 import type { Session } from './sessions.js';
@@ -234,11 +234,18 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
     const token = authHeader.slice(7);
     const payload = verifyToken(token);
     if (payload) {
-      // Session-backed tokens die with their session (logout, revocation, expiry).
-      if (payload.sid && !(await activeSession(payload.sid))) return null;
+      // Session-backed tokens die with their session (logout, revocation, expiry), and act for the account
+      // as it is now: not at all once it may not act, never in a role it no longer has
+      let role = payload.role;
+      if (payload.sid) {
+        if (!(await activeSession(payload.sid))) return null;
+        const account = await findUserById(payload.sub);
+        if (!account || !accountMayAct(account)) return null;
+        role = account.role;
+      }
       const user: AuthUser = {
         id: payload.sub,
-        role: payload.role,
+        role,
         authMethod: 'jwt',
       };
       if (payload.username) {
@@ -259,7 +266,7 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
     // A key acts for its owner, as the owner is now: not at all once the owner is
     // deleted or disabled, and never above the owner's current role.
     const owner = await findUserById(keyInfo.userId);
-    if (!owner || owner.status === 'disabled') return null;
+    if (!owner || !accountMayAct(owner)) return null;
     const ownerRole = owner.role as Role;
     return {
       id: keyInfo.userId,

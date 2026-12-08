@@ -121,6 +121,20 @@ async function assertAnotherAdmin(user: User, change: string): Promise<void> {
 }
 
 /**
+ * Whether an account may act at all: sign in, use a token or an API key, or
+ * listen to the event stream. Only an active account may; a disabled or a
+ * pending one may not. The one predicate every way in asks.
+ */
+export function accountMayAct(user: { status: string } | null | undefined): boolean {
+  return user?.status === 'active';
+}
+
+/** The account a sign-in names: by username, else by email (what a person types in the one field). */
+export async function findAccountByLogin(typed: string): Promise<User | undefined> {
+  return (await findUserByUsername(typed)) ?? (await findUserByEmail(typed));
+}
+
+/**
  * Strip password fields from a user record to produce a public-safe type.
  *
  * @param user - The full user record.
@@ -223,12 +237,12 @@ export async function findUserById(id: string): Promise<User | undefined> {
  */
 export async function authenticateUser(username: string, password: string): Promise<PublicUser | null> {
   // Try exact username match first, then fall back to email match
-  const user = (await findUserByUsername(username)) ?? (await findUserByEmail(username));
+  const user = await findAccountByLogin(username);
 
-  // An unknown or disabled account costs the same hash as a wrong password, so the time an
+  // An unknown account, or one that may not act, costs the same hash as a wrong password, so the time an
   // answer takes does not say which usernames exist
   // An account that signs in through SSO has no password, whatever is stored
-  if (!user || user.status !== 'active' || user.authMethod === 'sso') {
+  if (!user || !accountMayAct(user) || user.authMethod === 'sso') {
     await verifyPassword(password, DECOY_HASH, DECOY_SALT);
     return null;
   }
@@ -390,13 +404,16 @@ export async function findOrCreateSSOUser(
   }
   if (existingUser) {
     // Disabled here stays disabled, whatever the identity provider says
-    if (existingUser.status !== 'active') return toPublicUser(existingUser);
+    if (!accountMayAct(existingUser)) return toPublicUser(existingUser);
     // A role the identity provider's groups give is the provider's to change; a default is for new
-    // accounts only, so a role an admin set here is not put back to the default at every sign-in
+    // accounts only, so a role an admin set here is not put back to the default at every sign-in.
+    // A changed role takes effect now, as an admin's change does: the account's sessions end (the
+    // sign-in under way starts a new one with the new role)
     if (roleFromGroups && existingUser.role !== role) {
       existingUser.role = role;
       existingUser.updatedAt = nowISO();
       await store.set<User>(USERS_TABLE, existingUser.id, existingUser);
+      await revokeUserSessions(existingUser.id);
     }
     return toPublicUser(existingUser);
   }

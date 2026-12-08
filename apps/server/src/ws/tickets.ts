@@ -16,7 +16,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { findApiKey } from '../middleware/api-keys.js';
 import { liveSession } from '../middleware/sessions.js';
-import { findUserById } from '../middleware/users.js';
+import { accountMayAct, findUserById } from '../middleware/users.js';
 
 /** Who a socket acts for: an account, through the session or the API key that asked for the ticket. */
 export interface SocketPrincipal {
@@ -58,8 +58,7 @@ export function redeemSocketTicket(ticket: string, now = Date.now()): SocketPrin
  * and the session (or the API key) the ticket was asked with is still valid.
  */
 export async function principalIsCurrent(principal: SocketPrincipal): Promise<boolean> {
-  const user = await findUserById(principal.userId);
-  if (!user || user.status === 'disabled') return false;
+  if (!accountMayAct(await findUserById(principal.userId))) return false;
   if (principal.sessionId && !(await liveSession(principal.sessionId))) return false;
   if (principal.apiKeyId) {
     const key = await findApiKey(principal.apiKeyId);

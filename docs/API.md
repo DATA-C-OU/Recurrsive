@@ -34,7 +34,15 @@ default, `RATE_LIMIT_MAX`). Every counted response carries `RateLimit-Limit`,
 Sign-in limits password guessing: failed attempts are counted over 15 minutes
 (5 for one account from one address, 20 for one account, 20 from one address),
 and past a limit `POST /api/v1/auth/login` answers
-`429 { code: 'LOGIN_THROTTLED' }` with `Retry-After`. Accounts (admin):
+`429 { code: 'LOGIN_THROTTLED' }` with `Retry-After`. The account is the one
+the typed name resolves to, so its username and its email share one count;
+`PUT /api/v1/auth/change-password` counts wrong current passwords on the same
+counters. Only an active account acts: a `disabled` or `pending` one cannot
+sign in, and its sessions, refreshes, API keys and event stream stop working.
+A session token acts with the account's role as it is now, and
+`POST /api/v1/auth/refresh` signs that role, never the old token's. An
+unexpected failure answers `500` with a generic `message` naming what failed
+and the `requestId` to quote; the detail is in the server log. Accounts (admin):
 a change the accounts do not allow answers `409` with a `code`:
 `USERNAME_TAKEN`, `EMAIL_TAKEN` (one email is one account, whatever its
 case), `LAST_ADMIN` (the only active admin cannot be demoted, disabled or

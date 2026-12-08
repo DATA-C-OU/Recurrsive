@@ -22,7 +22,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { nowISO } from '@recurrsive/core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { AccountConflictError, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
+import { AccountConflictError, accountMayAct, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
 import type { PublicUser } from '../middleware/users.js';
 import { revokeSession, revokeUserSessions, type Session } from '../middleware/sessions.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
@@ -279,7 +279,8 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     try {
       dashboard = dashboardBaseUrl();
     } catch (err) {
-      return reply.status(503).send({ error: 'Service Unavailable', message: err instanceof Error ? err.message : String(err) });
+      if (err instanceof SSOConfigurationError) return reply.status(503).send({ error: 'Service Unavailable', message: err.message });
+      throw err;
     }
     const fail = (reason: SsoFailure, detail: string): FastifyReply => {
       request.log.warn({ provider: request.params.provider, reason, detail }, 'SSO sign-in did not complete');
@@ -312,7 +313,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       throw err;
     }
     if (!ssoUser) return fail('no_account', `no account for ${assertion.email} and automatic provisioning is off`);
-    if (ssoUser.status !== 'active') return fail('disabled', `${ssoUser.username} is disabled`);
+    if (!accountMayAct(ssoUser)) return fail('disabled', `${ssoUser.username} is ${ssoUser.status}`);
 
     // The session starts when the dashboard collects it, from the browser's own address; until then only this
     // record exists, under the hash of a code that works once and for a minute
@@ -350,8 +351,8 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       return reply.status(401).send({ error: 'Unauthorized', message: 'This sign-in link has expired or was already used. Start again from the login page.', code: 'SSO_CODE_INVALID' });
     }
     const user = await findUserById(pending.userId);
-    if (!user || user.status !== 'active') {
-      return reply.status(403).send({ error: 'Forbidden', message: 'This account is disabled in Recurrsive.' });
+    if (!user || !accountMayAct(user)) {
+      return reply.status(403).send({ error: 'Forbidden', message: user?.status === 'pending' ? 'This account is not active yet in Recurrsive; ask an admin.' : 'This account is disabled in Recurrsive.' });
     }
     // A server-side session like any sign-in (revocable, listed, ended on logout); the token is never stored
     // As the account is now: its role is read here, not carried through the browser

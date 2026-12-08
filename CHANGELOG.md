@@ -315,6 +315,22 @@ they remain in the git history.
   `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), measured without
   `.git` and without following links, is removed and refused, naming the limit.
 
+- Sessions and accounts: an SSO sign-in that changed a role left the
+  account's other sessions working, and a refresh re-signed the role the old
+  token carried; now the role change ends the other sessions, a session
+  token acts with the account's current role, and refresh signs it. A
+  `pending` account worked through API keys and the event stream: one
+  predicate (status `active`) now decides for sign-in, tokens, refresh, API
+  keys and sockets. Login throttling counted an account's username and email
+  separately (twice the guesses); it counts the account the name resolves
+  to, and wrong current passwords at a password change on the same counters.
+- A failed sign-in logged the typed username, sometimes a password typed into
+  the wrong field: it logs the account's id, or a short keyed hash of an
+  unknown name. Several 500 answers returned the internal error's text (graph
+  queries, metrics, snapshot export and import, graph export, setup); every
+  route's 500 now names what failed and the request id, the detail logged,
+  and a guard test refuses a caught error in any 5xx body.
+
 ### Removed
 
 - Code nothing used, each checked before it went: the opportunity roadmap

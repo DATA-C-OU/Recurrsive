@@ -107,5 +107,10 @@ describe('a snapshot import', () => {
     });
     expect(res.statusCode).toBe(500);
     expect(await stats()).toEqual(before);
+    // what failed and which request to quote, never the database's own words
+    const body = res.json() as { error: string; message: string; requestId: string };
+    expect(body.error).toBe('Internal Server Error');
+    expect(body.message).toBe(`Failed to import snapshot. The details are in the server log under request ${body.requestId}.`);
+    expect(res.body).not.toMatch(/FOREIGN|constraint|upsert/i);
   });
 });

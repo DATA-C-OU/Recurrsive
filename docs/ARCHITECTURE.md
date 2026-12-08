@@ -243,10 +243,19 @@ Fastify 5. `createServer()` in `src/index.ts`:
   route catalogue drives both enforcement and the generated OpenAPI document
   (`routes/openapi.ts`).
 - **Sessions**: JWTs carry a server-side session ID with an absolute lifetime.
-  Sessions are revoked on logout, password change, role change or disable
-  (`middleware/sessions.ts`). Also: API keys, SAML SSO via `@node-saml`
-  (`sso/saml.ts`), and first-run setup gated by `SETUP_TOKEN` with an atomic
-  claim.
+  Sessions are revoked on logout, password change, role change (an admin's or
+  an SSO sign-in's) or disable (`middleware/sessions.ts`). A session token
+  acts with the account's current role, and refresh signs that role. One
+  predicate, `accountMayAct` (status `active`), decides whether an account
+  acts at all, for sign-in, session tokens, refresh, API keys and the event
+  stream. Also: API keys, SAML SSO via `@node-saml` (`sso/saml.ts`), and
+  first-run setup gated by `SETUP_TOKEN` with an atomic claim.
+- **Errors**: a 5xx answer never carries an error's own text. The global
+  handler and `sendInternalError` (for routes that catch) log the detail
+  under the request's id and answer what failed with that id; a guard test
+  reads every source file's syntax tree and refuses a caught error in a 5xx
+  reply body (another 5xx may name one only for an error class written to be
+  read, such as `SSOConfigurationError`).
 - **Validation**: JSON schemas on write endpoints (`schemas.ts` holds the shared
   fragments and password policy). Unknown fields are rejected, not stripped.
 - **Outbound**: every user-supplied URL (webhooks, notifications, git clones, production metrics)
