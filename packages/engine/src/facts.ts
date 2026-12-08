@@ -15,6 +15,7 @@ import type {
 import { readHistory, type HistoryOptions } from './history.js';
 import { gitHead, inventory, LOCKFILE } from './inventory.js';
 import type { InventoryEntry } from './inventory.js';
+import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import { extractPython } from './extract/python.js';
@@ -163,9 +164,11 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     }
   }
 
+  const named = namedByPath(entries, all.imports, manifestDirs);
   const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash }) => {
     const packageDir = packageDirOf(path);
-    return { path, language, role, bytes, lines, hash, ...(packageDir !== undefined ? { packageDir } : {}) };
+    const namedBy = named.get(path);
+    return { path, language, role, bytes, lines, hash, ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}) };
   });
   const languages: ProjectFacts['languages'] = {};
   for (const f of files) if (f.role === 'source' || f.role === 'test') languages[f.language] = (languages[f.language] ?? 0) + 1;

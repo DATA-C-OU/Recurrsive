@@ -60,6 +60,18 @@ is `generated`, whatever its name.
   are told here too.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
   another. `ts-syntax.ts`: the few readings of syntax these files share.
+- `named-paths.ts`: the files something names by their path other than by
+  importing them, which is how a file is run or loaded when no import shows
+  it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as
+  its source), a container or CI command, an entry of a tool's
+  configuration (with or without its extension: a function's handler is
+  written `src/handlers/order.create`), a path written in code
+  (`new URL('./worker.ts', import.meta.url)`). A bare file name whose
+  directory is computed (`join(dist, 'reference.js')`) names the one file of
+  the repository called that, when there is exactly one. Tests, documents
+  and data files are not read. Each file so named carries the first file
+  that names it (`FileFact.namedBy`); 28 ms on this repository and on
+  WeRhythm (1.6% and 0.5% of extraction).
 - `python.ts`: tree-sitter for the Python equivalents.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
@@ -160,13 +172,21 @@ There are 48 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 One of them reads the whole import graph by name (`rules/export-use.ts`):
 "exported code nothing uses" follows every import to the module it names,
 through re-exports and through a workspace package's name to the source its
-manifest exposes, and reports a function or class that no product code
-reaches and that its own module does not use. It says nothing where it
-cannot know: in a module nothing imports (a framework may load it by its
-place), in files a framework reads by the names they export (pages, routes,
-configuration), in a published package's own exports, in a package with
-single-file components or MDX (their imports are not read), and wherever an
-import takes a module whole. Use only by tests is said, and is not use.
+manifest exposes. It reports two things. In a module product code imports: a
+function or class it exports that no product code reaches and that the
+module itself does not use. And a whole module that exports something
+(its own code, or names it passes on from others) and that no product code
+imports: there everything it exports is named, whatever its kind. It says
+nothing where it cannot know: of a file that exports nothing (it is run,
+not imported), of a file a manifest exposes or runs, or that something names
+by its path (above), of files a framework reads by their place (pages,
+routes, configuration), of any file in a package where nothing is known to
+start (no entry, no script, no file a framework loads: how its files are
+used is not known), of a published package's own exports, of a package
+with single-file components or MDX (their imports are not read), and
+wherever an import takes a module whole. Use only by tests is said, and is
+not use. A module imported only by a module that is itself never imported
+is reported once that one is gone, not before.
 Package READMEs are held to the same truth from the other side: every name
 one lists as an export is exported by its package's entry point, read with
 the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).

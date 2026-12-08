@@ -700,9 +700,6 @@ describe('exported code nothing uses', () => {
     await silent({ ...base, exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'Shape', 'type'), exp('src/util.ts', 'LIMIT', 'value')] }, 'types and values');
     // the module is taken whole (a namespace import, require, a dynamic import)
     await silent({ files: base.files, imports: [use('src/app.ts', 'src/util.ts', ['*'])], exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'other')] }, 'taken whole');
-    // nothing imports the module: a framework may load it by its place, or it is another kind of finding
-    await silent({ files: base.files, imports: [], exports: [exp('src/util.ts', 'other')] }, 'module not in use');
-    await silent({ files: [file('src/app.ts'), file('src/util.ts'), file('test/u.test.ts', 'test')], imports: [use('test/u.test.ts', 'src/util.ts', ['other'])], exports: [exp('src/util.ts', 'other')] }, 'only tests import the module');
     // files a framework reads by the names they export, even when something imports them
     for (const page of ['src/app/projects/[id]/page.tsx', 'app/api/items/route.ts', 'pages/index.tsx', 'src/routes/items.ts', 'src/proxy.ts', 'vitest.config.ts', 'src/Button.stories.tsx', 'db/migrations/0001_init.ts']) {
       await silent({ files: [file('src/app.ts'), file(page)], imports: [use('src/app.ts', page, ['x'])], exports: [exp(page, 'x'), exp(page, 'generateMetadata')] }, page);
@@ -719,6 +716,67 @@ describe('exported code nothing uses', () => {
       files: [file('lib/src/app.ts', 'source', 'lib'), file('lib/src/util.ts', 'source', 'lib')], imports: [use('lib/src/app.ts', 'lib/src/util.ts', ['parse'])],
       exports: [exp('lib/src/util.ts', 'parse'), exp('lib/src/util.ts', 'other')], packages: [pkg('lib', 'lib', { private: false })],
     }, 'published, no entries');
+  });
+
+  it('reports a module no product code imports, with what it exports, and says when only tests import it', async () => {
+    const first = (hits: Finding[]): string[] => hits.map((h) => h.description.split('\n')[0]!);
+    const files = [file('src/app.ts'), file('src/old.ts'), file('src/util.ts')];
+    const live = [use('src/app.ts', 'src/util.ts', ['parse'])];
+    const hits = await found({ files, imports: live, exports: [exp('src/util.ts', 'parse'), exp('src/old.ts', 'Legacy', 'class'), exp('src/old.ts', 'LIMIT', 'value'), exp('src/old.ts', 'Shape', 'type')] });
+    // Everything the module exports is named, whatever its kind: none of it is used. src/app.ts exports nothing: it is run, not imported.
+    expect(first(hits)).toEqual(['No product code imports src/old.ts, which exports `Legacy`, `LIMIT` and `Shape`.']);
+    expect(hits[0]!.locations).toEqual([expect.objectContaining({ file: 'src/old.ts', start_line: 1 })]);
+    expect(hits[0]!.metadata?.['data']).toEqual({ module: true, exports: [{ name: 'Legacy', kind: 'class' }, { name: 'LIMIT', kind: 'value' }, { name: 'Shape', kind: 'type' }], tests: [] });
+    // Only tests import it
+    const tested = await found({
+      files: [...files, file('test/old.test.ts', 'test'), file('test/more.test.ts', 'test')], exports: [exp('src/util.ts', 'parse'), exp('src/old.ts', 'default', 'function')],
+      imports: [...live, use('test/old.test.ts', 'src/old.ts', ['default']), use('test/more.test.ts', 'src/old.ts', ['*'])],
+    });
+    expect(first(tested)).toEqual(['No product code imports src/old.ts, which exports the default export: only 2 test files do.']);
+    // Many exports: the first six by name, the rest counted
+    const many = await found({ files, imports: live, exports: [exp('src/util.ts', 'parse'), ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((n) => exp('src/old.ts', n))] });
+    expect(first(many)).toEqual(['No product code imports src/old.ts, which exports `a`, `b`, `c`, `d`, `e`, `f` and 2 more.']);
+    // A barrel nothing imports: it passes names on and nobody takes them from it
+    const barrel = await found({
+      files: [...files, file('src/tools/index.ts')], exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'format')],
+      imports: [...live, use('src/tools/index.ts', 'src/util.ts', ['parse', 'format'], { parse: 'parse', format: 'format' })],
+    });
+    expect(first(barrel)).toEqual([
+      'No product code imports src/tools/index.ts, which only passes on what other modules export.',
+      // …and what only the dead barrel passed on is used by no one
+      '`format` is exported from src/util.ts, and no product code uses it.',
+    ]);
+  });
+
+  it('says nothing of a module that something runs or loads without importing it', async () => {
+    const lone = (path: string, more: Partial<ProjectFacts> = {}, changed: Partial<ReturnType<typeof file>> = {}) =>
+      found({ files: [file('src/app.ts'), { ...file(path), ...changed }], imports: [], exports: [exp(path, 'run')], ...more });
+    expect(await lone('src/old.ts')).toHaveLength(1);
+    const silent = async (hits: Promise<Finding[]>, why: string) => expect(await hits, why).toEqual([]);
+    // It exports nothing: a script, started by something no import shows
+    await silent(found({ files: [file('src/app.ts'), file('src/job.ts')], imports: [], exports: [] }), 'exports nothing');
+    // A manifest exposes it or runs it, in a package that is not published too
+    await silent(lone('lib/src/index.ts', { packages: [pkg('lib', 'lib', { entries: { '.': 'lib/src/index.ts' } })] }, { packageDir: 'lib' }), 'a package entry');
+    await silent(lone('lib/src/cli.ts', { packages: [pkg('lib', 'lib', { bins: ['lib/src/cli.ts'] })] }, { packageDir: 'lib' }), 'a command');
+    // Something names it by its path: a manifest script, a CI command, a configuration entry, a path in code
+    await silent(lone('src/worker.ts', {}, { namedBy: 'src/app.ts' }), 'named by path');
+    // A framework loads it by its place
+    for (const page of ['src/app/projects/[id]/page.tsx', 'app/api/items/route.ts', 'pages/index.tsx', 'src/routes/items.ts', 'src/Button.stories.tsx', 'db/migrations/0001_init.ts']) await silent(lone(page), page);
+    // Its package is open: components whose imports are not read, or a published package that does not say what it exposes
+    await silent(found({ files: [file('web/src/old.ts', 'source', 'web'), { ...file('web/src/App.vue', 'source', 'web'), language: 'other' as never }], imports: [], exports: [exp('web/src/old.ts', 'run')], packages: [pkg('web', 'web')] }), 'single-file components');
+    await silent(lone('lib/src/old.ts', { packages: [pkg('lib', 'lib', { private: false })] }, { packageDir: 'lib' }), 'published, no entries');
+    // A package in which nothing is known to start (no entry, no script, no file a framework loads): how its files are used is not known
+    await silent(found({ files: [file('src/token.ts'), file('src/llm.ts')], imports: [], exports: [exp('src/token.ts', 'token', 'value'), exp('src/llm.ts', 'summarize')] }), 'nothing is known to start');
+    await silent(found({
+      files: [file('apps/api/src/main.ts', 'source', 'apps/api'), file('libs/x/src/a.ts', 'source', 'libs/x')], imports: [],
+      exports: [exp('libs/x/src/a.ts', 'run')], packages: [pkg('apps/api', 'api'), pkg('libs/x', 'x')],
+    }), 'another package starts; this one is not known to');
+    // Not product code, and a declaration file
+    await silent(lone('scripts/old.ts', {}, { role: 'script' }), 'a script');
+    await silent(lone('src/types.d.ts'), 'a declaration file');
+    // Imported by product code that is itself never imported: said of that module, and of this one once that one is gone
+    const chain = await found({ files: [file('src/app.ts'), file('src/old.ts'), file('src/older.ts')], imports: [use('src/old.ts', 'src/older.ts', ['helper'])], exports: [exp('src/old.ts', 'run'), exp('src/older.ts', 'helper')] });
+    expect(chain.map((h) => h.locations[0]?.file)).toEqual(['src/old.ts']);
   });
 
   it('a cycle of re-exports ends', async () => {

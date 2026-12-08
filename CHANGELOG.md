@@ -151,6 +151,16 @@ they remain in the git history.
   or a dynamic import that says what it takes (`(await import('x')).run`,
   `const { a } = require('x')`) is read by name, so a test that loads a
   module that way no longer counts as using all of it.
+- The same rule reports a whole module no product code imports, with what
+  it exports: it had been silent there, and so missed three barrels of this
+  repository that nothing imported (one was deleted by hand). It stays
+  silent where something runs or loads the file without importing it: the
+  engine now records the files a manifest script, a container or CI
+  command, a tool's configuration or a path in code names. On the labelled
+  corpus the rule's 80 hits are all true (27 of the new kind in chatbot-ui,
+  21 of them UI-kit components nothing uses; 3 here at a pinned commit);
+  none on a private repository, whose 19 never-imported files are all
+  scripts and entry points.
 - The 32 exports that rule found in this repository are removed, with the
   tests that existed only for them: among them `retry`, `LRUCache`, the
   whole of core's `utils/validation.ts`, seven terminal helpers of the CLI,

@@ -82,14 +82,19 @@ describe('outcome verification loop', () => {
 
   it('records both analyses and the verified fix on the timeline, from history only', async () => {
     const timeline = (await app.inject({ method: 'GET', url: '/api/v1/timeline', headers: auth })).json().data as {
-      snapshots: Array<{ overall_health: number | null; finding_count: number; maturity_scores: unknown[]; changes: { validated: number } }>;
+      snapshots: Array<{ overall_health: number | null; finding_count: number; maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>; changes: { validated: number } }>;
       trends: Array<{ dimension: string; data_points: unknown[] }>;
       events: Array<{ type: string; title: string }>;
     };
     expect(timeline.snapshots).toHaveLength(2);
     const [first, second] = timeline.snapshots;
     expect(second!.finding_count).toBe(first!.finding_count - 1);
-    expect(second!.overall_health).toBeGreaterThan(first!.overall_health!);
+    // The fix took one finding out of the security dimension: that dimension's score rises. The overall index is a
+    // rounded number over every finding: one medium finding fewer never lowers it, and does not always raise it.
+    const security = (snapshot: typeof first) => snapshot!.maturity_scores.find((m) => m.dimension === 'security')!;
+    expect(security(second).findings).toBe(security(first).findings - 1);
+    expect(security(second).score!).toBeGreaterThan(security(first).score!);
+    expect(second!.overall_health!).toBeGreaterThanOrEqual(first!.overall_health!);
     expect(second!.changes.validated).toBe(1);
     expect(first!.maturity_scores).toHaveLength(9);
     expect(timeline.trends.find((t) => t.dimension === 'overall_health')?.data_points).toHaveLength(2);
