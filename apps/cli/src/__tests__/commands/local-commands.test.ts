@@ -186,6 +186,19 @@ describe('commands on real analyze output', () => {
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);
   });
 
+  it('opportunity detail shows the problem as its statements, each on a line of its own', async () => {
+    // The whole sample app (this file's own copy has lost app.py): rules that find something in two files say a statement for each
+    const whole = join(root, 'whole');
+    await cp(FIXTURE, whole, { recursive: true });
+    expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);
+    const opps = await readJson<Opportunity[]>(join(whole, '.recurrsive', 'opportunities.json'));
+    const several = opps.find((o) => o.problem.includes('\n'))!;
+    const statements = several.problem.split('\n');
+    expect(statements.length).toBeGreaterThan(1);
+    const { output } = await run(whole, 'opportunities', '--detail', several.id.slice(0, 8));
+    for (const statement of statements) expect(output).toContain(`\n  ${statement}\n`);
+  }, 60_000);
+
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
     const target = opps.filter((o) => o.status === 'proposed').at(-1)!;

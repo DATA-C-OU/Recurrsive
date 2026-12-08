@@ -14,7 +14,7 @@ import { plural, type MaturityLevel } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
   BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
-  LOCATIONS_SHOWN, priorityLine, projectLine, verdictWords,
+  LOCATIONS_SHOWN, priorityLine, problemStatements, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
 
@@ -111,6 +111,13 @@ ${b.likely_noise.length > 0 ? `<p class="label">Probably noise here</p><ul>${b.l
 <p><span class="label">Health index:</span> ${esc(b.health)}</p></div>`;
 }
 
+/** The problem: beside its label when it is one statement, a list under the label when it is several. */
+function problemHtml(problem: string): string[] {
+  const statements = problemStatements(problem);
+  if (statements.length <= 1) return [`<p><span class="label">Problem:</span> ${esc(statements[0] ?? '')}</p>`];
+  return ['<p><span class="label">Problem:</span></p>', `<ul>${statements.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`];
+}
+
 function opportunity(o: ReportOpportunity): string {
   const severity = SEVERITY_CLASS.has(o.severity) ? o.severity : 'info';
   const parts = [
@@ -118,7 +125,7 @@ function opportunity(o: ReportOpportunity): string {
     `<h3>${o.ranking.rank}. ${esc(o.title)}</h3>`,
     `<p class="meta"><span class="badge sev-${severity}">${esc(o.severity)}</span> ${esc(o.type)} · ${esc(o.category)} · confidence ${Math.round(o.confidence * 100)}% · ${esc(o.status.replace(/_/g, ' '))} · <code>${esc(o.id)}</code></p>`,
     `<p><span class="label">Priority:</span> ${esc(priorityLine(o))}</p>`,
-    `<p><span class="label">Problem:</span> ${esc(o.problem)}</p>`,
+    ...problemHtml(o.problem),
     `<p><span class="label">Recommendation:</span> ${esc(o.recommendation)}</p>`,
   ];
   if (o.locations.length > 0) {

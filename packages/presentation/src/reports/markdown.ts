@@ -12,7 +12,7 @@ import { plural } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
   BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, healthLine, impactLines, locationText,
-  LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
+  labelledStatements, LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
 
@@ -70,7 +70,7 @@ function opportunity(o: ReportOpportunity): string[] {
     '',
     `**Priority:** ${priorityLine(o)}`,
     '',
-    `**Problem:** ${o.problem}`,
+    ...labelledStatements('Problem', o.problem),
     '',
     `**Recommendation:** ${o.recommendation}`,
     '',

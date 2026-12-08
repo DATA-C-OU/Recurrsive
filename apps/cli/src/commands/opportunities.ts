@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
 import { evidenceLines, plural } from '@recurrsive/core';
-import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, readingLine } from '@recurrsive/presentation';
+import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -119,7 +119,7 @@ function printDetail(opp: Opportunity, ranking?: Ranking): void {
   console.log('');
 
   header('Problem');
-  console.log(`  ${opp.problem}`);
+  for (const statement of problemStatements(opp.problem)) console.log(`  ${statement}`);
 
   header('Recommendation');
   console.log(`  ${opp.recommendation}`);
