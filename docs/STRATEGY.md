@@ -25,7 +25,7 @@ What makes it different, each part true today:
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider | the whole repository |
 | One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
 
-For teams shipping AI features: 7 of the 41 rules are about calls to language
+For teams shipping AI features: 7 of the 48 rules are about calls to language
 models (timeouts, output limits, unvalidated structured output, retired and
 hard-coded models, observability, unhandled failures), and the AI spend a
 deployment reports is read from its metrics.
@@ -33,7 +33,7 @@ deployment reports is read from its metrics.
 ### Where it fits next to other tools
 
 Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
-issues across many languages. Recurrsive has 41 rules for three languages; it
+issues across many languages. Recurrsive has 48 rules for three languages; it
 ranks what it finds, explains it, and verifies the fix, and it reads production
 metrics. It complements a linter or SAST tool, it does not replace one.
 Behavioural analysis from git history (CodeScene) is not something Recurrsive

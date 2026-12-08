@@ -92,7 +92,40 @@ export interface ImportFact {
   resolved?: string;
   typeOnly: boolean;
   dynamic: boolean;
+  /**
+   * What it takes from the module, by the names the module exports them under
+   * (`default` for a default import): `import { a, b as c }` takes `a` and
+   * `b`. `['*']` when it takes the module whole (a namespace import,
+   * `export *`, `require`, a dynamic import). Empty for an import made only
+   * for its effect (`import './x'`). Absent where names are not read (Python).
+   */
+  names?: string[];
+  /**
+   * An `export … from`: what passes through this module to whoever imports
+   * from it, as the name it has here → the name it has in the module it
+   * comes from (`export { a as b } from './x'` is `{ b: 'a' }`; `export *` is
+   * `{ '*': '*' }`; `export * as ns` is `{ ns: '*' }`).
+   */
+  reexport?: Record<string, string>;
   loc: FactLocation;
+}
+
+/** What a name exported from a module's own code is. */
+export type ExportKind = 'function' | 'class' | 'value' | 'type';
+
+/**
+ * A name a module exports from its own code (TypeScript and JavaScript). A
+ * re-export (`export { a } from './x'`) is not one: it is an import with
+ * `reexport`.
+ */
+export interface ExportFact {
+  file: string;
+  /** The name it is exported under; `default` for a default export. */
+  name: string;
+  kind: ExportKind;
+  loc: FactLocation;
+  /** The module's own code also uses it, beyond declaring and exporting it. */
+  usedLocally: boolean;
 }
 
 export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'unknown';
@@ -291,6 +324,15 @@ export interface PackageFact {
   peerConstraints?: Record<string, Array<{ by: string; range: string }>>;
   /** This manifest declares workspaces (npm/yarn/pnpm). */
   isWorkspaceRoot: boolean;
+  /**
+   * The source files the manifest exposes, by the path they are imported
+   * under (`.` for the package itself, `./sub` for a subpath export): what
+   * `main`, `exports`, `module` or `types` name, mapped from the build
+   * output to the source it is built from. Absent when none could be found.
+   */
+  entries?: Record<string, string>;
+  /** The source files its `bin` commands run. */
+  bins?: string[];
 }
 
 export type DocKind =
@@ -466,6 +508,8 @@ export interface ProjectFacts {
   files: FileFact[];
   symbols: SymbolFact[];
   imports: ImportFact[];
+  /** Names exported from each TypeScript or JavaScript module's own code. */
+  exports: ExportFact[];
   endpoints: EndpointFact[];
   outbound: OutboundCallFact[];
   llmClients: LlmClientFact[];

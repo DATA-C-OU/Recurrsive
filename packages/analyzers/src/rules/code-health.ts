@@ -7,6 +7,7 @@ import { HISTORY_DEFAULTS, plural, repairsItsFiles } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
+import { ExportUse } from './export-use.js';
 
 export const reliabilityRules: Rule[] = [
   {
@@ -373,5 +374,36 @@ export const architectureRules: Rule[] = [
     check: (facts, ix) => facts.files
       .filter((f) => f.lines >= 1500 && ix.isProduct(f.path) && f.language !== 'sql')
       .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${f.lines.toLocaleString('en-US')} lines.`, locations: [wholeFile(f.path, f.lines)], data: { lines: f.lines } })),
+  },
+  {
+    id: 'architecture.unused-export',
+    title: 'Exported code nothing uses',
+    category: 'architecture',
+    severity: 'low',
+    precision: 0.9,
+    basis: 'A function or class that a TypeScript or JavaScript module exports, that the module itself does not use, and that no product code imports: every import is followed to the module it names, through re-exports and workspace packages. Reported only in a module product code does import (so the module is part of the code, and this export is not), never in a file a framework loads by its place (pages, routes, configuration), in a published package\'s own exports, or where an import takes the module whole',
+    rationale: 'Code nothing uses is still read, tested, updated and kept working through every refactoring, and it tells the next reader that something depends on it. It is what changes made in a hurry leave behind, a coding agent\'s among them.',
+    fix: 'Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    check: (facts, ix) => {
+      const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
+      const unused = facts.exports.filter((e) =>
+        (e.kind === 'function' || e.kind === 'class') && !e.usedLocally && ix.isProduct(e.file)
+        && use.moduleInUse(e.file) && !use.usedFromOutside(e.file) && !use.usersOf(e).product);
+      const byFile = new Map<string, typeof unused>();
+      for (const e of unused) byFile.set(e.file, [...(byFile.get(e.file) ?? []), e]);
+      return [...byFile.entries()].map(([file, list]): RuleHit => {
+        const tests = new Set(list.flatMap((e) => [...use.usersOf(e).tests]));
+        const names = list.map((e) => (e.name === 'default' ? 'the default export' : `\`${e.name}\``));
+        const one = list.length === 1;
+        const listed = one ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+        return {
+          key: file,
+          message: `${listed.charAt(0).toUpperCase()}${listed.slice(1)} ${one ? 'is' : 'are'} exported from ${file}, and no product code uses ${one ? 'it' : 'them'}${tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : ''}.`,
+          locations: list.map((e) => e.loc),
+          data: { exports: list.map((e) => ({ name: e.name, kind: e.kind, tests: [...use.usersOf(e).tests].sort() })) },
+        };
+      });
+    },
   },
 ];

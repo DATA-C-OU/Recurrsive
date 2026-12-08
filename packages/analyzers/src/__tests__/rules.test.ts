@@ -14,7 +14,7 @@ import type { RuleAnalyzer } from '../index.js';
 
 function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
   return {
-    root: '/repo', name: 'repo', files: [], symbols: [], imports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
+    root: '/repo', name: 'repo', files: [], symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
     envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], docs: [], ci: [],
     containers: [], migrations: [], apiSpecs: [], pathAliases: [], languages: {}, frameworks: [], aiProviders: [],
     stats: { files: 0, sourceFiles: 0, testFiles: 0, sourceLines: 0, parseErrors: [], durationMs: 0 },
@@ -604,3 +604,130 @@ describe('what history says about defects, tests and people', () => {
     expect((await run(facts({ files, symbols, history: { ...history(4), window: { ...window, truncated: true } } })))('architecture.knowledge-concentration')).toEqual([]);
   });
 });
+
+describe('exported code nothing uses', () => {
+  const RULE = 'architecture.unused-export';
+  const loc = (f: string, line = 1) => ({ file: f, line, column: 1 });
+  const exp = (f: string, name: string, kind: 'function' | 'class' | 'value' | 'type' = 'function', usedLocally = false, line = 1) => ({ file: f, name, kind, loc: loc(f, line), usedLocally });
+  /** `from` imports `names` from the module `to` (a re-export when `reexport` says under which names). */
+  const use = (from: string, to: string, names: string[], reexport?: Record<string, string>) =>
+    ({ file: from, specifier: './x', kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, names, loc: loc(from), ...(reexport ? { reexport } : {}) });
+  const workspace = (from: string, packageName: string, names: string[], specifier = packageName) =>
+    ({ file: from, specifier, kind: 'workspace' as const, packageName, typeOnly: false, dynamic: false, names, loc: loc(from) });
+  const pkg = (dir: string, name: string, more: Partial<ProjectFacts['packages'][number]> = {}) => ({
+    manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, name, private: true, dependencies: {}, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false, ...more,
+  });
+  const found = async (f: Partial<ProjectFacts>): Promise<Finding[]> => {
+    const all = await Promise.all(createDefaultAnalyzers().map((a) => a.analyze(ctx(facts(f)))));
+    return all.flat().filter((x) => x.tags[0] === RULE);
+  };
+
+  it('reports a function or class a module exports that no product code uses, in a module that is in use, and says when only tests use it', async () => {
+    const hits = await found({
+      files: [file('src/app.ts'), file('src/util.ts'), file('test/util.test.ts', 'test'), file('test/more.test.ts', 'test')],
+      exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'retry', 'function', false, 12), exp('src/util.ts', 'Cache', 'class', false, 30), exp('src/util.ts', 'format', 'function', false, 50)],
+      imports: [use('src/app.ts', 'src/util.ts', ['parse']), use('test/util.test.ts', 'src/util.ts', ['retry', 'Cache']), use('test/more.test.ts', 'src/util.ts', ['retry'])],
+    });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.description).toContain('`retry`, `Cache` and `format` are exported from src/util.ts, and no product code uses them: only 2 test files do.');
+    expect(hits[0]!.locations.map((l) => l.start_line)).toEqual([12, 30, 50]);
+    expect(hits[0]!.severity).toBe('low');
+    expect(hits[0]!.metadata?.['data']).toEqual({ exports: [
+      { name: 'retry', kind: 'function', tests: ['test/more.test.ts', 'test/util.test.ts'] },
+      { name: 'Cache', kind: 'class', tests: ['test/util.test.ts'] },
+      { name: 'format', kind: 'function', tests: [] },
+    ] });
+    // A default export is named as what it is
+    const byDefault = await found({ files: [file('src/app.ts'), file('src/util.ts')], exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'default', 'class')], imports: [use('src/app.ts', 'src/util.ts', ['parse'])] });
+    expect(byDefault[0]!.description).toContain('The default export is exported from src/util.ts, and no product code uses it.');
+    // One export, no test: said plainly
+    const one = await found({ files: [file('src/app.ts'), file('src/util.ts')], exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'retry')], imports: [use('src/app.ts', 'src/util.ts', ['parse'])] });
+    expect(one[0]!.description).toContain('`retry` is exported from src/util.ts, and no product code uses it.');
+  });
+
+  it('follows a name through re-exports to the module that declares it: by name, under another name, by star, as a namespace', async () => {
+    const files = [file('src/app.ts'), file('src/index.ts'), file('src/a.ts'), file('src/b.ts'), file('src/c.ts'), file('src/d.ts')];
+    const exports = [exp('src/a.ts', 'one'), exp('src/a.ts', 'unusedA'), exp('src/b.ts', 'two'), exp('src/b.ts', 'unusedB'), exp('src/c.ts', 'three'), exp('src/c.ts', 'alsoUsed'), exp('src/d.ts', 'four'), exp('src/d.ts', 'five')];
+    const barrel = [
+      use('src/index.ts', 'src/a.ts', ['one', 'unusedA'], { one: 'one', unusedA: 'unusedA' }), // export { one, unusedA } from './a'
+      use('src/index.ts', 'src/b.ts', ['two'], { deux: 'two' }),                                // export { two as deux } from './b'
+      use('src/index.ts', 'src/c.ts', ['*'], { '*': '*' }),                                     // export * from './c'
+      use('src/index.ts', 'src/d.ts', ['*'], { tools: '*' }),                                   // export * as tools from './d'
+    ];
+    const hits = await found({ files, exports, imports: [...barrel, use('src/app.ts', 'src/index.ts', ['one', 'deux', 'three', 'alsoUsed', 'tools'])] });
+    // unusedA is passed on by the barrel and taken by nobody; unusedB is not even passed on; all of d is used through the namespace
+    expect(hits.map((h) => h.description.split('\n')[0])).toEqual([
+      '`unusedA` is exported from src/a.ts, and no product code uses it.',
+      '`unusedB` is exported from src/b.ts, and no product code uses it.',
+    ]);
+    // Taking the barrel whole uses everything it passes on
+    const whole = await found({ files, exports, imports: [...barrel, use('src/app.ts', 'src/index.ts', ['*'])] });
+    expect(whole.map((h) => h.locations[0]?.file)).toEqual(['src/b.ts']);
+  });
+
+  it('follows a workspace package\'s name to the source its manifest exposes; a published package\'s exports are in use', async () => {
+    const files = [file('apps/web/src/main.ts', 'source', 'apps/web'), file('packages/lib/src/index.ts', 'source', 'packages/lib'), file('packages/lib/src/runner.ts', 'source', 'packages/lib'), file('packages/lib/src/__tests__/runner.test.ts', 'test', 'packages/lib')];
+    const exports = [exp('packages/lib/src/runner.ts', 'Runner', 'class'), exp('packages/lib/src/runner.ts', 'Registry', 'class')];
+    const imports = [
+      use('packages/lib/src/index.ts', 'packages/lib/src/runner.ts', ['Runner', 'Registry'], { Runner: 'Runner', Registry: 'Registry' }),
+      workspace('apps/web/src/main.ts', '@acme/lib', ['Registry']),
+      use('packages/lib/src/__tests__/runner.test.ts', 'packages/lib/src/runner.ts', ['Runner']),
+    ];
+    const lib = (more: Partial<ProjectFacts['packages'][number]> = {}) => pkg('packages/lib', '@acme/lib', { entries: { '.': 'packages/lib/src/index.ts' }, ...more });
+    // A private package: only what the workspace imports from it is used
+    const hits = await found({ files, exports, imports, packages: [lib(), pkg('apps/web', 'web')] });
+    expect(hits.map((h) => h.description.split('\n')[0])).toEqual(['`Runner` is exported from packages/lib/src/runner.ts, and no product code uses it: only 1 test file does.']);
+    // The same package published: what its entry exports is for whoever installs it
+    expect(await found({ files, exports, imports, packages: [lib({ private: false }), pkg('apps/web', 'web')] })).toEqual([]);
+    // Imported under a path the manifest does not explain: anything in the package may be what is meant
+    const deep = [...imports.slice(0, 1), workspace('apps/web/src/main.ts', '@acme/lib', ['x'], '@acme/lib/internal/x'), imports[2]!];
+    expect(await found({ files, exports, imports: deep, packages: [lib(), pkg('apps/web', 'web')] })).toEqual([]);
+    // A command the package runs uses its own file
+    const cli = await found({
+      files: [...files, file('packages/lib/src/bin.ts', 'source', 'packages/lib')], exports: [...exports, exp('packages/lib/src/bin.ts', 'main')],
+      imports: [...imports, use('packages/lib/src/index.ts', 'packages/lib/src/bin.ts', ['main'], { main: 'main' })],
+      packages: [lib({ bins: ['packages/lib/src/bin.ts'] }), pkg('apps/web', 'web')],
+    });
+    expect(cli.flatMap((h) => h.locations.map((l) => l.file))).toEqual(['packages/lib/src/runner.ts']);
+  });
+
+  it('says nothing where it cannot know', async () => {
+    const base = { files: [file('src/app.ts'), file('src/util.ts')], imports: [use('src/app.ts', 'src/util.ts', ['parse'])] };
+    const silent = async (f: Partial<ProjectFacts>, why: string) => expect(await found(f), why).toEqual([]);
+    // the module's own code uses it
+    await silent({ ...base, exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'helper', 'function', true)] }, 'used locally');
+    // a type costs nothing at run time; a constant is not code
+    await silent({ ...base, exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'Shape', 'type'), exp('src/util.ts', 'LIMIT', 'value')] }, 'types and values');
+    // the module is taken whole (a namespace import, require, a dynamic import)
+    await silent({ files: base.files, imports: [use('src/app.ts', 'src/util.ts', ['*'])], exports: [exp('src/util.ts', 'parse'), exp('src/util.ts', 'other')] }, 'taken whole');
+    // nothing imports the module: a framework may load it by its place, or it is another kind of finding
+    await silent({ files: base.files, imports: [], exports: [exp('src/util.ts', 'other')] }, 'module not in use');
+    await silent({ files: [file('src/app.ts'), file('src/util.ts'), file('test/u.test.ts', 'test')], imports: [use('test/u.test.ts', 'src/util.ts', ['other'])], exports: [exp('src/util.ts', 'other')] }, 'only tests import the module');
+    // files a framework reads by the names they export, even when something imports them
+    for (const page of ['src/app/projects/[id]/page.tsx', 'app/api/items/route.ts', 'pages/index.tsx', 'src/routes/items.ts', 'src/proxy.ts', 'vitest.config.ts', 'src/Button.stories.tsx', 'db/migrations/0001_init.ts']) {
+      await silent({ files: [file('src/app.ts'), file(page)], imports: [use('src/app.ts', page, ['x'])], exports: [exp(page, 'x'), exp(page, 'generateMetadata')] }, page);
+    }
+    // not product code
+    await silent({ files: [file('src/app.ts'), file('test/helpers.ts', 'test')], imports: [use('src/app.ts', 'test/helpers.ts', ['a'])], exports: [exp('test/helpers.ts', 'a'), exp('test/helpers.ts', 'b')] }, 'a test file');
+    // a package with components whose imports are not read
+    await silent({
+      files: [file('web/src/app.ts', 'source', 'web'), file('web/src/util.ts', 'source', 'web'), { ...file('web/src/App.vue', 'source', 'web'), language: 'other' as never }],
+      imports: [use('web/src/app.ts', 'web/src/util.ts', ['parse'])], exports: [exp('web/src/util.ts', 'parse'), exp('web/src/util.ts', 'other')], packages: [pkg('web', 'web')],
+    }, 'single-file components');
+    // a published package that does not say what it exposes: every file of it can be imported from outside
+    await silent({
+      files: [file('lib/src/app.ts', 'source', 'lib'), file('lib/src/util.ts', 'source', 'lib')], imports: [use('lib/src/app.ts', 'lib/src/util.ts', ['parse'])],
+      exports: [exp('lib/src/util.ts', 'parse'), exp('lib/src/util.ts', 'other')], packages: [pkg('lib', 'lib', { private: false })],
+    }, 'published, no entries');
+  });
+
+  it('a cycle of re-exports ends', async () => {
+    const hits = await found({
+      files: [file('src/app.ts'), file('src/a.ts'), file('src/b.ts')],
+      exports: [exp('src/a.ts', 'real'), exp('src/a.ts', 'unused')],
+      imports: [use('src/a.ts', 'src/b.ts', ['*'], { '*': '*' }), use('src/b.ts', 'src/a.ts', ['*'], { '*': '*' }), use('src/app.ts', 'src/b.ts', ['real', 'missing'])],
+    });
+    expect(hits.map((h) => h.description.split('\n')[0])).toEqual(['`unused` is exported from src/a.ts, and no product code uses it.']);
+  });
+});
+

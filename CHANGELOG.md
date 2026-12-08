@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 47 rules in 11 analyzers, each stating its detection precision and basis;
+- 48 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
@@ -137,6 +137,17 @@ they remain in the git history.
   migrations applied once, in order, each in a transaction of its own. A
   graph written by an earlier build gets the new search index, filled from
   the entities it holds.
+- A rule for code nothing uses (`architecture.unused-export`, TypeScript and
+  JavaScript): a function or class a module exports that no product code
+  imports, followed through re-exports and workspace packages, and that the
+  module itself does not use; "only tests use it" is said. Recurrsive had
+  missed such code in its own repository (a second way to run analyzers that
+  nothing called), which was removed by hand; the rule finds it at that
+  commit, and 32 more in 14 files today. On the labelled corpus: 50 of 50
+  hits true (15 in chatbot-ui, 35 in this repository at a pinned commit), 12
+  of 12 on a private repository, none on express. It stays silent where it
+  cannot know (a module nothing imports, files a framework loads by their
+  place, a published package's exports, single-file components).
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a

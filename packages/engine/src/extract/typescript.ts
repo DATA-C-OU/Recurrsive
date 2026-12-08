@@ -17,6 +17,8 @@ import type {
   EndpointFact,
   EnvVarFact,
   ErrorHandlingFact,
+  ExportFact,
+  ExportKind,
   FactLocation,
   HttpFramework,
   ImportFact,
@@ -34,6 +36,7 @@ import { scanSecrets } from './secrets.js';
 export interface TsFileFacts {
   symbols: SymbolFact[];
   imports: ImportFact[];
+  exports: ExportFact[];
   endpoints: EndpointFact[];
   outbound: OutboundCallFact[];
   llmClients: LlmClientFact[];
@@ -602,11 +605,127 @@ function erasedImports(sf: ts.SourceFile, path: string): Set<ts.ImportDeclaratio
   return erased;
 }
 
+/** The names an import takes from its module, as the module exports them: `default`, each named import's own name, `*` for the whole module. None for an import made for its effect. */
+function importedNames(node: ts.ImportDeclaration): string[] {
+  const clause = node.importClause;
+  if (!clause) return [];
+  const names: string[] = [];
+  if (clause.name) names.push('default');
+  const bindings = clause.namedBindings;
+  if (bindings && ts.isNamespaceImport(bindings)) names.push('*');
+  if (bindings && ts.isNamedImports(bindings)) for (const el of bindings.elements) names.push((el.propertyName ?? el.name).text);
+  return names;
+}
+
+/** What an `export … from` passes on: the name it is exported under here → the name it has in the module it comes from (`*` for all of it). */
+function reexportedNames(node: ts.ExportDeclaration): Record<string, string> {
+  const clause = node.exportClause;
+  if (!clause) return { '*': '*' }; // export * from
+  if (ts.isNamespaceExport(clause)) return { [clause.name.text]: '*' }; // export * as ns from
+  return Object.fromEntries(clause.elements.map((el) => [el.name.text, (el.propertyName ?? el.name).text]));
+}
+
+/** What a top-level declaration is, for an export of it. */
+function exportKindOf(node: ts.Node): ExportKind {
+  if (ts.isFunctionDeclaration(node)) return 'function';
+  if (ts.isClassDeclaration(node)) return 'class';
+  if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return 'type';
+  if (ts.isVariableDeclaration(node) && node.initializer) {
+    let init: ts.Expression = node.initializer;
+    while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init)) init = init.expression;
+    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return 'function';
+    if (ts.isClassExpression(init)) return 'class';
+  }
+  return 'value';
+}
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
+  !!(ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === kind));
+
+/**
+ * The names a module exports from its own code, and whether its own code
+ * uses each of them: an identifier of that name outside the declaration
+ * itself and outside the statements that export it. (A name used only inside
+ * its own body, as a recursive function's is, is not used.) Use is told by
+ * name: another binding of the same name elsewhere in the module counts as
+ * one, so what reads this errs towards "used".
+ */
+function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
+  interface Local { kind: ExportKind; node: ts.Node }
+  const locals = new Map<string, Local>();
+  const exported: Array<{ name: string; local?: string; kind?: ExportKind; node: ts.Node }> = [];
+  /** Spans whose identifiers do not count as uses: `export { a }`, `export default a`. */
+  const exportStatements: ts.Node[] = [];
+  const bound = (name: ts.BindingName, onName: (id: ts.Identifier) => void): void => {
+    if (ts.isIdentifier(name)) onName(name);
+    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bound(el.name, onName);
+  };
+
+  for (const st of sf.statements) {
+    const isExport = hasModifier(st, ts.SyntaxKind.ExportKeyword);
+    const isDefault = hasModifier(st, ts.SyntaxKind.DefaultKeyword);
+    if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) {
+        bound(d.name, (id) => {
+          const kind = ts.isIdentifier(d.name) ? exportKindOf(d) : 'value';
+          locals.set(id.text, { kind, node: d });
+          if (isExport) exported.push({ name: id.text, local: id.text, kind, node: d });
+        });
+      }
+    } else if (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st) || ts.isEnumDeclaration(st) || ts.isModuleDeclaration(st)) {
+      const name = st.name && ts.isIdentifier(st.name) ? st.name.text : undefined;
+      const kind = exportKindOf(st);
+      // The first declaration of a name is the one kept: an overload's signatures come before its body
+      if (name && !locals.has(name)) locals.set(name, { kind, node: st });
+      if (isExport && (name || isDefault) && !exported.some((e) => e.name === (isDefault ? 'default' : name))) {
+        exported.push({ name: isDefault ? 'default' : name!, ...(name ? { local: name } : {}), kind, node: st });
+      }
+    } else if (ts.isExportAssignment(st)) {
+      // export default <expression>; / export = <expression>
+      exportStatements.push(st);
+      const local = ts.isIdentifier(st.expression) ? st.expression.text : undefined;
+      exported.push({ name: 'default', ...(local ? { local } : { kind: 'value' as const }), node: st });
+    } else if (ts.isExportDeclaration(st) && !st.moduleSpecifier && st.exportClause && ts.isNamedExports(st.exportClause)) {
+      exportStatements.push(st);
+      for (const el of st.exportClause.elements) {
+        exported.push({ name: el.name.text, local: (el.propertyName ?? el.name).text, ...(st.isTypeOnly || el.isTypeOnly ? { kind: 'type' as const } : {}), node: el });
+      }
+    }
+  }
+  if (exported.length === 0) return [];
+
+  // Where each exported local name is written in the file
+  const wanted = new Set(exported.flatMap((e) => (e.local ? [e.local] : [])));
+  const written = new Map<string, number[]>();
+  const walk = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && wanted.has(node.text)) written.set(node.text, [...(written.get(node.text) ?? []), node.getStart(sf)]);
+    ts.forEachChild(node, walk);
+  };
+  if (wanted.size > 0) walk(sf);
+  const inside = (pos: number, node: ts.Node): boolean => pos >= node.getStart(sf) && pos < node.getEnd();
+
+  return exported.map((e) => {
+    const local = e.local ? locals.get(e.local) : undefined;
+    // An overloaded function is declared several times under one name: all of them are its declaration
+    const declarations = e.local ? sf.statements.filter((st) => (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === e.local) : [];
+    const own = [...(local ? [local.node] : []), ...declarations, ...exportStatements];
+    const usedLocally = !!e.local && (written.get(e.local) ?? []).some((pos) => !own.some((node) => inside(pos, node)));
+    const at = sf.getLineAndCharacterOfPosition((local?.node ?? e.node).getStart(sf));
+    return {
+      file: path,
+      name: e.name,
+      kind: e.kind ?? local?.kind ?? 'value',
+      loc: { file: path, line: at.line + 1, column: at.character + 1 },
+      usedLocally,
+    };
+  });
+}
+
 export function extractTypeScript(path: string, content: string): TsFileFacts {
   const sf = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true, scriptKind(path));
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
-    symbols: [], imports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
+    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
     secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
   };
 
@@ -651,7 +770,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // LLM client bindings created in this file: variable/property name → client fact.
   const clientBindings = new Map<string, LlmClientFact>();
 
-  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean): void => {
+  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean, names: string[] = ['*'], reexport?: Record<string, string>): void => {
     let kind: ImportFact['kind'];
     let resolved: string | undefined;
     if (spec.startsWith('.') || spec.startsWith('/')) {
@@ -663,7 +782,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       kind = 'package';
     }
     out.imports.push({
-      file: path, specifier: spec, kind, typeOnly, dynamic, loc: loc(node),
+      file: path, specifier: spec, kind, typeOnly, dynamic, names, loc: loc(node),
+      ...(reexport ? { reexport } : {}),
       ...(kind === 'package' ? { packageName: packageNameOf(spec) } : {}),
       ...(resolved ? { resolved } : {}),
     });
@@ -845,9 +965,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
     // ── Imports ───────────────────────────────────────────────────────────
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false);
+      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node));
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      addImport(node.moduleSpecifier.text, node, node.isTypeOnly, false);
+      const passed = reexportedNames(node);
+      addImport(node.moduleSpecifier.text, node, node.isTypeOnly, false, [...new Set(Object.values(passed))], passed);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
       const spec = stringValue(node.moduleReference.expression);
       if (spec) addImport(spec, node, node.isTypeOnly, false);
@@ -1294,6 +1415,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   if (fw === 'nestjs') extractNest(sf, path, loc, out);
 
   out.secrets.push(...scanSecrets(path, content));
+  out.exports.push(...exportsOf(sf, path));
   return out;
 }
 

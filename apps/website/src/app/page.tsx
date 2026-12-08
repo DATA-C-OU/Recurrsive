@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
-  { value: '47', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
+  { value: '48', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
   { value: '1.3 s', label: 'to analyse 587 files (this repository, 6 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: 'SARIF 2.1.0', label: 'validated against the OASIS schema', icon: BadgeCheck },
@@ -71,7 +71,7 @@ const ANALYZERS = [
   { name: 'Security', rules: 12, examples: 'request data followed to a URL the server fetches or a query that bypasses access control, committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
   { name: 'Reliability', rules: 3, examples: 'files that keep needing fixes (from git history), outbound HTTP without a timeout, errors swallowed silently' },
   { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking I/O where requests are served' },
-  { name: 'Architecture', rules: 6, examples: 'hotspots (complex code that changes often, from git history), files that always change together, code only one person changes, import cycles, functions too complex to change safely, oversized modules' },
+  { name: 'Architecture', rules: 7, examples: 'hotspots (complex code that changes often, from git history), files that always change together, code only one person changes, import cycles, functions too complex to change safely, oversized modules, exported code nothing uses' },
   { name: 'Dependencies', rules: 4, examples: 'imports not declared, unused runtime dependencies, version drift, no lockfile' },
   { name: 'Documentation', rules: 3, examples: 'no README, no security policy, environment variables nobody documented' },
   { name: 'Delivery', rules: 3, examples: 'no CI, no tests, CI that never runs the tests' },
@@ -109,7 +109,7 @@ const AUDIENCE =
 
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
-  ['Free, every feature', 'The engine, the 47 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
+  ['Free, every feature', 'The engine, the 48 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
   ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, debated 23 verdicts and wrote the brief; $0.06 for the next one, which reused every reading and debated the one verdict left over the limit of 24 an analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
@@ -220,7 +220,7 @@ export default function HomePage() {
         <div className="container">
           <SectionHeading
             badge="What it checks"
-            title={<>47 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            title={<>48 rules, each with its <span className="text-gradient">precision and basis</span></>}
             text="The full catalogue, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">

@@ -136,7 +136,7 @@ function positional(call: TSNode): TSNode[] {
 export function extractPython(path: string, content: string): TsFileFacts {
   const tree = getParser().parse(content);
   const out: TsFileFacts = {
-    symbols: [], imports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
+    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
     secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
   };
   const loc = (n: TSNode): FactLocation => ({ file: path, line: n.startPosition.row + 1, column: n.startPosition.column + 1, endLine: n.endPosition.row + 1 });
