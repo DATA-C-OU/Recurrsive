@@ -4,11 +4,10 @@ The report of an analysis, one model rendered in every format. Every surface
 uses it: the CLI's `analyze` and `report`, the server's reports, exports and
 schedules, and MCP's report resources. The same analysis gives the same text.
 
-## Installation
+## Using it
 
-```bash
-pnpm add @recurrsive/presentation
-```
+A package of this repository's workspace, not published to npm. Another
+package of the workspace depends on it with `"@recurrsive/presentation": "workspace:*"`.
 
 ## Usage
 

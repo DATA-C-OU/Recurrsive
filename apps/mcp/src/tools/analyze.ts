@@ -611,7 +611,7 @@ export function registerAnalyzeTools(server: McpServer): void {
     'query_graph',
     'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
     'dependency, pipeline, infrastructure_resource) lists those entities with their relationships; any other text ' +
-    'matches entity names, qualified names and descriptions as a substring.',
+    'is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.',
     {
       query: z
         .string()
@@ -661,27 +661,8 @@ export function registerAnalyzeTools(server: McpServer): void {
           );
           relationships = relSets.flat().slice(0, maxResults);
         } else {
-          // Fallback: search across all entity types by name pattern
-          const stats = await graph.getStats();
-          const allTypes = Object.keys(stats.entityCountsByType);
-
-          for (const typeStr of allTypes) {
-            const typeParse = EntityTypeSchema.safeParse(typeStr);
-            if (!typeParse.success) continue;
-
-            const typeEntities = await graph.getEntities(typeParse.data);
-            const matching = typeEntities.filter(
-              (e) =>
-                e.name.toLowerCase().includes(query.toLowerCase()) ||
-                e.qualified_name.toLowerCase().includes(query.toLowerCase()) ||
-                (e.description ?? '').toLowerCase().includes(query.toLowerCase()),
-            );
-            entities.push(...matching);
-
-            if (entities.length >= maxResults) break;
-          }
-
-          entities = entities.slice(0, maxResults);
+          // No type given: the graph's own search, as `search_graph` and every other surface
+          entities = await graph.searchEntities(query, { limit: maxResults });
         }
 
         if (entities.length === 0) {

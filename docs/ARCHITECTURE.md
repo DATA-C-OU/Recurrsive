@@ -105,7 +105,27 @@ distance) pairs, so each entity is visited once per distance and the work
 grows with the relationships in reach, never with the number of paths (which
 explodes in a dense graph, on the thread better-sqlite3 runs on); the API
 allows 3 hops and returns the 500 nearest entities, saying when there were
-more. SQLite is the only graph store. The server keeps it at
+more. Lists are pages: `listEntities` and `listRelationships` return a page
+in a stable order and the count, in two queries however large the graph.
+Search is one function for every surface (`searchEntities`): an entity is
+found when its name, qualified name or description contains a term of the
+query, wherever in it and whatever its case, through an FTS5 index on
+trigrams (a term shorter than three characters reads the entities instead);
+the order is a rule, not a relevance score: a name that is the query, more of
+the terms in the name, a name that begins with it, the shorter name, then the
+qualified name and the id, so the same query gives the same list on every
+run. A snapshot file has one definition too (`graph/src/snapshot.ts`): the
+server, the CLI and MCP export and import through it, under the same checks.
+
+The schema is a list of migrations (`graph/src/migrations/`), applied when a
+graph file is opened: each once, in order, in a transaction of its own,
+recorded by name. They are append-only. One that removes something an
+earlier release reads comes a release after the code stopped reading it:
+`002_entity_search` adds the trigram index and leaves the word index of the
+first schema in place and current, so the release before can still run on a
+graph this one has opened.
+
+SQLite is the only graph store. The server keeps it at
 `GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.
 
 ### Rules (`packages/analyzers`)

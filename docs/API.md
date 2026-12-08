@@ -113,13 +113,35 @@ records, `filters` (`severity`, `category`, `status`) applied. `markdown` and `s
 above, `scope` choosing its parts (`health`, `findings`, `opportunities` or `all`); they refuse
 `filters` (`400`), since a report's health index is computed from every finding.
 `GET /api/v1/export/graph/:format` gives the knowledge graph as `json`, `csv` or `graphml`.
+
+The knowledge graph: `GET /api/v1/graph/entities` and `GET /api/v1/graph/relationships`
+list a page (`limit`, default 50 and at most 500; `offset`), optionally of one
+`type`, in a stable order, with `total`: how many there are in all, the number
+`GET /api/v1/graph/stats` counts. `GET /api/v1/graph/search?q=…` (`type`,
+`limit` up to 200) finds the entities whose name, qualified name or
+description contains a term of the query (terms are separated by spaces),
+wherever in it and whatever its case: `analysis` finds `runAnalysis`. The
+closest come first, in the same order on every run: a name that is the query,
+then the names holding more of its terms, a name that begins with it, the
+shorter name; a match in a path or a description alone comes after every
+match in a name. It is the one search of the product: `GET /api/v1/search?q=…`
+(`scope`: `findings`, `opportunities`, `entities` or `all`) applies the same
+rule to the titles and texts of findings and opportunities and returns the 50
+closest entities, and the CLI (`search`, `graph --search`) and MCP
+(`search_graph`, `query_graph`) call the same function on a local graph.
 `GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
 entities within that many hops, each once with its distance (`hops`), nearest
 first, and the relationships between them: at most 500 entities and 5,000
 relationships, with `truncated: true` and a `note` when the neighbourhood is
-larger. `POST /api/v1/snapshots/import` takes at most 200,000 entities and
-200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }` beyond) and writes
-them in one transaction.
+larger. `GET /api/v1/snapshots/export` gives the whole graph as one JSON
+document (`version`, `exported_at`, `project`, `entities`, `relationships`
+and `stats`, the counts of what it holds); `recurrsive snapshot export` and
+MCP's `export_snapshot` write the same format, and a file one of them wrote
+is a file each of them imports. `POST /api/v1/snapshots/import` takes at most
+200,000 entities and 200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }`
+beyond), checks every record against the graph's schema (`400` naming the
+first that does not match; nothing is written) and writes them in one
+transaction, whole or not at all.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after

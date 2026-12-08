@@ -2,11 +2,10 @@
 
 Foundation type system, schemas, and utilities for the Recurrsive platform. All other packages depend on `@recurrsive/core` for shared types and interfaces.
 
-## Installation
+## Using it
 
-```bash
-pnpm add @recurrsive/core
-```
+A package of this repository's workspace, not published to npm. Another
+package of the workspace depends on it with `"@recurrsive/core": "workspace:*"`.
 
 ## API
 

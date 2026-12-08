@@ -4,11 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Page, Section, Stat, inputClass } from "@/components/page";
-import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { DataView, EmptyState } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getGraphEntities, getGraphStats, searchGraphEntities } from "@/lib/api";
-import { humanize } from "@/lib/format";
+import { humanize, plural } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
+
+/** Entities one page of the map lists. */
+const LISTED = 100;
 
 export default function SystemMapPage() {
   const href = useProjectHref();
@@ -16,11 +19,12 @@ export default function SystemMapPage() {
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const stats = useLiveApi(() => getGraphStats(), []);
+  // A search gives the closest matches; without one, the first entities and how many there are in all
   const entities = useLiveApi(
-    () =>
+    async () =>
       submitted
-        ? searchGraphEntities(submitted, { type: type || undefined, limit: 100 })
-        : getGraphEntities({ type: type || undefined, limit: 100 }).then((p) => p.data),
+        ? { list: await searchGraphEntities(submitted, { type: type || undefined, limit: LISTED }), total: null }
+        : await getGraphEntities({ type: type || undefined, limit: LISTED }).then((p) => ({ list: p.data, total: p.total })),
     [type, submitted],
   );
   const types = Object.keys(stats.data?.entities_by_type ?? {}).sort();
@@ -68,28 +72,40 @@ export default function SystemMapPage() {
             </select>
           </label>
           <label className="min-w-[220px] flex-1 text-xs text-text-secondary">
-            <span className="mb-1 block">Name contains (press Enter)</span>
+            <span className="mb-1 block">Name, path or description contains (press Enter)</span>
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
           </label>
         </form>
-        <DataView state={entities} loadingLabel="Loading entities…" isEmpty={isEmptyList} empty={<EmptyState title="No entities match" />}>
-          {(list) => (
-            <ul className="divide-y divide-white/5" aria-label="Entities">
-              {list.map((e) => (
-                <li key={e.id}>
-                  <Link href={href(`/system-map/${encodeURIComponent(e.id)}`)} className="flex items-center gap-3 py-2.5 hover:bg-white/[0.03]">
-                    <span className="w-24 shrink-0 text-xs text-text-secondary">{humanize(e.type)}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-text-primary">
-                      {e.name}
-                      {e.qualified_name && e.qualified_name !== e.name && (
-                        <code className="ml-2 text-xs text-text-secondary">{e.qualified_name}</code>
-                      )}
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+        <DataView state={entities} loadingLabel="Loading entities…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="No entities match" />}>
+          {({ list, total }) => (
+            <>
+              <ul className="divide-y divide-white/5" aria-label="Entities">
+                {list.map((e) => (
+                  <li key={e.id}>
+                    <Link href={href(`/system-map/${encodeURIComponent(e.id)}`)} className="flex items-center gap-3 py-2.5 hover:bg-white/[0.03]">
+                      <span className="w-24 shrink-0 text-xs text-text-secondary">{humanize(e.type)}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-text-primary">
+                        {e.name}
+                        {e.qualified_name && e.qualified_name !== e.name && (
+                          <code className="ml-2 text-xs text-text-secondary">{e.qualified_name}</code>
+                        )}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {total !== null && total > list.length && (
+                <p className="mt-3 text-xs text-text-secondary" role="status" data-testid="entities-note">
+                  The first {list.length} of {plural(total, "entity", "entities")}. Choose a type or search to narrow them.
+                </p>
+              )}
+              {total === null && list.length === LISTED && (
+                <p className="mt-3 text-xs text-text-secondary" role="status" data-testid="entities-note">
+                  The closest {LISTED} matches. Add to the search to narrow them.
+                </p>
+              )}
+            </>
           )}
         </DataView>
       </Section>

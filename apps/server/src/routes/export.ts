@@ -10,7 +10,6 @@
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import type { EntityType } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { buildReport, generateReport, type ReportSection } from '@recurrsive/presentation';
@@ -343,56 +342,9 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
 
       try {
         const graph = state.getGraph();
-        const stats = await graph.getStats();
-
-        // Gather all entities
-        const allEntities: Array<{ id: string; name: string; type: string; qualified_name: string }> = [];
-        for (const entityType of Object.keys(stats.entityCountsByType)) {
-          try {
-            const entities = await graph.getEntities(entityType as EntityType);
-            allEntities.push(...entities.map((e) => ({
-              id: e.id,
-              name: e.name,
-              type: e.type,
-              qualified_name: e.qualified_name,
-            })));
-          } catch {
-            // Skip inaccessible entity types
-          }
-        }
-
-        // Gather all relationships using direct SQL listing if available
-        let allRels: Array<{ id: string; source_id: string; target_id: string; type: string }> = [];
-        if ('listRelationships' in graph && typeof graph.listRelationships === 'function') {
-          const result = await graph.listRelationships({ limit: 10000 });
-          allRels = result.data.map((rel: { id: string; source_id: string; target_id: string; type: string }) => ({
-            id: rel.id,
-            source_id: rel.source_id,
-            target_id: rel.target_id,
-            type: rel.type,
-          }));
-        } else {
-          // Fallback for non-AGE providers
-          const seenIds = new Set<string>();
-          for (const entity of allEntities) {
-            try {
-              const rels = await graph.getRelationships(entity.id);
-              for (const rel of rels) {
-                if (!seenIds.has(rel.id)) {
-                  seenIds.add(rel.id);
-                  allRels.push({
-                    id: rel.id,
-                    source_id: rel.source_id,
-                    target_id: rel.target_id,
-                    type: rel.type,
-                  });
-                }
-              }
-            } catch {
-              // Skip errors
-            }
-          }
-        }
+        // The whole graph in two queries
+        const allEntities = (await graph.getEntities()).map((e) => ({ id: e.id, name: e.name, type: e.type, qualified_name: e.qualified_name }));
+        const allRels = (await graph.listRelationships()).data.map((rel) => ({ id: rel.id, source_id: rel.source_id, target_id: rel.target_id, type: rel.type }));
 
         let content: string;
         let contentType: string;

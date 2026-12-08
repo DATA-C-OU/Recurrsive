@@ -1,16 +1,16 @@
 /**
  * @module @recurrsive/cli/commands/search
  *
- * `recurrsive search <query>` — Full-text search across the knowledge graph.
+ * `recurrsive search <query>` — Search the knowledge graph.
  *
- * Uses the SQLite FTS5 index to search entity names, qualified names,
- * and descriptions. Results are ranked by BM25 relevance.
+ * The graph's own search: entities whose name, qualified name or
+ * description contains a term of the query, the closest first.
  *
  * @packageDocumentation
  */
 
 import type { Command } from 'commander';
-import type { SqliteGraphClient, ExtendedGraphClient } from '@recurrsive/graph';
+import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -37,7 +37,7 @@ async function getGraphClient(): Promise<{
   projectRoot: string;
 }> {
   const { config, projectRoot } = await loadConfig();
-  // Opened with schema migration so the FTS index exists and the connection is live.
+  // Opened with schema migration, so the search index exists and the connection is live.
   const client = await openProjectGraph(outputDirOf(config, projectRoot));
 
   return { client, projectRoot };
@@ -67,7 +67,7 @@ function truncate(str: string, maxLen = 60): string {
 export function registerSearchCommand(program: Command): void {
   program
     .command('search <query>')
-    .description('Full-text search across the knowledge graph (FTS5)')
+    .description('Search the knowledge graph: entities whose name, path or description contains a term of the query')
     .option('--type <entityType>', 'Filter results by entity type')
     .option('--limit <number>', 'Maximum number of results', parseInt)
     .option('--json', 'Output results as JSON')
@@ -92,7 +92,7 @@ export function registerSearchCommand(program: Command): void {
           }
 
           const limit = opts.limit ?? 20;
-          const entities = await (client as SqliteGraphClient).searchEntities(
+          const entities = await client.searchEntities(
             query,
             {
               type: opts.type,

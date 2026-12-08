@@ -16,30 +16,10 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Entity, Relationship } from '@recurrsive/core';
-import { EntitySchema, EntityTypeSchema, RelationshipSchema, VERSION } from '@recurrsive/core';
+import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@recurrsive/graph';
 import { PolicyEngine, BUILTIN_POLICIES } from '@recurrsive/policy';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { state } from '../state.js';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** Snapshot file format (mirrors server route definition). */
-interface Snapshot {
-  version: string;
-  exported_at: string;
-  project: string;
-  entities: Entity[];
-  relationships: Relationship[];
-  stats: {
-    entity_count: number;
-    relationship_count: number;
-    entity_types: Record<string, number>;
-    relationship_types: Record<string, number>;
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -70,42 +50,8 @@ export function registerGovernanceTools(server: McpServer): void {
           };
         }
 
-        const graph = state.getGraph();
-        const graphStats = await graph.getStats();
-
-        // Fetch all entities by type
-        const allEntities: Entity[] = [];
-        for (const type of Object.keys(graphStats.entityCountsByType)) {
-          const parsed = EntityTypeSchema.safeParse(type);
-          if (parsed.success) allEntities.push(...await graph.getEntities(parsed.data));
-        }
-
-        // Fetch all relationships (deduplicated)
-        const allRelationships: Relationship[] = [];
-        const seenRelIds = new Set<string>();
-        for (const entity of allEntities) {
-          const rels = await graph.getRelationships(entity.id);
-          for (const rel of rels) {
-            if (!seenRelIds.has(rel.id)) {
-              seenRelIds.add(rel.id);
-              allRelationships.push(rel);
-            }
-          }
-        }
-
-        const snapshot: Snapshot = {
-          version: VERSION,
-          exported_at: new Date().toISOString(),
-          project: state.getProjectPath(),
-          entities: allEntities,
-          relationships: allRelationships,
-          stats: {
-            entity_count: allEntities.length,
-            relationship_count: allRelationships.length,
-            entity_types: graphStats.entityCountsByType,
-            relationship_types: graphStats.relationshipCountsByType,
-          },
-        };
+        // The one snapshot format (`@recurrsive/graph`): the server and the CLI write and read the same file
+        const snapshot = await exportGraphSnapshot(state.getGraph(), state.getProjectPath());
 
         return {
           content: [{
@@ -170,9 +116,9 @@ export function registerGovernanceTools(server: McpServer): void {
           };
         }
 
-        let snapshot: Snapshot;
+        let data: unknown;
         try {
-          snapshot = JSON.parse(raw) as Snapshot;
+          data = JSON.parse(raw);
         } catch {
           return {
             content: [{
@@ -183,55 +129,22 @@ export function registerGovernanceTools(server: McpServer): void {
           };
         }
 
-        // Validate structure
-        if (!Array.isArray(snapshot.entities) || !Array.isArray(snapshot.relationships)) {
+        // Checked whole (its lists, their size, every record against the graph's schema), then written in one transaction
+        const imported = await importGraphSnapshot(state.getGraph(), data);
+        if (isSnapshotRefusal(imported)) {
           return {
-            content: [{
-              type: 'text' as const,
-              text: 'Invalid snapshot format. Must contain "entities" and "relationships" arrays.',
-            }],
+            content: [{ type: 'text' as const, text: `Invalid snapshot: ${imported.message}` }],
             isError: true,
           };
-        }
-
-        // Every record must match the graph schema before anything is written (as the server's import does).
-        const badEntity = snapshot.entities.findIndex((e) => !EntitySchema.safeParse(e).success);
-        const badRel = snapshot.relationships.findIndex((r) => !RelationshipSchema.safeParse(r).success);
-        if (badEntity >= 0 || badRel >= 0) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: badEntity >= 0
-                ? `Invalid snapshot: entities[${badEntity}] does not match the entity schema. Nothing was imported.`
-                : `Invalid snapshot: relationships[${badRel}] does not match the relationship schema. Nothing was imported.`,
-            }],
-            isError: true,
-          };
-        }
-
-        const graph = state.getGraph();
-        let entitiesImported = 0;
-        let relationshipsImported = 0;
-
-        // Upsert entities
-        for (const entity of snapshot.entities) {
-          await graph.upsertEntity(entity);
-          entitiesImported++;
-        }
-
-        // Upsert relationships
-        for (const rel of snapshot.relationships) {
-          await graph.upsertRelationship(rel);
-          relationshipsImported++;
         }
 
         const result = {
           message: 'Snapshot imported successfully',
-          entities_imported: entitiesImported,
-          relationships_imported: relationshipsImported,
-          source_version: snapshot.version ?? 'unknown',
-          source_project: snapshot.project ?? 'unknown',
-          exported_at: snapshot.exported_at ?? 'unknown',
+          entities_imported: imported.entities,
+          relationships_imported: imported.relationships,
+          source_version: imported.source_version,
+          source_project: imported.source_project,
+          exported_at: imported.exported_at,
         };
 
         return {

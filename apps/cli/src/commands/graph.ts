@@ -10,7 +10,7 @@
  */
 
 import type { Command } from 'commander';
-import type { EntityType } from '@recurrsive/core';
+import { plural, type EntityType } from '@recurrsive/core';
 import type { ExtendedGraphClient, GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
@@ -29,6 +29,9 @@ import {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Matches `--search` lists: the closest ones, as the graph ranks them. */
+const SEARCH_SHOWN = 50;
 
 /**
  * Create and return a graph client from the current config.
@@ -50,13 +53,7 @@ async function getGraphClient(): Promise<{
  */
 async function resolveEntityId(client: ExtendedGraphClient, idOrPrefix: string): Promise<string | null | 'ambiguous'> {
   if (await client.getEntity(idOrPrefix)) return idOrPrefix;
-  const stats = await client.getStats();
-  const matches: string[] = [];
-  for (const type of Object.keys(stats.entityCountsByType)) {
-    for (const e of await client.getEntities(type as EntityType)) {
-      if (e.id.startsWith(idOrPrefix)) matches.push(e.id);
-    }
-  }
+  const matches = (await client.getEntities()).filter((e) => e.id.startsWith(idOrPrefix)).map((e) => e.id);
   if (matches.length === 1) return matches[0]!;
   return matches.length === 0 ? null : 'ambiguous';
 }
@@ -76,7 +73,7 @@ export function registerGraphCommand(program: Command): void {
     .description('Explore the knowledge graph')
     .option('--stats', 'Show entity/relationship counts by type')
     .option('--type <entityType>', 'List entities of a specific type')
-    .option('--search <pattern>', 'Search entities by name')
+    .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
     .option('--neighbors <id>', 'Show neighbors of an entity')
     .option('--depth <n>', 'Neighbor traversal depth', parseInt)
     .action(
@@ -195,61 +192,30 @@ export function registerGraphCommand(program: Command): void {
 
             header(`Search: "${pattern}"`);
 
-            // Search across all entity types by iterating known types
-            const entityTypes: EntityType[] = [
-              'repository', 'file', 'function', 'class', 'module',
-              'endpoint', 'prompt', 'agent', 'tool', 'model',
-              'document', 'adr', 'rfc', 'api_contract',
-              'dependency', 'config',
-            ];
+            // The graph's own search, as `recurrsive search` and every other surface: one more than is shown, to say when there are more
+            const found = await client.searchEntities(pattern, { limit: SEARCH_SHOWN + 1 });
 
-            const matches: Array<{
-              name: string;
-              type: string;
-              qualifiedName: string;
-              id: string;
-            }> = [];
-
-            for (const type of entityTypes) {
-              const entities = await client.getEntities(type);
-              for (const entity of entities) {
-                if (
-                  entity.name
-                    .toLowerCase()
-                    .includes(pattern.toLowerCase()) ||
-                  entity.qualified_name
-                    .toLowerCase()
-                    .includes(pattern.toLowerCase())
-                ) {
-                  matches.push({
-                    name: entity.name,
-                    type: entity.type,
-                    qualifiedName: entity.qualified_name,
-                    id: entity.id,
-                  });
-                }
-              }
-            }
-
-            if (matches.length === 0) {
+            if (found.length === 0) {
               info(`No entities matching "${pattern}" found.`);
             } else {
-              const rows = matches.slice(0, 50).map((m) => [
+              const rows = found.slice(0, SEARCH_SHOWN).map((m) => [
                 m.name,
                 m.type,
-                m.qualifiedName.slice(0, 50) +
-                  (m.qualifiedName.length > 50 ? '…' : ''),
+                m.qualified_name.slice(0, 50) +
+                  (m.qualified_name.length > 50 ? '…' : ''),
                 m.id.slice(0, 8),
               ]);
 
               console.log(
-                `  Found ${bold(String(matches.length))} matches:\n`,
+                found.length > SEARCH_SHOWN
+                  ? `  The closest ${bold(String(SEARCH_SHOWN))} of more matches:\n`
+                  : `  Found ${bold(plural(found.length, 'match', 'matches'))}:\n`,
               );
               console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], rows));
 
-              if (matches.length > 50) {
+              if (found.length > SEARCH_SHOWN) {
                 console.log(
-                  dim(`\n  Showing 50 of ${matches.length} matches.`),
+                  dim(`\n  More entities match. Narrow the search, or list more: recurrsive search "${pattern}" --limit <n>`),
                 );
               }
               console.log('');

@@ -86,9 +86,8 @@ export class InMemoryGraph implements GraphClient {
     return this.byId.get(id) ?? null;
   }
 
-  async getEntities(type: EntityType, filter?: Record<string, unknown>): Promise<Entity[]> {
-    return [...this.byId.values()].filter((e) => e.type === type
-      && Object.entries(filter ?? {}).every(([k, v]) => e.properties[k] === v));
+  async getEntities(type?: EntityType): Promise<Entity[]> {
+    return [...this.byId.values()].filter((e) => type === undefined || e.type === type);
   }
 
   async getRelationships(entityId: string, direction: 'in' | 'out' | 'both' = 'both'): Promise<Relationship[]> {
@@ -168,6 +167,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     },
     emit: () => {},
   };
+  // recurrsive-ignore performance.sequential-await-in-loop -- the rules are synchronous work on one thread: awaiting the analyzers together would not run them at once, and each stage is reported as it starts
   for (const a of analyzers) {
     stage('analyze', a.name);
     try {

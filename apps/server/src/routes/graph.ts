@@ -9,22 +9,28 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { createLogger } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
-
-const logger = createLogger({ context: { component: 'server:routes:graph' } });
 
 // ---------------------------------------------------------------------------
 // Request types
 // ---------------------------------------------------------------------------
 
-interface GraphEntitiesQuery {
-  type?: EntityType;
-  search?: string;
+interface GraphListQuery {
+  type?: string;
   limit?: string;
+  offset?: string;
+}
+
+/** The page a list request asks for: 50 by default, at most 500, from `offset`. */
+function pageOf(query: GraphListQuery): { limit: number; offset: number } {
+  const limit = query.limit ? parseInt(query.limit, 10) : 50;
+  const offset = query.offset ? parseInt(query.offset, 10) : 0;
+  return {
+    limit: Number.isNaN(limit) ? 50 : Math.max(1, Math.min(limit, 500)),
+    offset: Number.isNaN(offset) ? 0 : Math.max(0, offset),
+  };
 }
 
 interface EntityParams {
@@ -82,10 +88,16 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   /**
    * GET /api/v1/graph/entities
    *
-   * List entities in the knowledge graph, optionally filtered by type
-   * and search string. Returns up to `limit` entities (default 50).
+   * List the entities of the knowledge graph, optionally of one type, a
+   * page at a time, with how many there are in all. To find entities by
+   * name, `GET /api/v1/graph/search`.
+   *
+   * Query parameters:
+   * - `type` (optional) — Only entities of this type (e.g. `function`, `file`).
+   * - `limit` (optional) — Maximum results (default 50, max 500).
+   * - `offset` (optional) — Number of results to skip (default 0).
    */
-  app.get<{ Querystring: GraphEntitiesQuery }>(
+  app.get<{ Querystring: GraphListQuery }>(
     '/api/v1/graph/entities',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
@@ -94,70 +106,17 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         return sendNoAnalysis(reply);
       }
 
-      const { type, search, limit: limitStr } = request.query;
-      const parsedLimit = limitStr ? parseInt(limitStr, 10) : 50;
-      const limit = Number.isNaN(parsedLimit) ? 50 : Math.max(1, Math.min(parsedLimit, 500));
+      const { type } = request.query;
+      const { limit, offset } = pageOf(request.query);
 
       try {
-        const graph = state.getGraph();
-
-        if (type) {
-          // Query by type
-          let entities = await graph.getEntities(type);
-
-          // Apply search filter if provided
-          if (search) {
-            const searchLower = search.toLowerCase();
-            entities = entities.filter(
-              (e) =>
-                e.name.toLowerCase().includes(searchLower) ||
-                e.qualified_name.toLowerCase().includes(searchLower) ||
-                (e.description?.toLowerCase().includes(searchLower) ?? false),
-            );
-          }
-
-          const total = entities.length;
-          entities = entities.slice(0, limit);
-
-          return reply.status(200).send({
-            data: entities,
-            total,
-            limit,
-          });
-        }
-
-        // No type filter — iterate through known entity types
-        const stats = await graph.getStats();
-        const allEntities: Entity[] = [];
-        for (const entityType of Object.keys(stats.entityCountsByType)) {
-          try {
-            const batch = await graph.getEntities(entityType as EntityType);
-            allEntities.push(...batch);
-          } catch (err: unknown) {
-            // Some entity types may not be queryable; log and continue
-            request.log.warn({ entityType, err: err instanceof Error ? err.message : String(err) }, 'Skipping entity type');
-          }
-        }
-
-        // Apply search filter if provided
-        let filtered = allEntities;
-        if (search) {
-          const searchLower = search.toLowerCase();
-          filtered = allEntities.filter(
-            (e) =>
-              e.name.toLowerCase().includes(searchLower) ||
-              e.qualified_name.toLowerCase().includes(searchLower) ||
-              (e.description?.toLowerCase().includes(searchLower) ?? false),
-          );
-        }
-
-        const total = filtered.length;
-        const paged = filtered.slice(0, limit);
-
+        // One query for the page and one for the count, however large the graph
+        const result = await state.getGraph().listEntities({ ...(type ? { type } : {}), limit, offset });
         return reply.status(200).send({
-          data: paged,
-          total,
+          data: result.data,
+          total: result.total,
           limit,
+          offset,
         });
       } catch (err) {
         return sendInternalError(request, reply, err, 'Failed to list graph entities');
@@ -335,7 +294,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * - `limit` (optional) — Maximum results (default 50, max 500).
    * - `offset` (optional) — Number of results to skip (default 0).
    */
-  app.get<{ Querystring: { type?: string; limit?: string; offset?: string } }>(
+  app.get<{ Querystring: GraphListQuery }>(
     '/api/v1/graph/relationships',
     { preHandler: [authMiddleware] },
     async (request, reply) => {
@@ -344,59 +303,17 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         return sendNoAnalysis(reply);
       }
 
-      const { type, limit: limitStr, offset: offsetStr } = request.query;
-      const parsedLimit = limitStr ? parseInt(limitStr, 10) : 50;
-      const limit = Number.isNaN(parsedLimit) ? 50 : Math.max(1, Math.min(parsedLimit, 500));
-      const parsedOffset = offsetStr ? parseInt(offsetStr, 10) : 0;
-      const offset = Number.isNaN(parsedOffset) ? 0 : Math.max(0, parsedOffset);
+      const { type } = request.query;
+      const { limit, offset } = pageOf(request.query);
 
       try {
         const graph = state.getGraph();
 
-        // Use direct SQL listing if the provider supports it (AGE)
-        if ('listRelationships' in graph && typeof graph.listRelationships === 'function') {
-          const result = await graph.listRelationships({ type, limit, offset });
-          return reply.status(200).send({
-            data: result.data,
-            total: result.total,
-            limit,
-            offset,
-          });
-        }
-
-        // Fallback for providers without listRelationships
-        const stats = await graph.getStats();
-        const allRelationships: Relationship[] = [];
-        const seenIds = new Set<string>();
-
-        for (const entityType of Object.keys(stats.entityCountsByType)) {
-          try {
-            const entities = await graph.getEntities(entityType as EntityType);
-            for (const entity of entities) {
-              const rels = await graph.getRelationships(entity.id);
-              for (const rel of rels) {
-                if (!seenIds.has(rel.id)) {
-                  seenIds.add(rel.id);
-                  allRelationships.push(rel);
-                }
-              }
-            }
-          } catch (err: unknown) {
-            request.log.warn({ entityType, err: err instanceof Error ? err.message : String(err) }, 'Skipping entity type while gathering relationships');
-          }
-        }
-
-        let filtered = allRelationships;
-        if (type) {
-          filtered = allRelationships.filter((r) => r.type === type);
-        }
-
-        const total = filtered.length;
-        const paged = filtered.slice(offset, offset + limit);
-
+        // One query for the page and one for the count, however large the graph
+        const result = await graph.listRelationships({ ...(type ? { type } : {}), limit, offset });
         return reply.status(200).send({
-          data: paged,
-          total,
+          data: result.data,
+          total: result.total,
           limit,
           offset,
         });
@@ -409,9 +326,10 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   /**
    * GET /api/v1/graph/search
    *
-   * Full-text search for entities using FTS5. Returns BM25-ranked
-   * results matching the query across entity name, qualified_name,
-   * and description.
+   * Entities whose name, qualified name or description contains a term
+   * of the query, wherever in it and whatever its case (`analysis` finds
+   * `runAnalysis`), the closest first: a name that is the query, then more
+   * of the terms in the name, a name that begins with it, the shorter name.
    *
    * Query parameters:
    * - `q` (required) — Search query string.
@@ -442,65 +360,10 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       try {
         const graph = state.getGraph();
 
-        // Try FTS5 search if the client supports it
-        if ('searchEntities' in graph && typeof graph.searchEntities === 'function') {
-          const results = await graph.searchEntities!(q.trim(), {
-            type: type || undefined,
-            limit,
-          });
-
-          return reply.status(200).send({
-            data: results,
-            total: results.length,
-            limit,
-            query: q.trim(),
-          });
-        }
-
-        // Fallback for non-SQLite providers: LIKE-based search
-        if (type) {
-          let entities = await graph.getEntities(type as EntityType);
-          const searchLower = q.toLowerCase();
-          entities = entities.filter(
-            (e) =>
-              e.name.toLowerCase().includes(searchLower) ||
-              e.qualified_name.toLowerCase().includes(searchLower) ||
-              (e.description?.toLowerCase().includes(searchLower) ?? false),
-          );
-
-          return reply.status(200).send({
-            data: entities.slice(0, limit),
-            total: entities.length,
-            limit,
-            query: q.trim(),
-          });
-        }
-
-        // No type specified — search across the most common entity types
-        // to avoid raw SQL string interpolation (prevents injection).
-        const stats = await graph.getStats();
-        const searchLower = q.trim().toLowerCase();
-        const entityTypes = Object.keys(stats.entityCountsByType ?? {});
-        const allResults: unknown[] = [];
-
-        for (const et of entityTypes) {
-          try {
-            const entities = await graph.getEntities(et as EntityType);
-            const matches = entities.filter(
-              (e) =>
-                e.name.toLowerCase().includes(searchLower) ||
-                e.qualified_name.toLowerCase().includes(searchLower),
-            );
-            allResults.push(...matches);
-            if (allResults.length >= limit) break;
-          } catch (err) {
-            logger.warn('Skipping entity type query during search', { error: err instanceof Error ? err.message : String(err), entityType: et });
-          }
-        }
-
+        const results = await graph.searchEntities(q.trim(), { ...(type ? { type } : {}), limit });
         return reply.status(200).send({
-          data: allResults.slice(0, limit),
-          total: allResults.length,
+          data: results,
+          total: results.length,
           limit,
           query: q.trim(),
         });

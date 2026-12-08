@@ -110,6 +110,33 @@ they remain in the git history.
   the repository's commit count: its words change when its file's history
   does, not with every commit elsewhere, so the model's reading of it is
   kept instead of paid for again.
+- Search finds a word inside a name: `analysis` finds `runAnalysis`, `auth`
+  finds `useAuth`. The graph's index saw an identifier as one word and found
+  only the names that began with the term; on Recurrsive's own graph it missed
+  16 of the 45 entities with "analysis" in their name, 20 of 64 for "auth",
+  5 of 10 for "entities". It is now an index on trigrams, any case, and one
+  function for every surface (API `/graph/search` and `/search`, dashboard,
+  CLI `search` and `graph --search`, MCP `search_graph` and `query_graph`),
+  ranked by a rule that gives the same list on every run: a name that is the
+  query, more of its terms in the name, a name that begins with it, the
+  shorter name. The server's search across an analysis looked at the first 50
+  entities of each type only; it searches all of them.
+- The graph is listed a page at a time (`GET /api/v1/graph/entities` and
+  `/graph/relationships`: `limit`, `offset`, `type`, and `total`). Listing
+  relationships ran one query per entity of the graph (3,154 queries and
+  124 ms for a page of 50 on Recurrsive's own graph of 3,143 entities); it is
+  two queries (0.2 ms). The dashboard's system map says how many entities
+  there are beyond the 100 it lists.
+- One snapshot file: the server, the CLI and MCP export and import the graph
+  through one definition, so a file one wrote is a file each imports, checked
+  the same way (every record against the graph's schema, at most 200,000
+  entities and relationships, written whole or not at all). The CLI's import
+  checked nothing and wrote record by record; its export had no relationship
+  counts.
+- The graph's schema is brought up to date when a graph file is opened, by
+  migrations applied once, in order, each in a transaction of its own. A
+  graph written by an earlier build gets the new search index, filled from
+  the entities it holds.
 - SARIF 2.1.0 validated against the OASIS schema; `--fail-on` for CI gating.
 - One health index for every surface (server, dashboard, CLI, MCP), with its
   formula stated: severity points, 100 × e^(−points/200), for comparing a
@@ -456,6 +483,14 @@ they remain in the git history.
   and promised hot reload it did not do); four dashboard redirects, one of
   them to a page that answers 404; the dashboard's `metadataBase` on a domain
   that does not resolve.
+- A second way to run analyzers (`AnalyzerRegistry`, `AnalyzerRunner` and
+  their finding helpers in `@recurrsive/analyzers`): nothing ran it, the
+  engine's `analyzeProject` is the one pipeline. The `search` parameter of
+  `GET /api/v1/graph/entities`, a second search with its own rule that no
+  surface called (search is `GET /api/v1/graph/search`). Fallbacks in the
+  graph routes for a graph store other than SQLite, which does not exist; one
+  of them was the code that ran, since it tested for a method the SQLite
+  store did not have.
 - Built-in demo accounts (admin/admin, analyst/analyst, viewer/viewer behind
   `ALLOW_DEMO_USERS`). The first account is made by first-run setup, locally
   as in production; the tests sign in with real accounts.

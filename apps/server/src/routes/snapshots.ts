@@ -8,39 +8,16 @@
  * @packageDocumentation
  */
 
-import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import type { Entity, Relationship, EntityType } from '@recurrsive/core';
-import { nowISO, EntitySchema, RelationshipSchema } from '@recurrsive/core';
+import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal, type GraphSnapshot } from '@recurrsive/graph';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
-const PKG_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')).version as string;
-
-
-/** Entities, and relationships, one snapshot import may hold. */
-export const MAX_IMPORT_RECORDS = 200_000;
-
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-/** Snapshot file format. */
-interface Snapshot {
-  version: string;
-  exported_at: string;
-  project: string;
-  entities: Entity[];
-  relationships: Relationship[];
-  stats: {
-    entity_count: number;
-    relationship_count: number;
-    entity_types: Record<string, number>;
-    relationship_types: Record<string, number>;
-  };
-}
 
 /** Two runs' counts compared: the differences, and one sentence saying them. */
 interface ComparisonResult {
@@ -74,48 +51,15 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     }
 
     try {
-      const graph = state.getGraph();
-      const graphStats = await graph.getStats();
-
-      // Fetch all entities by type
-      const allEntities: Entity[] = [];
-      for (const type of Object.keys(graphStats.entityCountsByType)) {
-        const typed = await graph.getEntities(type as EntityType);
-        allEntities.push(...typed);
-      }
-
-      // Fetch all relationships
-      const allRelationships: Relationship[] = [];
-      for (const entity of allEntities) {
-        const rels = await graph.getRelationships(entity.id);
-        for (const rel of rels) {
-          // Avoid duplicates (relationships are returned for both source and target)
-          if (!allRelationships.some((r) => r.id === rel.id)) {
-            allRelationships.push(rel);
-          }
-        }
-      }
-
-      const snapshot: Snapshot = {
-        version: PKG_VERSION,
-        exported_at: nowISO(),
-        project: state.getProjectPath() ?? 'unknown',
-        entities: allEntities,
-        relationships: allRelationships,
-        stats: {
-          entity_count: allEntities.length,
-          relationship_count: allRelationships.length,
-          entity_types: graphStats.entityCountsByType,
-          relationship_types: graphStats.relationshipCountsByType,
-        },
-      };
+      // The one snapshot format (`@recurrsive/graph`): the CLI and MCP write and read the same file
+      const snapshot = await exportGraphSnapshot(state.getGraph(), state.getProjectPath() ?? 'unknown');
 
       return reply
         .status(200)
         .header('Content-Type', 'application/json')
         .header(
           'Content-Disposition',
-          `attachment; filename="recurrsive-snapshot-${new Date().toISOString().slice(0, 10)}.json"`,
+          `attachment; filename="recurrsive-snapshot-${snapshot.exported_at.slice(0, 10)}.json"`,
         )
         .send(snapshot);
     } catch (err) {
@@ -131,7 +75,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
    * transaction: a snapshot is imported whole or not at all. At most
    * 200,000 entities and 200,000 relationships (413 beyond).
    */
-  app.post<{ Body: Snapshot }>('/api/v1/snapshots/import', {
+  app.post<{ Body: Partial<GraphSnapshot> }>('/api/v1/snapshots/import', {
     preHandler: [authMiddleware],
     bodyLimit: 50 * 1024 * 1024,
     schema: {
@@ -144,51 +88,28 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       },
     },
   }, async (request, reply) => {
-    const body = request.body;
-
-    // Validate snapshot structure
-    if (!body || !Array.isArray(body.entities) || !Array.isArray(body.relationships)) {
-      return reply.status(400).send({
-        error: 'Bad request',
-        message: 'Invalid snapshot format. Must contain "entities" and "relationships" arrays.',
-      });
-    }
-    // Every record is validated and written on the event loop's thread: one import may hold only so many
-    if (body.entities.length > MAX_IMPORT_RECORDS || body.relationships.length > MAX_IMPORT_RECORDS) {
-      return reply.status(413).send({
-        error: 'Payload Too Large',
-        message: `A snapshot import holds at most ${MAX_IMPORT_RECORDS.toLocaleString('en-US')} entities and ${MAX_IMPORT_RECORDS.toLocaleString('en-US')} relationships; this one has ${body.entities.length.toLocaleString('en-US')} and ${body.relationships.length.toLocaleString('en-US')}.`,
-        code: 'SNAPSHOT_TOO_LARGE',
-      });
-    }
-
     const state = await projectState(request);
     if (!state.isInitialized()) {
       return sendNoAnalysis(reply);
     }
 
-    // Every record must match the graph schema before anything is written.
-    const badEntity = body.entities.findIndex((e) => !EntitySchema.safeParse(e).success);
-    const badRel = body.relationships.findIndex((r) => !RelationshipSchema.safeParse(r).success);
-    if (badEntity >= 0 || badRel >= 0) {
-      return reply.status(400).send({
-        error: 'Bad request',
-        message: badEntity >= 0 ? `entities[${badEntity}] does not match the entity schema` : `relationships[${badRel}] does not match the relationship schema`,
-      });
-    }
-
     try {
-      // One transaction: a snapshot is imported whole or not at all
-      const imported = await state.getGraph().upsertMany(body.entities, body.relationships);
+      // Checked whole (its lists, their size, every record against the graph's schema), then written in one transaction
+      const result = await importGraphSnapshot(state.getGraph(), request.body);
+      if (isSnapshotRefusal(result)) {
+        return result.code === 'too_large'
+          ? reply.status(413).send({ error: 'Payload Too Large', message: result.message, code: 'SNAPSHOT_TOO_LARGE' })
+          : reply.status(400).send({ error: 'Bad request', message: result.message });
+      }
 
       return reply.status(200).send({
         message: 'Snapshot imported successfully',
         data: {
-          entities_imported: imported.entities,
-          relationships_imported: imported.relationships,
-          source_version: body.version ?? 'unknown',
-          source_project: body.project ?? 'unknown',
-          exported_at: body.exported_at ?? 'unknown',
+          entities_imported: result.entities,
+          relationships_imported: result.relationships,
+          source_version: result.source_version,
+          source_project: result.source_project,
+          exported_at: result.exported_at,
         },
       });
     } catch (err) {

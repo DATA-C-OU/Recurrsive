@@ -19,12 +19,14 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 const {
   mockGetStats,
   mockGetEntities,
+  mockSearchEntities,
   mockGetEntity,
   mockGetNeighbors,
   mockDispose,
 } = vi.hoisted(() => ({
   mockGetStats: vi.fn(),
   mockGetEntities: vi.fn(),
+  mockSearchEntities: vi.fn(),
   mockGetEntity: vi.fn(),
   mockGetNeighbors: vi.fn(),
   mockDispose: vi.fn(),
@@ -38,6 +40,7 @@ vi.mock('@recurrsive/graph', () => ({
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: mockGetStats,
     getEntities: mockGetEntities,
+    searchEntities: mockSearchEntities,
     getEntity: mockGetEntity,
     getNeighbors: mockGetNeighbors,
     dispose: mockDispose,
@@ -205,7 +208,7 @@ describe('registerGraphCommand', () => {
       );
       expect(commandChain.option).toHaveBeenCalledWith(
         '--search <pattern>',
-        'Search entities by name',
+        'Find entities whose name, path or description contains the pattern',
       );
     });
   });
@@ -303,20 +306,21 @@ describe('registerGraphCommand', () => {
   // ── graph --search ─────────────────────────────────────────────────────
 
   describe('graph --search', () => {
-    it('finds entities by name (case-insensitive)', async () => {
+    it('asks the graph\'s own search, one more than it shows', async () => {
+      mockSearchEntities.mockResolvedValue([sampleEntities[0]]);
       const { runAction } = createFakeProgram();
       await runAction({ search: 'user' });
 
-      // Should call getEntities for each entity type
-      expect(mockGetEntities).toHaveBeenCalled();
+      expect(mockSearchEntities).toHaveBeenCalledWith('user', { limit: 51 });
       expect(table).toHaveBeenCalledWith(
         ['Name', 'Type', 'Qualified Name', 'ID'],
-        expect.any(Array),
+        [['UserService', 'class', 'src/services/UserService.ts::UserService', 'aaaa-bbb']],
       );
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('Found 1 match:'));
     });
 
     it('shows info when no matches found', async () => {
-      mockGetEntities.mockResolvedValue([]);
+      mockSearchEntities.mockResolvedValue([]);
 
       const { runAction } = createFakeProgram();
       await runAction({ search: 'nonexistent' });
@@ -326,14 +330,15 @@ describe('registerGraphCommand', () => {
       );
     });
 
-    it('shows match count', async () => {
+    it('shows the closest 50 and says there are more', async () => {
+      mockSearchEntities.mockResolvedValue(Array.from({ length: 51 }, (_, i) => ({ ...sampleEntities[0]!, id: `id-${i}-0000`, name: `Service${i}` })));
       const { runAction } = createFakeProgram();
       await runAction({ search: 'Service' });
 
-      // Only UserService matches "Service"
-      expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining('1'),
-      );
+      const rows = (table as Mock).mock.calls.at(-1)![1] as string[][];
+      expect(rows).toHaveLength(50);
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('The closest 50 of more matches'));
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('recurrsive search "Service" --limit <n>'));
     });
   });
 
@@ -442,6 +447,7 @@ describe('registerGraphCommand', () => {
       (createGraphClient as Mock).mockResolvedValue({
         getStats: mockGetStats,
         getEntities: mockGetEntities,
+        searchEntities: mockSearchEntities,
         getEntity: mockGetEntity,
         getNeighbors: mockGetNeighbors,
         dispose: mockDispose,
@@ -449,7 +455,8 @@ describe('registerGraphCommand', () => {
       const entity = sampleEntities[0]!;
       mockGetEntity.mockImplementation(async (id: string) => (id === entity.id ? entity : null));
       mockGetStats.mockResolvedValue(sampleStats);
-      mockGetEntities.mockImplementation(async (type: string) => (type === 'class' ? sampleEntities : []));
+      // Every entity of the graph in one call (no type), as the prefix is looked up
+      mockGetEntities.mockImplementation(async (type?: string) => (type === undefined || type === 'class' ? sampleEntities : []));
       mockGetNeighbors.mockResolvedValue({ entities: [entity], relationships: [] });
 
       const { runAction } = createFakeProgram();
@@ -466,6 +473,7 @@ describe('registerGraphCommand', () => {
       (createGraphClient as Mock).mockResolvedValue({
         getStats: mockGetStats,
         getEntities: mockGetEntities,
+        searchEntities: mockSearchEntities,
         getEntity: mockGetEntity,
         getNeighbors: mockGetNeighbors,
         dispose: mockDispose,
