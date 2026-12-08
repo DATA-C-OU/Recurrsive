@@ -279,6 +279,13 @@ they remain in the git history.
 - Production refuses to start when `JWT_SECRET` and `SECRETS_ENCRYPTION_KEY`
   are one value, or when `DATABASE_URL` holds a template placeholder, no
   password or a default one.
+- A restart mid-analysis left no trace in the project's history, and a push
+  delivery said "queued" for good (even after its analysis ran). The running
+  analysis is recorded when its turn comes; at the next boot it is closed in
+  its project's history as interrupted by a restart. A delivery says how its
+  analyses ended (`analysed` or `failed`, with why), and one still queued at
+  boot is closed as interrupted. Ended sessions were pruned only when someone
+  listed their own: the server prunes them at boot and every hour.
 
 ### Security
 
@@ -290,7 +297,6 @@ they remain in the git history.
   one list for both): a token becomes its first four characters and its
   length, a quoted value assigned to a secret's name too, and a private key
   keeps its header while its material is replaced line by line.
-
 - An analyst could turn the model's reasoning on in a request
   (`include_reasoning: true`) while the admin's setting had it off, and model
   spend had no cap. While `enable_reasoning` is off only an admin may ask for
@@ -299,14 +305,12 @@ they remain in the git history.
   `RECURRSIVE_LLM_DAILY_TOKENS` (default 3,000,000 tokens per UTC day, every
   project together, counted from the analysis history): past it the remaining
   calls are not made, the analysis completes and its record says why.
-
 - One request could stall the server: a graph neighbourhood at depth 5
   enumerated every path, on the thread that serves every request (better-sqlite3
   is synchronous). It visits each entity once per distance, allows 3
   hops and returns the 500 nearest entities, saying when there were more. A
   snapshot import holds at most 200,000 entities and 200,000 relationships
   (413 beyond) and is written in one transaction, whole or not at all.
-
 - Batches, schedules and pushes queued analyses without limit, and a clone
   of any size was analysed. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` (default
   20) wait their turn: one more is refused with 429, and a batch entry whose
@@ -314,7 +318,6 @@ they remain in the git history.
   `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
   `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), measured without
   `.git` and without following links, is removed and refused, naming the limit.
-
 - Sessions and accounts: an SSO sign-in that changed a role left the
   account's other sessions working, and a refresh re-signed the role the old
   token carried; now the role change ends the other sessions, a session
@@ -330,7 +333,6 @@ they remain in the git history.
   queries, metrics, snapshot export and import, graph export, setup); every
   route's 500 now names what failed and the request id, the detail logged,
   and a guard test refuses a caught error in any 5xx body.
-
 - The event stream accepted any number of connections. It holds at most
   `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT` per account (default 20) and
   `RECURRSIVE_MAX_SOCKETS` in all (default 1,000); one more is closed with

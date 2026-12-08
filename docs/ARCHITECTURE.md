@@ -275,7 +275,13 @@ Fastify 5. `createServer()` in `src/index.ts`:
   runs (409); batches, schedules and pushes wait their turn, at most
   `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20; 429 `QUEUE_FULL`
   beyond, checked and counted with nothing awaited between). A batch entry
-  whose turn finds the queue full is recorded as refused, with why.
+  whose turn finds the queue full is recorded as refused, with why. The
+  analysis running is recorded when its turn comes (`running_analyses`) and
+  cleared when it ends; at boot, `boot-recovery.ts` closes a record left by a
+  restart as a failed run in the project's history, with the schedule runs,
+  batches and push deliveries the restart interrupted, and prunes sessions
+  that ended more than a day ago (an hourly timer does too, cleared when the
+  server closes).
 - **Events** (`events/dispatch.ts`): analysis complete or failed, new
   opportunities, status changes, and validated or regressed outcomes go to
   webhooks (signed, retried, logged) and to Slack for what needs a person.

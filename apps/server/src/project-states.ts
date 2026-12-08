@@ -16,7 +16,7 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { createLogger, plural } from '@recurrsive/core';
+import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rm } from 'node:fs/promises';
 import { cloneRepository, projectGraphPath, removeClone, RepositoryTooLargeError, ServerState } from './state.js';
@@ -24,6 +24,7 @@ import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
+import { getAnalysisSettings } from './analysis-settings.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -48,6 +49,18 @@ export interface AnalysisRequest {
   analyzers?: string[];
   includeReasoning?: boolean;
   trigger: AnalysisTrigger;
+}
+
+/** Where the analysis running now is recorded, by analysed path, until it ends. */
+export const RUNNING_ANALYSES = 'running_analyses';
+
+/** What is recorded of a running analysis: enough to close it in its project's history after a restart. */
+export interface RunningAnalysis {
+  analysedPath: string;
+  name: string;
+  trigger: AnalysisTrigger;
+  startedAt: string;
+  includeReasoning: boolean;
 }
 
 export interface StartedAnalysis {
@@ -182,6 +195,10 @@ export class ProjectStates {
 
     let cloned: string | null = null;
     try {
+      // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
+      // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
+      const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
       if (request.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         try {
@@ -196,20 +213,26 @@ export class ProjectStates {
       state.markAnalysisStarting();
       logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
-      const done = state.runAnalysis(request.analyzers, request.includeReasoning)
+      const done = state.runAnalysis(request.analyzers, includeReasoning)
         .then(() => undefined, (err: unknown) => logger.error(`Analysis of ${project.name} failed: ${err instanceof Error ? err.message : String(err)}`))
         .finally(async () => {
           if (cloned) await removeClone(cloned);
-          this.running = null;
+          await this.finished(analysedPath);
           release();
         });
       return { project, state, done };
     } catch (err) {
       if (cloned) await removeClone(cloned);
-      this.running = null;
+      await this.finished(analysedPath);
       release();
       throw err;
     }
+  }
+
+  /** An analysis ended (recorded in its history, or refused before it ran): nothing runs, and nothing is left to recover. */
+  private async finished(analysedPath: string): Promise<void> {
+    this.running = null;
+    await store.delete(RUNNING_ANALYSES, analysedPath).catch((err: unknown) => logger.warn(`Could not clear the record of the running analysis: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   /**

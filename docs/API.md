@@ -160,8 +160,10 @@ Re-analysis on push: an admin generates a secret with
 raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
 branch a project tracks (its own, or the repository's default) queues its analysis (`202`),
 anything else is answered with why it was ignored. A delivery ID is handled
-once. `GET /api/v1/push-hook/deliveries` lists what was done;
-`DELETE /api/v1/push-hook` turns it off.
+once. `GET /api/v1/push-hook/deliveries` lists what was done: a delivery that
+queued analyses says `queued` until they end, then `analysed`, or `failed`
+with why (an analysis failed, the queue was full, or a restart interrupted
+it); `DELETE /api/v1/push-hook` turns it off.
 
 Private repositories: `PUT /api/v1/git-credentials/:host` with
 `{ token, username? }` (admin) stores an encrypted read-only token used when
