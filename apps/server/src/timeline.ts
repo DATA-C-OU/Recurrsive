@@ -7,18 +7,11 @@
  */
 
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, storedCoverage, type CoverageReport } from '@recurrsive/engine';
+import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import type { AnalysisHistoryEntry } from './state.js';
 
-/** An outcome as stored in the ledger. */
-export interface StoredOutcome {
-  opportunityId: string;
-  ruleId: string;
-  kind: 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
-  before: number;
-  after: number;
-  at: string;
-  project?: string;
-}
+/** An outcome as stored in the ledger: what the reconciliation recorded, and the project it was recorded for. */
+export type StoredOutcome = Outcome & { project?: string };
 
 export interface RunChanges {
   /** Tracked opportunities whose findings are gone: fixes verified by this run. */
@@ -140,8 +133,9 @@ export function buildTimeline(
       const title = titleOf(o.opportunityId) ?? o.ruleId;
       events.push({
         id: `${run.id}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${title}`,
-        description: `${plural(o.before, 'finding')} before, ${o.after} after.`,
-        metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after },
+        // The counts as every surface says them: what was fixed is told apart from what a suppression took out
+        description: `${outcomeCounts(o)}.`,
+        metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}) },
       });
     }
   }

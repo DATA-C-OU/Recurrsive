@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AnalysisContext, Finding, ProjectFacts } from '@recurrsive/core';
-import { FindingSchema } from '@recurrsive/core';
+import { FindingSchema, HISTORY_DEFAULTS } from '@recurrsive/core';
 import {
   createDefaultAnalyzers,
   allRules,
@@ -361,7 +361,7 @@ function historyWith(
   for (const [path, counts] of Object.entries(files)) {
     const changes = Array.from({ length: counts.commits }, (_, i) => {
       const fix = i < counts.fixes;
-      commits.push({ id: String(commits.length).padStart(10, '0'), at: '2025-12-01T00:00:00.000Z', subject: fix ? `fix: ${path} breaks (${i + 1})` : `change ${path} (${i + 1})`, fix });
+      commits.push({ id: String(commits.length).padStart(10, '0'), at: '2025-12-01T00:00:00.000Z', subject: fix ? `fix: ${path} breaks (${i + 1})` : `change ${path} (${i + 1})`, fix, files: 1 });
       return commits.length - 1;
     });
     out[path] = { ...counts, changes };
@@ -554,6 +554,21 @@ describe('what history says about defects, tests and people', () => {
     expect(fixes!.commits).toHaveLength(9);
     expect(fixes!.commits.every((c) => c.fix && c.subject.startsWith('fix: src/router.ts'))).toBe(true);
     expect(historical(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!)[0]).toMatchObject({ total: 15, description: 'src/reply.ts: the latest 12 of the 15 commits the rule read as fixes in the year before the analysed commit' });
+  });
+
+  it('lists a mass edit whose subject says "fix" as a change, never as a fix: the mark on a line means what the count means', async () => {
+    const history = historyWith(window, { 'src/chat.ts': changed(21, { fixes: 5, authors: 5 }), ...Object.fromEntries(quiet.map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4, fixes: 30 });
+    // The newest commit of src/chat.ts: "fix: lint everywhere", over more files than a commit says anything about
+    const newest = history.files['src/chat.ts']!.changes[0]!;
+    history.commits[newest] = { ...history.commits[newest]!, subject: 'fix: lint everywhere', fix: true, files: HISTORY_DEFAULTS.maxChangeset + 1 };
+    const of = await run(facts({ files: [file('src/chat.ts'), ...quiet.map((p) => file(p))], symbols: [fn('src/chat.ts', 'handleSend', 32, 200)], history }));
+    const [listed] = historical(of('architecture.hotspot')[0]!);
+    expect(listed!.commits[0]).toMatchObject({ subject: 'fix: lint everywhere', fix: false });
+    expect(listed!.commits.filter((c) => c.fix)).toHaveLength(4); // the fixes among the 12 listed (the fixture's first 5 commits, less the mass edit)
+    // The same commit under the limit is a fix of the file
+    history.commits[newest] = { ...history.commits[newest]!, files: HISTORY_DEFAULTS.maxChangeset };
+    const again = await run(facts({ files: [file('src/chat.ts'), ...quiet.map((p) => file(p))], symbols: [fn('src/chat.ts', 'handleSend', 32, 200)], history }));
+    expect(historical(again('architecture.hotspot')[0]!)[0]!.commits[0]).toMatchObject({ subject: 'fix: lint everywhere', fix: true });
   });
 
   it('says of a hotspot how many of its changes were fixes and whether a test reaches it', async () => {

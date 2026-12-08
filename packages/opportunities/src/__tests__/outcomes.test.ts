@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity, OpportunityStatus } from '@recurrsive/core';
 import { calibratedPrecision } from '@recurrsive/core';
-import { reconcileOpportunities, ruleFeedback } from '../outcomes.js';
+import { outcomeCounts, reconcileOpportunities, ruleFeedback } from '../outcomes.js';
 
 const T0 = '2026-11-01T00:00:00.000Z';
 const T1 = '2026-11-27T00:00:00.000Z';
@@ -104,6 +104,50 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     // a suppression that was already there does not hide progress
     const old = reconcileOpportunities([opp('a', 3, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: { a: 2 }, after: { a: 2 } } });
     expect(old.outcomes[0]!.kind).toBe('progress');
+  });
+});
+
+describe('fixes next to a suppression', () => {
+  it('an accepted opportunity whose locations were fixed, but for one suppressed with its reason, is validated, and says both counts', () => {
+    // Recurrsive's own case: 11 loops, 10 fixed, the analyzers' loop suppressed in the repository
+    const r = reconcileOpportunities([opp('a', 11, 'accepted')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
+    expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified', validated_at: T1 });
+    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 11 → 0 occurrences (10 fixed, 1 suppressed in the repository).');
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 11, after: 0, suppressed: 1, at: T1 }]);
+  });
+
+  it('a suppression that was already there takes nothing from a fix', () => {
+    const r = reconcileOpportunities([opp('a', 2, 'accepted')], [], T1, { suppressed: { before: { a: 1 }, after: { a: 1 } } });
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, at: T1 }]);
+    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 2 → 0 occurrences.');
+  });
+
+  it('what nobody was working on is "no longer detected" beside the suppressed ones, never "fixed"', () => {
+    const r = reconcileOpportunities([opp('a', 3, 'proposed')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (3 → 0 occurrences (2 no longer detected, 1 suppressed in the repository)) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.');
+    expect(r.outcomes[0]).toMatchObject({ kind: 'resolved_untracked', before: 3, after: 0, suppressed: 1 });
+  });
+
+  it('progress says how many were fixed and how many suppressed', () => {
+    const r = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: {}, after: { a: 2 } } });
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'progress', before: 5, after: 2, suppressed: 2, at: T1 }]);
+    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Progress: 5 → 2 occurrences (1 fixed, 2 suppressed in the repository).');
+  });
+
+  it('more suppressions than locations that left hide no more than left', () => {
+    // 4 → 3 while 2 were suppressed: one of the suppressed is a location found since; nothing was fixed
+    expect(reconcileOpportunities([opp('a', 4, 'accepted')], [opp('a', 3)], T1, { suppressed: { before: {}, after: { a: 2 } } }).outcomes).toEqual([]);
+    // an opportunity with no locations of its own (a project-level finding) that stops firing was not "suppressed"
+    const r = reconcileOpportunities([opp('a', 0, 'accepted')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
+    expect(r.outcomes[0]).toMatchObject({ kind: 'validated', before: 0, after: 0 });
+  });
+
+  it('writes an outcome\'s counts one way', () => {
+    expect(outcomeCounts({ kind: 'validated', before: 4, after: 0 })).toBe('4 → 0 occurrences');
+    expect(outcomeCounts({ kind: 'progress', before: 4, after: 1 })).toBe('4 → 1 occurrence');
+    expect(outcomeCounts({ kind: 'validated', before: 11, after: 0, suppressed: 1 })).toBe('11 → 0 occurrences (10 fixed, 1 suppressed in the repository)');
+    expect(outcomeCounts({ kind: 'resolved_untracked', before: 3, after: 0, suppressed: 1 })).toBe('3 → 0 occurrences (2 no longer detected, 1 suppressed in the repository)');
   });
 });
 

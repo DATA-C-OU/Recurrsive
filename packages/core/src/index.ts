@@ -140,6 +140,7 @@ export {
   historyEvidenceOf,
   commitLine,
   evidenceLines,
+  repairsItsFiles,
   SECRET_PATTERNS,
   SECRET_NAME,
   REDACTED_KEY_MATERIAL,

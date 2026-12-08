@@ -23,7 +23,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles } from '@recurrsive/core';
 import type { RuleFeedback } from '@recurrsive/core';
 
 export interface RuleHit {
@@ -67,7 +67,9 @@ export const MAX_COMMITS_LISTED = 12;
  */
 export function commitEvidence(history: HistoryFact, file: string, indexes: readonly number[], describe: (evidence: HistoryEvidence) => string): HitHistory {
   const counted = indexes.flatMap((i) => (history.commits[i] ? [history.commits[i]] : []));
-  const evidence = { file, commits: counted.slice(0, MAX_COMMITS_LISTED), total: counted.length };
+  // "[fix]" on a line means what a count of fixes means: the commit repaired something in the files it changed
+  const listed = counted.slice(0, MAX_COMMITS_LISTED).map((c) => ({ id: c.id, at: c.at, subject: c.subject, fix: repairsItsFiles(c) }));
+  const evidence = { file, commits: listed, total: counted.length };
   return { ...evidence, description: describe(evidence) };
 }
 

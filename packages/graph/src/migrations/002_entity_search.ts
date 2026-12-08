@@ -9,8 +9,8 @@
  *
  * This migration only adds: the word index and its triggers stay, still
  * kept current, so the release before this one can run on a graph this one
- * has opened. Removing them is a later migration's, a release after nothing
- * reads them.
+ * has opened. Removing them is `003_drop_word_index`, a release after
+ * nothing reads them.
  *
  * @packageDocumentation
  */

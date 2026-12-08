@@ -61,6 +61,7 @@ describe('every count a person reads', () => {
     { file: 'packages/engine/src/coverage.ts', text: 'of ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
     { file: 'packages/engine/src/coverage.ts', text: 'All ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
     { file: 'packages/analyzers/src/rules/code-health.ts', text: 'has ${f.lines.toLocaleString', why: 'reported only for files over the size threshold' },
+    { file: 'packages/analyzers/src/rules/code-health.ts', text: 'changed more than ${HISTORY_DEFAULTS.maxChangeset} files', why: 'a constant, 30' },
     { file: 'packages/analyzers/src/rules/ai.ts', text: 'is hard-coded in ${new Set(l.map((c) => c.loc.file)).size} files', why: 'reported only from 3 files up' },
     { file: 'packages/analyzers/src/rules/code-health.ts', text: '${s.lineCount} lines)', why: 'a function of complexity 25 or more is many lines long' },
     { file: 'packages/opportunities/src/builder.ts', text: 'files.size > 1 ? ` (${occurrences} in ${files.size} files)`', why: 'said only from 2 files up' },

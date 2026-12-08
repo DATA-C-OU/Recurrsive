@@ -3,7 +3,8 @@
  * engine and a real git server: a worked-on opportunity whose rule is turned
  * off keeps its state; one whose locations are all suppressed in the
  * repository is closed as suppressed (and the suppression, with its reason,
- * is listed); only a real change to the code validates.
+ * is listed); only a real change to the code validates, and a fix made next to
+ * a suppression is still a fix, with both counted.
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -31,11 +32,11 @@ async function analyse(): Promise<void> {
   for (let i = 0; i < 200 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
 }
 async function target() {
-  const list = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; status: string; tags: string[]; resolution?: string; decision_reason?: string }>;
+  const list = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; status: string; tags: string[]; actual_impact?: { summary: string }; resolution?: string; decision_reason?: string }>;
   return list.find((o) => o.tags.includes(RULE))!;
 }
 async function outcomes() {
-  return (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${projectId}`, headers: admin })).json().data as Array<{ kind: string; ruleId: string }>;
+  return (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${projectId}`, headers: admin })).json().data as Array<{ kind: string; ruleId: string; before: number; after: number; suppressed?: number; counts: string }>;
 }
 
 beforeAll(async () => {
@@ -86,5 +87,32 @@ describe('what an analysis did not check', () => {
     await git.commit({ 'src/token.ts': 'export const resetToken = Math.random().toString(36);\n' }, 'drop the suppression');
     await analyse();
     expect((await target()).status).toBe('proposed');
+  });
+
+  it('fixes made next to a suppression are fixes: validated, with how many were fixed and how many suppressed, said the same everywhere', async () => {
+    // Three weak tokens in three files
+    await git.commit({
+      'src/session.ts': 'export const sessionToken = Math.random().toString(36);\n',
+      'src/invite.ts': 'export const inviteToken = Math.random().toString(36);\n',
+    }, 'two more tokens');
+    await analyse();
+    const o = await target();
+    expect(o.status).toBe('proposed');
+    await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}?project=${projectId}`, headers: admin, payload: { status: 'accepted' } });
+    // Two are fixed; the third is kept on purpose, with its reason
+    await git.commit({
+      'src/token.ts': "import { randomUUID } from 'node:crypto';\nexport const resetToken = randomUUID();\n",
+      'src/session.ts': "import { randomUUID } from 'node:crypto';\nexport const sessionToken = randomUUID();\n",
+      'src/invite.ts': '// recurrsive-ignore security.insecure-random-token -- a display code read aloud, not a credential\nexport const inviteToken = Math.random().toString(36);\n',
+    }, 'fix two, keep one');
+    await analyse();
+    const after = await target();
+    expect(after).toMatchObject({ id: o.id, status: 'validated', resolution: 'verified' });
+    expect(after.actual_impact?.summary).toBe('Verified by re-analysis: 3 → 0 occurrences (2 fixed, 1 suppressed in the repository).');
+    const [latest] = (await outcomes()).filter((x) => x.ruleId === RULE);
+    expect(latest).toMatchObject({ kind: 'validated', before: 3, after: 0, suppressed: 1, counts: '3 → 0 occurrences (2 fixed, 1 suppressed in the repository)' });
+    // The timeline says the same sentence of the same outcome
+    const timeline = (await app.inject({ method: 'GET', url: `/api/v1/timeline?project=${projectId}`, headers: admin })).json().data as { events: Array<{ type: string; description: string }> };
+    expect(timeline.events.filter((e) => e.type === 'fix_verified').map((e) => e.description)).toContain('3 → 0 occurrences (2 fixed, 1 suppressed in the repository).');
   });
 });

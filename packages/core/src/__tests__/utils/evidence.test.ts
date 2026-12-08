@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { commitLine, evidenceLines, historyEvidenceOf } from '../../utils/evidence.js';
+import { commitLine, evidenceLines, historyEvidenceOf, repairsItsFiles } from '../../utils/evidence.js';
+import { HISTORY_DEFAULTS } from '../../constants/index.js';
 
 const commits = [
   { id: '5f3a2b1c9d', at: '2026-03-08T10:00:00.000Z', subject: 'fix: upload fails for docx', fix: true },
@@ -27,5 +28,13 @@ describe('evidence made from the history', () => {
     expect(historyEvidenceOf({ ...historical, type: 'code' })).toBeNull();
     expect(historyEvidenceOf({ type: 'historical', data: { file: 'src/upload.ts', commits: [{ id: 1 }] } })).toBeNull();
     expect(historyEvidenceOf({ type: 'historical' })).toBeNull();
+  });
+
+  it('counts a commit as a repair of its files when its subject says so and it is not a mass edit', () => {
+    const max = HISTORY_DEFAULTS.maxChangeset;
+    expect(repairsItsFiles({ fix: true, files: 1 })).toBe(true);
+    expect(repairsItsFiles({ fix: true, files: max })).toBe(true);
+    expect(repairsItsFiles({ fix: true, files: max + 1 })).toBe(false); // "fix lint everywhere"
+    expect(repairsItsFiles({ fix: false, files: 1 })).toBe(false);
   });
 });
