@@ -166,7 +166,15 @@ dependency), not at line 1 of a file.
 Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
 only regular files inside the checkout and never follows a symbolic link (the engine's inventory does not
 follow them either, and server clones check them out as plain files), and are
-sent to the provider with the rest. Claude is called through the official SDK
+sent to the provider with the rest. Every line it reads is redacted first
+(`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
+`SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
+a quoted value assigned to a secret's name become their first four characters
+and their length (`AKIA… (20 chars)`), and a private key keeps its header while
+each line of its material is replaced. A secret finding points at the secret's
+own line, so without this its excerpt would hand the credential to the
+provider; a debater cannot look it up either, since lookups search the
+redacted lines. Claude is called through the official SDK
 (`claude-opus-5-5` by default, explicit effort, no sampling parameters), with
 structured outputs for the answer's shape and server-side refusal fallbacks; a
 declined or cut-off answer is a failure, never a partial one. Every answer is
