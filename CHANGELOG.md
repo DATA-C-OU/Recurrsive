@@ -24,6 +24,11 @@ they remain in the git history.
   verified when its findings are gone on re-analysis; regressions reopen;
   findings that disappear without a tracked change are archived as "no longer
   detected", not counted as fixes.
+- Backups while the server runs: once a day by default the server writes a
+  consistent snapshot of its store and of every project's knowledge graph
+  (SQLite's online backup, each copy checked), keeps the newest 7, and an
+  admin takes one at any moment (`POST /api/v1/backups`). `BACKUP_DIR`,
+  `BACKUP_EVERY_HOURS` and `BACKUP_KEEP` change where, how often and how many.
 - One gate on every surface: whether a project may be said to pass, read from
   its open opportunities. One at or above the failing threshold fails it
   (`high` by default), one at or above the warning threshold warns (`medium`),

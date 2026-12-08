@@ -109,6 +109,13 @@ export interface IServerStore {
    */
   insertIfAbsent<T>(table: string, id: string, value: T): Promise<boolean>;
 
+  /**
+   * Copy the store as it is now into `file`, while it stays in use: one
+   * consistent snapshot. False when the store is not this process's to copy
+   * (PostgreSQL: `pg_dump` is its online backup).
+   */
+  backupTo(file: string): Promise<boolean>;
+
   /** Close the connection. */
   close(): Promise<void>;
 
@@ -329,6 +336,12 @@ export class SqliteServerStore implements IServerStore {
     return result.changes;
   }
 
+  async backupTo(file: string): Promise<boolean> {
+    // SQLite's online backup: the pages are copied as one snapshot, whatever is written meanwhile
+    await this.db.backup(file);
+    return true;
+  }
+
   async close(): Promise<void> {
     this.db.close();
     logger.info('SqliteServerStore closed');
@@ -538,6 +551,10 @@ export class PostgresServerStore implements IServerStore {
       [table, keepCount],
     );
     return result.rowCount ?? 0;
+  }
+
+  async backupTo(): Promise<boolean> {
+    return false;
   }
 
   async close(): Promise<void> {

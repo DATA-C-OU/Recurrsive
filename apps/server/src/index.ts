@@ -23,6 +23,7 @@ import { redactRequestUrl, registerAuditMiddleware } from './middleware/audit.js
 import { optionalAuth } from './middleware/auth.js';
 import { registerAccessControl } from './middleware/access.js';
 import { registerQueryContract } from './routes/query.js';
+import { scheduleBackups } from './backup.js';
 import { assertSecureConfig } from './config/security.js';
 import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
@@ -232,8 +233,12 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   }, SESSION_PRUNE_INTERVAL_MS);
   pruning.unref();
 
+  // A backup every day by default, the newest seven kept (BACKUP_EVERY_HOURS, BACKUP_KEEP); never in tests
+  const stopBackups = process.env['NODE_ENV'] === 'test' ? () => undefined : scheduleBackups();
+
   // Register close hook to cleanly shut down the store
   app.addHook('onClose', async () => {
+    stopBackups();
     clearInterval(pruning);
     stopEventDispatch();
     await flushEventDispatch();

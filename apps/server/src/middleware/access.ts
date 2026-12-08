@@ -51,6 +51,8 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
 /** Every method under these prefixes requires admin. */
 export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/users',
+  // A backup holds every account, session and stored credential (encrypted): taking and listing them is an admin's
+  '/api/v1/backups',
   '/api/v1/invites',
   '/api/v1/api-keys',
   '/api/v1/sso',

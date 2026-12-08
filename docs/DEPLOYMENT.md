@@ -280,15 +280,27 @@ What holds state, and what a restore needs:
 | Knowledge graphs, one per project | `/app/data/graphs/` | Derived: the next analysis of a project writes its graph again. Until then the project's system map is empty |
 | `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook signing secrets and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
 
-- **SQLite**: the store is in WAL mode, so the `.db` file alone, copied while
-  the server runs, can miss recent writes. Stop the server, copy the whole
-  `/app/data` directory (the `.db`, `-wal` and `-shm` files and `graphs/`),
-  start it again; or snapshot the volume. To restore, stop the server, put the
-  directory back, start it.
+- **SQLite**: the server backs itself up while it runs. Once a day by default
+  (`BACKUP_EVERY_HOURS`, 0 for never) it writes a directory named for the
+  moment (`20261208T214500Z`) under `/app/data/backups/` (`BACKUP_DIR`), holding
+  `recurrsive.db` and `graphs/`: each a consistent snapshot taken with SQLite's
+  online backup, one file each, checked with `PRAGMA integrity_check`. The
+  newest 7 are kept (`BACKUP_KEEP`). An admin takes one at any moment with
+  `POST /api/v1/backups` and lists them with `GET /api/v1/backups`; a backup
+  never leaves the disk through the API. A backup beside the data survives a
+  bad write or a mistake, not the loss of the volume: copy the directory off
+  the machine, or point `BACKUP_DIR` at a volume that is stored elsewhere.
+  Do not copy the live `.db` file by hand: the store is in WAL mode and the
+  file alone can miss recent writes.
+  **To restore**: stop the server; put the backup's `recurrsive.db` at
+  `DATABASE_PATH` (removing any `-wal` and `-shm` files left beside it) and its
+  `graphs/` in place of `/app/data/graphs/`; start the server. What happened
+  after the backup was taken is gone; a project's graph is also rebuilt by its
+  next analysis.
 - **PostgreSQL**: `pg_dump` the database (`docker compose -f
   docker/docker-compose.yml exec postgres pg_dump -U recurrsive recurrsive >
-  recurrsive.sql`) and keep `/app/data` if the system maps should survive
-  without re-analysis. Restore with `psql` into an empty database, then start
+  recurrsive.sql`); the server's own backups then hold the knowledge graphs
+  only, and say so. Restore with `psql` into an empty database, then start
   the server.
 - **Upgrading**: deploy the new image on the same volume or database. A restart
   closes what it interrupted: the analysis that was running is recorded in its
