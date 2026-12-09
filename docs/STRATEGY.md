@@ -129,7 +129,9 @@ What each needs before it can be sold:
   identity; billing by contributor would need identities, which the data
   processing terms must cover first), terms and a data processing agreement,
   and a domain.
-- Support: a named person or company providing it, and its terms.
+- Support: its terms. Who provides it is decided (the owner, 2026-12-09):
+  DATA C. What it covers, its response times and its price are not, so it is
+  still not offered.
 
 Until then the website says that Recurrsive is free and open source and that
 there is no paid plan; prices are published when they can be bought.

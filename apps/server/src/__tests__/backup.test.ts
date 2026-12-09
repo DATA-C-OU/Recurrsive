@@ -14,7 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { takeBackup } from '../backup.js';
+import { listBackups, takeBackup, takeBackupIfDue } from '../backup.js';
 
 let app: FastifyInstance;
 const savedEnv = { ...process.env };
@@ -96,5 +96,26 @@ describe('a backup', () => {
     expect(existsSync(join(dir, 'backups', '20300103T000000Z'))).toBe(false);
     rmSync(broken, { recursive: true });
     expect((await takeBackup(new Date('2030-01-04T00:00:00Z'))).name).toBe('20300104T000000Z');
+  });
+
+  it('is taken by the server when the newest is a day old, whenever the server was started', async () => {
+    // What is due is read from what is kept: a process that restarted a minute ago owes the same backup as one a month old
+    const newest = Date.parse((await listBackups())[0]!.taken_at);
+    const day = 24 * 3_600_000;
+    expect(await takeBackupIfDue(new Date(newest + day - 60_000))).toBeUndefined();
+    const due = await takeBackupIfDue(new Date(newest + day));
+    expect(due?.name).toBe('20300105T000000Z');
+    // that one counts: nothing more is due until it is a day old
+    expect(await takeBackupIfDue(new Date(newest + day + 3_600_000))).toBeUndefined();
+    // one an admin takes counts too
+    await takeBackup(new Date(newest + 2 * day - 3_600_000));
+    expect(await takeBackupIfDue(new Date(newest + 2 * day))).toBeUndefined();
+    // and a server told to take none by itself takes none, however old the newest
+    process.env['BACKUP_EVERY_HOURS'] = '0';
+    try {
+      expect(await takeBackupIfDue(new Date(newest + 30 * day))).toBeUndefined();
+    } finally {
+      delete process.env['BACKUP_EVERY_HOURS'];
+    }
   });
 });

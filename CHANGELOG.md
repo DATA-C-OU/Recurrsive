@@ -364,6 +364,12 @@ they remain in the git history.
 
 ### Fixed
 
+- Backups: the server counted the hours to its next backup from the moment it
+  started, so every deploy put the next one a day away, and a server deployed
+  daily never took one by itself. A backup is now due when the newest kept is
+  older than `BACKUP_EVERY_HOURS` (or there is none): the server looks a
+  minute after it starts and every ten minutes after, and a backup an admin
+  took counts like any other.
 - History: a coding agent is not a person. An account whose address nobody
   reads (`noreply@…`), which is what coding agents commit from, was counted as
   an author, so "code only one person changes" could name an agent as that

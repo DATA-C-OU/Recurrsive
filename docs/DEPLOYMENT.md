@@ -280,8 +280,11 @@ What holds state, and what a restore needs:
 | Knowledge graphs, one per project | `/app/data/graphs/` | Derived: the next analysis of a project writes its graph again. Until then the project's system map is empty |
 | `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook signing secrets and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
 
-- **SQLite**: the server backs itself up while it runs. Once a day by default
-  (`BACKUP_EVERY_HOURS`, 0 for never) it writes a directory named for the
+- **SQLite**: the server backs itself up while it runs. When the newest
+  backup it keeps is a day old (`BACKUP_EVERY_HOURS`, 0 for never), or there is
+  none, it takes one: it looks a minute after it starts and every ten minutes
+  after, so a deploy or a restart postpones nothing, and a backup an admin
+  took counts like any other. Each is a directory named for the
   moment (`20261208T214500Z`) under `/app/data/backups/` (`BACKUP_DIR`), holding
   `recurrsive.db` and `graphs/`: each a consistent snapshot taken with SQLite's
   online backup, one file each, checked with `PRAGMA integrity_check`. The
