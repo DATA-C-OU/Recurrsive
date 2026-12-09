@@ -196,16 +196,44 @@ export async function takeBackup(now: Date = new Date()): Promise<BackupResult> 
   }
 }
 
+/** How long after it starts the server first looks whether a backup is due, and how often after that. */
+const FIRST_LOOK_MS = 60_000;
+const LOOK_EVERY_MS = 10 * 60_000;
+
 /**
- * Take a backup every `BACKUP_EVERY_HOURS` while the server runs. Returns how
- * to stop. A failure is logged and the next one is tried at its hour.
+ * Take a backup when one is due: none is kept, or the newest is older than
+ * `BACKUP_EVERY_HOURS`. Returns it, or undefined when none was due or the
+ * server takes none by itself. What is due follows what is kept, not how long
+ * the process has run: a restart, which every deploy is, postpones nothing,
+ * and one an admin took counts like any other.
+ */
+export async function takeBackupIfDue(now: Date = new Date()): Promise<BackupResult | undefined> {
+  const hours = backupEveryHours();
+  if (hours === 0) return undefined;
+  const [newest] = await listBackups();
+  if (newest && now.getTime() - Date.parse(newest.taken_at) < hours * 3_600_000) return undefined;
+  return takeBackup(now);
+}
+
+/**
+ * While the server runs, take a backup whenever one is due: it looks shortly
+ * after it starts and every ten minutes after. Returns how to stop. A failure
+ * is logged and tried again at the next look.
  */
 export function scheduleBackups(): () => void {
-  const hours = backupEveryHours();
-  if (hours === 0) return () => undefined;
-  const timer = setInterval(() => {
-    takeBackup().catch((err: unknown) => logger.error(`Scheduled backup failed: ${err instanceof Error ? err.message : String(err)}`));
-  }, hours * 3_600_000);
+  if (backupEveryHours() === 0) return () => undefined;
+  const look = (): void => {
+    takeBackupIfDue().catch((err: unknown) => {
+      // one already being taken (an admin's) is the backup that was due
+      if (!(err instanceof BackupInProgressError)) logger.error(`Scheduled backup failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  };
+  const first = setTimeout(look, FIRST_LOOK_MS);
+  const timer = setInterval(look, LOOK_EVERY_MS);
+  first.unref();
   timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+  };
 }
