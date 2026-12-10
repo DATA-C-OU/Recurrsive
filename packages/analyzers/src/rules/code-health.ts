@@ -44,6 +44,7 @@ export const reliabilityRules: Rule[] = [
   },
   {
     id: 'reliability.defect-prone-file',
+    needs: ['git.history'],
     title: 'Files that keep needing fixes',
     category: 'reliability',
     severity: 'medium',
@@ -360,6 +361,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.hotspot',
+    needs: ['git.history'],
     title: 'Complex code that changes often (hotspots)',
     category: 'architecture',
     severity: 'high',
@@ -391,6 +393,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.change-coupling',
+    needs: ['git.history'],
     title: 'Files that always change together',
     category: 'architecture',
     severity: 'low',
@@ -420,6 +423,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.knowledge-concentration',
+    needs: ['git.history'],
     title: 'Code only one person changes',
     category: 'developer_experience',
     severity: 'low',
