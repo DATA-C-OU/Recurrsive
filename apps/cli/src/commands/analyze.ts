@@ -34,7 +34,7 @@ import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
-  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, isConclusive, productionEstimators,
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
@@ -283,7 +283,7 @@ export function registerAnalyzeCommand(program: Command): void {
       if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
       console.log(`  ${bold('Knowledge graph:')} ${plural(run.entities.length, 'entity', 'entities')}, ${plural(run.relationships.length, 'relationship')}`);
       // Said whenever not every rule ran: the numbers below are from the rules that did
-      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${isConclusive(run.coverage) ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
+      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${run.coverage.failed.length === 0 ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
       const gate = evaluateGate({ opportunities, coverage: run.coverage, inForce: run.gate });
