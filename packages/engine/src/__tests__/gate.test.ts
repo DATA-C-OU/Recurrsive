@@ -116,20 +116,6 @@ describe('the gate, with the default rules', () => {
       }],
     });
     expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).verdict).toBe('pass');
-    // Missing optional evidence is visible, but does not make an otherwise complete gate fail.
-    const allAnalyzers = ANALYZER_DEFINITIONS.map((a) => a.id);
-    const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id));
-    const evidenceGap = coverageOf({
-      analyzers: { run: allAnalyzers, failed: [] },
-      rulesRun: allRules.filter((id) => id !== 'reliability.defect-prone-file'),
-      evidenceSkipped: [{
-        ruleId: 'reliability.defect-prone-file',
-        needId: 'git.history',
-        state: 'unavailable',
-        reason: 'Git history was not collected.',
-      }],
-    });
-    expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).verdict).toBe('pass');
     // Both reasons are given when both hold
     expect(evaluateGate({ opportunities: run.opportunities, coverage: incomplete }).reasons).toHaveLength(2);
   });
