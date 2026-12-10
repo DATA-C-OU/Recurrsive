@@ -86,7 +86,7 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], summary: `All ${ALL_RULES} rules ran.`,
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: `All ${ALL_RULES} rules ran.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
   });
