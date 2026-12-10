@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_GATE_RULES, GateRulesSchema, RecurrsiveConfigSchema, type Opportunity, type Severity } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { ruleOf } from '@recurrsive/opportunities';
 import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
 import type { AnalysisRun } from '../index.js';
