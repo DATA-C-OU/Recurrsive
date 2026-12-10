@@ -80,7 +80,8 @@ function computeMaturityScores(
 
 /**
  * What the analysis checked, said wherever a number computed from findings is
- * given. Nothing when every rule ran; a warning first when an analyzer failed.
+ * given. It distinguishes analyzer failures from rules skipped for unavailable
+ * evidence and analyzers or rules deliberately left out.
  */
 function coverageLines(coverage: AnalysisCoverage): string[] {
   if (coverage.complete) return [];
