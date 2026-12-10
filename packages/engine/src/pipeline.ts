@@ -20,6 +20,7 @@ import type {
   ProjectFacts,
   Relationship,
   RuleFeedback,
+  RuleExecutionResult,
 } from '@recurrsive/core';
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
@@ -159,6 +160,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const findings: Finding[] = [];
   const run: string[] = [];
   const failed: AnalysisRun['analyzers']['failed'] = [];
+  const ruleExecutions: RuleExecutionResult[] = [];
   const ctx: AnalysisContext = {
     graph,
     facts,
@@ -176,6 +178,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
       ai_providers: facts.aiProviders,
     },
     emit: () => {},
+    recordRuleExecution: (execution) => ruleExecutions.push(execution),
   };
   // recurrsive-ignore performance.sequential-await-in-loop -- the rules are synchronous work on one thread: awaiting the analyzers together would not run them at once, and each stage is reported as it starts
   for (const a of analyzers) {
@@ -198,14 +201,33 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
   }));
 
-  const rulesChecked = ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules).filter((r) => !(options.disabledRules ?? []).includes(r.id));
-  const rulesRun = rulesChecked.map((r) => r.id).sort();
+  const completed = new Set(run);
+  // Keep executions only for analyzers that completed: a partial analyzer failure
+  // must not make its earlier rules look like a complete assessment.
+  const completedRuleExecutions = ruleExecutions.filter((execution) => completed.has(execution.analyzerId));
+  const executionByRule = new Map(completedRuleExecutions.map((execution) => [execution.ruleId, execution]));
+  const disabled = new Set(options.disabledRules ?? []);
+  const rulesChecked = ANALYZER_DEFINITIONS.filter((d) => completed.has(d.id)).flatMap((d) => d.rules).filter((rule) => {
+    const execution = executionByRule.get(rule.id);
+    return execution ? execution.status === 'ran' : !disabled.has(rule.id);
+  });
+  const rulesRun = rulesChecked.map((rule) => rule.id).sort();
+  const evidenceSkipped = completedRuleExecutions
+    .filter((execution) => execution.status === 'skipped')
+    .flatMap((execution) => execution.evidence
+      .filter((evidence) => evidence.state !== 'available')
+      .map((evidence) => ({
+        ruleId: execution.ruleId,
+        needId: evidence.id,
+        state: evidence.state as 'unavailable' | 'not_applicable' | 'failed',
+        reason: evidence.reason ?? 'Required evidence was not available.',
+      })));
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
-    coverage: coverageOf({ analyzers: { run, failed }, rulesRun }),
+    coverage: coverageOf({ analyzers: { run, failed }, rulesRun, evidenceSkipped }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,
