@@ -13,7 +13,6 @@ import type {
   AnalysisContext,
   Evidence,
   EvidenceRequirementResult,
-  RuleExecutionResult,
   FactLocation,
   FileFact,
   FileRole,
