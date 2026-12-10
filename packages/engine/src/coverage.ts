@@ -49,7 +49,7 @@ const RULE_DIMENSION: ReadonlyMap<string, MaturityDimension> = new Map(
   })),
 );
 
-/** Coverage of a run, from the analyzers that ran or failed and the rules that ran. */
+/** Coverage of a run, including rules skipped because their declared evidence was unavailable. */
 export function coverageOf(run: {
   analyzers: { run: readonly string[]; failed: ReadonlyArray<{ id: string; error: string }> };
   rulesRun: readonly string[];
