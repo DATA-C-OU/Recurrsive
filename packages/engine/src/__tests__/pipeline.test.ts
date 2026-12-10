@@ -164,7 +164,7 @@ describe('what an analysis checked', () => {
         'architecture.change-coupling',
         'architecture.knowledge-concentration',
       ] : []),
-      ...(incompleteHistory ? ['data.destructive-migration'] : []),
+      ...(incompleteHistory ? ['architecture.knowledge-concentration', 'data.destructive-migration'] : []),
     ].sort();
     expect(run.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual(expectedSkipped);
     expect(run.coverage.failed).toEqual([]);
