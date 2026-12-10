@@ -172,6 +172,29 @@ describe('what an analysis checked', () => {
     expect(partial.ruleBasis).not.toHaveProperty('docs.missing-readme');
   });
 
+  it('does not run history-dependent rules when Git history was not collected', async () => {
+    const withoutHistory = await analyzeProject(FIXTURE, { gitHistory: false });
+    const expected = [
+      'reliability.defect-prone-file',
+      'architecture.hotspot',
+      'architecture.change-coupling',
+      'architecture.knowledge-concentration',
+      'data.destructive-migration',
+    ];
+    expect(withoutHistory.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual([...expected].sort());
+    expect(withoutHistory.coverage.evidenceSkipped.find((skip) => skip.ruleId === 'data.destructive-migration'))
+      .toMatchObject({ needId: 'git.history.complete-window', state: 'unavailable' });
+    for (const rule of expected) {
+      expect(withoutHistory.rulesRun).not.toContain(rule);
+      expect(withoutHistory.ruleBasis).not.toHaveProperty(rule);
+    }
+    expect(withoutHistory.coverage.disabledRules).toEqual([]);
+    expect(withoutHistory.coverage.failed).toEqual([]);
+    expect(withoutHistory.coverage.complete).toBe(false);
+    expect(isConclusive(withoutHistory.coverage)).toBe(false);
+    expect(describeCoverage(withoutHistory.coverage)).toContain('required evidence unavailable');
+  });
+
   it('records the analyzers left out and the rules turned off, and leaves their dimensions unmeasured', async () => {
     const partial = await analyzeProject(FIXTURE, { analyzerIds: ['security', 'docs'], disabledRules: ['docs.missing-readme'] });
     expect(partial.coverage.complete).toBe(false);
