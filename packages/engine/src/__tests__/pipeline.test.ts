@@ -154,12 +154,34 @@ describe('rules: true positives and near-misses', () => {
 });
 
 describe('what an analysis checked', () => {
-  it('records that every rule ran when nothing was left out', () => {
-    expect(run.coverage.complete).toBe(true);
+  it('records what ran and leaves dimensions unscored when their required evidence was unavailable', () => {
+    const hasHistory = Boolean(run.facts.history);
+    const incompleteHistory = !run.facts.history || run.facts.history.window.truncated;
+    const expectedSkipped = [
+      ...(!hasHistory ? [
+        'reliability.defect-prone-file',
+        'architecture.hotspot',
+        'architecture.change-coupling',
+        'architecture.knowledge-concentration',
+      ] : []),
+      ...(incompleteHistory ? ['data.destructive-migration'] : []),
+    ].sort();
+    expect(run.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual(expectedSkipped);
+    expect(run.coverage.failed).toEqual([]);
+    expect(run.coverage.notRun).toEqual([]);
+    expect(run.coverage.disabledRules).toEqual([]);
     expect(run.coverage.rules.run).toBe(run.rulesRun.length);
-    expect(run.coverage.rules.run).toBe(run.coverage.rules.total);
-    expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran.`);
-    expect(healthIndex(run.findings, run.coverage).dimensions.every((d) => d.score !== null)).toBe(true);
+    expect(run.coverage.rules.run + expectedSkipped.length).toBe(run.coverage.rules.total);
+    expect(run.coverage.complete).toBe(expectedSkipped.length === 0);
+    if (expectedSkipped.length === 0) {
+      expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran.`);
+    } else {
+      expect(describeCoverage(run.coverage)).toContain('required evidence unavailable');
+    }
+    const index = healthIndex(run.findings, run.coverage);
+    const unmeasured = new Set(Object.entries(run.coverage.dimensions).filter(([, d]) => d.run === 0).map(([dimension]) => dimension));
+    expect(index.dimensions.filter((d) => unmeasured.has(d.dimension)).every((d) => d.score === null)).toBe(true);
+    expect(index.dimensions.filter((d) => !unmeasured.has(d.dimension)).every((d) => d.score !== null)).toBe(true);
   });
 
   it('says what each rule that ran detects, and builds every opportunity with its rule\'s words', async () => {
