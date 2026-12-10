@@ -26,7 +26,8 @@ console.log(run.findings.length, run.opportunities.length);
 What every surface must say the same way about an analysis:
 
 - **Coverage** (`coverageOf`, `describeCoverage`): which rules ran, which
-  failed, and whether the analysis is conclusive.
+  analyzers failed or were left out, which rules were disabled or skipped for
+  unavailable required evidence, and whether the analysis is conclusive.
 - **Health** (`healthIndex`): the 0 to 100 index and its dimensions, from
   the findings; a dimension that was not measured has no score.
 - **The gate** (`evaluateGate`, `DEFAULT_GATE`): whether a project passes, from
