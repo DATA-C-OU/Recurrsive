@@ -115,6 +115,24 @@ export interface AnalyzerConfig {
 // Analysis Context
 // ---------------------------------------------------------------------------
 
+/** Availability of evidence a rule declares that it needs. */
+export type EvidenceState = 'available' | 'unavailable' | 'not_applicable' | 'failed';
+
+/** The assessed state of one named evidence requirement. */
+export interface EvidenceRequirementResult {
+  id: string;
+  state: EvidenceState;
+  reason?: string;
+}
+
+/** The outcome of evaluating one rule during an analysis. */
+export interface RuleExecutionResult {
+  analyzerId: string;
+  ruleId: string;
+  status: 'ran' | 'disabled' | 'skipped';
+  evidence: EvidenceRequirementResult[];
+}
+
 /** Contextual information about the project being analyzed. */
 export interface ProjectInfo {
   /** Project display name. */
@@ -150,6 +168,8 @@ export interface AnalysisContext {
    * @param finding - The finding to emit.
    */
   emit: (finding: Finding) => void;
+  /** Record whether a rule ran or was skipped because its required evidence was unavailable. */
+  recordRuleExecution?: (execution: RuleExecutionResult) => void;
   /**
    * Typed facts extracted from the project snapshot. Rule-based analyzers
    * read these instead of untyped graph properties.
