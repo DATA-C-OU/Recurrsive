@@ -352,7 +352,7 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequire
 }
 
 export class RuleAnalyzer implements Analyzer {
-  readonly version = '2.0.0';
+  readonly version = '2.1.0';
   readonly categories: OpportunityCategory[];
 
   constructor(
