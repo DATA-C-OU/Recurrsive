@@ -97,6 +97,10 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const notes = unknown.length > 0
     ? [`The gate's rules name ${unknown.map((id) => `"${id}"`).join(', ')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
     : [];
+  const evidenceSkipped = input.coverage.evidenceSkipped ?? [];
+  if (evidenceSkipped.length > 0) {
+    notes.push(`The gate did not assess ${evidenceSkipped.map((skip) => skip.ruleId).join(', ')} because required evidence was unavailable; see analysis coverage.`);
+  }
 
   return { verdict: reasons.length === 0 ? 'pass' : 'fail', failing, warnings, reasons, notes, open: open.length, in_force: inForce };
 }
