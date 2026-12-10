@@ -4,17 +4,25 @@
  * this to say what the number was computed from: a rule that did not run
  * found nothing, which is not the same as nothing being there.
  *
- * Three reasons a rule did not run, kept apart because they mean different
+ * Four reasons a rule did not run, kept apart because they mean different
  * things:
- * - its analyzer **failed**: what it would have found is unknown, so the
- *   analysis is incomplete and nothing may be concluded from its silence;
+ * - its analyzer **failed**;
  * - its analyzer was **left out** on purpose (a selection, a setting);
- * - the rule itself is **turned off**.
+ * - the rule itself is **turned off**;
+ * - evidence the rule **needs** was unavailable, so its silence cannot be
+ *   treated as a clean result.
  */
 
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import type { MaturityDimension } from '@recurrsive/core';
+import type { EvidenceState, MaturityDimension } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
+
+export interface EvidenceCoverageSkip {
+  ruleId: string;
+  needId: string;
+  state: Exclude<EvidenceState, 'available'>;
+  reason: string;
+}
 
 export interface AnalysisCoverage {
   /** Rules that ran, of the rules the product has. */
@@ -25,6 +33,8 @@ export interface AnalysisCoverage {
   notRun: string[];
   /** Rules turned off, in analyzers that ran. */
   disabledRules: string[];
+  /** Rules skipped because declared required evidence was not available. */
+  evidenceSkipped: EvidenceCoverageSkip[];
   /** For each health dimension: its rules that ran, of its rules. */
   dimensions: Record<MaturityDimension, { run: number; total: number }>;
   /** Every rule ran. */
@@ -40,10 +50,16 @@ const RULE_DIMENSION: ReadonlyMap<string, MaturityDimension> = new Map(
 );
 
 /** Coverage of a run, from the analyzers that ran or failed and the rules that ran. */
-export function coverageOf(run: { analyzers: { run: readonly string[]; failed: ReadonlyArray<{ id: string; error: string }> }; rulesRun: readonly string[] }): AnalysisCoverage {
+export function coverageOf(run: {
+  analyzers: { run: readonly string[]; failed: ReadonlyArray<{ id: string; error: string }> };
+  rulesRun: readonly string[];
+  evidenceSkipped?: readonly EvidenceCoverageSkip[];
+}): AnalysisCoverage {
   const ran = new Set(run.analyzers.run);
   const failed = new Set(run.analyzers.failed.map((f) => f.id));
   const rulesRun = new Set(run.rulesRun);
+  const evidenceSkipped = [...(run.evidenceSkipped ?? [])];
+  const skippedRuleIds = new Set(evidenceSkipped.map((skip) => skip.ruleId));
   const dimensions = Object.fromEntries(HEALTH_DIMENSIONS.map((d) => [d, { run: 0, total: 0 }])) as Record<MaturityDimension, { run: number; total: number }>;
   let total = 0;
   let count = 0;
@@ -56,7 +72,7 @@ export function coverageOf(run: { analyzers: { run: readonly string[]; failed: R
       if (rulesRun.has(rule.id)) {
         count++;
         if (dimension) dimensions[dimension].run++;
-      } else if (ran.has(analyzer.id)) {
+      } else if (ran.has(analyzer.id) && !skippedRuleIds.has(rule.id)) {
         disabledRules.push(rule.id);
       }
     }
@@ -66,6 +82,7 @@ export function coverageOf(run: { analyzers: { run: readonly string[]; failed: R
     failed: run.analyzers.failed.map((f) => ({ id: f.id, error: f.error })),
     notRun: ANALYZER_DEFINITIONS.map((a) => a.id).filter((id) => !ran.has(id) && !failed.has(id)),
     disabledRules: disabledRules.sort(),
+    evidenceSkipped: evidenceSkipped.sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.needId.localeCompare(b.needId)),
     dimensions,
     complete: count === total,
   };
@@ -100,12 +117,16 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
   if (coverage.disabledRules.length > 0) parts.push(`turned off: ${list(coverage.disabledRules)}`);
+  const evidenceSkipped = coverage.evidenceSkipped ?? [];
+  if (evidenceSkipped.length > 0) {
+    parts.push(`required evidence unavailable: ${evidenceSkipped.map((skip) => `${skip.ruleId} (${skip.needId}: ${skip.state.replace('_', ' ')} — ${skip.reason})`).join('; ')}`);
+  }
   return `${parts.join('; ')}.`;
 }
 
-/** Whether anything may be concluded from the absence of findings: not when an analyzer failed. */
+/** Whether silence can be interpreted as a clean result for every rule that was expected to run. */
 export function isConclusive(coverage: AnalysisCoverage): boolean {
-  return coverage.failed.length === 0;
+  return coverage.failed.length === 0 && (coverage.evidenceSkipped ?? []).length === 0;
 }
 
 /** Coverage as every surface reports it (API, CLI --json, MCP): one shape. */
@@ -124,6 +145,8 @@ export interface CoverageReport {
   not_run: string[];
   /** Rules turned off. */
   disabled_rules: string[];
+  /** Rules skipped because required evidence was unavailable. */
+  evidence_skipped: EvidenceCoverageSkip[];
   /** The same, in one sentence. */
   summary: string;
 }
@@ -134,7 +157,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -144,6 +167,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     failed: coverage.failed,
     not_run: coverage.notRun,
     disabled_rules: coverage.disabledRules,
+    evidence_skipped: coverage.evidenceSkipped ?? [],
     summary: describeCoverage(coverage),
   };
 }
