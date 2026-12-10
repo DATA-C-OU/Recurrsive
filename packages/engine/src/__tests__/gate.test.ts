@@ -63,7 +63,8 @@ describe('the gate, with the default rules', () => {
     expect(verdict.warnings.length).toBeGreaterThan(2);
     expect(verdict.open).toBe(run.opportunities.length);
     expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate (at or above "high").`]);
-    expect(verdict.notes).toEqual([]);
+    expect(verdict.notes).toHaveLength(1);
+    expect(verdict.notes[0]).toContain('The gate did not assess');
     // Each hit says what judged it
     const first = verdict.failing[0]!;
     const opportunity = run.opportunities.find((o) => o.id === first.id)!;
@@ -172,7 +173,8 @@ describe('the gate, with the project\'s own rules', () => {
     // The sentence names a threshold only when one judged every hit
     const thresholds = new Set(verdict.failing.map((h) => h.threshold));
     expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate${thresholds.size === 1 ? ` (at or above "${[...thresholds][0]}")` : ''}.`]);
-    expect(verdict.notes).toEqual([]);
+    expect(verdict.notes).toHaveLength(1);
+    expect(verdict.notes[0]).toContain('The gate did not assess');
   });
 
   it('reads YAML as it reads JSON', async () => {
@@ -221,6 +223,7 @@ describe('the gate, with the project\'s own rules', () => {
     }));
     const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
     expect(verdict).toMatchObject({ verdict: 'pass', failing: [], warnings: [] });
-    expect(verdict.notes).toEqual(['The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.']);
+    expect(verdict.notes[0]).toBe('The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.');
+    expect(verdict.notes[1]).toContain('The gate did not assess');
   });
 });
