@@ -11,6 +11,7 @@
  * User-Agent the MCP server sends.
  */
 
+import { execFileSync } from 'node:child_process';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createHmac, randomBytes } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -123,6 +124,18 @@ beforeAll(async () => {
 
   dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-'));
   await cp(FIXTURE, dir, { recursive: true });
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
+    GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
+  };
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
+  execFileSync('git', ['add', '--all'], { cwd: dir });
+  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
   process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
 
   // A local webhook receiver, allowed as an outbound host for this test only
