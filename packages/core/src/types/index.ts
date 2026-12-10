@@ -89,6 +89,9 @@ export {
   type ProjectInfo,
   type Analyzer,
   type AnalyzerMetadata,
+  type EvidenceState,
+  type EvidenceRequirementResult,
+  type RuleExecutionResult,
 } from './analyzers.js';
 
 // Evolution
