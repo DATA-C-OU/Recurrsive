@@ -59,9 +59,9 @@ export interface AnalysisRun {
   opportunities: Opportunity[];
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
   /**
-   * The rules this analysis checked (the analyzers that ran, less disabled
-   * rules). An opportunity of any other rule was not checked, so its absence
-   * says nothing about whether it was fixed.
+   * The rules this analysis actually ran. Disabled rules and rules skipped
+   * for unavailable required evidence are excluded. An opportunity of any
+   * other rule was not checked, so its absence says nothing about whether it was fixed.
    */
   rulesRun: string[];
   /**
