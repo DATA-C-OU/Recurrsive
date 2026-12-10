@@ -116,6 +116,7 @@ describe('the gate, with the default rules', () => {
       }],
     });
     expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).verdict).toBe('pass');
+    expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).notes[0]).toContain('reliability.defect-prone-file');
     // Both reasons are given when both hold
     expect(evaluateGate({ opportunities: run.opportunities, coverage: incomplete }).reasons).toHaveLength(2);
   });
