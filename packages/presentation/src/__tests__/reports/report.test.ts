@@ -45,7 +45,11 @@ describe('the report of an analysis', () => {
     const report = buildReport(input(run, { opportunities }));
     expect(report.health.overall).toBe(scoreFindings(run.findings).overall);
     expect(report.health.level).toBe(maturityLevel(report.health.overall));
-    expect(report.coverage).toMatchObject({ recorded: true, complete: true });
+    expect(report.coverage).toMatchObject({
+      recorded: true,
+      complete: run.coverage.complete,
+      evidence_skipped: run.coverage.evidenceSkipped,
+    });
     expect(report.findings.total).toBe(run.findings.length);
 
     const rankings = rankingOf(opportunities);
@@ -105,7 +109,11 @@ describe('the report of an analysis', () => {
       expect(page, s).toContain(html(s));
     }
     for (const d of report.health.dimensions) {
-      expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      if (d.score === null) {
+        expect(md).toContain(`| ${d.dimension} | not measured | — | — | 0 of ${d.rules.total} |`);
+      } else {
+        expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      }
     }
   });
 
