@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_GATE_RULES, GateRulesSchema, RecurrsiveConfigSchema, type Opportunity, type Severity } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { ruleOf } from '@recurrsive/opportunities';
 import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
 import type { AnalysisRun } from '../index.js';
@@ -101,6 +102,20 @@ describe('the gate, with the default rules', () => {
     // Rules left out on purpose do not fail it: what ran, ran to the end
     const some = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
     expect(evaluateGate({ opportunities: [], coverage: some }).verdict).toBe('pass');
+    // Missing optional evidence is visible, but does not make an otherwise complete gate fail.
+    const allAnalyzers = ANALYZER_DEFINITIONS.map((a) => a.id);
+    const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id));
+    const evidenceGap = coverageOf({
+      analyzers: { run: allAnalyzers, failed: [] },
+      rulesRun: allRules.filter((id) => id !== 'reliability.defect-prone-file'),
+      evidenceSkipped: [{
+        ruleId: 'reliability.defect-prone-file',
+        needId: 'git.history',
+        state: 'unavailable',
+        reason: 'Git history was not collected.',
+      }],
+    });
+    expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).verdict).toBe('pass');
     // Missing optional evidence is visible, but does not make an otherwise complete gate fail.
     const allAnalyzers = ANALYZER_DEFINITIONS.map((a) => a.id);
     const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id));
