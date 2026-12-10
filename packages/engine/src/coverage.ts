@@ -124,7 +124,12 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   return `${parts.join('; ')}.`;
 }
 
-/** Whether silence can be interpreted as a clean result for every rule that was expected to run. */
+/**
+ * Whether a clean absence of findings is conclusive for the checks represented by
+ * this run. Analyzer failures and rules skipped for missing required evidence make
+ * it inconclusive; intentionally left-out analyzers and disabled rules remain
+ * separately visible in coverage.
+ */
 export function isConclusive(coverage: AnalysisCoverage): boolean {
   return coverage.failed.length === 0 && (coverage.evidenceSkipped ?? []).length === 0;
 }
@@ -135,7 +140,7 @@ export interface CoverageReport {
   recorded: boolean;
   /** Every rule ran; null when not recorded. */
   complete: boolean | null;
-  /** No analyzer failed, so the absence of a finding means something; null when not recorded. */
+  /** No analyzer failed and no rule lacked required evidence; null when not recorded. */
   conclusive: boolean | null;
   /** Rules that ran, of the rules the product has; null when not recorded. */
   rules: { run: number; total: number } | null;
