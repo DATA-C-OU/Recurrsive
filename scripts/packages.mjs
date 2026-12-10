@@ -221,6 +221,21 @@ function writeFixture(dir) {
     ].join('\n'),
   );
   writeFileSync(join(dir, 'src', 'tool.py'), ['import subprocess', '', '', 'def run(cmd):', '    return subprocess.call(cmd, shell=True)', ''].join('\n'));
+
+  // The package check expects a complete analysis. Give each generated fixture
+  // the same complete, reproducible Git history so evidence prerequisites run.
+  must('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
+  must('git', ['add', '--all'], { cwd: dir });
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
+    GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
+  };
+  must('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
 }
 
 /** The report one build of the CLI writes for the fixture, without the moment it was written. */
