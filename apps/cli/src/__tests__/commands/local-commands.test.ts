@@ -6,6 +6,7 @@
 
 import { scoreFindings } from '@recurrsive/engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +26,23 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'recurrsive-local-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
+    GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
+  };
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
+  execFileSync('git', ['add', '--all'], { cwd: dir });
+  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
   expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
   await rm(join(dir, 'app.py'));
+  execFileSync('git', ['add', '--all'], { cwd: dir });
+  const secondCommitEnv = { ...gitEnv, GIT_AUTHOR_DATE: '2026-12-09T00:00:00.000Z', GIT_COMMITTER_DATE: '2026-12-09T00:00:00.000Z' };
+  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: remove sample Python file'], { cwd: dir, env: secondCommitEnv });
   expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
 }, 60_000);
 
