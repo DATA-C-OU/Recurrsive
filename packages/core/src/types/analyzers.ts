@@ -116,6 +116,7 @@ export interface AnalyzerConfig {
 // ---------------------------------------------------------------------------
 
 /** Availability of evidence a rule declares that it needs. */
+/** Whether evidence required by a rule was obtained, does not apply, or could not be obtained. */
 export type EvidenceState = 'available' | 'unavailable' | 'not_applicable' | 'failed';
 
 /** The assessed state of one named evidence requirement. */
@@ -168,7 +169,7 @@ export interface AnalysisContext {
    * @param finding - The finding to emit.
    */
   emit: (finding: Finding) => void;
-  /** Record whether a rule ran or was skipped because its required evidence was unavailable. */
+  /** Record whether a rule ran, was deliberately disabled, or was skipped because required evidence was unavailable. */
   recordRuleExecution?: (execution: RuleExecutionResult) => void;
   /**
    * Typed facts extracted from the project snapshot. Rule-based analyzers
