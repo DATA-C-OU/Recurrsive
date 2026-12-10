@@ -423,7 +423,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.knowledge-concentration',
-    needs: ['git.history'],
+    needs: ['git.history.complete-window'],
     title: 'Code only one person changes',
     category: 'developer_experience',
     severity: 'low',
