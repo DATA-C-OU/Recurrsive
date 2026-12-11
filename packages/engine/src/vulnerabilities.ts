@@ -13,8 +13,8 @@
  * a source is anything that answers `lookup`, which is what tests replace.
  */
 
-import { plural, versionBefore } from '@recurrsive/core';
-import type { AdvisoryFact, LockedPackageFact, VulnerabilityLookup } from '@recurrsive/core';
+import { firstVersionOutside, inVersionRanges, plural } from '@recurrsive/core';
+import type { AdvisoryFact, LockedPackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
 export interface AdvisorySource {
@@ -43,34 +43,45 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
- * The version that fixes an advisory for the installed one: the `fixed` that
- * closes the range the installed version is in. An advisory lists, for each
- * line of releases, where the fault came in and where it went out; the fix
- * for 2.x says nothing to someone on 3.x.
+ * The versions of a package an advisory says are affected, as spans. An
+ * advisory lists, for each line of releases, where the fault came in and
+ * where it went out (`introduced`, then `fixed` or `last_affected`); a span
+ * with neither end is still open. Ranges over git commits are not versions.
  */
-function fixedFor(vuln: Json, pkg: LockedPackageFact): string | undefined {
+function rangesOf(vuln: Json, pkg: LockedPackageFact): VersionRange[] {
+  const spans: VersionRange[] = [];
   for (const affected of list(vuln['affected'])) {
     if (!isObject(affected) || !isObject(affected['package'])) continue;
     if (text(affected['package']['ecosystem']) !== ECOSYSTEM[pkg.ecosystem] || text(affected['package']['name']).toLowerCase() !== pkg.name.toLowerCase()) continue;
     for (const range of list(affected['ranges'])) {
       if (!isObject(range) || text(range['type']) === 'GIT') continue;
-      let introduced: string | undefined;
+      let open: string | undefined;
       for (const event of list(range['events'])) {
         if (!isObject(event)) continue;
-        if (typeof event['introduced'] === 'string') introduced = event['introduced'];
-        const fixed = text(event['fixed']);
-        if (fixed && introduced !== undefined && !versionBefore(pkg.version, introduced) && versionBefore(pkg.version, fixed)) return fixed;
+        if (typeof event['introduced'] === 'string') {
+          if (open !== undefined) spans.push({ introduced: open });
+          open = event['introduced'];
+        } else if (open !== undefined && typeof event['fixed'] === 'string') {
+          spans.push({ introduced: open, fixed: event['fixed'] });
+          open = undefined;
+        } else if (open !== undefined && typeof event['last_affected'] === 'string') {
+          spans.push({ introduced: open, lastAffected: event['last_affected'] });
+          open = undefined;
+        }
       }
+      if (open !== undefined) spans.push({ introduced: open });
     }
   }
-  return undefined;
+  return spans;
 }
 
 /** An advisory of the database as a fact about one installed package version. */
 function advisoryOf(vuln: Json, pkg: LockedPackageFact): AdvisoryFact {
   const id = text(vuln['id']);
   const severity = isObject(vuln['database_specific']) ? SEVERITY[text(vuln['database_specific']['severity']).toUpperCase()] : undefined;
-  const fixedIn = fixedFor(vuln, pkg);
+  const ranges = rangesOf(vuln, pkg);
+  // the fix of the line of releases installed: the fix for 2.x says nothing to someone on 3.x
+  const fixedIn = ranges.find((r) => r.fixed !== undefined && inVersionRanges(pkg.version, [r]))?.fixed;
   // the summary, or the first sentence of the details when the advisory has none
   const summary = text(vuln['summary']) || text(vuln['details']).split(/(?<=\.)\s|\n/)[0]!.slice(0, 200) || 'No summary given';
   return {
@@ -80,6 +91,7 @@ function advisoryOf(vuln: Json, pkg: LockedPackageFact): AdvisoryFact {
     summary: summary.trim().replace(/\.$/, ''),
     ...(severity ? { severity } : {}),
     ...(fixedIn ? { fixedIn } : {}),
+    ...(ranges.length > 0 ? { ranges } : {}),
     url: `https://osv.dev/vulnerability/${encodeURIComponent(id)}`,
   };
 }
@@ -105,6 +117,7 @@ export function withoutDuplicates(advisories: readonly AdvisoryFact[]): Advisory
       ...first,
       aliases: [...new Set([...first.aliases, second.id, ...second.aliases])].filter((name) => name !== first.id).sort(),
       ...(first.fixedIn ?? second.fixedIn ? { fixedIn: first.fixedIn ?? second.fixedIn } : {}),
+      ...(first.ranges ?? second.ranges ? { ranges: first.ranges ?? second.ranges } : {}),
     };
   }
   return kept;
@@ -176,6 +189,50 @@ export function osvSource(request: typeof fetch = fetch): AdvisorySource {
   };
 }
 
+/** How one package version is named, in the lookup and by the rule that reads it. */
+const keyOf = (p: { ecosystem: string; package?: string; name?: string; version: string }): string => `${p.ecosystem}:${p.package ?? p.name}@${p.version}`;
+
+/** Times a named fix that has vulnerabilities of its own is followed to the next one. */
+const REMEDY_ROUNDS = 3;
+
+/**
+ * The version to go to, for each vulnerable package version: the first that
+ * lies outside what every one of its advisories says is affected. The
+ * advisories of the installed version say nothing of faults that came in
+ * later, so the version found is asked about too; when it has advisories of
+ * its own they join the set and the search goes on, a few times. What is
+ * left after that is named with `clean: false`: it fixes these, and is not
+ * free of others.
+ */
+async function remediesOf(advisories: readonly AdvisoryFact[], source: AdvisorySource): Promise<NonNullable<VulnerabilityLookup['remedies']>> {
+  const remedies: NonNullable<VulnerabilityLookup['remedies']> = {};
+  let open = new Map<string, AdvisoryFact[]>();
+  for (const advisory of advisories) open.set(keyOf(advisory), [...(open.get(keyOf(advisory)) ?? []), advisory]);
+  for (let round = 0; open.size > 0; round++) {
+    const candidates = [...open].flatMap(([key, known]) => {
+      const installed = known[0]!;
+      const version = known.every((a) => a.ranges !== undefined) ? firstVersionOutside(installed.version, known.map((a) => a.ranges ?? [])) : undefined;
+      return version === undefined ? [] : [{ key, known, asked: { ecosystem: installed.ecosystem, name: installed.package, version, lockfile: '' } }];
+    });
+    if (candidates.length === 0) break;
+    if (round === REMEDY_ROUNDS) {
+      for (const c of candidates) remedies[c.key] = { version: c.asked.version, clean: false };
+      break;
+    }
+    const found = withoutDuplicates(await source.lookup(candidates.map((c) => c.asked)));
+    const next = new Map<string, AdvisoryFact[]>();
+    for (const c of candidates) {
+      const own = found.filter((a) => keyOf(a) === keyOf(c.asked));
+      if (own.length === 0) remedies[c.key] = { version: c.asked.version, clean: true };
+      // an advisory of the version that does not say the version is affected cannot move the search on
+      else if (own.some((a) => a.ranges === undefined || !inVersionRanges(c.asked.version, a.ranges))) remedies[c.key] = { version: c.asked.version, clean: false };
+      else next.set(c.key, [...c.known, ...own]);
+    }
+    open = next;
+  }
+  return remedies;
+}
+
 /** The scopes a project's `.npmrc` files send to a registry of their own: `@acme:registry=https://npm.acme.example/`. */
 export function privateScopes(npmrcs: readonly string[]): Set<string> {
   const scopes = new Set<string>();
@@ -209,7 +266,12 @@ export async function lookupVulnerabilities(locked: readonly LockedPackageFact[]
   if (asked.length === 0) return { ...base, advisories: [] };
   try {
     const advisories = withoutDuplicates(await source.lookup(asked));
-    return { ...base, advisories: [...advisories].sort((a, b) => a.package.localeCompare(b.package) || a.version.localeCompare(b.version) || a.id.localeCompare(b.id)) };
+    const remedies = await remediesOf(advisories, source);
+    return {
+      ...base,
+      advisories: [...advisories].sort((a, b) => a.package.localeCompare(b.package) || a.version.localeCompare(b.version) || a.id.localeCompare(b.id)),
+      ...(Object.keys(remedies).length > 0 ? { remedies: Object.fromEntries(Object.entries(remedies).sort(([a], [b]) => a.localeCompare(b))) } : {}),
+    };
   } catch (err) {
     return { ...base, failed: err instanceof Error ? err.message : String(err), advisories: [] };
   }

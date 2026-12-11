@@ -70,27 +70,59 @@ describe('a rule that reads evidence gathered only when asked for', () => {
   });
 
   it('matches a Python package by the name the index compares, and steps down what the product does not import', () => {
-    const advisory = { id: 'GHSA-aaaa', aliases: [], ecosystem: 'pypi' as const, package: 'ruamel-yaml', version: '0.17.0', summary: 'Arbitrary code execution on load', severity: 'critical' as const, fixedIn: '0.17.5', url: 'https://osv.dev/vulnerability/GHSA-aaaa' };
+    const advisory = { id: 'GHSA-aaaa', aliases: [], ecosystem: 'pypi' as const, package: 'ruamel-yaml', version: '0.17.0', summary: 'Arbitrary code execution on load', severity: 'critical' as const, fixedIn: '0.17.5', ranges: [{ introduced: '0', fixed: '0.17.5' }], url: 'https://osv.dev/vulnerability/GHSA-aaaa' };
     const base = {
-      vulnerabilities: lookup([advisory]),
+      vulnerabilities: { ...lookup([advisory]), remedies: { 'pypi:ruamel-yaml@0.17.0': { version: '0.17.5', clean: true } } },
       lockedPackages: [{ ecosystem: 'pypi' as const, name: 'ruamel-yaml', version: '0.17.0', lockfile: 'poetry.lock', line: 40 }],
       packages: [{
         manifest: 'pyproject.toml', dir: '', ecosystem: 'pypi' as const, private: true, dependencies: { 'ruamel.yaml': '^0.17' }, devDependencies: {}, peerDependencies: {},
         dependencyLines: { 'ruamel.yaml': 12 }, scripts: {}, isWorkspaceRoot: false,
       }],
     };
-    const imported = (path: string) => ({ file: path, specifier: 'ruamel.yaml', kind: 'package' as const, packageName: 'ruamel_yaml', typeOnly: false, dynamic: false, loc: { file: path, line: 3 } });
+    const imported = (path: string) => ({ file: path, specifier: 'ruamel.yaml', kind: 'package' as const, packageName: 'ruamel_yaml', typeOnly: false, dynamic: false, loc: { file: path, line: 3, column: 1 } });
     const py = (path: string, role: 'source' | 'test') => ({ ...file(path, role), language: 'python' as const });
 
     const [declared] = rule.check(facts(base), new FactIndex(facts(base)));
     expect(declared).toMatchObject({ severity: 'high', locations: [{ file: 'pyproject.toml', line: 12 }], data: { reach: 'declared', fixed_in: '0.17.5' } });
-    expect(declared!.message).toBe('`ruamel-yaml` 0.17.0 has 1 known vulnerability: GHSA-aaaa (critical): Arbitrary code execution on load. Version 0.17.5 fixes it. Here, it is declared, and no file imports it.');
+    expect(declared!.message).toBe('`ruamel-yaml` 0.17.0 has 1 known vulnerability: GHSA-aaaa (critical): Arbitrary code execution on load. Version 0.17.5 is the first that fixes it. Here, it is declared, and no file imports it.');
 
     const inTests = facts({ ...base, files: [py('tests/test_load.py', 'test')], imports: [imported('tests/test_load.py')] });
     expect(rule.check(inTests, new FactIndex(inTests))[0]).toMatchObject({ severity: 'high', data: { reach: 'tests' } });
 
     const inProduct = facts({ ...base, files: [py('app/load.py', 'source')], imports: [imported('app/load.py')] });
-    expect(rule.check(inProduct, new FactIndex(inProduct))[0]).toMatchObject({ severity: 'critical', locations: [{ file: 'app/load.py', line: 3 }], data: { reach: 'product' } });
+    // the finding points at where the version is set, whoever imports the package, and lists the product files that do
+    expect(rule.check(inProduct, new FactIndex(inProduct))[0]).toMatchObject({ severity: 'critical', locations: [{ file: 'pyproject.toml', line: 12 }], data: { reach: 'product', imported_in: ['app/load.py'] } });
+
+    // a version that fixes these and is not free of others is said to be so; where no one version fixes all, the one that fixes the most
+    const notClean = facts({ ...base, vulnerabilities: { ...lookup([advisory]), remedies: { 'pypi:ruamel-yaml@0.17.0': { version: '0.17.5', clean: false } } } });
+    expect(rule.check(notClean, new FactIndex(notClean))[0]!.message).toContain('Version 0.17.5 fixes it, and has known vulnerabilities of its own: no version free of them was found.');
+    const second = { ...advisory, id: 'GHSA-bbbb', summary: 'Denial of service', severity: 'low' as const, fixedIn: undefined, ranges: [{ introduced: '0' }] };
+    const partly = facts({ ...base, vulnerabilities: lookup([advisory, second]) });
+    expect(rule.check(partly, new FactIndex(partly))[0]!.message).toContain('Version 0.17.5 fixes 1 of them; no fix is named for the other.');
+  });
+
+  it('counts only the part of a repository whose lockfile installs the vulnerable version', () => {
+    const advisory = { id: 'GHSA-cccc', aliases: [], ecosystem: 'npm' as const, package: 'lodash', version: '4.17.20', summary: 'Command injection', severity: 'high' as const, ranges: [{ introduced: '0', fixed: '4.17.21' }], url: 'https://osv.dev/vulnerability/GHSA-cccc' };
+    const manifest = (dir: string) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, dependencies: { lodash: '^4.17.20' }, devDependencies: {}, peerDependencies: {},
+      dependencyLines: { lodash: 5 }, scripts: {}, isWorkspaceRoot: false, lockfile: `${dir}/package-lock.json`,
+    });
+    const imported = (path: string) => ({ file: path, specifier: 'lodash', kind: 'package' as const, packageName: 'lodash', typeOnly: false, dynamic: false, loc: { file: path, line: 1, column: 1 } });
+    const f = facts({
+      vulnerabilities: { ...lookup([advisory]), remedies: { 'npm:lodash@4.17.20': { version: '4.17.21', clean: true } } },
+      // two workspaces, each with its own lockfile: the old one installs the vulnerable version and only a test of it imports the package
+      lockedPackages: [
+        { ecosystem: 'npm' as const, name: 'lodash', version: '4.17.20', lockfile: 'old/package-lock.json', line: 30 },
+        { ecosystem: 'npm' as const, name: 'lodash', version: '4.17.21', lockfile: 'new/package-lock.json', line: 30 },
+      ],
+      packages: [manifest('old'), manifest('new')],
+      files: [file('new/src/index.ts', 'source', 'new'), file('old/test/index.test.ts', 'test', 'old')],
+      imports: [imported('new/src/index.ts'), imported('old/test/index.test.ts')],
+    });
+    const [hit, ...others] = rule.check(f, new FactIndex(f));
+    expect(others).toEqual([]);
+    expect(hit).toMatchObject({ severity: 'medium', locations: [{ file: 'old/package.json', line: 5 }], data: { reach: 'tests' } });
+    expect(hit!.data).not.toHaveProperty('imported_in');
   });
 });
 

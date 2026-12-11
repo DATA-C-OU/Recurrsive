@@ -3,7 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
-import { plural, versionBefore } from '@recurrsive/core';
+import { inVersionRanges, plural, versionBefore } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { dependencyLoc, fileLoc, perFile, SERVER_FRAMEWORKS, wholeFile } from './framework.js';
@@ -73,39 +73,59 @@ const STEP_DOWN: Record<Severity, Severity> = { critical: 'high', high: 'medium'
 const BY_SEVERITY: Severity[] = ['info', 'low', 'medium', 'high', 'critical'];
 /** How many advisories a finding spells out; the rest are counted. */
 const ADVISORIES_NAMED = 2;
+/** How many of the product files that import a vulnerable package a finding lists. */
+const IMPORTERS_LISTED = 10;
 /** A Python distribution's name as the index compares names (PEP 503). */
 const pythonName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
 
 type Reach = 'product' | 'tests' | 'declared' | 'transitive';
 
-/** How a project reaches an installed package: where it imports it, where it declares it, where the lockfile pins it. */
+/**
+ * How a project reaches an installed package version, and where the version
+ * is set. Only the part of the repository whose lockfile pins this version
+ * counts: in a repository with two lockfiles, the workspace that installs
+ * another version of the package neither reaches this one nor has it to fix.
+ */
 function reachOf(facts: ProjectFacts, ix: FactIndex, { ecosystem, package: name, version }: AdvisoryFact) {
   const named = (other: string): boolean => (ecosystem === 'pypi' ? pythonName(other) === pythonName(name) : other === name);
-  const imports = facts.imports.filter((i) => i.packageName !== undefined && named(i.packageName));
-  const inProduct = imports.filter((i) => ix.isProduct(i.file));
-  const declaring = facts.packages.filter((p) => p.ecosystem === ecosystem && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named));
-  const productFiles = new Set(inProduct.map((i) => i.file)).size;
-  const [reach, said]: [Reach, string] = productFiles > 0 ? ['product', `the product imports it in ${plural(productFiles, 'file')}`]
+  const pins = facts.lockedPackages.filter((l) => l.ecosystem === ecosystem && l.name === name && l.version === version);
+  const lockfiles = new Set(pins.map((l) => l.lockfile));
+  const governed = (p: PackageFact | undefined): boolean => p?.lockfile === undefined || lockfiles.has(p.lockfile);
+  const imports = facts.imports.filter((i) => i.packageName !== undefined && named(i.packageName) && governed(ix.packageOf(i.file)));
+  const productFiles = [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
+  const declaring = facts.packages.filter((p) => p.ecosystem === ecosystem && governed(p) && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named));
+  const [reach, said]: [Reach, string] = productFiles.length > 0 ? ['product', `the product imports it in ${plural(productFiles.length, 'file')}`]
     : imports.length > 0 ? ['tests', 'only tests and tooling import it']
       : declaring.length > 0 ? ['declared', 'it is declared, and no file imports it']
         : ['transitive', 'it is installed for another package: nothing here declares or imports it'];
-
-  // where to look: the product's imports of it (one for each file), else where it is declared, else where the lockfile pins it
-  const seen = new Set<string>();
-  const importSites = inProduct.filter((i) => !seen.has(i.file) && seen.add(i.file)).slice(0, 6).map((i) => i.loc);
-  const locations = importSites.length > 0 ? importSites
-    : declaring.length > 0 ? declaring.map((p) => dependencyLoc(p, Object.keys({ ...p.dependencies, ...p.devDependencies }).find(named)!))
-      : facts.lockedPackages.filter((l) => l.ecosystem === ecosystem && l.name === name && l.version === version).map((l) => fileLoc(l.lockfile, l.line ?? 1));
-  return { reach, said, locations };
+  // where the version is set, which is where it is fixed: each manifest that declares it, else the lockfile's entry
+  const locations = declaring.length > 0
+    ? declaring.map((p) => dependencyLoc(p, Object.keys({ ...p.dependencies, ...p.devDependencies }).find(named)!))
+    : pins.map((l) => fileLoc(l.lockfile, l.line ?? 1));
+  return { reach, said, locations, productFiles };
 }
 
-/** What fixes a package version's advisories: the newest of the versions they name, and how many of them it closes. */
-function fixOf(advisories: readonly AdvisoryFact[]): { newest?: string; sentence: string } {
-  const fixes = advisories.flatMap((a) => (a.fixedIn ? [a.fixedIn] : []));
-  const newest = fixes.reduce<string | undefined>((latest, v) => (latest === undefined || versionBefore(latest, v) ? v : latest), undefined);
-  if (newest === undefined) return { sentence: `No version that fixes ${advisories.length === 1 ? 'it' : 'them'} is named.` };
-  if (fixes.length === advisories.length) return { newest, sentence: `Version ${newest} fixes ${advisories.length === 1 ? 'it' : 'all of them'}.` };
-  return { newest, sentence: `Version ${newest} fixes ${fixes.length} of them; no fix is named for the ${advisories.length - fixes.length === 1 ? 'other' : 'others'}.` };
+/**
+ * What to go to, in a sentence: the version the lookup found to fix every
+ * advisory of the installed one (and asked the database about), or, when no
+ * single version does, the one the advisories name that fixes the most.
+ */
+function fixOf(advisories: readonly AdvisoryFact[], installed: string, remedy: { version: string; clean: boolean } | undefined): { version?: string; sentence: string } {
+  const it = advisories.length === 1;
+  if (remedy) {
+    return {
+      version: remedy.version,
+      sentence: remedy.clean
+        ? `Version ${remedy.version} is the first that fixes ${it ? 'it' : 'all of them'}.`
+        : `Version ${remedy.version} fixes ${it ? 'it' : 'all of them'}, and has known vulnerabilities of its own: no version free of them was found.`,
+    };
+  }
+  const later = [...new Set(advisories.flatMap((a) => (a.ranges ?? []).flatMap((r) => (r.fixed ? [r.fixed] : []))))].filter((v) => versionBefore(installed, v));
+  const fixedBy = (v: string): number => advisories.filter((a) => a.ranges !== undefined && !inVersionRanges(v, a.ranges)).length;
+  const best = later.reduce<string | undefined>((most, v) => (most === undefined || fixedBy(v) > fixedBy(most) || (fixedBy(v) === fixedBy(most) && versionBefore(most, v)) ? v : most), undefined);
+  if (best === undefined || fixedBy(best) === 0) return { sentence: `No version that fixes ${it ? 'it' : 'them'} is named.` };
+  const left = advisories.length - fixedBy(best);
+  return { version: best, sentence: `Version ${best} fixes ${fixedBy(best)} of them; no fix is named for the ${left === 1 ? 'other' : `other ${left}`}.` };
 }
 
 /**
@@ -121,11 +141,11 @@ function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
   }
   return [...installed].flatMap(([key, advisories]): RuleHit[] => {
     const { ecosystem, package: name, version } = advisories[0]!;
-    const { reach, said, locations } = reachOf(facts, ix, advisories[0]!);
+    const { reach, said, locations, productFiles } = reachOf(facts, ix, advisories[0]!);
     if (locations.length === 0) return [];
     // an advisory that states no severity is taken as medium, the rule's own
     const worst = advisories.map((a) => a.severity ?? 'medium').sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a))[0]!;
-    const fix = fixOf(advisories);
+    const fix = fixOf(advisories, version, facts.vulnerabilities?.remedies?.[key]);
     const spelt = advisories.slice(0, ADVISORIES_NAMED).map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}: ${a.summary}`).join('; ');
     const more = advisories.length > ADVISORIES_NAMED ? `; and ${advisories.length - ADVISORIES_NAMED} more` : '';
     return [{
@@ -135,7 +155,8 @@ function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
       severity: reach === 'product' ? worst : STEP_DOWN[worst],
       problems: 1, // one package to upgrade, however many advisories it closes
       data: {
-        package: name, version, ecosystem, reach, ...(fix.newest ? { fixed_in: fix.newest } : {}),
+        package: name, version, ecosystem, reach, ...(fix.version ? { fixed_in: fix.version } : {}),
+        ...(productFiles.length > 0 ? { imported_in: productFiles.slice(0, IMPORTERS_LISTED) } : {}),
         advisories: advisories.map((a) => ({ id: a.id, aliases: a.aliases, ...(a.severity ? { severity: a.severity } : {}), ...(a.fixedIn ? { fixed_in: a.fixedIn } : {}), url: a.url })),
       },
     }];
@@ -150,10 +171,11 @@ export const dependencyRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.95,
-    basis: 'An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, and is one step less severe than its advisory when the product does not',
+    basis: 'An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, and is one step less severe than its advisory when the product does not',
     rationale: 'A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.',
-    fix: 'Upgrade to the version that fixes it (the finding names it when the advisory does) and run the tests. For a package installed for another one, upgrade the package that brings it in, or set the fixed version with the package manager\'s override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.',
-    effort: { baseHours: 0.25, perOccurrenceHours: 0.5 },
+    fix: 'Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the package that brings it in, or set the fixed version with the package manager\'s override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.',
+    // one occurrence is one place a version is set. Most are transitive and move together when the package that brings them in is upgraded; an upgrade across a major version takes longer than this says
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => knownVulnerabilities(facts, ix),
   },
   {

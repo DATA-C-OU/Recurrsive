@@ -33,7 +33,7 @@ const osv = (async (input: string | URL | Request, init?: RequestInit) => {
   if (url.endsWith('/v1/querybatch')) {
     const queries = (JSON.parse(String(init?.body)) as { queries: Array<{ package: { name: string }; version: string }> }).queries;
     asked.push(...queries.map((q) => ({ name: q.package.name, version: q.version })));
-    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
+    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' && q.version === '4.17.20' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
   }
   return Response.json(ADVISORY);
 }) as typeof fetch;
@@ -80,12 +80,13 @@ describe('recurrsive analyze --vulnerabilities', () => {
   it('asks about what the lockfile installs, less the names the project keeps to itself, and reports what is found', async () => {
     const run = await runCli(dir, 'analyze', dir, '--vulnerabilities');
     expect(run.exitCode, run.output.slice(-400)).toBe(0);
-    expect(asked).toEqual([{ name: 'lodash', version: '4.17.20' }, { name: 'ms', version: '2.1.3' }]);
+    // what the lockfile installs, then the version about to be named as the fix
+    expect(asked).toEqual([{ name: 'lodash', version: '4.17.20' }, { name: 'ms', version: '2.1.3' }, { name: 'lodash', version: '4.17.21' }]);
     expect(run.output).toMatch(/Asked: +osv\.dev was asked about 2 installed package versions: 1 has known vulnerabilities\. 1 more was not sent: its name is under a scope the project keeps on a registry of its own\./);
     const [found, ...others] = known(await findings());
     expect(others).toEqual([]);
-    expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'src/index.ts', start_line: 1 }] });
-    expect(found!.description).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 fixes it. Here, the product imports it in 1 file.');
+    expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'package.json', start_line: 6 }] });
+    expect(found!.description).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes it. Here, the product imports it in 1 file.');
     // the report of the analysis says what was asked, with what ran
     const report = await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf8');
     expect(report).toMatch(/All \d+ rules ran\. osv\.dev was asked about 2 installed package versions/);
@@ -98,7 +99,7 @@ describe('recurrsive analyze --vulnerabilities', () => {
     try {
       const run = await runCli(dir, 'analyze', dir);
       expect(run.exitCode, run.output.slice(-400)).toBe(0);
-      expect(asked.map((a) => a.name)).toEqual(['lodash', 'ms']);
+      expect(asked.map((a) => a.name)).toEqual(['lodash', 'ms', 'lodash']);
       expect(run.output).toMatch(/Asked: +osv\.dev was asked about 2 installed package versions/);
     } finally {
       await rm(join(dir, '.recurrsive', 'config.json'));

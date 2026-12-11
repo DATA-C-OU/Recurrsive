@@ -4,6 +4,8 @@
  * Words around numbers, said the same way on every surface.
  */
 
+import type { VersionRange } from '../types/facts.js';
+
 /**
  * A count with its noun: "1 finding", "3 findings", "1 opportunity",
  * "2 opportunities". Every count a person reads goes through it, so none says
@@ -20,7 +22,7 @@ function versionParts(version: string): [number[], string] {
 }
 
 /** What follows a version's numbers marks a release before it: semver's `-rc.1`, Python's `rc1`, `a2`, `b1`, `.dev3`. A build tag (`+build`) or a post-release does not. */
-const isPreRelease = (rest: string): boolean => /^(-|\.?(a|b|c|rc|alpha|beta|pre|preview|dev)\d*(\b|$))/i.test(rest);
+const preReleaseTag = (rest: string): boolean => /^(-|\.?(a|b|c|rc|alpha|beta|pre|preview|dev)\d*(\b|$))/i.test(rest);
 
 /**
  * Whether version `a` comes before `b`: by their numbers, and for the same
@@ -33,7 +35,31 @@ export function versionBefore(a: string, b: string): boolean {
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
   }
-  const [preA, preB] = [isPreRelease(restA), isPreRelease(restB)];
+  const [preA, preB] = [preReleaseTag(restA), preReleaseTag(restB)];
   if (preA !== preB) return preA;
   return preA && restA.localeCompare(restB, 'en', { numeric: true }) < 0;
+}
+
+/** Whether a version is a pre-release (`4.0.0-rc.1`, `15.0.0-canary.56`, `2.0rc1`): one that comes before the release it leads to. */
+export function isPreRelease(version: string): boolean {
+  return preReleaseTag(versionParts(version)[1]);
+}
+
+/** Whether a version lies in any of the ranges. */
+export function inVersionRanges(version: string, ranges: readonly VersionRange[]): boolean {
+  return ranges.some((r) => !versionBefore(version, r.introduced)
+    && (r.fixed !== undefined ? versionBefore(version, r.fixed) : r.lastAffected === undefined || !versionBefore(r.lastAffected, version)));
+}
+
+/**
+ * The first version after `installed` that lies outside every one of the
+ * range sets, among the versions the ranges name as where a span ends: a
+ * release before a pre-release. Undefined when none does.
+ */
+export function firstVersionOutside(installed: string, rangeSets: ReadonlyArray<readonly VersionRange[]>): string | undefined {
+  const later = [...new Set(rangeSets.flatMap((ranges) => ranges.flatMap((r) => (r.fixed ? [r.fixed] : []))))]
+    .filter((v) => versionBefore(installed, v))
+    .sort((a, b) => (versionBefore(a, b) ? -1 : versionBefore(b, a) ? 1 : 0));
+  const clear = later.filter((v) => rangeSets.every((ranges) => !inVersionRanges(v, ranges)));
+  return clear.find((v) => !isPreRelease(v)) ?? clear[0];
 }

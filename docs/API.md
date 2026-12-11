@@ -271,8 +271,12 @@ What is sent is those names and versions, never a name under a scope the
 project's `.npmrc` keeps on a registry of its own. The rule
 `dependency.known-vulnerability` reports each vulnerable version (in a
 finding's `metadata.data`: `package`, `version`, `ecosystem`, `reach` (`product`,
-`tests`, `declared` or `transitive`), `fixed_in` and `advisories` with each
-one's `id`, `aliases`, `severity`, `fixed_in` and `url`). `GET /api/v1/rules`
+`tests`, `declared` or `transitive`), `imported_in` (the product files that
+import it, ten at most), `fixed_in` (the first version outside every
+advisory's affected ranges, which the database was asked about as well) and
+`advisories` with each one's `id`, `aliases`, `severity`, `fixed_in` and
+`url`). Its location is the line that sets the version: the manifest's
+declaration, or the lockfile's entry for a package nothing declares. `GET /api/v1/rules`
 marks such a rule `when_asked: true`. A lookup that does not complete is in
 `coverage.evidence_skipped` with `state: "failed"`, and the gate fails with
 "The analysis is incomplete".

@@ -67,9 +67,10 @@ describe('asking osv.dev', () => {
     ]);
     // two installed versions name the same advisory: it is read once
     expect(requests.filter((r) => r.url.includes('/v1/vulns/')).map((r) => r.url)).toEqual([`https://api.osv.dev/v1/vulns/${LODASH.id}`]);
+    const ranges = [{ introduced: '0', fixed: '4.17.21' }];
     expect(found).toEqual([
-      { id: LODASH.id, aliases: ['CVE-2021-23337'], ecosystem: 'npm', package: 'lodash', version: '4.17.20', summary: 'Command Injection in lodash', severity: 'high', fixedIn: '4.17.21', url: `https://osv.dev/vulnerability/${LODASH.id}` },
-      { id: LODASH.id, aliases: ['CVE-2021-23337'], ecosystem: 'npm', package: 'lodash', version: '4.17.19', summary: 'Command Injection in lodash', severity: 'high', fixedIn: '4.17.21', url: `https://osv.dev/vulnerability/${LODASH.id}` },
+      { id: LODASH.id, aliases: ['CVE-2021-23337'], ecosystem: 'npm', package: 'lodash', version: '4.17.20', summary: 'Command Injection in lodash', severity: 'high', fixedIn: '4.17.21', ranges, url: `https://osv.dev/vulnerability/${LODASH.id}` },
+      { id: LODASH.id, aliases: ['CVE-2021-23337'], ecosystem: 'npm', package: 'lodash', version: '4.17.19', summary: 'Command Injection in lodash', severity: 'high', fixedIn: '4.17.21', ranges, url: `https://osv.dev/vulnerability/${LODASH.id}` },
     ]);
   });
 
@@ -91,6 +92,8 @@ describe('asking osv.dev', () => {
     const { request } = osv({ [twoLines.id]: twoLines }, () => ({ ids: [twoLines.id] }));
     const found = await osvSource(request).lookup([locked('web', '2.3.0'), locked('web', '3.1.0'), locked('web', '4.2.0')]);
     expect(found.map((a) => a.fixedIn)).toEqual(['2.4.1', '3.2.5', undefined]);
+    // what it says is affected, as spans: the commit range is not versions, and the last line of releases is still open
+    expect(found[0]!.ranges).toEqual([{ introduced: '2.0.0', fixed: '2.4.1' }, { introduced: '3.0.0', fixed: '3.2.5' }, { introduced: '4.0.0' }]);
     // no severity stated, no summary: the first sentence of the details stands in, and no severity is made up
     expect(found[0]).toMatchObject({ summary: 'A crafted request reads memory' });
     expect(found[0]).not.toHaveProperty('severity');
@@ -162,6 +165,61 @@ describe('what is sent', () => {
   });
 });
 
+describe('the version to go to', () => {
+  /** A source that knows these advisories, and answers for a version only what affects it, as the database does. */
+  const knowing = (known: AdvisoryFact[]): AdvisorySource & { asked: string[] } => {
+    const asked: string[] = [];
+    return {
+      name: 'stub', asked,
+      lookup: async (packages) => {
+        asked.push(...packages.map((p) => `${p.name}@${p.version}`));
+        return packages.flatMap((p) => known
+          .filter((a) => a.package === p.name && (a.ranges ?? []).some((r) => !before(p.version, r.introduced) && (r.fixed === undefined || before(p.version, r.fixed))))
+          .map((a) => ({ ...a, version: p.version })));
+      },
+    };
+  };
+  const before = (a: string, b: string): boolean => a.localeCompare(b, 'en', { numeric: true }) < 0;
+
+  it('is the first outside what every advisory says is affected, not the newest any of them names', async () => {
+    const source = knowing([
+      advisory({ id: 'A-1', package: 'web', version: '', ranges: [{ introduced: '0', fixed: '2.4.1' }] }),
+      advisory({ id: 'A-2', package: 'web', version: '', ranges: [{ introduced: '2.0.0', fixed: '2.4.3' }, { introduced: '3.0.0', fixed: '3.2.5' }] }),
+    ]);
+    const lookup = await lookupVulnerabilities([locked('web', '2.3.0')], source);
+    expect(lookup.advisories.map((a) => a.id)).toEqual(['A-1', 'A-2']);
+    expect(lookup.remedies).toEqual({ 'npm:web@2.3.0': { version: '2.4.3', clean: true } });
+    // the version found is asked about too
+    expect(source.asked).toEqual(['web@2.3.0', 'web@2.4.3']);
+  });
+
+  it('moves on when the version that fixes these has a vulnerability of its own', async () => {
+    const source = knowing([
+      advisory({ id: 'A-1', package: 'web', version: '', ranges: [{ introduced: '0', fixed: '2.4.1' }] }),
+      // came in with the fix of the first: the installed version never had it
+      advisory({ id: 'A-9', package: 'web', version: '', ranges: [{ introduced: '2.4.1', fixed: '2.5.0' }] }),
+    ]);
+    const lookup = await lookupVulnerabilities([locked('web', '2.3.0')], source);
+    expect(lookup.advisories.map((a) => a.id)).toEqual(['A-1']);
+    expect(lookup.remedies).toEqual({ 'npm:web@2.3.0': { version: '2.5.0', clean: true } });
+    expect(source.asked).toEqual(['web@2.3.0', 'web@2.4.1', 'web@2.5.0']);
+  });
+
+  it('says a version is not free of others when none free of them is found, and names none where no advisory names a fix', async () => {
+    // every fix brings the next fault: after a few versions the search stops and says so
+    const chain = Array.from({ length: 8 }, (_, n) => advisory({ id: `A-${n}`, package: 'web', version: '', ranges: [{ introduced: n === 0 ? '0' : `1.${n}.0`, fixed: `1.${n + 1}.0` }] }));
+    const source = knowing([...chain, advisory({ id: 'B-1', package: 'old', version: '', ranges: [{ introduced: '0' }] })]);
+    const lookup = await lookupVulnerabilities([locked('web', '1.0.5'), locked('old', '0.9.0')], source);
+    expect(lookup.remedies).toEqual({ 'npm:web@1.0.5': { version: '1.4.0', clean: false } });
+    expect(source.asked.filter((a) => a.startsWith('old@'))).toEqual(['old@0.9.0']);
+  });
+
+  it('names no version for an advisory that lists its versions one by one: nothing can be said of the others', async () => {
+    const source: AdvisorySource = { name: 'stub', lookup: async (packages) => packages.filter((p) => p.version === '1.0.0').map((p) => advisory({ id: 'A-1', package: p.name, version: p.version, fixedIn: '1.0.1' })) };
+    expect((await lookupVulnerabilities([locked('web', '1.0.0')], source)).remedies).toBeUndefined();
+  });
+});
+
 describe('in an analysis', () => {
   let root: string;
   const optIn = allRules().filter(isOptIn).length;
@@ -209,39 +267,46 @@ describe('in an analysis', () => {
 
   it('reports each vulnerable version where the project reaches it, without the names it keeps to itself', async () => {
     const asked: string[] = [];
+    const known = [
+      advisory({ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], package: 'lodash', version: '4.17.20', severity: 'high', fixedIn: '4.17.21', ranges: [{ introduced: '0', fixed: '4.17.21' }], summary: 'Command Injection in lodash' }),
+      advisory({ id: 'GHSA-29mw-wpgm-hmr9', package: 'lodash', version: '4.17.20', severity: 'medium', fixedIn: '4.17.21', ranges: [{ introduced: '4.0.0', fixed: '4.17.21' }], summary: 'Regular Expression Denial of Service' }),
+      advisory({ id: 'GHSA-r628-mhmh-qjhw', package: 'tar', version: '6.1.0', severity: 'high', fixedIn: '6.1.2', ranges: [{ introduced: '6.0.0', fixed: '6.1.2' }], summary: 'Arbitrary file creation' }),
+      advisory({ id: 'GHSA-vvvv-tttt-eeee', package: 'vitest', version: '1.0.0', severity: 'critical', ranges: [{ introduced: '0' }], summary: 'Remote code execution when the API server is listening' }),
+    ];
+    // answers for a version what affects that version, as the database does
     const source: AdvisorySource = {
       name: 'stub',
       lookup: async (packages) => {
-        asked.push(...packages.map((p) => p.name));
-        return [
-          advisory({ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], package: 'lodash', version: '4.17.20', severity: 'high', fixedIn: '4.17.21', summary: 'Command Injection in lodash' }),
-          advisory({ id: 'GHSA-29mw-wpgm-hmr9', package: 'lodash', version: '4.17.20', severity: 'medium', fixedIn: '4.17.21', summary: 'Regular Expression Denial of Service' }),
-          advisory({ id: 'GHSA-r628-mhmh-qjhw', package: 'tar', version: '6.1.0', severity: 'high', fixedIn: '6.1.2', summary: 'Arbitrary file creation' }),
-          advisory({ id: 'GHSA-vvvv-tttt-eeee', package: 'vitest', version: '1.0.0', severity: 'critical', summary: 'Remote code execution when the API server is listening' }),
-        ];
+        asked.push(...packages.map((p) => `${p.name}@${p.version}`));
+        return packages.flatMap((p) => known.filter((a) => a.package === p.name && a.version === p.version));
       },
     };
     const run = await analyzeProject(root, { vulnerabilities: source });
-    expect(asked.sort()).toEqual(['lodash', 'tar', 'vitest']);
-    expect(run.facts.vulnerabilities).toMatchObject({ source: 'stub', asked: 3, heldBack: 1 });
+    // the three it may ask about, then the versions it is about to name as fixes
+    expect(asked).toEqual(['lodash@4.17.20', 'vitest@1.0.0', 'tar@6.1.0', 'lodash@4.17.21', 'tar@6.1.2']);
+    expect(run.facts.vulnerabilities).toMatchObject({
+      source: 'stub', asked: 3, heldBack: 1,
+      remedies: { 'npm:lodash@4.17.20': { version: '4.17.21', clean: true }, 'npm:tar@6.1.0': { version: '6.1.2', clean: true } },
+    });
     expect(run.coverage).toMatchObject({ rules: { run: every, total: every }, complete: true });
     const found = run.findings.filter((f) => f.metadata?.['rule_id'] === 'dependency.known-vulnerability');
     const of = (name: string) => found.find((f) => f.description.includes(`\`${name}\``))!;
     expect(found).toHaveLength(3);
-    // the product imports it: the advisory's own severity, at the import
+    // the product imports it: the advisory's own severity, at the line of the manifest that sets its version
     expect(of('lodash').severity).toBe('high');
-    expect(of('lodash').description).toContain('`lodash` 4.17.20 has 2 known vulnerabilities: GHSA-29mw-wpgm-hmr9 (medium): Regular Expression Denial of Service; GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 fixes all of them. Here, the product imports it in 1 file.');
-    expect(of('lodash').locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['src/index.ts:1']);
-    // only a test imports it: one step lower, at its line in the manifest
+    expect(of('lodash').description).toContain('`lodash` 4.17.20 has 2 known vulnerabilities: GHSA-29mw-wpgm-hmr9 (medium): Regular Expression Denial of Service; GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes all of them. Here, the product imports it in 1 file.');
+    expect(of('lodash').locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['package.json:6']);
+    expect(of('lodash').metadata?.['data']).toMatchObject({ reach: 'product', fixed_in: '4.17.21', imported_in: ['src/index.ts'] });
+    // only a test imports it: one step lower
     expect(of('vitest').severity).toBe('high');
     expect(of('vitest').description).toContain('No version that fixes it is named. Here, only tests and tooling import it.');
-    expect(of('vitest').locations.map((l) => l.file)).toEqual(['package.json']);
-    // nothing declares or imports it: one step lower, at its line in the lockfile
+    expect(of('vitest').locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['package.json:10']);
+    // nothing declares or imports it: one step lower, at its entry in the lockfile
     expect(of('tar').severity).toBe('medium');
-    expect(of('tar').description).toContain('Version 6.1.2 fixes it. Here, it is installed for another package: nothing here declares or imports it.');
+    expect(of('tar').description).toContain('Version 6.1.2 is the first that fixes it. Here, it is installed for another package: nothing here declares or imports it.');
     expect(of('tar').locations.map((l) => l.file)).toEqual(['package-lock.json']);
-    // one opportunity: packages to upgrade
-    expect(run.opportunities.filter((o) => o.title.startsWith('Installed packages with known vulnerabilities')).map((o) => o.title)).toEqual(['Installed packages with known vulnerabilities (3 in 3 files)']);
+    // one opportunity, counted in packages: one occurrence for each place a version is set
+    expect(run.opportunities.filter((o) => o.title.startsWith('Installed packages with known vulnerabilities')).map((o) => o.title)).toEqual(['Installed packages with known vulnerabilities (3 in 2 files)']);
   });
 
   it('says the lookup did not complete, and lets no verdict read its silence as a clean result', async () => {

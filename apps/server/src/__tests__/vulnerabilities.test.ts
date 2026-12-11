@@ -37,7 +37,7 @@ const osv = (async (input: string | URL | Request, init?: RequestInit) => {
   if (url.endsWith('/v1/querybatch')) {
     const queries = (JSON.parse(String(init?.body)) as { queries: Array<{ package: { name: string }; version: string }> }).queries;
     asked.push(...queries.map((q) => `${q.package.name}@${q.version}`));
-    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
+    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' && q.version === '4.17.20' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
   }
   return Response.json(ADVISORY);
 }) as typeof fetch;
@@ -117,14 +117,14 @@ describe('the lookup of known vulnerabilities on a server', () => {
   it('then asks in every analysis, says what was asked, and reports what is found', async () => {
     const before = await coverage();
     await analyze();
-    expect(asked).toEqual(['lodash@4.17.20', 'ms@2.1.3']);
+    expect(asked).toEqual(['lodash@4.17.20', 'ms@2.1.3', 'lodash@4.17.21']);
     const checked = await coverage();
     expect(checked.asked).toEqual(['osv.dev was asked about 2 installed package versions: 1 has known vulnerabilities.']);
     expect(checked).toMatchObject({ complete: true, rules: { run: before.rules.total + 1, total: before.rules.total + 1 } });
     expect(checked.summary).toBe(`All ${before.rules.total + 1} rules ran. osv.dev was asked about 2 installed package versions: 1 has known vulnerabilities.`);
     const [found, ...others] = await known();
     expect(others).toEqual([]);
-    expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'src/index.ts', start_line: 1 }] });
-    expect(found!.metadata?.['data']).toMatchObject({ package: 'lodash', version: '4.17.20', reach: 'product', fixed_in: '4.17.21', advisories: [{ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], severity: 'high' }] });
+    expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'package.json', start_line: 6 }] });
+    expect(found!.metadata?.['data']).toMatchObject({ package: 'lodash', version: '4.17.20', reach: 'product', fixed_in: '4.17.21', imported_in: ['src/index.ts'], advisories: [{ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], severity: 'high' }] });
   });
 });

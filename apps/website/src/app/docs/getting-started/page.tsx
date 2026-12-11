@@ -144,9 +144,10 @@ docker compose -f docker/docker-compose.yml up --build -d
           <code>recurrsive analyze . --vulnerabilities</code> for one run, <code>{'vulnerabilities: { lookup: true }'}</code> in{' '}
           <code>.recurrsive/config.json</code> for every run, or, on a server, an admin&apos;s setting under <em>Settings</em> for every
           project. The names and versions in the lockfiles go to <a href="https://osv.dev">osv.dev</a> and nothing else does; names under a
-          scope your <code>.npmrc</code> keeps on a registry of its own are never sent. Each vulnerable version is reported with the version
-          that fixes it and with how the project reaches the package (the product imports it, only tests do, or nothing here does), which
-          sets its severity. A lookup that does not complete is said, and the gate does not pass on it.
+          scope your <code>.npmrc</code> keeps on a registry of its own are never sent. Each vulnerable version is reported at the line that
+          sets it, with the first version that fixes all its advisories (the database is asked about that version too) and with how the
+          project reaches the package (the product imports it, only tests do, or nothing here does), which sets its severity. It does not
+          trace whether the vulnerable function is called. A lookup that does not complete is said, and the gate does not pass on it.
         </p>
       </Section>
 

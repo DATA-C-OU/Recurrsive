@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { plural, versionBefore } from '../../utils/text.js';
+import { firstVersionOutside, inVersionRanges, isPreRelease, plural, versionBefore } from '../../utils/text.js';
 
 describe('versionBefore', () => {
   it('orders releases by their numbers, however many there are', () => {
@@ -24,6 +24,42 @@ describe('versionBefore', () => {
     // a build tag or a post-release is not before its release
     expect(versionBefore('1.0.0+build.5', '1.0.0')).toBe(false);
     expect(versionBefore('1.0.post1', '1.0')).toBe(false);
+  });
+});
+
+describe('version ranges', () => {
+  it('a version lies in a span from where it starts to before its fix, or up to and including the last affected', () => {
+    const fixed = [{ introduced: '2.0.0', fixed: '2.4.1' }];
+    expect(['1.9.9', '2.0.0', '2.4.0', '2.4.1', '3.0.0'].map((v) => inVersionRanges(v, fixed))).toEqual([false, true, true, false, false]);
+    const last = [{ introduced: '0', lastAffected: '1.2.0' }];
+    expect(['0.1.0', '1.2.0', '1.2.1'].map((v) => inVersionRanges(v, last))).toEqual([true, true, false]);
+    // neither end: still open
+    expect(inVersionRanges('9.0.0', [{ introduced: '4.0.0' }])).toBe(true);
+    expect(inVersionRanges('3.9.0', [{ introduced: '4.0.0' }])).toBe(false);
+    expect(inVersionRanges('1.0.0', [])).toBe(false);
+  });
+
+  it('the first version outside every set is the least upgrade that leaves them all, a release before a pre-release', () => {
+    const a = [{ introduced: '0', fixed: '14.2.10' }];
+    const b = [{ introduced: '13.0.0', fixed: '14.2.25' }, { introduced: '15.0.0', fixed: '15.2.3' }];
+    expect(firstVersionOutside('14.1.0', [a])).toBe('14.2.10');
+    expect(firstVersionOutside('14.1.0', [a, b])).toBe('14.2.25');
+    // a fix that is itself inside another set's span is not the answer
+    const c = [{ introduced: '14.0.0', fixed: '15.2.3' }];
+    expect(firstVersionOutside('14.1.0', [a, b, c])).toBe('15.2.3');
+    // no version named beyond a span that is still open
+    expect(firstVersionOutside('14.1.0', [a, [{ introduced: '0' }]])).toBeUndefined();
+    expect(firstVersionOutside('14.1.0', [])).toBeUndefined();
+    // already past every fix named: nothing later to go to
+    expect(firstVersionOutside('16.0.0', [a, b])).toBeUndefined();
+    // a canary that fixes it comes after the release that does, when there is one
+    expect(firstVersionOutside('14.1.0', [[{ introduced: '0', fixed: '14.2.0-canary.3' }, { introduced: '14.2.0', fixed: '14.2.5' }]])).toBe('14.2.5');
+    expect(firstVersionOutside('14.1.0', [[{ introduced: '0', fixed: '15.0.0-rc.1' }]])).toBe('15.0.0-rc.1');
+  });
+
+  it('knows a pre-release by what follows its numbers', () => {
+    expect(['4.0.0-rc.1', '15.0.0-canary.56', '2.0rc1', '2.0.dev3', '1.0a2'].map(isPreRelease)).toEqual([true, true, true, true, true]);
+    expect(['4.0.0', '1.0.0+build.5', '1.0.post1', '2024.1'].map(isPreRelease)).toEqual([false, false, false, false]);
   });
 });
 

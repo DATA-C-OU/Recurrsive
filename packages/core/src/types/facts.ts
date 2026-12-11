@@ -325,6 +325,13 @@ export interface LockedPackageFact {
   line?: number;
 }
 
+/** A span of versions: from `introduced` on, up to but not `fixed`, or up to and including `lastAffected`; open-ended with neither. */
+export interface VersionRange {
+  introduced: string;
+  fixed?: string;
+  lastAffected?: string;
+}
+
 /** A known vulnerability of one installed package version, as an advisory database states it. */
 export interface AdvisoryFact {
   /** The advisory's name in its database (GHSA-…, PYSEC-…), and the other names it goes by (its CVE). */
@@ -339,6 +346,8 @@ export interface AdvisoryFact {
   severity?: 'critical' | 'high' | 'medium' | 'low';
   /** The version that fixes it for the installed one, when the advisory names it. */
   fixedIn?: string;
+  /** The versions of this package the advisory says are affected, as it states them. Absent when it lists versions one by one, and nothing can then be said of a version it does not list. */
+  ranges?: VersionRange[];
   /** Where the advisory is published. */
   url: string;
 }
@@ -358,6 +367,13 @@ export interface VulnerabilityLookup {
   /** Why the lookup did not complete, when it did not: its silence then says nothing. */
   failed?: string;
   advisories: AdvisoryFact[];
+  /**
+   * For each vulnerable package version (`ecosystem:name@version`), the first
+   * version that fixes every one of its advisories, as the database's ranges
+   * state it, and whether the database knows no vulnerability of that version
+   * (it was asked). Absent for a package no single version is named to fix.
+   */
+  remedies?: Record<string, { version: string; clean: boolean }>;
 }
 
 export interface PackageFact {

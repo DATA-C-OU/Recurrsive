@@ -103,19 +103,25 @@ node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev ab
 
 `--vulnerabilities` asks an advisory database ([osv.dev](https://osv.dev))
 which of the package versions your lockfiles install have known
-vulnerabilities, and reports each with the version that fixes it and how the
-project reaches the package: the product imports it, only tests do, it is
+vulnerabilities, and reports each at the line that sets its version, with how
+the project reaches the package: the product imports it, only tests do, it is
 declared and not imported, or it is installed for another package. A flaw in
 a package the product does not import is reported one step less severe than
-its advisory. The lookup sends the names and versions in the lockfiles and
+its advisory. The version it names as the fix is the first one outside what
+every advisory of that package says is affected, and the database is asked
+about that version too, so it is not one with a known vulnerability of its
+own; where no such version exists the finding says so. The lookup sends the names and versions in the lockfiles and
 nothing else, never a name under a scope your `.npmrc` keeps on a registry of
 its own; it is off unless you ask, for one run with the flag or for every run
 with `vulnerabilities: { lookup: true }` in `.recurrsive/config.json`. Read:
 `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`,
 `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and pinned
 `requirements*.txt`. A lookup that does not complete is said, and the gate
-does not pass on it. Which of a package's functions the code calls is not
-traced: a finding says the package is reached, not that the flaw is.
+does not pass on it. What it does not do: it does not trace which of a
+package's functions the code calls (a finding says the package is reached,
+not that the flaw is), it does not say which of your dependencies brings a
+transitive package in, and it does not check what else changes in the version
+it names.
 
 `--explain` is the model's reading, the same step the server and MCP run: an
 explanation of each open opportunity with a verdict on the locations it read,

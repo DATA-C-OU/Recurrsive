@@ -31,7 +31,7 @@ const osv = (async (input: string | URL | Request, init?: RequestInit) => {
   if (url.endsWith('/v1/querybatch')) {
     const queries = (JSON.parse(String(init?.body)) as { queries: Array<{ package: { name: string }; version: string }> }).queries;
     asked.push(...queries.map((q) => `${q.package.name}@${q.version}`));
-    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
+    return Response.json({ results: queries.map((q) => (q.package.name === 'lodash' && q.version === '4.17.20' ? { vulns: [{ id: ADVISORY.id, modified: '2026-01-01T00:00:00Z' }] } : {})) });
   }
   return Response.json(ADVISORY);
 }) as typeof fetch;
@@ -77,11 +77,11 @@ describe('analyze_project and known vulnerabilities', () => {
   it('asks when told to, says what was asked and ranks what is found', async () => {
     const { text, isError } = await callTool('analyze_project', { path: dir, lookup_vulnerabilities: true });
     expect(isError, text).toBe(false);
-    expect(asked).toEqual(['lodash@4.17.20']);
+    expect(asked).toEqual(['lodash@4.17.20', 'lodash@4.17.21']);
     expect(text).toContain('osv.dev was asked about 1 installed package version: 1 has known vulnerabilities.');
     expect(text).toContain('Installed packages with known vulnerabilities');
     const list = await callTool('get_opportunities', { top_n: 20 });
-    expect(list.text).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 fixes it.');
+    expect(list.text).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes it.');
   }, 60_000);
 
   it('refuses a value that is not yes or no', async () => {
