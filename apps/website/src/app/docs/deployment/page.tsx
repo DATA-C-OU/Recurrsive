@@ -20,7 +20,7 @@ export default function DeploymentPage() {
       }
     >
       <Section title="Docker Compose">
-        <Code>{`git clone https://github.com/Talomia/Recurrsive.git && cd Recurrsive
+        <Code>{`git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
 export POSTGRES_PASSWORD=$(openssl rand -hex 24) JWT_SECRET=$(openssl rand -hex 32)
 export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32) SETUP_TOKEN=$(openssl rand -hex 24)
 docker compose -f docker/docker-compose.yml up --build -d

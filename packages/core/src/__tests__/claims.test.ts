@@ -7,6 +7,9 @@
  *
  * Exports: every name a package's README lists as an export is one the
  * package exports, read from its entry point by the TypeScript compiler.
+ *
+ * The repository's address: stated once, in the root manifest; every other
+ * mention of it agrees.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -108,5 +111,65 @@ describe('what the package READMEs say they export', () => {
       for (const { name, line } of named) if (!exported.has(name)) missing.push(`${relative(ROOT, join(dir, 'README.md'))}:${line}: ${name}`);
     }
     expect(missing, 'remove the row, or export what it names').toEqual([]);
+  });
+});
+
+/**
+ * Where the repository lives is stated once, in the root manifest. A
+ * repository moves (this one did, to another owner), and every link, clone
+ * command, action reference and deployment template that names the old
+ * address then points at a redirect at best: the published packages' own
+ * manifests are refused by the registry when they name another repository
+ * than the one that built them.
+ */
+describe('where the repository lives', () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { repository: { url: string } };
+  const address = /github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(manifest.repository.url)?.[1] ?? '';
+  const [owner = '', name = ''] = address.split('/');
+  /** Records of what was done or measured, under the name the repository had then. */
+  const RECORDS = [join('docs', 'ROADMAP.md'), 'CHANGELOG.md', 'evaluation', join('docs', 'ASSESSMENT-')];
+  /** A mention: the repository's name under any owner, in an address or as an action a workflow uses. */
+  const MENTION = new RegExp(String.raw`(?:github\.com[/:]|uses:\s*)([\w.-]+/${name})(?![\w-])`, 'gi');
+
+  function textFiles(dir: string): string[] {
+    return readdirSync(dir).flatMap((entry) => {
+      if (SKIPPED.has(entry)) return [];
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) return textFiles(path);
+      return /\.(mdx?|tsx?|m?js|json|ya?ml)$/.test(entry) && entry !== 'pnpm-lock.yaml' ? [path] : [];
+    });
+  }
+
+  it('is read from the root manifest', () => {
+    expect(address).toMatch(/^[\w.-]+\/[\w.-]+$/);
+  });
+
+  it('every mention of it, in documents, pages, code, examples and templates, is that address', () => {
+    const offending: string[] = [];
+    for (const file of textFiles(ROOT)) {
+      const rel = relative(ROOT, file);
+      if (RECORDS.some((record) => rel.startsWith(record))) continue;
+      readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+        for (const mention of line.matchAll(MENTION)) {
+          if (mention[1] !== address) offending.push(`${rel}:${i + 1}: ${mention[1]}`);
+        }
+      });
+    }
+    expect(offending, `the repository is ${address} (package.json, "repository")`).toEqual([]);
+  });
+
+  it('the deployment template builds from it', () => {
+    const template = JSON.parse(readFileSync(join(ROOT, 'easypanel.json'), 'utf8')) as { services: Array<{ data: { source?: { owner?: string; repo?: string } } }> };
+    const sources = template.services.map((service) => service.data.source).filter((source) => source?.owner !== undefined);
+    expect(sources.length).toBeGreaterThan(0);
+    for (const source of sources) expect(`${source!.owner}/${source!.repo}`).toBe(`${owner}/${name}`);
+  });
+
+  it('recognises an address under another owner', () => {
+    const found = (line: string): string[] => [...line.matchAll(MENTION)].map((m) => m[1]!);
+    expect(found(`git clone https://github.com/someone-else/${name}.git`)).toEqual([`someone-else/${name}`]);
+    expect(found(`      - uses: Someone/${name}@v1`)).toEqual([`Someone/${name}`]);
+    expect(found(`https://github.com/${address}/blob/main/LICENSE`)).toEqual([address]);
+    expect(found('https://github.com/expressjs/express')).toEqual([]);
   });
 });

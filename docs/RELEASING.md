@@ -65,7 +65,7 @@ Before 1.0 a minor version may change behaviour; the changelog says what.
    add it to the repository as the secret `NPM_TOKEN` (Settings → Secrets and
    variables → Actions). The workflow hands it to npm; nothing prints it.
 3. After the first release, each package's settings on npmjs.com take a
-   **trusted publisher**: GitHub Actions, `Talomia/Recurrsive`, workflow
+   **trusted publisher**: GitHub Actions, `DATA-C-OU/Recurrsive`, workflow
    `release.yml`, environment `npm`. From then on the workflow publishes by its
    own identity and the token can be deleted. (npm sets a trusted publisher on
    a package that exists, which is why the first release needs the token.)

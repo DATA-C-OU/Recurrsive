@@ -37,7 +37,7 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const hrefs = within(container).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/docs/getting-started');
-    expect(hrefs).toContain('https://github.com/Talomia/Recurrsive');
+    expect(hrefs).toContain('https://github.com/DATA-C-OU/Recurrsive');
   });
 
   it('quotes the real rule and analyzer counts, and each analyzer’s real rule count', () => {

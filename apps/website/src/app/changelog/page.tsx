@@ -246,7 +246,7 @@ export default function ChangelogPage() {
           </p>
           <div style={{ display: 'flex', gap: 'var(--space-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
-              href="https://github.com/Talomia/Recurrsive"
+              href="https://github.com/DATA-C-OU/Recurrsive"
               className="btn btn-primary btn-lg"
               target="_blank"
               rel="noopener noreferrer"

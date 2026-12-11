@@ -364,6 +364,11 @@ they remain in the git history.
 
 ### Fixed
 
+- The repository moved to `DATA-C-OU/Recurrsive`: every link, clone command,
+  action reference, deployment template and package manifest names the new
+  address, and a test holds every mention to the one the root manifest states.
+  The SARIF report's `informationUri` is the product's own address, which does
+  not move with the repository.
 - Backups: the server counted the hours to its next backup from the moment it
   started, so every deploy put the next one a day away, and a server deployed
   daily never took one by itself. A backup is now due when the newest kept is

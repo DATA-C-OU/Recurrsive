@@ -28,7 +28,7 @@ describe('example configurations', () => {
 
   it('the CI example uses the action, not hand-built steps', () => {
     const ci = readFileSync(join(DIR, 'ci-pipeline.yaml'), 'utf8');
-    expect(ci).toContain('uses: Talomia/Recurrsive@');
+    expect(ci).toContain('uses: DATA-C-OU/Recurrsive@');
     expect(ci).toContain('sarif_file: recurrsive.sarif');
   });
 });

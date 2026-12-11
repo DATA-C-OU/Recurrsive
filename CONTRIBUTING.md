@@ -29,7 +29,7 @@ Thank you for your interest in contributing to Recurrsive! This guide will help 
 
 ```bash
 # Clone the repository
-git clone https://github.com/Talomia/Recurrsive.git
+git clone https://github.com/DATA-C-OU/Recurrsive.git
 cd Recurrsive
 
 # Enable corepack for pnpm (if not already installed)

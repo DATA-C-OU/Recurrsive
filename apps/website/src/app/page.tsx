@@ -158,7 +158,7 @@ export default function HomePage() {
               <a href="/docs/getting-started" className="btn btn-primary btn-lg">
                 Get started <ArrowRight size={18} />
               </a>
-              <a href="https://github.com/Talomia/Recurrsive" className="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">
+              <a href="https://github.com/DATA-C-OU/Recurrsive" className="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">
                 <GitBranch size={18} /> Source on GitHub
               </a>
             </div>
