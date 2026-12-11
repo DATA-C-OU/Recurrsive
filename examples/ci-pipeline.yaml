@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Talomia/Recurrsive@<commit or tag>
+      - uses: DATA-C-OU/Recurrsive@<commit or tag>
         with:
           fail-on: high          # optional: fail on high or critical findings
       - uses: github/codeql-action/upload-sarif@v3

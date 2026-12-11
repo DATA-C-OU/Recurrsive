@@ -150,7 +150,7 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
-- uses: Talomia/Recurrsive@<commit or tag>
+- uses: DATA-C-OU/Recurrsive@<commit or tag>
   with: { gate: true }           # optional: fail the job when the repository's gate fails
 - uses: github/codeql-action/upload-sarif@v3
   if: always()

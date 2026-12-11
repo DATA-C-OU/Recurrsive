@@ -8,7 +8,7 @@ knowledge graph is a SQLite file of its own.
 ## Docker Compose
 
 ```bash
-git clone https://github.com/Talomia/Recurrsive.git && cd Recurrsive
+git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
 export POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export JWT_SECRET=$(openssl rand -hex 32)
 export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32)

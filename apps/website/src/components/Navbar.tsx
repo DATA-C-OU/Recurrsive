@@ -259,7 +259,7 @@ export function Navbar() {
           className="desktop-nav"
         >
           <Link
-            href="https://github.com/Talomia/Recurrsive"
+            href="https://github.com/DATA-C-OU/Recurrsive"
             className="btn btn-secondary btn-sm"
             target="_blank"
           >
@@ -344,7 +344,7 @@ export function Navbar() {
             );
           })}
           <div style={{ marginTop: 'var(--space-xl)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <Link href="https://github.com/Talomia/Recurrsive" className="btn btn-secondary" target="_blank">
+            <Link href="https://github.com/DATA-C-OU/Recurrsive" className="btn btn-secondary" target="_blank">
               GitHub
             </Link>
             <Link href="/docs/getting-started" className="btn btn-primary">

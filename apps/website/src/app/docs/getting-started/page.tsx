@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Talomia/Recurrsive@<commit or tag>   # builds the CLI, analyses, writes recurrsive.sarif
+      - uses: DATA-C-OU/Recurrsive@<commit or tag>   # builds the CLI, analyses, writes recurrsive.sarif
         with: { gate: true }                        # optional: fail the job when the repository's gate fails
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -40,7 +40,7 @@ export default function GettingStartedPage() {
       intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations or pass a metrics URL (one read of your deployment's metrics).</p>}
     >
       <Section title="1. Build the CLI">
-        <Code label="Install">{`git clone https://github.com/Talomia/Recurrsive.git
+        <Code label="Install">{`git clone https://github.com/DATA-C-OU/Recurrsive.git
 cd Recurrsive
 corepack enable
 pnpm install --frozen-lockfile
