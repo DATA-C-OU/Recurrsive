@@ -364,6 +364,14 @@ they remain in the git history.
 
 ### Fixed
 
+- A project follows its repository when it moves. A repository renamed or
+  transferred kept being analysed through its old address, but pushes to the
+  new one matched no project, and the server refused to change the address of
+  a project that has analyses. An admin now gives the new address (project
+  settings, or `PUT /api/v1/projects/:id`); it is accepted when it is the same
+  repository (the same branches at the same commits, or the commit last
+  analysed when the old address no longer answers), and everything recorded
+  about the project is kept.
 - The repository moved to `DATA-C-OU/Recurrsive`: every link, clone command,
   action reference, deployment template and package manifest names the new
   address, and a test holds every mention to the one the root manifest states.

@@ -67,6 +67,15 @@ export function createProject(input: ProjectInput): Promise<Project> {
   return apiFetch<Project>('/api/v1/projects', { method: 'POST', body: input });
 }
 
+/**
+ * `PUT /api/v1/projects/:id` with a new `repository`: where the project's
+ * repository now lives. The server accepts it when it is the same repository
+ * (renamed, transferred, moved) and keeps everything recorded about the project.
+ */
+export function moveProject(id: string, repository: string): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { repository } });
+}
+
 /** `DELETE /api/v1/projects/:id` */
 export function deleteProject(id: string): Promise<void> {
   return apiSend(`/api/v1/projects/${seg(id)}`, { method: 'DELETE' });

@@ -215,8 +215,11 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
         return reply.status(400).send({ error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` });
       }
-      if (body.repository !== undefined && body.repository !== project.repository && project.lastAnalysis) {
-        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its repository; add the other repository as a new project instead.', code: 'REPOSITORY_ANALYSED' });
+      // An analysed project's repository cannot be exchanged for another one, but its address can change:
+      // a repository that was renamed or transferred is the same repository (decided below, once the address is known usable)
+      const moves = body.repository !== undefined && body.repository !== project.repository && Boolean(project.lastAnalysis);
+      if (moves && (request as typeof request & { user?: { role?: string } }).user?.role !== 'admin') {
+        return reply.status(403).send({ error: 'Forbidden', message: 'Only an admin changes where an analysed project\'s repository is read from.' });
       }
       if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
@@ -234,8 +237,17 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         && others.some((p) => p.slug === slugify(body.slug!))) {
         return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
       }
+      if (moves && !(await projects.sameRepository(project, repository))) {
+        return reply.status(409).send({
+          error: 'Conflict',
+          message: 'This project has analyses of its repository. Its address can change to where the same repository now lives (the new address must answer with the same branches at the same commits as the old one, or hold the commit last analysed when the old one no longer answers); add another repository as a new project instead.',
+          code: 'REPOSITORY_ANALYSED',
+        });
+      }
+      // The project's recorded data is filed by its address: it is carried before anything else changes
+      const moved = moves ? await projects.moveTo(project, repository) : project;
       const updated: Project = {
-        ...project,
+        ...moved,
         name: body.name ?? project.name,
         slug: body.slug !== undefined ? slugify(body.slug) : project.slug,
         description: body.description ?? project.description,
