@@ -12,6 +12,7 @@ import type {
   Analyzer,
   AnalysisContext,
   Evidence,
+  EvidenceRequirementResult,
   FactLocation,
   FileFact,
   FileRole,
@@ -80,8 +81,12 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
     : `the ${plural(evidence.total, noun)}`;
 }
 
+export type EvidenceNeedId = 'git.history' | 'git.history.complete-window';
+
 export interface Rule {
   id: string;
+  /** Evidence that must be available before this rule can make a meaningful assessment. */
+  needs?: EvidenceNeedId[];
   title: string;
   category: OpportunityCategory;
   severity: Severity;
@@ -332,8 +337,24 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
  * It requires `ctx.facts`; without facts it fails loudly instead of
  * returning an empty (and misleading) result.
  */
+/** What is said when no git history was read at all: the same words for every rule that reads it, so they are said once. */
+const NO_HISTORY = 'no git history was read';
+
+/**
+ * Whether the facts hold what a rule needs, and when they do not, why, in
+ * words a sentence can carry ("…: rule, rule"): short, the same for every
+ * rule that lacks the same thing.
+ */
+function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequirementResult {
+  if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
+  if (need === 'git.history.complete-window' && facts.history.window.truncated) {
+    return { id: need, state: 'unavailable', reason: 'the git history read is shorter than its window (a shallow clone)' };
+  }
+  return { id: need, state: 'available' };
+}
+
 export class RuleAnalyzer implements Analyzer {
-  readonly version = '2.0.0';
+  readonly version = '2.1.0';
   readonly categories: OpportunityCategory[];
 
   constructor(
@@ -358,9 +379,19 @@ export class RuleAnalyzer implements Analyzer {
     const disabled = new Set((custom['disabledRules'] as string[] | undefined) ?? []);
     const feedback = (custom['ruleFeedback'] as Record<string, RuleFeedback> | undefined) ?? {};
     for (const rule of this.rules) {
-      if (disabled.has(rule.id)) continue;
+      if (disabled.has(rule.id)) {
+        ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'disabled', evidence: [] });
+        continue;
+      }
+      const evidence = (rule.needs ?? []).map((need) => evidenceFor(need, ctx.facts!));
+      if (evidence.some((item) => item.state !== 'available')) {
+        ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'skipped', evidence });
+        continue;
+      }
+      const hits = rule.check(ctx.facts, index);
+      ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'ran', evidence });
       const fb = feedback[rule.id];
-      for (const hit of rule.check(ctx.facts, index)) {
+      for (const hit of hits) {
         if (hit.locations.length === 0) continue;
         const calibrated: RuleHit = fb ? { ...hit, confidence: calibratedPrecision(hit.confidence ?? rule.precision, fb) } : hit;
         const f = hitToFinding(this.id, rule, calibrated, at);

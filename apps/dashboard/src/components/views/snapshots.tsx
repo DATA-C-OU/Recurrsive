@@ -59,8 +59,12 @@ export default function SnapshotsPage() {
                         {formatDateTime(s.timestamp)}
                         {/* A run that did not check everything says so: its numbers are from the rules that ran */}
                         {s.coverage?.complete === false && s.coverage.rules && (
-                          <span className={`block text-xs ${s.coverage.conclusive ? "text-text-secondary" : "text-red-200"}`} title={s.coverage.summary}>
-                            {s.coverage.conclusive ? `${s.coverage.rules.run} of ${s.coverage.rules.total} rules` : "incomplete: an analyzer failed"}
+                          <span className={`block text-xs ${s.coverage.failed.length > 0 ? "text-red-200" : "text-text-secondary"}`} title={s.coverage.summary}>
+                            {s.coverage.failed.length > 0
+                              ? "incomplete: an analyzer failed"
+                              : s.coverage.evidence_skipped.length > 0
+                                ? "incomplete: required evidence unavailable"
+                                : `${s.coverage.rules.run} of ${s.coverage.rules.total} rules`}
                           </span>
                         )}
                       </td>

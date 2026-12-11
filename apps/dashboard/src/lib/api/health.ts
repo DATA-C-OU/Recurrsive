@@ -16,12 +16,14 @@ export interface Coverage {
   recorded: boolean;
   /** Every rule ran; null when not recorded. */
   complete: boolean | null;
-  /** No analyzer failed, so the absence of a finding means something; null when not recorded. */
+  /** No analyzer failed and no required evidence was missing; null when not recorded. */
   conclusive: boolean | null;
   rules: { run: number; total: number } | null;
   failed: Array<{ id: string; error: string }>;
   not_run: string[];
   disabled_rules: string[];
+  /** Rules skipped because their declared evidence requirements were unavailable. */
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'not_applicable' | 'failed'; reason: string }>;
   /** The same, in one sentence. */
   summary: string;
 }

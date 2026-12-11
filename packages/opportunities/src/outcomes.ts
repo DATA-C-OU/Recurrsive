@@ -19,8 +19,8 @@
  * - opportunities that disappear without having been worked on are reported
  *   as resolved (e.g. fixed outside the tracked flow) and kept for history;
  * - an opportunity whose rule did not run (turned off, its analyzer not
- *   selected or failed) was not checked: it is carried over unchanged, never
- *   counted as fixed or gone;
+ *   selected or failed, or required evidence unavailable) was not checked:
+ *   it is carried over unchanged, never counted as fixed or gone;
  * - locations taken out by suppressions written in the repository are not a
  *   fix: they are counted apart from the locations that were fixed. Fixes
  *   next to a suppression are still fixes (progress, or a validation that

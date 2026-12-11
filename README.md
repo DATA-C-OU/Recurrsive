@@ -119,9 +119,10 @@ in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, �
 One answer to "may this be said to pass?", the same from the CLI's exit code,
 the API (`GET /api/v1/gate`), MCP (`check_gate`) and each project's Overview.
 It reads the **open** opportunities: one at `high` or above fails it, one at
-`medium` warns, and an analysis in which an analyzer failed cannot pass. So
-only two things clear it: a fix the next analysis verifies, or a recorded
-decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
+`medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
+required evidence is unavailable is not treated as clean: it is left unassessed
+and named in the gate's notes. So only two things clear an open opportunity:
+a fix the next analysis verifies, or a recorded decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
 or a `recurrsive-ignore` comment). A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema

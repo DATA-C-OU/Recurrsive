@@ -30,7 +30,7 @@ import {
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, debateLine, debateRoundLines, labelledStatements, problemStatements, readingLine, reasoningLines } from '@recurrsive/presentation';
-import { CATEGORY_DIMENSION, describeCoverage, isConclusive, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, describeCoverage, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
@@ -80,18 +80,29 @@ function computeMaturityScores(
 
 /**
  * What the analysis checked, said wherever a number computed from findings is
- * given. Nothing when every rule ran; a warning first when an analyzer failed.
+ * given. It distinguishes analyzer failures from rules skipped for unavailable
+ * evidence and analyzers or rules deliberately left out.
  */
 function coverageLines(coverage: AnalysisCoverage): string[] {
   if (coverage.complete) return [];
   const lines: string[] = [];
-  if (!isConclusive(coverage)) {
+  if (coverage.failed.length > 0) {
     lines.push(
       '## The analysis is incomplete',
       '',
       ...coverage.failed.map((f) => `- Analyzer \`${f.id}\` failed: ${f.error}`),
       '',
       'What these analyzers would have found is unknown: the absence of their findings says nothing, and the numbers below leave them out.',
+      '',
+    );
+  }
+  if ((coverage.evidenceSkipped ?? []).length > 0) {
+    lines.push(
+      '## Some rules could not run',
+      '',
+      ...(coverage.evidenceSkipped ?? []).map((skip) => `- Rule \`${skip.ruleId}\` needs \`${skip.needId}\`: ${skip.reason}`),
+      '',
+      'The absence of findings from these rules is not evidence that their issues were fixed.',
       '',
     );
   }

@@ -18,7 +18,7 @@ import {
 } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { isClosed, ruleOf } from '@recurrsive/opportunities';
-import { isConclusive, type AnalysisCoverage } from './coverage.js';
+import type { AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
 const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
@@ -81,7 +81,10 @@ export function evaluateGate(input: GateInput): GateVerdict {
   if (failing.length > 0) {
     reasons.push(`${plural(failing.length, 'open opportunity fails', 'open opportunities fail')} the gate${sharedThreshold(failing)}.`);
   }
-  if (!isConclusive(input.coverage)) {
+  // Missing optional evidence (for example, a shallow checkout without Git history)
+  // is visible in coverage and leaves dependent rules unrun, but does not itself fail
+  // the gate. An analyzer that failed is different: the analysis did not finish.
+  if (input.coverage.failed.length > 0) {
     reasons.push(`The analysis is incomplete (${input.coverage.failed.map((f) => `${f.id}: ${f.error}`).join('; ')}), so it cannot be said to pass.`);
   }
   if (inForce.problem) {
@@ -94,6 +97,10 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const notes = unknown.length > 0
     ? [`The gate's rules name ${unknown.map((id) => `"${id}"`).join(', ')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
     : [];
+  const evidenceSkipped = input.coverage.evidenceSkipped ?? [];
+  if (evidenceSkipped.length > 0) {
+    notes.push(`The gate did not assess ${evidenceSkipped.map((skip) => skip.ruleId).join(', ')} because required evidence was unavailable; see analysis coverage.`);
+  }
 
   return { verdict: reasons.length === 0 ? 'pass' : 'fail', failing, warnings, reasons, notes, open: open.length, in_force: inForce };
 }

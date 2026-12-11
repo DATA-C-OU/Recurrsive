@@ -34,5 +34,5 @@ export function allRules(): Rule[] {
 }
 
 export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc } from './framework.js';
-export type { Rule, RuleHit } from './framework.js';
+export type { Rule, RuleHit, EvidenceNeedId } from './framework.js';
 export { importCycles, cycleLocations } from './code-health.js';

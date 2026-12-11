@@ -11,6 +11,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_GATE_RULES, GateRulesSchema, RecurrsiveConfigSchema, type Opportunity, type Severity } from '@recurrsive/core';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { ruleOf } from '@recurrsive/opportunities';
 import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
 import type { AnalysisRun } from '../index.js';
@@ -61,7 +62,8 @@ describe('the gate, with the default rules', () => {
     expect(verdict.warnings.length).toBeGreaterThan(2);
     expect(verdict.open).toBe(run.opportunities.length);
     expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate (at or above "high").`]);
-    expect(verdict.notes).toEqual([]);
+    expect(verdict.notes).toHaveLength(1);
+    expect(verdict.notes[0]).toContain('The gate did not assess');
     // Each hit says what judged it
     const first = verdict.failing[0]!;
     const opportunity = run.opportunities.find((o) => o.id === first.id)!;
@@ -100,6 +102,21 @@ describe('the gate, with the default rules', () => {
     // Rules left out on purpose do not fail it: what ran, ran to the end
     const some = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
     expect(evaluateGate({ opportunities: [], coverage: some }).verdict).toBe('pass');
+    // Missing optional evidence is visible, but does not make an otherwise complete gate fail.
+    const allAnalyzers = ANALYZER_DEFINITIONS.map((a) => a.id);
+    const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id));
+    const evidenceGap = coverageOf({
+      analyzers: { run: allAnalyzers, failed: [] },
+      rulesRun: allRules.filter((id) => id !== 'reliability.defect-prone-file'),
+      evidenceSkipped: [{
+        ruleId: 'reliability.defect-prone-file',
+        needId: 'git.history',
+        state: 'unavailable',
+        reason: 'Git history was not collected.',
+      }],
+    });
+    expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).verdict).toBe('pass');
+    expect(evaluateGate({ opportunities: [], coverage: evidenceGap }).notes[0]).toContain('reliability.defect-prone-file');
     // Both reasons are given when both hold
     expect(evaluateGate({ opportunities: run.opportunities, coverage: incomplete }).reasons).toHaveLength(2);
   });
@@ -155,7 +172,8 @@ describe('the gate, with the project\'s own rules', () => {
     // The sentence names a threshold only when one judged every hit
     const thresholds = new Set(verdict.failing.map((h) => h.threshold));
     expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate${thresholds.size === 1 ? ` (at or above "${[...thresholds][0]}")` : ''}.`]);
-    expect(verdict.notes).toEqual([]);
+    expect(verdict.notes).toHaveLength(1);
+    expect(verdict.notes[0]).toContain('The gate did not assess');
   });
 
   it('reads YAML as it reads JSON', async () => {
@@ -204,6 +222,7 @@ describe('the gate, with the project\'s own rules', () => {
     }));
     const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
     expect(verdict).toMatchObject({ verdict: 'pass', failing: [], warnings: [] });
-    expect(verdict.notes).toEqual(['The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.']);
+    expect(verdict.notes[0]).toBe('The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.');
+    expect(verdict.notes[1]).toContain('The gate did not assess');
   });
 });

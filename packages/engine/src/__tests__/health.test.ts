@@ -82,13 +82,46 @@ describe('analysis coverage', () => {
     expect(isConclusive(coverageOf({ analyzers: { run: ran, failed: [] }, rulesRun: ranRules }))).toBe(true);
   });
 
+  it('keeps missing evidence apart from rules that were disabled', () => {
+    const ruleId = 'reliability.defect-prone-file';
+    const coverage = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules.filter((id) => id !== ruleId),
+      evidenceSkipped: [{
+        ruleId,
+        needId: 'git.history',
+        state: 'unavailable',
+        reason: 'Git history was not collected.',
+      }],
+    });
+    expect(coverage.disabledRules).toEqual([]);
+    expect(coverage.evidenceSkipped).toEqual([{
+      ruleId, needId: 'git.history', state: 'unavailable', reason: 'Git history was not collected.',
+    }]);
+    expect(coverage.complete).toBe(false);
+    expect(isConclusive(coverage)).toBe(false);
+    // said once per missing thing, with the rules it stopped: never once per rule
+    expect(describeCoverage(coverage)).toBe(`${allRules.length - 1} of ${allRules.length} rules ran; Git history was not collected.: ${ruleId}.`);
+    const two = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules.filter((id) => id !== ruleId && id !== 'architecture.hotspot'),
+      evidenceSkipped: [
+        { ruleId, needId: 'git.history', state: 'unavailable', reason: 'no git history was read' },
+        { ruleId: 'architecture.hotspot', needId: 'git.history', state: 'unavailable', reason: 'no git history was read' },
+      ],
+    });
+    expect(describeCoverage(two)).toBe(`${allRules.length - 2} of ${allRules.length} rules ran; no git history was read: architecture.hotspot, ${ruleId}.`);
+    // the report spells its keys as the rest of the report does
+    expect(coverageReport(coverage).evidence_skipped).toEqual([{ rule_id: ruleId, need_id: 'git.history', state: 'unavailable', reason: 'Git history was not collected.' }]);
+  });
+
   it('an analysis stored before coverage was recorded is scored as then, and reported as not recorded', () => {
     expect(storedCoverage(undefined)).toEqual(fullCoverage());
     const partial = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

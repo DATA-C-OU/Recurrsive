@@ -86,6 +86,9 @@ export {
   type ProjectInfo,
   type Analyzer,
   type AnalyzerMetadata,
+  type EvidenceState,
+  type EvidenceRequirementResult,
+  type RuleExecutionResult,
   // Evolution
   MaturityDimensionSchema,
   MaturityLevelSchema,

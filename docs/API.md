@@ -112,10 +112,15 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, summary }`. A dimension none of whose rules ran (its analyzer
-left out by `analyzers`, or failed) scores `null`, "not measured", never 100.
-`conclusive` is false when an analyzer failed: what it would have found is
-unknown. An analysis stored before coverage was recorded says
+disabled_rules, evidence_skipped, summary }`. A dimension none of whose rules ran
+scores `null`, "not measured", never 100. `evidence_skipped` lists each rule
+not run because evidence it reads was unavailable, as `{ rule_id, need_id,
+state, reason }` (`need_id` is `git.history` or
+`git.history.complete-window`; `reason` is what was missing, such as "no git
+history was read"); its absence of findings is not evidence of a fix. A rule
+that history only narrows, such as the one for destructive migrations, still
+runs without it. `conclusive` is false when an analyzer failed or required evidence was
+unavailable. An analysis stored before coverage was recorded says
 `recorded: false` with `complete`, `conclusive` and `rules` `null`, and is
 scored as it was then. Each point of `/api/v1/health-score/history` and of the
 timeline's trends carries `complete`; each timeline snapshot its `coverage`,
