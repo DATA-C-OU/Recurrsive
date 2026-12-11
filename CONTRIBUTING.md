@@ -257,6 +257,11 @@ describe('MyAnalyzer', () => {
 
 ## Pull Request Process
 
+How work is claimed, reviewed and merged when several contributors and agents
+build at once is in [AGENTS.md](AGENTS.md). In short: fetch and look at the
+branches in flight before starting, push your branch at its first commit, and
+the Master reviews and merges.
+
 ### Before Submitting
 
 1. **Fork** the repository and create a branch from `main`
@@ -265,9 +270,9 @@ describe('MyAnalyzer', () => {
    - `docs/your-update` for documentation
 2. **Make changes** following the code style guidelines
 3. **Add tests** for all new functionality
-4. **Run the full check suite**:
+4. **Run the whole gate**, the one CI runs:
    ```bash
-   pnpm typecheck && pnpm test && pnpm build
+   pnpm turbo run build typecheck lint test
    ```
 5. **Update documentation** if you changed public APIs
 

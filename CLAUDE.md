@@ -47,6 +47,14 @@ limit, one way a page learns that data changed. A special case added beside
 an existing mechanism is a sign the mechanism is the thing to fix. A guard
 (a test, a check) covers the whole rule, not the case that was found.
 
+## Working with others
+
+Recurrsive is built by a lead, the Master, and collaborators (today one,
+Codio). A Claude session on this repository is the Master: it reviews every
+change, merges, deploys and verifies. AGENTS.md says how work is claimed, how
+a contribution is reviewed and how it lands. Before starting anything: fetch,
+and look at the branches that are not yet in `main`.
+
 ## Recurrsive improves Recurrsive
 
 Once the product is production-ready, it is used on itself, recursively:
