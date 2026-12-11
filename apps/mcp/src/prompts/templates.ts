@@ -31,7 +31,7 @@ export function registerPromptTemplates(server: McpServer): void {
   server.prompt(
     'interpret_health_report',
     'Guide for interpreting a Recurrsive health report. Provides a structured ' +
-    'framework for understanding maturity scores, identifying priority areas, ' +
+    'framework for reading the dimension scores, identifying priority areas, ' +
     'and creating an action plan.',
     {
       health_score: z
@@ -70,11 +70,12 @@ export function registerPromptTemplates(server: McpServer): void {
                 `Please structure your interpretation as follows:`,
                 ``,
                 `## 1. Overall Assessment`,
-                `Provide a 2-3 sentence summary of the project's health state.`,
-                `Explain what the score means in practical terms.`,
+                `Provide a 2-3 sentence summary of what the analysis found.`,
+                `Say what the score is made of: the findings and their severities, folded into a number by a stated formula.`,
+                `It compares a project with itself over time; it is not a grade, and it says nothing of what the rules do not check.`,
                 ``,
                 `## 2. Strongest Dimensions`,
-                `Identify the top 2-3 maturity dimensions and explain why they are strong.`,
+                `Identify the 2-3 dimensions with the highest scores and say what their rules found, or did not.`,
                 ``,
                 `## 3. Areas for Improvement`,
                 `Identify the bottom 2-3 dimensions and explain the specific issues.`,

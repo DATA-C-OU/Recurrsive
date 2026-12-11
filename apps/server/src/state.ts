@@ -1045,7 +1045,6 @@ export class ServerState {
       const trend = !measured || before === undefined || before === d.findings ? 'stable' : d.findings < before ? 'improving' : 'declining';
       return {
         dimension: d.dimension,
-        level: d.level,
         score: d.score,
         rules: d.rules,
         trend,

@@ -91,9 +91,7 @@ export {
   type RuleExecutionResult,
   // Evolution
   MaturityDimensionSchema,
-  MaturityLevelSchema,
   type MaturityDimension,
-  type MaturityLevel,
   type MaturityScore,
   type MaturityChange,
   type SnapshotDelta,
@@ -180,7 +178,6 @@ export {
   DEFAULT_RETENTION_DAYS,
   CONFIG_FILE_NAMES,
   SEVERITY_WEIGHTS,
-  MATURITY_LEVEL_WEIGHTS,
   EFFORT_WEIGHTS,
   HISTORY_DEFAULTS,
 } from './constants/index.js';

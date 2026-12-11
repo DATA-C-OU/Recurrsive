@@ -105,7 +105,7 @@ describe('commands on real analyze output', () => {
     expect(printed.output.trim()).toBe(written.trim());
     expect(written).toMatch(/^# Recurrsive report: sample-app\n/);
     expect(written).toContain(`## Open opportunities (${open.length})`);
-    expect(written).toMatch(/\*\*Health index \d+\/100 \((initial|developing|defined|managed|optimizing)\)\.\*\* All \d+ rules ran\./);
+    expect(written).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
 
     // Every format, to a file
     const page = join(root, 'report.html');

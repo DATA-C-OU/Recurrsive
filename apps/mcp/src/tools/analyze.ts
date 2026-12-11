@@ -70,11 +70,11 @@ function computeMaturityScores(
   findings: readonly Finding[],
   opportunities: Opportunity[],
   coverage: AnalysisCoverage,
-): Array<{ dimension: string; score: number | null; level: string | null; issueCount: number; rules: { run: number; total: number }; topRisks: string[] }> {
+): Array<{ dimension: string; score: number | null; issueCount: number; rules: { run: number; total: number }; topRisks: string[] }> {
   return computeHealthIndex(findings, coverage).dimensions.map((d) => {
     const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && !CLOSED_STATUSES.has(o.status));
     const topRisks = open.filter((o) => o.severity === 'critical' || o.severity === 'high').slice(0, 3).map((o) => o.title);
-    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, rules: d.rules, topRisks };
+    return { dimension: d.dimension, score: d.score, issueCount: d.findings, rules: d.rules, topRisks };
   });
 }
 
@@ -703,7 +703,7 @@ export function registerAnalyzeTools(server: McpServer): void {
 
     server,
     'get_health_score',
-    'Get the overall health score and per-dimension maturity assessment ' +
+    'Get the overall health index and each dimension\'s score ' +
     'for the analyzed project. Returns a score from 0–100 with dimension ' +
     'breakdowns and top risks.',
     {},
@@ -734,18 +734,18 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => !CLOSED_STATUSES.has(o.status)).length}`,
           `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && !CLOSED_STATUSES.has(o.status)).length}`,
           '',
-          '## Maturity by Dimension',
+          '## Score by dimension',
           '',
-          '| Dimension | Score | Level | Findings | Rules run | Top open risks |',
-          '| --- | --- | --- | --- | --- | --- |',
+          '| Dimension | Score | Findings | Rules run | Top open risks |',
+          '| --- | --- | --- | --- | --- |',
         ];
 
         for (const dim of maturity) {
           const risks = dim.topRisks.length > 0 ? dim.topRisks.join('; ') : '—';
           // None of its rules ran: not measured, which is not 100
           output.push(dim.score === null
-            ? `| ${dim.dimension} | not measured | — | — | 0 of ${dim.rules.total} | ${risks} |`
-            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.level} | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
+            ? `| ${dim.dimension} | not measured | — | 0 of ${dim.rules.total} | ${risks} |`
+            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
         }
 
         output.push('');

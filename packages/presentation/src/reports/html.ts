@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { plural, type MaturityLevel } from '@recurrsive/core';
+import { plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -28,24 +28,18 @@ function esc(value: unknown): string {
     .replace(/'/g, '&#039;');
 }
 
-/** A level's colour: the engine's levels, not a scheme of the report's own. */
-const LEVEL_COLOR: Record<MaturityLevel, string> = {
-  optimizing: '#22c55e',
-  managed: '#84cc16',
-  defined: '#eab308',
-  developing: '#f97316',
-  initial: '#ef4444',
-};
+/** The gauge's colour, from green at the top of the scale to red at the bottom: a colour for the number, not a named level. */
+const gaugeColor = (score: number): string => (score >= 80 ? '#22c55e' : score >= 60 ? '#84cc16' : score >= 40 ? '#eab308' : score >= 20 ? '#f97316' : '#ef4444');
 
 const SEVERITY_CLASS = new Set(['critical', 'high', 'medium', 'low', 'info']);
 
-function gauge(score: number, level: MaturityLevel): string {
+function gauge(score: number): string {
   const radius = 80;
   const circumference = 2 * Math.PI * radius;
   const shown = Math.max(0, Math.min(100, score));
   return `<svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index ${shown} of 100">
 <circle cx="100" cy="100" r="${radius}" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
-<circle cx="100" cy="100" r="${radius}" fill="none" stroke="${LEVEL_COLOR[level]}" stroke-width="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference - (shown / 100) * circumference).toFixed(2)}" stroke-linecap="round" transform="rotate(-90 100 100)"/>
+<circle cx="100" cy="100" r="${radius}" fill="none" stroke="${gaugeColor(shown)}" stroke-width="12" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${(circumference - (shown / 100) * circumference).toFixed(2)}" stroke-linecap="round" transform="rotate(-90 100 100)"/>
 <text x="100" y="98" text-anchor="middle" fill="var(--text-primary)" font-size="40" font-weight="bold">${shown}</text>
 <text x="100" y="124" text-anchor="middle" fill="var(--text-secondary)" font-size="15">/ 100</text>
 </svg>`;
@@ -87,10 +81,10 @@ function table(head: readonly string[], rows: readonly (readonly string[])[]): s
 
 function health(report: AnalysisReport): string {
   const rows = report.health.dimensions.map((d) => d.score === null
-    ? [esc(d.dimension), '<span class="muted">not measured</span>', '—', '—', `0 of ${d.rules.total}`]
-    : [esc(d.dimension), String(d.score), esc(d.level), String(d.findings), `${d.rules.run} of ${d.rules.total}`]);
+    ? [esc(d.dimension), '<span class="muted">not measured</span>', '—', `0 of ${d.rules.total}`]
+    : [esc(d.dimension), String(d.score), String(d.findings), `${d.rules.run} of ${d.rules.total}`]);
   return `<h2>Health</h2>
-<div class="health">${gauge(report.health.overall, report.health.level)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)}</p></div></div>
+<div class="health">${gauge(report.health.overall)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)}</p></div></div>
 ${table(['Dimension', 'Score', 'Level', 'Findings', 'Rules run'], rows)}`;
 }
 

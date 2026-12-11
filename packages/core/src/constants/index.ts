@@ -63,18 +63,6 @@ export const SEVERITY_WEIGHTS: Record<string, number> = {
 } as const;
 
 /**
- * Numeric weight assigned to each maturity level for scoring.
- * Higher weight = more mature.
- */
-export const MATURITY_LEVEL_WEIGHTS: Record<string, number> = {
-  initial: 1,
-  developing: 2,
-  defined: 3,
-  managed: 4,
-  optimizing: 5,
-} as const;
-
-/**
  * Numeric weight assigned to each t-shirt size for effort comparison.
  * Higher weight = more effort.
  */

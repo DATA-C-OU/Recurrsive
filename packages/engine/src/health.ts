@@ -45,15 +45,9 @@ export const CATEGORY_DIMENSION: Readonly<Record<string, MaturityDimension>> = {
   product: 'product',
 };
 
-export type MaturityLevel = 'initial' | 'developing' | 'defined' | 'managed' | 'optimizing';
-
 /** Score of one dimension from its finding count. */
 export function dimensionScore(findings: number): number {
   return Math.round(100 * Math.exp(-findings / 10));
-}
-
-export function maturityLevel(score: number): MaturityLevel {
-  return score >= 80 ? 'optimizing' : score >= 60 ? 'managed' : score >= 40 ? 'defined' : score >= 20 ? 'developing' : 'initial';
 }
 
 /** The overall index a sum of severity points gives: the index's formula, in one place. */
@@ -77,7 +71,6 @@ export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'cat
 export interface DimensionHealth {
   dimension: MaturityDimension;
   score: number | null;
-  level: MaturityLevel | null;
   findings: number;
   /** Its rules that ran, of its rules. */
   rules: { run: number; total: number };
@@ -106,7 +99,7 @@ export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'categ
       const n = counts[dimension] ?? 0;
       const rules = coverage.dimensions[dimension];
       const score = rules.run > 0 ? dimensionScore(n) : null;
-      return { dimension, score, level: score === null ? null : maturityLevel(score), findings: n, rules: { run: rules.run, total: rules.total } };
+      return { dimension, score, findings: n, rules: { run: rules.run, total: rules.total } };
     }),
     complete: coverage.complete,
   };

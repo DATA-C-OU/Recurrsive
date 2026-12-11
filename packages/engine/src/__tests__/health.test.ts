@@ -21,7 +21,9 @@ describe('health index', () => {
   it('scores each dimension from its finding count, with its level and the rules it was measured with', () => {
     const index = healthIndex([f('low', 'ux'), f('low', 'accessibility'), f('medium', 'privacy')], fullCoverage());
     const product = index.dimensions.find((d) => d.dimension === 'product')!;
-    expect(product).toMatchObject({ dimension: 'product', score: 82, level: 'optimizing', findings: 2 });
+    expect(product).toMatchObject({ dimension: 'product', score: 82, findings: 2 });
+    // a score is a score: no name of a maturity level is put on it
+    expect(product).not.toHaveProperty('level');
     expect(product.rules.run).toBe(product.rules.total);
     expect(index.dimensions.find((d) => d.dimension === 'security')?.findings).toBe(1);
     expect(index.dimensions).toHaveLength(9);
@@ -37,7 +39,7 @@ describe('health index', () => {
     const measured = index.dimensions.filter((d) => d.score !== null).map((d) => d.dimension);
     expect(measured).toEqual(['security']);
     for (const d of index.dimensions.filter((x) => x.dimension !== 'security')) {
-      expect(d, d.dimension).toMatchObject({ score: null, level: null, findings: 0 });
+      expect(d, d.dimension).toMatchObject({ score: null, findings: 0 });
       expect(d.rules.run).toBe(0);
       expect(d.rules.total).toBeGreaterThan(0);
     }

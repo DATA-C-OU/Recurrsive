@@ -41,7 +41,7 @@ export default function HealthPage() {
         <div className="lg:col-span-2">
           <DataView state={score} loadingLabel="Loading dimensions…">
             {(h) => (
-              <Section title="Dimensions" description="Score per maturity dimension (0–100). A dimension none of whose rules ran is not measured.">
+              <Section title="Dimensions" description="Score per dimension (0–100). A dimension none of whose rules ran is not measured.">
                 {Object.keys(h.dimensions).length === 0 ? (
                   <p className="text-sm text-text-secondary">The server reported no dimension scores.</p>
                 ) : (

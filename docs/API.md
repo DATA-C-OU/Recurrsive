@@ -135,8 +135,8 @@ and a dimension's trend has no point for a run that did not measure it.
 
 Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the
 project's latest analysis, the one report every surface renders (the CLI's `analyze` and `report`, MCP,
-schedules): the project, its commit and when it was analysed; the health index with its level
-(the engine's: initial, developing, defined, managed, optimizing), its formula and each dimension; what
+schedules): the project, its commit and when it was analysed; the health index (a number, with
+no name of a level put on it), its formula and each dimension's score; what
 the analysis checked (`coverage`); findings by severity and category; the brief; and the open
 opportunities in rank order with their priority and what it is made of, locations, impact, effort,
 evidence and explanation. Closed ones (validated, rejected, archived) are counted apart. The same

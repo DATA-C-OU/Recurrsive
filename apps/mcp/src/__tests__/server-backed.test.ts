@@ -386,7 +386,7 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(markdown.isError).toBe(false);
     // The one report every surface renders: titled for the project, the health index with its level and coverage
     expect(markdown.text).toMatch(/^# Recurrsive report: /);
-    expect(markdown.text).toMatch(/\*\*Health index \d+\/100 \((initial|developing|defined|managed|optimizing)\)\.\*\* All \d+ rules ran\./);
+    expect(markdown.text).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
     const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
     expect(sarif.version).toBe('2.1.0');
     expect(sarif.runs[0].results.length).toBeGreaterThan(0);

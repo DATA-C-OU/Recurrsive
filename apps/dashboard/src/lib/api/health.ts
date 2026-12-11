@@ -32,7 +32,7 @@ export interface Coverage {
 
 export interface HealthScore {
   overall_health: number;
-  /** Score (0–100) per maturity dimension; null where none of its rules ran (not measured). */
+  /** Score (0–100) per dimension; null where none of its rules ran (not measured). */
   dimensions: Record<string, number | null>;
   /** What the analysis checked. */
   coverage: Coverage;

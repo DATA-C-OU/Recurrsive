@@ -33,6 +33,9 @@ they remain in the git history.
   precision is quoted from the one audit there is (39 of 41 judged findings
   true, for 13 of the 49 rules), with what is an estimate and what has not
   been shown said next to it ("What has been shown, and what has not").
+- The health index is a number, not a maturity level: reports, the API and
+  MCP no longer label it or a dimension "initial" to "optimizing" (`level`
+  is gone from the report's JSON and from `GET /api/v1/health-score`).
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is
