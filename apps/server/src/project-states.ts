@@ -18,8 +18,8 @@ import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
 import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
-import { rm } from 'node:fs/promises';
-import { cloneRepository, projectGraphPath, removeClone, RepositoryTooLargeError, ServerState } from './state.js';
+import { rename, rm } from 'node:fs/promises';
+import { cloneRepository, projectGraphPath, removeClone, repositoryHeads, RepositoryTooLargeError, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -275,6 +275,63 @@ export class ProjectStates {
     }
     await store.delete('projects', record.id);
     logger.info(`Deleted project ${record.name} and its recorded data`);
+  }
+
+  /**
+   * Whether another address is where a project's repository now lives: a
+   * repository that was renamed, transferred or moved is the same one. Shown
+   * by what the two addresses answer, never by their names: the same branches
+   * at the same commits; or, when the old address no longer answers, a branch
+   * of the new one at the commit the project last analysed.
+   */
+  async sameRepository(record: ProjectRecord, repository: string, heads: (address: string) => Promise<Map<string, string>> = repositoryHeads): Promise<boolean> {
+    const there = await heads(repository).catch(() => new Map<string, string>());
+    if (there.size === 0) return false;
+    const here = await heads(record.repository).catch(() => undefined);
+    if (here && here.size > 0) return here.size === there.size && [...here].every(([branch, commit]) => there.get(branch) === commit);
+    const last = (await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(record)))?.commit;
+    return last !== undefined && [...there.values()].includes(last);
+  }
+
+  /**
+   * File a project under the address its repository moved to. Everything
+   * recorded about it is kept: results, decisions, history, outcomes and
+   * knowledge graph are what `forget` erases, and each is carried here.
+   * Refused while it is being analysed or waiting to be.
+   */
+  async moveTo(record: ProjectRecord, repository: string): Promise<ProjectRecord> {
+    if (this.running?.projectId === record.id || this.isWaiting(record)) {
+      throw new HttpError(409, `${record.name} is being analysed; change its address when the analysis finishes.`, 'ANALYSIS_RUNNING');
+    }
+    const from = analysedPathOfProject(record);
+    const to = analysedPathOf(repository, record.branch ?? null);
+    const moved: ProjectRecord = { ...record, repository, updatedAt: nowISO() };
+    if (from === to) {
+      await store.set('projects', moved.id, moved);
+      return moved;
+    }
+    const open = this.open.get(from);
+    if (open) {
+      this.open.delete(from);
+      await open.dispose();
+    }
+    // Copies first, the record next, the old entries last: stopped anywhere, the project still reads whole
+    for (const table of ['analysis_cache', 'analysis_history']) {
+      const kept = await store.get<unknown>(table, from);
+      if (kept !== null) await store.set(table, to, kept);
+    }
+    for (const [id, outcome] of await store.entries<{ project?: string }>('outcomes')) {
+      if (outcome.project === from) await store.set('outcomes', id, { ...outcome, project: to });
+    }
+    const [graphFrom, graphTo] = [projectGraphPath(from), projectGraphPath(to)];
+    if (graphFrom !== ':memory:') {
+      for (const suffix of ['', '-wal', '-shm']) await rename(graphFrom + suffix, graphTo + suffix).catch(() => undefined); // none yet: the next analysis writes it
+    }
+    await store.set('projects', moved.id, moved);
+    await store.delete('analysis_cache', from);
+    await store.delete('analysis_history', from);
+    logger.info(`Project ${record.name} follows its repository to ${repository}`);
+    return moved;
   }
 
   /** Close every open state (shutdown, tests). Stored results are kept. */

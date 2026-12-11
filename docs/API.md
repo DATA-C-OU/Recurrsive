@@ -84,6 +84,17 @@ removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
 limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
 
+A project's repository can move: it is renamed, transferred to another owner,
+or its directory is moved. `PUT /api/v1/projects/:id` with the new
+`repository` (admin) files the project under the new address and keeps
+everything recorded about it: results, decisions, history, outcomes and
+knowledge graph. It is accepted when the new address is the same repository:
+it answers with the same branches at the same commits as the old one, or,
+when the old address no longer answers, one of its branches is at the commit
+the project last analysed. Anything else is 409 `REPOSITORY_ANALYSED`:
+another repository is a new project. Until the address is changed, pushes to
+the new address match no project and are recorded as ignored.
+
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
 stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
 in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with

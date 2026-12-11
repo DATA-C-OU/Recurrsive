@@ -1,24 +1,85 @@
 'use client';
 
 /**
- * A project's settings: what it analyses, its schedules, and (admins) the
- * danger zone. Deleting a project lives here, behind a typed confirmation,
- * not on the list of projects.
+ * A project's settings: what it analyses, its schedules, and (admins) where
+ * its repository moved to and the danger zone. Deleting a project lives here,
+ * behind a typed confirmation, not on the list of projects.
  */
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, Trash2 } from 'lucide-react';
+import { Calendar, MoveRight, Trash2 } from 'lucide-react';
 import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { deleteProject, getSchedules } from '@/lib/api';
+import { deleteProject, getSchedules, moveProject } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjects } from '@/lib/projects-context';
 import { formatDateTime, humanize } from '@/lib/format';
+
+/**
+ * A repository is renamed, transferred or moved; the project follows it. The
+ * server decides whether the new address is the same repository, and says why
+ * when it is not.
+ */
+function RepositoryAddress() {
+  const project = useCurrentProject();
+  const { reload } = useProjects();
+  const [address, setAddress] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
+
+  async function move(e: FormEvent) {
+    e.preventDefault();
+    setChecking(true);
+    setError(null);
+    setMoved(null);
+    try {
+      const updated = await moveProject(project.id, address.trim());
+      setMoved(updated.repository);
+      setAddress('');
+      reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const unchanged = address.trim() === '' || address.trim() === project.repository;
+  return (
+    <form onSubmit={move} className="mt-4 border-t border-white/5 pt-4" aria-label="Change where the repository is read from">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-[260px] flex-1 text-xs text-text-secondary">
+          <span className="mb-1 block">The repository was renamed or moved? Its new address</span>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={project.repository} autoComplete="off" spellCheck={false} className={inputClass} />
+        </label>
+        <button type="submit" disabled={checking || unchanged} className={buttonClass('secondary')}>
+          <MoveRight className="h-4 w-4" aria-hidden="true" />
+          {checking ? 'Checking…' : 'Change address'}
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-text-secondary">
+        Accepted when it is the same repository: both addresses have the same branches at the same commits. Results, decisions and history are kept, and pushes to
+        the new address are analysed again. Another repository is a new project.
+      </p>
+      {moved && (
+        <p role="status" className="mt-2 text-sm text-emerald-200">
+          This project now reads <span className="break-all">{moved}</span>. Everything recorded about it is kept.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
 
 function DangerZone() {
   const project = useCurrentProject();
@@ -94,6 +155,7 @@ export default function ProjectSettingsPage() {
           <Stat label="Language" value={project.language ? humanize(project.language) : '—'} />
           <Stat label="Frameworks" value={project.frameworks?.length ? project.frameworks.join(', ') : '—'} />
         </div>
+        {hasRole(user?.role, 'admin') && <RepositoryAddress />}
       </Section>
 
       <Section

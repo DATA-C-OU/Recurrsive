@@ -317,7 +317,8 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
  * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
  * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
  */
-export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
+/** What makes a git address one the server may reach; throws saying which it is not. The same for a clone and for a question asked of a remote. */
+async function assertReachableGitUrl(gitUrl: string): Promise<void> {
   // Validate URL to prevent SSRF and injection
   if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
     throw new Error('Git URL contains invalid control characters');
@@ -330,6 +331,45 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   const problem = gitUrlProblem(gitUrl);
   if (problem) throw new Error(`The git URL ${problem}.`);
   await assertPublicUrl(gitUrl);
+}
+
+/** How git may reach a remote: https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts. */
+function gitTransport(): string[] {
+  return [
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+    '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
+    '-c', 'http.followRedirects=false',
+  ];
+}
+
+/** `<commit>\t<ref>` lines, as `ls-remote` and `for-each-ref` print them, by branch. */
+function headsFrom(lines: string): Map<string, string> {
+  return new Map(lines.split('\n').flatMap((line) => {
+    const [commit, ref] = line.trim().split(/\s+/);
+    return commit && ref ? [[ref, commit] as [string, string]] : [];
+  }));
+}
+
+/**
+ * The branches a repository has and the commit each is at: what tells one
+ * repository from another, whatever its address. Of a git address, asked of
+ * the remote under the protections of a clone; of a directory, read from it.
+ */
+export async function repositoryHeads(repository: string): Promise<Map<string, string>> {
+  if (!/^(https?|git):\/\//i.test(repository)) {
+    const { stdout } = await execFileAsync('git', ['-C', repository, 'for-each-ref', '--format=%(objectname)\t%(refname)', 'refs/heads'], { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 });
+    return headsFrom(stdout);
+  }
+  await assertReachableGitUrl(repository);
+  const authEnv = await gitAuthEnv(repository);
+  const { stdout } = await execFileAsync('git', [...gitTransport(), 'ls-remote', '--heads', '--', repository], {
+    timeout: 30_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv },
+  });
+  return headsFrom(stdout);
+}
+
+export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
+  await assertReachableGitUrl(gitUrl);
 
   // The directory each project is analysed in (one per repository and branch); never anything outside the clone root
   const cloneDir = analysedPathOf(gitUrl, branch);
@@ -353,10 +393,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     await execFileAsync(
       'git',
       [
-        // https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts
-        '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-        '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
-        '-c', 'http.followRedirects=false',
+        ...gitTransport(),
         // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
         '-c', 'core.symlinks=false',
         'clone', '--filter=blob:none', '--depth', String(HISTORY_DEFAULTS.maxCommits), '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,

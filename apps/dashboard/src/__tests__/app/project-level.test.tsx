@@ -109,6 +109,47 @@ describe('project settings', () => {
     expect(screen.getByRole('link', { name: /New schedule for this project/ })).toHaveAttribute('href', `/scheduling?project=${PROJECT.slug}`);
   });
 
+  it('follows the repository to a new address when the server accepts it, and says what the server said when it does not', async () => {
+    const asked: string[] = [];
+    serve((url, init) => {
+      if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'PUT') {
+        const { repository } = JSON.parse(String(init.body)) as { repository: string };
+        asked.push(repository);
+        return repository.includes('another')
+          ? jsonResponse({ error: 'Conflict', message: 'This project has analyses of its repository. Its address can change to where the same repository now lives.', code: 'REPOSITORY_ANALYSED' }, 409)
+          : jsonResponse({ data: { ...PROJECT, repository } });
+      }
+      return null;
+    });
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    const button = await screen.findByRole('button', { name: 'Change address' });
+    const field = screen.getByLabelText(/renamed or moved/);
+    // nothing to change yet, and the address it already has is no change
+    expect(button).toBeDisabled();
+    fireEvent.change(field, { target: { value: PROJECT.repository } });
+    expect(button).toBeDisabled();
+
+    fireEvent.change(field, { target: { value: 'https://github.com/another/thing.git' } });
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('where the same repository now lives');
+
+    fireEvent.change(field, { target: { value: ' https://github.com/new-owner/app.git ' } });
+    fireEvent.click(button);
+    const said = await screen.findByText(/This project now reads/);
+    expect(said).toHaveAttribute('role', 'status');
+    expect(said).toHaveTextContent('This project now reads https://github.com/new-owner/app.git. Everything recorded about it is kept.');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(asked).toEqual(['https://github.com/another/thing.git', 'https://github.com/new-owner/app.git']);
+  });
+
+  it('offers the address change to admins only', async () => {
+    auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
+    serve();
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    await screen.findByRole('heading', { name: 'Repository' });
+    expect(screen.queryByRole('button', { name: 'Change address' })).not.toBeInTheDocument();
+  });
+
   it('shows no danger zone to analysts', async () => {
     auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
     serve();
