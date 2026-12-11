@@ -38,17 +38,19 @@ describe('how many rules the product says it has', () => {
     const wrong: string[] = [];
     const said = { rules: 0, analyzers: 0 };
     for (const doc of DOCUMENTS) {
-      readFileSync(join(ROOT, doc), 'utf8').split('\n').forEach((line, i) => {
-        const check = (found: string | undefined, kind: 'rules' | 'analyzers') => {
-          if (found === undefined) return;
-          said[kind]++;
-          if (Number(found) !== (kind === 'rules' ? RULES : ANALYZERS)) wrong.push(`${doc}:${i + 1}: says ${found} ${kind}: ${line.trim().slice(0, 110)}`);
-        };
-        // "48 rules", "48 evidence-based rules", "7 of the 48 rules", and the website's figure beside its label
-        for (const m of line.matchAll(/\b(\d+) (?:evidence-based )?rules\b/g)) check(m[1], 'rules');
-        check(/value: '(\d+)', label: 'evidence-based rules/.exec(line)?.[1], 'rules');
-        for (const m of line.matchAll(/\b(\d+) analyzers\b/g)) check(m[1], 'analyzers');
-      });
+      // Read as text, not line by line: a count and its noun wrapped onto two lines ("the 41\nrules") is still a count
+      const text = readFileSync(join(ROOT, doc), 'utf8');
+      const check = (found: RegExpMatchArray, kind: 'rules' | 'analyzers') => {
+        said[kind]++;
+        if (Number(found[1]) === (kind === 'rules' ? RULES : ANALYZERS)) return;
+        const at = found.index ?? 0;
+        const line = text.slice(0, at).split('\n').length;
+        wrong.push(`${doc}:${line}: says ${found[1]} ${kind}: ${text.slice(Math.max(0, at - 50), at + 60).replace(/\s+/g, ' ').trim()}`);
+      };
+      // "48 rules", "48 evidence-based rules", "7 of the 48 rules", and the website's figure beside its label
+      for (const m of text.matchAll(/\b(\d+)\s+(?:evidence-based\s+)?rules\b/g)) check(m, 'rules');
+      for (const m of text.matchAll(/value: '(\d+)', label: 'evidence-based rules/g)) check(m, 'rules');
+      for (const m of text.matchAll(/\b(\d+)\s+analyzers\b/g)) check(m, 'analyzers');
     }
     expect(wrong).toEqual([]);
     // The check is of something: the documents do state the counts
@@ -65,5 +67,43 @@ describe('how many rules the product says it has', () => {
       for (const [name, count] of rows) expect(count, `${where}: ${name}`).toBe(byName.get(name));
       expect(rows.reduce((n, [, count]) => n + count, 0), where).toBe(RULES);
     }
+  });
+});
+
+/**
+ * What the product says was measured is what the measurement gave. The
+ * precision figures come from one run of scripts/precision.mjs, kept as
+ * evaluation/precision/results.json: a page that quotes them quotes that run.
+ */
+describe('what the product says was measured', () => {
+  const results = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')) as {
+    overall: { true_positive: number; false_positive: number; debatable: number; rules_measured: number };
+    false_negatives: { total: number; caught: number };
+  };
+  const { true_positive: right, false_positive: wrong, debatable, rules_measured: measured } = results.overall;
+  const judged = right + wrong;
+  const said = [
+    // the home page's figure sits beside its label: read as the sentence a visitor reads
+    ['apps/website/src/app/page.tsx', readFileSync(join(ROOT, 'apps/website/src/app/page.tsx'), 'utf8').replace(/', label: '/g, ' ')],
+    ['docs/STRATEGY.md', readFileSync(join(ROOT, 'docs/STRATEGY.md'), 'utf8').replace(/\s+/g, ' ')],
+    ['README.md', readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ')],
+  ] as const;
+
+  it('the results are of every label, and of a run that judged something', () => {
+    expect(judged).toBeGreaterThan(0);
+    expect(measured).toBeGreaterThan(0);
+    expect(measured).toBeLessThanOrEqual(RULES);
+  });
+
+  it.each(said)('%s quotes the precision that was measured, with how little of the product it covers', (_doc, text) => {
+    // every "N of M" about findings found true is the run's
+    const quoted = [...text.matchAll(/\b(\d+) of (\d+)(?= were true| flagged findings)/g)].map((m) => `${m[1]} of ${m[2]}`);
+    expect(quoted.length).toBeGreaterThan(0);
+    for (const q of quoted) expect(q).toBe(`${right} of ${judged}`);
+    // said with its reach: for how many of the rules, how many were debatable, how many known misses remain
+    expect(text).toContain(`${measured} of the ${RULES} rules`);
+    expect(text).toContain(`${debatable} more were debatable`);
+    expect(text).toContain(`of ${results.false_negatives.total} known misses in that corpus, ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
+    expect(text).toContain(`the other ${RULES - measured} `);
   });
 });

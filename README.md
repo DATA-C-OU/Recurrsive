@@ -25,19 +25,55 @@ analysis (where to start, what looks like noise, what drives the health
 index). It changes no number, and an answer with a figure that is not in the
 evidence is rejected. What its verdicts are worth is measured on labelled
 code (`evaluation/reasoning/`): it dismissed none of 37 real problems and
-caught 14 of 26 false alarms, so a dismissal can be relied on and a
-confirmation means nothing it was shown contradicts the rule.
+caught 14 of 26 false alarms. In that set every dismissal was right (14 of
+14, one model, one run: a strong sign, not a guarantee), and a confirmation
+means only that nothing it was shown contradicts the rule: it confirmed the
+other 12 false alarms too.
 
 ## What it does, measured
 
 | Repository | Files | Time | Findings → opportunities |
 | --- | --- | --- | --- |
-| Recurrsive itself (6 December 2026) | 587 (312 source, 53k lines) | 1.3 s | 31 findings → 4 open opportunities |
-| A 1,300-file TypeScript product | 1,308 | ~6 s | 128 findings → 9 opportunities |
+| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.8 s | 135 findings → 20 opportunities |
+| Recurrsive itself | 686 (349 source) | 1.8 s | 20 findings → 3 opportunities |
+| A private product | 1,324 (421 source) | 11.1 s | 153 findings → 13 opportunities |
+| A larger private product | 3,436 (1,688 source) | 13.7 s | 496 findings → 15 opportunities |
+
+All four on 11 December 2026, one machine, rules only (no model, no lookup),
+reading a year of git history where the checkout has it.
 
 Run on one machine with `recurrsive analyze`. Re-running produces identical IDs,
 so decisions carry over between runs and each run verifies the last one's
 (on the server and with the CLI alike).
+
+## What has been shown, and what has not
+
+Shown, by something that ran:
+
+- The findings are mostly right where they were checked. An independent audit
+  labelled findings on three public projects at pinned commits (one of them
+  this repository): of those still flagged that it could judge, 39 of 41 were true,
+  for 13 of the 49 rules, and 22 more were debatable. For the other 36 the
+  precision a finding shows is the rule author's estimate. What it misses is
+  not measured: of 8 known misses in that corpus, 4 are still missed.
+  (`node scripts/precision.mjs`, kept as `evaluation/precision/results.json`.)
+- The same commit gives the same findings, ranks and IDs, in the times above.
+- The loop closes on its makers' code: opportunities accepted on this
+  repository were fixed and then validated by the next analysis.
+
+Not shown, and so not promised:
+
+- That the first-ranked opportunity is the most valuable thing your team could
+  do. The ranking is a stated formula over what the rules found; it knows the
+  code and its history, not your roadmap, customers or incidents. It says
+  where to look first.
+- That acting on it improves delivery, defects or incidents. No team other
+  than its makers has used it yet, so no such effect has been observed.
+- That the effort hours are right. They are each rule author's estimate, not
+  compared with the time fixes took.
+- That "validated" means solved. It means the rule that found the problem no
+  longer does, after a tracked change; whether the change is a good one is a
+  review's to say.
 
 ## How it works
 

@@ -21,10 +21,10 @@ import {
 const DESCRIPTION =
   'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, ' +
   'and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. ' +
-  'Re-analysis verifies the fix.';
+  'Re-analysis checks the fix: the rule that found it no longer does.';
 
 export const metadata: Metadata = {
-  title: 'Recurrsive: know what to fix next, and prove it got fixed',
+  title: 'Recurrsive: know what to fix next, and check that it got fixed',
   description: DESCRIPTION,
   openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: SITE_URL },
   twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
@@ -33,9 +33,9 @@ export const metadata: Metadata = {
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
   { value: '49', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
-  { value: '1.3 s', label: 'to analyse 587 files (this repository, 6 December 2026)', icon: RefreshCw },
+  { value: '0.8 to 14 s', label: 'to analyse 320 to 3,436 files (four repositories, 11 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
-  { value: 'SARIF 2.1.0', label: 'validated against the OASIS schema', icon: BadgeCheck },
+  { value: '39 of 41', label: 'flagged findings an independent audit found true, for 13 of the 49 rules; the others are not measured yet', icon: BadgeCheck },
 ];
 
 const STEPS = [
@@ -52,17 +52,17 @@ const STEPS = [
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise it is and why. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+    text: 'Each rule states how precise its author expects it to be and why; a labelled corpus has measured that for 13 of the 49 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
     title: 'Rank what is worth doing',
-    text: 'One opportunity per rule, ranked by severity, confidence, spread and effort, with the formula shown. Impact is quantified only when evidence exists; otherwise it says what data is missing.',
+    text: 'One opportunity per rule, ranked by severity, confidence, spread and effort, with the formula shown. The ranking reads the code and its history, not your roadmap: it is where to look first, not a decision made for you. Impact is quantified only when evidence exists; otherwise it says what data is missing.',
   },
   {
     icon: CheckCircle2,
     title: 'Verify the outcome',
-    text: 'Accept, implement, re-analyse: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes.',
+    text: 'Accept, implement, re-analyse: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes. Validated means the rule no longer finds it: whether the change is a good one is still a review\'s to say.',
   },
 ];
 
@@ -84,7 +84,7 @@ const SURFACES = [
   {
     icon: Terminal,
     title: 'CLI and CI',
-    text: 'recurrsive analyze runs locally in seconds. --gate fails a pull request while an open opportunity is at high or above; SARIF output feeds GitHub code scanning.',
+    text: 'recurrsive analyze runs locally in seconds (measured above). --gate fails a pull request while an open opportunity is at high or above; SARIF 2.1.0 output, validated against the OASIS schema, feeds GitHub code scanning.',
   },
   {
     icon: Layers,
@@ -115,6 +115,9 @@ const COST = [
 ];
 
 const NOT_YET = [
+  'Use by a team other than its makers. It has been run on four repositories, by the people who built it; no outside team has used it yet. Nothing here says what it does for a team\'s delivery, defects or incidents, because that has not been observed.',
+  'Measured precision for every rule. An independent audit labelled findings on three public projects at pinned commits, one of them Recurrsive\'s own repository: of the findings still flagged that it could judge, 39 of 41 were true, for 13 of the 49 rules, and 22 more were debatable. For the other 36 the precision shown is the rule author\'s estimate. What it misses is not measured: of 8 known misses in that corpus, 4 are still missed.',
+  'Effort hours checked against real work. They come from each rule\'s author, and have not been compared with the time fixes took.',
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
   'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
 ];
@@ -143,7 +146,7 @@ export default function HomePage() {
               Open source · Apache-2.0 · runs on your servers
             </span>
             <h1 className="animate-fade-in stagger-1" style={{ marginBottom: 'var(--space-lg)' }}>
-              Know what to fix next, <span className="text-gradient">and prove it got fixed</span>
+              Know what to fix next, <span className="text-gradient">and check that it got fixed</span>
             </h1>
             <p
               className="animate-fade-in stagger-2"
@@ -198,7 +201,7 @@ export default function HomePage() {
           <SectionHeading
             badge="How it works"
             title={<>From code to a <span className="text-gradient">verified outcome</span></>}
-            text="The same input always gives the same findings, ranking and IDs, so decisions carry over from one analysis to the next."
+            text="The same commit always gives the same findings, ranking and IDs, so decisions carry over from one analysis to the next. The one exception is the optional lookup of known vulnerabilities, which asks a database that changes."
           />
           <div className="grid-3">
             {STEPS.map((step, i) => (
@@ -240,11 +243,11 @@ export default function HomePage() {
       {/* ──────────── TRUST ──────────── */}
       <section className="section">
         <div className="container">
-          <SectionHeading badge="Built to be trusted" title={<>No invented numbers, <span className="text-gradient">anywhere</span></>} />
+          <SectionHeading badge="Built to be trusted" title={<>Every number says <span className="text-gradient">where it comes from</span></>} />
           <div className="grid-2">
             {[
-              ['Confidence you can check', 'Every finding carries the rule’s stated precision and the basis for it, adjusted by your team’s own accept and reject decisions.'],
-              ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence), shown next to the estimate and labelled as an estimate.'],
+              ['Confidence you can check', 'Every finding carries the rule’s stated precision and the basis for it, adjusted by your team’s own accept and reject decisions. Stated is not measured: the limits below say for which rules it has been.'],
+              ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence) set by the rule’s author, shown next to the estimate and labelled as an estimate. They are a starting point for your own, not a measurement.'],
               ['Impact only from evidence', 'When there is no data to measure an effect, the opportunity says “not quantified” and names the data that would quantify it.'],
               ['A model that reads, never invents', 'With a key configured, a language model checks each finding against the code, says what each priority and effort mean in your project, and writes a brief of where to start. It changes no number; any answer with a figure not in the evidence is rejected.'],
             ].map(([title, text]) => (

@@ -9,12 +9,12 @@ export const metadata: Metadata = {
 
 const ANATOMY = [
   ['Problem and evidence', 'What the rule found, where (file and line), and how many occurrences across how many files.'],
-  ['Recommendation', 'The concrete fix, written for the person who will make it.'],
+  ['Recommendation', 'The rule’s fix, written for the person who will make it. With a model configured, steps that name your own code.'],
   ['Confidence and its basis', 'The rule’s stated detection precision and why, adjusted by your team’s accept and reject decisions.'],
-  ['Effort with its formula', 'Base hours plus hours per occurrence, labelled as an estimate, with a t-shirt size.'],
+  ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labelled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
   ['Impact, or what is missing', 'Quantified only from evidence (formula, assumptions, range); otherwise “not quantified” with the data that would quantify it.'],
-  ['Risk of the change', 'How much code the fix touches, and how to land it safely.'],
-  ['Validation plan', 'The re-analysis result that proves the fix (the rule reports 0 occurrences) and the checks to run.'],
+  ['Risk of the change', 'How much code the fix touches (locations and files), and the size of change that follows from it.'],
+  ['Validation plan', 'The re-analysis result that counts as the fix (the rule reports 0 occurrences) and the checks to run.'],
 ];
 
 const LOOP = [
@@ -37,7 +37,7 @@ const SECURITY = [
   'Refuses to start in production with weak secrets; no built-in accounts',
   'Outbound requests limited to public addresses, checked at connect time',
   'Audit trail of every API call, with tokens redacted',
-  'Self-hosted: your code and results stay on your infrastructure',
+  'Self-hosted: your code and results stay on your infrastructure. Two things leave it, each only if you turn it on: excerpts of code to the model provider you configure, and the names and versions of installed packages to osv.dev',
 ];
 
 export default function ProductPage() {
@@ -52,8 +52,9 @@ export default function ProductPage() {
             A short list of what to do, <span className="text-gradient">with the evidence attached</span>
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '1.15rem', lineHeight: 1.7 }}>
-            Recurrsive turns a repository into a handful of ranked opportunities instead of hundreds of warnings, and closes
-            the loop by checking, on the next analysis, whether the fix worked.
+            Recurrsive turns a repository&apos;s findings into one ranked opportunity per rule instead of a list of warnings: on the four
+            repositories it has been run on, 20 to 496 findings became 3 to 20 opportunities. It closes the loop by checking, on the next
+            analysis, whether the rule that found each one still does.
           </p>
         </div>
       </section>

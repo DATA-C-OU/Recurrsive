@@ -424,8 +424,9 @@ verdict compared with the label a person gave. On 2026-12-08 (`claude-opus-5-5`;
 | Verdict by the rule's pattern (before) | 37 confirmed | 12 called false, 14 confirmed | 22 confirmed |
 | Verdict by what is at stake (now) | 37 confirmed | 14 called false, 12 confirmed | 22 confirmed |
 
-So a dismissal can be relied on (every one was right, and no real or
-debatable finding was dismissed), and a confirmation means that nothing the
+So in this set a dismissal was always right (14 of 14, and no real or
+debatable finding was dismissed; that is one model and one run, a strong sign
+and not a guarantee), and a confirmation means that nothing the
 model was shown contradicts the rule: it still confirmed 12 of 26 false
 alarms. Those are the ones whose falseness is not in the code at the location:
 seven are two version ranges that resolve to one version (the old drift rule's

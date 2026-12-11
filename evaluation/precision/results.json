@@ -1,0 +1,390 @@
+{
+  "measured_at": "2026-12-11",
+  "recurrsive_commit": "6e065ddc544af1ce40cdf2174acfa565902ad6bd",
+  "overall": {
+    "true_positive": 39,
+    "false_positive": 2,
+    "debatable": 22,
+    "precision": 0.9512195121951219,
+    "rules_measured": 13,
+    "true_positives_missed": 0,
+    "false_positives_removed": 25
+  },
+  "labelled_by_others_than_the_audit": {
+    "true_positive": 80,
+    "false_positive": 0,
+    "debatable": 0,
+    "true_positives_missed": 0
+  },
+  "rules": [
+    {
+      "rule": "ai.llm-call-without-output-cap",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "precision": null
+    },
+    {
+      "rule": "ai.llm-call-without-timeout",
+      "true_positive": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "ai.no-llm-observability",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": null
+    },
+    {
+      "rule": "api.mutating-endpoint-without-validation",
+      "true_positive": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 4,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "architecture.complex-function",
+      "true_positive": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 2
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "architecture.import-cycle",
+      "true_positive": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 7,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "architecture.oversized-module",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": null
+    },
+    {
+      "rule": "architecture.unused-export",
+      "true_positive": {
+        "flagged": 80,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "data.destructive-migration",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": null
+    },
+    {
+      "rule": "dependency.unused-runtime-dependency",
+      "true_positive": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 2
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "dependency.version-drift",
+      "true_positive": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 7
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "devex.no-ci",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "docs.missing-security-policy",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "docs.undocumented-env-vars",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "performance.sequential-await-in-loop",
+      "true_positive": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 2,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": 0.7142857142857143
+    },
+    {
+      "rule": "reliability.http-call-without-timeout",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "security.privileged-query-from-request",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 4
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": null
+    },
+    {
+      "rule": "security.unpinned-ci-actions",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    },
+    {
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "true_positive": {
+        "flagged": 8,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
+    }
+  ],
+  "false_negatives": {
+    "total": 8,
+    "caught": 4,
+    "each": [
+      {
+        "file": "app/api/chat/openai/route.ts",
+        "line": 31,
+        "kind": "reliability",
+        "caught_by": [
+          "ai.no-llm-observability",
+          "api.mutating-endpoint-without-validation"
+        ]
+      },
+      {
+        "file": "app/api/chat/azure/route.ts",
+        "line": 58,
+        "kind": "reliability",
+        "caught_by": [
+          "ai.no-llm-observability",
+          "api.mutating-endpoint-without-validation"
+        ]
+      },
+      {
+        "file": "app/api/chat/openrouter/route.ts",
+        "line": 31,
+        "kind": "reliability",
+        "caught_by": [
+          "ai.no-llm-observability",
+          "api.mutating-endpoint-without-validation"
+        ]
+      },
+      {
+        "file": "package-lock.json",
+        "line": 13973,
+        "kind": "security",
+        "caught_by": []
+      },
+      {
+        "file": "lib/view.js",
+        "line": 201,
+        "kind": "performance",
+        "caught_by": []
+      },
+      {
+        "file": "packages/engine/src/inventory.ts",
+        "line": 168,
+        "kind": "reliability",
+        "caught_by": []
+      },
+      {
+        "file": "apps/cli/src/config.ts",
+        "line": 249,
+        "kind": "reliability",
+        "caught_by": [
+          "architecture.complex-function"
+        ]
+      },
+      {
+        "file": "apps/mcp/src/tools/analyze.ts",
+        "line": 378,
+        "kind": "maintainability",
+        "caught_by": []
+      }
+    ]
+  }
+}

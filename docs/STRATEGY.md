@@ -2,7 +2,8 @@
 
 Decided on 2026-12-07 (the owner delegated positioning, the open-source boundary
 and pricing). Every statement about the product below is true today; what is
-not built yet says so and what it needs. What exists: `README.md`; the record
+not built yet says so and what it needs, and what has not been shown yet says
+that too ("What the value rests on"). What exists: `README.md`; the record
 of what was verified: `docs/ROADMAP.md`.
 
 ## Positioning
@@ -36,8 +37,11 @@ Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
 issues across many languages. Recurrsive has 49 rules for three languages; it
 ranks what it finds, explains it, and verifies the fix, and it reads production
 metrics. It complements a linter or SAST tool, it does not replace one.
-Behavioural analysis from git history (CodeScene) is not something Recurrsive
-does: it does not read git history.
+Behavioural analysis from git history is CodeScene's field. Recurrsive reads a
+year of history for four rules (hotspots, files that change together, code
+only one person changes, files that keep needing fixes); it does not follow
+those over time, measure teams or delivery, or go as deep, and does not claim
+to.
 
 ### What it is not
 
@@ -46,9 +50,58 @@ does: it does not read git history.
   collect telemetry.
 - Not a linter or SAST replacement.
 
+## What the value rests on
+
+The promise is that a team knows what to fix first and sees the fix checked.
+What of that has been shown, and what has not (decided 2026-12-11, after the
+owner asked that everything Recurrsive promises be realistic, not only
+attractive):
+
+Shown, by something that ran:
+
+- **The findings are mostly right where they were checked.** An independent
+  audit labelled findings on three public projects at pinned commits (one of
+  them this repository): of those still flagged that it could judge, 39 of 41
+  were true, for 13 of the 49 rules, and 22 more were debatable
+  (`node scripts/precision.mjs`, `evaluation/precision/results.json`). For
+  the other 36 the precision a finding shows is the rule author's estimate.
+  What it misses is not measured: of 8 known misses in that corpus, 4 are still missed.
+- **It is fast and gives the same answer for the same commit.** 0.8 to 13.7 s
+  for 320 to 3,436 files, on four repositories (11 December 2026).
+- **It condenses.** On those four, 20 to 496 findings became 3 to 20
+  opportunities.
+- **The loop closes, on its makers' code.** Opportunities accepted on this
+  repository were fixed and validated by the next analysis, in production;
+  what it found on its own changes was acted on (docs/ROADMAP.md).
+- **The model's cost.** Measured in production (below).
+
+Not shown, and so not promised anywhere:
+
+- **That the first-ranked opportunity is the most valuable thing a team could
+  do.** The ranking is a stated formula over what the rules found. It knows
+  the code and its history, not a product's roadmap, customers or incidents.
+  It says where to look first.
+- **That acting on it improves delivery, defects or incidents.** No team
+  other than its makers has used it, so no such effect has been observed.
+  Nothing says "saves N hours" or "prevents N incidents", and nothing will
+  until it is measured on a team that uses it.
+- **That the effort hours are right.** They are each rule author's estimate
+  and have not been compared with the time fixes took.
+- **That "validated" means solved.** It means the rule that found the problem
+  no longer does, after a tracked change. Whether the change is a good one is
+  a review's to say.
+- **That anyone will pay.** The prices below are what similar tools charge,
+  set against costs that were measured. No team has been asked for money,
+  and none has used the product for free yet. They are a plan to test, not
+  revenue to count on.
+
+What follows from this: the next thing the product needs is not another
+feature but its first outside teams (the next steps below), and what they
+show replaces this list.
+
 ## Open source
 
-**Everything in this repository is and stays Apache-2.0**: the engine, the 41
+**Everything in this repository is and stays Apache-2.0**: the engine, the 49
 rules, the CLI, the GitHub Action, the MCP server, the API server and the
 dashboard, including SAML SSO, roles, API keys, the audit trail, scheduled
 reports, webhooks, private repositories and production metrics.
@@ -82,8 +135,8 @@ features.
 | Offer | Price | Status |
 |---|---|---|
 | Self-hosted | Free: every feature, no limits. AI reasoning is paid to your own model provider (measured below) | available |
-| Recurrsive Cloud | $20 per active contributor per month billed yearly, $24 monthly; free for public repositories and for up to 5 active contributors; AI reasoning included | ⛔ not built |
-| Support for self-hosted teams | Yearly agreement from $6,000 (response times, upgrade help, security questionnaires) | ⛔ not offered |
+| Recurrsive Cloud | $20 per active contributor per month billed yearly, $24 monthly; free for public repositories and for up to 5 active contributors; AI reasoning included. A planning figure: no team has been asked whether the product is worth it | ⛔ not built |
+| Support for self-hosted teams | Yearly agreement from $6,000 (response times, upgrade help, security questionnaires). A planning figure too | ⛔ not offered |
 
 An active contributor is a person who committed to an analysed branch of a
 private repository in the last 90 days.
@@ -94,7 +147,11 @@ Why these numbers:
   €18 to €27 per active author per month, Semgrep about $30 per contributor
   (free up to 10), DeepSource about $24 per seat billed yearly (public pricing
   pages, December 2026). Recurrsive is priced below the broad scanners because
-  it complements them.
+  it complements them. What those tools charge says what the market's unit and
+  range are; it does not say that Recurrsive, with 49 rules, three languages
+  and no users yet, is worth the same. The price is to be tested with the
+  first teams that self-host, and lowered or dropped if what they get from it
+  does not carry it.
 - The model's cost is measured, not guessed: on WeRhythm (12 open
   opportunities) an analysis that wrote every explanation, debated 23 verdicts
   and wrote the brief read 208,405 tokens and wrote 33,068, $1.49 at Claude
@@ -151,3 +208,8 @@ there is no paid plan; prices are published when they can be bought.
    on in docs/ROADMAP.md.
 5. Decide Cloud after the first teams self-host: build it only for demand that
    exists.
+6. With the first outside teams, measure what is listed as not shown above:
+   which ranked opportunities they act on and which they reject and why, how
+   long the fixes took against the estimate, and whether anything they care
+   about (review time, defects that come back, incidents) moves. That record,
+   not this document's reasoning, is what a price can rest on.
