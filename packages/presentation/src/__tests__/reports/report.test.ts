@@ -48,7 +48,7 @@ describe('the report of an analysis', () => {
     expect(report.coverage).toMatchObject({
       recorded: true,
       complete: run.coverage.complete,
-      evidence_skipped: run.coverage.evidenceSkipped,
+      evidence_skipped: run.coverage.evidenceSkipped.map((skip) => ({ rule_id: skip.ruleId, need_id: skip.needId, state: skip.state, reason: skip.reason })),
     });
     expect(report.findings.total).toBe(run.findings.length);
 

@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -61,6 +62,19 @@ async function configure(gateRules: unknown | string): Promise<void> {
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'recurrsive-gate-server-'));
   await cp(FIXTURE, dir, { recursive: true });
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
+    GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
+  };
+  // A repository with one commit: the rules that read the git history then have one to read
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
+  execFileSync('git', ['add', '--all'], { cwd: dir });
+  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
   process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();

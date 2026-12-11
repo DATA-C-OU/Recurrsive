@@ -107,6 +107,17 @@ export function storedCoverage(coverage: AnalysisCoverage | undefined | null): A
 
 const list = (items: readonly string[]): string => items.join(', ');
 
+/** The rules that lacked evidence, by what was missing: each reason once, with the rules it stopped. */
+export function evidenceGaps(coverage: Pick<AnalysisCoverage, 'evidenceSkipped'>): Array<[reason: string, rules: string[]]> {
+  const byReason = new Map<string, string[]>();
+  for (const skip of coverage.evidenceSkipped ?? []) {
+    const rules = byReason.get(skip.reason) ?? [];
+    if (!rules.includes(skip.ruleId)) rules.push(skip.ruleId);
+    byReason.set(skip.reason, rules);
+  }
+  return [...byReason.entries()];
+}
+
 /**
  * What ran, in one sentence, for every surface that shows a number computed
  * from findings. Says nothing more than "all rules ran" when they did.
@@ -117,10 +128,8 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
   if (coverage.disabledRules.length > 0) parts.push(`turned off: ${list(coverage.disabledRules)}`);
-  const evidenceSkipped = coverage.evidenceSkipped ?? [];
-  if (evidenceSkipped.length > 0) {
-    parts.push(`required evidence unavailable: ${evidenceSkipped.map((skip) => `${skip.ruleId} (${skip.needId}: ${skip.state.replace('_', ' ')} — ${skip.reason})`).join('; ')}`);
-  }
+  // one part for each thing that was missing, with the rules that read it: said once, not once per rule
+  for (const [reason, rules] of evidenceGaps(coverage)) parts.push(`${reason}: ${list(rules)}`);
   return `${parts.join('; ')}.`;
 }
 
@@ -150,8 +159,8 @@ export interface CoverageReport {
   not_run: string[];
   /** Rules turned off. */
   disabled_rules: string[];
-  /** Rules skipped because required evidence was unavailable. */
-  evidence_skipped: EvidenceCoverageSkip[];
+  /** Rules skipped because required evidence was unavailable, in the report's own spelling. */
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: EvidenceCoverageSkip['state']; reason: string }>;
   /** The same, in one sentence. */
   summary: string;
 }
@@ -172,7 +181,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     failed: coverage.failed,
     not_run: coverage.notRun,
     disabled_rules: coverage.disabledRules,
-    evidence_skipped: coverage.evidenceSkipped ?? [],
+    evidence_skipped: (coverage.evidenceSkipped ?? []).map((skip) => ({ rule_id: skip.ruleId, need_id: skip.needId, state: skip.state, reason: skip.reason })),
     summary: describeCoverage(coverage),
   };
 }

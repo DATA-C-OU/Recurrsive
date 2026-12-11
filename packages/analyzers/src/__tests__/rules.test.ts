@@ -505,9 +505,10 @@ describe('rules that read git history', () => {
     const history = historyWith(window, { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, { uncommitted: ['db/0010_new.sql'] }); // 0001 is older than the window
     const flagged = async (h?: typeof history) => (await run(facts({ migrations, ...(h ? { history: h } : {}) })))('data.destructive-migration').map((f) => f.locations[0]?.file).sort();
     expect(await flagged(history)).toEqual(['db/0009_recent.sql', 'db/0010_new.sql']);
-    // Without the complete history window, whether an old migration was already applied is unknown.
-    expect(await flagged()).toEqual([]);
-    expect(await flagged({ ...history, window: { ...window, truncated: true } })).toEqual([]);
+    // History narrows this rule, it does not make it: without the whole window, when a migration was added is not
+    // known, so every destructive one is reported. A shallow checkout (what CI gives by default) must not hide them.
+    expect(await flagged()).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
+    expect(await flagged({ ...history, window: { ...window, truncated: true } })).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
   });
 });
 

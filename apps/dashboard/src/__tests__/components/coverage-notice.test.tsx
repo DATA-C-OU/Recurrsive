@@ -30,24 +30,23 @@ describe('CoverageNotice', () => {
   });
 
   it('notes unavailable rule evidence without claiming an analyzer failed', () => {
-    const summary = '47 of 48 rules ran; required evidence unavailable: data.destructive-migration (git.history.complete-window: unavailable — Git history is truncated).';
+    const summary = '47 of 48 rules ran; the git history read is shorter than its window (a shallow clone): architecture.knowledge-concentration.';
     render(<CoverageNotice coverage={{
       ...base,
       complete: false,
       conclusive: false,
       rules: { run: 47, total: 48 },
       evidence_skipped: [{
-        ruleId: 'data.destructive-migration',
-        needId: 'git.history.complete-window',
+        rule_id: 'architecture.knowledge-concentration',
+        need_id: 'git.history.complete-window',
         state: 'unavailable',
-        reason: 'Git history is truncated.',
+        reason: 'the git history read is shorter than its window (a shallow clone)',
       }],
       summary,
     }} />);
     const note = screen.getByRole('status');
     expect(note).toHaveTextContent('Some rules could not run because required evidence was unavailable.');
-    expect(note).toHaveTextContent('data.destructive-migration');
-    expect(note).toHaveTextContent('git.history.complete-window');
+    expect(note).toHaveTextContent('architecture.knowledge-concentration: the git history read is shorter than its window (a shallow clone)');
     expect(note).toHaveTextContent('does not show that their issues were fixed');
     expect(note).toHaveTextContent(summary);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

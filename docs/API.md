@@ -114,9 +114,12 @@ index of the latest analysis (`overall_health`), each dimension's score
 complete, conclusive, rules: { run, total }, failed, not_run,
 disabled_rules, evidence_skipped, summary }`. A dimension none of whose rules ran
 scores `null`, "not measured", never 100. `evidence_skipped` lists each rule
-not run because a declared evidence requirement was unavailable, with its
-requirement identifier and reason; its absence of findings is not evidence of
-a fix. `conclusive` is false when an analyzer failed or required evidence was
+not run because evidence it reads was unavailable, as `{ rule_id, need_id,
+state, reason }` (`need_id` is `git.history` or
+`git.history.complete-window`; `reason` is what was missing, such as "no git
+history was read"); its absence of findings is not evidence of a fix. A rule
+that history only narrows, such as the one for destructive migrations, still
+runs without it. `conclusive` is false when an analyzer failed or required evidence was
 unavailable. An analysis stored before coverage was recorded says
 `recorded: false` with `complete`, `conclusive` and `rules` `null`, and is
 scored as it was then. Each point of `/api/v1/health-score/history` and of the

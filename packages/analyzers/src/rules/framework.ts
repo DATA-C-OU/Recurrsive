@@ -337,18 +337,20 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
  * It requires `ctx.facts`; without facts it fails loudly instead of
  * returning an empty (and misleading) result.
  */
+/** What is said when no git history was read at all: the same words for every rule that reads it, so they are said once. */
+const NO_HISTORY = 'no git history was read';
+
+/**
+ * Whether the facts hold what a rule needs, and when they do not, why, in
+ * words a sentence can carry ("…: rule, rule"): short, the same for every
+ * rule that lacks the same thing.
+ */
 function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequirementResult {
-  if (need === 'git.history') {
-    return facts.history
-      ? { id: need, state: 'available' }
-      : { id: need, state: 'unavailable', reason: 'Git history was not collected; run analysis on a Git checkout with history enabled.' };
+  if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
+  if (need === 'git.history.complete-window' && facts.history.window.truncated) {
+    return { id: need, state: 'unavailable', reason: 'the git history read is shorter than its window (a shallow clone)' };
   }
-  if (!facts.history) {
-    return { id: need, state: 'unavailable', reason: 'Git history was not collected; this rule requires a complete history window.' };
-  }
-  return facts.history.window.truncated
-    ? { id: need, state: 'unavailable', reason: 'The Git history window is truncated; this rule requires the complete window.' }
-    : { id: need, state: 'available' };
+  return { id: need, state: 'available' };
 }
 
 export class RuleAnalyzer implements Analyzer {

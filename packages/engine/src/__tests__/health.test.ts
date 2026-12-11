@@ -100,8 +100,19 @@ describe('analysis coverage', () => {
     }]);
     expect(coverage.complete).toBe(false);
     expect(isConclusive(coverage)).toBe(false);
-    expect(describeCoverage(coverage)).toContain('required evidence unavailable');
-    expect(coverageReport(coverage).evidence_skipped).toEqual(coverage.evidenceSkipped);
+    // said once per missing thing, with the rules it stopped: never once per rule
+    expect(describeCoverage(coverage)).toBe(`${allRules.length - 1} of ${allRules.length} rules ran; Git history was not collected.: ${ruleId}.`);
+    const two = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules.filter((id) => id !== ruleId && id !== 'architecture.hotspot'),
+      evidenceSkipped: [
+        { ruleId, needId: 'git.history', state: 'unavailable', reason: 'no git history was read' },
+        { ruleId: 'architecture.hotspot', needId: 'git.history', state: 'unavailable', reason: 'no git history was read' },
+      ],
+    });
+    expect(describeCoverage(two)).toBe(`${allRules.length - 2} of ${allRules.length} rules ran; no git history was read: architecture.hotspot, ${ruleId}.`);
+    // the report spells its keys as the rest of the report does
+    expect(coverageReport(coverage).evidence_skipped).toEqual([{ rule_id: ruleId, need_id: 'git.history', state: 'unavailable', reason: 'Git history was not collected.' }]);
   });
 
   it('an analysis stored before coverage was recorded is scored as then, and reported as not recorded', () => {

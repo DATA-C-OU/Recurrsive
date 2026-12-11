@@ -164,8 +164,8 @@ describe('what an analysis checked', () => {
         'architecture.change-coupling',
         'architecture.knowledge-concentration',
       ] : []),
-      ...(incompleteHistory ? ['architecture.knowledge-concentration', 'data.destructive-migration'] : []),
-    ].sort();
+      ...(incompleteHistory ? ['architecture.knowledge-concentration'] : []),
+    ].filter((rule, i, all) => all.indexOf(rule) === i).sort();
     expect(run.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual(expectedSkipped);
     expect(run.coverage.failed).toEqual([]);
     expect(run.coverage.notRun).toEqual([]);
@@ -176,7 +176,7 @@ describe('what an analysis checked', () => {
     if (expectedSkipped.length === 0) {
       expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran.`);
     } else {
-      expect(describeCoverage(run.coverage)).toContain('required evidence unavailable');
+      expect(describeCoverage(run.coverage)).toMatch(/git history/);
     }
     const index = healthIndex(run.findings, run.coverage);
     const unmeasured = new Set(Object.entries(run.coverage.dimensions).filter(([, d]) => d.run === 0).map(([dimension]) => dimension));
@@ -201,11 +201,12 @@ describe('what an analysis checked', () => {
       'architecture.hotspot',
       'architecture.change-coupling',
       'architecture.knowledge-concentration',
-      'data.destructive-migration',
     ];
     expect(withoutHistory.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual([...expected].sort());
-    expect(withoutHistory.coverage.evidenceSkipped.find((skip) => skip.ruleId === 'data.destructive-migration'))
+    expect(withoutHistory.coverage.evidenceSkipped.find((skip) => skip.ruleId === 'architecture.knowledge-concentration'))
       .toMatchObject({ needId: 'git.history.complete-window', state: 'unavailable' });
+    // a rule that history only narrows still runs without it
+    expect(withoutHistory.rulesRun).toContain('data.destructive-migration');
     for (const rule of expected) {
       expect(withoutHistory.rulesRun).not.toContain(rule);
       expect(withoutHistory.ruleBasis).not.toHaveProperty(rule);
@@ -214,7 +215,9 @@ describe('what an analysis checked', () => {
     expect(withoutHistory.coverage.failed).toEqual([]);
     expect(withoutHistory.coverage.complete).toBe(false);
     expect(isConclusive(withoutHistory.coverage)).toBe(false);
-    expect(describeCoverage(withoutHistory.coverage)).toContain('required evidence unavailable');
+    expect(describeCoverage(withoutHistory.coverage)).toBe(
+      `${withoutHistory.coverage.rules.total - 4} of ${withoutHistory.coverage.rules.total} rules ran; no git history was read: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file.`,
+    );
   });
 
   it('records the analyzers left out and the rules turned off, and leaves their dimensions unmeasured', async () => {

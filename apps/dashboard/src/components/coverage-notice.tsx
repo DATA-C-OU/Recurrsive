@@ -34,8 +34,8 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
         <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>
         <ul className="mt-1 list-disc pl-5">
           {coverage.evidence_skipped.map((skip) => (
-            <li key={`${skip.ruleId}:${skip.needId}`}>
-              <code>{skip.ruleId}</code> needs <code>{skip.needId}</code>: {skip.reason}
+            <li key={`${skip.rule_id}:${skip.need_id}`}>
+              <code>{skip.rule_id}</code>: {skip.reason}
             </li>
           ))}
         </ul>

@@ -23,7 +23,7 @@ export interface Coverage {
   not_run: string[];
   disabled_rules: string[];
   /** Rules skipped because their declared evidence requirements were unavailable. */
-  evidence_skipped: Array<{ ruleId: string; needId: string; state: 'unavailable' | 'not_applicable' | 'failed'; reason: string }>;
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'not_applicable' | 'failed'; reason: string }>;
   /** The same, in one sentence. */
   summary: string;
 }

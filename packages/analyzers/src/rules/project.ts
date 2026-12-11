@@ -314,7 +314,6 @@ export const devexRules: Rule[] = [
 export const dataRules: Rule[] = [
   {
     id: 'data.destructive-migration',
-    needs: ['git.history.complete-window'],
     title: 'Destructive schema migrations',
     category: 'data',
     severity: 'low',
