@@ -37,9 +37,9 @@ export function projectLine(report: AnalysisReport): string {
   ].filter((x): x is string => x !== null).join(' · ');
 }
 
-/** "Health index 78/100 (managed)", with "from the rules that ran" when not every dimension was measured. */
+/** "Health index 78/100", with "from the rules that ran" when not every dimension was measured. The number is said as a number: no name of a level is put on it. */
 export function healthLine(report: AnalysisReport): string {
-  return `Health index ${report.health.overall}/100 (${report.health.level})${report.health.complete ? '' : ', from the rules that ran'}`;
+  return `Health index ${report.health.overall}/100${report.health.complete ? '' : ', from the rules that ran'}`;
 }
 
 /** "5 validated, 1 rejected, 2 archived", or null when nothing is closed. */

@@ -31,7 +31,7 @@ export function registerPromptTemplates(server: McpServer): void {
   server.prompt(
     'interpret_health_report',
     'Guide for interpreting a Recurrsive health report. Provides a structured ' +
-    'framework for understanding maturity scores, identifying priority areas, ' +
+    'framework for reading the dimension scores, identifying priority areas, ' +
     'and creating an action plan.',
     {
       health_score: z
@@ -70,11 +70,12 @@ export function registerPromptTemplates(server: McpServer): void {
                 `Please structure your interpretation as follows:`,
                 ``,
                 `## 1. Overall Assessment`,
-                `Provide a 2-3 sentence summary of the project's health state.`,
-                `Explain what the score means in practical terms.`,
+                `Provide a 2-3 sentence summary of what the analysis found.`,
+                `Say what the score is made of: the findings and their severities, folded into a number by a stated formula.`,
+                `It compares a project with itself over time; it is not a grade, and it says nothing of what the rules do not check.`,
                 ``,
                 `## 2. Strongest Dimensions`,
-                `Identify the top 2-3 maturity dimensions and explain why they are strong.`,
+                `Identify the 2-3 dimensions with the highest scores and say what their rules found, or did not.`,
                 ``,
                 `## 3. Areas for Improvement`,
                 `Identify the bottom 2-3 dimensions and explain the specific issues.`,
@@ -193,8 +194,8 @@ export function registerPromptTemplates(server: McpServer): void {
 
   server.prompt(
     'explain_opportunity',
-    'Template for explaining a specific opportunity to stakeholders. ' +
-    'Produces a clear, non-technical summary with business context.',
+    'Template for explaining a specific opportunity to stakeholders, in their words, ' +
+    'from the opportunity\'s own evidence, effort estimate and impact.',
     {
       opportunity_id: z
         .string()
@@ -222,7 +223,7 @@ export function registerPromptTemplates(server: McpServer): void {
         case 'executive':
           audienceGuidance = [
             'The audience is C-level executives.',
-            'Focus on business impact, cost implications, and strategic alignment.',
+            'Say what is at stake in plain words, from the opportunity\'s rationale and evidence. Put no cost, saving or date on it that the opportunity does not carry.',
             'Avoid technical jargon. Use the figures in the opportunity\'s evidence and expected impact; where the impact is not quantified, say so rather than estimating amounts.',
             'Keep the explanation concise (1-2 pages max).',
           ].join(' ');
@@ -231,8 +232,8 @@ export function registerPromptTemplates(server: McpServer): void {
         default:
           audienceGuidance = [
             'The audience is engineering managers.',
-            'Balance technical and business context.',
-            'Include effort estimates, team impact, and timeline.',
+            'Say what was found and what is at stake, without code detail.',
+            'Include the effort estimate, as the rule author\'s estimate it is; do not turn it into a delivery date.',
             'Highlight risks and mitigations.',
           ].join(' ');
           break;
@@ -265,12 +266,12 @@ export function registerPromptTemplates(server: McpServer): void {
                 `Include the evidence that supports this finding.`,
                 ``,
                 `## Why It Matters`,
-                `Explain the business impact — what happens if we don't act?`,
+                `Explain what is at stake, from the opportunity's rationale and evidence: what can happen if it is left.`,
                 `Quantify the impact only with the expected_impact data; if it is not quantified, say so and do not invent figures.`,
                 ``,
                 `## What We Recommend`,
                 `Clearly state the recommended action.`,
-                `Include the effort estimate and timeline.`,
+                `Include the effort estimate with its formula; it is the rule author's estimate, not a measurement.`,
                 ``,
                 `## Trade-offs and Risks`,
                 `What are the risks of implementing this change?`,

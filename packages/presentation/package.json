@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/presentation",
   "version": "0.5.7",
-  "description": "Report generation, notifications, and terminal formatting for the Recurrsive engineering intelligence platform",
+  "description": "The report of a Recurrsive analysis in Markdown, HTML, JSON and SARIF, and terminal formatting",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

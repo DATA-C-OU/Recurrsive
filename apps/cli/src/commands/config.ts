@@ -44,6 +44,7 @@ const KNOWN_KEYS = [
   'project.name',
   'output.format',
   'output.directory',
+  'vulnerabilities.lookup',
 ] as const;
 
 /**

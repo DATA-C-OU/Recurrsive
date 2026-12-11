@@ -23,14 +23,16 @@ export interface Coverage {
   not_run: string[];
   disabled_rules: string[];
   /** Rules skipped because their declared evidence requirements were unavailable. */
-  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'not_applicable' | 'failed'; reason: string }>;
-  /** The same, in one sentence. */
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'failed'; reason: string }>;
+  /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
+  asked: string[];
+  /** All of it, in words. */
   summary: string;
 }
 
 export interface HealthScore {
   overall_health: number;
-  /** Score (0–100) per maturity dimension; null where none of its rules ran (not measured). */
+  /** Score (0–100) per dimension; null where none of its rules ran (not measured). */
   dimensions: Record<string, number | null>;
   /** What the analysis checked. */
   coverage: Coverage;

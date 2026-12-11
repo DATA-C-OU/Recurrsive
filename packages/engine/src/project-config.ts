@@ -84,3 +84,22 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
   if (!config.success) return { rules: DEFAULT_GATE_RULES, source: 'repository', file, problem: `${file} is not valid: ${configProblems(data).join('; ')}` };
   return config.data.gate ? { rules: config.data.gate, source: 'repository', file } : { rules: DEFAULT_GATE_RULES, source: 'default' };
 }
+
+/**
+ * Whether the project at `root` asks for the lookup of known
+ * vulnerabilities (`vulnerabilities.lookup` in its configuration). Without a
+ * file that says so, nothing is asked: the lookup sends what the project
+ * installs to a third party, which is the project's to decide. A file that
+ * cannot be read or is not valid asks for nothing here; the gate says what
+ * is wrong with it.
+ */
+export async function asksForVulnerabilities(root: string): Promise<boolean> {
+  const file = projectConfigFileAt(root);
+  if (!file) return false;
+  try {
+    const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
+    return config.success && config.data.vulnerabilities?.lookup === true;
+  } catch {
+    return false;
+  }
+}

@@ -97,9 +97,7 @@ export {
 // Evolution
 export {
   MaturityDimensionSchema,
-  MaturityLevelSchema,
   type MaturityDimension,
-  type MaturityLevel,
   type MaturityScore,
   type MaturityChange,
   type SnapshotDelta,

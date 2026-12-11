@@ -82,8 +82,9 @@ export default function ArchitecturePage() {
           A finding is confirmed when the code does what the rule describes and what the rule says is at stake can happen there; it is
           likely a false positive when it does not, or when nothing is at stake at that location. What these verdicts are worth is
           measured on code people labelled by hand (88 locations in public repositories at pinned commits, including the false alarms
-          the rules have since stopped raising): the model dismissed none of 37 real problems and caught 14 of 26 false alarms. A
-          dismissal can be relied on; a confirmation means that nothing the model was shown contradicts the rule. A finding made
+          the rules have since stopped raising): the model dismissed none of 37 real problems and caught 14 of 26 false alarms. In
+          that set every dismissal was right (14 of 14: a strong sign from one model and one run, not a guarantee); a confirmation
+          means only that nothing the model was shown contradicts the rule, and it confirmed the other 12 false alarms too. A finding made
           from the git history (a hotspot, a file that keeps needing fixes, files that change together) carries the commits the rule
           counted, and the model is given them: its verdict says whether they are what the rule took them for, and its summary what
           they have in common. People see the same commits under the finding&apos;s evidence.

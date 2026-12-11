@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Page, Section, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
@@ -40,6 +41,7 @@ function RuleRow({ rule: r, canEdit }: { rule: Rule; canEdit: boolean }) {
               <code>{r.id}</code>
               <span>{humanize(r.category)}</span>
               <span>precision {formatPercent(r.precision)}</span>
+              {r.when_asked && <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-blue-100">runs when asked for</span>}
               {!enabled && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-100">disabled</span>}
             </span>
           </span>
@@ -57,6 +59,13 @@ function RuleRow({ rule: r, canEdit }: { rule: Rule; canEdit: boolean }) {
             <span className="font-medium text-text-primary">Fix: </span>
             <span className="text-text-secondary">{r.fix}</span>
           </p>
+          {r.when_asked && (
+            <p className="text-text-secondary">
+              This rule runs only in an analysis that asks for what it reads: an admin turns that on for every project under{' '}
+              <Link href="/settings" className="text-blue-300 hover:underline">Settings</Link>, or a repository asks for itself in its
+              configuration. An analysis that did not ask does not count it among its rules.
+            </p>
+          )}
           <p className="text-text-secondary">
             Effort estimate: {formatHours(r.effort.baseHours)} + {formatHours(r.effort.perOccurrenceHours)} per occurrence (rule estimate, not measured).
           </p>

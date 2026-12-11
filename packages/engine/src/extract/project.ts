@@ -6,8 +6,9 @@
 import { posix } from 'node:path';
 import yaml from 'js-yaml';
 import ts from 'typescript';
-import type { ApiSpecFact, CiFact, ContainerFact, DocFact, MigrationFact, PackageFact } from '@recurrsive/core';
+import type { ApiSpecFact, CiFact, ContainerFact, DocFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
+import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
   'pnpm-lock.yaml': 'npm', 'package-lock.json': 'npm', 'yarn.lock': 'npm', 'bun.lockb': 'npm', 'bun.lock': 'npm',
@@ -27,61 +28,6 @@ function ancestors(dir: string): string[] {
   while (d !== '') {
     d = dirOf(d);
     out.push(d);
-  }
-  return out;
-}
-
-function record(v: unknown): Record<string, string> {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-  const out: Record<string, string> = {};
-  for (const [k, val] of Object.entries(v)) if (typeof val === 'string') out[k] = val;
-  return out;
-}
-
-/** A package a lockfile installs: its name, version and the peer ranges its manifest declares. */
-export interface LockedPackage {
-  name: string;
-  version: string;
-  peers: Record<string, string>;
-}
-
-/**
- * Every package a lockfile installs, with the peer ranges each declares:
- * what npm's package-lock.json (v2, v3) and pnpm-lock.yaml (v6, v9) record
- * from each package's manifest, optional peers included. A yarn or bun
- * lockfile records none, and gives an empty list.
- */
-export function lockedPackages(path: string, content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  const add = (name: string, version: unknown, peers: unknown): void => {
-    if (name) out.push({ name, version: typeof version === 'string' ? version : '', peers: record(peers) });
-  };
-  try {
-    if (path.endsWith('package-lock.json')) {
-      const lock: unknown = JSON.parse(content);
-      const packages = lock && typeof lock === 'object' && 'packages' in lock ? lock.packages : undefined;
-      if (packages && typeof packages === 'object') {
-        for (const [key, entry] of Object.entries(packages)) {
-          const at = key.lastIndexOf('node_modules/');
-          if (at < 0 || !entry || typeof entry !== 'object') continue;
-          add(key.slice(at + 'node_modules/'.length), 'version' in entry ? entry.version : undefined, 'peerDependencies' in entry ? entry.peerDependencies : undefined);
-        }
-      }
-    } else if (path.endsWith('pnpm-lock.yaml')) {
-      const doc = yaml.load(content);
-      const packages = doc && typeof doc === 'object' && 'packages' in doc ? doc.packages : undefined;
-      if (packages && typeof packages === 'object') {
-        for (const [key, entry] of Object.entries(packages)) {
-          // `langchain@0.1.0`, `/langchain@0.1.0(peer@1)`, `'@scope/pkg@1.0.0'`: the name ends at the @ that starts the version
-          const id = key.replace(/^\//, '');
-          const at = id.indexOf('@', 1);
-          if (at <= 0 || !entry || typeof entry !== 'object') continue;
-          add(id.slice(0, at), id.slice(at + 1).replace(/\(.*$/, ''), 'peerDependencies' in entry ? entry.peerDependencies : undefined);
-        }
-      }
-    }
-  } catch {
-    // A lockfile that does not parse records nothing; the manifest rules still run
   }
   return out;
 }
@@ -358,6 +304,23 @@ class Manifests {
       ...withLock(lockfileFor(dir, 'go', this.lockfiles)),
     };
   }
+}
+
+/** Every package the repository's lockfiles install, each once per lockfile and version, in the order the files and their entries are read. */
+export function extractLockedPackages(files: readonly InventoryEntry[]): LockedPackageFact[] {
+  const out: LockedPackageFact[] = [];
+  for (const f of files) {
+    const ecosystem = lockfileEcosystem(f.path);
+    if (!ecosystem || f.content === undefined) continue;
+    const seen = new Set<string>();
+    for (const pkg of lockedPackages(f.path, f.content)) {
+      const key = `${pkg.name}@${pkg.version}`;
+      if (pkg.version === '' || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ecosystem, name: pkg.name, version: pkg.version, lockfile: f.path, ...(pkg.line ? { line: pkg.line } : {}) });
+    }
+  }
+  return out;
 }
 
 export function extractPackages(files: InventoryEntry[]): PackageFact[] {

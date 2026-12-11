@@ -8,7 +8,7 @@ that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-48 evidence-based rules and turns what it finds into a short, ranked list of
+49 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -25,24 +25,60 @@ analysis (where to start, what looks like noise, what drives the health
 index). It changes no number, and an answer with a figure that is not in the
 evidence is rejected. What its verdicts are worth is measured on labelled
 code (`evaluation/reasoning/`): it dismissed none of 37 real problems and
-caught 14 of 26 false alarms, so a dismissal can be relied on and a
-confirmation means nothing it was shown contradicts the rule.
+caught 14 of 26 false alarms. In that set every dismissal was right (14 of
+14, one model, one run: a strong sign, not a guarantee), and a confirmation
+means only that nothing it was shown contradicts the rule: it confirmed the
+other 12 false alarms too.
 
 ## What it does, measured
 
 | Repository | Files | Time | Findings → opportunities |
 | --- | --- | --- | --- |
-| Recurrsive itself (6 December 2026) | 587 (312 source, 53k lines) | 1.3 s | 31 findings → 4 open opportunities |
-| A 1,300-file TypeScript product | 1,308 | ~6 s | 128 findings → 9 opportunities |
+| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.8 s | 135 findings → 20 opportunities |
+| Recurrsive itself | 686 (349 source) | 1.8 s | 20 findings → 3 opportunities |
+| A private product | 1,324 (421 source) | 11.1 s | 153 findings → 13 opportunities |
+| A larger private product | 3,436 (1,688 source) | 13.7 s | 496 findings → 15 opportunities |
+
+All four on 11 December 2026, one machine, rules only (no model, no lookup),
+reading a year of git history where the checkout has it.
 
 Run on one machine with `recurrsive analyze`. Re-running produces identical IDs,
 so decisions carry over between runs and each run verifies the last one's
 (on the server and with the CLI alike).
 
+## What has been shown, and what has not
+
+Shown, by something that ran:
+
+- The findings are mostly right where they were checked. An independent audit
+  labelled findings on three public projects at pinned commits (one of them
+  this repository): of those still flagged that it could judge, 39 of 41 were true,
+  for 13 of the 49 rules, and 22 more were debatable. For the other 36 the
+  precision a finding shows is the rule author's estimate. What it misses is
+  not measured: of 8 known misses in that corpus, 4 are still missed.
+  (`node scripts/precision.mjs`, kept as `evaluation/precision/results.json`.)
+- The same commit gives the same findings, ranks and IDs, in the times above.
+- The loop closes on its makers' code: opportunities accepted on this
+  repository were fixed and then validated by the next analysis.
+
+Not shown, and so not promised:
+
+- That the first-ranked opportunity is the most valuable thing your team could
+  do. The ranking is a stated formula over what the rules found; it knows the
+  code and its history, not your roadmap, customers or incidents. It says
+  where to look first.
+- That acting on it improves delivery, defects or incidents. No team other
+  than its makers has used it yet, so no such effect has been observed.
+- That the effort hours are right. They are each rule author's estimate, not
+  compared with the time fixes took.
+- That "validated" means solved. It means the rule that found the problem no
+  longer does, after a tracked change; whether the change is a good one is a
+  review's to say.
+
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 48 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 49 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -74,7 +110,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 48 rules 
 | Reliability | 3 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors |
 | Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
 | Architecture | 7 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules, exported code nothing uses |
-| Dependencies | 4 | undeclared imports, unused runtime deps, version drift, missing lockfile |
+| Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
 | Data | 1 | destructive migrations |
@@ -98,7 +134,30 @@ node apps/cli/dist/bin.js analyze . --format sarif --gate   # for CI and code sc
 node apps/cli/dist/bin.js gate                             # the verdict for the latest analysis, with the decisions recorded since
 node apps/cli/dist/bin.js opportunities                    # review and decide
 RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
+node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
 ```
+
+`--vulnerabilities` asks an advisory database ([osv.dev](https://osv.dev))
+which of the package versions your lockfiles install have known
+vulnerabilities, and reports each at the line that sets its version, with how
+the project reaches the package: the product imports it, only tests do, it is
+declared and not imported, or it is installed for another package. A flaw in
+a package the product does not import is reported one step less severe than
+its advisory. The version it names as the fix is the first one outside what
+every advisory of that package says is affected, and the database is asked
+about that version too, so it is not one with a known vulnerability of its
+own; where no such version exists the finding says so. The lookup sends the names and versions in the lockfiles and
+nothing else, never a name under a scope your `.npmrc` keeps on a registry of
+its own; it is off unless you ask, for one run with the flag or for every run
+with `vulnerabilities: { lookup: true }` in `.recurrsive/config.json`. Read:
+`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`,
+`poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and pinned
+`requirements*.txt`. A lookup that does not complete is said, and the gate
+does not pass on it. What it does not do: it does not trace which of a
+package's functions the code calls (a finding says the package is reached,
+not that the flaw is), it does not say which of your dependencies brings a
+transitive package in, and it does not check what else changes in the version
+it names.
 
 `--explain` is the model's reading, the same step the server and MCP run: an
 explanation of each open opportunity with a verdict on the locations it read,
@@ -152,6 +211,7 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
   with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: DATA-C-OU/Recurrsive@<commit or tag>
   with: { gate: true }           # optional: fail the job when the repository's gate fails
+                                 # vulnerabilities: true also asks osv.dev about what the lockfiles install
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with: { sarif_file: recurrsive.sarif }
@@ -193,7 +253,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 48 rules |
+| `packages/analyzers` | The rule framework and the 49 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

@@ -6,7 +6,7 @@
  * rule ran.
  */
 
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 import { COVERAGE_NOT_RECORDED } from '@recurrsive/engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -15,7 +15,8 @@ import { join, resolve } from 'node:path';
 import { runCli as run } from '../helpers/run-cli.js';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const ALL_RULES = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
+// the rules of an analysis that asks for nothing beyond the repository
+const ALL_RULES = standingRules().length;
 const SECURITY_RULES = ANALYZER_DEFINITIONS.find((a) => a.id === 'security')!.rules.length;
 let root: string;
 let dir: string;

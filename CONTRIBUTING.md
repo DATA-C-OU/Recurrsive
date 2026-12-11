@@ -1,6 +1,6 @@
 # Contributing to Recurrsive
 
-Thank you for your interest in contributing to Recurrsive! This guide will help you get started with the Engineering Intelligence Platform.
+Thank you for your interest in contributing to Recurrsive! This guide will help you get started.
 
 ## Table of Contents
 

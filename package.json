@@ -2,7 +2,7 @@
   "name": "recurrsive",
   "version": "0.5.7",
   "private": true,
-  "description": "Engineering Intelligence Platform",
+  "description": "Engineering intelligence for your codebase: know what to fix next, and check that it got fixed",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

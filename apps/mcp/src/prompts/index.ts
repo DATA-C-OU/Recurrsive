@@ -12,7 +12,6 @@ import { registerAssessmentPrompts } from './assessments.js';
 import { registerGovernancePrompts } from './governance.js';
 import { registerOperationsPrompts } from './operations.js';
 import { registerAnalysisPrompts } from './analysis.js';
-import { registerPlatformPrompts } from './platform.js';
 
 /**
  * Register all MCP prompts with the server.
@@ -25,5 +24,4 @@ export function registerPrompts(server: McpServer): void {
   registerGovernancePrompts(server);
   registerOperationsPrompts(server);
   registerAnalysisPrompts(server);
-  registerPlatformPrompts(server);
 }

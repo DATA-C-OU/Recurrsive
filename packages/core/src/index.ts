@@ -2,7 +2,7 @@
  * @module @recurrsive/core
  *
  * Core type system, Zod schemas, utilities, and constants for the
- * Recurrsive engineering intelligence platform.
+ * Recurrsive packages.
  *
  * This package contains no runtime logic beyond utilities — it is the
  * shared vocabulary that all other Recurrsive packages depend on.
@@ -91,9 +91,7 @@ export {
   type RuleExecutionResult,
   // Evolution
   MaturityDimensionSchema,
-  MaturityLevelSchema,
   type MaturityDimension,
-  type MaturityLevel,
   type MaturityScore,
   type MaturityChange,
   type SnapshotDelta,
@@ -138,6 +136,10 @@ export {
   nowISO,
   formatDuration,
   plural,
+  versionBefore,
+  isPreRelease,
+  inVersionRanges,
+  firstVersionOutside,
   historyEvidenceOf,
   commitLine,
   evidenceLines,
@@ -176,7 +178,6 @@ export {
   DEFAULT_RETENTION_DAYS,
   CONFIG_FILE_NAMES,
   SEVERITY_WEIGHTS,
-  MATURITY_LEVEL_WEIGHTS,
   EFFORT_WEIGHTS,
   HISTORY_DEFAULTS,
 } from './constants/index.js';

@@ -21,7 +21,7 @@ this repository and is not a stable interface: any release may change it.
 | `Analyzer` | Interface the rule analyzers implement |
 | `ProjectFacts` | The typed facts the engine extracts and every rule reads |
 | `EvolutionSnapshot` | Point-in-time system health snapshot |
-| `MaturityScore` | Per-dimension maturity assessment |
+| `MaturityScore` | The score of one dimension of the health index, with what it was computed from |
 | `RecurrsiveConfig` | Full platform configuration schema |
 
 ### Schemas (Zod)

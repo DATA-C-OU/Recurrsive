@@ -59,6 +59,14 @@ describe('RecurrsiveConfigSchema', () => {
     expect(RecurrsiveConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', warn_on: 'medium', categories: {}, rules: {} });
   });
 
+  it('the lookup of known vulnerabilities is asked for, never assumed, and a misspelt key is refused', () => {
+    expect(RecurrsiveConfigSchema.parse(minimalConfig).vulnerabilities).toBeUndefined();
+    expect(RecurrsiveConfigSchema.parse({ vulnerabilities: {} }).vulnerabilities).toEqual({ lookup: false });
+    expect(RecurrsiveConfigSchema.parse({ vulnerabilities: { lookup: true } }).vulnerabilities).toEqual({ lookup: true });
+    expect(RecurrsiveConfigSchema.safeParse({ vulnerabilities: { lookup: 'yes' } }).success).toBe(false);
+    expect(RecurrsiveConfigSchema.safeParse({ vulnerabilities: { look_up: true } }).success).toBe(false);
+  });
+
   it('refuses a project without a name, an unknown format, and a gate key or value it does not know', () => {
     expect(RecurrsiveConfigSchema.safeParse({ project: {} }).success).toBe(false);
     expect(RecurrsiveConfigSchema.safeParse({ gate: { failOn: 'high' } }).success).toBe(false);

@@ -3,14 +3,20 @@
  *
  * Says what an analysis checked, wherever a number computed from its
  * findings is shown. Nothing when every rule ran, or when the analysis
- * predates the record (nothing is known to add). It distinguishes analyzer
+ * predates the record (nothing is known to add), except what the analysis
+ * asked outside the repository (the lookup of known vulnerabilities), which
+ * is said whenever it asked. It distinguishes analyzer
  * failures, missing rule evidence, and analyzers or rules left out on purpose.
  */
 
 import type { Coverage } from '@/lib/api';
 
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
-  if (!coverage || coverage.complete !== false) return null;
+  if (!coverage) return null;
+  if (coverage.complete !== false) {
+    // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository
+    return coverage.asked.length > 0 ? <p role="status" className="text-xs text-text-secondary">{coverage.asked.join(' ')}</p> : null;
+  }
   if (coverage.failed.length > 0) {
     return (
       <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">

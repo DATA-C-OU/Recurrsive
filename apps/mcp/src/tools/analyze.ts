@@ -70,11 +70,11 @@ function computeMaturityScores(
   findings: readonly Finding[],
   opportunities: Opportunity[],
   coverage: AnalysisCoverage,
-): Array<{ dimension: string; score: number | null; level: string | null; issueCount: number; rules: { run: number; total: number }; topRisks: string[] }> {
+): Array<{ dimension: string; score: number | null; issueCount: number; rules: { run: number; total: number }; topRisks: string[] }> {
   return computeHealthIndex(findings, coverage).dimensions.map((d) => {
     const open = opportunities.filter((o) => CATEGORY_DIMENSION[o.category] === d.dimension && !CLOSED_STATUSES.has(o.status));
     const topRisks = open.filter((o) => o.severity === 'critical' || o.severity === 'high').slice(0, 3).map((o) => o.title);
-    return { dimension: d.dimension, score: d.score, level: d.level, issueCount: d.findings, rules: d.rules, topRisks };
+    return { dimension: d.dimension, score: d.score, issueCount: d.findings, rules: d.rules, topRisks };
   });
 }
 
@@ -84,7 +84,8 @@ function computeMaturityScores(
  * evidence and analyzers or rules deliberately left out.
  */
 function coverageLines(coverage: AnalysisCoverage): string[] {
-  if (coverage.complete) return [];
+  // every rule ran: nothing to add, except what the analysis asked outside the repository
+  if (coverage.complete) return (coverage.asked ?? []).length > 0 ? [`**Asked:** ${(coverage.asked ?? []).join(' ')}`, ''] : [];
   const lines: string[] = [];
   if (coverage.failed.length > 0) {
     lines.push(
@@ -166,7 +167,8 @@ export function registerAnalyzeTools(server: McpServer): void {
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
     'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
-    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, or metrics_url reads the deployment\'s metrics.',
+    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment\'s metrics, ' +
+    'or lookup_vulnerabilities (or the project\'s own configuration) sends the names and versions in its lockfiles to osv.dev.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -190,8 +192,17 @@ export function registerAnalyzeTools(server: McpServer): void {
           'firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. ' +
           'A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var.',
         ),
+      lookup_vulnerabilities: z
+        .boolean()
+        .optional()
+        .describe(
+          'Ask an advisory database (osv.dev) which package versions the lockfiles install have known vulnerabilities, and report each ' +
+          'with the version that fixes it and whether the product imports the package. It sends those names and versions, and nothing else; ' +
+          'names under a scope the project\'s .npmrc keeps on a registry of its own are not sent. Left out, the project\'s own ' +
+          'configuration decides (vulnerabilities.lookup), and without it nothing is asked.',
+        ),
     },
-    async ({ path, analyzers, include_reasoning, metrics_url }) => {
+    async ({ path, analyzers, include_reasoning, metrics_url, lookup_vulnerabilities }) => {
       try {
         // Initialize if needed or if project changed
         if (!state.isInitialized() || state.getProjectPath() !== path) {
@@ -199,7 +210,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           await state.initialize(path);
         }
 
-        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url);
+        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url, lookup_vulnerabilities);
 
         // The one report's model: open opportunities in rank order, closed ones counted apart
         const input = state.reportInput();
@@ -692,7 +703,7 @@ export function registerAnalyzeTools(server: McpServer): void {
 
     server,
     'get_health_score',
-    'Get the overall health score and per-dimension maturity assessment ' +
+    'Get the overall health index and each dimension\'s score ' +
     'for the analyzed project. Returns a score from 0–100 with dimension ' +
     'breakdowns and top risks.',
     {},
@@ -723,18 +734,18 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Open Opportunities:** ${opportunities.filter((o: Opportunity) => !CLOSED_STATUSES.has(o.status)).length}`,
           `**Open Risks:** ${opportunities.filter((o: Opportunity) => o.type === 'risk' && !CLOSED_STATUSES.has(o.status)).length}`,
           '',
-          '## Maturity by Dimension',
+          '## Score by dimension',
           '',
-          '| Dimension | Score | Level | Findings | Rules run | Top open risks |',
-          '| --- | --- | --- | --- | --- | --- |',
+          '| Dimension | Score | Findings | Rules run | Top open risks |',
+          '| --- | --- | --- | --- | --- |',
         ];
 
         for (const dim of maturity) {
           const risks = dim.topRisks.length > 0 ? dim.topRisks.join('; ') : '—';
           // None of its rules ran: not measured, which is not 100
           output.push(dim.score === null
-            ? `| ${dim.dimension} | not measured | — | — | 0 of ${dim.rules.total} | ${risks} |`
-            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.level} | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
+            ? `| ${dim.dimension} | not measured | — | 0 of ${dim.rules.total} | ${risks} |`
+            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
         }
 
         output.push('');

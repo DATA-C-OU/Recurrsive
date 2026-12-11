@@ -13,7 +13,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Recurrsive — Engineering Intelligence Platform",
+  title: "Recurrsive: engineering intelligence for your codebase",
   description:
     "Evidence-backed engineering intelligence. Understand your system, make better decisions.",
   openGraph: {

@@ -8,7 +8,9 @@
  * - GET   /api/v1/config  — effective configuration (viewer)
  * - PATCH /api/v1/config  — analysis defaults (admin):
  *     `enabled_analyzers` (analyzers run when a request names none) and
- *     `enable_reasoning`  (LLM explanations when a request does not say).
+ *     `enable_reasoning`  (LLM explanations when a request does not say) and
+ *     `lookup_vulnerabilities` (ask osv.dev about what every project's
+ *     lockfiles install).
  *
  * Rule-level enable/disable lives at `PUT /api/v1/rules/:id`; deployment
  * settings (session lifetime, rate limit, LLM provider) are environment
@@ -52,6 +54,11 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic',
           enabled_by_default: settings.enable_reasoning ?? false,
         },
+        vulnerabilities: {
+          // which database is asked, and whether every analysis here asks it (a repository's own configuration can ask for itself)
+          source: 'osv.dev',
+          lookup_by_default: settings.lookup_vulnerabilities ?? false,
+        },
         security: {
           session_max_age_minutes: Math.round(sessionMaxAgeMs() / 60_000),
           rate_limit: rate ? { max: rate.max, account_max: rate.userMax, window_seconds: Math.round(rate.windowMs / 1000) } : null,
@@ -63,7 +70,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     });
   });
 
-  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean } }>('/api/v1/config', {
+  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean } }>('/api/v1/config', {
     schema: {
       body: {
         type: 'object',
@@ -72,6 +79,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
         properties: {
           enabled_analyzers: { type: 'array', items: { type: 'string', enum: ANALYZER_IDS }, uniqueItems: true },
           enable_reasoning: { type: 'boolean' },
+          lookup_vulnerabilities: { type: 'boolean' },
         },
       },
     },
@@ -85,6 +93,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
       next.enabled_analyzers = [...request.body.enabled_analyzers].sort();
     }
     if (request.body.enable_reasoning !== undefined) next.enable_reasoning = request.body.enable_reasoning;
+    if (request.body.lookup_vulnerabilities !== undefined) next.lookup_vulnerabilities = request.body.lookup_vulnerabilities;
     await saveAnalysisSettings(next);
     return reply.send({ data: next });
   });

@@ -8,7 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { CoverageNotice, dimensionScoreText } from '../../components/coverage-notice';
 import type { Coverage } from '@/lib/api';
 
-const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: 'All 40 rules ran.' };
+const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: 'All 40 rules ran.' };
 
 describe('CoverageNotice', () => {
   it('says nothing when every rule ran, when nothing is known yet, or when the analysis predates the record', () => {
@@ -18,6 +18,14 @@ describe('CoverageNotice', () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<CoverageNotice coverage={{ ...base, recorded: false, complete: null, conclusive: null, rules: null, summary: 'not recorded' }} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('says what a complete analysis asked outside the repository, quietly', () => {
+    const asked = 'osv.dev was asked about 783 installed package versions: none has a known vulnerability.';
+    render(<CoverageNotice coverage={{ ...base, asked: [asked], summary: `All 40 rules ran. ${asked}` }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(asked);
+    expect(screen.getByRole('status')).not.toHaveTextContent('All 40 rules ran');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('notes rules left out on purpose, with what ran', () => {

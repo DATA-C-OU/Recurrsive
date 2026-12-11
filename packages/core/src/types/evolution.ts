@@ -23,33 +23,18 @@ export const MaturityDimensionSchema = z.enum([
 /** Inferred TypeScript type for {@link MaturityDimensionSchema}. */
 export type MaturityDimension = z.infer<typeof MaturityDimensionSchema>;
 
-/**
- * Five-level maturity model inspired by CMMI.
- */
-export const MaturityLevelSchema = z.enum([
-  'initial',
-  'developing',
-  'defined',
-  'managed',
-  'optimizing',
-]);
-
-/** Inferred TypeScript type for {@link MaturityLevelSchema}. */
-export type MaturityLevel = z.infer<typeof MaturityLevelSchema>;
-
 // ---------------------------------------------------------------------------
 // Maturity Score
 // ---------------------------------------------------------------------------
 
 /**
- * A single maturity score for one dimension, including evidence and
- * recommended next steps.
+ * The score of one dimension of the health index, with what it was computed
+ * from. A score is a count of findings folded into a number: it carries no
+ * name of a maturity level.
  */
 export interface MaturityScore {
   /** Which dimension this score covers. */
   dimension: MaturityDimension;
-  /** Current maturity level; null when the dimension was not measured. */
-  level: MaturityLevel | null;
   /** Numeric score (0–100); null when none of the dimension's rules ran: not measured is not 100. */
   score: number | null;
   /** The dimension's rules that ran in the analysis, of its rules. */
@@ -58,7 +43,7 @@ export interface MaturityScore {
   trend: 'improving' | 'stable' | 'declining';
   /** Evidence supporting this score. */
   evidence: string[];
-  /** Recommendations for reaching the next maturity level. */
+  /** What would raise the score: the open opportunities behind it. */
   recommendations: string[];
 }
 
