@@ -80,7 +80,7 @@ export function Footer() {
                 maxWidth: '240px',
               }}
             >
-              Engineering Intelligence Platform. Know what to fix next, and verify that the fix worked.
+              Engineering intelligence for your codebase. Know what to fix next, and check that it got fixed.
             </p>
             {/* Social */}
             <div style={{ display: 'flex', gap: '12px', marginTop: 'var(--space-lg)' }}>

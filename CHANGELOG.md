@@ -36,6 +36,13 @@ they remain in the git history.
 - The health index is a number, not a maturity level: reports, the API and
   MCP no longer label it or a dimension "initial" to "optimizing" (`level`
   is gone from the report's JSON and from `GET /api/v1/health-score`).
+- MCP prompts ask only for what the tools can answer: `cost_analysis`,
+  `risk_assessment` and `security_review` are removed (they asked for cloud
+  costs, likelihood matrices and compliance reviews the analysis has no data
+  for), and `security_assessment` reports what the security rules found and
+  says what they do not check. 11 prompts.
+- Recurrsive calls itself "engineering intelligence for your codebase", not
+  an "Engineering Intelligence Platform".
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

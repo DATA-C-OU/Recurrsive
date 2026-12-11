@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/core",
   "version": "0.5.7",
-  "description": "Core type system, schemas, and utilities for the Recurrsive engineering intelligence platform",
+  "description": "Types, schemas and utilities shared by the Recurrsive packages",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

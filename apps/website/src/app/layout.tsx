@@ -15,24 +15,23 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   alternates: { canonical: './' },
   title: {
-    default: 'Recurrsive — Engineering Intelligence Platform',
+    default: 'Recurrsive: engineering intelligence for your codebase',
     template: '%s | Recurrsive',
   },
   description:
-    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. Re-analysis verifies the fix.',
+    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. Re-analysis checks the fix: the rule that found it no longer does.',
   keywords: [
     'engineering intelligence',
     'software analysis',
     'code analysis',
-    'AI platform',
     'engineering decisions',
     'technical debt',
     'knowledge graph',
   ],
   openGraph: {
-    title: 'Recurrsive — Engineering Intelligence Platform',
+    title: 'Recurrsive: engineering intelligence for your codebase',
     description:
-      'Know what to fix next in a TypeScript, JavaScript or Python repository, with the evidence, and verify that the fix worked.',
+      'Know what to fix next in a TypeScript, JavaScript or Python repository, with the evidence, and check that it got fixed.',
     type: 'website',
     locale: 'en_US',
     siteName: 'Recurrsive',

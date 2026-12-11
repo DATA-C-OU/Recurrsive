@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/opportunities",
   "version": "0.5.7",
-  "description": "Opportunity lifecycle management, ranking, reporting, and export for the Recurrsive engineering intelligence platform",
+  "description": "Opportunities for Recurrsive: building them from findings, ranking, decisions, outcomes and SARIF",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

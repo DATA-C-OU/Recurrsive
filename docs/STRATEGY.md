@@ -49,6 +49,14 @@ to.
 - Not observability: it reads one metrics endpoint per project, it does not
   collect telemetry.
 - Not a linter or SAST replacement.
+- Not a "software engineering intelligence platform" in the sense analysts
+  give the term (how teams spend their time and deliver: tickets, reviews,
+  deployments). Recurrsive reads the code, its git history and, where
+  connected, a deployment's metrics. It calls itself engineering intelligence
+  *for your codebase*, which is what that is; the delivery measures on the
+  roadmap would be a step towards the wider sense, and until they exist the
+  product is not named for them (decided 2026-12-11: the label "Engineering
+  Intelligence Platform" promised a category the product does not fill).
 
 ## What the value rests on
 

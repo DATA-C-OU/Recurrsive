@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/graph",
   "version": "0.5.7",
-  "description": "Knowledge Graph engine for Recurrsive - Digital Twin storage layer",
+  "description": "The knowledge graph of a repository for Recurrsive, stored in SQLite",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
