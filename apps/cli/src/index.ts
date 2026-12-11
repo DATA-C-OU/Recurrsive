@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/cli
  *
- * Main CLI program setup for the Recurrsive Engineering Intelligence Platform.
+ * Main CLI program setup for Recurrsive.
  *
  * Creates a Commander.js program with all registered commands:
  * - `init` — Initialize Recurrsive in a project
@@ -73,7 +73,7 @@ export function createProgram(): Command {
 
   program
     .name('recurrsive')
-    .description('Engineering Intelligence Platform')
+    .description('Engineering intelligence for your codebase: analyse a repository, rank what to fix, and check that it got fixed')
     .version(VERSION)
     .option('--project <id-or-slug>', 'server commands: the project to read, by id or slug (required once the server has several; or set RECURRSIVE_PROJECT)')
     .hook('preAction', (command) => {

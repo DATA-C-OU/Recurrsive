@@ -1,11 +1,11 @@
 {
   "name": "@recurrsive/analyzers",
   "version": "0.5.7",
-  "description": "Analysis plugins for the Recurrsive engineering intelligence platform",
+  "description": "The rule framework and the rules of Recurrsive",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Talomia/Recurrsive.git",
+    "url": "https://github.com/DATA-C-OU/Recurrsive.git",
     "directory": "packages/analyzers"
   },
   "homepage": "https://recurrsive.com",

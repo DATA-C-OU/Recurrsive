@@ -16,12 +16,12 @@ const FOOTER_LINKS = {
   ],
   Company: [
     { label: 'Contact', href: '/contact' },
-    { label: 'Apache 2.0 License', href: 'https://github.com/Talomia/Recurrsive/blob/main/LICENSE' },
+    { label: 'Apache 2.0 License', href: 'https://github.com/DATA-C-OU/Recurrsive/blob/main/LICENSE' },
   ],
 };
 
 const SOCIAL_LINKS = [
-  { icon: Github, href: 'https://github.com/Talomia/Recurrsive', label: 'GitHub' },
+  { icon: Github, href: 'https://github.com/DATA-C-OU/Recurrsive', label: 'GitHub' },
 ];
 
 export function Footer() {
@@ -80,7 +80,7 @@ export function Footer() {
                 maxWidth: '240px',
               }}
             >
-              Engineering Intelligence Platform. Know what to fix next, and verify that the fix worked.
+              Engineering intelligence for your codebase. Know what to fix next, and check that it got fixed.
             </p>
             {/* Social */}
             <div style={{ display: 'flex', gap: '12px', marginTop: 'var(--space-lg)' }}>

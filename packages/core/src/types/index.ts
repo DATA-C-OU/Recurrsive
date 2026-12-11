@@ -89,14 +89,15 @@ export {
   type ProjectInfo,
   type Analyzer,
   type AnalyzerMetadata,
+  type EvidenceState,
+  type EvidenceRequirementResult,
+  type RuleExecutionResult,
 } from './analyzers.js';
 
 // Evolution
 export {
   MaturityDimensionSchema,
-  MaturityLevelSchema,
   type MaturityDimension,
-  type MaturityLevel,
   type MaturityScore,
   type MaturityChange,
   type SnapshotDelta,

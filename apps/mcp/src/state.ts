@@ -119,6 +119,7 @@ export class ServerState {
    * @param analyzerIds - Optional list of analyzer IDs to run (defaults to all).
    * @param includeReasoning - Whether to run the reasoning engine after analysis.
    * @param metricsUrl - The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN).
+   * @param lookupVulnerabilities - Ask osv.dev about what the lockfiles install; left out, the project's configuration decides.
    * @returns The analysis cache with findings and opportunities.
    * @throws {Error} If the server is not initialized.
    */
@@ -126,6 +127,7 @@ export class ServerState {
     analyzerIds?: string[],
     includeReasoning?: boolean,
     metricsUrl?: string,
+    lookupVulnerabilities?: boolean,
   ): Promise<AnalysisCache> {
     this.assertInitialized();
 
@@ -138,6 +140,7 @@ export class ServerState {
     const run = await analyzeProject(this.projectPath!, {
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       estimators: productionEstimators(production),
+      ...(lookupVulnerabilities !== undefined ? { vulnerabilities: lookupVulnerabilities } : {}),
     });
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
 

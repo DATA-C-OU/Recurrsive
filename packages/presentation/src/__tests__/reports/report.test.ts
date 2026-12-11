@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { GateRulesSchema, OpportunitySchema, type Opportunity } from '@recurrsive/core';
-import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, maturityLevel, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
+import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
 import { debateRoundLines, debateSummary, healthLine, labelledStatements, priorityLine, problemStatements } from '../../reports/wording.js';
@@ -40,12 +40,18 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the report of an analysis', () => {
-  it('has the engine numbers: health index and level, coverage, open opportunities in rank order', () => {
+  it('has the engine numbers: health index, coverage, open opportunities in rank order', () => {
     const opportunities = withClosed(run.opportunities);
     const report = buildReport(input(run, { opportunities }));
     expect(report.health.overall).toBe(scoreFindings(run.findings).overall);
-    expect(report.health.level).toBe(maturityLevel(report.health.overall));
-    expect(report.coverage).toMatchObject({ recorded: true, complete: true });
+    // the index is a number; no name of a maturity level is put on it, in the report or in any dimension
+    expect(report.health).not.toHaveProperty('level');
+    for (const d of report.health.dimensions) expect(d).not.toHaveProperty('level');
+    expect(report.coverage).toMatchObject({
+      recorded: true,
+      complete: run.coverage.complete,
+      evidence_skipped: run.coverage.evidenceSkipped.map((skip) => ({ rule_id: skip.ruleId, need_id: skip.needId, state: skip.state, reason: skip.reason })),
+    });
     expect(report.findings.total).toBe(run.findings.length);
 
     const rankings = rankingOf(opportunities);
@@ -105,7 +111,11 @@ describe('the report of an analysis', () => {
       expect(page, s).toContain(html(s));
     }
     for (const d of report.health.dimensions) {
-      expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      if (d.score === null) {
+        expect(md).toContain(`| ${d.dimension} | not measured | — | 0 of ${d.rules.total} |`);
+      } else {
+        expect(md).toContain(`| ${d.dimension} | ${d.score} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      }
     }
   });
 
@@ -140,7 +150,7 @@ describe('the report of an analysis', () => {
     expect(md).toContain(report.coverage.summary);
     expect(page).toContain(html(report.coverage.summary));
     for (const d of unmeasured) {
-      expect(md).toContain(`| ${d.dimension} | not measured | — | — | 0 of ${d.rules.total} |`);
+      expect(md).toContain(`| ${d.dimension} | not measured | — | 0 of ${d.rules.total} |`);
       expect(page).toContain(`<td>${d.dimension}</td><td><span class="muted">not measured</span></td>`);
     }
     // An analysis stored before coverage was recorded says so

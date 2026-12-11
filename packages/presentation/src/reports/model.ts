@@ -16,8 +16,8 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type MaturityLevel, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
-import { coverageReport, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, maturityLevel, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
+import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
+import { coverageReport, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
 
 /** What a surface knows about an analysis, from which the report is built. */
@@ -73,12 +73,11 @@ export interface AnalysisReport {
   coverage: CoverageReport;
   health: {
     overall: number;
-    level: MaturityLevel;
     /** Every dimension measured. */
     complete: boolean;
     /** What the number is and how it is computed. */
     formula: string;
-    dimensions: Array<{ dimension: MaturityDimension; score: number | null; level: MaturityLevel | null; findings: number; rules: { run: number; total: number } }>;
+    dimensions: Array<{ dimension: MaturityDimension; score: number | null; findings: number; rules: { run: number; total: number } }>;
   };
   /** Whether the project passes its gate as it stands: read from the open opportunities below, by the rules it names. */
   gate: GateVerdict;
@@ -154,10 +153,9 @@ export function buildReport(input: ReportInput): AnalysisReport {
     coverage: coverageReport(input.coverage),
     health: {
       overall: index.overall,
-      level: maturityLevel(index.overall),
       complete: index.complete,
       formula: HEALTH_INDEX_EXPLANATION,
-      dimensions: index.dimensions.map((d) => ({ dimension: d.dimension, score: d.score, level: d.level, findings: d.findings, rules: d.rules })),
+      dimensions: index.dimensions.map((d) => ({ dimension: d.dimension, score: d.score, findings: d.findings, rules: d.rules })),
     },
     gate: evaluateGate({ opportunities: open, coverage: storedCoverage(input.coverage), ...(input.gate ? { inForce: input.gate } : {}) }),
     findings: {

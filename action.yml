@@ -23,6 +23,12 @@ inputs:
   analyzers:
     description: Comma-separated analyzer IDs to run. Empty runs all of them.
     default: ''
+  vulnerabilities:
+    description: >-
+      "true" also asks an advisory database (osv.dev) which package versions the lockfiles install have known vulnerabilities.
+      It sends those names and versions and nothing else, never a name under a scope the repository's .npmrc keeps on a
+      registry of its own. A repository whose .recurrsive/config.json says vulnerabilities.lookup is looked up either way.
+    default: 'false'
 
 outputs:
   sarif:
@@ -53,10 +59,12 @@ runs:
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_ANALYZERS: ${{ inputs.analyzers }}
+        INPUT_VULNERABILITIES: ${{ inputs.vulnerabilities }}
       run: |
         echo "sarif=$INPUT_SARIF" >> "$GITHUB_OUTPUT"
         args=(analyze "$INPUT_PATH" --format sarif --output "$INPUT_SARIF")
         if [ "$INPUT_GATE" = "true" ]; then args+=(--gate); fi
         if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
         if [ -n "$INPUT_ANALYZERS" ]; then args+=(--analyzers "$INPUT_ANALYZERS"); fi
+        if [ "$INPUT_VULNERABILITIES" = "true" ]; then args+=(--vulnerabilities); fi
         node "$GITHUB_ACTION_PATH/apps/cli/dist/bin.js" "${args[@]}"

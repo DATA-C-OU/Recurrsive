@@ -1,11 +1,11 @@
 {
   "name": "@recurrsive/cli",
   "version": "0.5.7",
-  "description": "Recurrsive CLI - Engineering Intelligence Platform",
+  "description": "Recurrsive CLI: analyse a repository, rank what to fix, and check that it got fixed",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Talomia/Recurrsive.git",
+    "url": "https://github.com/DATA-C-OU/Recurrsive.git",
     "directory": "apps/cli"
   },
   "homepage": "https://recurrsive.com",

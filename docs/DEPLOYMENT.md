@@ -8,7 +8,7 @@ knowledge graph is a SQLite file of its own.
 ## Docker Compose
 
 ```bash
-git clone https://github.com/Talomia/Recurrsive.git && cd Recurrsive
+git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
 export POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export JWT_SECRET=$(openssl rand -hex 32)
 export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32)
@@ -344,6 +344,12 @@ What holds state, and what a restore needs:
   notifications. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
   per UTC day (default 3,000,000; 0 for no limit); while the analysis setting
   `enable_reasoning` is off, only an admin can ask for it in an analysis.
+- Optional: the lookup of known vulnerabilities (Settings, "Known
+  vulnerabilities", or a repository's own `vulnerabilities.lookup`). The
+  server then calls `https://api.osv.dev` in each analysis, sending the names
+  and versions in the project's lockfiles; a server that cannot reach it says
+  the lookup did not complete, and those analyses' gates do not pass. It
+  needs no key and is off by default.
 - Checking a deployment with scripts: give them an account of their own
   (an admin created for the purpose), not a person's. Recurrsive's own
   production keeps that account's credentials as `VERIFY_USER` and

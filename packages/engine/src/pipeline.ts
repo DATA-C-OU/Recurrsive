@@ -20,12 +20,16 @@ import type {
   ProjectFacts,
   Relationship,
   RuleFeedback,
+  RuleExecutionResult,
 } from '@recurrsive/core';
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
-import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers } from '@recurrsive/analyzers';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, isAskedFor } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
-import { gateRulesOf } from './project-config.js';
+import { asksForVulnerabilities, gateRulesOf } from './project-config.js';
+import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -44,6 +48,14 @@ export interface AnalyzeOptions extends ExtractOptions {
   disabledRules?: string[];
   /** Per-rule decisions from previous runs, used to calibrate confidence. */
   ruleFeedback?: Record<string, RuleFeedback>;
+  /**
+   * Known vulnerabilities of what the lockfiles install: a source to ask,
+   * `true` for the default one (osv.dev), `false` for none. Left out, the
+   * project's own configuration decides (`vulnerabilities.lookup`), and
+   * without it nothing is asked: the lookup sends the names and versions of a
+   * project's dependencies to a third party.
+   */
+  vulnerabilities?: AdvisorySource | boolean;
   /** The gate rules in force, when the caller has already read them; otherwise the project's own, read from its root. */
   gate?: GateRulesInForce;
   onStage?: (stage: PipelineStage, detail: string) => void;
@@ -58,9 +70,9 @@ export interface AnalysisRun {
   opportunities: Opportunity[];
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
   /**
-   * The rules this analysis checked (the analyzers that ran, less disabled
-   * rules). An opportunity of any other rule was not checked, so its absence
-   * says nothing about whether it was fixed.
+   * The rules this analysis actually ran. Disabled rules and rules skipped
+   * for unavailable required evidence are excluded. An opportunity of any
+   * other rule was not checked, so its absence says nothing about whether it was fixed.
    */
   rulesRun: string[];
   /**
@@ -140,6 +152,13 @@ const EMPTY_HISTORY: AnalysisHistory = {
   getRejectedOpportunities: async () => [],
 };
 
+/** What the project's `.npmrc` files say, for the scopes they send to a registry of their own. Read here and nowhere kept: such a file can hold a token. */
+async function npmrcsOf(facts: ProjectFacts): Promise<string[]> {
+  const paths = new Set(['.npmrc', ...facts.files.map((f) => f.path).filter((p) => p === '.npmrc' || p.endsWith('/.npmrc'))]);
+  const read = await Promise.all([...paths].map((p) => readFile(join(facts.root, p), 'utf8').catch(() => undefined)));
+  return read.filter((content): content is string => content !== undefined);
+}
+
 /** Analyse the project at `root` end to end. */
 export async function analyzeProject(root: string, options: AnalyzeOptions = {}): Promise<AnalysisRun> {
   const started = Date.now();
@@ -150,6 +169,14 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const facts = await extractFacts(root, options);
   stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}`);
 
+  // Evidence from outside the repository, only when it is asked for
+  const asks = options.vulnerabilities ?? (await asksForVulnerabilities(facts.root));
+  const advisories = asks === true ? osvSource() : asks || undefined;
+  if (advisories) {
+    stage('extract', `Asking ${advisories.name} about ${plural(facts.lockedPackages.length, 'installed package')}`);
+    facts.vulnerabilities = await lookupVulnerabilities(facts.lockedPackages, advisories, privateScopes(await npmrcsOf(facts)));
+  }
+
   stage('graph', 'Building knowledge graph');
   const { entities, relationships } = factsToGraph(facts, startedAt);
   const graph = new InMemoryGraph(entities, relationships);
@@ -159,6 +186,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const findings: Finding[] = [];
   const run: string[] = [];
   const failed: AnalysisRun['analyzers']['failed'] = [];
+  const ruleExecutions: RuleExecutionResult[] = [];
   const ctx: AnalysisContext = {
     graph,
     facts,
@@ -176,6 +204,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
       ai_providers: facts.aiProviders,
     },
     emit: () => {},
+    recordRuleExecution: (execution) => ruleExecutions.push(execution),
   };
   // recurrsive-ignore performance.sequential-await-in-loop -- the rules are synchronous work on one thread: awaiting the analyzers together would not run them at once, and each stage is reported as it starts
   for (const a of analyzers) {
@@ -198,14 +227,35 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
   }));
 
-  const rulesChecked = ANALYZER_DEFINITIONS.filter((d) => run.includes(d.id)).flatMap((d) => d.rules).filter((r) => !(options.disabledRules ?? []).includes(r.id));
-  const rulesRun = rulesChecked.map((r) => r.id).sort();
+  const completed = new Set(run);
+  // Keep executions only for analyzers that completed: a partial analyzer failure
+  // must not make its earlier rules look like a complete assessment.
+  const completedRuleExecutions = ruleExecutions.filter((execution) => completed.has(execution.analyzerId));
+  const executionByRule = new Map(completedRuleExecutions.map((execution) => [execution.ruleId, execution]));
+  const disabled = new Set(options.disabledRules ?? []);
+  const rulesChecked = ANALYZER_DEFINITIONS.filter((d) => completed.has(d.id)).flatMap((d) => d.rules).filter((rule) => {
+    const execution = executionByRule.get(rule.id);
+    return execution ? execution.status === 'ran' : !disabled.has(rule.id);
+  });
+  const rulesRun = rulesChecked.map((rule) => rule.id).sort();
+  // Evidence that was not asked for is not missing: a rule that reads it is no part of this analysis
+  const notAskedFor = allRules().filter((rule) => !isAskedFor(rule, facts)).map((rule) => rule.id);
+  const outside = new Set(notAskedFor);
+  const evidenceSkipped = completedRuleExecutions
+    .filter((execution) => execution.status === 'skipped' && !outside.has(execution.ruleId))
+    .flatMap((execution) => execution.evidence.flatMap((evidence) => (evidence.state === 'unavailable' || evidence.state === 'failed'
+      ? [{ ruleId: execution.ruleId, needId: evidence.id, state: evidence.state, reason: evidence.reason ?? 'Required evidence was not available.' }]
+      : [])));
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
-    coverage: coverageOf({ analyzers: { run, failed }, rulesRun }),
+    coverage: coverageOf({
+      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor,
+      // a lookup that did not complete is said as the evidence gap it is
+      asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
+    }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
     startedAt,

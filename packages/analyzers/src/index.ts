@@ -19,13 +19,17 @@ export {
   fileLoc,
   wholeFile,
   dependencyLoc,
+  isOptIn,
+  isAskedFor,
   importCycles,
   cycleLocations,
   createRuleAnalyzers,
   allRules,
+  standingRules,
   ANALYZER_DEFINITIONS,
   type Rule,
   type RuleHit,
+  type EvidenceNeedId,
 } from './rules/index.js';
 
 // ─── Factory ──────────────────────────────────────────────────────────────────

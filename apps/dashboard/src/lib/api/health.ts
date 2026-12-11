@@ -16,19 +16,23 @@ export interface Coverage {
   recorded: boolean;
   /** Every rule ran; null when not recorded. */
   complete: boolean | null;
-  /** No analyzer failed, so the absence of a finding means something; null when not recorded. */
+  /** No analyzer failed and no required evidence was missing; null when not recorded. */
   conclusive: boolean | null;
   rules: { run: number; total: number } | null;
   failed: Array<{ id: string; error: string }>;
   not_run: string[];
   disabled_rules: string[];
-  /** The same, in one sentence. */
+  /** Rules skipped because their declared evidence requirements were unavailable. */
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'failed'; reason: string }>;
+  /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
+  asked: string[];
+  /** All of it, in words. */
   summary: string;
 }
 
 export interface HealthScore {
   overall_health: number;
-  /** Score (0–100) per maturity dimension; null where none of its rules ran (not measured). */
+  /** Score (0–100) per dimension; null where none of its rules ran (not measured). */
   dimensions: Record<string, number | null>;
   /** What the analysis checked. */
   coverage: Coverage;

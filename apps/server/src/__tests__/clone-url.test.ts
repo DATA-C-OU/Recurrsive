@@ -37,7 +37,7 @@ afterAll(async () => {
 
 describe('gitUrlProblem', () => {
   it('accepts an https URL with a host and a repository path', () => {
-    expect(gitUrlProblem('https://github.com/Talomia/Recurrsive.git')).toBeNull();
+    expect(gitUrlProblem('https://github.com/DATA-C-OU/Recurrsive.git')).toBeNull();
     expect(gitUrlProblem('https://gitlab.example.com/group/sub/repo')).toBeNull();
   });
 

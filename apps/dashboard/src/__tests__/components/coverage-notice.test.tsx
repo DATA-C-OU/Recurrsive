@@ -8,7 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { CoverageNotice, dimensionScoreText } from '../../components/coverage-notice';
 import type { Coverage } from '@/lib/api';
 
-const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], summary: 'All 40 rules ran.' };
+const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: 'All 40 rules ran.' };
 
 describe('CoverageNotice', () => {
   it('says nothing when every rule ran, when nothing is known yet, or when the analysis predates the record', () => {
@@ -20,11 +20,42 @@ describe('CoverageNotice', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('says what a complete analysis asked outside the repository, quietly', () => {
+    const asked = 'osv.dev was asked about 783 installed package versions: none has a known vulnerability.';
+    render(<CoverageNotice coverage={{ ...base, asked: [asked], summary: `All 40 rules ran. ${asked}` }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(asked);
+    expect(screen.getByRole('status')).not.toHaveTextContent('All 40 rules ran');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('notes rules left out on purpose, with what ran', () => {
     const summary = '12 of 40 rules ran; left out: ai, docs.';
     render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 12, total: 40 }, not_run: ['ai', 'docs'], summary }} />);
     const note = screen.getByRole('status');
     expect(note).toHaveTextContent('The numbers here are from the rules that ran.');
+    expect(note).toHaveTextContent(summary);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('notes unavailable rule evidence without claiming an analyzer failed', () => {
+    const summary = '47 of 48 rules ran; the git history read is shorter than its window (a shallow clone): architecture.knowledge-concentration.';
+    render(<CoverageNotice coverage={{
+      ...base,
+      complete: false,
+      conclusive: false,
+      rules: { run: 47, total: 48 },
+      evidence_skipped: [{
+        rule_id: 'architecture.knowledge-concentration',
+        need_id: 'git.history.complete-window',
+        state: 'unavailable',
+        reason: 'the git history read is shorter than its window (a shallow clone)',
+      }],
+      summary,
+    }} />);
+    const note = screen.getByRole('status');
+    expect(note).toHaveTextContent('Some rules could not run because required evidence was unavailable.');
+    expect(note).toHaveTextContent('architecture.knowledge-concentration: the git history read is shorter than its window (a shallow clone)');
+    expect(note).toHaveTextContent('does not show that their issues were fixed');
     expect(note).toHaveTextContent(summary);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

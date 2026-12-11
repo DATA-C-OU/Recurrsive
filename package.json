@@ -2,11 +2,11 @@
   "name": "recurrsive",
   "version": "0.5.7",
   "private": true,
-  "description": "Engineering Intelligence Platform",
+  "description": "Engineering intelligence for your codebase: know what to fix next, and check that it got fixed",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Talomia/Recurrsive.git"
+    "url": "https://github.com/DATA-C-OU/Recurrsive.git"
   },
   "homepage": "https://recurrsive.com",
   "engines": {

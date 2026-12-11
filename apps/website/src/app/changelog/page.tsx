@@ -26,7 +26,7 @@ const releases = [
     latest: false,
     changes: [
       'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
-      '48 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
+      '49 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
       'Opportunities with effort formulas and impact quantified only from evidence ("not quantified" otherwise)',
       'Outcome loop: decisions carry over; tracked fixes verified by re-analysis; regressions reopened; disappearances not counted as fixes',
       'SARIF 2.1.0 validated against the OASIS schema',
@@ -246,7 +246,7 @@ export default function ChangelogPage() {
           </p>
           <div style={{ display: 'flex', gap: 'var(--space-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
-              href="https://github.com/Talomia/Recurrsive"
+              href="https://github.com/DATA-C-OU/Recurrsive"
               className="btn btn-primary btn-lg"
               target="_blank"
               rel="noopener noreferrer"

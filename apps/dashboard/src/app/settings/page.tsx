@@ -4,7 +4,7 @@
  * Workspace settings: how this workspace analyses, reaches repositories and
  * is deployed, and (admins) every API key in it. Your own password, sessions
  * and keys are under Your account. Deployment values are shown read-only;
- * the analyzers and the reasoning default are editable (admin), and every
+ * the analyzers, the reasoning default and the vulnerability lookup are editable (admin), and every
  * change is saved to the server or reported as failed with its message.
  */
 
@@ -250,12 +250,14 @@ function PushHookPanel() {
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set(config.analyzers.filter((a) => a.enabled).map((a) => a.id)));
   const [reasoning, setReasoning] = useState(config.reasoning.enabled_by_default);
+  const [lookup, setLookup] = useState(config.vulnerabilities.lookup_by_default);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const initialEnabled = config.analyzers.filter((a) => a.enabled).map((a) => a.id).sort().join(',');
   const analyzersChanged = [...enabled].sort().join(',') !== initialEnabled;
   const reasoningChanged = reasoning !== config.reasoning.enabled_by_default;
+  const lookupChanged = lookup !== config.vulnerabilities.lookup_by_default;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -269,6 +271,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       await updateConfig({
         ...(analyzersChanged ? { enabled_analyzers: [...enabled] } : {}),
         ...(reasoningChanged ? { enable_reasoning: reasoning } : {}),
+        ...(lookupChanged ? { lookup_vulnerabilities: lookup } : {}),
       });
       setResult({ ok: true, message: 'Saved. The next analysis uses these settings.' });
       onSaved();
@@ -348,9 +351,31 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           </label>
         </fieldset>
 
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-text-primary">Known vulnerabilities</legend>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              disabled={!canEdit}
+              checked={lookup}
+              onChange={(e) => setLookup(e.target.checked)}
+            />
+            <span className="text-text-primary">
+              In each analysis, ask {config.vulnerabilities.source} which package versions the project installs have known vulnerabilities
+              <span className="block text-xs text-text-secondary">
+                The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
+                paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. A
+                repository can also ask for itself, with <code>vulnerabilities.lookup</code> in its configuration; while this is off, only those
+                are looked up. A lookup that does not complete is said in the analysis, and its gate does not pass.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={saving || (!analyzersChanged && !reasoningChanged)} className={buttonClass('primary')}>
+            <button type="submit" disabled={saving || (!analyzersChanged && !reasoningChanged && !lookupChanged)} className={buttonClass('primary')}>
               {saving ? 'Saving…' : 'Save analysis settings'}
             </button>
             <Feedback result={result} />

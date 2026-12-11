@@ -310,6 +310,72 @@ export interface AccessibilityFact {
 
 export type Ecosystem = 'npm' | 'pypi' | 'go';
 
+/**
+ * A package a lockfile installs, at the version it pins: what is installed,
+ * as far as the repository says. A manifest says which versions would do; a
+ * question about one version (is it known to be vulnerable) is asked of this.
+ */
+export interface LockedPackageFact {
+  ecosystem: Ecosystem;
+  name: string;
+  version: string;
+  /** The lockfile that pins it. */
+  lockfile: string;
+  /** The line of its entry there, where the format gives one. */
+  line?: number;
+}
+
+/** A span of versions: from `introduced` on, up to but not `fixed`, or up to and including `lastAffected`; open-ended with neither. */
+export interface VersionRange {
+  introduced: string;
+  fixed?: string;
+  lastAffected?: string;
+}
+
+/** A known vulnerability of one installed package version, as an advisory database states it. */
+export interface AdvisoryFact {
+  /** The advisory's name in its database (GHSA-…, PYSEC-…), and the other names it goes by (its CVE). */
+  id: string;
+  aliases: string[];
+  ecosystem: Ecosystem;
+  package: string;
+  version: string;
+  /** What the advisory says is wrong, in a sentence. */
+  summary: string;
+  /** The advisory's own severity, when it states one. */
+  severity?: 'critical' | 'high' | 'medium' | 'low';
+  /** The version that fixes it for the installed one, when the advisory names it. */
+  fixedIn?: string;
+  /** The versions of this package the advisory says are affected, as it states them. Absent when it lists versions one by one, and nothing can then be said of a version it does not list. */
+  ranges?: VersionRange[];
+  /** Where the advisory is published. */
+  url: string;
+}
+
+/**
+ * What a lookup of known vulnerabilities asked and found. It sends the names
+ * and versions of what the lockfiles install to a third party, so it runs
+ * only when asked for: absent from the facts otherwise.
+ */
+export interface VulnerabilityLookup {
+  /** The database asked. */
+  source: string;
+  /** Distinct package versions asked about. */
+  asked: number;
+  /** Package versions not asked about, because their names are the project's own to keep (a scope its `.npmrc` sends to another registry). */
+  heldBack: number;
+  /** Why the lookup did not complete, when it did not: its silence then says nothing. */
+  failed?: string;
+  advisories: AdvisoryFact[];
+  /**
+   * For each vulnerable package version (`ecosystem:name@version`), the first
+   * version that fixes every one of its advisories, as the database's ranges
+   * state it, and whether the database knows no vulnerability of that version
+   * (it was asked). Absent for a package no single version is named to fix.
+   */
+  remedies?: Record<string, { version: string; clean: boolean }>;
+}
+
 export interface PackageFact {
   /** Manifest path, e.g. `packages/core/package.json`. */
   manifest: string;
@@ -532,6 +598,10 @@ export interface ProjectFacts {
   performance: PerformanceFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
+  /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */
+  lockedPackages: LockedPackageFact[];
+  /** Known vulnerabilities of what the lockfiles install; absent when the lookup was not asked for. */
+  vulnerabilities?: VulnerabilityLookup;
   docs: DocFact[];
   ci: CiFact[];
   containers: ContainerFact[];

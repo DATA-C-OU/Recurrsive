@@ -16,8 +16,33 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 48 rules in 11 analyzers, each stating its detection precision and basis;
+- 49 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- Known vulnerabilities of what the lockfiles install, when an analysis asks
+  (`--vulnerabilities`, `vulnerabilities.lookup` in the project's
+  configuration, an admin's setting on a server, `lookup_vulnerabilities` on
+  the MCP tool, `vulnerabilities` on the GitHub Action). The names and
+  versions in the lockfiles go to osv.dev and nothing else does; names under
+  a scope the project's `.npmrc` keeps on another registry are never sent.
+  Each vulnerable version is reported at the line that sets it, with how the
+  project reaches the package (which sets the severity) and the first version
+  that fixes all its advisories, itself checked with the database. Off by
+  default; an analysis that did not ask counts 48 rules, and a lookup that
+  does not complete fails the gate.
+- What the website, the README and the strategy promise is what was measured:
+  precision is quoted from the one audit there is (39 of 41 judged findings
+  true, for 13 of the 49 rules), with what is an estimate and what has not
+  been shown said next to it ("What has been shown, and what has not").
+- The health index is a number, not a maturity level: reports, the API and
+  MCP no longer label it or a dimension "initial" to "optimizing" (`level`
+  is gone from the report's JSON and from `GET /api/v1/health-score`).
+- MCP prompts ask only for what the tools can answer: `cost_analysis`,
+  `risk_assessment` and `security_review` are removed (they asked for cloud
+  costs, likelihood matrices and compliance reviews the analysis has no data
+  for), and `security_assessment` reports what the security rules found and
+  says what they do not check. 11 prompts.
+- Recurrsive calls itself "engineering intelligence for your codebase", not
+  an "Engineering Intelligence Platform".
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is
@@ -364,6 +389,19 @@ they remain in the git history.
 
 ### Fixed
 
+- A project follows its repository when it moves. A repository renamed or
+  transferred kept being analysed through its old address, but pushes to the
+  new one matched no project, and the server refused to change the address of
+  a project that has analyses. An admin now gives the new address (project
+  settings, or `PUT /api/v1/projects/:id`); it is accepted when it is the same
+  repository (the same branches at the same commits, or the commit last
+  analysed when the old address no longer answers), and everything recorded
+  about the project is kept.
+- The repository moved to `DATA-C-OU/Recurrsive`: every link, clone command,
+  action reference, deployment template and package manifest names the new
+  address, and a test holds every mention to the one the root manifest states.
+  The SARIF report's `informationUri` is the product's own address, which does
+  not move with the repository.
 - Backups: the server counted the hours to its next backup from the moment it
   started, so every deploy put the next one a day away, and a server deployed
   daily never took one by itself. A backup is now due when the newest kept is

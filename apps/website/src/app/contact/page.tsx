@@ -1,6 +1,6 @@
 import { Github, Bug, MessageCircle, ShieldAlert } from 'lucide-react';
 
-const REPO = 'https://github.com/Talomia/Recurrsive';
+const REPO = 'https://github.com/DATA-C-OU/Recurrsive';
 
 const channels = [
   {

@@ -96,7 +96,7 @@ describe('Footer', () => {
   it('renders GitHub social link with correct href', () => {
     const { container } = render(<Footer />);
     const footer = container.querySelector('footer')!;
-    const githubLink = footer.querySelector('a[href="https://github.com/Talomia/Recurrsive"]');
+    const githubLink = footer.querySelector('a[href="https://github.com/DATA-C-OU/Recurrsive"]');
     expect(githubLink).not.toBeNull();
   });
 });

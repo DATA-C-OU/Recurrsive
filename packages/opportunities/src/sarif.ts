@@ -141,7 +141,8 @@ export function exportToSarif(opportunities: readonly Opportunity[]): string {
           name: 'Recurrsive',
           version: VERSION,
           semanticVersion: VERSION,
-          informationUri: 'https://github.com/Talomia/Recurrsive',
+          // the product's own address: it does not move when the repository does
+          informationUri: 'https://recurrsive.com',
           rules,
         },
       },

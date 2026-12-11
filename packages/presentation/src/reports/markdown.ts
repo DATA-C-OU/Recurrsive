@@ -24,11 +24,11 @@ function cell(text: string): string {
 
 function health(report: AnalysisReport): string[] {
   const lines = ['## Health', '', `**${healthLine(report)}.** ${report.coverage.summary}`, '', `_${report.health.formula}_`, ''];
-  lines.push('| Dimension | Score | Level | Findings | Rules run |', '|---|---|---|---|---|');
+  lines.push('| Dimension | Score | Findings | Rules run |', '|---|---|---|---|');
   for (const d of report.health.dimensions) {
     lines.push(d.score === null
-      ? `| ${d.dimension} | not measured | — | — | 0 of ${d.rules.total} |`
-      : `| ${d.dimension} | ${d.score} | ${d.level} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      ? `| ${d.dimension} | not measured | — | 0 of ${d.rules.total} |`
+      : `| ${d.dimension} | ${d.score} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
   }
   lines.push('');
   return lines;

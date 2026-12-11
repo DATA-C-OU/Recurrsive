@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 29 tools, 11 resources and 14 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 29 tools, 11 resources and 11 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -144,10 +144,9 @@ project an assistant reads never changes because another project was analysed.
 ## Prompts
 
 `interpret_health_report`, `plan_improvement_cycle`, `explain_opportunity`, `architecture_review`,
-`security_assessment`, `cost_analysis`, `gate_report`, `risk_assessment`,
-`batch_analysis_plan`, `audit_review`, `deep_dive_finding`, `compare_snapshots`,
-`generate_action_items`, `security_review`. Each guides the assistant through a review using the tools
-above; a test checks that every tool a prompt names exists.
+`security_assessment`, `gate_report`, `batch_analysis_plan`, `audit_review`, `deep_dive_finding`,
+`compare_snapshots`, `generate_action_items`. Each guides the assistant through a review using the tools
+above, and asks only for what those tools can answer; a test checks that every tool a prompt names exists.
 
 ## One health index
 

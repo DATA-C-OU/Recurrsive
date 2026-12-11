@@ -46,6 +46,7 @@ const tally = (rule) => {
 // A label that names who added it (`by`) was not part of the audit: counted for its rule, and apart in the totals
 const audited = empty();
 const added = empty();
+const measured = new Set();
 const runs = new Map();
 const analysed = async (url, commit) => {
   const key = `${url}@${commit}`;
@@ -59,6 +60,8 @@ for (const repo of corpus.repositories) {
     const flagged = run.findings.some((f) => (f.metadata?.rule_id ?? f.analyzer_id) === label.rule && f.locations.some((l) => covers(l, label.file, label.line)));
     tally(label.rule)[label.label][flagged ? 'flagged' : 'missed']++;
     (label.by ? added : audited)[label.label][flagged ? 'flagged' : 'missed']++;
+    // a rule has a measured precision when the audit could judge at least one finding it still flags
+    if (!label.by && flagged && label.label !== 'debatable') measured.add(label.rule);
   }
 }
 
@@ -78,7 +81,7 @@ const addedLater = { true_positive: added.true_positive.flagged, false_positive:
 const result = {
   measured_at: new Date().toISOString().slice(0, 10),
   recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
-  overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
+  overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), rules_measured: measured.size, true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
   labelled_by_others_than_the_audit: addedLater,
   rules: table,
   false_negatives: { total: caught.length, caught: caught.filter((c) => c.caught_by.length > 0).length, each: caught },

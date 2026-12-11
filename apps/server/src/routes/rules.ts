@@ -12,7 +12,7 @@
 
 import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
 import { store } from '../store.js';
 import { outcomeCounts } from '@recurrsive/opportunities';
 import type { StoredOutcome } from '../timeline.js';
@@ -35,6 +35,8 @@ function catalogue(disabled: Set<string>) {
     fix: r.fix,
     effort: r.effort,
     quantifiable_with: r.quantifiableWith ?? [],
+    // reads evidence gathered only when an analysis asks for it: no part of an analysis that did not
+    when_asked: isOptIn(r),
     enabled: !disabled.has(r.id),
   })));
 }

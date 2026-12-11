@@ -18,7 +18,7 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const h1 = within(container).getAllByRole('heading', { level: 1 })[0]!;
     expect(h1.textContent).toMatch(/Know what to fix next/);
-    expect(h1.textContent).toMatch(/prove it got fixed/);
+    expect(h1.textContent).toMatch(/check that it got fixed/);
   });
 
   it('says what it costs: free and Apache-2.0 with nothing held back, the model provider measured, and no paid plan today', () => {
@@ -37,7 +37,7 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const hrefs = within(container).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/docs/getting-started');
-    expect(hrefs).toContain('https://github.com/Talomia/Recurrsive');
+    expect(hrefs).toContain('https://github.com/DATA-C-OU/Recurrsive');
   });
 
   it('quotes the real rule and analyzer counts, and each analyzer’s real rule count', () => {

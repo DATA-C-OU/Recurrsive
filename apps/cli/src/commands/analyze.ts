@@ -34,7 +34,7 @@ import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
-  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, isConclusive, productionEstimators,
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
@@ -70,10 +70,11 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--fail-on <severity>', 'As --gate, with this severity as the failing threshold for this run')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
+    .option('--vulnerabilities', 'Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)')
     .option('--explain', 'Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)')
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: {
-      format?: string; analyzers?: string; output?: string; gate?: boolean; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean;
+      format?: string; analyzers?: string; output?: string; gate?: boolean; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean; vulnerabilities?: boolean;
     }) => {
       const projectPath = resolve(pathArg);
       banner();
@@ -132,6 +133,8 @@ export function registerAnalyzeCommand(program: Command): void {
           // The project's own gate rules, or the defaults; --fail-on replaces their threshold for this run
           gate: opts.failOn ? withFailOn(gateOf(loaded), opts.failOn as Severity) : gateOf(loaded),
           ...(selection.ids ? { analyzerIds: selection.ids } : {}),
+          // Asked for this run, or by the project's configuration for every run; otherwise nothing leaves the machine
+          vulnerabilities: opts.vulnerabilities === true || config.vulnerabilities?.lookup === true,
           onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
         });
       } catch (err) {
@@ -283,7 +286,9 @@ export function registerAnalyzeCommand(program: Command): void {
       if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
       console.log(`  ${bold('Knowledge graph:')} ${plural(run.entities.length, 'entity', 'entities')}, ${plural(run.relationships.length, 'relationship')}`);
       // Said whenever not every rule ran: the numbers below are from the rules that did
-      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${isConclusive(run.coverage) ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
+      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${run.coverage.failed.length === 0 ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
+      // What was asked outside the repository, whenever something was (the line above says it too when it is printed)
+      if (run.coverage.complete) for (const asked of run.coverage.asked ?? []) console.log(`  ${bold('Asked:')}          ${asked}`);
       console.log(`  ${bold('Findings:')}       ${findings.length}`);
       console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
       const gate = evaluateGate({ opportunities, coverage: run.coverage, inForce: run.gate });

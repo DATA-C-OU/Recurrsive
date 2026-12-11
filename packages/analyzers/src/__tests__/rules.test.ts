@@ -6,6 +6,9 @@ import {
   allRules,
   ANALYZER_DEFINITIONS,
   FactIndex,
+  isAskedFor,
+  isOptIn,
+  standingRules,
   hitToFinding,
   importCycles,
   cycleLocations,
@@ -15,7 +18,7 @@ import type { RuleAnalyzer } from '../index.js';
 function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
   return {
     root: '/repo', name: 'repo', files: [], symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
-    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], docs: [], ci: [],
+    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
     containers: [], migrations: [], apiSpecs: [], pathAliases: [], languages: {}, frameworks: [], aiProviders: [],
     stats: { files: 0, sourceFiles: 0, testFiles: 0, sourceLines: 0, parseErrors: [], durationMs: 0 },
     ...overrides,
@@ -35,6 +38,93 @@ function ctx(f: ProjectFacts): AnalysisContext {
     emit: () => {},
   };
 }
+
+describe('a rule that reads evidence gathered only when asked for', () => {
+  const rule = allRules().find((r) => r.id === 'dependency.known-vulnerability')!;
+  const lookup = (advisories: NonNullable<ProjectFacts['vulnerabilities']>['advisories'], failed?: string) =>
+    ({ source: 'stub', asked: 1, heldBack: 0, advisories, ...(failed ? { failed } : {}) });
+
+  it('is no part of an analysis that did not ask, and of every analysis that did', () => {
+    expect(isOptIn(rule)).toBe(true);
+    expect(standingRules().map((r) => r.id)).not.toContain(rule.id);
+    expect(standingRules()).toHaveLength(allRules().length - allRules().filter(isOptIn).length);
+    expect(isAskedFor(rule, facts())).toBe(false);
+    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([]) }))).toBe(true);
+    // asked for and not obtained is still asked for: its silence is a gap, not a clean result
+    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBe(true);
+    // every other rule is part of every analysis
+    for (const other of standingRules()) expect(isAskedFor(other, facts()), other.id).toBe(true);
+  });
+
+  it('is recorded as skipped for each of the three reasons, and as run when its evidence arrived', async () => {
+    const record = async (f: ProjectFacts) => {
+      const executions: Array<{ ruleId: string; status: string; evidence: Array<{ state: string }> }> = [];
+      const analyzer = (createDefaultAnalyzers() as RuleAnalyzer[]).find((a) => a.rules.some((r) => r.id === rule.id))!;
+      await analyzer.analyze({ ...ctx(f), recordRuleExecution: (e) => executions.push(e) });
+      const e = executions.find((x) => x.ruleId === rule.id)!;
+      return `${e.status}:${e.evidence.map((x) => x.state).join(',')}`;
+    };
+    expect(await record(facts())).toBe('skipped:not_applicable');
+    expect(await record(facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBe('skipped:failed');
+    expect(await record(facts({ vulnerabilities: lookup([]) }))).toBe('ran:available');
+  });
+
+  it('matches a Python package by the name the index compares, and steps down what the product does not import', () => {
+    const advisory = { id: 'GHSA-aaaa', aliases: [], ecosystem: 'pypi' as const, package: 'ruamel-yaml', version: '0.17.0', summary: 'Arbitrary code execution on load', severity: 'critical' as const, fixedIn: '0.17.5', ranges: [{ introduced: '0', fixed: '0.17.5' }], url: 'https://osv.dev/vulnerability/GHSA-aaaa' };
+    const base = {
+      vulnerabilities: { ...lookup([advisory]), remedies: { 'pypi:ruamel-yaml@0.17.0': { version: '0.17.5', clean: true } } },
+      lockedPackages: [{ ecosystem: 'pypi' as const, name: 'ruamel-yaml', version: '0.17.0', lockfile: 'poetry.lock', line: 40 }],
+      packages: [{
+        manifest: 'pyproject.toml', dir: '', ecosystem: 'pypi' as const, private: true, dependencies: { 'ruamel.yaml': '^0.17' }, devDependencies: {}, peerDependencies: {},
+        dependencyLines: { 'ruamel.yaml': 12 }, scripts: {}, isWorkspaceRoot: false,
+      }],
+    };
+    const imported = (path: string) => ({ file: path, specifier: 'ruamel.yaml', kind: 'package' as const, packageName: 'ruamel_yaml', typeOnly: false, dynamic: false, loc: { file: path, line: 3, column: 1 } });
+    const py = (path: string, role: 'source' | 'test') => ({ ...file(path, role), language: 'python' as const });
+
+    const [declared] = rule.check(facts(base), new FactIndex(facts(base)));
+    expect(declared).toMatchObject({ severity: 'high', locations: [{ file: 'pyproject.toml', line: 12 }], data: { reach: 'declared', fixed_in: '0.17.5' } });
+    expect(declared!.message).toBe('`ruamel-yaml` 0.17.0 has 1 known vulnerability: GHSA-aaaa (critical): Arbitrary code execution on load. Version 0.17.5 is the first that fixes it. Here, it is declared, and no file imports it.');
+
+    const inTests = facts({ ...base, files: [py('tests/test_load.py', 'test')], imports: [imported('tests/test_load.py')] });
+    expect(rule.check(inTests, new FactIndex(inTests))[0]).toMatchObject({ severity: 'high', data: { reach: 'tests' } });
+
+    const inProduct = facts({ ...base, files: [py('app/load.py', 'source')], imports: [imported('app/load.py')] });
+    // the finding points at where the version is set, whoever imports the package, and lists the product files that do
+    expect(rule.check(inProduct, new FactIndex(inProduct))[0]).toMatchObject({ severity: 'critical', locations: [{ file: 'pyproject.toml', line: 12 }], data: { reach: 'product', imported_in: ['app/load.py'] } });
+
+    // a version that fixes these and is not free of others is said to be so; where no one version fixes all, the one that fixes the most
+    const notClean = facts({ ...base, vulnerabilities: { ...lookup([advisory]), remedies: { 'pypi:ruamel-yaml@0.17.0': { version: '0.17.5', clean: false } } } });
+    expect(rule.check(notClean, new FactIndex(notClean))[0]!.message).toContain('Version 0.17.5 fixes it, and has known vulnerabilities of its own: no version free of them was found.');
+    const second = { ...advisory, id: 'GHSA-bbbb', summary: 'Denial of service', severity: 'low' as const, fixedIn: undefined, ranges: [{ introduced: '0' }] };
+    const partly = facts({ ...base, vulnerabilities: lookup([advisory, second]) });
+    expect(rule.check(partly, new FactIndex(partly))[0]!.message).toContain('Version 0.17.5 fixes 1 of them; no fix is named for the other.');
+  });
+
+  it('counts only the part of a repository whose lockfile installs the vulnerable version', () => {
+    const advisory = { id: 'GHSA-cccc', aliases: [], ecosystem: 'npm' as const, package: 'lodash', version: '4.17.20', summary: 'Command injection', severity: 'high' as const, ranges: [{ introduced: '0', fixed: '4.17.21' }], url: 'https://osv.dev/vulnerability/GHSA-cccc' };
+    const manifest = (dir: string) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, dependencies: { lodash: '^4.17.20' }, devDependencies: {}, peerDependencies: {},
+      dependencyLines: { lodash: 5 }, scripts: {}, isWorkspaceRoot: false, lockfile: `${dir}/package-lock.json`,
+    });
+    const imported = (path: string) => ({ file: path, specifier: 'lodash', kind: 'package' as const, packageName: 'lodash', typeOnly: false, dynamic: false, loc: { file: path, line: 1, column: 1 } });
+    const f = facts({
+      vulnerabilities: { ...lookup([advisory]), remedies: { 'npm:lodash@4.17.20': { version: '4.17.21', clean: true } } },
+      // two workspaces, each with its own lockfile: the old one installs the vulnerable version and only a test of it imports the package
+      lockedPackages: [
+        { ecosystem: 'npm' as const, name: 'lodash', version: '4.17.20', lockfile: 'old/package-lock.json', line: 30 },
+        { ecosystem: 'npm' as const, name: 'lodash', version: '4.17.21', lockfile: 'new/package-lock.json', line: 30 },
+      ],
+      packages: [manifest('old'), manifest('new')],
+      files: [file('new/src/index.ts', 'source', 'new'), file('old/test/index.test.ts', 'test', 'old')],
+      imports: [imported('new/src/index.ts'), imported('old/test/index.test.ts')],
+    });
+    const [hit, ...others] = rule.check(f, new FactIndex(f));
+    expect(others).toEqual([]);
+    expect(hit).toMatchObject({ severity: 'medium', locations: [{ file: 'old/package.json', line: 5 }], data: { reach: 'tests' } });
+    expect(hit!.data).not.toHaveProperty('imported_in');
+  });
+});
 
 describe('rule catalogue contract', () => {
   const rules = allRules();
@@ -505,7 +595,9 @@ describe('rules that read git history', () => {
     const history = historyWith(window, { 'db/0009_recent.sql': changed(1, '2025-12-20T00:00:00.000Z') }, { uncommitted: ['db/0010_new.sql'] }); // 0001 is older than the window
     const flagged = async (h?: typeof history) => (await run(facts({ migrations, ...(h ? { history: h } : {}) })))('data.destructive-migration').map((f) => f.locations[0]?.file).sort();
     expect(await flagged(history)).toEqual(['db/0009_recent.sql', 'db/0010_new.sql']);
-    expect(await flagged()).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']); // no history: every one
+    // History narrows this rule, it does not make it: without the whole window, when a migration was added is not
+    // known, so every destructive one is reported. A shallow checkout (what CI gives by default) must not hide them.
+    expect(await flagged()).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
     expect(await flagged({ ...history, window: { ...window, truncated: true } })).toEqual(['db/0001_old.sql', 'db/0009_recent.sql', 'db/0010_new.sql']);
   });
 });
