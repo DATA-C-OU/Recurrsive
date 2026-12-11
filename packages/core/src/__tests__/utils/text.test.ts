@@ -1,7 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { plural } from '../../utils/text.js';
+import { plural, versionBefore } from '../../utils/text.js';
+
+describe('versionBefore', () => {
+  it('orders releases by their numbers, however many there are', () => {
+    expect(versionBefore('4.17.20', '4.17.21')).toBe(true);
+    expect(versionBefore('4.17.21', '4.17.20')).toBe(false);
+    expect(versionBefore('1.9.0', '1.10.0')).toBe(true);
+    expect(versionBefore('2.0', '2.0.1')).toBe(true);
+    expect(versionBefore('v3.2.5', '3.2.5')).toBe(false);
+    expect(versionBefore('3.2.5', '3.2.5')).toBe(false);
+    expect(versionBefore('0', '0.0.1')).toBe(true);
+  });
+
+  it('puts a pre-release before the release it leads to, in semver and in Python\'s spelling', () => {
+    expect(versionBefore('4.0.0-rc.1', '4.0.0')).toBe(true);
+    expect(versionBefore('4.0.0', '4.0.0-rc.1')).toBe(false);
+    expect(versionBefore('4.0.0-beta.2', '4.0.0-beta.10')).toBe(true);
+    expect(versionBefore('2.0rc1', '2.0')).toBe(true);
+    expect(versionBefore('2.0.dev3', '2.0')).toBe(true);
+    expect(versionBefore('2.0a1', '2.0b1')).toBe(true);
+    // a build tag or a post-release is not before its release
+    expect(versionBefore('1.0.0+build.5', '1.0.0')).toBe(false);
+    expect(versionBefore('1.0.post1', '1.0')).toBe(false);
+  });
+});
 
 describe('plural', () => {
   it('says one thing in the singular and every other count in the plural', () => {

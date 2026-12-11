@@ -12,13 +12,14 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 
 import { createServer } from '../index.js';
 import { createToken } from '../middleware/auth.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const ALL_RULES = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
+// the rules of an analysis that asks for nothing beyond the repository
+const ALL_RULES = standingRules().length;
 const SECURITY_RULES = ANALYZER_DEFINITIONS.find((a) => a.id === 'security')!.rules.length;
 
 let app: FastifyInstance;
@@ -86,7 +87,7 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: `All ${ALL_RULES} rules ran.`,
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: `All ${ALL_RULES} rules ran.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
   });

@@ -636,7 +636,7 @@ export class ServerState {
         // Each phase reads what the ones before it produced; nothing is visible as complete until all of it is stored
         const previousCache = this.analysisCache ?? (await store.get<AnalysisCache>('analysis_cache', this.projectPath!));
         const production = await this.productionEvidence();
-        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.estimators);
+        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.estimators, defaults.lookup_vulnerabilities === true);
         await this.storeGraph(run);
         const outcomes = await this.recordOutcomes(run, previousCache);
         const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
@@ -678,7 +678,7 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], estimators: ReturnType<typeof productionEstimators>): Promise<PipelineRun> {
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], estimators: ReturnType<typeof productionEstimators>, lookupVulnerabilities: boolean): Promise<PipelineRun> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const ruleConfig = await getRuleConfig();
     const run = await analyzeProject(this.projectPath!, {
@@ -686,6 +686,8 @@ export class ServerState {
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       disabledRules: ruleConfig.disabled,
       ruleFeedback: ruleFeedback(previous),
+      // The server's setting asks for every project; without it, each repository's own configuration decides
+      ...(lookupVulnerabilities ? { vulnerabilities: true } : {}),
       onStage: (stage, detail) => {
         const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
         this.updateStatus(phase, progressOf[stage], detail);

@@ -9,7 +9,7 @@
 export { generateId, stableId, RECURRSIVE_ID_NAMESPACE } from './id.js';
 
 export { nowISO, formatDuration } from './datetime.js';
-export { plural } from './text.js';
+export { plural, versionBefore } from './text.js';
 export { historyEvidenceOf, commitLine, evidenceLines, repairsItsFiles } from './evidence.js';
 export { SECRET_PATTERNS, SECRET_NAME, REDACTED_KEY_MATERIAL, secretPreview, redactSecrets, redactSecretLines } from './secrets.js';
 

@@ -6,6 +6,9 @@ import {
   allRules,
   ANALYZER_DEFINITIONS,
   FactIndex,
+  isAskedFor,
+  isOptIn,
+  standingRules,
   hitToFinding,
   importCycles,
   cycleLocations,
@@ -35,6 +38,61 @@ function ctx(f: ProjectFacts): AnalysisContext {
     emit: () => {},
   };
 }
+
+describe('a rule that reads evidence gathered only when asked for', () => {
+  const rule = allRules().find((r) => r.id === 'dependency.known-vulnerability')!;
+  const lookup = (advisories: NonNullable<ProjectFacts['vulnerabilities']>['advisories'], failed?: string) =>
+    ({ source: 'stub', asked: 1, heldBack: 0, advisories, ...(failed ? { failed } : {}) });
+
+  it('is no part of an analysis that did not ask, and of every analysis that did', () => {
+    expect(isOptIn(rule)).toBe(true);
+    expect(standingRules().map((r) => r.id)).not.toContain(rule.id);
+    expect(standingRules()).toHaveLength(allRules().length - allRules().filter(isOptIn).length);
+    expect(isAskedFor(rule, facts())).toBe(false);
+    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([]) }))).toBe(true);
+    // asked for and not obtained is still asked for: its silence is a gap, not a clean result
+    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBe(true);
+    // every other rule is part of every analysis
+    for (const other of standingRules()) expect(isAskedFor(other, facts()), other.id).toBe(true);
+  });
+
+  it('is recorded as skipped for each of the three reasons, and as run when its evidence arrived', async () => {
+    const record = async (f: ProjectFacts) => {
+      const executions: Array<{ ruleId: string; status: string; evidence: Array<{ state: string }> }> = [];
+      const analyzer = (createDefaultAnalyzers() as RuleAnalyzer[]).find((a) => a.rules.some((r) => r.id === rule.id))!;
+      await analyzer.analyze({ ...ctx(f), recordRuleExecution: (e) => executions.push(e) });
+      const e = executions.find((x) => x.ruleId === rule.id)!;
+      return `${e.status}:${e.evidence.map((x) => x.state).join(',')}`;
+    };
+    expect(await record(facts())).toBe('skipped:not_applicable');
+    expect(await record(facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBe('skipped:failed');
+    expect(await record(facts({ vulnerabilities: lookup([]) }))).toBe('ran:available');
+  });
+
+  it('matches a Python package by the name the index compares, and steps down what the product does not import', () => {
+    const advisory = { id: 'GHSA-aaaa', aliases: [], ecosystem: 'pypi' as const, package: 'ruamel-yaml', version: '0.17.0', summary: 'Arbitrary code execution on load', severity: 'critical' as const, fixedIn: '0.17.5', url: 'https://osv.dev/vulnerability/GHSA-aaaa' };
+    const base = {
+      vulnerabilities: lookup([advisory]),
+      lockedPackages: [{ ecosystem: 'pypi' as const, name: 'ruamel-yaml', version: '0.17.0', lockfile: 'poetry.lock', line: 40 }],
+      packages: [{
+        manifest: 'pyproject.toml', dir: '', ecosystem: 'pypi' as const, private: true, dependencies: { 'ruamel.yaml': '^0.17' }, devDependencies: {}, peerDependencies: {},
+        dependencyLines: { 'ruamel.yaml': 12 }, scripts: {}, isWorkspaceRoot: false,
+      }],
+    };
+    const imported = (path: string) => ({ file: path, specifier: 'ruamel.yaml', kind: 'package' as const, packageName: 'ruamel_yaml', typeOnly: false, dynamic: false, loc: { file: path, line: 3 } });
+    const py = (path: string, role: 'source' | 'test') => ({ ...file(path, role), language: 'python' as const });
+
+    const [declared] = rule.check(facts(base), new FactIndex(facts(base)));
+    expect(declared).toMatchObject({ severity: 'high', locations: [{ file: 'pyproject.toml', line: 12 }], data: { reach: 'declared', fixed_in: '0.17.5' } });
+    expect(declared!.message).toBe('`ruamel-yaml` 0.17.0 has 1 known vulnerability: GHSA-aaaa (critical): Arbitrary code execution on load. Version 0.17.5 fixes it. Here, it is declared, and no file imports it.');
+
+    const inTests = facts({ ...base, files: [py('tests/test_load.py', 'test')], imports: [imported('tests/test_load.py')] });
+    expect(rule.check(inTests, new FactIndex(inTests))[0]).toMatchObject({ severity: 'high', data: { reach: 'tests' } });
+
+    const inProduct = facts({ ...base, files: [py('app/load.py', 'source')], imports: [imported('app/load.py')] });
+    expect(rule.check(inProduct, new FactIndex(inProduct))[0]).toMatchObject({ severity: 'critical', locations: [{ file: 'app/load.py', line: 3 }], data: { reach: 'product' } });
+  });
+});
 
 describe('rule catalogue contract', () => {
   const rules = allRules();

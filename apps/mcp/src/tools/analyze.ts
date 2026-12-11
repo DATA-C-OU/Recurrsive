@@ -84,7 +84,8 @@ function computeMaturityScores(
  * evidence and analyzers or rules deliberately left out.
  */
 function coverageLines(coverage: AnalysisCoverage): string[] {
-  if (coverage.complete) return [];
+  // every rule ran: nothing to add, except what the analysis asked outside the repository
+  if (coverage.complete) return (coverage.asked ?? []).length > 0 ? [`**Asked:** ${(coverage.asked ?? []).join(' ')}`, ''] : [];
   const lines: string[] = [];
   if (coverage.failed.length > 0) {
     lines.push(
@@ -166,7 +167,8 @@ export function registerAnalyzeTools(server: McpServer): void {
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
     'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
-    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, or metrics_url reads the deployment\'s metrics.',
+    'opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment\'s metrics, ' +
+    'or lookup_vulnerabilities (or the project\'s own configuration) sends the names and versions in its lockfiles to osv.dev.',
     {
       path: z.string().describe('Absolute path to the project directory to analyze'),
       analyzers: z
@@ -190,8 +192,17 @@ export function registerAnalyzeTools(server: McpServer): void {
           'firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. ' +
           'A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var.',
         ),
+      lookup_vulnerabilities: z
+        .boolean()
+        .optional()
+        .describe(
+          'Ask an advisory database (osv.dev) which package versions the lockfiles install have known vulnerabilities, and report each ' +
+          'with the version that fixes it and whether the product imports the package. It sends those names and versions, and nothing else; ' +
+          'names under a scope the project\'s .npmrc keeps on a registry of its own are not sent. Left out, the project\'s own ' +
+          'configuration decides (vulnerabilities.lookup), and without it nothing is asked.',
+        ),
     },
-    async ({ path, analyzers, include_reasoning, metrics_url }) => {
+    async ({ path, analyzers, include_reasoning, metrics_url, lookup_vulnerabilities }) => {
       try {
         // Initialize if needed or if project changed
         if (!state.isInitialized() || state.getProjectPath() !== path) {
@@ -199,7 +210,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           await state.initialize(path);
         }
 
-        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url);
+        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url, lookup_vulnerabilities);
 
         // The one report's model: open opportunities in rank order, closed ones counted apart
         const input = state.reportInput();

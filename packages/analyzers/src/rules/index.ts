@@ -3,7 +3,7 @@
  */
 
 import type { Analyzer } from '@recurrsive/core';
-import { RuleAnalyzer } from './framework.js';
+import { RuleAnalyzer, isOptIn } from './framework.js';
 import type { Rule } from './framework.js';
 import { aiRules } from './ai.js';
 import { securityRules } from './security.js';
@@ -16,7 +16,7 @@ export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description
   { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls and swallowed errors.', rules: reliabilityRules },
   { id: 'performance', name: 'Performance', description: 'Sequential awaits and blocking I/O on the event loop.', rules: performanceRules },
   { id: 'architecture', name: 'Architecture', description: 'Hotspots and change coupling from git history, import cycles, complex functions, oversized modules and exported code nothing uses.', rules: architectureRules },
-  { id: 'dependency', name: 'Dependencies', description: 'Undeclared, unused and drifting dependencies; lockfiles.', rules: dependencyRules },
+  { id: 'dependency', name: 'Dependencies', description: 'Undeclared, unused and drifting dependencies; lockfiles; installed versions with known vulnerabilities, when the analysis asks for the lookup.', rules: dependencyRules },
   { id: 'docs', name: 'Documentation', description: 'README, security policy and configuration documentation.', rules: docsRules },
   { id: 'devex', name: 'Delivery', description: 'Continuous integration and automated tests.', rules: devexRules },
   { id: 'data', name: 'Data', description: 'Destructive schema migrations.', rules: dataRules },
@@ -33,6 +33,11 @@ export function allRules(): Rule[] {
   return ANALYZER_DEFINITIONS.flatMap((d) => d.rules);
 }
 
-export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc } from './framework.js';
+/** The rules of every analysis: all of them, less those that read evidence gathered only when an analysis asks for it. */
+export function standingRules(): Rule[] {
+  return allRules().filter((rule) => !isOptIn(rule));
+}
+
+export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor } from './framework.js';
 export type { Rule, RuleHit, EvidenceNeedId } from './framework.js';
 export { importCycles, cycleLocations } from './code-health.js';

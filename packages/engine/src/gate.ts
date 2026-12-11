@@ -18,7 +18,7 @@ import {
 } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { isClosed, ruleOf } from '@recurrsive/opportunities';
-import type { AnalysisCoverage } from './coverage.js';
+import { evidenceGaps, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
 const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
@@ -81,11 +81,17 @@ export function evaluateGate(input: GateInput): GateVerdict {
   if (failing.length > 0) {
     reasons.push(`${plural(failing.length, 'open opportunity fails', 'open opportunities fail')} the gate${sharedThreshold(failing)}.`);
   }
-  // Missing optional evidence (for example, a shallow checkout without Git history)
-  // is visible in coverage and leaves dependent rules unrun, but does not itself fail
-  // the gate. An analyzer that failed is different: the analysis did not finish.
-  if (input.coverage.failed.length > 0) {
-    reasons.push(`The analysis is incomplete (${input.coverage.failed.map((f) => `${f.id}: ${f.error}`).join('; ')}), so it cannot be said to pass.`);
+  // Evidence that was never there (a shallow checkout has no full git history) is said in
+  // coverage and leaves the rules that read it unrun, without failing the gate. What the
+  // analysis set out to do and could not finish is different: an analyzer that failed, or
+  // evidence that was asked for and did not arrive (a lookup the network cut short).
+  const evidenceSkipped = input.coverage.evidenceSkipped ?? [];
+  const unfinished = [
+    ...input.coverage.failed.map((f) => `${f.id}: ${f.error}`),
+    ...evidenceGaps({ evidenceSkipped: evidenceSkipped.filter((skip) => skip.state === 'failed') }).map(([reason]) => reason),
+  ];
+  if (unfinished.length > 0) {
+    reasons.push(`The analysis is incomplete (${unfinished.join('; ')}), so it cannot be said to pass.`);
   }
   if (inForce.problem) {
     reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);
@@ -97,9 +103,9 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const notes = unknown.length > 0
     ? [`The gate's rules name ${unknown.map((id) => `"${id}"`).join(', ')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
     : [];
-  const evidenceSkipped = input.coverage.evidenceSkipped ?? [];
-  if (evidenceSkipped.length > 0) {
-    notes.push(`The gate did not assess ${evidenceSkipped.map((skip) => skip.ruleId).join(', ')} because required evidence was unavailable; see analysis coverage.`);
+  const unavailable = [...new Set(evidenceSkipped.filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
+  if (unavailable.length > 0) {
+    notes.push(`The gate did not assess ${unavailable.join(', ')} because required evidence was unavailable; see analysis coverage.`);
   }
 
   return { verdict: reasons.length === 0 ? 'pass' : 'fail', failing, warnings, reasons, notes, open: open.length, in_force: inForce };

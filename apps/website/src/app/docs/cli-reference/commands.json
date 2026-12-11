@@ -52,6 +52,10 @@
      "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)"
     ],
     [
+     "--vulnerabilities",
+     "Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)"
+    ],
+    [
      "--explain",
      "Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)"
     ],

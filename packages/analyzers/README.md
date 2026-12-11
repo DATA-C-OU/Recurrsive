@@ -1,6 +1,6 @@
 # @recurrsive/analyzers
 
-The rule framework and the 48 rules of Recurrsive, in 11 analyzers. A rule
+The rule framework and the 49 rules of Recurrsive, in 11 analyzers. A rule
 reads only the typed `ProjectFacts` the engine extracts (never the raw files),
 states its detection precision and the basis for it, and says why it matters,
 how to fix it and how the effort is estimated.

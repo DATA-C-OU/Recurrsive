@@ -138,6 +138,7 @@ export {
   nowISO,
   formatDuration,
   plural,
+  versionBefore,
   historyEvidenceOf,
   commitLine,
   evidenceLines,

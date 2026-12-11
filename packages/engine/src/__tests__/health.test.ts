@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { OpportunityCategorySchema } from '@recurrsive/core';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
 import { CATEGORY_DIMENSION, healthIndex, scoreFindings } from '../health.js';
 import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from '../coverage.js';
 
@@ -46,7 +46,8 @@ describe('health index', () => {
 
 describe('analysis coverage', () => {
   const allIds = ANALYZER_DEFINITIONS.map((a) => a.id);
-  const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id));
+  // the rules of an analysis that asks for nothing beyond the repository: a rule that reads evidence gathered only when asked for is no part of it
+  const allRules = ANALYZER_DEFINITIONS.flatMap((a) => a.rules.filter((r) => !isOptIn(r)).map((r) => r.id));
 
   it('is complete when every rule ran, and says so in one sentence', () => {
     const coverage = fullCoverage();
@@ -64,7 +65,7 @@ describe('analysis coverage', () => {
 
   it('keeps apart an analyzer that failed, one left out and a rule turned off', () => {
     const [failed, leftOut, ...ran] = allIds;
-    const ranRules = ANALYZER_DEFINITIONS.filter((a) => ran.includes(a.id)).flatMap((a) => a.rules.map((r) => r.id));
+    const ranRules = ANALYZER_DEFINITIONS.filter((a) => ran.includes(a.id)).flatMap((a) => a.rules.filter((r) => !isOptIn(r)).map((r) => r.id));
     const off = ranRules[0]!;
     const coverage = coverageOf({ analyzers: { run: ran, failed: [{ id: failed!, error: 'boom' }] }, rulesRun: ranRules.slice(1) });
     expect(coverage.complete).toBe(false);
@@ -121,7 +122,7 @@ describe('analysis coverage', () => {
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

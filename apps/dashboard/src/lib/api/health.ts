@@ -23,8 +23,10 @@ export interface Coverage {
   not_run: string[];
   disabled_rules: string[];
   /** Rules skipped because their declared evidence requirements were unavailable. */
-  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'not_applicable' | 'failed'; reason: string }>;
-  /** The same, in one sentence. */
+  evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'failed'; reason: string }>;
+  /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
+  asked: string[];
+  /** All of it, in words. */
   summary: string;
 }
 

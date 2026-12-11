@@ -183,7 +183,37 @@ IDs and:
   update weighted against the declared precision, and says so in the finding's
   `confidence_basis`.
 
-There are 48 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 49 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+
+A rule states the evidence it needs beyond the files (`needs`): the git
+history, a history as long as its window, the lookup of known
+vulnerabilities. Before a rule runs, each need is checked against the facts
+(`evidenceFor`), and one of four things is true of it. It is **available**,
+and the rule runs. It is **unavailable** (a shallow clone has no year of
+history): the rule does not run, coverage names it with the reason, and the
+gate notes it without failing. It **failed** (it was asked for and did not
+arrive, such as a lookup the network cut short): coverage names it, and the
+gate does not pass, as for an analyzer that failed. Or it was **not asked
+for**: evidence that leaves the machine is gathered only when an analysis
+asks, and a rule that reads it is then no part of that analysis, so its
+coverage counts the 48 others and "all rules ran" stays true of it.
+
+One rule reads such evidence. "Installed packages with known vulnerabilities"
+(`dependency.known-vulnerability`) reads what the lockfiles install
+(`extract/lockfiles.ts`: one reader for each format, giving
+`facts.lockedPackages`) and what an advisory database says of those versions
+(`engine/vulnerabilities.ts`: osv.dev, asked in batches for the advisories
+that name each version, then for each advisory once). Each distinct version
+is asked about once, names under a scope the project's `.npmrc` keeps on
+another registry are held back, and versions that are not an index's (a git
+or linked dependency) are not asked about. Two databases' names for one
+vulnerability are merged into one advisory. A finding is one installed
+version with its advisories, the version that fixes them for the line of
+releases installed, and how the project reaches the package, which sets its
+severity: the advisory's own when product code imports the package, one step
+lower when only tests import it, it is only declared, or it is installed for
+another package. Coverage says what was asked (`asked`: the database, how
+many versions, how many were held back), on every surface.
 
 One of them reads the whole import graph by name (`rules/export-use.ts`):
 "exported code nothing uses" follows every import to the module it names,

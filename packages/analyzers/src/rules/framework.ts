@@ -81,7 +81,22 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
     : `the ${plural(evidence.total, noun)}`;
 }
 
-export type EvidenceNeedId = 'git.history' | 'git.history.complete-window';
+export type EvidenceNeedId = 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+
+/** Evidence gathered only when an analysis asks for it (it leaves the machine, or costs). A rule that needs it is no part of an analysis that did not ask. */
+const OPT_IN_EVIDENCE: ReadonlySet<EvidenceNeedId> = new Set(['vulnerabilities.lookup']);
+
+/** Whether a rule runs only in an analysis that asked for the evidence it reads. */
+export const isOptIn = (rule: { needs?: EvidenceNeedId[] }): boolean => (rule.needs ?? []).some((need) => OPT_IN_EVIDENCE.has(need));
+
+/**
+ * Whether a rule is part of an analysis of these facts: false only for a rule
+ * that reads evidence the analysis did not ask for. Such a rule is not counted
+ * among the rules of that analysis, and its silence is not a gap in it.
+ */
+export function isAskedFor(rule: { needs?: EvidenceNeedId[] }, facts: ProjectFacts): boolean {
+  return (rule.needs ?? []).every((need) => evidenceFor(need, facts).state !== 'not_applicable');
+}
 
 export interface Rule {
   id: string;
@@ -346,6 +361,13 @@ const NO_HISTORY = 'no git history was read';
  * rule that lacks the same thing.
  */
 function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequirementResult {
+  if (need === 'vulnerabilities.lookup') {
+    // Asked for, never assumed: it sends what a project installs to a third party. Not asked for, the rule is no part of the analysis.
+    if (!facts.vulnerabilities) return { id: need, state: 'not_applicable', reason: 'the lookup of known vulnerabilities was not asked for' };
+    return facts.vulnerabilities.failed
+      ? { id: need, state: 'failed', reason: `the lookup of known vulnerabilities did not complete (${facts.vulnerabilities.failed})` }
+      : { id: need, state: 'available' };
+  }
   if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
   if (need === 'git.history.complete-window' && facts.history.window.truncated) {
     return { id: need, state: 'unavailable', reason: 'the git history read is shorter than its window (a shallow clone)' };

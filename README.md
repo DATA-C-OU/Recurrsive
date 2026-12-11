@@ -8,7 +8,7 @@ that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-48 evidence-based rules and turns what it finds into a short, ranked list of
+49 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -42,7 +42,7 @@ so decisions carry over between runs and each run verifies the last one's
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 48 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 49 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -74,7 +74,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 48 rules 
 | Reliability | 3 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors |
 | Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
 | Architecture | 7 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules, exported code nothing uses |
-| Dependencies | 4 | undeclared imports, unused runtime deps, version drift, missing lockfile |
+| Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
 | Data | 1 | destructive migrations |
@@ -98,7 +98,24 @@ node apps/cli/dist/bin.js analyze . --format sarif --gate   # for CI and code sc
 node apps/cli/dist/bin.js gate                             # the verdict for the latest analysis, with the decisions recorded since
 node apps/cli/dist/bin.js opportunities                    # review and decide
 RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
+node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
 ```
+
+`--vulnerabilities` asks an advisory database ([osv.dev](https://osv.dev))
+which of the package versions your lockfiles install have known
+vulnerabilities, and reports each with the version that fixes it and how the
+project reaches the package: the product imports it, only tests do, it is
+declared and not imported, or it is installed for another package. A flaw in
+a package the product does not import is reported one step less severe than
+its advisory. The lookup sends the names and versions in the lockfiles and
+nothing else, never a name under a scope your `.npmrc` keeps on a registry of
+its own; it is off unless you ask, for one run with the flag or for every run
+with `vulnerabilities: { lookup: true }` in `.recurrsive/config.json`. Read:
+`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`,
+`poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and pinned
+`requirements*.txt`. A lookup that does not complete is said, and the gate
+does not pass on it. Which of a package's functions the code calls is not
+traced: a finding says the package is reached, not that the flaw is.
 
 `--explain` is the model's reading, the same step the server and MCP run: an
 explanation of each open opportunity with a verdict on the locations it read,
@@ -152,6 +169,7 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
   with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: Talomia/Recurrsive@<commit or tag>
   with: { gate: true }           # optional: fail the job when the repository's gate fails
+                                 # vulnerabilities: true also asks osv.dev about what the lockfiles install
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with: { sarif_file: recurrsive.sarif }
@@ -193,7 +211,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 48 rules |
+| `packages/analyzers` | The rule framework and the 49 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

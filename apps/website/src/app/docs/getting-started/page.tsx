@@ -37,7 +37,7 @@ export default function GettingStartedPage() {
     <DocPage
       badge="Getting started"
       title="Your first analysis"
-      intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations or pass a metrics URL (one read of your deployment's metrics).</p>}
+      intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >
       <Section title="1. Build the CLI">
         <Code label="Install">{`git clone https://github.com/Talomia/Recurrsive.git
@@ -138,6 +138,15 @@ docker compose -f docker/docker-compose.yml up --build -d
           <code>RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain</code> explains each open opportunity with a verdict on the
           locations it read, debates those verdicts against more of the code and briefs the analysis; <code>recurrsive opportunities --detail &lt;id&gt;</code> and
           the report show it. It is asked again only for what changed, and an analysis without the flag asks no model.
+        </p>
+        <p>
+          Known vulnerabilities of what the project installs are looked up when you ask:{' '}
+          <code>recurrsive analyze . --vulnerabilities</code> for one run, <code>{'vulnerabilities: { lookup: true }'}</code> in{' '}
+          <code>.recurrsive/config.json</code> for every run, or, on a server, an admin&apos;s setting under <em>Settings</em> for every
+          project. The names and versions in the lockfiles go to <a href="https://osv.dev">osv.dev</a> and nothing else does; names under a
+          scope your <code>.npmrc</code> keeps on a registry of its own are never sent. Each vulnerable version is reported with the version
+          that fixes it and with how the project reaches the package (the product imports it, only tests do, or nothing here does), which
+          sets its severity. A lookup that does not complete is said, and the gate does not pass on it.
         </p>
       </Section>
 

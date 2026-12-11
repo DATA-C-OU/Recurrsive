@@ -325,6 +325,41 @@ export interface LockedPackageFact {
   line?: number;
 }
 
+/** A known vulnerability of one installed package version, as an advisory database states it. */
+export interface AdvisoryFact {
+  /** The advisory's name in its database (GHSA-…, PYSEC-…), and the other names it goes by (its CVE). */
+  id: string;
+  aliases: string[];
+  ecosystem: Ecosystem;
+  package: string;
+  version: string;
+  /** What the advisory says is wrong, in a sentence. */
+  summary: string;
+  /** The advisory's own severity, when it states one. */
+  severity?: 'critical' | 'high' | 'medium' | 'low';
+  /** The version that fixes it for the installed one, when the advisory names it. */
+  fixedIn?: string;
+  /** Where the advisory is published. */
+  url: string;
+}
+
+/**
+ * What a lookup of known vulnerabilities asked and found. It sends the names
+ * and versions of what the lockfiles install to a third party, so it runs
+ * only when asked for: absent from the facts otherwise.
+ */
+export interface VulnerabilityLookup {
+  /** The database asked. */
+  source: string;
+  /** Distinct package versions asked about. */
+  asked: number;
+  /** Package versions not asked about, because their names are the project's own to keep (a scope its `.npmrc` sends to another registry). */
+  heldBack: number;
+  /** Why the lookup did not complete, when it did not: its silence then says nothing. */
+  failed?: string;
+  advisories: AdvisoryFact[];
+}
+
 export interface PackageFact {
   /** Manifest path, e.g. `packages/core/package.json`. */
   manifest: string;
@@ -549,6 +584,8 @@ export interface ProjectFacts {
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */
   lockedPackages: LockedPackageFact[];
+  /** Known vulnerabilities of what the lockfiles install; absent when the lookup was not asked for. */
+  vulnerabilities?: VulnerabilityLookup;
   docs: DocFact[];
   ci: CiFact[];
   containers: ContainerFact[];

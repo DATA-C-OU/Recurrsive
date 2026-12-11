@@ -3,7 +3,7 @@
  *
  * `GET /api/v1/config` reports the deployment's effective configuration;
  * every value is read-only except the two fields `PATCH /api/v1/config`
- * accepts (`enabled_analyzers`, `enable_reasoning`), which apply to the
+ * accepts (`enabled_analyzers`, `enable_reasoning`, `lookup_vulnerabilities`), which apply to the
  * next analysis. Individual rules are switched with `PUT /api/v1/rules/:id`.
  */
 
@@ -20,13 +20,15 @@ export interface AnalyzerConfig {
   rules_disabled: number;
 }
 
-/** `GET /api/v1/config`: effective values; only analyzers and reasoning are editable. */
+/** `GET /api/v1/config`: effective values; only the analyzers, the reasoning default and the vulnerability lookup are editable. */
 export interface EffectiveConfig {
   version: string;
   graph: { provider: string };
   store: { backend: string };
   analyzers: AnalyzerConfig[];
   reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
+  /** The advisory database asked about installed packages, and whether every analysis on this server asks it. */
+  vulnerabilities: { source: string; lookup_by_default: boolean };
   security: {
     session_max_age_minutes: number;
     /** Requests per window: `max` for an address that is not signed in, `account_max` for a signed-in account. */
@@ -41,6 +43,7 @@ export interface ConfigChanges {
   /** At least one analyzer id. */
   enabled_analyzers?: string[];
   enable_reasoning?: boolean;
+  lookup_vulnerabilities?: boolean;
 }
 
 /** `GET /api/v1/config` */
@@ -49,7 +52,7 @@ export function getConfig(): Promise<EffectiveConfig> {
 }
 
 /** `PATCH /api/v1/config` (admin) — returns the stored analysis settings. */
-export function updateConfig(changes: ConfigChanges): Promise<{ enabled_analyzers?: string[]; enable_reasoning?: boolean; updated_at?: string }> {
+export function updateConfig(changes: ConfigChanges): Promise<{ enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; updated_at?: string }> {
   return apiFetch('/api/v1/config', { method: 'PATCH', body: changes });
 }
 
@@ -70,6 +73,8 @@ export interface Rule {
   fix: string;
   effort: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with: string[];
+  /** Reads evidence gathered only when an analysis asks for it (the lookup of known vulnerabilities): no part of an analysis that did not ask. */
+  when_asked: boolean;
   enabled: boolean;
 }
 

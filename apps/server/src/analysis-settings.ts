@@ -10,6 +10,14 @@ export interface AnalysisSettings {
   enabled_analyzers?: string[];
   /** Generate LLM explanations by default (requires RECURRSIVE_LLM_API_KEY). */
   enable_reasoning?: boolean;
+  /**
+   * Ask an advisory database (osv.dev) about what each project's lockfiles
+   * install, in every analysis on this server. Off unless an admin turns it
+   * on: it sends the names and versions of projects' dependencies to a third
+   * party. A repository whose own configuration asks for the lookup
+   * (`vulnerabilities.lookup`) gets it either way.
+   */
+  lookup_vulnerabilities?: boolean;
   updated_at?: string;
 }
 

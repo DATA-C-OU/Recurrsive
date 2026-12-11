@@ -22,10 +22,10 @@ What makes it different, each part true today:
 | Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
-| Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider | the whole repository |
+| Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
 | One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
 
-For teams shipping AI features: 7 of the 48 rules are about calls to language
+For teams shipping AI features: 7 of the 49 rules are about calls to language
 models (timeouts, output limits, unvalidated structured output, retired and
 hard-coded models, observability, unhandled failures), and the AI spend a
 deployment reports is read from its metrics.
@@ -33,7 +33,7 @@ deployment reports is read from its metrics.
 ### Where it fits next to other tools
 
 Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
-issues across many languages. Recurrsive has 48 rules for three languages; it
+issues across many languages. Recurrsive has 49 rules for three languages; it
 ranks what it finds, explains it, and verifies the fix, and it reads production
 metrics. It complements a linter or SAST tool, it does not replace one.
 Behavioural analysis from git history (CodeScene) is not something Recurrsive

@@ -112,12 +112,19 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, evidence_skipped, summary }`. A dimension none of whose rules ran
+disabled_rules, evidence_skipped, asked, summary }`. A dimension none of whose rules ran
 scores `null`, "not measured", never 100. `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
-state, reason }` (`need_id` is `git.history` or
-`git.history.complete-window`; `reason` is what was missing, such as "no git
-history was read"); its absence of findings is not evidence of a fix. A rule
+state, reason }` (`need_id` is `git.history`,
+`git.history.complete-window` or `vulnerabilities.lookup`; `state` is
+`unavailable` for what was never there and `failed` for what was asked for and
+did not arrive; `reason` is what was missing, such as "no git history was
+read"); its absence of findings is not evidence of a fix. `rules.total` is the
+number of rules the analysis had: a rule that reads evidence the analysis did
+not ask for (known vulnerabilities, below) is no part of it and is not
+counted. `asked` is what the analysis asked outside the repository, each in a
+sentence ("osv.dev was asked about 783 installed package versions: none has a
+known vulnerability."); `summary` ends with it. A rule
 that history only narrows, such as the one for destructive migrations, still
 runs without it. `conclusive` is false when an analyzer failed or required evidence was
 unavailable. An analysis stored before coverage was recorded says
@@ -253,6 +260,22 @@ first and records the read with the run (`production` in
 `DELETE /api/v1/production/source` (admin) removes the source and its reads.
 Reads go through the outbound guard: public addresses only, no redirects, at
 most 4 MB, 10 s.
+
+Known vulnerabilities: with the analysis setting `lookup_vulnerabilities`
+(`PATCH /api/v1/config`, admin; `GET /api/v1/config` shows it as
+`vulnerabilities: { source, lookup_by_default }`), every analysis asks osv.dev
+which package versions the project's lockfiles install have known
+vulnerabilities; a repository whose own configuration says
+`vulnerabilities: { lookup: true }` is looked up whatever the setting says.
+What is sent is those names and versions, never a name under a scope the
+project's `.npmrc` keeps on a registry of its own. The rule
+`dependency.known-vulnerability` reports each vulnerable version (in a
+finding's `metadata.data`: `package`, `version`, `ecosystem`, `reach` (`product`,
+`tests`, `declared` or `transitive`), `fixed_in` and `advisories` with each
+one's `id`, `aliases`, `severity`, `fixed_in` and `url`). `GET /api/v1/rules`
+marks such a rule `when_asked: true`. A lookup that does not complete is in
+`coverage.evidence_skipped` with `state: "failed"`, and the gate fails with
+"The analysis is incomplete".
 
 Explanations: with `include_reasoning` (or the analysis setting
 `enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
