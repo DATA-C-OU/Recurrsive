@@ -19,7 +19,7 @@ import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import { extractPython } from './extract/python.js';
-import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractMigrations, extractPackages } from './extract/project.js';
+import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -195,6 +195,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
 
   const packages = extractPackages(entries);
+  const lockedPackages = extractLockedPackages(entries);
   const rootPkg = packages.find((p) => p.dir === '' && p.ecosystem === 'npm') ?? packages.find((p) => p.dir === '');
 
   // Nearest manifest directory for each file.
@@ -240,6 +241,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     performance: all.performance,
     accessibility: all.accessibility,
     packages,
+    lockedPackages,
     docs: extractDocs(entries),
     ci: extractCi(entries, rootPkg?.scripts ?? {}),
     containers: extractContainers(entries),

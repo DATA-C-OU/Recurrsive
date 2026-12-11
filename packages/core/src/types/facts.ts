@@ -310,6 +310,21 @@ export interface AccessibilityFact {
 
 export type Ecosystem = 'npm' | 'pypi' | 'go';
 
+/**
+ * A package a lockfile installs, at the version it pins: what is installed,
+ * as far as the repository says. A manifest says which versions would do; a
+ * question about one version (is it known to be vulnerable) is asked of this.
+ */
+export interface LockedPackageFact {
+  ecosystem: Ecosystem;
+  name: string;
+  version: string;
+  /** The lockfile that pins it. */
+  lockfile: string;
+  /** The line of its entry there, where the format gives one. */
+  line?: number;
+}
+
 export interface PackageFact {
   /** Manifest path, e.g. `packages/core/package.json`. */
   manifest: string;
@@ -532,6 +547,8 @@ export interface ProjectFacts {
   performance: PerformanceFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
+  /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */
+  lockedPackages: LockedPackageFact[];
   docs: DocFact[];
   ci: CiFact[];
   containers: ContainerFact[];

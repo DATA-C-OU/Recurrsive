@@ -15,7 +15,7 @@ import type { RuleAnalyzer } from '../index.js';
 function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
   return {
     root: '/repo', name: 'repo', files: [], symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
-    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], docs: [], ci: [],
+    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
     containers: [], migrations: [], apiSpecs: [], pathAliases: [], languages: {}, frameworks: [], aiProviders: [],
     stats: { files: 0, sourceFiles: 0, testFiles: 0, sourceLines: 0, parseErrors: [], durationMs: 0 },
     ...overrides,
