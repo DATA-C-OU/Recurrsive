@@ -120,50 +120,48 @@ function isKnownKey(key: string): boolean {
  */
 function prettyPrint(value: unknown, indent = 0): void {
   const pad = '  '.repeat(indent);
+  if (Array.isArray(value)) printArray(value, indent);
+  else if (typeof value === 'object' && value !== null) printObject(value, indent);
+  else console.log(`${pad}${scalar(value)}`);
+}
 
-  if (value === null || value === undefined) {
-    console.log(`${pad}${dim(String(value))}`);
+/** A value that is not a list or an object, colored by what it is. */
+function scalar(value: unknown): string {
+  if (value === null || value === undefined) return dim(String(value));
+  if (typeof value === 'boolean') return value ? green(String(value)) : yellow(String(value));
+  return cyan(String(value));
+}
+
+function isNested(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+function printArray(items: readonly unknown[], indent: number): void {
+  const pad = '  '.repeat(indent);
+  if (items.length === 0) {
+    console.log(`${pad}${dim('[]')}`);
     return;
   }
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      console.log(`${pad}${dim('[]')}`);
-      return;
+  for (const item of items) {
+    if (isNested(item)) {
+      console.log(`${pad}${dim('-')}`);
+      prettyPrint(item, indent + 1);
+    } else {
+      console.log(`${pad}${dim('-')} ${cyan(String(item))}`);
     }
-    for (const item of value) {
-      if (typeof item === 'object' && item !== null) {
-        console.log(`${pad}${dim('-')}`);
-        prettyPrint(item, indent + 1);
-      } else {
-        console.log(`${pad}${dim('-')} ${cyan(String(item))}`);
-      }
-    }
-    return;
   }
+}
 
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>);
-    for (const [key, val] of entries) {
-      if (typeof val === 'object' && val !== null) {
-        console.log(`${pad}${bold(key)}:`);
-        prettyPrint(val, indent + 1);
-      } else if (typeof val === 'boolean') {
-        console.log(
-          `${pad}${bold(key)}: ${val ? green(String(val)) : yellow(String(val))}`,
-        );
-      } else if (typeof val === 'number') {
-        console.log(`${pad}${bold(key)}: ${cyan(String(val))}`);
-      } else if (val === null || val === undefined) {
-        console.log(`${pad}${bold(key)}: ${dim(String(val))}`);
-      } else {
-        console.log(`${pad}${bold(key)}: ${cyan(String(val))}`);
-      }
+function printObject(value: object, indent: number): void {
+  const pad = '  '.repeat(indent);
+  for (const [key, val] of Object.entries(value)) {
+    if (isNested(val)) {
+      console.log(`${pad}${bold(key)}:`);
+      prettyPrint(val, indent + 1);
+    } else {
+      console.log(`${pad}${bold(key)}: ${scalar(val)}`);
     }
-    return;
   }
-
-  console.log(`${pad}${cyan(String(value))}`);
 }
 
 // ---------------------------------------------------------------------------

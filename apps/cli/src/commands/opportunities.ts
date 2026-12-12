@@ -268,6 +268,97 @@ function formatStatus(status: OpportunityStatus): string {
 // Command Registration
 // ---------------------------------------------------------------------------
 
+interface OpportunitiesOptions {
+  filter?: string;
+  status?: string;
+  top?: number;
+  detail?: string;
+  accept?: string;
+  reject?: string;
+  reason?: string;
+  falsePositive?: boolean;
+  json?: boolean;
+}
+
+/** The one opportunity an id names, or the 8-character prefix the list shows; said why when it names none or several. */
+function resolveId(manager: OpportunityManager, ref: string): string | undefined {
+  const matches = manager.get(ref) ? [ref] : manager.list().filter((o) => o.id.startsWith(ref)).map((o) => o.id);
+  if (matches.length === 1) return matches[0];
+  error(matches.length === 0 ? `Opportunity not found: ${ref}` : `ID prefix "${ref}" matches ${matches.length} opportunities; use more characters.`);
+  process.exitCode = 1;
+  return undefined;
+}
+
+/** --accept or --reject: the decision recorded, with its reason. */
+async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, projectRoot: string, outputDir: string): Promise<void> {
+  const [ref, status, verb] = opts.accept ? [opts.accept, 'accepted', 'Accepted'] as const : [opts.reject!, 'rejected', 'Rejected'] as const;
+  const id = resolveId(manager, ref);
+  if (!id) return;
+  try {
+    const opp = manager.updateStatus(id, status, opts.reason ?? `${verb} via CLI`, status === 'rejected' ? { falsePositive: opts.falsePositive === true } : {});
+    await saveOpportunities(manager, projectRoot, outputDir);
+    success(`${verb}: ${bold(opp.title)}`);
+  } catch (err: unknown) {
+    error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  }
+}
+
+/** --detail: one opportunity, by id, id prefix or a word of its title. */
+function showDetail(manager: OpportunityManager, ref: string): void {
+  const all = manager.list();
+  const opp = manager.get(ref) ?? all.find((o) => o.id.startsWith(ref) || o.title.toLowerCase().includes(ref.toLowerCase()));
+  if (!opp) {
+    error(`Opportunity not found: ${ref}`);
+    process.exitCode = 1;
+    return;
+  }
+  printDetail(opp, rankingOf(all).get(opp.id));
+}
+
+/** The list, filtered, as a table or (--json) as stored with where each ranks among the open ones. */
+function listOpportunities(manager: OpportunityManager, opts: OpportunitiesOptions): void {
+  if (!opts.json) header('Opportunities');
+  const filters: { category?: OpportunityCategory; status?: OpportunityStatus } = {
+    ...(opts.filter ? { category: opts.filter as OpportunityCategory } : {}),
+    ...(opts.status ? { status: opts.status as OpportunityStatus } : {}),
+  };
+  const all = manager.list();
+  const opportunities = manager.list(filters).slice(0, opts.top || undefined);
+  if (opts.json) {
+    const ranking = rankingOf(all);
+    console.log(JSON.stringify({ total: manager.count, opportunities: opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id) ?? null })) }, null, 2));
+    return;
+  }
+  if (opportunities.length === 0) {
+    info('No opportunities match the current filters.');
+    return;
+  }
+  const byType = new Map<string, number>();
+  for (const opp of all) byType.set(opp.type, (byType.get(opp.type) ?? 0) + 1);
+  console.log(
+    `  ${bold('Total:')} ${manager.count}  │  ` +
+      `${magenta('opportunities:')} ${byType.get('opportunity') ?? 0}  │  ` +
+      `${red('risks:')} ${byType.get('risk') ?? 0}  │  ` +
+      `${yellow('debt:')} ${byType.get('debt') ?? 0}`,
+  );
+  console.log('');
+  const rows = opportunities.map((opp) => [
+    severityBadge(opp.severity),
+    opp.title.slice(0, 50) + (opp.title.length > 50 ? '…' : ''),
+    opp.category,
+    opp.type,
+    formatStatus(opp.status),
+    `${Math.round(opp.confidence * 100)}%`,
+    opp.id.slice(0, 8),
+  ]);
+  console.log(table(['', 'Title', 'Category', 'Type', 'Status', 'Conf', 'ID'], rows));
+  console.log('');
+  console.log(dim('  Use ') + cyan(`recurrsive opportunities --detail <id>`) + dim(' for full details.'));
+  console.log(dim('  Use ') + cyan(`recurrsive opportunities --accept <id>`) + dim(' to accept an opportunity.'));
+  console.log('');
+}
+
 /**
  * Register the `opportunities` command on the Commander program.
  *
@@ -287,172 +378,27 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--reason <reason>', 'Reason for accept/reject')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
-    .action(
-      async (opts: {
-        filter?: string;
-        status?: string;
-        top?: number;
-        detail?: string;
-        accept?: string;
-        reject?: string;
-        reason?: string;
-        falsePositive?: boolean;
-        json?: boolean;
-      }) => {
-        // Load config and opportunities
-        const { config, projectRoot } = await loadConfig();
-        const manager = await loadOpportunities(projectRoot, config.output.directory);
-
-        // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
-        if (!manager) {
-          error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`recurrsive analyze\` first.`);
-          process.exitCode = 1;
-          return;
-        }
-        if (manager.count === 0) {
-          if (opts.json) console.log(JSON.stringify({ total: 0, opportunities: [] }, null, 2));
-          else info('The latest analysis found no opportunities.');
-          return;
-        }
-
-        // ── Accept/Reject ──────────────────────────────────────────
-        if (opts.falsePositive && !opts.reject) {
-          error('--false-positive goes with --reject <id>.');
-          process.exitCode = 1;
-          return;
-        }
-        for (const [idArg, status, verb] of [
-          [opts.accept, 'accepted', 'Accepted'],
-          [opts.reject, 'rejected', 'Rejected'],
-        ] as const) {
-          if (!idArg) continue;
-          // Accept the 8-character IDs shown in the list as well as full IDs.
-          const matches = manager.get(idArg) ? [idArg] : manager.list().filter((o) => o.id.startsWith(idArg)).map((o) => o.id);
-          if (matches.length !== 1) {
-            error(matches.length === 0
-              ? `Opportunity not found: ${idArg}`
-              : `ID prefix "${idArg}" matches ${matches.length} opportunities; use more characters.`);
-            process.exitCode = 1;
-            return;
-          }
-          try {
-            const opp = manager.updateStatus(
-              matches[0]!,
-              status,
-              opts.reason ?? `${verb} via CLI`,
-              status === 'rejected' ? { falsePositive: opts.falsePositive === true } : {},
-            );
-            await saveOpportunities(manager, projectRoot, config.output.directory);
-            success(`${verb}: ${bold(opp.title)}`);
-          } catch (err: unknown) {
-            error(err instanceof Error ? err.message : String(err));
-            process.exitCode = 1;
-          }
-          return;
-        }
-
-        // ── Detail View ──────────────────────────────────────────
-        if (opts.detail) {
-          const opp = manager.get(opts.detail);
-          if (!opp) {
-            // Try partial match
-            const all = manager.list();
-            const match = all.find(
-              (o) =>
-                o.id.startsWith(opts.detail!) ||
-                o.title.toLowerCase().includes(opts.detail!.toLowerCase()),
-            );
-            if (match) {
-              printDetail(match, rankingOf(manager.list()).get(match.id));
-            } else {
-              error(`Opportunity not found: ${opts.detail}`);
-              process.exitCode = 1;
-            }
-          } else {
-            printDetail(opp, rankingOf(manager.list()).get(opp.id));
-          }
-          return;
-        }
-
-        // ── List ─────────────────────────────────────────────────
-        if (!opts.json) header('Opportunities');
-
-        const filters: {
-          category?: OpportunityCategory;
-          status?: OpportunityStatus;
-        } = {};
-
-        if (opts.filter) {
-          filters.category = opts.filter as OpportunityCategory;
-        }
-        if (opts.status) {
-          filters.status = opts.status as OpportunityStatus;
-        }
-
-        let opportunities = manager.list(filters);
-
-        if (opts.top) {
-          opportunities = opportunities.slice(0, opts.top);
-        }
-
-        // For a script: the opportunities as they are stored, with where each ranks among the open ones
-        if (opts.json) {
-          const ranking = rankingOf(manager.list());
-          console.log(JSON.stringify({ total: manager.count, opportunities: opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id) ?? null })) }, null, 2));
-          return;
-        }
-
-        if (opportunities.length === 0) {
-          info('No opportunities match the current filters.');
-          return;
-        }
-
-        // Summary counts
-        const byType = new Map<string, number>();
-        const bySeverity = new Map<string, number>();
-        for (const opp of manager.list()) {
-          byType.set(opp.type, (byType.get(opp.type) ?? 0) + 1);
-          bySeverity.set(opp.severity, (bySeverity.get(opp.severity) ?? 0) + 1);
-        }
-
-        console.log(
-          `  ${bold('Total:')} ${manager.count}  │  ` +
-            `${magenta('opportunities:')} ${byType.get('opportunity') ?? 0}  │  ` +
-            `${red('risks:')} ${byType.get('risk') ?? 0}  │  ` +
-            `${yellow('debt:')} ${byType.get('debt') ?? 0}`,
-        );
-        console.log('');
-
-        // Table view
-        const rows = opportunities.map((opp) => [
-          severityBadge(opp.severity),
-          opp.title.slice(0, 50) + (opp.title.length > 50 ? '…' : ''),
-          opp.category,
-          opp.type,
-          formatStatus(opp.status),
-          `${Math.round(opp.confidence * 100)}%`,
-          opp.id.slice(0, 8),
-        ]);
-
-        console.log(
-          table(
-            ['', 'Title', 'Category', 'Type', 'Status', 'Conf', 'ID'],
-            rows,
-          ),
-        );
-        console.log('');
-
-        console.log(
-          dim('  Use ') +
-            cyan(`recurrsive opportunities --detail <id>`) +
-            dim(' for full details.'),
-        );
-        console.log(
-          dim('  Use ') +
-            cyan(`recurrsive opportunities --accept <id>`) +
-            dim(' to accept an opportunity.'),
-        );
-        console.log('');
-      },
-    );
+    .action(async (opts: OpportunitiesOptions) => {
+      const { config, projectRoot } = await loadConfig();
+      const manager = await loadOpportunities(projectRoot, config.output.directory);
+      // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
+      if (!manager) {
+        error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`recurrsive analyze\` first.`);
+        process.exitCode = 1;
+        return;
+      }
+      if (manager.count === 0) {
+        if (opts.json) console.log(JSON.stringify({ total: 0, opportunities: [] }, null, 2));
+        else info('The latest analysis found no opportunities.');
+        return;
+      }
+      if (opts.falsePositive && !opts.reject) {
+        error('--false-positive goes with --reject <id>.');
+        process.exitCode = 1;
+        return;
+      }
+      if (opts.accept || opts.reject) await decide(manager, opts, projectRoot, config.output.directory);
+      else if (opts.detail) showDetail(manager, opts.detail);
+      else listOpportunities(manager, opts);
+    });
 }
