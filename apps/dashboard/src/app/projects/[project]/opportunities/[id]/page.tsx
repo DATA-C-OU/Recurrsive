@@ -30,7 +30,11 @@ export default function OpportunityPage() {
       <DataView state={opportunity} loadingLabel="Loading opportunity…">
         {(o) => (
           <div className="glass-card max-w-5xl p-6">
-            <OpportunityDetail opportunity={updated?.id === o.id ? updated : o} onChanged={setUpdated} />
+            <OpportunityDetail
+              // A decision's answer, until the page reads the opportunity again; its issue is only ever read with it
+              opportunity={updated?.id === o.id && updated.updated_at >= o.updated_at ? { ...updated, issue: o.issue } : o}
+              onChanged={setUpdated}
+            />
           </div>
         )}
       </DataView>

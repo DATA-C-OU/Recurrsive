@@ -224,7 +224,8 @@ export type WSEventType =
   | 'analysis:finding'
   | 'analysis:complete'
   | 'analysis:error'
-  | 'opportunity:updated';
+  | 'opportunity:updated'
+  | 'opportunity:issue';
 
 /** Shape of a WebSocket event payload. */
 export interface WSEvent {
@@ -250,6 +251,11 @@ export function setWSBroadcast(broadcast: WSBroadcast | null): void {
 export function onServerEvent(listener: (event: WSEvent) => void): () => void {
   eventListeners.add(listener);
   return () => eventListeners.delete(listener);
+}
+
+/** Announce an event about a project that is not an analysis's own (an opportunity's issue changed, connections/issues.ts). */
+export function announce(event: WSEvent): void {
+  emit(event);
 }
 
 function emit(event: WSEvent): void {
@@ -775,7 +781,7 @@ export class ServerState {
     for (const outcome of reconciled.outcomes) {
       if (outcome.kind === 'new') continue;
       await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
-      this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome } });
+      this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome, ...(run.facts.commit ? { commit: run.facts.commit } : {}) } });
     }
     await store.trim('outcomes', 10_000);
     return { opportunities: rankOpportunities(reconciled.opportunities), suppressedByRule };

@@ -6,6 +6,7 @@
  *   analysis:error               → webhook `analysis.failed`            + Slack
  *   outcome validated/regressed  → webhook `outcome.validated|regressed` (+ Slack on regression)
  *   opportunity status changed   → webhook `opportunity.updated`
+ *   either, for a tracked project → its issue kept true (connections/issues.ts)
  *
  * Slack is used when SLACK_WEBHOOK_URL is set, for what needs a person:
  * failures, regressions and new critical/high opportunities.
@@ -21,6 +22,7 @@ import { projects } from '../project-states.js';
 import { findProject } from '../project-records.js';
 import { dispatchWebhookEvent, type WebhookEvent } from '../routes/webhooks.js';
 import { deliverNotification, recordNotification } from '../routes/notifications.js';
+import { onOutcome, onStatusChange } from '../connections/issues.js';
 
 const logger = createLogger({ context: { module: 'event-dispatch' } });
 
@@ -89,6 +91,31 @@ async function announceNew(e: WSEvent, project: string, startedAt: string): Prom
   }
 }
 
+/** The project an event is about, its state's analysis (for the opportunity and the commit), or nothing. */
+async function contextOf(e: WSEvent) {
+  const record = e.project?.id ? await findProject(e.project.id) : null;
+  const state = record ? await projects.stateOf(record) : null;
+  const cache = state?.isInitialized() ? state.getAnalysisCache() : null;
+  return record && state ? { record, state, cache } : null;
+}
+
+/** A tracked project's issue, kept true when an opportunity's status changes: read as it is when the tracker's turn comes. */
+async function issueOnStatus(e: WSEvent): Promise<void> {
+  const context = await contextOf(e);
+  const id = e.data['id'];
+  if (!context?.cache || typeof id !== 'string') return;
+  await onStatusChange(context.record, () => context.state.getOpportunities().get(id), context.cache.commit);
+}
+
+/** A tracked project's issue, kept true when an analysis records an outcome. */
+async function issueOnOutcome(e: WSEvent): Promise<void> {
+  const { opportunityId, kind, before, after, suppressed, commit } = e.data;
+  if (typeof opportunityId !== 'string' || typeof kind !== 'string' || typeof before !== 'number' || typeof after !== 'number') return;
+  const context = await contextOf(e);
+  if (!context) return;
+  await onOutcome(context.record, { opportunityId, kind, before, after, ...(typeof suppressed === 'number' ? { suppressed } : {}) }, typeof commit === 'string' ? commit : undefined);
+}
+
 /** Subscribe to every project's events; returns the unsubscribe function. */
 export function registerEventDispatch(): () => void {
   // Runs are sequential, but keep start times per project in case that changes
@@ -119,6 +146,7 @@ export function registerEventDispatch(): () => void {
 
       case 'analysis:progress': {
         if (e.data['stage'] !== 'outcome') return;
+        track(issueOnOutcome(e));
         const kind = e.data['kind'];
         if (kind !== 'validated' && kind !== 'regressed') return;
         track(webhook(kind === 'validated' ? 'outcome.validated' : 'outcome.regressed', { project, projectId, ...e.data }));
@@ -130,6 +158,7 @@ export function registerEventDispatch(): () => void {
 
       case 'opportunity:updated':
         track(webhook('opportunity.updated', { project, projectId, ...e.data }));
+        track(issueOnStatus(e));
         return;
 
       default:

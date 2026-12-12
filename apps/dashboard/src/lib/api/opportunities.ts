@@ -9,6 +9,7 @@
 
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
 import type { Evidence, Severity, SourceLocation } from './analysis';
+import type { IssueLinkInfo } from './connections';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -205,6 +206,8 @@ export interface Opportunity {
   locations: SourceLocation[];
   related: string[];
   status: OpportunityStatus;
+  /** The issue it is tracked in, when its project is tracked in its repository's issue tracker (the opportunity's own page only). */
+  issue?: IssueLinkInfo | null;
   /** Why it was decided (a person's words), or how re-analysis closed it. */
   decision_reason?: string;
   /** On a rejection: true when rejected as a false positive, false when real but not worth doing. */

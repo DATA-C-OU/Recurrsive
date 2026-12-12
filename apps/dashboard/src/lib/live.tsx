@@ -39,7 +39,7 @@ export interface LiveEvent {
 }
 
 /** Events after which what a page shows of analyses and opportunities may be out of date. */
-const CHANGES: ReadonlySet<string> = new Set(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated']);
+const CHANGES: ReadonlySet<string> = new Set(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated', 'opportunity:issue']);
 /** Several events in quick succession (a run ending and the next starting) are one reason to read again. */
 const SETTLE_MS = 300;
 /** While events keep coming (a batch working through its projects), pages read again this often at most. */

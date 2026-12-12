@@ -16,6 +16,7 @@ import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
+import { issueJson, linkOf } from '../connections/issues.js';
 
 
 /**
@@ -122,7 +123,10 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         });
       }
 
-      return reply.status(200).send({ data: withRanking(manager, [opportunity])[0] });
+      // The issue it is tracked in, when its project is tracked in the repository's issue tracker
+      const projectId = state.getProjectId();
+      const link = projectId ? await linkOf(projectId, id) : null;
+      return reply.status(200).send({ data: { ...withRanking(manager, [opportunity])[0], issue: link ? issueJson(link) : null } });
     },
   );
 

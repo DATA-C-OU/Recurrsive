@@ -221,6 +221,15 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
       <p className="text-sm text-text-primary" data-testid="status-guidance">
         <span className="font-semibold">{STATUS_NAME[opportunity.status]}.</span> {statusGuidance(opportunity)}
       </p>
+      {opportunity.issue && (
+        <p className="mt-2 text-xs text-text-secondary" data-testid="issue-link">
+          Tracked as{' '}
+          <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-blue-300 hover:underline">
+            issue #{opportunity.issue.number}
+          </a>{' '}
+          ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
+        </p>
+      )}
       {canDecide && moves.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {moves.map((to) => (
