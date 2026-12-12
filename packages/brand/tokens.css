@@ -1,6 +1,6 @@
 /*
  * Recurrsive brand and interface tokens.
- * Single source of truth for brand colour, typography, spacing, shape,
+ * Single source of truth for brand color, typography, spacing, shape,
  * motion and elevation across the public website and authenticated product.
  */
 
@@ -37,7 +37,7 @@
   --rc-brand-secondary: #70d4da;
   --rc-brand-secondary-soft: rgba(112, 212, 218, 0.12);
 
-  /* Semantic state. Always pair colour with text or an icon. */
+  /* Semantic state. Always pair color with text or an icon. */
   --rc-success: #79d2a5;
   --rc-success-soft: rgba(121, 210, 165, 0.12);
   --rc-warning: #efc274;
