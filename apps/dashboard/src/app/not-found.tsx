@@ -7,7 +7,7 @@ export default function NotFound() {
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6">
       <div className="glass-card w-full max-w-md p-8 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-500/10">
-          <FileQuestion className="h-8 w-8 text-blue-300" aria-hidden="true" />
+          <FileQuestion className="h-8 w-8 text-accent-purple" aria-hidden="true" />
         </div>
         <h1 className="mb-2 text-xl font-semibold text-text-primary">There is no page here</h1>
         <p className="mb-6 text-sm text-text-secondary">The address may be mistyped, or what it pointed to was removed.</p>
