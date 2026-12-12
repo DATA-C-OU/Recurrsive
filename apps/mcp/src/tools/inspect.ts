@@ -18,7 +18,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Finding, Entity, Relationship } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, SEVERITY_WEIGHTS } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
 import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
@@ -155,19 +155,12 @@ export function registerInspectTools(server: McpServer): void {
           return noAnalysisResult();
         }
 
-        let findings = cache.findings;
+        // The order every surface lists findings in, on a copy: the cache keeps the engine's order
+        let findings = inListingOrder(cache.findings);
 
         // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
         if (severity !== undefined) findings = findings.filter((f) => f.severity === severity);
         if (category !== undefined) findings = findings.filter((f) => f.category === category);
-
-        // Sort by severity weight (descending) then confidence (descending)
-        findings.sort((a, b) => {
-          const wA = SEVERITY_WEIGHTS[a.severity] ?? 0;
-          const wB = SEVERITY_WEIGHTS[b.severity] ?? 0;
-          if (wB !== wA) return wB - wA;
-          return b.confidence - a.confidence;
-        });
 
         const maxResults = limit ?? 20;
         const limited = findings.slice(0, maxResults);

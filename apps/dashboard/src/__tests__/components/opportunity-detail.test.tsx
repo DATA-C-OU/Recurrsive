@@ -254,9 +254,8 @@ describe('OpportunityDetail', () => {
     answerDecision(jsonResponse({ data: makeOpportunity({ status: 'rejected', false_positive: true }) }));
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} />);
 
-    const save = screen.getByRole('button', { name: 'Save decision' });
-    expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject…' }));
+    const save = screen.getByRole('button', { name: 'Reject' });
     fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'generated code' } });
     expect(save).toBeDisabled(); // the why is not answered yet
     fireEvent.click(screen.getByLabelText(/The finding is wrong here/));
@@ -270,20 +269,39 @@ describe('OpportunityDetail', () => {
     expect(onChanged.mock.calls[0]![0].status).toBe('rejected');
   });
 
-  it('offers only the moves the server allows, never "validated"', () => {
-    const options = (status: OpportunityStatus) => {
+  it('offers one button for each move the server allows, never "validated", the expected one first in weight', () => {
+    const buttons = (status: OpportunityStatus) => {
       const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ status })} onChanged={vi.fn()} />);
-      const select = screen.queryByLabelText('Move to');
-      const values = select ? within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value).filter(Boolean) : [];
+      const decision = screen.getByRole('region', { name: 'Decision' });
+      const names = within(decision).queryAllByRole('button').map((b) => b.textContent);
       unmount();
-      return values;
+      return names;
     };
-    expect(options('proposed')).toEqual(['accepted', 'rejected', 'archived']);
-    expect(options('implemented')).toEqual(['in_progress', 'rejected']);
-    expect(options('rejected')).toEqual(['proposed']);
-    expect(options('validated')).toEqual([]);
+    expect(buttons('proposed')).toEqual(['Accept', 'Reject…', 'Archive']);
+    expect(buttons('accepted')).toEqual(['Start work', 'Reject…', 'Archive', 'Back to proposed']);
+    expect(buttons('in_progress')).toEqual(['Mark fixed', 'Reject…', 'Archive', 'Back to accepted']);
+    expect(buttons('implemented')).toEqual(['Back to in progress', 'Reject…']);
+    expect(buttons('rejected')).toEqual(['Reopen']);
+    expect(buttons('validated')).toEqual([]);
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
-    expect(screen.getByText(/Validated by re-analysis/)).toBeInTheDocument();
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Fix verified\. Re-analysis found the rule no longer fires where it did/);
+  });
+
+  it('says, where the decision is made, that a fix is verified only for an opportunity someone decided to work on', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'proposed' })} onChanged={vi.fn()} />);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(
+      'Not decided yet. Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.',
+    );
+  });
+
+  it('accepts in one click', async () => {
+    const onChanged = vi.fn();
+    answerDecision(jsonResponse({ data: makeOpportunity({ status: 'accepted' }) }));
+    render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
+    expect(JSON.parse(init.body)).toEqual({ status: 'accepted' });
   });
 
   it('the dashboard\'s moves are the server\'s', async () => {
@@ -311,15 +329,16 @@ describe('OpportunityDetail', () => {
   it('shows the server message when the decision is refused', async () => {
     answerDecision(jsonResponse({ error: 'Forbidden', message: 'Requires analyst role' }, 403));
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'accepted' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Requires analyst role');
   });
 
-  it('hides the decision control from viewers', () => {
+  it('shows viewers where it stands and who decides, without the controls', () => {
     authState.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Not decided yet\./);
+    expect(screen.getByText('Analysts and admins record decisions on opportunities.')).toBeInTheDocument();
   });
 });
 

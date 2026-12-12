@@ -73,12 +73,12 @@ describe('Overview: the explanation step of the latest analysis', () => {
   it('says nothing when explanations were not asked for, or for runs recorded before this was stored', async () => {
     withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 2 });
     const { unmount } = renderProjectPage(<OverviewPage />);
-    await screen.findByText(/Latest analysis/);
+    await screen.findByTestId('analysis-strip');
     expect(screen.queryByText(/Explanations:/)).toBeNull();
     unmount();
     withRun(undefined);
     renderProjectPage(<OverviewPage />);
-    await screen.findByText(/Latest analysis/);
+    await screen.findByTestId('analysis-strip');
     expect(screen.queryByText(/Explanations:/)).toBeNull();
   });
 
@@ -92,12 +92,13 @@ describe('Overview: the explanation step of the latest analysis', () => {
     };
     withRun({ requested: true, considered: 2, explained: 2, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', brief: { status: 'written' } }, brief);
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByRole('heading', { name: 'Brief' })).toBeInTheDocument();
+    // the model's reading is there, folded under the ranking it does not change, and labelled for what it is
+    expect(await screen.findByText("The model's reading of this analysis")).toBeInTheDocument();
     expect(screen.getByTestId('brief-label')).toHaveTextContent('Written by a language model (claude-opus-5-5)');
-    expect(screen.getByTestId('brief-label')).toHaveTextContent('It changes no number or rank.');
+    expect(screen.getByTestId('brief-label')).toHaveTextContent('It changes no number or rank');
     expect(screen.getByText('Health 90, up from 88; one high-severity risk is left open.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/werhythm-production/opportunities/o1');
-    expect(screen.getByTestId('brief-start')).toHaveTextContent('rank 1');
+    expect(screen.getByTestId('brief-start')).toHaveTextContent('#1 in the ranking');
     expect(screen.getByTestId('brief-noise')).toHaveTextContent('decided since: Rejected');
     expect(screen.getByText('The SQL findings carry 15 of 19.5 points.')).toBeInTheDocument();
   });
@@ -109,7 +110,7 @@ describe('Overview: the explanation step of the latest analysis', () => {
     unmount();
     withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
     renderProjectPage(<OverviewPage />);
-    await screen.findByText(/Latest analysis/);
-    expect(screen.queryByRole('heading', { name: 'Brief' })).toBeNull();
+    await screen.findByTestId('analysis-strip');
+    expect(screen.queryByText("The model's reading of this analysis")).toBeNull();
   });
 });

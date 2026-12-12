@@ -12,6 +12,7 @@ import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus } from '../../lib/api';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import { nav } from '../navigation';
+import { STACKED } from '../../lib/media';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'analyst' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -54,9 +55,9 @@ describe('Opportunities page', () => {
     const reads = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
       init?.method === 'PATCH' ? Promise.resolve(jsonResponse({ data: { ...first, status: 'rejected', false_positive: false } })) : reads(url, init));
-    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'rejected' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject…' }));
     fireEvent.click(screen.getByLabelText(/It is real, but not worth doing/));
-    fireEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(await screen.findByText(/Now rejected: no longer in this list/)).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Open one' })).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Opportunities' })).queryByText('Open one')).not.toBeInTheDocument();
@@ -79,6 +80,21 @@ describe('Opportunities page', () => {
     expect(nav.replace).toHaveBeenLastCalledWith(`/projects/werhythm-production/opportunities?selected=${b.id}&status=`, { scroll: false });
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'open' } });
     expect(nav.replace).toHaveBeenLastCalledWith(`/projects/werhythm-production/opportunities?selected=${b.id}`, { scroll: false });
+  });
+
+  it('on a narrow screen opens an opportunity on its own page, not below the whole list', async () => {
+    const wide = window.matchMedia;
+    window.matchMedia = (query: string) => ({ ...wide(query), matches: query === STACKED });
+    try {
+      const a = opp('11111111-1111-5111-8111-111111111111', 'First one', 'proposed');
+      serve([a]);
+      renderProjectPage(<OpportunitiesPage />, '/opportunities');
+      const list = await screen.findByRole('list', { name: 'Opportunities' });
+      expect(within(list).getByText('First one').closest('a')!.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${a.id}`);
+      expect(screen.getByRole('article', { name: 'First one' }).closest('.glass-card')).toHaveClass('hidden');
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it('says when nothing is open rather than "no match"', async () => {

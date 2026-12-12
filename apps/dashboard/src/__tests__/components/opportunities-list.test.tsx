@@ -25,13 +25,20 @@ describe('OpportunitiesList', () => {
     expect(items[0]).toHaveTextContent('Opportunity 0');
   });
 
-  it('shows effort, confidence and impact as the server states them', () => {
+  it('shows rank, effort and confidence as the server states them, and impact only where it was measured', () => {
     render(<OpportunitiesList opportunities={LIST.slice(0, 1)} />);
     const item = screen.getByRole('listitem');
     expect(item).toHaveTextContent('effort 0.6 h');
     expect(item).toHaveTextContent('confidence 95%');
-    expect(item).toHaveTextContent('Impact not quantified');
+    expect(item).not.toHaveTextContent('Impact not quantified');
     expect(item).not.toHaveTextContent(/score|ROI/i);
+  });
+
+  it('says which of them fail the gate', () => {
+    render(<OpportunitiesList opportunities={LIST.slice(0, 2)} blocking={new Set([LIST[1]!.id])} />);
+    const [first, second] = screen.getAllByRole('listitem');
+    expect(first).not.toHaveTextContent('Fails the gate');
+    expect(second).toHaveTextContent('Fails the gate');
   });
 
   it('links each opportunity to its page', () => {
@@ -39,8 +46,11 @@ describe('OpportunitiesList', () => {
     expect(screen.getByRole('link', { name: /Opportunity 0/ })).toHaveAttribute('href', '/projects/app/opportunities/opp-0');
   });
 
-  it('shows an empty state', () => {
-    render(<OpportunitiesList opportunities={[]} />);
-    expect(screen.getByText('No opportunities found yet.')).toBeInTheDocument();
+  it('says whether nothing is open or nothing was analysed, which are different', () => {
+    const { unmount } = render(<OpportunitiesList opportunities={[]} />);
+    expect(screen.getByText('Nothing open: every opportunity of the latest analysis is decided or fixed.')).toBeInTheDocument();
+    unmount();
+    render(<OpportunitiesList opportunities={[]} analysed={false} />);
+    expect(screen.getByText('Not analysed yet: the first analysis lists what to do here.')).toBeInTheDocument();
   });
 });

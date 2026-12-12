@@ -165,6 +165,7 @@ export {
   GraphError,
   ConfigError,
   batchProcess,
+  inListingOrder,
 } from './utils/index.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

@@ -10,9 +10,14 @@ interface OpportunitiesListProps {
   /** Opportunities in the server's ranked order. */
   opportunities: Opportunity[];
   limit?: number;
+  title?: string;
+  /** Those the project's gate fails on: said on each, since they are what stands between it and passing. */
+  blocking?: ReadonlySet<string>;
+  /** Whether the project has been analysed with nothing open (rather than not analysed at all). */
+  analysed?: boolean;
 }
 
-export default function OpportunitiesList({ opportunities, limit = 5 }: OpportunitiesListProps) {
+export default function OpportunitiesList({ opportunities, limit = 5, title = "Top opportunities", blocking, analysed = true }: OpportunitiesListProps) {
   const href = useProjectHref();
   const top = opportunities.slice(0, limit);
 
@@ -20,7 +25,7 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
     <section className="glass-card p-5" aria-labelledby="top-opportunities-title">
       <div className="mb-4 flex items-center justify-between">
         <h3 id="top-opportunities-title" className="text-sm font-semibold text-text-primary">
-          Top opportunities
+          {title}
         </h3>
         <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-blue-300 hover:underline">
           All opportunities
@@ -30,8 +35,11 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
 
       {top.length === 0 ? (
         <div className="py-8 text-center">
-          <p className="text-sm text-text-secondary">No opportunities found yet.</p>
-          <p className="mt-1 text-xs text-text-secondary">Run an analysis to discover improvement opportunities.</p>
+          {analysed ? (
+            <p className="text-sm text-text-secondary">Nothing open: every opportunity of the latest analysis is decided or fixed.</p>
+          ) : (
+            <p className="text-sm text-text-secondary">Not analysed yet: the first analysis lists what to do here.</p>
+          )}
         </div>
       ) : (
         <ul className="space-y-3" aria-label="Top opportunities">
@@ -45,14 +53,20 @@ export default function OpportunitiesList({ opportunities, limit = 5 }: Opportun
                   <p className="line-clamp-2 text-sm font-medium leading-snug text-text-primary">{opp.title}</p>
                   <SeverityBadge severity={opp.severity} />
                 </div>
+                {blocking?.has(opp.id) && (
+                  <p className="mt-2 inline-flex rounded-full border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-200">
+                    Fails the gate
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
                   <CategoryBadge category={opp.category} />
-                  {opp.ranking.rank !== null && <span className="tabular-nums">rank {opp.ranking.rank}</span>}
+                  {opp.ranking.rank !== null && <span className="tabular-nums">#{opp.ranking.rank} of {opp.ranking.of}</span>}
                   <span>
                     effort {opp.effort.estimated_hours !== undefined ? formatHours(opp.effort.estimated_hours) : "not estimated"}
                   </span>
                   <span>confidence {formatPercent(opp.confidence)}</span>
-                  <span>{impactLabel(opp)}</span>
+                  {/* Impact is said where it was measured; "not quantified" on every card says nothing */}
+                  {opp.expected_impact.quantification?.status === "quantified" && <span>{impactLabel(opp)}</span>}
                 </div>
               </Link>
             </li>

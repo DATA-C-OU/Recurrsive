@@ -220,12 +220,12 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 aria-expanded={showUserMenu}
                 aria-haspopup="menu"
               >
+                {/* The initials are drawn, not written: a picture of the person, not words a screen reader's name must repeat */}
                 <span
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-purple-700 text-xs font-bold text-white"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-purple-700 text-xs font-bold text-white before:content-[attr(data-initials)]"
+                  data-initials={initials}
                   aria-hidden="true"
-                >
-                  {initials}
-                </span>
+                />
                 {user && (
                   <span className="hidden flex-col items-start lg:flex">
                     <span className="text-xs font-medium text-text-primary">{name}</span>

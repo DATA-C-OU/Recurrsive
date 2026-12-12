@@ -30,6 +30,7 @@ export {
 } from './errors.js';
 
 export { batchProcess } from './async.js';
+export { inListingOrder } from './order.js';
 
 export { calibratedPrecision, judgedPrecision } from './calibration.js';
 export type { Judged, RuleFeedback } from './calibration.js';

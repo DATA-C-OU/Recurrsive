@@ -7,8 +7,9 @@ import { Page, Stat } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
-import { getFindings, getFindingsSummary, getSuppressions } from "@/lib/api";
-import { formatPercent, humanize } from "@/lib/format";
+import { getFindings, getFindingsSummary, getSuppressions, type Finding } from "@/lib/api";
+import { formatPercent, humanize, plural } from "@/lib/format";
+import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
 import { useProjectHref } from '@/lib/projects-context';
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
@@ -25,9 +26,13 @@ export default function FindingsPage() {
     [severity, category, offset],
   );
   const categories = Object.keys(summary.data?.by_category ?? {}).sort();
+  const opportunityOf = useOpportunityByRule();
 
   return (
-    <Page title="Findings" subtitle="What the analysis rules detected in the latest run">
+    <Page
+      title="Findings"
+      subtitle="What each rule detected in the latest analysis, the most severe first. A finding is decided on through the opportunity it belongs to."
+    >
       <DataView state={summary} loadingLabel="Loading summary…">
         {(s) => (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
@@ -88,28 +93,46 @@ export default function FindingsPage() {
         {(page) => (
           <div className="space-y-3">
             <ul className="space-y-2" aria-label="Findings">
-              {page.data.map((f) => (
-                <li key={f.id}>
-                  <Link
-                    href={href(`/findings/${encodeURIComponent(f.id)}`)}
-                    className="group flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
+              {page.data.map((f) => {
+                const opportunity = f.metadata?.rule_id ? opportunityOf?.get(f.metadata.rule_id) : undefined;
+                const where = firstPlace(f);
+                return (
+                  <li
+                    key={f.id}
+                    className="group relative flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-text-primary group-hover:underline">{f.title}</p>
+                      <Link
+                        href={href(`/findings/${encodeURIComponent(f.id)}`)}
+                        className="block truncate text-sm font-medium text-text-primary after:absolute after:inset-0 after:rounded-xl group-hover:underline"
+                      >
+                        {f.title}
+                      </Link>
+                      {where && (
+                        <p className="mt-1 truncate font-mono text-xs text-text-secondary" title={where.full}>
+                          {where.label}
+                        </p>
+                      )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                         <SeverityBadge severity={f.severity} />
                         <CategoryBadge category={f.category} />
                         {f.metadata?.rule_id && <code>{f.metadata.rule_id}</code>}
-                        <span>
-                          {typeof f.metadata?.occurrences === "number" ? f.metadata.occurrences : f.locations.length} occurrence(s)
-                        </span>
+                        <span>{plural(occurrencesOf(f), "occurrence")}</span>
                         <span>confidence {formatPercent(f.confidence)}</span>
+                        {opportunity && (
+                          <Link
+                            href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)}
+                            className="relative z-10 text-blue-300 hover:underline"
+                          >
+                            Opportunity: {opportunity.title}
+                          </Link>
+                        )}
                       </div>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
             <nav className="flex items-center justify-between text-sm text-text-secondary" aria-label="Pagination">
               <span>
@@ -140,6 +163,19 @@ export default function FindingsPage() {
       <SuppressedSection />
     </Page>
   );
+}
+
+function occurrencesOf(f: Finding): number {
+  return typeof f.metadata?.occurrences === "number" ? f.metadata.occurrences : f.locations.length;
+}
+
+/** The first place a finding names, and how many more there are. */
+function firstPlace(f: Finding): { label: string; full: string } | undefined {
+  const first = f.locations[0];
+  if (!first) return undefined;
+  const at = first.start_line !== undefined ? `${first.file}:${first.start_line}` : first.file;
+  const more = occurrencesOf(f) - 1;
+  return { label: more > 0 ? `${at} and ${plural(more, "more place")}` : at, full: at };
 }
 
 /** What the repository suppresses (recurrsive-ignore comments, .recurrsiveignore), with each reason, so it is reviewed like code. */
@@ -176,7 +212,8 @@ function SuppressedSection() {
       )}
       {s.unused.length > 0 && (
         <p className="mt-3 text-xs text-text-secondary">
-          {s.unused.length} suppression(s) match nothing any more and can be removed: {s.unused.map((u) => u.at).join(", ")}.
+          {s.unused.length === 1 ? "One suppression matches" : `${s.unused.length} suppressions match`} nothing any more and can be removed:{" "}
+          {s.unused.map((u) => u.at).join(", ")}.
         </p>
       )}
     </section>
