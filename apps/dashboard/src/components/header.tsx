@@ -46,7 +46,7 @@ function ProjectBreadcrumb() {
           value={current.slug}
           onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
           // Never wider than the room the header leaves it: on a phone it shortens instead of running under the buttons
-          className="max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
+          className="min-h-11 max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
         >
           {(projects ?? [current]).map((p) => (
             <option key={p.id} value={p.slug}>
@@ -211,7 +211,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 ref={menuButtonRef}
                 type="button"
                 onClick={() => setShowUserMenu((v) => !v)}
-                className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-card-hover"
+                className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-card-hover"
                 // The name it is called by starts with what it shows: the person's name and role, then what it opens
                 aria-label={user ? `${name} ${user.role} account menu` : "Account menu"}
                 aria-expanded={showUserMenu}
