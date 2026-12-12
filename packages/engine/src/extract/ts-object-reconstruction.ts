@@ -9,7 +9,7 @@ interface TypeInfo {
 type TypeDeclaration = ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
 
 function entityName(node: ts.EntityName): string {
-  return ts.isIdentifier(node) ? node.text : entityName(node.left) + "." + node.right.text;
+  return ts.isIdentifier(node) ? node.text : entityName(node.left) + '.' + node.right.text;
 }
 
 function expressionName(node: ts.Expression): string | undefined {
