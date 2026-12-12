@@ -122,7 +122,7 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
     <nav aria-label="On this page" className="glass-card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
       <span className="text-xs text-text-secondary">On this page</span>
       {items.map((i) => (
-        <a key={i.id} href={`#${i.id}`} className="text-blue-300 hover:underline">
+        <a key={i.id} href={`#${i.id}`} className="text-accent-purple hover:underline">
           {i.label}
         </a>
       ))}
