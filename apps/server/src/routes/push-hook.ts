@@ -35,18 +35,22 @@ function header(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** Re-analysis on push as every route gives it: whether it is on, since when and by whom, and where GitHub sends deliveries. */
+async function hookView() {
+  const base = process.env['PUBLIC_URL']?.replace(/\/+$/, '');
+  return { ...(await pushHookInfo()), path: HOOK_PATH, url: base ? `${base}${HOOK_PATH}` : null };
+}
+
 export async function registerPushHookRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/push-hook', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const base = process.env['PUBLIC_URL']?.replace(/\/+$/, '');
-    return reply.send({
-      data: { ...(await pushHookInfo()), path: HOOK_PATH, url: base ? `${base}${HOOK_PATH}` : null },
-    });
+    return reply.send({ data: await hookView() });
   });
 
   app.post('/api/v1/push-hook/secret', { preHandler: [authMiddleware] }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
     const secret = await rotatePushSecret(user.username ?? user.id);
-    return reply.status(201).send({ data: { secret, ...(await pushHookInfo()) } });
+    // With the address to give GitHub, in the same answer that shows the secret once
+    return reply.status(201).send({ data: { secret, ...(await hookView()) } });
   });
 
   app.delete('/api/v1/push-hook', { preHandler: [authMiddleware] }, async (_request, reply) => {

@@ -108,6 +108,9 @@ importers:
         specifier: ^3.11.3
         version: 3.11.3(@types/react@19.3.3)(react-dom@19.2.4(react@19.2.4))(react-is@18.3.1)(react@19.2.4)(redux@5.0.1)
     devDependencies:
+      '@recurrsive/server':
+        specifier: workspace:*
+        version: link:../server
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5

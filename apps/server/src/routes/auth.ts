@@ -246,9 +246,11 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const result = await generateApiKey(name.trim(), user.id, user.role, expiresAt);
+    // The key as the list shows it, its owner named
+    const info = { ...result.info, owner: (await findUserById(user.id))?.username ?? null };
 
     return reply.status(201).send({
-      data: { id: result.info.id, key: result.key, info: result.info },
+      data: { id: info.id, key: result.key, info },
       message: 'API key created: store it now, it will not be shown again.',
     });
   });

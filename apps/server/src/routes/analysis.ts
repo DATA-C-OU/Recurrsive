@@ -11,6 +11,7 @@ import { rankingOf } from '@recurrsive/opportunities';
 import { projects, projectState, HttpError } from '../project-states.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { reasoningRequestRefusal } from '../analysis-settings.js';
+import type { ServerState } from '../state.js';
 
 interface AnalyzeBody {
   path?: string;
@@ -25,6 +26,15 @@ interface AnalyzeBody {
  *
  * @param app - Fastify instance.
  */
+/**
+ * A project's analysis status as every route gives it: its own phase,
+ * progress and error, the project, and what the server is running and has
+ * queued now, whichever project that is for.
+ */
+function statusOf(state: ServerState) {
+  return { ...state.getAnalysisStatus(), project_id: state.getProjectId(), running: projects.runningAnalysis(), queued: projects.queued() };
+}
+
 export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/analyze
@@ -65,7 +75,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
       return reply.status(202).send({
         message: 'Analysis started',
         project: { id: started.project.id, name: started.project.name, slug: started.project.slug },
-        status: started.state.getAnalysisStatus(),
+        status: statusOf(started.state),
         endpoints: {
           status: `/api/v1/analysis/status?project=${started.project.id}`,
           opportunities: `/api/v1/opportunities?project=${started.project.id}`,
@@ -102,7 +112,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   app.get('/api/v1/analysis/status', { preHandler: [authMiddleware] }, async (request, reply) => {
     const state = await projectState(request);
     return reply.send({
-      data: { ...state.getAnalysisStatus(), project_id: state.getProjectId(), running: projects.runningAnalysis(), queued: projects.queued() },
+      data: statusOf(state),
     });
   });
 

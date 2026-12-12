@@ -546,6 +546,26 @@ describe ('OpenAPI Routes', () => {
     expect(body).toHaveProperty('tags');
   });
 
+  it('every pattern a route validates with is the one its author meant: it compiles, and none matches a literal backslash', async () => {
+    // A pattern escaped twice in a TypeScript string ('\\\\s') matches a backslash or the letter "s", not a space:
+    // the git-credentials route refused every user name with an "s" in it that way
+    const body = (await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/openapi.json' })).json();
+    const patterns: Array<{ at: string; pattern: string }> = [];
+    const walk = (node: unknown, at: string): void => {
+      if (Array.isArray(node)) node.forEach((n, i) => walk(n, `${at}[${i}]`));
+      else if (node && typeof node === 'object') {
+        for (const [k, v] of Object.entries(node)) {
+          if (k === 'pattern' && typeof v === 'string') patterns.push({ at, pattern: v });
+          else walk(v, `${at}.${k}`);
+        }
+      }
+    };
+    walk(body.paths, '$');
+    expect(patterns.length).toBeGreaterThan(3);
+    for (const { pattern } of patterns) expect(() => new RegExp(pattern, 'u')).not.toThrow();
+    expect(patterns.filter(({ pattern }) => pattern.includes('\\\\')).map(({ at, pattern }) => `${at}: ${pattern}`)).toEqual([]);
+  });
+
   it ('GET /api/v1/openapi.json contains expected paths', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/openapi.json' });
     const body = res.json();
