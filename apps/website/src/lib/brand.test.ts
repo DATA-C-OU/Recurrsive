@@ -4,6 +4,26 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
+function tokenHex(source: string, name: string): string {
+  const match = new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, 'i').exec(source);
+  if (!match?.[1]) throw new Error(`Missing color token: ${name}`);
+  return match[1];
+}
+
+function relativeLuminance(hex: string): number {
+  const channels = hex.slice(1).match(/.{2}/g);
+  if (!channels || channels.length !== 3) throw new Error(`Invalid hex color: ${hex}`);
+  const [r, g, b] = channels.map((channel) => Number.parseInt(channel, 16) / 255).map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const values = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
 describe('shared Recurrsive brand system', () => {
