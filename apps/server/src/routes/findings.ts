@@ -11,6 +11,7 @@ import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { createLogger, inListingOrder } from '@recurrsive/core';
+import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
@@ -23,6 +24,8 @@ const logger = createLogger({ context: { component: 'server:routes:findings' } }
 interface FindingsQuery {
   severity?: string;
   category?: string;
+  /** A health dimension: the findings in the categories it scores. */
+  dimension?: string;
   analyzer?: string;
   limit: number;
   offset: number;
@@ -52,7 +55,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings',
     {
       preHandler: [authMiddleware],
-      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), ...Q.page(50, 500) }) },
+      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, dimension: Q.oneOf(HEALTH_DIMENSIONS, 'Health dimension: the findings in the categories it scores'), analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), ...Q.page(50, 500) }) },
     },
     async (request, reply) => {
       const state = await projectState(request);
@@ -63,7 +66,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         }
 
         let findings = inListingOrder(cache.findings);
-        const { severity, category, analyzer, limit, offset } = request.query;
+        const { severity, category, dimension, analyzer, limit, offset } = request.query;
 
         // Apply filters
         if (severity) {
@@ -71,6 +74,9 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         }
         if (category) {
           findings = findings.filter((f) => f.category === category);
+        }
+        if (dimension) {
+          findings = findings.filter((f) => CATEGORY_DIMENSION[f.category] === dimension);
         }
         if (analyzer) {
           findings = findings.filter((f) => f.analyzer_id === analyzer);

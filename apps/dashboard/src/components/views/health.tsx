@@ -5,7 +5,7 @@ import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
 import HealthChart from "@/components/health-chart";
-import { CoverageNotice, dimensionScoreText } from "@/components/coverage-notice";
+import { CoverageNotice, DimensionScore } from "@/components/coverage-notice";
 import { useLiveApi } from "@/hooks/useApi";
 import { getHealthScore, getHealthScoreHistory } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
@@ -41,7 +41,7 @@ export default function HealthPage() {
         <div className="lg:col-span-2">
           <DataView state={score} loadingLabel="Loading dimensions…">
             {(h) => (
-              <Section title="Dimensions" description="Score per dimension (0–100). A dimension none of whose rules ran is not measured.">
+              <Section title="Dimensions" description="Score per dimension (0–100); a score below 100 opens the findings it counts. A dimension none of whose rules ran is not measured.">
                 {Object.keys(h.dimensions).length === 0 ? (
                   <p className="text-sm text-text-secondary">The server reported no dimension scores.</p>
                 ) : (
@@ -50,7 +50,7 @@ export default function HealthPage() {
                       <li key={dim}>
                         <div className="mb-1 flex justify-between text-sm">
                           <span className="text-text-secondary">{humanize(dim)}</span>
-                          <span className={value === null ? "text-text-secondary" : "font-medium tabular-nums text-text-primary"}>{dimensionScoreText(value)}</span>
+                          <DimensionScore dimension={dim} score={value} />
                         </div>
                         {/* None of its rules ran: there is no score to draw, and an empty bar would read as zero */}
                         {value !== null && (

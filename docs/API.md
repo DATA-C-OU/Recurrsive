@@ -126,7 +126,9 @@ index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
 disabled_rules, evidence_skipped, evidence_partial, asked, summary }`. A dimension none of whose rules ran
-scores `null`, "not measured", never 100. `evidence_skipped` lists each rule
+scores `null`, "not measured", never 100. A dimension's score is computed from
+the findings in the categories it covers, and `GET /api/v1/findings?dimension=<dimension>`
+lists exactly those (an unknown dimension is a `400` that names the known ones). `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
 state, reason }` (`need_id` is `git.history`,
 `git.history.complete-window` or `vulnerabilities.lookup`; `state` is

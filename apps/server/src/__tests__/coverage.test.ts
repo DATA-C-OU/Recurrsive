@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 
+import { CATEGORY_DIMENSION, dimensionScore } from '@recurrsive/engine';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 
@@ -90,6 +91,14 @@ describe('what an analysis checked', () => {
       failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], summary: `All ${ALL_RULES} rules ran.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
+
+    // A dimension's score leads to what it counts: the findings it lists are the ones its score is computed from
+    for (const [dimension, score] of Object.entries(health.dimensions)) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/findings?dimension=${dimension}&limit=500`, headers: auth });
+      const listed = res.json() as { total: number; data: Array<{ category: string }> };
+      expect(listed.data.every((f) => CATEGORY_DIMENSION[f.category] === dimension), dimension).toBe(true);
+      expect(dimensionScore(listed.total), dimension).toBe(score);
+    }
   });
 
   it('an analysis limited to one analyzer scores only what it measured and says the rest was not', async () => {

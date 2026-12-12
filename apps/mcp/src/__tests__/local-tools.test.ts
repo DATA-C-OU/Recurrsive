@@ -18,6 +18,7 @@ import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, s
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
+import { HEALTH_DIMENSIONS } from '@recurrsive/engine';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -76,6 +77,13 @@ describe('local tools on a real analysis', () => {
 
   it('list_findings, query_graph and search_graph read the run\'s findings and graph', async () => {
     expect((await callTool('list_findings', { severity: 'high' })).text).toMatch(/Findings|No findings/);
+    // A health dimension lists the findings its score is computed from: together, the dimensions list every finding they score
+    const counted = (text: string): number => Number(/\((\d+) of (\d+) total\)/.exec(text)?.[2] ?? 0);
+    const all = counted((await callTool('list_findings', { limit: 1 })).text);
+    let scored = 0;
+    for (const dimension of HEALTH_DIMENSIONS) scored += counted((await callTool('list_findings', { dimension, limit: 1 })).text);
+    expect(all).toBeGreaterThan(0);
+    expect(scored).toBe(all);
     const graph = await callTool('query_graph', { query: 'file' });
     expect(graph.text).toMatch(/^# Graph Query Results/);
     expect(graph.text).toContain('server.ts');
@@ -94,6 +102,7 @@ describe('local tools on a real analysis', () => {
     expect(await refused('get_opportunities', { category: 'style' })).toContain('"security"');
     expect(await refused('list_findings', { severity: 'urgent' })).toContain('at severity');
     expect(await refused('list_findings', { category: 'style' })).toContain('at category');
+    expect(await refused('list_findings', { dimension: 'speed' })).toContain('at dimension');
     expect(await refused('query_graph', { query: 'server', entity_type: 'widget' })).toContain('"function"');
     expect(await refused('search_graph', { query: 'server', type: 'widget' })).toContain('"function"');
     expect(await refused('search_graph', { query: 'server', limit: 1000 })).toContain('limit');
