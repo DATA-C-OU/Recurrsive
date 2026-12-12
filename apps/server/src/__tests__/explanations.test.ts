@@ -79,7 +79,7 @@ function message(text: string) {
   };
 }
 
-async function analyse(includeReasoning: boolean) {
+async function analyze(includeReasoning: boolean) {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: includeReasoning } });
   expect(res.statusCode, res.body).toBe(202);
   const projectId = res.json().project.id as string;
@@ -149,13 +149,13 @@ afterAll(async () => {
 });
 
 describe('the explanation step of an analysis', () => {
-  let first: Awaited<ReturnType<typeof analyse>>;
+  let first: Awaited<ReturnType<typeof analyze>>;
 
-  it('is asked for with include_reasoning; a misspelt or mistyped option is refused, never ignored', async () => {
+  it('is asked for with include_reasoning; a misspelled or mistyped option is refused, never ignored', async () => {
     const post = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload });
-    const misspelt = await post({ gitUrl: git.url, includeReasoning: true });
-    expect(misspelt.statusCode).toBe(400);
-    expect(misspelt.json().message).toBe('Unknown field "includeReasoning" in the body.');
+    const misspelled = await post({ gitUrl: git.url, includeReasoning: true });
+    expect(misspelled.statusCode).toBe(400);
+    expect(misspelled.json().message).toBe('Unknown field "includeReasoning" in the body.');
     expect((await post({ gitUrl: git.url, include_reasoning: 'yes' })).statusCode).toBe(400);
     expect((await post({ gitUrl: git.url, config: {} })).json().message).toBe('Unknown field "config" in the body.');
     expect((await post({ path: '' })).statusCode).toBe(400);
@@ -163,7 +163,7 @@ describe('the explanation step of an analysis', () => {
   });
 
   it('explains every open opportunity with the code at hand, shows its progress and records what it did and used', async () => {
-    first = await analyse(true);
+    first = await analyze(true);
     const n = first.opportunities.length; // all open in a first analysis
     expect(n).toBeGreaterThanOrEqual(2);
     expect(calls).toHaveLength(n);
@@ -204,7 +204,7 @@ describe('the explanation step of an analysis', () => {
   it('an unchanged repository is explained without asking the model again', async () => {
     calls = [];
     debateCalls = [];
-    const again = await analyse(true);
+    const again = await analyze(true);
     expect(calls).toHaveLength(0);
     expect(debateCalls).toHaveLength(0);
     // nothing debated again, and the record still says how the debated verdicts stand
@@ -214,7 +214,7 @@ describe('the explanation step of an analysis', () => {
     expect(again.run.explanations.brief).toEqual({ status: 'written' });
     expect(briefCalls.at(-1)!.body.messages[0]!.content).toMatch(/of 100; previous analysis \d+\./);
     const briefsSent = briefCalls.length;
-    const third = await analyse(true);
+    const third = await analyze(true);
     expect(calls).toHaveLength(0);
     expect(third.run.explanations).toMatchObject({ explained: 0, failed: 0, brief: { status: 'reused' } });
     expect(briefCalls).toHaveLength(briefsSent); // same input: not asked again
@@ -237,7 +237,7 @@ describe('the explanation step of an analysis', () => {
   it('only the opportunity whose code changed is explained again', async () => {
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(36); // session token\n' }, 'comment the token');
     calls = [];
-    const changed = await analyse(true);
+    const changed = await analyze(true);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body.messages[0]!.content).toContain('// session token');
     expect(changed.run.explanations).toMatchObject({ explained: 1, reused: first.run.explanations.considered - 1, stale_dropped: 1 });
@@ -246,7 +246,7 @@ describe('the explanation step of an analysis', () => {
   it('with explanations off, an explanation whose code changed is dropped, the others kept', async () => {
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(16);\n' }, 'hex token');
     calls = [];
-    const off = await analyse(false);
+    const off = await analyze(false);
     expect(calls).toHaveLength(0);
     expect(off.run.explanations).toMatchObject({ requested: false, explained: 0, stale_dropped: 1 });
     expect(off.run.explanations.brief).toBeUndefined();
@@ -261,7 +261,7 @@ describe('the explanation step of an analysis', () => {
     modelStatus = 401;
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(32);\n' }, 'base 32');
     calls = [];
-    const failing = await analyse(true);
+    const failing = await analyze(true);
     modelStatus = 200;
     expect(failing.run.status).toBe('success');
     expect(failing.run.explanations).toMatchObject({ requested: true, explained: 0, reused: first.run.explanations.considered - 1, failed: 1, error: 'The Anthropic API key was refused' });
@@ -275,7 +275,7 @@ describe('the explanation step of an analysis', () => {
     const key = process.env['RECURRSIVE_LLM_API_KEY'];
     delete process.env['RECURRSIVE_LLM_API_KEY'];
     try {
-      const none = await analyse(true);
+      const none = await analyze(true);
       expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' } });
     } finally {
       process.env['RECURRSIVE_LLM_API_KEY'] = key;
@@ -283,14 +283,14 @@ describe('the explanation step of an analysis', () => {
   });
 
   it('a decided opportunity is not asked about again', async () => {
-    const before = await analyse(false);
+    const before = await analyze(false);
     const token = before.opportunities.find((o) => o.tags.includes('security.insecure-random-token'))!;
     expect(token.explanation).toBeUndefined(); // its explanation failed above
     const projectId = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: admin })).json().data[0].id as string;
     const decided = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${token.id}?project=${projectId}`, headers: admin, payload: { status: 'rejected', reason: 'a test token' } });
     expect(decided.statusCode, decided.body).toBe(200);
     calls = [];
-    const after = await analyse(true);
+    const after = await analyze(true);
     expect(calls).toHaveLength(0);
     expect(after.run.explanations).toMatchObject({ requested: true, considered: before.opportunities.length - 1, explained: 0, failed: 0 });
   });

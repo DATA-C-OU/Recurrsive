@@ -1,10 +1,10 @@
 /**
  * The gate through the real server and engine (no mocks): a copy of the
- * engine's sample app is analysed through the API; `GET /api/v1/gate` judges
+ * engine's sample app is analyzed through the API; `GET /api/v1/gate` judges
  * the project's opportunities as they are now, by the rules in force at its
  * latest analysis. Covers: nothing to judge before an analysis, the default
  * rules, a decision clearing it without a new analysis, the project's own
- * rules read from the analysed repository, rules that cannot be read failing
+ * rules read from the analyzed repository, rules that cannot be read failing
  * it, the report saying the same, and the rules surviving a restart.
  */
 
@@ -135,10 +135,10 @@ describe('GET /api/v1/gate', () => {
     expect((await gate()).verdict).toBe('pass');
   });
 
-  it('reads the project\'s own rules from the analysed repository', async () => {
+  it('reads the project\'s own rules from the analyzed repository', async () => {
     const rules = { fail_on: 'none', warn_on: 'none', categories: { accessibility: { fail_on: 'medium' } }, rules: {} };
     await configure(rules);
-    // The rules are those of the latest analysis: the file alone changes nothing until the project is analysed again
+    // The rules are those of the latest analysis: the file alone changes nothing until the project is analyzed again
     expect((await gate()).in_force.source).toBe('default');
     await analyze();
     const verdict = await gate();
@@ -159,10 +159,10 @@ describe('GET /api/v1/gate', () => {
   it('rules that cannot be read fail the gate, saying what is wrong with them', async () => {
     await configure({ failOn: 'critical' });
     await analyze();
-    const misspelt = await gate();
-    expect(misspelt.verdict).toBe('fail');
-    expect(misspelt.in_force.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
-    expect(misspelt.reasons).toContain(`The project's gate rules could not be read (${misspelt.in_force.problem}), so it cannot be said to pass.`);
+    const misspelled = await gate();
+    expect(misspelled.verdict).toBe('fail');
+    expect(misspelled.in_force.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
+    expect(misspelled.reasons).toContain(`The project's gate rules could not be read (${misspelled.in_force.problem}), so it cannot be said to pass.`);
 
     await configure('{ "gate": ');
     await analyze();

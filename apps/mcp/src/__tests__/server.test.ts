@@ -1,6 +1,6 @@
 /**
  * The MCP server as a client sees it (no mocks): the real SDK over an
- * in-memory transport. Checks the server's identity, the exact catalogue of
+ * in-memory transport. Checks the server's identity, the exact catalog of
  * tools, resources and prompts, that every tool describes itself and its
  * input, that the server-backed ones say they read a Recurrsive server, what
  * the local tools and resources answer before any analysis, and that every
@@ -68,7 +68,7 @@ beforeAll(async () => {
   const server = createServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
-  client = new Client({ name: 'catalogue-test', version: '1.0.0' });
+  client = new Client({ name: 'catalog-test', version: '1.0.0' });
   await client.connect(clientTransport);
 });
 
@@ -126,7 +126,7 @@ describe('MCP server', () => {
   });
 
   it('every local tool that reads an analysis answers, before any, with one error that says what to do', async () => {
-    // The least each tool's schema accepts: what it would be asked before the assistant has analysed anything
+    // The least each tool's schema accepts: what it would be asked before the assistant has analyzed anything
     const least: Record<string, Record<string, unknown>> = {
       get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity_id: 'x' },
       trace_dependency: { source_id: 'x' }, explain_entity: { entity_id: 'x' }, analyze_impact: { entity_id: 'x' },

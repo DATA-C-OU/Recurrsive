@@ -17,7 +17,7 @@ import {
   deleteProductionSource, getProductionSource, latestProductionSignals, ProductionSourceError, readProduction, setProductionSource,
 } from '../production.js';
 
-/** The project a request names, or the current one; production settings belong to a project record, analysed or not. */
+/** The project a request names, or the current one; production settings belong to a project record, analyzed or not. */
 async function projectRecordOf(request: FastifyRequest): Promise<ProjectRecord> {
   const selector = request.projectSelector;
   if (selector) {

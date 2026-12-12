@@ -25,7 +25,7 @@ const AT_OR_ABOVE: Record<Severity, Severity[]> = {
 let dir: string;
 let run: AnalysisRun;
 
-/** The project with this configuration file (and no other), analysed. */
+/** The project with this configuration file (and no other), analyzed. */
 async function analysedWith(file: string, content: string): Promise<AnalysisRun> {
   await rm(join(dir, '.recurrsive'), { recursive: true, force: true });
   await rm(join(dir, 'recurrsive.config.json'), { force: true });
@@ -196,7 +196,7 @@ describe('the gate, with the project\'s own rules', () => {
     expect(own.gate).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
   });
 
-  it('a misspelt key is an error, never dropped: the gate fails and says what is wrong', async () => {
+  it('a misspelled key is an error, never dropped: the gate fails and says what is wrong', async () => {
     const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { failOn: 'critical' } }));
     expect(own.gate.source).toBe('repository');
     expect(own.gate.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);

@@ -63,7 +63,7 @@ function impactLabel(o: Opportunity): string {
 export function registerHealthCommand(program: Command): void {
   program
     .command('health')
-    .description('Summarise the latest analysis: findings by severity and category, top open items')
+    .description('Summarize the latest analysis: findings by severity and category, top open items')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       const { config, projectRoot } = await loadConfig();

@@ -57,7 +57,7 @@ export function looksLikeRealSecret(value: string): boolean {
 /**
  * Whether a literal given to a name is a credential written in the code: the
  * name is a secret's (`password`, `apiKey`), it is a name and not a phrase for
- * people (a catalogue's key "Your password" names a label), and the value
+ * people (a catalog's key "Your password" names a label), and the value
  * reads as a real one. The one test both languages' extractors use.
  */
 export function assignsSecret(name: string, value: string): boolean {

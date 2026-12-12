@@ -21,7 +21,7 @@ export default function HealthPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <DataView state={score} loadingLabel="Loading health score…">
           {(h) => (
-            <Section title="Codebase health" description={h.analyzed_at ? `Analysed ${formatDateTime(h.analyzed_at)}` : undefined}>
+            <Section title="Codebase health" description={h.analyzed_at ? `Analyzed ${formatDateTime(h.analyzed_at)}` : undefined}>
               <div className="flex flex-col items-center gap-4">
                 <ScoreGauge value={h.overall_health} size={150} label="Health" />
                 <p className="text-sm text-text-secondary">

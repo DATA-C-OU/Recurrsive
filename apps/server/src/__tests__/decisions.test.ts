@@ -26,7 +26,7 @@ const admin = { authorization: `Bearer ${createToken('decide-admin', 'admin')}` 
 
 type Opp = { id: string; status: string; tags: string[]; false_positive?: boolean; confidence: number };
 
-async function analyse(): Promise<void> {
+async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   projectId = res.json().project.id;
@@ -55,7 +55,7 @@ afterAll(async () => {
 
 describe('decisions', () => {
   it('"validated" is never set by hand, at any status', async () => {
-    await analyse();
+    await analyze();
     const o = await target();
     const res = await patch(o.id, { status: 'validated' });
     expect(res.statusCode).toBe(400);
@@ -90,7 +90,7 @@ describe('decisions', () => {
 
   it('a false-positive rejection lowers the rule\'s confidence at the next analysis', async () => {
     const before = await target();
-    await analyse();
+    await analyze();
     const after = await target();
     expect(after).toMatchObject({ id: before.id, status: 'rejected', false_positive: true });
     expect(after.confidence).toBeLessThan(before.confidence);

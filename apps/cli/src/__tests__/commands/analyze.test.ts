@@ -45,7 +45,7 @@ async function runAnalyze(...args: string[]): Promise<{ output: string; exitCode
     write.mockRestore();
     exit.mockRestore();
   }
-  // strip ANSI colours
+  // strip ANSI colors
   return { output: lines.join('\n').replace(/\u001b\[[0-9;]*m/g, ''), exitCode };
 }
 

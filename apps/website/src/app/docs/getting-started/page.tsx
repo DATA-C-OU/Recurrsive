@@ -4,7 +4,7 @@ import { Code, DocPage, Section } from '@/components/DocPage';
 
 export const metadata: Metadata = {
   title: 'Getting started · Docs',
-  description: 'Analyse a repository with the CLI, gate pull requests in CI, run the server and dashboard, and connect an AI assistant over MCP.',
+  description: 'Analyze a repository with the CLI, gate pull requests in CI, run the server and dashboard, and connect an AI assistant over MCP.',
 };
 
 const CI_WORKFLOW = `name: recurrsive
@@ -48,8 +48,8 @@ pnpm build
 alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
       </Section>
 
-      <Section title="2. Analyse a repository">
-        <Code label="Analyse">{`recurrsive analyze /path/to/your/repo`}</Code>
+      <Section title="2. Analyze a repository">
+        <Code label="Analyze">{`recurrsive analyze /path/to/your/repo`}</Code>
         <p>
           It parses TypeScript, JavaScript and Python, builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
@@ -103,7 +103,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
 
       <Section title="5. Run the server and dashboard (optional)">
         <p>
-          For a team: decisions shared across people, outcomes over time, the rule catalogue, scheduled reports, webhooks, SSO and an
+          For a team: decisions shared across people, outcomes over time, the rule catalog, scheduled reports, webhooks, SSO and an
           audit trail.
         </p>
         <Code label="Docker Compose">{`export POSTGRES_PASSWORD=$(openssl rand -hex 24) JWT_SECRET=$(openssl rand -hex 32)
@@ -118,9 +118,9 @@ docker compose -f docker/docker-compose.yml up --build -d
         </p>
         <p>
           Each repository is its own project with its own results, decisions and history (give a branch, such as the one you
-          deploy, to analyse that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
+          deploy, to analyze that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. To verify fixes without anyone clicking
-          <em> Analyze</em>, turn on <em>Settings → Re-analyse on push</em> and add the GitHub webhook it describes (a push to
+          <em> Analyze</em>, turn on <em>Settings → Re-analyze on push</em> and add the GitHub webhook it describes (a push to
           the branch a project tracks re-analyses it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
           re-analyses the project before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
@@ -154,7 +154,7 @@ docker compose -f docker/docker-compose.yml up --build -d
       <Section title="6. Give your AI assistant the analysis (MCP)">
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
-          The assistant can then analyse a directory of your machine, query the knowledge graph and read findings and opportunities, so its
+          The assistant can then analyze a directory of your machine, query the knowledge graph and read findings and opportunities, so its
           suggestions start from the same evidence. The analysis runs locally, in the MCP server&apos;s process.
         </p>
         <p>
@@ -166,7 +166,7 @@ docker compose -f docker/docker-compose.yml up --build -d
   -e RECURRSIVE_API_KEY=<api key> \\
   -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
-          The key acts as you, never above your current role. When the server cannot be reached, refuses the key or has not analysed
+          The key acts as you, never above your current role. When the server cannot be reached, refuses the key or has not analyzed
           anything yet, the tool says so and what to do. Every tool, resource and prompt is listed in <code>apps/mcp/README.md</code> in
           the repository.
         </p>

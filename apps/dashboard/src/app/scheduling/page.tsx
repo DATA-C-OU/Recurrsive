@@ -106,7 +106,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
         <label className="flex items-start gap-2 text-xs text-text-secondary md:col-span-2 md:self-end">
           <input type="checkbox" checked={reanalyze} onChange={(e) => setReanalyze(e.target.checked)} className="mt-0.5" />
           <span>
-            <span className="block text-text-primary">Re-analyse first</span>
+            <span className="block text-text-primary">Re-analyze first</span>
             The report reflects the code at run time, and fixes made since the last analysis are verified.
           </span>
         </label>
@@ -156,7 +156,7 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
           </p>
           <p className="text-xs text-text-secondary">
             {project ? <Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-blue-200 underline underline-offset-2">{project.name}</Link> : "…"}
-            {s.reanalyze ? ", re-analysed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
+            {s.reanalyze ? ", re-analyzed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
           </p>
         </div>
         {canEdit && (
@@ -203,7 +203,7 @@ export default function SchedulingPage() {
     schedules.reload();
     history.reload();
   };
-  // A run re-analysing its project takes a while: follow it until it finishes
+  // A run re-analyzing its project takes a while: follow it until it finishes
   const generating = (history.data?.data ?? []).some((r) => r.status === "generating");
   const { reload: reloadHistory } = history;
   const { reload: reloadSchedules } = schedules;
@@ -266,7 +266,7 @@ export default function SchedulingPage() {
                   <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
                     <span className="text-text-primary">
                       {names.get(r.scheduleId) ?? r.scheduleId} ({r.project.name}) · {r.status === "generating" ? "running…" : r.status}
-                      {r.reanalyzed && <span className="text-text-secondary"> · re-analysed</span>}
+                      {r.reanalyzed && <span className="text-text-secondary"> · re-analyzed</span>}
                       {r.error && <span className="text-red-200"> · {r.error}</span>}
                       {r.files.map((f) => (
                         <a

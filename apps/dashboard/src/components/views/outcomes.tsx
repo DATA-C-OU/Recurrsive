@@ -29,7 +29,7 @@ export default function OutcomesView() {
         state={outcomes}
         loadingLabel="Loading outcomes…"
         isEmpty={isEmptyList}
-        empty={<p className="text-sm text-text-secondary">No outcomes yet. They appear once the project is analysed again.</p>}
+        empty={<p className="text-sm text-text-secondary">No outcomes yet. They appear once the project is analyzed again.</p>}
       >
         {(list) => (
           <ul className="glass-card divide-y divide-white/5 px-5">

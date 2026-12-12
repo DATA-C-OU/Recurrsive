@@ -46,8 +46,8 @@ function* walk(dir) {
   }
 }
 
-/** Normalise a source path literal to a comparable path ('{}' = parameter). */
-function normalise(literal) {
+/** Normalize a source path literal to a comparable path ('{}' = parameter). */
+function normalize(literal) {
   let path = literal.replace(/\/\$\{[^}]*\}/g, '/{}');
   path = path.replace(/\$\{[^}]*\}/g, ''); // query/suffix expressions
   return path.split('?')[0];
@@ -69,7 +69,7 @@ function extractCalls(file, root) {
       calls.push({ fn: m[1], method: METHOD_OF[m[1]], path: null, raw: rest.slice(0, 40).split('\n')[0], where });
       continue;
     }
-    calls.push({ fn: m[1], method: METHOD_OF[m[1]], path: normalise(lit[2]), raw: lit[2], where });
+    calls.push({ fn: m[1], method: METHOD_OF[m[1]], path: normalize(lit[2]), raw: lit[2], where });
   }
   return calls;
 }

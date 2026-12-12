@@ -11,7 +11,7 @@
  * SonarSource suggests refactoring from 15; this claims more (a change there
  * is a risk), so it starts at 25: on the repositories measured, 15 flagged
  * one function in twenty of a large codebase, 25 one in fifty, and every
- * function labelled a true positive scored 32 or more.
+ * function labeled a true positive scored 32 or more.
  */
 export const COMPLEX = 25;
 /** A function this long no longer fits on a screen, and is no longer read whole. */

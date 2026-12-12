@@ -51,7 +51,7 @@ curl http://localhost:3000/health`}</Code>
           rows={[
             ['DATABASE_PATH / DATABASE_URL', 'SQLite file (default) or PostgreSQL for server state'],
             ['GRAPH_DB_PATH', 'Where knowledge graphs live: one file per project in graphs/ next to this path (default: next to DATABASE_PATH)'],
-            ['RECURRSIVE_ALLOWED_PATHS', 'Local directories the API may analyse; unset means git URLs only'],
+            ['RECURRSIVE_ALLOWED_PATHS', 'Local directories the API may analyze; unset means git URLs only'],
             ['RECURRSIVE_CLONE_DIR', 'Where git URLs are cloned for analysis (removed afterwards)'],
             ['TRUST_PROXY', 'Reverse-proxy hops to trust for client IPs (1 behind Traefik or nginx)'],
             ['RATE_LIMIT_MAX', 'Requests per minute per client IP (default 100)'],
@@ -65,7 +65,7 @@ curl http://localhost:3000/health`}</Code>
 
       <Section title="Operations">
         <ul style={{ paddingLeft: '1.2rem', display: 'grid', gap: 'var(--space-sm)' }}>
-          <li>After a restart the server reopens the project it analysed last; results, decisions and history are persisted.</li>
+          <li>After a restart the server reopens the project it analyzed last; results, decisions and history are persisted.</li>
           <li><code>GET /health</code> is the unauthenticated liveness check used by the container health check.</li>
           <li>Back up <code>/app/data</code> (or the PostgreSQL database): it holds users, decisions, outcomes, settings and the graph.</li>
           <li>Private repositories: an admin adds a read-only token for the git host under <em>Settings → Repository access</em> (for GitHub, a fine-grained token with Contents: read). Tokens are stored encrypted with <code>SECRETS_ENCRYPTION_KEY</code>, sent only to that host over HTTPS, and never shown again; if the key changes, save them again. Credentials in the URL itself are refused.</li>

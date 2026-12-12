@@ -81,7 +81,7 @@ function RepositoryAccessPanel() {
   return (
     <Section
       title="Repository access"
-      description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyse (for GitHub: a fine-grained token with Contents: read)."
+      description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyze (for GitHub: a fine-grained token with Contents: read)."
     >
       <form onSubmit={save} className="mb-4 grid gap-2 md:grid-cols-4 md:items-end" aria-label="Add a repository token">
         <label className="text-xs text-text-secondary">
@@ -102,7 +102,7 @@ function RepositoryAccessPanel() {
         </button>
       </form>
       <Feedback result={result} />
-      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No tokens: only public repositories can be analysed by URL.</p>}>
+      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No tokens: only public repositories can be analyzed by URL.</p>}>
         {(list) => (
           <ul className="divide-y divide-white/5">
             {list.map((c) => (
@@ -164,7 +164,7 @@ function PushHookPanel() {
 
   return (
     <Section
-      title="Re-analyse on push"
+      title="Re-analyze on push"
       description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyses it, so fixes are verified as soon as they land."
     >
       <DataView state={hook} loadingLabel="Loading…">
@@ -209,7 +209,7 @@ function PushHookPanel() {
                   </ConfirmButton>
                   <ConfirmButton
                     variant="secondary"
-                    consequence="Pushes stop re-analysing projects, and the delivery log is cleared."
+                    consequence="Pushes stop re-analyzing projects, and the delivery log is cleared."
                     confirm="Turn off"
                     keep="Keep it on"
                     onConfirm={turnOff}
@@ -497,7 +497,7 @@ export default function SettingsPage() {
           ...(isAdmin
             ? [
                 { id: 'repository-access', label: 'Repository access' },
-                { id: 'push', label: 'Re-analyse on push' },
+                { id: 'push', label: 'Re-analyze on push' },
                 { id: 'api-keys', label: 'API keys' },
                 { id: 'backups', label: 'Backups' },
               ]

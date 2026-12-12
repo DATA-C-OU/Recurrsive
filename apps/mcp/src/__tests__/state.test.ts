@@ -125,7 +125,7 @@ describe('ServerState', () => {
   // ── initialize() ────────────────────────────────────────────────────
 
   describe('initialize', () => {
-    it('opens the project, which is not analysed until an analysis completes', async () => {
+    it('opens the project, which is not analyzed until an analysis completes', async () => {
       await serverState.initialize('/tmp/test-project');
       // Its graph exists (an analysis can run into it), and there is nothing for a tool to read yet
       expect(() => serverState.getGraph()).not.toThrow();

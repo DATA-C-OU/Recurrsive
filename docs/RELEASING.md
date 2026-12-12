@@ -2,7 +2,7 @@
 
 How a version of Recurrsive reaches npm. **Nothing has been published yet**:
 the mechanism below is built and checked on every pull request; the first
-release waits for the owner's npm organisation and token ("Before the first
+release waits for the owner's npm organization and token ("Before the first
 release").
 
 The three services (server, dashboard, website) are not released this way:
@@ -36,7 +36,7 @@ tests):
 1. One version: every manifest and `VERSION` in `@recurrsive/core` state the
    same one.
 2. A published package depends on no private one.
-3. Each manifest says what the registry and a reader need: licence,
+3. Each manifest says what the registry and a reader need: license,
    repository and directory, engines, public access, a README.
 4. Each tarball holds its manifest, README, LICENSE and compiled files, and
    nothing else (no sources, tests or source maps); what the manifest points
@@ -55,11 +55,11 @@ node scripts/packages.mjs version 0.6.0
 
 The first release is **0.6.0**: the numbers up to 0.5.8 named an earlier
 prototype in this repository's history (CHANGELOG.md), and none was published.
-Before 1.0 a minor version may change behaviour; the changelog says what.
+Before 1.0 a minor version may change behavior; the changelog says what.
 
 ## Before the first release (the owner, once)
 
-1. Create the npm organisation `recurrsive` (free for public packages). It owns
+1. Create the npm organization `recurrsive` (free for public packages). It owns
    the `@recurrsive` scope every package is named in.
 2. Create a granular access token with read and write access to that scope and
    add it to the repository as the secret `NPM_TOKEN` (Settings → Secrets and

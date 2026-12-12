@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Measure the rules against code people read: every labelled location in
+ * Measure the rules against code people read: every labeled location in
  * evaluation/precision/labels.json (public repositories at pinned commits,
  * each location judged true positive, false positive or debatable against
- * the code), analysed again with the rules as they are now.
+ * the code), analyzed again with the rules as they are now.
  *
  *   node scripts/precision.mjs [--out evaluation/precision/results.json] [--cache <dir>]
  *
- * For each rule: how many labelled true and false positives it still flags,
+ * For each rule: how many labeled true and false positives it still flags,
  * and its precision on them (debatable ones are counted apart, never as
  * either). The overall figure is of the audits' labels; a label that names
  * who added it (`by`) counts for its rule and is totalled apart.
  *
- * Each audit (the repositories labelled on one date: `audit` on a repository,
- * else the file's `labelled_at`) is reported twice. "When labelled": every
+ * Each audit (the repositories labeled on one date: `audit` on a repository,
+ * else the file's `labelled_at`) is reported twice. "When labeled": every
  * label was a finding the rules reported that day, so the labels alone say
  * how right the rules were on code they had not been corrected against, and
  * no later change to a rule moves that figure. "Now": what the rules as they
@@ -27,7 +27,7 @@
  * each rule, what the audits judged of the findings it still reports. The
  * product reads it to bring each rule's stated precision to what was judged
  * (rebuild the analyzers after a run). For each
- * labelled false negative (a problem the audit found that no rule reported):
+ * labeled false negative (a problem the audit found that no rule reported):
  * whether a rule that names that problem now has a finding there (same file,
  * within three lines). The label says which rules those are (`expects`, empty
  * when no rule is about it); a finding of any other rule at the same place
@@ -67,7 +67,7 @@ const tally = (rule) => {
 // A label that names who added it (`by`) was not part of an audit: counted for its rule, and apart in the totals
 const audited = empty();
 const added = empty();
-// The repositories labelled on one date, with what the rules still report of them
+// The repositories labeled on one date, with what the rules still report of them
 const audits = new Map();
 // Per rule, what the audits judged of the findings it still reports: what its precision is brought to
 const judgedNow = new Map();
@@ -75,7 +75,7 @@ const stillReported = (rule) => {
   if (!judgedNow.has(rule)) judgedNow.set(rule, { true_positive: 0, false_positive: 0, debatable: 0 });
   return judgedNow.get(rule);
 };
-// Per rule, what the audits judged when they labelled: every such label was a finding the rule reported that day
+// Per rule, what the audits judged when they labeled: every such label was a finding the rule reported that day
 const whenLabelled = new Map();
 const firstJudged = (rule) => {
   if (!whenLabelled.has(rule)) whenLabelled.set(rule, { true_positive: 0, false_positive: 0, debatable: 0 });
@@ -87,18 +87,18 @@ const auditOf = (repo) => {
   return audits.get(date);
 };
 const runs = new Map();
-const analysed = async (url, commit) => {
+const analyzed = async (url, commit) => {
   const key = `${url}@${commit}`;
   if (!runs.has(key)) runs.set(key, await analyzeProject(checkout(cache, url, commit)));
   return runs.get(key);
 };
 
 for (const repo of corpus.repositories) {
-  const run = await analysed(repo.url, repo.commit);
+  const run = await analyzed(repo.url, repo.commit);
   const audit = auditOf(repo);
   const commit = { url: repo.url, commit: repo.commit, true_positive: 0, false_positive: 0, debatable: 0 };
   audit.commits.push(commit);
-  // per rule, as labelled: what the weighted figure of a draw is made of
+  // per rule, as labeled: what the weighted figure of a draw is made of
   const asLabelled = new Map();
   for (const label of repo.labels) {
     const flagged = run.findings.some((f) => (f.metadata?.rule_id ?? f.analyzer_id) === label.rule && f.locations.some((l) => covers(l, label.file, label.line)));
@@ -129,7 +129,7 @@ for (const fn of corpus.false_negatives ?? []) {
   if (!Array.isArray(fn.expects)) throw new Error(`The known miss at ${where} does not say which rules would report it (expects).`);
   const unknown = fn.expects.filter((id) => !known.has(id));
   if (unknown.length > 0) throw new Error(`The known miss at ${where} expects ${unknown.join(', ')}: no such rule.`);
-  const run = await analysed(fn.url, fn.commit);
+  const run = await analyzed(fn.url, fn.commit);
   const by = run.findings
     .filter((f) => fn.expects.includes(f.metadata?.rule_id ?? f.analyzer_id) && f.locations.some((l) => covers(l, fn.file, fn.line, 3)))
     .map((f) => f.metadata?.rule_id ?? f.analyzer_id);
@@ -180,7 +180,7 @@ const table = [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([
   ...(judgedNow.has(rule) ? { judged_now: judgedNow.get(rule) } : {}),
   ...(whenLabelled.has(rule) ? { when_labelled: { ...whenLabelled.get(rule), precision: share(whenLabelled.get(rule).true_positive, whenLabelled.get(rule).false_positive) } } : {}),
 }));
-// The headline is the audit's labels alone; what a rule's author labelled is reported beside it, never mixed in
+// The headline is the audit's labels alone; what a rule's author labeled is reported beside it, never mixed in
 const sum = (k, s) => audited[k][s];
 const overall = { true_positive: sum('true_positive', 'flagged'), false_positive: sum('false_positive', 'flagged'), debatable: sum('debatable', 'flagged') };
 const addedLater = { true_positive: added.true_positive.flagged, false_positive: added.false_positive.flagged, debatable: added.debatable.flagged, true_positives_missed: added.true_positive.missed };
@@ -204,12 +204,12 @@ for (const a of byAudit) {
   const n = a.now;
   console.log(`\naudit of ${a.labelled_at} (${a.commits.length} ${a.commits.length === 1 ? 'commit' : 'commits'}, ${a.rules_judged} rules with a judged finding):`);
   for (const c of a.commits) console.log(`  ${c.url.split('/').slice(-2).join('/')} @ ${c.commit.slice(0, 7)}: ${c.true_positive} true, ${c.false_positive} false, ${c.debatable} debatable`);
-  console.log(`  when labelled: ${w.true_positive} of ${w.true_positive + w.false_positive} judged were true (${pct(w.precision).trim()}), ${w.debatable} debatable${w.weighted_by_what_each_rule_reported ? `; weighted by what each rule reported: ${pct(w.weighted_by_what_each_rule_reported.precision).trim()} (${w.weighted_by_what_each_rule_reported.locations_of_judged_rules} of ${w.weighted_by_what_each_rule_reported.locations_reported} reported locations are of rules with a judged finding)` : ''}`);
+  console.log(`  when labeled: ${w.true_positive} of ${w.true_positive + w.false_positive} judged were true (${pct(w.precision).trim()}), ${w.debatable} debatable${w.weighted_by_what_each_rule_reported ? `; weighted by what each rule reported: ${pct(w.weighted_by_what_each_rule_reported.precision).trim()} (${w.weighted_by_what_each_rule_reported.locations_of_judged_rules} of ${w.weighted_by_what_each_rule_reported.locations_reported} reported locations are of rules with a judged finding)` : ''}`);
   console.log(`  now:           ${n.true_positive} of ${n.true_positive + n.false_positive} still flagged are true (${pct(n.precision).trim()}), ${n.debatable} debatable; ${n.true_positives_missed} true no longer flagged, ${n.false_positives_removed} false removed`);
 }
 console.log(`\noverall: ${overall.true_positive} true and ${overall.false_positive} false positives flagged (${pct(result.overall.precision).trim()} precision), ${overall.debatable} debatable; ${result.overall.true_positives_missed} true positives no longer flagged, ${result.overall.false_positives_removed} false positives removed`);
 if (addedLater.true_positive + addedLater.false_positive + addedLater.debatable + addedLater.true_positives_missed > 0) {
-  console.log(`labelled later by a rule's author (not in the figure above): ${addedLater.true_positive} true and ${addedLater.false_positive} false positives flagged, ${addedLater.debatable} debatable, ${addedLater.true_positives_missed} true positives missed`);
+  console.log(`labeled later by a rule's author (not in the figure above): ${addedLater.true_positive} true and ${addedLater.false_positive} false positives flagged, ${addedLater.debatable} debatable, ${addedLater.true_positives_missed} true positives missed`);
 }
 console.log(`known misses now reported by a rule that names them: ${result.false_negatives.caught} of ${result.false_negatives.total}`);
 for (const c of caught) console.log(`  ${c.caught_by.length > 0 ? "caught" : "missed"}  ${c.file}:${c.line}  ${c.caught_by.length > 0 ? c.caught_by.join(", ") : c.expects.length > 0 ? `(expected ${c.expects.join(", ")})` : "(no rule is about this)"}`);

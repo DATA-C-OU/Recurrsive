@@ -290,7 +290,7 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     // Exact renames only (`git mv`): finding an edited rename needs every file's content, which a blobless
     // clone would fetch one by one; an exact one is found from the object ids alone
     'log', '--no-merges', '-M100%', `--max-count=${maxCommits}`, `--since=${since}`,
-    // The analysed directory's own history, its paths as the analysis names them: a package of a larger
+    // The analyzed directory's own history, its paths as the analysis names them: a package of a larger
     // repository reads the commits that touched it, never the whole repository's
     '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN', '--name-status', '--relative', 'HEAD', '--', '.',
   ]);

@@ -39,7 +39,7 @@
 }
 
 html {
-  /* Native controls (checkboxes, selects, scrollbars, date pickers) are drawn for a dark page, in the accent colour */
+  /* Native controls (checkboxes, selects, scrollbars, date pickers) are drawn for a dark page, in the accent color */
   color-scheme: dark;
   accent-color: var(--color-accent-blue);
   -webkit-font-smoothing: antialiased;

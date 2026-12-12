@@ -17,7 +17,7 @@
  * - only grounded arguments count: a citation names a line that was shown
  *   (`path:line`) and quotes words from it, checked mechanically;
  * - a verdict changes when a grounded challenge is conceded, or is answered
- *   only by a defence that cites nothing shown;
+ *   only by a defense that cites nothing shown;
  * - two grounded readings that still disagree when nothing new can be shown
  *   leave the verdict "unclear" (disputed), with both arguments kept;
  * - an exchange that fails (an error, an answer rejected twice) leaves the
@@ -58,16 +58,16 @@ const CHALLENGE_SYSTEM = [
   'When the evidence does not change a verdict, it stands: "stands": true, with the same verdict. Propose another verdict only for a reason in lines shown, and cite them: "at" is the path and line number exactly as the evidence numbers it (path:line), "quote" is words copied exactly from that line. A citation of a line that was not shown is rejected, and an objection without a valid citation does not count.',
   'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',
   'When what is shown cannot settle a verdict, ask in "look_for" for up to 3 lookups that would: "definition" of a name, or "mentions" of a text (every place it appears in the repository). They are answered in the next round, if there is one.',
-  'Use only what is shown. Do not invent numbers, files or behaviour. Return one entry for each location under review, and no other.',
+  'Use only what is shown. Do not invent numbers, files or behavior. Return one entry for each location under review, and no other.',
 ].join('\n');
 
 const DEFENCE_SYSTEM = [
   `You gave verdicts on findings from a static analysis of a software project. ${VERDICT_MEANINGS}`,
   'A reviewer disputes some of them with evidence from the repository, and cites the lines they rely on.',
-  'For each disputed location, read the cited lines and the rest of the evidence. If they show your verdict is wrong, concede ("concedes": true). Hold your verdict only when lines shown answer the objection: say how, and cite them ("at" is path:line exactly as the evidence numbers it, "quote" is words copied exactly from that line). A defence that cites no line shown counts as conceding.',
+  'For each disputed location, read the cited lines and the rest of the evidence. If they show your verdict is wrong, concede ("concedes": true). Hold your verdict only when lines shown answer the objection: say how, and cite them ("at" is path:line exactly as the evidence numbers it, "quote" is words copied exactly from that line). A defense that cites no line shown counts as conceding.',
   'A lookup that found nothing says so, and what it searched: what is not there is evidence too, and an argument from it cites the line under review.',
   'When what is shown cannot settle it, ask in "look_for" for up to 3 lookups that would: "definition" of a name, or "mentions" of a text (every place it appears in the repository). They are answered in the next round, if there is one.',
-  'Use only what is shown. Do not invent numbers, files or behaviour. Return one entry for each disputed location, and no other.',
+  'Use only what is shown. Do not invent numbers, files or behavior. Return one entry for each disputed location, and no other.',
 ].join('\n');
 
 const CITE_JSON = {
@@ -356,7 +356,7 @@ interface Live {
 }
 
 type Challenge = z.infer<typeof ChallengeAnswerSchema>['readings'][number] & { ungrounded?: boolean };
-type Defence = z.infer<typeof DefenceAnswerSchema>['answers'][number] & { ungrounded?: boolean };
+type Defense = z.infer<typeof DefenceAnswerSchema>['answers'][number] & { ungrounded?: boolean };
 
 class RejectedAnswer extends Error {}
 
@@ -426,13 +426,13 @@ function judgeChallenges(content: string, lives: readonly Live[], seen: ShownLin
 }
 
 /**
- * The defence as the rule reads it: holding counts only with a citation of a
+ * The defense as the rule reads it: holding counts only with a citation of a
  * line shown; on the final answer, holding without one is conceding.
  */
-function judgeDefences(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Defence> {
+function judgeDefences(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Defense> {
   const answer = eachOnce(parsed(content, DefenceAnswerSchema).answers, lives.map((l) => l.at.at));
   const problems: string[] = [];
-  const settled = new Map<string, Defence>();
+  const settled = new Map<string, Defense>();
   for (const l of lives) {
     const a = answer.get(l.at.at)!;
     const { valid, problems: bad } = citations(a.cites, seen);
@@ -441,7 +441,7 @@ function judgeDefences(content: string, lives: readonly Live[], seen: ShownLines
     }
     settled.set(l.at.at, a.concedes || valid.length > 0 ? { ...a, cites: valid } : { ...a, concedes: true, cites: [], ungrounded: true });
   }
-  checkFigures([...settled.values()].map((a) => a.reason), input, final, problems, 'defence');
+  checkFigures([...settled.values()].map((a) => a.reason), input, final, problems, 'defense');
   if (problems.length > 0) throw new RejectedAnswer(problems.join('; '));
   return settled;
 }
@@ -451,7 +451,7 @@ function history(l: Live): string[] {
   const cited = (c: readonly Citation[]) => (c.length > 0 ? ` (cites ${c.map((x) => x.at).join(', ')})` : '');
   return l.rounds.flatMap((r, n) => [
     ...(r.challenge && !r.challenge.stands ? [`Round ${n + 1}: the challenger said it is ${r.challenge.verdict}: ${r.challenge.reason}${cited(r.challenge.cites)}`] : []),
-    ...(r.defence ? [`Round ${n + 1}: the holder ${r.defence.concedes ? 'conceded' : 'held'}: ${r.defence.reason}${cited(r.defence.cites)}`] : []),
+    ...(r.defense ? [`Round ${n + 1}: the holder ${r.defense.concedes ? 'conceded' : 'held'}: ${r.defense.reason}${cited(r.defense.cites)}`] : []),
   ]);
 }
 
@@ -528,12 +528,12 @@ function applyChallenges(lives: readonly Live[], challenges: ReadonlyMap<string,
   return disputed;
 }
 
-/** Record the answers: a concession changes the verdict; a grounded defence leaves it contested, with both sides' lookups for the next round. */
-function applyDefences(lives: readonly Live[], challenges: ReadonlyMap<string, Challenge>, defences: ReadonlyMap<string, Defence>): void {
+/** Record the answers: a concession changes the verdict; a grounded defense leaves it contested, with both sides' lookups for the next round. */
+function applyDefences(lives: readonly Live[], challenges: ReadonlyMap<string, Challenge>, defences: ReadonlyMap<string, Defense>): void {
   for (const l of lives) {
     const c = challenges.get(l.at.at)!;
     const d = defences.get(l.at.at)!;
-    l.rounds[l.rounds.length - 1]!.defence = { concedes: d.concedes, reason: d.reason, cites: d.cites, ...(d.ungrounded ? { ungrounded: true } : {}) };
+    l.rounds[l.rounds.length - 1]!.defense = { concedes: d.concedes, reason: d.reason, cites: d.cites, ...(d.ungrounded ? { ungrounded: true } : {}) };
     if (d.concedes) {
       l.current = { verdict: c.verdict, reason: c.reason };
       l.state = 'changed';

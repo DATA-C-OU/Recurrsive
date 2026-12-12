@@ -1,12 +1,12 @@
 /**
  * @module @recurrsive/server/project-states
  *
- * Every analysed project keeps its own state (results, decisions, history,
+ * Every analyzed project keeps its own state (results, decisions, history,
  * knowledge graph), and every surface reads the project it names:
  * `?project=<id or slug>` on any analysis-scoped route. Without it, a server
  * with one project reads that one; with several, the request is refused
  * (400 PROJECT_REQUIRED, naming them): which project a person or an agent is
- * reading never changes behind their back (a push or a schedule analysing
+ * reading never changes behind their back (a push or a schedule analyzing
  * another project does not move it).
  *
  * This module is also the one way an analysis starts (a person, a batch, a
@@ -43,7 +43,7 @@ export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
 
 export interface AnalysisRequest {
   gitUrl?: string;
-  /** For a git URL: the branch to analyse (default: the repository's default branch). */
+  /** For a git URL: the branch to analyze (default: the repository's default branch). */
   branch?: string | null;
   path?: string;
   analyzers?: string[];
@@ -51,7 +51,7 @@ export interface AnalysisRequest {
   trigger: AnalysisTrigger;
 }
 
-/** Where the analysis running now is recorded, by analysed path, until it ends. */
+/** Where the analysis running now is recorded, by analyzed path, until it ends. */
 export const RUNNING_ANALYSES = 'running_analyses';
 
 /** What is recorded of a running analysis: enough to close it in its project's history after a restart. */
@@ -77,13 +77,13 @@ export function projectNameOf(repository: string): string {
 }
 
 export class ProjectStates {
-  /** Open states by analysed path, least recently used first. */
+  /** Open states by analyzed path, least recently used first. */
   private readonly open = new Map<string, ServerState>();
   /** What routes see while the server has no project. */
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
   private waiting = 0;
-  /** Analysed paths of the analyses waiting for their turn. */
+  /** Analyzed paths of the analyses waiting for their turn. */
   private readonly waitingPaths = new Set<string>();
   private tail: Promise<void> = Promise.resolve();
 
@@ -126,7 +126,7 @@ export class ProjectStates {
     );
   }
 
-  /** The state of a project; an uninitialised one when it was never analysed. */
+  /** The state of a project; an uninitialised one when it was never analyzed. */
   async stateOf(record: ProjectRecord): Promise<ServerState> {
     const analysedPath = analysedPathOfProject(record);
     const open = this.touch(analysedPath);
@@ -238,11 +238,11 @@ export class ProjectStates {
   /**
    * Delete a project and everything recorded about it: results, history,
    * outcomes, knowledge graph, exports, and its schedules with their reports.
-   * Refused while it is being analysed.
+   * Refused while it is being analyzed.
    */
   async forget(record: ProjectRecord): Promise<void> {
     if (this.running?.projectId === record.id) {
-      throw new HttpError(409, `${record.name} is being analysed; delete it when the analysis finishes.`, 'ANALYSIS_RUNNING');
+      throw new HttpError(409, `${record.name} is being analyzed; delete it when the analysis finishes.`, 'ANALYSIS_RUNNING');
     }
     const analysedPath = analysedPathOfProject(record);
     const open = this.open.get(analysedPath);
@@ -282,7 +282,7 @@ export class ProjectStates {
    * repository that was renamed, transferred or moved is the same one. Shown
    * by what the two addresses answer, never by their names: the same branches
    * at the same commits; or, when the old address no longer answers, a branch
-   * of the new one at the commit the project last analysed.
+   * of the new one at the commit the project last analyzed.
    */
   async sameRepository(record: ProjectRecord, repository: string, heads: (address: string) => Promise<Map<string, string>> = repositoryHeads): Promise<boolean> {
     const there = await heads(repository).catch(() => new Map<string, string>());
@@ -297,11 +297,11 @@ export class ProjectStates {
    * File a project under the address its repository moved to. Everything
    * recorded about it is kept: results, decisions, history, outcomes and
    * knowledge graph are what `forget` erases, and each is carried here.
-   * Refused while it is being analysed or waiting to be.
+   * Refused while it is being analyzed or waiting to be.
    */
   async moveTo(record: ProjectRecord, repository: string): Promise<ProjectRecord> {
     if (this.running?.projectId === record.id || this.isWaiting(record)) {
-      throw new HttpError(409, `${record.name} is being analysed; change its address when the analysis finishes.`, 'ANALYSIS_RUNNING');
+      throw new HttpError(409, `${record.name} is being analyzed; change its address when the analysis finishes.`, 'ANALYSIS_RUNNING');
     }
     const from = analysedPathOfProject(record);
     const to = analysedPathOf(repository, record.branch ?? null);

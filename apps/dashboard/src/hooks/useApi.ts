@@ -69,21 +69,21 @@ export function useApi<T>(
 
   useEffect(() => {
     if (!enabled) return;
-    let cancelled = false;
+    let canceled = false;
     const requestKey = key;
     fn().then(
       (data) => {
-        if (!cancelled) setSettled({ key: requestKey, data, error: null });
+        if (!canceled) setSettled({ key: requestKey, data, error: null });
       },
       (err: unknown) => {
-        if (cancelled) return;
+        if (canceled) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
         // Drop earlier data so a failed refresh is never shown as current numbers.
         setSettled({ key: requestKey, data: undefined, error: toError(err) });
       },
     );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
     // `key` spreads the caller's deps; `fn` is intentionally read from the render that changed them.
     // eslint-disable-next-line react-hooks/exhaustive-deps

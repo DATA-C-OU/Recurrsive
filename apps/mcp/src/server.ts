@@ -56,7 +56,7 @@ export function createServer(): McpServer {
     name: 'recurrsive',
     version: VERSION,
     description:
-      'Recurrsive: analyse a repository into a knowledge graph, evidence-backed ' +
+      'Recurrsive: analyze a repository into a knowledge graph, evidence-backed ' +
       'findings and ranked improvement opportunities, locally or on a Recurrsive server.',
   });
 

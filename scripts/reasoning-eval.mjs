@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Measure the model's readings against code people read: every finding in
- * evaluation/reasoning/cases.json (the rules' findings at the labelled
+ * evaluation/reasoning/cases.json (the rules' findings at the labeled
  * locations of the precision corpus, frozen), read by the configured model
  * exactly as an analysis has it read (the explanation's verdict, then the
  * debate), and each verdict compared with the label a person gave.
@@ -13,7 +13,7 @@
  * A reading is right when a true positive is "confirmed" or a false positive
  * is a "likely_false_positive", wrong when it is the other way round (a real
  * problem dismissed, a false alarm endorsed), and an abstention when it is
- * "unclear". Locations labelled debatable are reported apart. A finding with
+ * "unclear". Locations labeled debatable are reported apart. A finding with
  * no line (a missing file, a project-level fact) is shown no code, so it gets
  * no verdict: counted as not read.
  *
@@ -65,8 +65,8 @@ const BUILT_AT = '2026-01-01T00:00:00.000Z';
 const atOf = (l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`;
 
 /**
- * The readings to ask for one repository: its labelled findings, a rule at a
- * time, a few per reading, so that every labelled location is one whose code
+ * The readings to ask for one repository: its labeled findings, a rule at a
+ * time, a few per reading, so that every labeled location is one whose code
  * the model is shown.
  */
 function readingsOf(repo) {
@@ -99,7 +99,7 @@ function readingsOf(repo) {
       return { ...finding, evidence: [], tags: [], created_at: BUILT_AT };
     }), { project: repo.url.split('/').pop(), now: BUILT_AT })[0];
     const want = new Set(p.cases.map((c) => c.at));
-    // The labelled locations first: they are the ones whose code is shown
+    // The labeled locations first: they are the ones whose code is shown
     const locations = [...built.locations.filter((l) => want.has(atOf(l))), ...built.locations.filter((l) => !want.has(atOf(l)))];
     return { ...p, want, rulesAt: findings.get(p.findings[0]).rules_at, opportunity: { ...built, locations } };
   });
@@ -133,7 +133,7 @@ for (const repo of corpus.repositories) {
   const dir = checkout(cache, repo.url, repo.commit);
   const context = codeContext(dir, (await analyzeProject(dir)).facts);
   await pool(passes, 4, async (p) => {
-    // Only the labelled locations are shown, to the first reader and to the debate alike
+    // Only the labeled locations are shown, to the first reader and to the debate alike
     const excerpt = (file, line, endLine) => (p.want.has(`${file}:${line}`) ? readSourceExcerpt(dir, file, line, endLine) : null);
     const shown = { ...context, construct: (file, line, endLine) => (p.want.has(`${file}:${line}`) ? context.construct(file, line, endLine) : null) };
     // A reading kept from an earlier run answers the same question: what the model would be shown is unchanged
@@ -175,7 +175,7 @@ if (dryRun) process.exit(0);
 const VERDICTS = ['confirmed', 'unclear', 'likely_false_positive', 'not_read'];
 const LABELS = ['true_positive', 'false_positive', 'debatable'];
 const matrix = (stage) => Object.fromEntries(LABELS.map((label) => [label, Object.fromEntries(VERDICTS.map((v) => [v, each.filter((e) => e.label === label && e[stage] === v).length]))]));
-/** Of the readings of locations labelled true or false: right, wrong, abstained. */
+/** Of the readings of locations labeled true or false: right, wrong, abstained. */
 const score = (m) => {
   const right = m.true_positive.confirmed + m.false_positive.likely_false_positive;
   const wrong = m.true_positive.likely_false_positive + m.false_positive.confirmed;
@@ -201,7 +201,7 @@ const result = {
 const row = (label, m) => `${label.padEnd(16)}${VERDICTS.map((v) => String(m[v]).padStart(v.length + 2)).join('')}`;
 const print = (title, m) => {
   const s = score(m);
-  console.log(`\n${title}: of ${s.read} readings of locations labelled true or false, ${s.right} right, ${s.wrong} wrong, ${s.unclear} unclear`);
+  console.log(`\n${title}: of ${s.read} readings of locations labeled true or false, ${s.right} right, ${s.wrong} wrong, ${s.unclear} unclear`);
   console.log(`${'label'.padEnd(16)}${VERDICTS.map((v) => v.padStart(v.length + 2)).join('')}`);
   for (const label of LABELS) console.log(row(label, m[label]));
 };

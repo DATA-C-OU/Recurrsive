@@ -12,7 +12,7 @@ class ExitError extends Error {
 }
 
 export interface CliResult {
-  /** stdout + stderr, ANSI colours stripped. */
+  /** stdout + stderr, ANSI colors stripped. */
   output: string;
   exitCode: number;
 }

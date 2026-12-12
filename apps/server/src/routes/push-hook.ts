@@ -99,7 +99,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       if (event !== 'push') return answer(200, 'ignored', `Only push events start analyses (got ${event}).`);
       const defaultBranch = payload.repository?.default_branch;
       const pushed = payload.ref?.startsWith('refs/heads/') ? payload.ref.slice('refs/heads/'.length) : null;
-      if (!defaultBranch || !pushed) return answer(200, 'ignored', `Only pushes to branches are analysed (got ${payload.ref ?? 'no ref'}).`);
+      if (!defaultBranch || !pushed) return answer(200, 'ignored', `Only pushes to branches are analyzed (got ${payload.ref ?? 'no ref'}).`);
       if (payload.deleted) return answer(200, 'ignored', 'The branch was deleted.');
 
       const r = payload.repository!;
@@ -139,7 +139,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
             const failures = results.filter((r): r is string => r !== null);
             await updateDelivery(failures.length > 0
               ? { ...delivery, result: 'failed', message: `Analysis failed: ${failures.join('; ')}` }
-              : { ...delivery, result: 'analysed', message: `Analysed ${toQueue.map((p) => p.name).join(', ')}.` });
+              : { ...delivery, result: 'analyzed', message: `Analyzed ${toQueue.map((p) => p.name).join(', ')}.` });
           })
           .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
       });

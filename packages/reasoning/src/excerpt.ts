@@ -1,6 +1,6 @@
 /**
  * Source excerpts for explanations: the numbered lines a location points at,
- * read only from regular files inside the analysed checkout. They are sent to
+ * read only from regular files inside the analyzed checkout. They are sent to
  * the model provider with the evidence, so nothing outside the checkout may
  * reach them: paths are resolved through symbolic links before the check, and
  * a link (to /proc/self/environ, the server's data, …) is never read. And no

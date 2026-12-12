@@ -199,7 +199,7 @@ function alertsOf(series: MetricSeries[]): ProductionAlert[] {
  * The AI spend over the last 24 hours, from a gauge the service computes
  * itself, named like `<prefix>_ai_cost_usd_24h` (`ai`, `llm`, `genai` or
  * `gen_ai`; `usd` or `dollars`; `24h` or `1d`). Several series of one metric
- * are summed, unless one is labelled `all` or `total`; when several metrics
+ * are summed, unless one is labeled `all` or `total`; when several metrics
  * match, the first by name is used.
  */
 const AI_SPEND = /(^|_)(ai|llm|genai|gen_ai)(_[a-z0-9]+)*_cost_(usd|dollars)_(24h|1d)$/;

@@ -1,6 +1,6 @@
 /**
  * The Overview answers "did what we did last time work?" and "which code is
- * this?" before anything else: the analysed commit, the gate's verdict, and
+ * this?" before anything else: the analyzed commit, the gate's verdict, and
  * each opportunity the latest analysis verified, found back, found fewer of,
  * or found gone without a decision, linked to where it is decided. Only fetch
  * (the network) is replaced.

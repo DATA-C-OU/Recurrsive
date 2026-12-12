@@ -4,7 +4,7 @@
  * the project follows it with everything recorded about it. Another
  * repository is refused, as before: it is a new project.
  *
- * Real behaviour on real repositories: the server, an analysis, git.
+ * Real behavior on real repositories: the server, an analysis, git.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -28,7 +28,7 @@ const git = (directory: string, ...args: string[]): string => execFileSync('git'
   env: { ...process.env, GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.com', GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.com' },
 }).toString();
 
-async function analyse(path: string): Promise<{ id: string; slug: string }> {
+async function analyze(path: string): Promise<{ id: string; slug: string }> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   const project = res.json().project as { id: string; slug: string };
@@ -80,7 +80,7 @@ afterAll(async () => {
 describe('a project whose repository moved', () => {
   it('follows it to the new address with everything recorded about it', async () => {
     const first = join(root, 'first');
-    const project = await analyse(first);
+    const project = await analyze(first);
     // a decision, so that there is more to carry than results
     const before = await recorded(project.slug);
     const one = (await read<{ data: Array<{ id: string }> }>(`/api/v1/opportunities?project=${project.slug}&status=open&limit=1`)).data[0]!;
@@ -100,8 +100,8 @@ describe('a project whose repository moved', () => {
     expect(await recorded(project.slug)).toEqual(kept);
     expect((await read<{ data: unknown[] }>('/api/v1/projects')).data).toHaveLength(1);
 
-    // analysed again at its new address: the same project, with its history and its decision
-    expect((await analyse(second)).id).toBe(project.id);
+    // analyzed again at its new address: the same project, with its history and its decision
+    expect((await analyze(second)).id).toBe(project.id);
     const after = await recorded(project.slug);
     expect(after).toMatchObject({ findings: kept.findings, decided: [one.id], analyses: 2 });
     expect((await read<{ data: unknown[] }>('/api/v1/projects')).data).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('a project whose repository moved', () => {
     expect((await read<{ data: Array<{ repository: string }> }>('/api/v1/projects')).data[0]!.repository).toBe(project.repository);
   }, 60_000);
 
-  it('follows it when the old address no longer answers, by the commit last analysed', async () => {
+  it('follows it when the old address no longer answers, by the commit last analyzed', async () => {
     const project = (await read<{ data: Array<{ id: string; slug: string; repository: string }> }>('/api/v1/projects')).data[0]!;
     const kept = await recorded(project.slug);
     // the directory itself is moved: nothing is left at the old address to compare with

@@ -63,7 +63,7 @@ const EXPLANATION_JSON_SCHEMA = {
  * both sides of a debate. A finding is judged against what its rule says is
  * at stake, not against its pattern alone: code that matches the pattern
  * where the harm cannot happen is a false alarm to whoever has to act on it.
- * (Measured on the labelled corpus, evaluation/reasoning: read by the
+ * (Measured on the labeled corpus, evaluation/reasoning: read by the
  * pattern alone, the model confirmed 14 of 26 false alarms.)
  */
 export const VERDICT_MEANINGS = [
@@ -242,7 +242,7 @@ export interface ExplainOptions {
   select?: (o: Opportunity) => boolean;
   /**
    * The source a location points at (from `line` to `endLine` when the rule
-   * gave a range, with a few lines either side), when the analysed code is at
+   * gave a range, with a few lines either side), when the analyzed code is at
    * hand. Excerpts make the explanation specific; they are sent to the model
    * provider with the rest of the evidence.
    */
@@ -376,7 +376,7 @@ const ENTITY_JSON_SCHEMA = {
 
 const ENTITY_PROMPT = [
   'You explain one element of a software system (a file, function, endpoint, dependency, model…) from its knowledge-graph context.',
-  'Use only the context given. Do not invent numbers, names or behaviour that the context does not show; say what is unknown.',
+  'Use only the context given. Do not invent numbers, names or behavior that the context does not show; say what is unknown.',
 ].join('\n');
 
 /** Explain a knowledge-graph entity from its context; validated and grounded like opportunity explanations. */

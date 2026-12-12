@@ -11,7 +11,7 @@
  *
  * So the people of one office, who share an address, do not share a budget,
  * and one account cannot multiply its budget by moving between addresses.
- * It runs after the hook that recognises the caller (`optionalAuth`), which
+ * It runs after the hook that recognizes the caller (`optionalAuth`), which
  * costs a signature check and at most one indexed read.
  */
 

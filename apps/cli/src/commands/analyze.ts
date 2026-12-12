@@ -79,13 +79,13 @@ export function registerAnalyzeCommand(program: Command): void {
       const production = await productionOf(opts.metricsUrl);
       // The previous run's decisions: carried over, used to calibrate rules, and checked for fixes
       const previous = await readPrevious(request.outputDir);
-      const analysed = await analyse(request, opts, previous, production);
-      const reasoned = await readByModel(request, analysed.run, analysed.ranked, previous, Boolean(opts.explain));
-      const result: Result = { ...analysed, reasoned, open: reasoned.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)), production };
-      warnOfWhatWasSkipped(analysed.run, Boolean(opts.verbose));
+      const analyzed = await analyze(request, opts, previous, production);
+      const reasoned = await readByModel(request, analyzed.run, analyzed.ranked, previous, Boolean(opts.explain));
+      const result: Result = { ...analyzed, reasoned, open: reasoned.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)), production };
+      warnOfWhatWasSkipped(analyzed.run, Boolean(opts.verbose));
       await persist(request, opts, result);
 
-      const gate = evaluateGate({ opportunities: reasoned.opportunities, coverage: analysed.run.coverage, inForce: analysed.run.gate });
+      const gate = evaluateGate({ opportunities: reasoned.opportunities, coverage: analyzed.run.coverage, inForce: analyzed.run.gate });
       printSummary(result, gate, previous.opportunities.length > 0, Boolean(opts.verbose));
       printReading(result, Boolean(opts.explain));
       printOpportunities(result, request.outputDir, Boolean(opts.verbose));
@@ -164,7 +164,7 @@ async function productionOf(url: string | undefined): Promise<ProductionSignals 
 }
 
 /** The analysis, with the previous run's decisions carried over, its fixes validated and its regressions reopened. */
-async function analyse(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; ranked: Opportunity[]; outcomes: Outcomes }> {
+async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; ranked: Opportunity[]; outcomes: Outcomes }> {
   const { loaded } = request;
   const spinner = new Spinner('Extracting facts...').start();
   let run: Run;
@@ -364,11 +364,11 @@ function printProduction(production: ProductionSignals | null): void {
   if (production.ai_spend) console.log(`  ${bold('AI spend (24 h):')} $${production.ai_spend.usd.toFixed(2)} ${dim('(measured by the service)')}`);
 }
 
-/** The verdict of the gate, in its colour, with the rules that judged. */
+/** The verdict of the gate, in its color, with the rules that judged. */
 function printGate(gate: Gate, run: Run): void {
   const said = describeGateVerdict(gate);
-  const coloured = gate.verdict !== 'pass' ? red(said) : gate.warnings.length > 0 ? yellow(said) : green(said);
-  console.log(`  ${bold('Gate:')}           ${coloured}`);
+  const colored = gate.verdict !== 'pass' ? red(said) : gate.warnings.length > 0 ? yellow(said) : green(said);
+  console.log(`  ${bold('Gate:')}           ${colored}`);
   console.log(dim(`                  ${describeGateRules(run.gate)}`));
   for (const note of gate.notes) warning(note);
 }

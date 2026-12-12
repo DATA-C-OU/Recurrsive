@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/cli",
   "version": "0.5.7",
-  "description": "Recurrsive CLI: analyse a repository, rank what to fix, and check that it got fixed",
+  "description": "Recurrsive CLI: analyze a repository, rank what to fix, and check that it got fixed",
   "license": "Apache-2.0",
   "author": "DATA C",
   "repository": {

@@ -7,7 +7,7 @@
  * - effort in hours with the effort assumption;
  * - confidence with its basis;
  * - the validation plan;
- * - the LLM explanation, labelled with its model, when present.
+ * - the LLM explanation, labeled with its model, when present.
  * Nothing here is derived or estimated by the dashboard.
  */
 
@@ -393,14 +393,14 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
               ) : (
                 <p className="mt-1">The exchange failed.</p>
               )}
-              {r.defence ? (
+              {r.defense ? (
                 <div className="mt-1">
                   <p>
                     <span className="font-medium text-text-primary">Answer: </span>
-                    {r.defence.concedes ? (r.defence.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
-                    <Inline text={r.defence.reason} />
+                    {r.defense.concedes ? (r.defense.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
+                    <Inline text={r.defense.reason} />
                   </p>
-                  <Cites cites={r.defence.cites} />
+                  <Cites cites={r.defense.cites} />
                 </div>
               ) : null}
             </li>

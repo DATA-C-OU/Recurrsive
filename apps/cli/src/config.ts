@@ -81,7 +81,7 @@ export function writeUserConfig(config: UserConfig): void {
   chmodSync(path, 0o600);
 }
 
-/** Normalise a server URL (no trailing slash). */
+/** Normalize a server URL (no trailing slash). */
 export function normalizeServerUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }

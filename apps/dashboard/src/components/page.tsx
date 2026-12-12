@@ -130,7 +130,7 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
   );
 }
 
-/** A labelled number. `value` is shown as given; pass DASH for missing data. */
+/** A labeled number. `value` is shown as given; pass DASH for missing data. */
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="glass-card p-4">

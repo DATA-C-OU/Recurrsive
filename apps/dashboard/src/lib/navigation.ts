@@ -55,7 +55,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     items: [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'batch'], also: ['/batch'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
-      { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalogue', 'precision'] },
+      { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'api keys', 'repository access', 'push', 'deployment'] },
     ],
   },

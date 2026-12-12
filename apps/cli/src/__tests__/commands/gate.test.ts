@@ -1,6 +1,6 @@
 /**
  * The gate through the real CLI on real files (no mocks): the engine's
- * sample app is copied to a temp dir and analysed; `analyze` says the
+ * sample app is copied to a temp dir and analyzed; `analyze` says the
  * verdict and exits by it only when asked, `recurrsive gate` judges the
  * latest analysis with the decisions recorded since, a project's own rules
  * are read from its configuration, and the one report says the same.
@@ -97,7 +97,7 @@ describe('the gate, from the command line', () => {
     const cleared = await run(dir, 'gate');
     expect(cleared.exitCode).toBe(0);
     expect(cleared.output).toMatch(/The gate passes, with \d+ warnings\./);
-    // The same code analysed again: what was decided stays decided
+    // The same code analyzed again: what was decided stays decided
     const again = await run(dir, 'analyze', dir, '--gate');
     expect(again.exitCode, again.output.slice(-400)).toBe(0);
     expect(again.output).toMatch(/Gate: {11}The gate passes, with \d+ warnings\./);
@@ -123,7 +123,7 @@ describe('the gate, from the command line', () => {
     expect((await run(dir, 'analyze', dir, '--gate')).exitCode).toBe(2);
   });
 
-  it('a misspelt key in the rules is refused, naming it, and nothing is judged by rules that were not meant', async () => {
+  it('a misspelled key in the rules is refused, naming it, and nothing is judged by rules that were not meant', async () => {
     await writeFile(join(dir, '.recurrsive', 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample-app' }, gate: { failOn: 'critical' } }));
     const { exitCode, output } = await run(dir, 'gate').catch((err: unknown) => ({ exitCode: 1, output: String(err instanceof Error ? err.message : err) }));
     expect(exitCode).not.toBe(0);

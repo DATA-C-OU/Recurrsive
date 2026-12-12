@@ -76,7 +76,7 @@ export interface DebateRound {
   evidence: string[];
   /** Absent when the exchange failed. */
   challenge?: { stands: boolean; verdict: FindingVerdict; reason: string; cites: Citation[]; ungrounded?: boolean };
-  defence?: { concedes: boolean; reason: string; cites: Citation[]; ungrounded?: boolean };
+  defense?: { concedes: boolean; reason: string; cites: Citation[]; ungrounded?: boolean };
 }
 
 /**

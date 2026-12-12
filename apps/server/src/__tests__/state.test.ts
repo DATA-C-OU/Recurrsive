@@ -234,15 +234,15 @@ describe('ServerState', () => {
 
   describe('uninitialized accessor errors', () => {
     it('getGraph throws when not initialized', async () => {
-      expect(() => state.getGraph()).toThrow(/not been analysed yet/);
+      expect(() => state.getGraph()).toThrow(/not been analyzed yet/);
     });
 
     it('getProjectInfo throws when not initialized', async () => {
-      expect(() => state.getProjectInfo()).toThrow(/not been analysed yet/);
+      expect(() => state.getProjectInfo()).toThrow(/not been analyzed yet/);
     });
 
     it('getProjectPath throws when not initialized', async () => {
-      expect(() => state.getProjectPath()).toThrow(/not been analysed yet/);
+      expect(() => state.getProjectPath()).toThrow(/not been analyzed yet/);
     });
   });
 

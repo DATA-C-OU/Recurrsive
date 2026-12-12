@@ -383,7 +383,7 @@ export function extractDocs(files: InventoryEntry[]): DocFact[] {
     const lower = base.toLowerCase();
     const top = !f.path.includes('/') || /^(\.github|docs?)\/[^/]+$/i.test(f.path);
     if (/^readme(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'readme', path: f.path });
-    if (top && /^(license|licence|copying)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'license', path: f.path });
+    if (top && /^(license|license|copying)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'license', path: f.path });
     if (top && lower === 'security.md') out.push({ kind: 'security', path: f.path });
     else if (!f.path.includes('/') && /^readme(\.[a-z]+)?$/i.test(base) && f.content !== undefined && pointsToSecurityPolicy(f.content)) {
       out.push({ kind: 'security', path: f.path }); // the policy lives elsewhere (an organization's), and the README says where

@@ -339,7 +339,7 @@ What holds state, and what a restore needs:
 - `CORS_ORIGIN` is the dashboard's URL only.
 - `/app/data`, and PostgreSQL when it holds the server state, are on persistent
   storage and backed up ("Backup and restore" below).
-- Local paths can be analysed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
+- Local paths can be analyzed only under `RECURRSIVE_ALLOWED_PATHS` (unset:
   none, so only git URLs work). Git URLs are cloned into `RECURRSIVE_CLONE_DIR`
   (default: a temporary directory) and removed after the analysis; a clone
   over `RECURRSIVE_MAX_REPOSITORY_FILES` (default 200,000) or

@@ -70,7 +70,7 @@ ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
 function dependentLines(dependents: readonly Dependent[]): string[] {
   if (dependents.length === 0) {
     return [
-      'Nothing in the analysed code imports or uses it. Entry points (servers, command-line tools, tests, scripts) ' +
+      'Nothing in the analyzed code imports or uses it. Entry points (servers, command-line tools, tests, scripts) ' +
       'are imported by nothing, so this alone does not make it unused.',
     ];
   }

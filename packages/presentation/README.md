@@ -29,7 +29,7 @@ const report = buildReport(input); // the object JSON renders
 
 ## What a report says
 
-- the project, the commit and when it was analysed;
+- the project, the commit and when it was analyzed;
 - the health index with the engine's level and formula, and each dimension
   ("not measured" where none of its rules ran);
 - what the analysis checked (coverage);

@@ -13,11 +13,11 @@ interface OpportunitiesListProps {
   title?: string;
   /** Those the project's gate fails on: said on each, since they are what stands between it and passing. */
   blocking?: ReadonlySet<string>;
-  /** Whether the project has been analysed with nothing open (rather than not analysed at all). */
-  analysed?: boolean;
+  /** Whether the project has been analyzed with nothing open (rather than not analyzed at all). */
+  analyzed?: boolean;
 }
 
-export default function OpportunitiesList({ opportunities, limit = 5, title = "Top opportunities", blocking, analysed = true }: OpportunitiesListProps) {
+export default function OpportunitiesList({ opportunities, limit = 5, title = "Top opportunities", blocking, analyzed = true }: OpportunitiesListProps) {
   const href = useProjectHref();
   const top = opportunities.slice(0, limit);
 
@@ -35,10 +35,10 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
 
       {top.length === 0 ? (
         <div className="py-8 text-center">
-          {analysed ? (
+          {analyzed ? (
             <p className="text-sm text-text-secondary">Nothing open: every opportunity of the latest analysis is decided or fixed.</p>
           ) : (
-            <p className="text-sm text-text-secondary">Not analysed yet: the first analysis lists what to do here.</p>
+            <p className="text-sm text-text-secondary">Not analyzed yet: the first analysis lists what to do here.</p>
           )}
         </div>
       ) : (

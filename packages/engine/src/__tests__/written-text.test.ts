@@ -1,7 +1,7 @@
 /**
  * Text written in the file carries no data. Found on a repository the rules
  * had never run on: an inline script that is a module-level template built
- * from two constant colours was reported as an HTML injection point, and a
+ * from two constant colors was reported as an HTML injection point, and a
  * model call that turns the SDK's telemetry on was reported as unobserved.
  */
 

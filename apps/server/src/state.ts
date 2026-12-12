@@ -148,9 +148,9 @@ export interface SuccessfulRun extends AnalysisRun {
   healthScore: number;
   /** Findings per maturity dimension in this run (for trends). */
   dimensionCounts: Record<string, number>;
-  /** Project analysed (its analysed path). */
+  /** Project analyzed (its analyzed path). */
   project: string;
-  /** The commit analysed, when the project is a git repository: which code the run speaks for. */
+  /** The commit analyzed, when the project is a git repository: which code the run speaks for. */
   commit?: string;
   /** The production metrics read for this run, when the project has a source. */
   production?: ProductionRunSummary;
@@ -184,7 +184,7 @@ export interface AnalysisCache {
   /** The model's brief of this analysis, while it still describes it (see `briefProject`). */
   brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
-  /** The commit analysed, when the repository is a git work tree. */
+  /** The commit analyzed, when the repository is a git work tree. */
   commit?: string;
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -198,7 +198,7 @@ export interface AnalysisCache {
     invalid: Array<{ at: string; text: string; problem: string }>;
     byRule: Record<string, number>;
   };
-  /** Inventory statistics of the analysed repository (kept so metrics survive restarts). */
+  /** Inventory statistics of the analyzed repository (kept so metrics survive restarts). */
   stats: ProjectFacts['stats'];
   /**
    * What this analysis checked (rules run, analyzers failed or left out). Read
@@ -207,7 +207,7 @@ export interface AnalysisCache {
   coverage?: AnalysisCoverage;
   /**
    * The gate rules in force for the project at this analysis: its own, read
-   * from the analysed commit, or the defaults. An analysis stored before the
+   * from the analyzed commit, or the defaults. An analysis stored before the
    * gate has none, and is judged by the defaults.
    */
   gate?: GateRulesInForce;
@@ -311,7 +311,7 @@ export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/en
 /**
  * Clone a git repository to a temporary directory for analysis.
  *
- * The files of the commit analysed, and the history the analysis reads
+ * The files of the commit analyzed, and the history the analysis reads
  * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
  * versions: a blobless clone holds commits and trees, which is what history
  * needs, and fetches no file but the checkout's.
@@ -373,7 +373,7 @@ export async function repositoryHeads(repository: string): Promise<Map<string, s
 export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
   await assertReachableGitUrl(gitUrl);
 
-  // The directory each project is analysed in (one per repository and branch); never anything outside the clone root
+  // The directory each project is analyzed in (one per repository and branch); never anything outside the clone root
   const cloneDir = analysedPathOf(gitUrl, branch);
   if (!isWithin(cloneRoot(), cloneDir) || cloneDir === cloneRoot()) {
     throw new Error(`Refusing to clone into ${cloneDir}: it is not inside the clone directory.`);
@@ -482,7 +482,7 @@ export async function removeClone(cloneDir: string): Promise<void> {
  * use, and caches analysis results between API calls.
  */
 export class ServerState {
-  /** What the caller asked to analyse: the git URL, or the local path. */
+  /** What the caller asked to analyze: the git URL, or the local path. */
   private repositoryRef: string | null = null;
   private graphClient: ExtendedGraphClient | null = null;
   private opportunityManager: OpportunityManager = new OpportunityManager();
@@ -843,7 +843,7 @@ export class ServerState {
     this.analysisCache = cache;
 
     // The project record for this repository; analyses started by URL or
-    // path register one, so every analysed repository appears in Projects.
+    // path register one, so every analyzed repository appears in Projects.
     const project = await upsertProjectForAnalysis({
       repository: this.repositoryRef ?? this.projectPath!,
       analysedPath: this.projectPath!,
@@ -1003,7 +1003,7 @@ export class ServerState {
    * Record a decision on an opportunity and persist it, so it survives
    * restarts and carries over to the next analysis.
    */
-  /** What was analysed: the git URL, or the local path. */
+  /** What was analyzed: the git URL, or the local path. */
   getRepository(): string {
     this.assertInitialized();
     return this.repositoryRef ?? this.projectPath!;
@@ -1137,7 +1137,7 @@ export class ServerState {
    */
   private assertInitialized(): void {
     if (!this.isInitialized()) {
-      throw new Error('This project has not been analysed yet.');
+      throw new Error('This project has not been analyzed yet.');
     }
   }
 }

@@ -105,6 +105,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static assets and image optimisation.
+  // Skip static assets and image optimization.
   matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp|txt)$).*)'],
 };

@@ -100,7 +100,7 @@ export interface ReportSchedule {
   formats: string[];
   /** The project reported on (its id): each run writes the one report of its latest analysis. */
   projectId: string;
-  /** Re-analyse the project before writing the report. */
+  /** Re-analyze the project before writing the report. */
   reanalyze: boolean;
   status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
@@ -116,7 +116,7 @@ export interface ScheduleRun {
   status: 'generating' | 'completed' | 'failed';
   /** The project reported on, as it was named when the run started. */
   project: { id: string; name: string };
-  /** Whether the run re-analysed the project first. */
+  /** Whether the run re-analyzed the project first. */
   reanalyzed: boolean;
   format: string;
   startedAt: string;

@@ -161,7 +161,7 @@
   {
    "name": "health",
    "usage": "health [options]",
-   "description": "Summarise the latest analysis: findings by severity and category, top open items",
+   "description": "Summarize the latest analysis: findings by severity and category, top open items",
    "options": [
     [
      "--json",
@@ -337,12 +337,12 @@
   {
    "name": "batch",
    "usage": "batch",
-   "description": "Several projects analysed by the server, one after another",
+   "description": "Several projects analyzed by the server, one after another",
    "options": [],
    "subcommands": [
     [
      "run <projects...>",
-     "Analyse several projects on the server, one after another"
+     "Analyze several projects on the server, one after another"
     ],
     [
      "status <batchId>",

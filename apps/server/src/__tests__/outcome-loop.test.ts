@@ -107,7 +107,7 @@ describe('outcome verification loop', () => {
     expect(health.previous_score).toBe(first!.overall_health);
   });
 
-  it('registers the analysed repository as a project with detected language and score', async () => {
+  it('registers the analyzed repository as a project with detected language and score', async () => {
     const list = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data as Array<{ repository: string; language: string | null; healthScore: number | null; lastAnalysis: string | null; frameworks: string[] }>;
     const mine = list.filter((p) => p.repository === ctx.dir);
     expect(mine).toHaveLength(1);
@@ -130,7 +130,7 @@ describe('outcome verification loop', () => {
     expect(metrics.find((m) => m.label === 'Source lines')?.value).not.toBe('0');
   });
 
-  it('exposes the rule catalogue and honours disabled rules', async () => {
+  it('exposes the rule catalog and honours disabled rules', async () => {
     const rules = (await app.inject({ method: 'GET', url: '/api/v1/rules', headers: auth })).json().data as Array<{ id: string; precision: number; basis: string; enabled: boolean }>;
     expect(rules.length).toBeGreaterThan(30);
     expect(rules.every((r) => r.enabled && r.precision > 0 && r.basis.length > 0)).toBe(true);

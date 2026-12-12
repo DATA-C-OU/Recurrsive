@@ -53,7 +53,7 @@ describe('what the documents say about installing', () => {
     expect(offending, 'say how it is used from the repository (README.md, "Use it"), or publish the package first and remove this guard').toEqual([]);
   });
 
-  it('recognises the commands it guards against', () => {
+  it('recognizes the commands it guards against', () => {
     for (const line of ['pnpm add @recurrsive/core', 'npm install -g recurrsive', 'npm i @recurrsive/cli', 'npx recurrsive analyze .', 'yarn add @recurrsive/graph', 'npx -y @recurrsive/mcp']) {
       expect(REGISTRY_INSTALL.test(line), line).toBe(true);
     }
@@ -165,7 +165,7 @@ describe('where the repository lives', () => {
     for (const source of sources) expect(`${source!.owner}/${source!.repo}`).toBe(`${owner}/${name}`);
   });
 
-  it('recognises an address under another owner', () => {
+  it('recognizes an address under another owner', () => {
     const found = (line: string): string[] => [...line.matchAll(MENTION)].map((m) => m[1]!);
     expect(found(`git clone https://github.com/someone-else/${name}.git`)).toEqual([`someone-else/${name}`]);
     expect(found(`      - uses: Someone/${name}@v1`)).toEqual([`Someone/${name}`]);

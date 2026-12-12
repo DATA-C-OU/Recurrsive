@@ -94,7 +94,7 @@ describe('recurrsive snapshot export', () => {
   });
 
   it('fails, writing nothing, when there is no graph or the graph is empty', async () => {
-    const none = join(root, 'never-analysed');
+    const none = join(root, 'never-analyzed');
     await mkdir(none);
     const missing = await runCli(none, 'snapshot', 'export', '--output', join(root, 'none.json'));
     expect(missing.exitCode).toBe(1);

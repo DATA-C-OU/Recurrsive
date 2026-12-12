@@ -2110,7 +2110,7 @@ The system tracks its own evolution:
 
 | Version | Date | Author | Changes |
 |---|---|---|---|
-| 1.3.0 | 2026-12-06 | Recurrsive Team | Status corrected: §7 and §11.3 claimed 14 collectors, 19 specialists, multi-tenancy and counts that were not true; status now lives in docs/ROADMAP.md and §11.3 summarises what is built. The rest of this document is requirements, not status. |
+| 1.3.0 | 2026-12-06 | Recurrsive Team | Status corrected: §7 and §11.3 claimed 14 collectors, 19 specialists, multi-tenancy and counts that were not true; status now lives in docs/ROADMAP.md and §11.3 summarizes what is built. The rest of this document is requirements, not status. |
 | 1.2.0 | 2026-07-05 | Recurrsive Team | Updated to reflect v0.5.7: all synthetic/mock data removed from production code — SSO uses real SAML parsing, 9 collectors rewritten with real API clients (native fetch), GraphQL seed data removed, scheduling uses real cron parser, CLI simulation wired to server API. All docs aligned, 3,293 tests passing. |
 | 1.1.0 | 2026-07-04 | Recurrsive Team | Updated to reflect v0.5.6: added §11.3 current implementation stats (13 analyzers, 14 collectors, 19 specialists, 160+ endpoints across 37 route modules, 42 MCP tools, 28 CLI commands, 46 dashboard pages, 23 website pages), added EasyPanel and multi-tenant deployment options, added git URL analysis capability, clarified collector implementation status in §7 |
 | 1.0.0 | 2026-06-29 | Recurrsive Team | Initial comprehensive PRD |

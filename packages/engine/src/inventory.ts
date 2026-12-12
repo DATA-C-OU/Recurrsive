@@ -336,7 +336,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       try {
         // lstat: a symbolic link is never followed. A repository can commit one
         // pointing anywhere (/proc/self/environ, the server's data); reading it
-        // would analyse, store and send to a model what is outside the checkout.
+        // would analyze, store and send to a model what is outside the checkout.
         const st = await lstat(absPath);
         if (!st.isFile()) return;
         size = st.size;

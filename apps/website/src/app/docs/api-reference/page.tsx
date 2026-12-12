@@ -45,17 +45,17 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
         <p>
           A server keeps each project apart. Routes about a project take <code>?project=&lt;slug&gt;</code>; a server with one project
           reads it without, and a server with several answers <code>400 PROJECT_REQUIRED</code> naming them, so what a request reads
-          never changes because another project was analysed.
+          never changes because another project was analyzed.
         </p>
         <Table
           head={['Operation', 'What it does']}
           rows={[
-            [<code key="a">POST /api/v1/analyze</code>, <>Analyse <code>{'{ gitUrl, branch? }'}</code> or an allowed local <code>{'{ path }'}</code>; 202, then progress over WebSocket</>],
-            [<code key="b">GET /api/v1/analysis/status</code>, 'Phase, progress and errors of the project’s analysis; GET /api/v1/analysis/queue: what the workspace is analysing and what waits'],
+            [<code key="a">POST /api/v1/analyze</code>, <>Analyze <code>{'{ gitUrl, branch? }'}</code> or an allowed local <code>{'{ path }'}</code>; 202, then progress over WebSocket</>],
+            [<code key="b">GET /api/v1/analysis/status</code>, 'Phase, progress and errors of the project’s analysis; GET /api/v1/analysis/queue: what the workspace is analyzing and what waits'],
             [<code key="c">GET /api/v1/opportunities</code>, 'Ranked opportunities of the project’s latest analysis'],
             [<code key="d">PATCH /api/v1/opportunities/:id</code>, <>Record a decision: <code>{'{ status, reason?, false_positive? }'}</code> (a rejection says whether the finding was wrong here, which recalibrates the rule); invalid transitions get 409</>],
             [<code key="e">GET /api/v1/findings</code>, 'Findings with locations, evidence and confidence basis'],
-            [<code key="f">GET /api/v1/rules</code>, 'Rule catalogue with precision, basis, rationale, fix; PUT /api/v1/rules/:id enables or disables'],
+            [<code key="f">GET /api/v1/rules</code>, 'Rule catalog with precision, basis, rationale, fix; PUT /api/v1/rules/:id enables or disables'],
             [<code key="g">GET /api/v1/outcomes</code>, 'Verified fixes, progress, regressions and no-longer-detected, newest first'],
             [<code key="h">GET /api/v1/reports/:format</code>, 'Report of the project’s latest analysis: markdown, html, json or sarif'],
             [<code key="j">POST /api/v1/hooks/github</code>, <>GitHub push deliveries, verified by <code>X-Hub-Signature-256</code> with the secret an admin generates (<code>POST /api/v1/push-hook/secret</code>); a push to the branch a project tracks (its own, or the repository&apos;s default) re-analyses it</>],

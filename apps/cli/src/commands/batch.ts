@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/cli/commands/batch
  *
- * `recurrsive batch`: several projects analysed by the server, one after another.
+ * `recurrsive batch`: several projects analyzed by the server, one after another.
  *
  * Server endpoints:
  * - `POST /api/v1/batch/analyze`     — submit (analyst role)
@@ -79,12 +79,12 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export function registerBatchCommand(program: Command): void {
   const batch = program
     .command('batch')
-    .description('Several projects analysed by the server, one after another');
+    .description('Several projects analyzed by the server, one after another');
 
   // ── batch run ──────────────────────────────────────────────────────
   batch
     .command('run')
-    .description('Analyse several projects on the server, one after another')
+    .description('Analyze several projects on the server, one after another')
     .argument('<projects...>', 'Each a project on the server (slug or ID), a git URL, or a directory on the server under its RECURRSIVE_ALLOWED_PATHS')
     .option('--wait', 'Poll until the batch finishes')
     .option('--timeout <seconds>', 'Maximum time to wait with --wait', '600')

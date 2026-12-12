@@ -35,7 +35,7 @@ export default function SnapshotsPage() {
               <caption className="sr-only">One row per completed analysis, newest first</caption>
               <thead className="border-b border-white/10 text-xs text-text-secondary">
                 <tr>
-                  <th scope="col" className="px-4 py-3 font-medium">Analysed</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Analyzed</th>
                   <th scope="col" className="px-4 py-3 font-medium">Health</th>
                   <th scope="col" className="px-4 py-3 font-medium">Findings</th>
                   <th scope="col" className="px-4 py-3 font-medium">Open opportunities</th>

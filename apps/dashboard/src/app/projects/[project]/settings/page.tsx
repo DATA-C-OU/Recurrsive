@@ -65,7 +65,7 @@ function RepositoryAddress() {
       </div>
       <p className="mt-2 text-xs text-text-secondary">
         Accepted when it is the same repository: both addresses have the same branches at the same commits. Results, decisions and history are kept, and pushes to
-        the new address are analysed again. Another repository is a new project.
+        the new address are analyzed again. Another repository is a new project.
       </p>
       {moved && (
         <p role="status" className="mt-2 text-sm text-emerald-200">
@@ -150,7 +150,7 @@ export default function ProjectSettingsPage() {
           ))}
         </dl>
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Stat label="Last analysed" value={project.lastAnalysis ? formatDateTime(project.lastAnalysis) : 'Never'} />
+          <Stat label="Last analyzed" value={project.lastAnalysis ? formatDateTime(project.lastAnalysis) : 'Never'} />
           <Stat label="Health" value={project.healthScore ?? '—'} />
           <Stat label="Language" value={project.language ? humanize(project.language) : '—'} />
           <Stat label="Frameworks" value={project.frameworks?.length ? project.frameworks.join(', ') : '—'} />
@@ -160,7 +160,7 @@ export default function ProjectSettingsPage() {
 
       <Section
         title="Schedules"
-        description="Reports generated on a schedule, re-analysing the project first"
+        description="Reports generated on a schedule, re-analyzing the project first"
         actions={
           hasRole(user?.role, 'analyst') ? (
             <Link href={`/scheduling?project=${encodeURIComponent(project.slug)}`} className={buttonClass('secondary', 'sm')}>

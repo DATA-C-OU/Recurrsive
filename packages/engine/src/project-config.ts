@@ -18,7 +18,7 @@ export const PROJECT_CONFIG_FILES: readonly string[] = [
   'recurrsive.config.json',
 ];
 
-/** The most a configuration file is read: far above any real one, far below what would weigh on a server analysing someone's repository. */
+/** The most a configuration file is read: far above any real one, far below what would weigh on a server analyzing someone's repository. */
 const MAX_CONFIG_BYTES = 256 * 1024;
 
 /** The configuration file at a project's root (relative to it), or null when it has none. */

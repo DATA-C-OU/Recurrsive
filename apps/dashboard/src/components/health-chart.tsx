@@ -28,7 +28,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Over two days or more, one tick at the start of a day, at most `most` of
  * them, so no date is written twice; under two days, undefined (the chart's
- * own ticks, labelled by the time of day).
+ * own ticks, labeled by the time of day).
  */
 export function dayTicks(times: readonly number[], most = 6): number[] | undefined {
   if (times.length === 0) return undefined;

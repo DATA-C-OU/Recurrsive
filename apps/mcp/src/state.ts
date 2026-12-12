@@ -44,7 +44,7 @@ export interface AnalysisCache {
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
   brief?: ProjectBrief;
   /** ISO-8601 timestamp of when this cache was populated. */
-  /** The commit analysed, when the project is a git work tree. */
+  /** The commit analyzed, when the project is a git work tree. */
   commit?: string;
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
@@ -275,7 +275,7 @@ export class ServerState {
     };
   }
 
-  /** The gate's verdict for the analysed project as it stands: the one every surface gives. */
+  /** The gate's verdict for the analyzed project as it stands: the one every surface gives. */
   gateVerdict(): GateVerdict {
     const cache = this.getAnalysisCache();
     this.assertInitialized();
@@ -289,13 +289,13 @@ export class ServerState {
   /**
    * Whether an analysis of the project has completed in this session: what
    * every local tool and resource reads. A project that was opened and whose
-   * analysis failed is not one (it would read as analysed, and empty).
+   * analysis failed is not one (it would read as analyzed, and empty).
    */
   isInitialized(): boolean {
     return this.isOpen() && this.analysisCache !== null;
   }
 
-  /** Whether a project is open: its graph exists, analysed yet or not. */
+  /** Whether a project is open: its graph exists, analyzed yet or not. */
   private isOpen(): boolean {
     return this.graphClient !== null && this.projectPath !== null;
   }

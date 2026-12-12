@@ -99,7 +99,7 @@ export interface Outcome {
   at: string;
 }
 
-/** `GET /api/v1/rules` — the rule catalogue with enabled state. */
+/** `GET /api/v1/rules` — the rule catalog with enabled state. */
 export async function getRules(): Promise<Rule[]> {
   return (await apiFetchPage<Rule>('/api/v1/rules')).data;
 }

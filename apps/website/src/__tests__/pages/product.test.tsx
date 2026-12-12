@@ -9,7 +9,7 @@ describe('Product page', () => {
     for (const part of ['Problem and evidence', 'Confidence and its basis', 'Effort with its formula', 'Impact, or what is missing', 'Validation plan']) {
       expect(screen.getByRole('heading', { name: part })).toBeInTheDocument();
     }
-    for (const step of ['Decide', 'Change', 'Re-analyse', 'Verify']) {
+    for (const step of ['Decide', 'Change', 'Re-analyze', 'Verify']) {
       expect(screen.getByRole('heading', { name: step })).toBeInTheDocument();
     }
   });

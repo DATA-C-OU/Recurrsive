@@ -8,7 +8,7 @@ import { codeContext, importedNames, ShownLines, type CodeContext } from '../con
 let repo = '';
 let context: CodeContext;
 
-/** A small repository, analysed by the real fact extractor. */
+/** A small repository, analyzed by the real fact extractor. */
 const FILES: Record<string, string> = {
   'package.json': JSON.stringify({ name: 'shop', version: '1.0.0', scripts: { types: 'gen-types > src/types.ts' }, dependencies: { 'csv-kit': '^1.0.0' } }, null, 2),
   'src/db.ts': [

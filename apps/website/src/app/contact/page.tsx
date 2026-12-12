@@ -13,7 +13,7 @@ const channels = [
   {
     icon: MessageCircle,
     title: 'Ask a question',
-    description: 'Search existing issues first; if nothing matches, open one labelled as a question.',
+    description: 'Search existing issues first; if nothing matches, open one labeled as a question.',
     href: `${REPO}/issues`,
     cta: 'Browse issues',
   },

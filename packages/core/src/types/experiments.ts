@@ -12,7 +12,7 @@ export const ExperimentStatusSchema = z.enum([
   'ready',
   'running',
   'completed',
-  'cancelled',
+  'canceled',
   'failed',
 ]);
 

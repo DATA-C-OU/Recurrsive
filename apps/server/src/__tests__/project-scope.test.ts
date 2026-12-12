@@ -180,15 +180,15 @@ describe('several projects on one server', () => {
     // every row has 8 cells once quoted commas are respected
     for (const row of rows.slice(1)) expect(row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.filter((c) => c !== '').length).toBe(8);
 
-    // what was exported does not change when the project is analysed again
+    // what was exported does not change when the project is analyzed again
     await analyze(dirA);
     expect((await get(record.download_url)).body).toBe(download.body);
 
     const history = (await get('/api/v1/export/history')).json().data as Array<{ export_id: string }>;
     expect(history.map((h) => h.export_id)).toContain(record.export_id);
 
-    // nothing to export from a project that was never analysed
-    const empty = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analysed', repository: join(tmpdir(), 'never-analysed') } });
+    // nothing to export from a project that was never analyzed
+    const empty = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analyzed', repository: join(tmpdir(), 'never-analyzed') } });
     const none = await app.inject({ method: 'POST', url: `/api/v1/export?project=${empty.json().data.id}`, headers: auth, payload: { format: 'json', scope: 'all' } });
     expect(none.statusCode).toBe(404);
     expect(none.json().code).toBe('NO_ANALYSIS');
@@ -302,7 +302,7 @@ describe('several projects on one server', () => {
     const moved = await app.inject({ method: 'PUT', url: `/api/v1/projects/${A.id}`, headers: auth, payload: { repository: join(tmpdir(), 'elsewhere') } });
     expect(moved.json().code).toBe('REPOSITORY_ANALYSED');
     // Editing a project never makes it a second project of a repository that is one already
-    const fresh = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'not yet analysed', repository: join(tmpdir(), 'not-yet-analysed') } });
+    const fresh = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'not yet analyzed', repository: join(tmpdir(), 'not-yet-analyzed') } });
     expect(fresh.statusCode, fresh.body).toBe(201);
     const same = await app.inject({ method: 'PUT', url: `/api/v1/projects/${fresh.json().data.id}`, headers: auth, payload: { repository: dirA } });
     expect(same.statusCode, same.body).toBe(409);

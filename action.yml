@@ -1,5 +1,5 @@
 name: Recurrsive
-description: Analyse the repository with Recurrsive, write a SARIF report, and optionally fail the job when its gate fails.
+description: Analyze the repository with Recurrsive, write a SARIF report, and optionally fail the job when its gate fails.
 author: Recurrsive
 branding:
   icon: activity
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   path:
-    description: Directory to analyse, relative to the workspace.
+    description: Directory to analyze, relative to the workspace.
     default: '.'
   gate:
     description: >-
@@ -50,7 +50,7 @@ runs:
         pnpm install --frozen-lockfile --filter "@recurrsive/cli..."
         pnpm --filter "@recurrsive/cli..." run build
 
-    - name: Analyse
+    - name: Analyze
       id: analyze
       shell: bash
       env:

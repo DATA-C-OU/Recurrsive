@@ -41,7 +41,7 @@ export function errorMessage(err: unknown): string {
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** JSON-serialised request body. */
+  /** JSON-serialized request body. */
   body?: unknown;
   signal?: AbortSignal;
   /**

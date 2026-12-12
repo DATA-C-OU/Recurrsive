@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 /**
  * Whether a CSS media query matches, kept current as the window changes.
  * False on the server and before the first paint, so a page renders its
- * wide layout first; write the query for the case that changes behaviour.
+ * wide layout first; write the query for the case that changes behavior.
  */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

@@ -29,7 +29,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   /**
    * POST /api/v1/analyze
    *
-   * Analyse a git URL (cloned with the host's stored token when it has one)
+   * Analyze a git URL (cloned with the host's stored token when it has one)
    * or an allowed local path. Answers 202 once the analysis has started, with
    * the project it belongs to; progress comes over WebSocket and
    * GET /api/v1/analysis/status?project=<id>. One analysis runs at a time: a
@@ -40,7 +40,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   app.post<{ Body: AnalyzeBody }>('/api/v1/analyze', {
     preHandler: [authMiddleware],
     schema: {
-      // Unknown fields are refused, not ignored: a misspelt option (includeReasoning) must not silently do nothing
+      // Unknown fields are refused, not ignored: a misspelled option (includeReasoning) must not silently do nothing
       body: {
         type: 'object', additionalProperties: false,
         properties: {

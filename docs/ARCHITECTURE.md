@@ -84,7 +84,7 @@ is `generated`, whatever its name.
   examples), CI workflows (with script expansion and action pinning),
   Dockerfiles, migrations and OpenAPI documents.
 - `history.ts`: one `git log` over the year before HEAD's own commit time (so
-  the same commit gives the same history; the analysed directory's own commits
+  the same commit gives the same history; the analyzed directory's own commits
   and paths when it is part of a larger repository; at most 3,000 commits, merges left
   out, exact renames followed, a shallow clone's boundary skipped): each file's
   commits, authors (counted, never named or kept) and when it was added, and
@@ -349,10 +349,10 @@ One primitive answers "may this project be said to pass?" on every surface:
   the category's, then the project's). They are a project's, kept in its
   repository under `gate` in its configuration (`.recurrsive/config.json` or
   `.yaml`), validated by `GateRulesSchema` (`core/src/types/gate.ts`): a key
-  it does not know is an error, since a misspelt rule would gate nothing.
+  it does not know is an error, since a misspelled rule would gate nothing.
 - `analyzeProject()` returns the rules in force (`run.gate`), reading the
   file at the project's root (`gateRulesOf`), so an analysis of a clone on
-  the server is judged by the rules of the analysed commit. The CLI passes
+  the server is judged by the rules of the analyzed commit. The CLI passes
   the configuration it loaded (it searches upward, and takes `--fail-on` as
   the project's threshold for one run).
 - Three things fail it, each said apart in `reasons`: open opportunities at
@@ -448,13 +448,13 @@ where the harm cannot happen was "confirmed": a false alarm to whoever has to
 act on it.
 
 This is measured, not asserted (`scripts/reasoning-eval.mjs`,
-`evaluation/reasoning/`): the findings the rules made at the 88 labelled
+`evaluation/reasoning/`): the findings the rules made at the 88 labeled
 locations of the precision corpus are frozen (from the rules as they are where
 they still flag the location, else from the rule version that did, so the
 false alarms the rules have since stopped raising are still there to be
 caught), read by the model exactly as an analysis has them read, and each
 verdict compared with the label a person gave. On 2026-12-08 (`claude-opus-5-5`;
-63 locations labelled true or false had code to read):
+63 locations labeled true or false had code to read):
 
 | | Real problems (37) | False alarms (26) | Debatable (22) |
 | --- | --- | --- | --- |
@@ -468,11 +468,11 @@ model was shown contradicts the rule: it still confirmed 12 of 26 false
 alarms. Those are the ones whose falseness is not in the code at the location:
 seven are two version ranges that resolve to one version (the old drift rule's
 defect, since fixed in the rule), two are packages a library loads as a peer,
-one a migration applied long ago; the other two are judgements on code (a
+one a migration applied long ago; the other two are judgments on code (a
 flat chain of tests counted as complex, a traversal whose reads gain nothing
 from running together). The first ten are the rules' work, done with facts
 about the whole project, and the reason today's rules flag 2 false alarms
-among the corpus's 41 true or false locations they still flag. Three labelled
+among the corpus's 41 true or false locations they still flag. Three labeled
 locations have no line to read (a missing file) and get no verdict.
 
 Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
@@ -541,7 +541,7 @@ verdict the holder answers.
 
 The judge is a rule, not a model. A citation names a line that was shown
 (`path:line`) and words copied from it, checked mechanically; an objection
-without one does not count, a defence without one counts as conceding (each
+without one does not count, a defense without one counts as conceding (each
 after one more try, told why). A conceded challenge changes the verdict; two
 grounded readings that still disagree when nothing new can be shown leave it
 "unclear" (disputed) with both arguments; an exchange that fails leaves the
@@ -553,7 +553,7 @@ first reading, once the code it read changes. No number, rank or severity is
 touched. Measured with the real model (2026-12-08, `docs/ROADMAP.md`): on
 chatbot-ui all 7 "unclear" readings were settled, each right against the code
 and the same in a second run; on WeRhythm 16 verdicts were upheld. On the
-labelled corpus the debate settled every "unclear": the 5 there were before
+labeled corpus the debate settled every "unclear": the 5 there were before
 the verdict's meaning changed (4 to the label, 1 against it) and the 1 left
 after (to the label). Debating
 every verdict instead of the ones chosen was tried (`--debate-all`): 57 more
@@ -578,7 +578,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
   a strict CSP.
 - **Access**: deny by default. Every route gets an access check from its path
   and method (`middleware/access.ts`): public, viewer, analyst or admin. The
-  route catalogue drives both enforcement and the generated OpenAPI document
+  route catalog drives both enforcement and the generated OpenAPI document
   (`routes/openapi.ts`).
 - **Sessions**: JWTs carry a server-side session ID with an absolute lifetime.
   Sessions are revoked on logout, password change, role change (an admin's or
@@ -652,7 +652,7 @@ EasyPanel template. See [DEPLOYMENT.md](DEPLOYMENT.md).
 ## Tests
 
 `pnpm turbo run build typecheck lint test` runs everything; CI runs it with a
-PostgreSQL service. The tests exercise real behaviour: the engine on a fixture
+PostgreSQL service. The tests exercise real behavior: the engine on a fixture
 application, the server end to end (analyze, decide, fix, re-analyze, outcome
 validated), graph queries on SQLite, the store on both backends, SARIF against
 the OASIS schema, and webhooks with only the network boundary replaced.

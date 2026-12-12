@@ -3,7 +3,7 @@
  *
  * Effective server configuration. Every value returned is the one the
  * server actually uses; the only writable settings are those that change
- * behaviour:
+ * behavior:
  *
  * - GET   /api/v1/config  — effective configuration (viewer)
  * - PATCH /api/v1/config  — analysis defaults (admin):

@@ -1,6 +1,6 @@
 /**
  * The workspace's pages speak for the workspace, not for a project chosen
- * behind the person's back: the home shows what is being analysed (named)
+ * behind the person's back: the home shows what is being analyzed (named)
  * from the queue, never one project's "last analysis failed"; the API
  * server's status is in Workspace settings, not on a project's Health page.
  * Only fetch (the network) is replaced.
@@ -41,7 +41,7 @@ describe('the workspace home', () => {
   it('names the analysis that runs, from the queue, and asks no project for its status', async () => {
     serve({ '/api/v1/analysis/queue': { data: { running: { projectId: 'p2', name: 'Caime', trigger: 'push' }, queued: 1 } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/Analysing Caime \(1 more queued\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Analyzing Caime \(1 more queued\)/)).toBeInTheDocument();
     expect(urls.some((u) => u.startsWith('/api/v1/analysis/status'))).toBe(false);
     expect(screen.queryByText(/Last analysis failed/)).not.toBeInTheDocument();
   });
@@ -51,7 +51,7 @@ describe('the workspace home', () => {
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     await screen.findByRole('link', { name: `Open ${OTHER.name}` });
     await waitFor(() => expect(urls).toContain('/api/v1/analysis/queue'));
-    expect(screen.queryByText(/Analysing|Last analysis failed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Analyzing|Last analysis failed/)).not.toBeInTheDocument();
   });
 });
 

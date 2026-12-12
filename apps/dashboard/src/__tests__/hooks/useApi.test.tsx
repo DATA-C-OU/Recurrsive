@@ -149,7 +149,7 @@ describe('DataView', () => {
   it('treats 404 NO_ANALYSIS as no analysis yet', async () => {
     const err = new ApiError(404, 'No analysis yet. Run POST /api/v1/analyze first.', '/x', 'NO_ANALYSIS');
     render(<View fn={() => Promise.reject(err)} />);
-    expect(await screen.findByText('Not analysed yet')).toBeInTheDocument();
+    expect(await screen.findByText('Not analyzed yet')).toBeInTheDocument();
   });
 
   it('shows a 503 as an error, not as an empty state', async () => {

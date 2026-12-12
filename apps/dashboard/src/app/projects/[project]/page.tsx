@@ -3,7 +3,7 @@
 /**
  * A project's Overview: its latest successful analysis at a glance, a newer
  * failed run and why, whether it passes its gate, and Analyze. Every number comes
- * from the API; a project never analysed says how to start.
+ * from the API; a project never analyzed says how to start.
  */
 
 import Link from 'next/link';
@@ -237,7 +237,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
       {/* Which code this speaks for, what it found, and whether the project passes: before anything else */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text-secondary" data-testid="analysis-strip">
         <span>
-          Analysed {formatDateTime(lastRun.startedAt)}
+          Analyzed {formatDateTime(lastRun.startedAt)}
           {lastRun.commit && (
             <>
               {' '}at{' '}
@@ -439,7 +439,7 @@ export default function OverviewPage() {
         empty={
           <EmptyState
             icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
-            title="Not analysed yet"
+            title="Not analyzed yet"
             description={canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'}
           />
         }

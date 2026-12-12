@@ -16,7 +16,7 @@ every request a project page makes names it.
 
 | Level | Pages |
 | --- | --- |
-| Workspace | Projects (home, `/`), Batch, Schedules, Rules, Policies, Workspace settings (analysis, repository access, re-analyse on push, every API key, deployment, API server) |
+| Workspace | Projects (home, `/`), Batch, Schedules, Rules, Policies, Workspace settings (analysis, repository access, re-analyze on push, every API key, deployment, API server) |
 | Integrations | Webhooks, Notifications (Slack) |
 | People (admin) | Users and invites, SSO, Audit trail |
 | Your account (avatar menu) | Password, sessions, your API keys |
@@ -27,7 +27,7 @@ Opportunities show the engine's model as stated: impact as a quantified range
 with its formula and assumptions, or "Impact not quantified" with the data
 that would be needed; effort in hours with the effort assumption; confidence
 with its basis; the validation plan; and, when the server has one, an
-explanation written by a language model, labelled with the model's name.
+explanation written by a language model, labeled with the model's name.
 
 ## Authentication
 

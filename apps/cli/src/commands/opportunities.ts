@@ -240,10 +240,10 @@ function printExplanation(opp: Opportunity): void {
 }
 
 /**
- * Format a status string with colour.
+ * Format a status string with color.
  *
  * @param status - Opportunity status.
- * @returns Coloured status string.
+ * @returns Colored status string.
  */
 function formatStatus(status: OpportunityStatus): string {
   switch (status) {

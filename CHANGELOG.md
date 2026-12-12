@@ -119,6 +119,9 @@ they remain in the git history.
   coverage): what it found counts, what it did not find was not checked, the
   gate notes it, and its opportunities are never closed as no longer
   detected by its silence.
+- One spelling, US English, as the commands and the API already are:
+  "analyzed", "organization", "catalog". A push delivery's result is
+  `analyzed`. A test keeps it so.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

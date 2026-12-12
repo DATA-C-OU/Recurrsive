@@ -48,7 +48,7 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Section title="New batch" description={`Analyse up to ${MAX_PROJECTS} projects one after another.`}>
+    <Section title="New batch" description={`Analyze up to ${MAX_PROJECTS} projects one after another.`}>
       <form onSubmit={submit} className="space-y-4">
         {!projects && Boolean(projectsError) && <ErrorState error={projectsError} onRetry={reloadProjects} title="Could not load the projects" />}
         {projects && projects.length > 0 && (
@@ -116,7 +116,7 @@ export default function BatchPage() {
   const history = useLiveApi(() => getBatchHistory(), []);
 
   return (
-    <Page title="Batch analysis" subtitle="Analyse several projects in one run">
+    <Page title="Batch analysis" subtitle="Analyze several projects in one run">
       {hasRole(user?.role, "analyst") && <NewBatchForm onCreated={history.reload} />}
       <DataView
         state={history}

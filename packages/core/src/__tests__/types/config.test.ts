@@ -59,7 +59,7 @@ describe('RecurrsiveConfigSchema', () => {
     expect(RecurrsiveConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', warn_on: 'medium', categories: {}, rules: {} });
   });
 
-  it('the lookup of known vulnerabilities is asked for, never assumed, and a misspelt key is refused', () => {
+  it('the lookup of known vulnerabilities is asked for, never assumed, and a misspelled key is refused', () => {
     expect(RecurrsiveConfigSchema.parse(minimalConfig).vulnerabilities).toBeUndefined();
     expect(RecurrsiveConfigSchema.parse({ vulnerabilities: {} }).vulnerabilities).toEqual({ lookup: false });
     expect(RecurrsiveConfigSchema.parse({ vulnerabilities: { lookup: true } }).vulnerabilities).toEqual({ lookup: true });

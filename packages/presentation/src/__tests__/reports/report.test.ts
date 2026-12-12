@@ -103,7 +103,7 @@ describe('the report of an analysis', () => {
       report.health.formula,
       'Closed, not listed: 1 validated, 1 rejected.',
       `Open opportunities (${report.opportunities.open.length})`,
-      'https://example.test/sample-app.git · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z',
+      'https://example.test/sample-app.git · branch main · commit 0123456789 · analyzed 2026-12-08T05:30:00.000Z',
       ...report.opportunities.open.flatMap((o) => [priorityLine(o), ...problemStatements(o.problem), o.recommendation]),
     ];
     for (const s of sentences) {
@@ -284,7 +284,7 @@ describe('a debated verdict in the report', () => {
         lookups: [{ kind: 'mentions' as const, term: 'CsvLoader' }, { kind: 'definition' as const, term: 'load' }],
         evidence: ['"CsvLoader" at src/csv.ts:1', 'Definition of load (declaration) at src/csv.ts:2'],
         challenge: { stands: false, verdict: 'likely_false_positive' as const, reason: 'src/csv.ts uses the loader that needs it.', cites: [{ at: 'src/csv.ts:1', quote: "import { CsvLoader } from 'loaders/csv'" }] },
-        defence: { concedes: true, reason: 'The import settles it.', cites: [] },
+        defense: { concedes: true, reason: 'The import settles it.', cites: [] },
       },
     ],
     model: 'claude-opus-5-5', generated_at: '2026-12-08T00:00:00.000Z', input_hash: 'h',

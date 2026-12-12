@@ -1,6 +1,6 @@
 /**
  * First run: with no project yet, the workspace's home (Projects) lets an
- * analyst analyse a repository there; when the run completes, its project
+ * analyst analyze a repository there; when the run completes, its project
  * opens. Only fetch (the network) is replaced; the page, providers and API
  * client are the real ones.
  */
@@ -18,12 +18,12 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loadin
 
 
 describe('Projects on first run', () => {
-  let analysed = false;
+  let analyzed = false;
   let statusCalls = 0;
 
   beforeEach(() => {
     localStorage.clear();
-    analysed = false;
+    analyzed = false;
     statusCalls = 0;
     auth.user = { userId: 'u1', username: 'ana', role: 'analyst' };
     fetchMock.mockReset();
@@ -34,8 +34,8 @@ describe('Projects on first run', () => {
       }
       if (u.startsWith('/api/v1/analysis/status')) {
         statusCalls++;
-        const finished = analysed && statusCalls > 2;
-        return Promise.resolve(jsonResponse({ data: { phase: finished ? 'complete' : analysed ? 'analyzing' : 'idle', progress: finished ? 100 : 50, message: finished ? 'Analysis complete' : 'Analysing…', startedAt: null, completedAt: null, error: null, project_id: analysed ? 'p1' : null, running: finished || !analysed ? null : { projectId: 'p1', name: 'repo', trigger: 'manual' }, queued: 0 } }));
+        const finished = analyzed && statusCalls > 2;
+        return Promise.resolve(jsonResponse({ data: { phase: finished ? 'complete' : analyzed ? 'analyzing' : 'idle', progress: finished ? 100 : 50, message: finished ? 'Analysis complete' : 'Analyzing…', startedAt: null, completedAt: null, error: null, project_id: analyzed ? 'p1' : null, running: finished || !analyzed ? null : { projectId: 'p1', name: 'repo', trigger: 'manual' }, queued: 0 } }));
       }
       if (u.startsWith('/api/v1/analysis/history')) return Promise.resolve(jsonResponse({ data: [], total: 0 }));
       if (u.startsWith('/api/v1/projects')) return Promise.resolve(jsonResponse({ data: [], total: 0 }));
@@ -47,7 +47,7 @@ describe('Projects on first run', () => {
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     const input = await screen.findByLabelText('Git URL');
     fireEvent.change(input, { target: { value: 'https://github.com/org/repo' } });
-    analysed = true;
+    analyzed = true;
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
 
     await waitFor(() => {

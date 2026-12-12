@@ -138,7 +138,7 @@ export function applySuppressions(findings: Finding[], suppressions: Suppression
   const valid: SuppressionFact[] = [];
   for (const s of suppressions) {
     const unknown = s.rules.filter((r) => r !== '*' && !knownRules.has(r));
-    if (unknown.length > 0) invalid.push({ loc: s.loc, text: s.rules.join(','), problem: `No rule ${unknown.join(', ')}; see the rule catalogue for rule IDs.` });
+    if (unknown.length > 0) invalid.push({ loc: s.loc, text: s.rules.join(','), problem: `No rule ${unknown.join(', ')}; see the rule catalog for rule IDs.` });
     else valid.push(s);
   }
   const matchers = valid.map((s) => ({ s, path: s.scope.kind === 'path' ? ignore().add(s.scope.pattern) : null }));
