@@ -22,7 +22,7 @@ export function LoadingState({ label = 'Loading…', compact = false }: { label?
       aria-live="polite"
       className={`flex items-center justify-center gap-3 text-sm text-text-secondary ${compact ? 'py-6' : 'py-16'}`}
     >
-      <Loader2 className="h-5 w-5 animate-spin text-accent-cyan" aria-hidden="true" />
+      <Loader2 className="h-5 w-5 animate-spin text-accent-purple" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -56,17 +56,17 @@ export function ErrorState({
   const failure = failureOf(error);
   const status = error instanceof ApiError && error.status > 0 ? error.status : undefined;
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/[0.08] px-4 py-3">
-      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" aria-hidden="true" />
+    <div role="alert" className="flex items-start gap-3 rounded-xl border border-state-danger/30 bg-state-danger/10 px-4 py-3">
+      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-state-danger" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-red-200">{title && failure.retry ? title : failure.title}</p>
-        {failure.hint && <p className="mt-0.5 text-sm text-red-200/90">{failure.hint}</p>}
-        <p className="mt-0.5 break-words text-sm text-red-200/80">
+        <p className="text-sm font-semibold text-state-danger">{title && failure.retry ? title : failure.title}</p>
+        {failure.hint && <p className="mt-0.5 text-sm text-state-danger/90">{failure.hint}</p>}
+        <p className="mt-0.5 break-words text-sm text-state-danger/80">
           {errorMessage(error)}
-          {status !== undefined && <span className="ml-1.5 text-xs text-red-200/70">(HTTP {status})</span>}
+          {status !== undefined && <span className="ml-1.5 text-xs text-state-danger/70">(HTTP {status})</span>}
         </p>
         {failure.signIn && (
-          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-red-100 underline">
+          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-accent-purple underline">
             Sign in
           </Link>
         )}
@@ -75,7 +75,7 @@ export function ErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/20"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-state-danger hover:bg-red-500/20"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Retry
@@ -126,7 +126,7 @@ export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
       action={
         <Link
           href={href()}
-          className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/30 bg-accent-blue/10 px-4 py-2 text-sm font-medium text-blue-200 hover:bg-accent-blue/20"
+          className="inline-flex items-center gap-2 rounded-xl border border-accent-purple/30 bg-accent-purple/10 px-4 py-2 text-sm font-medium text-accent-purple hover:bg-accent-purple/20"
         >
           Go to the Overview
         </Link>
