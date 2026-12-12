@@ -303,7 +303,12 @@ export interface DangerousCallFact {
   loc: FactLocation;
 }
 
-export type ErrorHandlingKind = 'empty_catch' | 'catch_ignores_error';
+/**
+ * `silent_wait`: a wait or a retry bounded by a count of tries, that sleeps
+ * between them and can stop early, after which nothing says that it ran out:
+ * the code goes on as if what it waited for had happened.
+ */
+export type ErrorHandlingKind = 'empty_catch' | 'catch_ignores_error' | 'silent_wait';
 
 export interface ErrorHandlingFact {
   kind: ErrorHandlingKind;

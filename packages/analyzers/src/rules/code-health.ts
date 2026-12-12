@@ -43,6 +43,21 @@ export const reliabilityRules: Rule[] = [
     ),
   },
   {
+    id: 'reliability.silent-wait',
+    title: 'Waits and retries that give up without saying so',
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.8,
+    basis: 'AST: a for/while loop bounded by a count of tries (`i < 100`, `attempt <= max`) that sleeps between them (setTimeout, sleep, delay) and can stop early (a condition beside the count, or a break or return), where nothing says that it ran out: no throw on a condition of the count inside, and the statement after it neither throws, returns a result, nor asserts. In product code and in tests',
+    rationale: 'When the count runs out the code goes on as if what it waited for had happened: a retry that gave up reads as a success, and a test that waited too little under load passes or fails by luck, far from the cause.',
+    fix: 'Wait by a deadline and, when it passes, say so: throw (or fail the test) naming what was waited for. One helper for every wait keeps the deadline and the message in one place.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => perFile(
+      facts.errorHandling.filter((e) => e.kind === 'silent_wait' && (ix.isProduct(e.loc.file) || ix.role(e.loc.file) === 'test')),
+      (file, l) => `${plural(l.length, 'wait')} in ${file} ${l.length === 1 ? 'gives' : 'give'} up without saying so${l[0]?.enclosingSymbol ? ` (e.g. in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
+    ),
+  },
+  {
     id: 'reliability.defect-prone-file',
     needs: ['git.history'],
     title: 'Files that keep needing fixes',
