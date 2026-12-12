@@ -96,6 +96,31 @@ function violationsIn(sf: ts.SourceFile): Violation[] {
 
 const parse = (file: string, code: string) => ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
 
+/** The statuses a proxy in front of the server answers with its own page, whatever the server's reply said. */
+const PROXY_STATUSES = new Set([502, 504]);
+
+/**
+ * Every place a reply's status is set to one a proxy owns: `.status(502)`,
+ * `.code(504)`, an error built with it as its first argument
+ * (`new HttpError(502, …)`), or a `statusCode: 502` property. Comparing an
+ * answer the server received with one (`res.status === 502`) is not setting it.
+ */
+function proxyStatusesIn(sf: ts.SourceFile): Violation[] {
+  const out: Violation[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isNumericLiteral(node) && PROXY_STATUSES.has(Number(node.text))) {
+      const parent = node.parent;
+      const setsStatus = (ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && ['status', 'code'].includes(parent.expression.name.text))
+        || ((ts.isNewExpression(parent) || ts.isCallExpression(parent)) && parent.arguments?.[0] === node && /Error$/.test(parent.expression.getText()))
+        || (ts.isPropertyAssignment(parent) && ['statusCode', 'status'].includes(parent.name.getText()));
+      if (setsStatus) out.push({ file: relative(SRC, sf.fileName), line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: parent.getText().replace(/\s+/g, ' ').slice(0, 160) });
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return out;
+}
+
 describe('a 500 on a real Fastify instance', () => {
   it('answers what failed and the request id, and logs the detail with the credentials in its address redacted', async () => {
     const app = Fastify({ logger: false });
@@ -154,5 +179,24 @@ describe('server errors in replies', () => {
     expect(leaks('try { x(); } catch (err) { if (err instanceof ConfigError) return reply.status(503).send({ message: err.message }); throw err; }')).toBe(0);
     expect(leaks('try { x(); } catch (err) { return reply.status(400).send({ message: err.message }); }')).toBe(0);
     expect(leaks('try { x(); } catch (err) { return sendInternalError(request, reply, err, "Failed to x"); }')).toBe(0);
+  });
+});
+
+describe('statuses a proxy owns', () => {
+  // In production a proxy (Cloudflare) answered the server's 502 with "error code: 502": what the server said was lost
+  it('no reply is given a 502 or 504: what a person must read is said with a status the proxies pass on (a failed clone or tracker call is a 422)', () => {
+    expect(sources(SRC).flatMap((f) => proxyStatusesIn(parse(f, readFileSync(f, 'utf8'))))).toEqual([]);
+  });
+
+  it('the guard finds each way a status is set, and leaves a status that was received alone', () => {
+    const found = (code: string): number => proxyStatusesIn(parse(join(SRC, 'probe.ts'), code)).length;
+    expect(found('reply.status(502).send({ message: "x" });')).toBe(1);
+    expect(found('reply.code(504).send({});')).toBe(1);
+    expect(found('throw new HttpError(502, "the tracker refused");')).toBe(1);
+    expect(found('throw new IssueTrackingError(504, "x", "TRACKER_UNREACHABLE");')).toBe(1);
+    expect(found('return { statusCode: 502, message: "x" };')).toBe(1);
+    expect(found('if (res.status === 502 || res.status === 504) retry();')).toBe(0);
+    expect(found('const transient = [502, 503, 504].includes(status);')).toBe(0);
+    expect(found('reply.status(422).send({ code: "TRACKER_REFUSED" });')).toBe(0);
   });
 });

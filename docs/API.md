@@ -274,8 +274,9 @@ repositories; `api_url` only for an Enterprise API not at
 `https://<host>/api/v3`); `DELETE` removes it.
 `PUT /api/v1/connections/issues/projects/:project` with `{ enabled }` turns a
 project on or off. Turning it on first reads the repository (its visibility)
-and its issues with the token (a refusal is a `502` naming what the token
-lacks, no token a `409`),
+and its issues with the token: what the tracker refuses is a `422`
+`TRACKER_REFUSED` naming what the token lacks, a tracker that cannot be
+reached a `422` `TRACKER_UNREACHABLE`, no token a `409` `NO_TOKEN`,
 then brings the tracker to the record and answers how many issues it
 `changed`, or the `error` that stopped it. From then on one rule keeps each
 issue to its opportunity: accepted or in progress, the issue is opened (once)

@@ -88,9 +88,17 @@ export function issueJson(link: IssueLink): { number: number; url: string; state
   return { number: link.number, url: link.url, state: link.state, updated_at: link.updatedAt };
 }
 
-/** A refusal with what to do about it, said to the person who asked. */
+/** Why tracking could not do what was asked, for the reply's `code`. */
+export type IssueTrackingRefusal = 'NOT_A_GITHUB_REPOSITORY' | 'NO_TOKEN' | 'TOKEN_UNREADABLE' | 'TRACKER_REFUSED' | 'TRACKER_UNREACHABLE';
+
+/**
+ * A refusal with what to do about it, said to the person who asked. What the
+ * tracker refused, or a tracker that cannot be reached, is a 422 like a clone
+ * that fails: never a 502 or 504, which the proxies in front of a server
+ * treat as their own and answer with their own page.
+ */
 export class IssueTrackingError extends Error {
-  constructor(readonly statusCode: number, message: string) {
+  constructor(readonly statusCode: 400 | 409 | 422, message: string, readonly code: IssueTrackingRefusal) {
     super(message);
     this.name = 'IssueTrackingError';
   }
@@ -136,7 +144,7 @@ async function tokenFor(host: string): Promise<{ token: string; apiUrl: string }
   try {
     return { token: decryptSecret(stored.token), apiUrl: stored.apiUrl ?? defaultApiUrl(host) };
   } catch {
-    throw new IssueTrackingError(409, `The token for ${host} cannot be read with this server's SECRETS_ENCRYPTION_KEY (it changed since the token was saved): save it again.`);
+    throw new IssueTrackingError(409, `The token for ${host} cannot be read with this server's SECRETS_ENCRYPTION_KEY (it changed since the token was saved): save it again.`, 'TOKEN_UNREADABLE');
   }
 }
 
@@ -144,7 +152,7 @@ async function tokenFor(host: string): Promise<{ token: string; apiUrl: string }
 
 async function call(repo: IssueRepository, method: string, path: string, body?: unknown): Promise<unknown> {
   const access = await tokenFor(repo.host);
-  if (!access) throw new IssueTrackingError(409, `No token for ${repo.host}: an admin saves one in the dashboard under Integrations, Issue tracking.`);
+  if (!access) throw new IssueTrackingError(409, `No token for ${repo.host}: an admin saves one in the dashboard under Integrations, Issue tracking.`, 'NO_TOKEN');
   const res = await safeFetch(`${access.apiUrl}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}${path}`, {
     method,
     headers: {
@@ -156,6 +164,9 @@ async function call(repo: IssueRepository, method: string, path: string, body?: 
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(15_000),
+  }).catch((err: unknown) => {
+    // Refused by the outbound guard, a name that does not resolve, a timeout: said as what it is
+    throw new IssueTrackingError(422, `${repo.host}'s API (${access.apiUrl}) could not be reached: ${err instanceof Error ? err.message : String(err)}.`, 'TRACKER_UNREACHABLE');
   });
   const text = await res.text();
   if (!res.ok) {
@@ -170,7 +181,7 @@ async function call(repo: IssueRepository, method: string, path: string, body?: 
     const why = res.status === 401 ? 'the token was refused (expired or revoked?)'
       : res.status === 403 || res.status === 404 ? `the token cannot reach ${repo.owner}/${repo.name}'s issues (it needs Issues: read and write on that repository)`
         : `HTTP ${res.status}`;
-    throw new IssueTrackingError(502, `${repo.host} answered ${res.status}: ${why}${said ? ` (${said})` : ''}.`);
+    throw new IssueTrackingError(422, `${repo.host} answered ${res.status}: ${why}${said ? ` (${said})` : ''}.`, 'TRACKER_REFUSED');
   }
   return text ? JSON.parse(text) : null;
 }
@@ -201,7 +212,7 @@ async function isPublic(repo: IssueRepository): Promise<boolean> {
 /** Turn tracking on for a project: its repository must be on a GitHub host with a token that can read it and its issues. */
 export async function enableTracking(project: ProjectRecord, by: string): Promise<IssueTracking> {
   const repository = issueRepositoryOf(project.repository);
-  if (!repository) throw new IssueTrackingError(400, `${project.name} is not a repository on a GitHub host (its address is ${project.repository}): only GitHub and GitHub Enterprise issues are supported.`);
+  if (!repository) throw new IssueTrackingError(400, `${project.name} is not a repository on a GitHub host (its address is ${project.repository}): only GitHub and GitHub Enterprise issues are supported.`, 'NOT_A_GITHUB_REPOSITORY');
   // The calls that need what tracking needs: reading the repository (its visibility) and its issues with the token
   const visible = await isPublic(repository);
   await call(repository, 'GET', '/issues?per_page=1&state=all');
@@ -349,7 +360,7 @@ async function openIssue(project: ProjectRecord, repo: IssueRepository, opportun
   const created = await call(repo, 'POST', '/issues', { title: opportunity.title, body: issueBody(project, repo, opportunity, commit) });
   const number = created && typeof created === 'object' && 'number' in created && typeof created.number === 'number' ? created.number : null;
   const url = created && typeof created === 'object' && 'html_url' in created && typeof created.html_url === 'string' ? created.html_url : null;
-  if (number === null || url === null) throw new IssueTrackingError(502, `${repo.host} created an issue but did not say its number.`);
+  if (number === null || url === null) throw new IssueTrackingError(422, `${repo.host} created an issue but did not say its number.`, 'TRACKER_REFUSED');
   await saveLink(project, opportunity.id, { number, url, state: 'open', updatedAt: nowISO() });
   return true;
 }
