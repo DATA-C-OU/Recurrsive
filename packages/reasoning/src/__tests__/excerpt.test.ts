@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_EXCERPT_LINES, readSourceExcerpt } from '../excerpt.js';
+import { Checkout, MAX_EXCERPT_LINES, readSourceExcerpt, sourceExcerpt } from '../excerpt.js';
 
 let base = '';
 let repo = '';
@@ -22,24 +22,24 @@ beforeAll(async () => {
 afterAll(() => rm(base, { recursive: true, force: true }));
 
 describe('readSourceExcerpt', () => {
-  it('returns the numbered line a location points at, with three lines either side', () => {
-    expect(readSourceExcerpt(repo, 'src/a.ts', 10)!.split('\n')).toEqual(['    7 | line 7', '    8 | line 8', '    9 | line 9', '   10 | line 10', '   11 | line 11', '   12 | line 12', '   13 | line 13']);
-    expect(readSourceExcerpt(repo, 'src/a.ts', 1)!.split('\n')).toEqual(['    1 | line 1', '    2 | line 2', '    3 | line 3', '    4 | line 4']);
-    expect(readSourceExcerpt(repo, 'src/a.ts', 20)!.split('\n').at(-1)).toBe('   20 | line 20');
+  it('returns the numbered line a location points at, with three lines either side', async () => {
+    expect((await readSourceExcerpt(repo, 'src/a.ts', 10))!.split('\n')).toEqual(['    7 | line 7', '    8 | line 8', '    9 | line 9', '   10 | line 10', '   11 | line 11', '   12 | line 12', '   13 | line 13']);
+    expect((await readSourceExcerpt(repo, 'src/a.ts', 1))!.split('\n')).toEqual(['    1 | line 1', '    2 | line 2', '    3 | line 3', '    4 | line 4']);
+    expect((await readSourceExcerpt(repo, 'src/a.ts', 20))!.split('\n').at(-1)).toBe('   20 | line 20');
   });
 
-  it('covers the whole construct when the location has a range: its end is never cut off', () => {
-    const lines = readSourceExcerpt(repo, 'src/a.ts', 5, 12)!.split('\n');
+  it('covers the whole construct when the location has a range: its end is never cut off', async () => {
+    const lines = (await readSourceExcerpt(repo, 'src/a.ts', 5, 12))!.split('\n');
     expect(lines[0]).toBe('    2 | line 2');
     expect(lines.at(-1)).toBe('   15 | line 15');
     expect(lines).toHaveLength(14);
     // An end before the start, or past the file, is not a range to trust
-    expect(readSourceExcerpt(repo, 'src/a.ts', 10, 3)).toBe(readSourceExcerpt(repo, 'src/a.ts', 10));
-    expect(readSourceExcerpt(repo, 'src/a.ts', 18, 500)!.split('\n').at(-1)).toBe('   20 | line 20');
+    expect(await readSourceExcerpt(repo, 'src/a.ts', 10, 3)).toBe(await readSourceExcerpt(repo, 'src/a.ts', 10));
+    expect((await readSourceExcerpt(repo, 'src/a.ts', 18, 500))!.split('\n').at(-1)).toBe('   20 | line 20');
   });
 
-  it('shows the beginning and the end of a construct too long to show, and says which lines are left out', () => {
-    const whole = readSourceExcerpt(repo, 'src/long.ts', 1, 1812)!.split('\n');
+  it('shows the beginning and the end of a construct too long to show, and says which lines are left out', async () => {
+    const whole = (await readSourceExcerpt(repo, 'src/long.ts', 1, 1812))!.split('\n');
     expect(whole).toHaveLength(MAX_EXCERPT_LINES);
     expect(whole[0]).toBe('    1 | row 1');
     expect(whole[46]).toBe('   47 | row 47');
@@ -47,23 +47,35 @@ describe('readSourceExcerpt', () => {
     expect(whole[48]).toBe(' 1801 | row 1801');
     expect(whole.at(-1)).toBe(' 1812 | row 1812'); // the file's last line: its length can be read off the excerpt
     // Exactly as many lines as fit are shown whole
-    const fits = readSourceExcerpt(repo, 'src/long.ts', 104, 157)!.split('\n');
+    const fits = (await readSourceExcerpt(repo, 'src/long.ts', 104, 157))!.split('\n');
     expect(fits).toHaveLength(MAX_EXCERPT_LINES);
     expect(fits.some((l) => l.includes('not shown'))).toBe(false);
-    expect(readSourceExcerpt(repo, 'src/long.ts', 104, 158)!).toContain('not shown');
+    expect((await readSourceExcerpt(repo, 'src/long.ts', 104, 158))!).toContain('not shown');
   });
 
-  it('reads nothing outside the checkout: no parent paths, no symbolic links to a file or through a directory', () => {
-    expect(readSourceExcerpt(repo, '../outside/secret.ts', 1)).toBeNull();
-    expect(readSourceExcerpt(repo, '/etc/passwd', 1)).toBeNull();
-    expect(readSourceExcerpt(repo, 'src/linked.ts', 1)).toBeNull();
-    expect(readSourceExcerpt(repo, 'linked-dir/secret.ts', 1)).toBeNull();
+  it('reads nothing outside the checkout: no parent paths, no symbolic links to a file or through a directory', async () => {
+    expect(await readSourceExcerpt(repo, '../outside/secret.ts', 1)).toBeNull();
+    expect(await readSourceExcerpt(repo, '/etc/passwd', 1)).toBeNull();
+    expect(await readSourceExcerpt(repo, 'src/linked.ts', 1)).toBeNull();
+    expect(await readSourceExcerpt(repo, 'linked-dir/secret.ts', 1)).toBeNull();
   });
 
-  it('is null for a missing file, a directory or a line out of range', () => {
-    expect(readSourceExcerpt(repo, 'src/missing.ts', 1)).toBeNull();
-    expect(readSourceExcerpt(repo, 'src', 1)).toBeNull();
-    expect(readSourceExcerpt(repo, 'src/a.ts', 99)).toBeNull();
-    expect(readSourceExcerpt(repo, 'src/a.ts', 0)).toBeNull();
+  it('is null for a missing file, a directory or a line out of range', async () => {
+    expect(await readSourceExcerpt(repo, 'src/missing.ts', 1)).toBeNull();
+    expect(await readSourceExcerpt(repo, 'src', 1)).toBeNull();
+    expect(await readSourceExcerpt(repo, 'src/a.ts', 99)).toBeNull();
+    expect(await readSourceExcerpt(repo, 'src/a.ts', 0)).toBeNull();
+  });
+});
+
+describe('a checkout, read before the step that reads it', () => {
+  it('serves what it loaded from memory, and refuses a file it never loaded rather than call it unreadable', async () => {
+    const checkout = new Checkout(repo);
+    await checkout.load(['src/a.ts', 'src/a.ts', 'src/missing.ts', '../outside/secret.ts']);
+    expect(checkout.lines('src/a.ts')).toHaveLength(20);
+    expect(checkout.lines('src/missing.ts')).toBeNull();
+    expect(checkout.lines('../outside/secret.ts')).toBeNull();
+    expect(sourceExcerpt(checkout, 'src/a.ts', 10)).toBe(await readSourceExcerpt(repo, 'src/a.ts', 10));
+    expect(() => checkout.lines('src/long.ts')).toThrow('src/long.ts was asked for before it was read from the checkout');
   });
 });

@@ -10,7 +10,7 @@
  * the key.
  */
 
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { plural, redactSecretLines } from '@recurrsive/core';
 
@@ -46,24 +46,59 @@ export const MAX_READ_LINE_CHARS = 2_000;
  * The lines of a regular file inside the checkout (without the newline that
  * ends the file), credentials redacted, or null when it cannot or may not be
  * read: outside the checkout, a symbolic link, a directory, a device, or too
- * large. Every line an excerpt or a debate's lookup shows comes through here.
+ * large. Read without holding the thread: the reasoning step runs on a
+ * server, beside the requests it answers. Every line an excerpt or a
+ * debate's lookup shows comes through here.
  */
-export function readCheckoutLines(root: string, file: string): string[] | null {
+export async function readCheckoutLines(root: string, file: string): Promise<string[] | null> {
   let text: string;
   try {
-    const realRoot = realpathSync(root);
+    const realRoot = await realpath(root);
     const full = path.resolve(realRoot, file);
     if (!within(realRoot, full)) return null;
-    const stat = lstatSync(full);
+    const stat = await lstat(full);
     if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null; // a symbolic link, a directory, a device
-    if (!within(realRoot, realpathSync(full))) return null; // a parent directory that is a link
-    text = readFileSync(full, 'utf8');
+    if (!within(realRoot, await realpath(full))) return null; // a parent directory that is a link
+    text = await readFile(full, 'utf8');
   } catch {
     return null;
   }
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
   return redactSecretLines(lines.map((l) => (l.length > MAX_READ_LINE_CHARS ? `[${plural(l.length, 'character')} on this line, not read]` : l)));
+}
+
+/** Files read at once while a checkout is loaded. */
+const READ_AT_ONCE = 16;
+
+/**
+ * The files of a checkout that a reasoning step reads: loaded first, a few
+ * at a time and without holding the thread, then served from memory to the
+ * step's code, which reads them line by line many times over.
+ */
+export class Checkout {
+  private readonly read = new Map<string, string[] | null>();
+
+  constructor(readonly root: string) {}
+
+  /** Read the files not read yet. */
+  async load(files: Iterable<string>): Promise<void> {
+    const pending = [...new Set(files)].filter((f) => !this.read.has(f));
+    const next = async (): Promise<void> => {
+      for (let file = pending.pop(); file !== undefined; file = pending.pop()) this.read.set(file, await readCheckoutLines(this.root, file));
+    };
+    await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, pending.length) }, next));
+  }
+
+  /**
+   * A file's lines as loaded: null when it cannot or may not be read. Never
+   * reads: a file that was not loaded is a mistake of the code that asks,
+   * and saying it cannot be read would be a wrong answer, not a slow one.
+   */
+  lines(file: string): string[] | null {
+    if (!this.read.has(file)) throw new Error(`${file} was asked for before it was read from the checkout`);
+    return this.read.get(file) ?? null;
+  }
 }
 
 /** Numbered lines of a file, some of them, with where a long stretch was left out. */
@@ -116,8 +151,15 @@ export function excerptOf(lines: readonly string[], line: number, endLine?: numb
  * left out, so a reader can tell "not there" from "not shown". Null when the
  * file cannot or may not be read.
  */
-export function readSourceExcerpt(root: string, file: string, line: number, endLine?: number): string | null {
-  const lines = readCheckoutLines(root, file);
+export function sourceExcerpt(checkout: Checkout, file: string, line: number, endLine?: number): string | null {
+  const lines = checkout.lines(file);
   const excerpt = lines ? excerptOf(lines, line, endLine) : null;
   return excerpt ? renderExcerpt(excerpt) : null;
+}
+
+/** One location's excerpt, its file read without holding the thread (see {@link sourceExcerpt}). */
+export async function readSourceExcerpt(root: string, file: string, line: number, endLine?: number): Promise<string | null> {
+  const checkout = new Checkout(root);
+  await checkout.load([file]);
+  return sourceExcerpt(checkout, file, line, endLine);
 }

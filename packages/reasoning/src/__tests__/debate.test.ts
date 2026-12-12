@@ -18,12 +18,13 @@ import type { LLMAdapter, LLMMessage, LLMResponse } from '../llm/adapter.js';
 import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
 import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
-import { readSourceExcerpt } from '../excerpt.js';
+import { Checkout, sourceExcerpt } from '../excerpt.js';
 import { ShownLines } from '../context.js';
 
 let repo = '';
 let facts: ProjectFacts;
 let context: CodeContext;
+let checkout: Checkout;
 
 const FILES: Record<string, string> = {
   'package.json': JSON.stringify({ name: 'shop', version: '1.0.0', dependencies: { 'csv-kit': '^1.0.0', 'left-pad': '^1.3.0' } }, null, 2),
@@ -55,12 +56,20 @@ beforeAll(async () => {
     await writeFile(join(repo, path), text);
   }
   facts = await extractFacts(repo);
-  context = codeContext(repo, facts);
+  checkout = await loaded();
+  context = codeContext(checkout, facts);
 });
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
 
-const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(repo, file, line, endLine);
+/** The repository's files, read as the reasoning step reads them before it runs. */
+async function loaded(): Promise<Checkout> {
+  const c = new Checkout(repo);
+  await c.load(facts.files.map((f) => f.path));
+  return c;
+}
+
+const excerpt = (file: string, line: number, endLine?: number) => sourceExcerpt(checkout, file, line, endLine);
 
 /** An opportunity whose explanation read the given locations, as the explanation step would leave it. */
 function explained(id: string, severity: Opportunity['severity'], readings: Array<{ file: string; line: number; verdict: 'confirmed' | 'likely_false_positive' | 'unclear'; reason: string }>): Opportunity {
@@ -226,7 +235,7 @@ describe('a debate on a verdict', () => {
     // The definition the debate read changes: the debate no longer describes the code
     await writeFile(join(repo, 'src/db.ts'), 'export async function withTransaction<T>(fn: () => Promise<T>): Promise<T> {\n  return await fn();\n}\n');
     try {
-      const changed = codeContext(repo, facts);
+      const changed = codeContext(await loaded(), facts);
       const stale = withoutStaleDebates(first.opportunities, changed);
       expect(stale.dropped).toBe(1);
       expect(stale.opportunities[0]!.explanation!.findings[0]).toEqual({ location: 'src/save.ts:4', verdict: 'confirmed', reason: 'Each item waits for the one before.' });

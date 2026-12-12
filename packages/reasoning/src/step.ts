@@ -11,10 +11,10 @@ import { isClosed } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
 import { TokenBudgetAdapter } from './llm/budget.js';
-import { explainOpportunities, withoutStaleExplanations } from './explain.js';
+import { excerptedFiles, explainOpportunities, withoutStaleExplanations } from './explain.js';
 import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate.js';
-import { codeContext } from './context.js';
-import { readSourceExcerpt } from './excerpt.js';
+import { codeContext, codeFilesOf } from './context.js';
+import { Checkout, sourceExcerpt } from './excerpt.js';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
 
 /** What the reasoning step of a run did. */
@@ -109,7 +109,7 @@ export interface ReasoningResult {
 
 /** What every run does before the model is asked, and whether it is asked at all. */
 interface Prepared {
-  excerpt: (file: string, line: number, endLine?: number) => ReturnType<typeof readSourceExcerpt>;
+  excerpt: (file: string, line: number, endLine?: number) => ReturnType<typeof sourceExcerpt>;
   context: ReturnType<typeof codeContext>;
   /** The opportunities with stale explanations and debates dropped. */
   debates: ReturnType<typeof withoutStaleDebates>;
@@ -125,10 +125,14 @@ const open = (o: Opportunity): boolean => !isClosed(o);
 
 /** Explain, debate, brief: the model's part of an analysis, with what stands kept and what changed dropped. */
 export async function reasonOverAnalysis(input: ReasoningInput, options: ReasoningOptions): Promise<ReasoningResult> {
-  const { root } = input;
-  const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
+  // What the step reads of the checkout is read first, without holding the thread: the code the opportunities
+  // point at, and the code files a debate's lookups search when a debate is held or checked
+  const checkout = new Checkout(input.root);
+  const debates = (options.requested && options.llm !== null) || input.opportunities.some((o) => o.explanation?.findings.some((f) => f.debate));
+  await checkout.load([...input.opportunities.flatMap(excerptedFiles), ...(debates ? codeFilesOf(input.facts) : [])]);
+  const excerpt = (file: string, line: number, endLine?: number) => sourceExcerpt(checkout, file, line, endLine);
   const explanations = withoutStaleExplanations(input.opportunities, excerpt);
-  const context = codeContext(root, input.facts);
+  const context = codeContext(checkout, input.facts);
   const prep: Prepared = {
     excerpt,
     context,

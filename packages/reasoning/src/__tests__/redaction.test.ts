@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '@recurrsive/engine';
 import { REDACTED_KEY_MATERIAL } from '@recurrsive/core';
-import { readSourceExcerpt } from '../excerpt.js';
+import { Checkout, readSourceExcerpt } from '../excerpt.js';
 import { codeContext, ShownLines, type CodeContext } from '../context.js';
 
 // AWS's documented example key; the private key is assembled here so that no key-shaped text sits in the source
@@ -48,7 +48,10 @@ beforeAll(async () => {
     await mkdir(join(repo, path, '..'), { recursive: true });
     await writeFile(join(repo, path), text);
   }
-  context = codeContext(repo, await extractFacts(repo));
+  const facts = await extractFacts(repo);
+  const checkout = new Checkout(repo);
+  await checkout.load(facts.files.map((f) => f.path));
+  context = codeContext(checkout, facts);
 });
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
@@ -61,14 +64,14 @@ function expectNoSecret(text: string): void {
 }
 
 describe('what is read from the checkout for the model', () => {
-  it('shows a key\'s first characters and its length at its location, never the key', () => {
-    const excerpt = readSourceExcerpt(repo, 'src/storage.ts', 3)!;
+  it('shows a key\'s first characters and its length at its location, never the key', async () => {
+    const excerpt = (await readSourceExcerpt(repo, 'src/storage.ts', 3))!;
     expect(excerpt).toContain("    3 | export const ACCESS_KEY_ID = 'AKIA… (20 chars)';");
     expectNoSecret(excerpt);
   });
 
-  it('keeps a private key\'s header and drops its material, line by line, keeping the numbering', () => {
-    const excerpt = readSourceExcerpt(repo, 'src/deploy.ts', 1)!;
+  it('keeps a private key\'s header and drops its material, line by line, keeping the numbering', async () => {
+    const excerpt = (await readSourceExcerpt(repo, 'src/deploy.ts', 1))!;
     expect(excerpt.split('\n')).toEqual([
       `    1 | export const DEPLOY_KEY = \`${BEGIN}`,
       `    2 | ${REDACTED_KEY_MATERIAL}`,
