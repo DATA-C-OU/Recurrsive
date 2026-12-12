@@ -141,7 +141,7 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
   );
   // A number that counts things a page lists leads to that list
   return href ? (
-    <Link href={href} className="glass-card block p-4 hover:bg-white/[0.06]">
+    <Link href={href} className="glass-card block p-4 hover:bg-card-hover">
       {body}
     </Link>
   ) : (
@@ -150,9 +150,9 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
 }
 
 const BUTTON_STYLES = {
-  primary: 'bg-blue-600 text-white hover:bg-blue-700 border border-blue-500', // white text ≥ 5.2:1 in both states
-  secondary: 'bg-white/5 text-text-primary hover:bg-white/10 border border-white/10',
-  danger: 'bg-red-500/10 text-red-200 hover:bg-red-500/20 border border-red-500/30',
+  primary: 'bg-accent-purple text-text-inverse hover:bg-accent-purple-hover border border-accent-purple',
+  secondary: 'bg-card text-text-primary hover:bg-card-hover border border-border',
+  danger: 'bg-state-danger/10 text-state-danger hover:bg-state-danger/15 border border-state-danger/30',
 } as const;
 
 export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', size: 'sm' | 'md' = 'md'): string {
@@ -165,4 +165,4 @@ export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', s
 }
 
 export const inputClass =
-  'w-full rounded-lg border border-white/10 bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-blue/60 focus:outline-none';
+  'w-full rounded-lg border border-white/10 bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none';
