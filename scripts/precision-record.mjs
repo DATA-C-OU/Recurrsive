@@ -7,7 +7,7 @@
  *
  * The labels file is an array with one entry for each drawn location, in the
  * draw's order: { rule, file, line, label, reason }. Refused unless every
- * drawn location is labelled, in order, with true_positive, false_positive or
+ * drawn location is labeled, in order, with true_positive, false_positive or
  * debatable and a reason: a draw recorded in part would be a draw someone
  * chose. The repository is added to evaluation/precision/labels.json under
  * its commit with the audit's date, how the locations were drawn and how many
@@ -34,7 +34,7 @@ const draw = JSON.parse(readFileSync(resolve(sampleFile), 'utf8'));
 const labels = JSON.parse(readFileSync(resolve(labelsFile), 'utf8'));
 const KINDS = ['true_positive', 'false_positive', 'debatable'];
 
-if (!Array.isArray(labels) || labels.length !== draw.sample.length) fail(`The draw has ${draw.sample.length} locations and the labels file ${Array.isArray(labels) ? labels.length : 'no'} entries: every drawn location is labelled, or none is recorded.`);
+if (!Array.isArray(labels) || labels.length !== draw.sample.length) fail(`The draw has ${draw.sample.length} locations and the labels file ${Array.isArray(labels) ? labels.length : 'no'} entries: every drawn location is labeled, or none is recorded.`);
 for (const [i, drawn] of draw.sample.entries()) {
   const given = labels[i];
   const where = `${drawn.rule} ${drawn.file}:${drawn.line}`;

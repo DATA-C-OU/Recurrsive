@@ -76,7 +76,7 @@ export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adap
 }
 
 export interface ReasoningInput {
-  /** The analysed checkout: excerpts and debate evidence are read from it. */
+  /** The analyzed checkout: excerpts and debate evidence are read from it. */
   root: string;
   facts: Pick<ProjectFacts, 'files' | 'symbols' | 'imports' | 'packages'>;
   /** The ranked opportunities, with the explanations an earlier run left on them. */

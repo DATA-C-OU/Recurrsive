@@ -25,7 +25,7 @@ let git: GitServer;
 let projectId = '';
 const admin = { authorization: `Bearer ${createToken('scope-admin', 'admin')}` };
 
-async function analyse(): Promise<void> {
+async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   projectId = res.json().project.id;
@@ -56,13 +56,13 @@ afterAll(async () => {
 
 describe('what an analysis did not check', () => {
   it('a worked-on opportunity whose rule is turned off keeps its state: not checked is not fixed', async () => {
-    await analyse();
+    await analyze();
     const o = await target();
     for (const status of ['accepted', 'in_progress', 'implemented']) {
       await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}?project=${projectId}`, headers: admin, payload: { status } });
     }
     expect((await app.inject({ method: 'PUT', url: `/api/v1/rules/${RULE}`, headers: admin, payload: { enabled: false } })).statusCode).toBe(200);
-    await analyse();
+    await analyze();
     expect(await target()).toMatchObject({ id: o.id, status: 'implemented' });
     expect((await outcomes()).filter((x) => x.ruleId === RULE)).toEqual([]);
     await app.inject({ method: 'PUT', url: `/api/v1/rules/${RULE}`, headers: admin, payload: { enabled: true } });
@@ -70,7 +70,7 @@ describe('what an analysis did not check', () => {
 
   it('every location suppressed in the repository closes it as suppressed, never as a fix, and the reason is listed', async () => {
     await git.commit({ 'src/token.ts': '// recurrsive-ignore security.insecure-random-token -- display-only nonce, never used for auth\nexport const resetToken = Math.random().toString(36);\n' }, 'accept the nonce');
-    await analyse();
+    await analyze();
     const o = await target();
     expect(o).toMatchObject({ status: 'archived', resolution: 'suppressed' });
     expect(o.decision_reason).toMatch(/Not counted as a fix/);
@@ -85,7 +85,7 @@ describe('what an analysis did not check', () => {
 
   it('removing the suppression opens it again', async () => {
     await git.commit({ 'src/token.ts': 'export const resetToken = Math.random().toString(36);\n' }, 'drop the suppression');
-    await analyse();
+    await analyze();
     expect((await target()).status).toBe('proposed');
   });
 
@@ -95,7 +95,7 @@ describe('what an analysis did not check', () => {
       'src/session.ts': 'export const sessionToken = Math.random().toString(36);\n',
       'src/invite.ts': 'export const inviteToken = Math.random().toString(36);\n',
     }, 'two more tokens');
-    await analyse();
+    await analyze();
     const o = await target();
     expect(o.status).toBe('proposed');
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}?project=${projectId}`, headers: admin, payload: { status: 'accepted' } });
@@ -105,7 +105,7 @@ describe('what an analysis did not check', () => {
       'src/session.ts': "import { randomUUID } from 'node:crypto';\nexport const sessionToken = randomUUID();\n",
       'src/invite.ts': '// recurrsive-ignore security.insecure-random-token -- a display code read aloud, not a credential\nexport const inviteToken = Math.random().toString(36);\n',
     }, 'fix two, keep one');
-    await analyse();
+    await analyze();
     const after = await target();
     expect(after).toMatchObject({ id: o.id, status: 'validated', resolution: 'verified' });
     expect(after.actual_impact?.summary).toBe('Verified by re-analysis: 3 → 0 occurrences (2 fixed, 1 suppressed in the repository).');

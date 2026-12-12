@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/cli/output/terminal
  *
- * ANSI colour helpers, progress spinners, box drawing, and table
+ * ANSI color helpers, progress spinners, box drawing, and table
  * formatting for the Recurrsive CLI. Uses raw ANSI escape codes so
  * there are zero runtime dependencies.
  *
@@ -52,12 +52,12 @@ export function dim(text: string): string {
   return ansi(2, 22, text);
 }
 
-// ─── Colour Functions ────────────────────────────────────────────────────────
+// ─── Color Functions ────────────────────────────────────────────────────────
 
 /**
  * Render text in red.
- * @param text - Text to colour.
- * @returns Red-coloured string.
+ * @param text - Text to color.
+ * @returns Red-colored string.
  */
 export function red(text: string): string {
   return ansi(31, 39, text);
@@ -65,8 +65,8 @@ export function red(text: string): string {
 
 /**
  * Render text in green.
- * @param text - Text to colour.
- * @returns Green-coloured string.
+ * @param text - Text to color.
+ * @returns Green-colored string.
  */
 export function green(text: string): string {
   return ansi(32, 39, text);
@@ -74,8 +74,8 @@ export function green(text: string): string {
 
 /**
  * Render text in yellow.
- * @param text - Text to colour.
- * @returns Yellow-coloured string.
+ * @param text - Text to color.
+ * @returns Yellow-colored string.
  */
 export function yellow(text: string): string {
   return ansi(33, 39, text);
@@ -83,8 +83,8 @@ export function yellow(text: string): string {
 
 /**
  * Render text in magenta.
- * @param text - Text to colour.
- * @returns Magenta-coloured string.
+ * @param text - Text to color.
+ * @returns Magenta-colored string.
  */
 export function magenta(text: string): string {
   return ansi(35, 39, text);
@@ -92,20 +92,20 @@ export function magenta(text: string): string {
 
 /**
  * Render text in cyan.
- * @param text - Text to colour.
- * @returns Cyan-coloured string.
+ * @param text - Text to color.
+ * @returns Cyan-colored string.
  */
 export function cyan(text: string): string {
   return ansi(36, 39, text);
 }
 
-// ─── Severity Colours ────────────────────────────────────────────────────────
+// ─── Severity Colors ────────────────────────────────────────────────────────
 
 /**
- * Map a {@link Severity} value to a coloured string.
+ * Map a {@link Severity} value to a colored string.
  *
  * @param severity - The severity level.
- * @returns A coloured, uppercased severity label.
+ * @returns A colored, uppercased severity label.
  */
 export function severityColor(severity: Severity): string {
   switch (severity) {
@@ -126,7 +126,7 @@ export function severityColor(severity: Severity): string {
  * Map a severity to a single-character badge icon.
  *
  * @param severity - The severity level.
- * @returns A coloured badge character.
+ * @returns A colored badge character.
  */
 export function severityBadge(severity: Severity): string {
   switch (severity) {

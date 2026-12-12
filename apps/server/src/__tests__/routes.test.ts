@@ -315,7 +315,7 @@ describe ('Graph search endpoint', () => {
   });
 
   it ('GET /api/v1/graph/search returns 400 when q is missing', async () => {
-    // A request that names nothing to look for is refused as it stands, analysed project or not
+    // A request that names nothing to look for is refused as it stands, analyzed project or not
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/graph/search' });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toBe('Query parameter "q" is required.');

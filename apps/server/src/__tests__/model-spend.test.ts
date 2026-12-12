@@ -49,7 +49,7 @@ async function waitForIdle(): Promise<void> {
   for (let i = 0; i < 400 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 20));
 }
 
-async function analyse(headers: Record<string, string>, includeReasoning: boolean) {
+async function analyze(headers: Record<string, string>, includeReasoning: boolean) {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers, payload: { gitUrl: git.url, include_reasoning: includeReasoning } });
   if (res.statusCode !== 202) return { status: res.statusCode, body: res.json() as { message: string; code?: string } };
   const projectId = res.json().project.id as string;
@@ -93,19 +93,19 @@ afterAll(async () => {
 
 describe('asking for the model\'s reasoning', () => {
   it('is refused to an analyst while the admin\'s setting has it off, naming the setting; turning it off is always accepted', async () => {
-    const refused = await analyse(analyst, true);
+    const refused = await analyze(analyst, true);
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ code: 'REASONING_OFF' });
     expect(refused.body.message).toContain('enable_reasoning');
     expect(calls).toBe(0);
-    const off = await analyse(analyst, false);
+    const off = await analyze(analyst, false);
     expect(off.status).toBe(202);
     expect(off.run).toMatchObject({ status: 'success', includeReasoning: false });
     expect(calls).toBe(0);
   });
 
   it('is an admin\'s to ask for whatever the setting, and an analyst\'s once the setting has it on', async () => {
-    const asAdmin = await analyse(admin, true);
+    const asAdmin = await analyze(admin, true);
     expect(asAdmin.status).toBe(202);
     expect(asAdmin.run).toMatchObject({ status: 'success', includeReasoning: true, explanations: { requested: true } });
     expect(asAdmin.run.explanations.error).toBeUndefined();
@@ -114,7 +114,7 @@ describe('asking for the model\'s reasoning', () => {
     const on = await app.inject({ method: 'PATCH', url: '/api/v1/config', headers: admin, payload: { enable_reasoning: true } });
     expect(on.statusCode, on.body).toBe(200);
     try {
-      expect((await analyse(analyst, true)).status).toBe(202);
+      expect((await analyze(analyst, true)).status).toBe(202);
     } finally {
       await app.inject({ method: 'PATCH', url: '/api/v1/config', headers: admin, payload: { enable_reasoning: false } });
     }
@@ -126,7 +126,7 @@ describe('the daily model budget', () => {
     const before = await modelTokensUsedToday();
     const callsBefore = calls;
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(8);\n' }, 'octal token');
-    const run = await analyse(admin, true);
+    const run = await analyze(admin, true);
     expect(run.status).toBe(202);
     const made = calls - callsBefore;
     expect(made).toBeGreaterThan(0);
@@ -145,7 +145,7 @@ describe('the daily model budget', () => {
     process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = String(used);
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(16);\n' }, 'hex token');
     const before = calls;
-    const spent = await analyse(admin, true);
+    const spent = await analyze(admin, true);
     expect(calls).toBe(before);
     expect(spent.run).toMatchObject({
       status: 'success',
@@ -157,7 +157,7 @@ describe('the daily model budget', () => {
     process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '0';
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(32);\n' }, 'base 32');
     const before = calls;
-    const free = await analyse(admin, true);
+    const free = await analyze(admin, true);
     expect(calls).toBeGreaterThan(before);
     expect(free.run.explanations.error).toBeUndefined();
   });

@@ -100,7 +100,7 @@ describe('recurrsive analyze --explain', () => {
     expect(first.output).toContain(`${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
     expect(first.output).toContain(`The model read ${calls() * 10} tokens and wrote ${calls() * 10}.`);
     expect(first.output).toContain(`${n} of ${n} open opportunities have the model's reading: recurrsive opportunities --detail <id>`);
-    // The model was shown the code, read from the analysed path
+    // The model was shown the code, read from the analyzed path
     expect(asked.explanations.some((input) => input.includes('Code at src/server.ts:'))).toBe(true);
     expect(opportunities.every((o) => o.explanation?.model === 'claude-opus-5-5')).toBe(true);
 

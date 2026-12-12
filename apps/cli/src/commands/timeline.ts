@@ -4,7 +4,7 @@
  * `recurrsive timeline` — how findings changed across `recurrsive analyze` runs.
  *
  * Every analyze run appends one record to `<output dir>/history.jsonl`
- * (counts by severity and by rule). Projects analysed before history was
+ * (counts by severity and by rule). Projects analyzed before history was
  * recorded show only their latest run, taken from `analysis.json` and
  * `findings.json`.
  *

@@ -30,7 +30,7 @@ export const wrapped = ((n: number) => n) as (n: number) => number;
 export const value = 3, { x, y: z } = legacy;
 export interface Shape { a: number }
 export type Alias = string;
-export enum Colour { Red }
+export enum Color { Red }
 const local = 1;
 function later() {}
 export { local, later as laterName };
@@ -80,7 +80,7 @@ describe('what a module exports from its own code', () => {
   it('lists each name with what it is, where it is declared', () => {
     expect(Object.fromEntries(Object.entries(exports).map(([name, e]) => [name, e.kind]))).toEqual({
       used: 'function', recursive: 'function', overload: 'function', Runner: 'class', arrow: 'function', wrapped: 'function',
-      value: 'value', x: 'value', z: 'value', Shape: 'type', Alias: 'type', Colour: 'value', local: 'value', laterName: 'function', default: 'class',
+      value: 'value', x: 'value', z: 'value', Shape: 'type', Alias: 'type', Color: 'value', local: 'value', laterName: 'function', default: 'class',
     });
     expect(exports['Runner']!.loc).toMatchObject({ file: 'src/m.ts', line: 17 });
     // A name exported by a list is at its declaration, not at the list

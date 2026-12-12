@@ -14,7 +14,7 @@ App Router, statically rendered.
 | `/contact` | Issues, questions, security reports and contributions on GitHub |
 
 Every claim on the site is checked by tests (`src/__tests__`): counts come from
-the analyzer catalogue, the CLI reference must match the registered commands,
+the analyzer catalog, the CLI reference must match the registered commands,
 and a guard rejects claims about features that do not exist.
 
 ## Scripts

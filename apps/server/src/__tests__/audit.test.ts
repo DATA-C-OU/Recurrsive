@@ -2,7 +2,7 @@
  * Audit middleware and route tests.
  *
  * Tests cover action classification, resource extraction, circular buffer
- * behaviour, user info capture, duration tracking, audit event querying
+ * behavior, user info capture, duration tracking, audit event querying
  * with filters, and aggregated statistics.
  *
  * Route tests use Fastify's `inject()` against a real server instance.
@@ -381,7 +381,7 @@ describe('Audit middleware — Fastify integration', () => {
 // Circular buffer tests
 // ---------------------------------------------------------------------------
 
-describe('Audit buffer — circular buffer behaviour', () => {
+describe('Audit buffer — circular buffer behavior', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {

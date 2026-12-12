@@ -12,13 +12,13 @@ export interface Project {
   slug: string;
   description: string;
   repository: string;
-  /** The branch analysed (git URLs only); null = the repository's default branch. */
+  /** The branch analyzed (git URLs only); null = the repository's default branch. */
   branch?: string | null;
   /** Dominant source language detected by the latest analysis. */
   language: string | null;
   /** Frameworks detected by the latest analysis. */
   frameworks?: string[];
-  /** Health score of the latest analysis; null until the project has been analysed. */
+  /** Health score of the latest analysis; null until the project has been analyzed. */
   healthScore: number | null;
   lastAnalysis: string | null;
   createdAt: string;
@@ -29,7 +29,7 @@ export interface ProjectInput {
   name: string;
   repository?: string;
   gitUrl?: string;
-  /** For a git URL: the branch to analyse (default: the repository's default branch). */
+  /** For a git URL: the branch to analyze (default: the repository's default branch). */
   branch?: string;
   description?: string;
 }

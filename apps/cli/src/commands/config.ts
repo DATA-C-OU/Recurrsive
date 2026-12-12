@@ -110,9 +110,9 @@ function isKnownKey(key: string): boolean {
 }
 
 /**
- * Pretty-print a config value with ANSI colour coding.
+ * Pretty-print a config value with ANSI color coding.
  *
- * Renders objects/arrays as indented coloured output rather than
+ * Renders objects/arrays as indented colored output rather than
  * raw JSON for improved readability.
  *
  * @param value - The value to print.

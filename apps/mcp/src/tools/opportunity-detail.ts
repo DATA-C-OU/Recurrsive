@@ -147,7 +147,7 @@ function priority(opp: Opportunity, all: readonly Opportunity[]): string[] {
 /** What the model wrote of it, or that it failed to. */
 function explanation(opp: Opportunity, failure: string | undefined): string[] {
   const e = opp.explanation;
-  if (!e) return failure ? ['## Explanation', '', `Not written: the model's explanation failed (${failure}). Analysing again with include_reasoning tries again.`, ''] : [];
+  if (!e) return failure ? ['## Explanation', '', `Not written: the model's explanation failed (${failure}). Analyzing again with include_reasoning tries again.`, ''] : [];
   const readings = e.findings.flatMap((f) => {
     const debate = debateLine(f);
     return [`- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`, ...(f.debate ? debateRoundLines(f.debate).map((l) => `  ${l}`) : [])];

@@ -2,7 +2,7 @@
  * Cognitive complexity (G. Ann Campbell, SonarSource, 2017), the same in
  * TypeScript and Python: each break in the flow adds one plus its nesting,
  * else and else-if add one, a run of one boolean operator adds one. Found by
- * labelling findings: a flat 18-line chain of pattern tests scored like a
+ * labeling findings: a flat 18-line chain of pattern tests scored like a
  * tangle under cyclomatic complexity, which counts every `||`.
  */
 

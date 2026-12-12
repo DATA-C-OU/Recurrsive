@@ -11,7 +11,7 @@
  * it is based on, the sentence it said, and where. The judge reads the code at
  * each and labels it true_positive, false_positive or debatable; the labels go
  * into evaluation/precision/labels.json under the commit, and
- * scripts/precision.mjs then reports them as they were when labelled, which
+ * scripts/precision.mjs then reports them as they were when labeled, which
  * later corrections to the rules do not change.
  *
  * Needs git and the network to fetch; run `pnpm --filter @recurrsive/engine build` first.

@@ -4,7 +4,7 @@
  * Starts `POST /api/v1/analyze` for a project and follows
  * `GET /api/v1/analysis/status` (of the project shown, or the one named)
  * until it finishes. The server runs one analysis at a time; when it is
- * analysing another project, the status bar says so. The workspace's pages
+ * analyzing another project, the status bar says so. The workspace's pages
  * follow `GET /api/v1/analysis/queue`: what runs, for which project, and
  * what waits, without speaking for any one project.
  */
@@ -35,7 +35,7 @@ export function useAnalysisStatus(project?: string) {
   const { reload: reloadProjects } = useProjects();
   const wasRunning = useRef(running);
   useEffect(() => {
-    if (wasRunning.current && !running) reloadProjects(); // health and "last analysed" changed
+    if (wasRunning.current && !running) reloadProjects(); // health and "last analyzed" changed
     wasRunning.current = running;
   }, [running, reloadProjects]);
   useEffect(() => {
@@ -56,7 +56,7 @@ export function useAnalysisQueue() {
   const [settled, setSettled] = useState(0);
   useEffect(() => {
     if (wasRunning.current && !running) {
-      reloadProjects(); // health and "last analysed" changed
+      reloadProjects(); // health and "last analyzed" changed
       setSettled((n) => n + 1);
     }
     wasRunning.current = running;
@@ -69,13 +69,13 @@ export function useAnalysisQueue() {
   return { ...queue, running, settled };
 }
 
-/** What the workspace is analysing now, named; nothing when idle. */
+/** What the workspace is analyzing now, named; nothing when idle. */
 export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }) {
   if (!queue?.running) return null;
   return (
     <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      Analysing {queue.running.name}{queue.queued > 0 ? ` (${queue.queued} more queued)` : ''}. One analysis runs at a time.
+      Analyzing {queue.running.name}{queue.queued > 0 ? ` (${queue.queued} more queued)` : ''}. One analysis runs at a time.
     </p>
   );
 }
@@ -87,7 +87,7 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
     return (
       <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-text-secondary">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Analysing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
+        Analyzing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
       </p>
     );
   }

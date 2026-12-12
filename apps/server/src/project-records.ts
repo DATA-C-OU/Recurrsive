@@ -1,5 +1,5 @@
 /**
- * Project records: one per analysed repository. Created by users through
+ * Project records: one per analyzed repository. Created by users through
  * POST /api/v1/projects, or automatically when an analysis is started for a
  * repository that has none.
  */
@@ -18,7 +18,7 @@ export interface ProjectRecord {
   description: string;
   /** Git URL or local path, as given. */
   repository: string;
-  /** The branch analysed (git URLs only); null = the repository's default branch. */
+  /** The branch analyzed (git URLs only); null = the repository's default branch. */
   branch?: string | null;
   /** Dominant source language of the latest analysis (null before one). */
   language: string | null;
@@ -65,7 +65,7 @@ export function gitUrlProblem(gitUrl: string): string | null {
 /**
  * Why a project's repository cannot be used, or null: one with a scheme is a
  * URL and must be one git can clone; only a plain path is a local directory
- * (checked against the allowed roots when it is analysed).
+ * (checked against the allowed roots when it is analyzed).
  */
 export function repositoryProblem(repository: string): string | null {
   const scheme = /^[a-z][a-z0-9+.-]*:/i.test(repository) && !/^[a-z]:[\\/]/i.test(repository); // not a Windows drive

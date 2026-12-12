@@ -134,7 +134,7 @@ describe('comparing runs', () => {
     expect(screen.getByText('19 → 18')).toBeInTheDocument();
     expect(calls.find((c) => c.url.startsWith('/api/v1/analysis/compare'))!.url).toContain('baseline=r1');
     // The text no longer sends people to pick "a baseline of the same project": the history is this project's
-    expect(screen.queryByText(/every project analysed on this server/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/every project analyzed on this server/)).not.toBeInTheDocument();
   });
 
   it('says so when only one analysis succeeded, whatever failed around it', async () => {

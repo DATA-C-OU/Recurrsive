@@ -146,11 +146,11 @@ function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
     // an advisory that states no severity is taken as medium, the rule's own
     const worst = advisories.map((a) => a.severity ?? 'medium').sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a))[0]!;
     const fix = fixOf(advisories, version, facts.vulnerabilities?.remedies?.[key]);
-    const spelt = advisories.slice(0, ADVISORIES_NAMED).map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}: ${a.summary}`).join('; ');
+    const spelled = advisories.slice(0, ADVISORIES_NAMED).map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}: ${a.summary}`).join('; ');
     const more = advisories.length > ADVISORIES_NAMED ? `; and ${advisories.length - ADVISORIES_NAMED} more` : '';
     return [{
       key,
-      message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelt}${more}. ${fix.sentence} Here, ${said}.`,
+      message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.`,
       locations,
       severity: reach === 'product' ? worst : STEP_DOWN[worst],
       problems: 1, // one package to upgrade, however many advisories it closes
@@ -268,7 +268,7 @@ export const dependencyRules: Rule[] = [
     severity: 'low',
     precision: 0.95,
     basis: 'Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly); information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)',
-    rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behaviour between packages and upgrades done several times.',
+    rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behavior between packages and upgrades done several times.',
     fix: 'Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts) => {
@@ -532,7 +532,7 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalised, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations)',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations)',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },

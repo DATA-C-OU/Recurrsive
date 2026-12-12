@@ -82,7 +82,7 @@ interface AcceptInviteBody {
 /**
  * Register team invite routes.
  *
- * Provides endpoints for creating, listing, cancelling, validating,
+ * Provides endpoints for creating, listing, canceling, validating,
  * and accepting invites.
  *
  * @param app - Fastify instance.
@@ -207,10 +207,10 @@ export async function registerInviteRoutes(app: FastifyInstance): Promise<void> 
     }
 
     await store.delete(INVITES_TABLE, id);
-    logger.info(`Admin cancelled invite '${id}'`);
+    logger.info(`Admin canceled invite '${id}'`);
     return reply.status(200).send({
       data: { id },
-      message: 'Invite cancelled',
+      message: 'Invite canceled',
     });
   });
 

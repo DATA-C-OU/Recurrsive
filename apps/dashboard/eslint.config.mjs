@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
     rules: { "react-hooks/set-state-in-effect": "error" },
   },
   {
-    // Everything clickable must be operable from the keyboard and labelled.
+    // Everything clickable must be operable from the keyboard and labeled.
     rules: {
       "jsx-a11y/click-events-have-key-events": "error",
       "jsx-a11y/no-static-element-interactions": "error",

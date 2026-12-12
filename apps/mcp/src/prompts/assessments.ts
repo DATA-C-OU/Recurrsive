@@ -156,7 +156,7 @@ export function registerAssessmentPrompts(server: McpServer): void {
 
   server.prompt(
     'security_assessment',
-    'Report what the analysis found about the security of the analysed project: the findings of the ' +
+    'Report what the analysis found about the security of the analyzed project: the findings of the ' +
     'security rules, the write endpoints that take input unchecked, and known vulnerabilities of ' +
     'installed packages when the analysis asked for the lookup. Says what the analysis does not check.',
     {},
@@ -168,7 +168,7 @@ export function registerAssessmentPrompts(server: McpServer): void {
             content: {
               type: 'text' as const,
               text: [
-                `Please report on the security of the analysed project, from what the analysis found.`,
+                `Please report on the security of the analyzed project, from what the analysis found.`,
                 `Say only what the tools return. Where the analysis does not check something, say that it`,
                 `does not; do not fill the gap from general knowledge, and state no likelihood, cost or`,
                 `figure the tools did not give.`,

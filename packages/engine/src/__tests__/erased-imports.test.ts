@@ -2,7 +2,7 @@
  * Which imports exist at run time. A TypeScript compiler (tsc, Babel, SWC,
  * esbuild) drops an import whose bindings are used only as types, so two
  * modules that import each other's types form no runtime cycle. Found by
- * labelling a public repository's findings: a cycle through `types/` that
+ * labeling a public repository's findings: a cycle through `types/` that
  * only types formed was reported as an import cycle.
  */
 

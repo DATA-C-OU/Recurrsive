@@ -16,7 +16,7 @@ import { projectRefOf } from '@/lib/project-selection';
 import { onDataChanged } from '@/lib/data-changed';
 
 interface ProjectsValue {
-  /** Every project, most recently analysed first; undefined while loading, and when loading failed. */
+  /** Every project, most recently analyzed first; undefined while loading, and when loading failed. */
   projects: Project[] | undefined;
   /** Why the projects could not be loaded, when they could not: never shown as "no projects". */
   error: unknown;
@@ -49,20 +49,20 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    let cancelled = false;
+    let canceled = false;
     getProjects()
       .then((list) => {
-        if (cancelled) return;
+        if (canceled) return;
         setProjects([...list].sort(byRecentAnalysis));
         setError(null);
       })
       // A failed load is not an empty workspace: what was loaded before stays, and the failure is told
-      .catch((err: unknown) => { if (!cancelled) setError(err); });
-    return () => { cancelled = true; };
+      .catch((err: unknown) => { if (!canceled) setError(err); });
+    return () => { canceled = true; };
   }, [user, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  // A project's health and "last analysed" change when an analysis finishes, wherever it was started
+  // A project's health and "last analyzed" change when an analysis finishes, wherever it was started
   useEffect(() => onDataChanged(reload), [reload]);
   const currentRef = projectRefOf(pathname);
   const value = useMemo<ProjectsValue>(

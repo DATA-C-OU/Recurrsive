@@ -5,7 +5,7 @@
  *
  * A setting that takes effect when it is changed: a native checkbox a screen
  * reader announces as a switch, drawn as one, with its state written beside it
- * ("On" / "Off") so it reads without colour. While the change is saved it is
+ * ("On" / "Off") so it reads without color. While the change is saved it is
  * disabled and says so; a refusal is said next to it by the caller.
  */
 

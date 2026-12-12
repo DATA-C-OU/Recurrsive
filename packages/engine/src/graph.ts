@@ -1,7 +1,7 @@
 /**
  * Project facts → knowledge-graph entities and relationships.
  *
- * IDs are deterministic (UUIDv5 of kind + qualified name), so re-analysing an
+ * IDs are deterministic (UUIDv5 of kind + qualified name), so re-analyzing an
  * unchanged project yields identical IDs and the graph can be upserted and
  * diffed instead of wiped.
  */

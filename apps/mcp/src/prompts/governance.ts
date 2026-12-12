@@ -27,7 +27,7 @@ export function registerGovernancePrompts(server: McpServer): void {
 
   server.prompt(
     'gate_report',
-    'Report on the analysed project\'s gate: whether it passes as it stands, what fails it and why, ' +
+    'Report on the analyzed project\'s gate: whether it passes as it stands, what fails it and why, ' +
     'and what clears it, in the order to work in.',
     {},
     async () => ({
@@ -37,7 +37,7 @@ export function registerGovernancePrompts(server: McpServer): void {
           content: {
             type: 'text' as const,
             text: [
-              `Please report on the gate of the analysed project.`,
+              `Please report on the gate of the analyzed project.`,
               ``,
               `The gate reads the project's open opportunities: one at or above the failing threshold fails it, one at or `,
               `above the warning threshold warns. The thresholds are the project's own (\`gate\` in its .recurrsive/config.json) `,

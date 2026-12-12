@@ -36,7 +36,7 @@ export function registerSearchTools(server: McpServer): void {
     'search_codebase',
     'Search the Recurrsive server\'s latest analysis by keyword: finding titles and descriptions, opportunity titles ' +
     'and problems, and knowledge-graph entity names. Name matches rank above description matches. Searches the ' +
-    'project RECURRSIVE_PROJECT names (or the server\'s only project); a project not analysed yet has nothing to search.',
+    'project RECURRSIVE_PROJECT names (or the server\'s only project); a project not analyzed yet has nothing to search.',
     {
       query: z.string().min(1).describe('Keyword or phrase (case-insensitive substring match)'),
       scope: z

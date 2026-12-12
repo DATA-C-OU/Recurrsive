@@ -1,7 +1,7 @@
 /**
  * What counts as an outbound call. `fetch` also decodes `data:` and `blob:`
  * URLs, which never leave the process, so there is no network call to time
- * out. Found by labelling a public repository's findings: a canvas drawing
+ * out. Found by labeling a public repository's findings: a canvas drawing
  * turned into a file through fetch(dataURL) was reported as an HTTP call
  * without a timeout.
  */

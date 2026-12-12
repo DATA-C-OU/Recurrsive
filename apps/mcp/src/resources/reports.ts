@@ -54,7 +54,7 @@ export function registerReportResources(server: McpServer): void {
     { sections: ['opportunities'], limit: 10 });
 
   reportResource('gate-verdict', 'recurrsive://gate/verdict',
-    'Whether the analysed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate tool and `recurrsive analyze --gate`.',
+    'Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate tool and `recurrsive analyze --gate`.',
     { sections: ['gate'] });
 
   reportResource('report-latest', 'recurrsive://report/latest',

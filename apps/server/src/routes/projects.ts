@@ -2,7 +2,7 @@
 interface Refusal { status: number; body: Record<string, unknown> }
 
 /**
- * Whether a change gives an analysed project another address. Its repository
+ * Whether a change gives an analyzed project another address. Its repository
  * cannot be exchanged for another one, but its address can change: a
  * repository that was renamed or transferred is the same repository (which
  * `projects.sameRepository` decides, once the address is known usable).
@@ -21,7 +21,7 @@ function changeRefusal(project: ProjectRecord, body: Partial<Project>, role: str
     return { status: 400, body: { error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` } };
   }
   if (movesRepository(project, body) && role !== 'admin') {
-    return { status: 403, body: { error: 'Forbidden', message: 'Only an admin changes where an analysed project\'s repository is read from.' } };
+    return { status: 403, body: { error: 'Forbidden', message: 'Only an admin changes where an analyzed project\'s repository is read from.' } };
   }
   if (body.repository === undefined) return null;
   if (hasEmbeddedCredentials(body.repository)) {
@@ -116,7 +116,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       return reply.status(200).send({
         data: comparison.sort((a, b) => (b.healthScore ?? -1) - (a.healthScore ?? -1)),
         total: comparison.length,
-        /** Average over analysed projects only; null when none has been analysed. */
+        /** Average over analyzed projects only; null when none has been analyzed. */
         avgHealth: scored.length > 0 ? Math.round(scored.reduce((sum, p) => sum + p.healthScore, 0) / scored.length) : null,
       });
     } catch (err) {
@@ -265,7 +265,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (moves && !(await projects.sameRepository(project, repository))) {
         return reply.status(409).send({
           error: 'Conflict',
-          message: 'This project has analyses of its repository. Its address can change to where the same repository now lives (the new address must answer with the same branches at the same commits as the old one, or hold the commit last analysed when the old one no longer answers); add another repository as a new project instead.',
+          message: 'This project has analyses of its repository. Its address can change to where the same repository now lives (the new address must answer with the same branches at the same commits as the old one, or hold the commit last analyzed when the old one no longer answers); add another repository as a new project instead.',
           code: 'REPOSITORY_ANALYSED',
         });
       }

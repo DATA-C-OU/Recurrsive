@@ -284,7 +284,7 @@ export function registerInitCommand(program: Command): void {
       console.log('');
       console.log(
         dim('  Edit .recurrsive/config.json to choose the analyzers, the output directory and the gate\'s thresholds (gate). ') +
-          dim('Commit it: the project\'s gate is read from the repository wherever it is analysed.'),
+          dim('Commit it: the project\'s gate is read from the repository wherever it is analyzed.'),
       );
       console.log('');
 

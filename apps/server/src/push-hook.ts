@@ -38,10 +38,10 @@ export interface PushHookInfo {
 
 /**
  * What became of a delivery: `queued` while the analyses it started wait or
- * run, then `analysed` (every one completed) or `failed` (with why: one
+ * run, then `analyzed` (every one completed) or `failed` (with why: one
  * failed, the queue was full, or a restart interrupted it).
  */
-export type DeliveryResult = 'queued' | 'analysed' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
+export type DeliveryResult = 'queued' | 'analyzed' | 'already_queued' | 'ignored' | 'rejected' | 'failed';
 
 export interface PushDelivery {
   id: string;

@@ -2,7 +2,7 @@
  * @module @recurrsive/core/utils/secrets
  *
  * Credentials by their shape: high-precision patterns for the keys and tokens
- * providers issue in a recognisable format, applied to raw text so they work
+ * providers issue in a recognizable format, applied to raw text so they work
  * for every language and configuration format. One list for every use: the
  * engine's secret scanner reports what they find (with a redacted preview
  * only), and every line of a repository read for a model provider is redacted

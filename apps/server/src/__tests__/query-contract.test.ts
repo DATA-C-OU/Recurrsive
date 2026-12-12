@@ -2,8 +2,8 @@
  * How every route reads its query string, held on the real server: a route
  * takes the parameters it declares and no others, a filter takes a value of
  * its vocabulary, a number stays within its bounds. Anything else is a 400
- * that names it. Before this a misspelt filter answered with everything
- * (`?sevrity=high`), a misspelt value with nothing (`?severity=hihg` read as
+ * that names it. Before this a misspelled filter answered with everything
+ * (`?sevrity=high`), a misspelled value with nothing (`?severity=hihg` read as
  * "no findings"), and `?limit=abc` with an empty page.
  *
  * The first two tests go over every registered route, so a route added
@@ -96,7 +96,7 @@ describe('a list', () => {
     return (res.json() as { message: string }).message;
   };
 
-  it('refuses a misspelt filter instead of answering with everything', async () => {
+  it('refuses a misspelled filter instead of answering with everything', async () => {
     expect(await refusal('/api/v1/findings?sevrity=high')).toBe('Unknown query parameter "sevrity".');
     expect(await refusal('/api/v1/opportunities?categroy=security')).toBe('Unknown query parameter "categroy".');
     expect(await refusal('/api/v1/audit?user=someone')).toBe('Unknown query parameter "user".');

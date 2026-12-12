@@ -155,7 +155,7 @@ git ls-files ─► facts ─► knowledge graph ─► rules ─► findings �
 **Design principles:**
 1. **Deterministic.** The same code gives the same findings, IDs and ranking; no model is involved.
 2. **Evidence-first.** Every finding has locations and evidence; every confidence and effort states its basis.
-3. **The language model explains, never decides.** Explanations are optional and labelled with their model.
+3. **The language model explains, never decides.** Explanations are optional and labeled with their model.
 4. **No `eval()`.** Nothing a repository or a request holds is run as code: configuration is data, read through a schema.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for each stage.

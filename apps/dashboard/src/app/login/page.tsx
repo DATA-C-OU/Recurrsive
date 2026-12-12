@@ -56,29 +56,29 @@ export default function LoginPage() {
 
   // Fresh install: send the visitor to first-run setup instead of a login that cannot succeed.
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     getSetupStatus().then(
       (status) => {
-        if (!cancelled && status.setupRequired) router.replace('/setup');
+        if (!canceled && status.setupRequired) router.replace('/setup');
       },
       (err: unknown) => {
-        if (!cancelled) setSetupCheckError(err instanceof Error ? err.message : String(err));
+        if (!canceled) setSetupCheckError(err instanceof Error ? err.message : String(err));
       },
     );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [router]);
 
   // Identity providers the server has, if any. None, or a server that cannot say: the password form alone.
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     getSsoSignInProviders().then(
-      (list) => { if (!cancelled) setProviders(list); },
+      (list) => { if (!canceled) setProviders(list); },
       () => undefined,
     );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, []);
 
@@ -134,7 +134,7 @@ export default function LoginPage() {
       </form>
       {providers.length > 0 && (
         <div className="mt-6 border-t border-white/10 pt-6" data-testid="sso-providers">
-          <p className="mb-3 text-center text-xs text-text-secondary">or with your organisation&apos;s account</p>
+          <p className="mb-3 text-center text-xs text-text-secondary">or with your organization&apos;s account</p>
           <ul className="space-y-2">
             {providers.map((p) => (
               <li key={p.id}>

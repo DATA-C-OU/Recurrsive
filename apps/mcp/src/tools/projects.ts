@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/mcp/tools/projects
  *
- * Projects registered on the Recurrsive server (one per analysed
+ * Projects registered on the Recurrsive server (one per analyzed
  * repository). Server-backed: needs RECURRSIVE_API_URL and credentials.
  *
  * - `list_projects` — every project with its language, frameworks and latest health score
@@ -29,8 +29,8 @@ export function registerProjectTools(server: McpServer): void {
   defineTool(
     server,
     'list_projects',
-    'List the projects registered on the Recurrsive server (one per analysed repository), sorted by name, with each ' +
-    'project\'s repository, detected language and frameworks, latest health score (null until it has been analysed) ' +
+    'List the projects registered on the Recurrsive server (one per analyzed repository), sorted by name, with each ' +
+    'project\'s repository, detected language and frameworks, latest health score (null until it has been analyzed) ' +
     'and the time of its last analysis.',
     {},
     async () => {
@@ -67,7 +67,7 @@ export function registerProjectTools(server: McpServer): void {
     server,
     'compare_project_health',
     'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
-    'not yet analysed come last with a null score), with the average over the analysed projects.',
+    'not yet analyzed come last with a null score), with the average over the analyzed projects.',
     {},
     async () => {
       try {
@@ -75,7 +75,7 @@ export function registerProjectTools(server: McpServer): void {
         return jsonResult({
           projects: rows,
           total: rows.length,
-          analysed: rows.filter((p) => p.healthScore !== null).length,
+          analyzed: rows.filter((p) => p.healthScore !== null).length,
           average_health_of_analysed: typeof meta['avgHealth'] === 'number' ? meta['avgHealth'] : null,
         });
       } catch (error) {
@@ -110,7 +110,7 @@ export function registerProjectTools(server: McpServer): void {
     'get_gate',
     'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
-    'the project\'s own (gate in its .recurrsive/config.json, read from the analysed commit) or the defaults (fail on high, warn on medium). ' +
+    'the project\'s own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ' +
     'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',
     {},
     async () => {

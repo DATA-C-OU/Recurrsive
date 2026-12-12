@@ -197,7 +197,7 @@ describe('OpportunityDetail', () => {
                       lookups: [{ kind: 'mentions', term: 'CSVLoader' }],
                       evidence: ['"CSVLoader" at lib/csv.ts:3'],
                       challenge: { stands: false, verdict: 'likely_false_positive', reason: 'The CSV loader the app uses loads it.', cites: [{ at: 'lib/csv.ts:3', quote: 'import { CSVLoader }' }] },
-                      defence: { concedes: true, reason: 'The import settles it.', cites: [] },
+                      defense: { concedes: true, reason: 'The import settles it.', cites: [] },
                     },
                   ],
                   model: 'claude-opus-5-5',

@@ -29,8 +29,8 @@ Query strings are closed too. A route takes the query parameters it declares
 parameter it does not take, a value outside a filter's list or a number out of
 range is a `400` whose message names it (`Unknown query parameter "sevrity".`,
 `Query parameter "severity" must be one of: critical, high, medium, low,
-info.`, `Query parameter "limit" must be <= 500.`): a misspelt filter is never
-answered with everything, nor a misspelt value with nothing. Lists take
+info.`, `Query parameter "limit" must be <= 500.`): a misspelled filter is never
+answered with everything, nor a misspelled value with nothing. Lists take
 `limit` and `offset` as whole numbers and say in their answer which page it
 is; audit `from` and `to` are ISO 8601 date-times with their zone, and audit
 `kind` is `changes` (requests that changed something) or `reads`. The event
@@ -64,13 +64,13 @@ deleted), `OWN_ACCOUNT` (nobody lowers or deletes their own account) or
 are revoked, its username and email are free; `PUT` with
 `{ status: 'disabled' }` keeps it and stops it signing in.
 
-Projects: the server keeps every analysed repository apart (results,
+Projects: the server keeps every analyzed repository apart (results,
 decisions, outcomes, history, knowledge graph). Routes that read analysis
 results take `?project=<id or slug>`, and `/api/v1/projects/:id` takes either
 in its path. Without it, a server with one project
 reads that one, and a server with several answers
 `400 { code: 'PROJECT_REQUIRED' }` naming them (what a request reads never
-changes because another project was analysed); an unknown project answers
+changes because another project was analyzed); an unknown project answers
 `404 { code: 'UNKNOWN_PROJECT' }`. `GET /api/v1/analysis/queue` is the
 workspace's: the analysis running now, whichever project, and how many wait. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
@@ -92,7 +92,7 @@ everything recorded about it: results, decisions, history, outcomes and
 knowledge graph. It is accepted when the new address is the same repository:
 it answers with the same branches at the same commits as the old one, or,
 when the old address no longer answers, one of its branches is at the commit
-the project last analysed. Anything else is 409 `REPOSITORY_ANALYSED`:
+the project last analyzed. Anything else is 409 `REPOSITORY_ANALYSED`:
 another repository is a new project. Until the address is changed, pushes to
 the new address match no project and are recorded as ignored.
 
@@ -101,7 +101,7 @@ stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
 in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with
 the decisions recorded since, are judged by the rules in force at its latest
 analysis: the project's own (`gate` in its `.recurrsive/config.json`, read from
-the analysed commit) or the defaults (fail on `high`, warn on `medium`); each
+the analyzed commit) or the defaults (fail on `high`, warn on `medium`); each
 hit says the threshold it reached and where that is stated (the project's
 rules, its category's or its rule's). A recorded decision changes the answer
 at once; new rules take effect at the next analysis. An analysis in which an
@@ -153,7 +153,7 @@ and a dimension's trend has no point for a run that did not measure it.
 
 Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the
 project's latest analysis, the one report every surface renders (the CLI's `analyze` and `report`, MCP,
-schedules): the project, its commit and when it was analysed; the health index (a number, with
+schedules): the project, its commit and when it was analyzed; the health index (a number, with
 no name of a level put on it), its formula and each dimension's score; what
 the analysis checked (`coverage`); findings by severity and category; the brief; and the open
 opportunities in rank order with their priority and what it is made of, locations, impact, effort,
@@ -200,7 +200,7 @@ transaction, whole or not at all.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after
-re-analysing it unless `reanalyze` is false; `schedule` is a 5-field cron expression in UTC, at most
+re-analyzing it unless `reanalyze` is false; `schedule` is a 5-field cron expression in UTC, at most
 every 15 minutes, and a server keeps at most 50.
 
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
@@ -246,7 +246,7 @@ raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
 branch a project tracks (its own, or the repository's default) queues its analysis (`202`),
 anything else is answered with why it was ignored. A delivery ID is handled
 once. `GET /api/v1/push-hook/deliveries` lists what was done: a delivery that
-queued analyses says `queued` until they end, then `analysed`, or `failed`
+queued analyses says `queued` until they end, then `analyzed`, or `failed`
 with why (an analysis failed, the queue was full, or a restart interrupted
 it); `DELETE /api/v1/push-hook` turns it off.
 
@@ -338,7 +338,7 @@ unchanged; without explanations asked for, the previous brief is kept only
 while it still describes the analysis.
 
 Each successful run in `/api/v1/analysis/history` names the commit it
-analysed (`commit`, when the project is a git repository; runs recorded
+analyzed (`commit`, when the project is a git repository; runs recorded
 before 2026-12-12 have none), and records what the step did:
 `explanations: { requested, considered, explained, reused, failed,
 stale_dropped, model?, error?, failures?, usage?, brief? }`, where `considered`

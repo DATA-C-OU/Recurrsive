@@ -307,7 +307,7 @@ export type SourceLocation = z.infer<typeof SourceLocationSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * An Opportunity is the primary output artefact of the Recurrsive
+ * An Opportunity is the primary output artifact of the Recurrsive
  * runtime.  It represents a concrete, evidence-backed suggestion for
  * improving the target software system — whether that is a proactive
  * improvement, an identified risk, or existing technical debt.
@@ -349,11 +349,11 @@ export const DebateRoundSchema = z.object({
     ungrounded: z.boolean().optional(),
   }).optional(),
   /** The answer to a challenge: conceding, or holding with the lines that answer it. */
-  defence: z.object({
+  defense: z.object({
     concedes: z.boolean(),
     reason: z.string(),
     cites: z.array(CitationSchema),
-    /** It held without citing a line it was shown, twice: a defence that is not grounded counts as conceding. */
+    /** It held without citing a line it was shown, twice: a defense that is not grounded counts as conceding. */
     ungrounded: z.boolean().optional(),
   }).optional(),
 });

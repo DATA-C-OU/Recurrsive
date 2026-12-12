@@ -4,7 +4,7 @@
  * Batch analysis on the Recurrsive server. Server-backed: needs
  * RECURRSIVE_API_URL and an analyst's (or admin's) credentials.
  *
- * - `start_batch_analysis` — analyse up to 10 projects (a project there, a git URL or a server directory), one after another
+ * - `start_batch_analysis` — analyze up to 10 projects (a project there, a git URL or a server directory), one after another
  * - `get_batch_status` — the status of a batch and of each of its projects
  *
  * @packageDocumentation
@@ -25,7 +25,7 @@ export function registerBatchTools(server: McpServer): void {
   defineTool(
     server,
     'start_batch_analysis',
-    'Start a batch analysis on the Recurrsive server: up to 10 projects analysed one after another. Each entry ' +
+    'Start a batch analysis on the Recurrsive server: up to 10 projects analyzed one after another. Each entry ' +
     'names a project on the server (its slug or ID), a git URL, or a directory on the server\'s own file system ' +
     '(under RECURRSIVE_ALLOWED_PATHS). A git URL or directory that is not a project yet becomes one, with its own ' +
     'results and history; the other server tools read the project RECURRSIVE_PROJECT names (needed once the server ' +
@@ -35,7 +35,7 @@ export function registerBatchTools(server: McpServer): void {
         .array(z.string().min(1).describe('A project\'s slug or ID, a git URL, or an absolute directory on the server'))
         .min(1)
         .max(10)
-        .describe('What to analyse, in order (at most 10)'),
+        .describe('What to analyze, in order (at most 10)'),
     },
     async ({ projects }) => {
       try {

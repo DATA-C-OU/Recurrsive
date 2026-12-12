@@ -20,20 +20,20 @@ export function problemStatements(problem: string): string[] {
   return problem.split('\n').map((line) => line.trim()).filter((line) => line !== '');
 }
 
-/** A labelled text in Markdown: beside its label when it is one statement, a list under the label when it is several. */
+/** A labeled text in Markdown: beside its label when it is one statement, a list under the label when it is several. */
 export function labelledStatements(label: string, text: string): string[] {
   const statements = problemStatements(text);
   return statements.length <= 1 ? [`**${label}:** ${statements[0] ?? ''}`] : [`**${label}:**`, '', ...statements.map((s) => `- ${s}`)];
 }
 
-/** "owner/repo · branch main · commit 0123456789 · analysed 2026-12-08T05:30:00.000Z" */
+/** "owner/repo · branch main · commit 0123456789 · analyzed 2026-12-08T05:30:00.000Z" */
 export function projectLine(report: AnalysisReport): string {
   const p = report.project;
   return [
     p.repository ?? p.name,
     p.branch ? `branch ${p.branch}` : null,
     p.commit ? `commit ${p.commit.slice(0, 10)}` : null,
-    `analysed ${report.analyzed_at}`,
+    `analyzed ${report.analyzed_at}`,
   ].filter((x): x is string => x !== null).join(' · ');
 }
 
@@ -139,8 +139,8 @@ export function debateRoundLines(d: FindingDebate): string[] {
         ? `  Challenge: the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. ${r.challenge.reason}${cites(r.challenge.cites)}`
         : `  Challenge: ${verdictWords(r.challenge.verdict)}. ${r.challenge.reason}${cites(r.challenge.cites)}`]
       : ['  The exchange failed.']),
-    ...(r.defence
-      ? [`  Answer: ${r.defence.concedes ? (r.defence.ungrounded ? 'held without citing a line shown, which counts as conceding' : 'conceded') : 'held'}. ${r.defence.reason}${cites(r.defence.cites)}`]
+    ...(r.defense
+      ? [`  Answer: ${r.defense.concedes ? (r.defense.ungrounded ? 'held without citing a line shown, which counts as conceding' : 'conceded') : 'held'}. ${r.defense.reason}${cites(r.defense.cites)}`]
       : []),
   ]);
 }

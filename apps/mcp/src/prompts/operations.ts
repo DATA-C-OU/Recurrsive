@@ -81,7 +81,7 @@ export function registerOperationsPrompts(server: McpServer): void {
                 `## 5. Post-Analysis`,
                 `After the batches complete:`,
                 `- Rank the projects with \`compare_project_health\` and list them with \`list_projects\``,
-                `- List the projects that failed, with the reason, and what to change before analysing them again`,
+                `- List the projects that failed, with the reason, and what to change before analyzing them again`,
                 ``,
                 `Use the \`start_batch_analysis\` and \`get_batch_status\` tools `,
                 `to execute and monitor the batch analysis.`,

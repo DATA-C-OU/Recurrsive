@@ -65,14 +65,14 @@ const auditEvent = {
 // ── projects ───────────────────────────────────────────────────────────────
 
 describe('projects', () => {
-  it('list reads GET /api/v1/projects and shows never-analysed projects without a score', async () => {
+  it('list reads GET /api/v1/projects and shows never-analyzed projects without a score', async () => {
     api.on('GET /api/v1/projects', { body: { data: [project, neverAnalysed], total: 2 } });
     const { output, exitCode } = await run('projects', 'list');
     expect(exitCode).toBe(0);
     expect(last()).toMatchObject({ method: 'GET', path: '/api/v1/projects' });
     expect(last().headers['x-api-key']).toBe('rk_test');
     expect(output).toContain('sample');
-    expect(output).toContain('not analysed');
+    expect(output).toContain('not analyzed');
   });
 
   it('show reads GET /api/v1/projects/{id}', async () => {
@@ -81,11 +81,11 @@ describe('projects', () => {
     expect(output).toContain('https://example.com/r.git');
   });
 
-  it('health-compare reads GET /api/v1/projects/compare/health and averages analysed projects only', async () => {
+  it('health-compare reads GET /api/v1/projects/compare/health and averages analyzed projects only', async () => {
     api.on('GET /api/v1/projects/compare/health', { body: { data: [project, neverAnalysed], total: 2, avgHealth: 33 } });
     const { output } = await run('projects', 'health-compare');
     expect(last().path).toBe('/api/v1/projects/compare/health');
-    expect(output).toContain('(1 analysed project)');
+    expect(output).toContain('(1 analyzed project)');
   });
 
   it('reports a 404 with the server message', async () => {

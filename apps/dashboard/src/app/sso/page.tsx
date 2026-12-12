@@ -124,7 +124,7 @@ export default function SsoPage() {
   return (
     <Page
       title="Single sign-on"
-      subtitle="Sign in with your organisation's identity provider (SAML 2.0). People start from this dashboard's login page."
+      subtitle="Sign in with your organization's identity provider (SAML 2.0). People start from this dashboard's login page."
       actions={
         !adding ? (
           <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
@@ -154,7 +154,7 @@ export default function SsoPage() {
       )}
       <DataView state={providers} loadingLabel="Loading providers…" isEmpty={isEmptyList} empty={<EmptyState
             title="No SAML providers configured"
-            description="Add your organisation's identity provider, and people sign in through it from the login page."
+            description="Add your organization's identity provider, and people sign in through it from the login page."
             action={
               !adding ? (
                 <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>

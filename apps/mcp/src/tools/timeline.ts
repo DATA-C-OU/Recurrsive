@@ -128,7 +128,7 @@ export function registerTimelineTools(server: McpServer): void {
         if (count < 2) {
           return errorResult(
             `Error: the Recurrsive server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of this project; a comparison ` +
-            'needs two. Analyse the project on the server again (dashboard: Analyze), then compare.',
+            'needs two. Analyze the project on the server again (dashboard: Analyze), then compare.',
           );
         }
         const target = target_run ?? count;

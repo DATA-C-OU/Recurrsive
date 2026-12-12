@@ -32,7 +32,7 @@ export interface ReportInput {
   coverage?: AnalysisCoverage | null;
   /** The model's brief of the analysis, when it has one. */
   brief?: ProjectBrief | null;
-  /** The gate rules in force for the project; the defaults when it states none (or was analysed before it could). */
+  /** The gate rules in force for the project; the defaults when it states none (or was analyzed before it could). */
   gate?: GateRulesInForce | null;
   /** Default: "Recurrsive report: <project>". */
   title?: string;

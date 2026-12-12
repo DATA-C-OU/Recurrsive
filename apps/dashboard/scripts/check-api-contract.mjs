@@ -50,7 +50,7 @@ function matchParen(text, open) {
 }
 
 /** `/api/v1/findings/${seg(id)}${query(...)}` → `/api/v1/findings/{param}` */
-function normalise(literal) {
+function normalize(literal) {
   let p = literal.replace(/\$\{\s*query\([^}]*\}\s*\)?\}?$/, '');
   p = p.replace(/\$\{query\(\{[^`]*$/, '');
   p = p.split('?')[0];
@@ -85,7 +85,7 @@ function extractCalls(file) {
       if (explicit) method = explicit[1].toUpperCase();
       else if (callee === 'exchangeCredentials') method = 'POST';
     }
-    calls.push({ file: relative(ROOT, file), line: text.slice(0, m.index).split('\n').length, method, raw: literal, path: normalise(literal) });
+    calls.push({ file: relative(ROOT, file), line: text.slice(0, m.index).split('\n').length, method, raw: literal, path: normalize(literal) });
   }
   return calls;
 }

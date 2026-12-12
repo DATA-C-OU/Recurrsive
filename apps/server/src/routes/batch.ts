@@ -1,9 +1,9 @@
 /**
  * @module @recurrsive/server/routes/batch
  *
- * Batch analysis: several projects analysed one after another in one run.
+ * Batch analysis: several projects analyzed one after another in one run.
  * Each entry names a project here (its ID or slug), a git URL, or a
- * directory on the server; each is analysed exactly as a single analysis
+ * directory on the server; each is analyzed exactly as a single analysis
  * of it would be, and becomes or stays its own project.
  *
  * @packageDocumentation
@@ -77,7 +77,7 @@ const batchLogger = createLogger({ context: { component: 'server:routes:batch' }
 
 
 /**
- * Analyse each entry of a batch in turn, recording its status as it goes,
+ * Analyze each entry of a batch in turn, recording its status as it goes,
  * then set the batch's final status. An entry the analysis queue has no room
  * for is recorded as refused, with why. Exported for tests.
  */
@@ -100,7 +100,7 @@ export async function runBatchAnalysis(batchId: string): Promise<void> {
     await store.set<BatchRun>('batches', batchId, currentBatch);
 
     try {
-      // A project here is analysed from its repository and branch; anything else is a git URL or a server directory.
+      // A project here is analyzed from its repository and branch; anything else is a git URL or a server directory.
       // Then the same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
       const record = await findProject(project.target);
       const repository = record?.repository ?? project.target;
@@ -202,7 +202,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
     if (blank !== -1) {
       return reply.status(400).send({ error: 'Invalid request', message: `projects[${blank}] must be a non-empty string.` });
     }
-    // The same project twice in one run would only analyse it twice
+    // The same project twice in one run would only analyze it twice
     const repeated = targets.find((t, i) => targets.indexOf(t) !== i);
     if (repeated) {
       return reply.status(400).send({ error: 'Invalid request', message: `"${repeated}" is listed more than once.` });

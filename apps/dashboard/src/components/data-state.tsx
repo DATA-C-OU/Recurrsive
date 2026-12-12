@@ -121,7 +121,7 @@ export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
   const href = useProjectHref();
   return (
     <EmptyState
-      title="Not analysed yet"
+      title="Not analyzed yet"
       description={`Data for ${what} comes from an analysis of this project. Analyze it from its Overview.`}
       action={
         <Link

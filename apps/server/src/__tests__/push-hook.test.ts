@@ -105,7 +105,7 @@ describe('re-analysis on push', () => {
   });
 
   it('a push to the default branch re-analyses the project and verifies the fix', async () => {
-    // The project, analysed once by a person
+    // The project, analyzed once by a person
     const first = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(first.statusCode, first.body).toBe(202);
     const projectId = first.json().project.id as string;
@@ -136,11 +136,11 @@ describe('re-analysis on push', () => {
     const deliveriesNow = async () => (await app.inject({ method: 'GET', url: '/api/v1/push-hook/deliveries', headers: admin })).json().data as Delivery[];
     for (let i = 0; i < 200 && (await deliveriesNow()).find((d) => d.id === 'delivery-1')?.result === 'queued'; i++) await new Promise((r) => setTimeout(r, 10));
     const deliveries = await deliveriesNow();
-    expect(deliveries.find((d) => d.id === 'delivery-1')).toMatchObject({ result: 'analysed', message: 'Analysed app.', projects: [{ id: projectId }] });
+    expect(deliveries.find((d) => d.id === 'delivery-1')).toMatchObject({ result: 'analyzed', message: 'Analyzed app.', projects: [{ id: projectId }] });
     expect(deliveries.some((d) => d.result === 'ignored')).toBe(true);
   });
 
-  it('a project on another branch is analysed from that branch, and only pushes to it re-analyse it', async () => {
+  it('a project on another branch is analyzed from that branch, and only pushes to it re-analyze it', async () => {
     await git.commit({ 'src/release.ts': 'export const nonce = Math.random();\n' }, 'release work', 'release');
     const created = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: 'release' } });
     expect(created.statusCode, created.body).toBe(202);

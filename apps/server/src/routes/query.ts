@@ -4,8 +4,8 @@
  * How every route reads its query string: it declares the parameters it
  * takes, and nothing else is accepted. A parameter a route does not take, a
  * value outside its vocabulary or a number out of range is a 400 that names
- * it, never an answer given as if it had been applied (a misspelt filter
- * must not read as "everything", nor a misspelt value as "nothing found").
+ * it, never an answer given as if it had been applied (a misspelled filter
+ * must not read as "everything", nor a misspelled value as "nothing found").
  *
  * {@link registerQueryContract} makes that the default of every route
  * registered after it: one with no query schema takes no parameters, and a

@@ -186,7 +186,7 @@ afterAll(async () => {
 // Before the first analysis
 // ---------------------------------------------------------------------------
 
-describe('before the server has analysed anything', () => {
+describe('before the server has analyzed anything', () => {
   it('list_projects returns the server\'s empty list', async () => {
     expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
   });
@@ -279,7 +279,7 @@ describe('configuration and credential errors', () => {
 // After two analyses: the second one verifies a fix
 // ---------------------------------------------------------------------------
 
-describe('after the server analysed the sample app twice, verifying a fix', () => {
+describe('after the server analyzed the sample app twice, verifying a fix', () => {
   let fixedId: string;
   let health: { overall: number; previous_score: number | null };
 
@@ -327,9 +327,9 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 
-  it('compare_project_health ranks the projects with the average of the analysed ones', async () => {
+  it('compare_project_health ranks the projects with the average of the analyzed ones', async () => {
     const result = await toolJson('compare_project_health');
-    expect(result).toMatchObject({ total: 1, analysed: 1, average_health_of_analysed: health.overall });
+    expect(result).toMatchObject({ total: 1, analyzed: 1, average_health_of_analysed: health.overall });
     expect(result.projects[0]).toMatchObject({ healthScore: health.overall, language: 'typescript' });
   });
 
@@ -411,7 +411,7 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
     const list = await readResource('recurrsive://projects/list');
     expect(list).toContain('**Projects:** 1');
     expect(list).toContain(`| ${health.overall}/100 |`);
-    expect(await readResource('recurrsive://projects/comparison')).toContain(`**Average health of the 1 analysed project:** ${health.overall}/100`);
+    expect(await readResource('recurrsive://projects/comparison')).toContain(`**Average health of the 1 analyzed project:** ${health.overall}/100`);
 
     const timeline = await readResource('recurrsive://projects/timeline');
     expect(timeline).toContain('**Completed analyses:** 2');
@@ -494,13 +494,13 @@ describe('after the server analysed the sample app twice, verifying a fix', () =
   }, 60_000);
 
   it('with several projects, says to name one, and reads the one RECURRSIVE_PROJECT names', async () => {
-    const analysed = (await toolJson('list_projects')).projects[0];
+    const analyzed = (await toolJson('list_projects')).projects[0];
     await api('POST', '/api/v1/projects', { name: 'second', repository: join(tmpdir(), 'mcp-second-project') });
     const unnamed = await callTool('get_timeline');
     expect(unnamed.isError).toBe(true);
     expect(unnamed.text).toMatch(/several projects and none is named: set RECURRSIVE_PROJECT.*list_projects/);
-    expect(unnamed.text).toContain(analysed.slug);
-    const named = await withEnv({ RECURRSIVE_PROJECT: analysed.slug }, () => callTool('get_timeline'));
+    expect(unnamed.text).toContain(analyzed.slug);
+    const named = await withEnv({ RECURRSIVE_PROJECT: analyzed.slug }, () => callTool('get_timeline'));
     expect(named.isError).toBeFalsy();
   });
 });

@@ -2,7 +2,7 @@
 
 /**
  * The workspace's home: its projects. Each opens on its own pages
- * (`/projects/<slug>`); with none yet, the first repository is analysed here.
+ * (`/projects/<slug>`); with none yet, the first repository is analyzed here.
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -114,7 +114,7 @@ function ProjectRow({
           <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
         </p>
         <p className="mt-0.5 text-xs text-text-secondary">
-          {project.lastAnalysis ? `Last analysed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analysed yet'}
+          {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analyzed yet'}
           {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
       </div>
@@ -131,7 +131,7 @@ function ProjectRow({
   );
 }
 
-/** No project yet: analyse a repository right here, follow its progress, then open it. */
+/** No project yet: analyze a repository right here, follow its progress, then open it. */
 function FirstAnalysis() {
   const router = useRouter();
   const { user } = useAuth();
@@ -214,7 +214,7 @@ export default function ProjectsPage() {
   const canEdit = hasRole(user?.role, 'analyst');
   const queue = useAnalysisQueue();
   const { reload: reloadProjects } = useProjects();
-  // Refetch when the queue empties so "last analysed" and health update.
+  // Refetch when the queue empties so "last analyzed" and health update.
   const projects = useLiveApi(() => getProjects(), [queue.settled]);
   const [creating, setCreating] = useState(false);
 
@@ -233,7 +233,7 @@ export default function ProjectsPage() {
             )}
             <Link href="/batch" className={buttonClass('secondary', 'sm')}>
               <Layers className="h-4 w-4" aria-hidden="true" />
-              Analyse several
+              Analyze several
             </Link>
           </>
         ) : undefined

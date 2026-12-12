@@ -12,7 +12,7 @@ import {
  * reasoning engine promotes it into a full {@link Opportunity}.
  *
  * Findings are raw, unranked observations. The reasoning engine
- * aggregates, deduplicates, and enriches findings into prioritised
+ * aggregates, deduplicates, and enriches findings into prioritized
  * opportunities through multi-agent debate.
  */
 export const FindingSchema = z.object({

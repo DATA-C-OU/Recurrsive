@@ -163,7 +163,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         return reply.status(400).send({ error: 'Bad Request', message: '"false_positive" goes with status "rejected" only.' });
       }
 
-      // A project never analysed has no opportunity to decide on
+      // A project never analyzed has no opportunity to decide on
       if (!state.isInitialized()) return sendNoAnalysis(reply);
 
       try {

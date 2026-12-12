@@ -4,7 +4,7 @@
  * Global error handler for the Recurrsive API server.
  *
  * Provides consistent JSON error responses, request ID tracking,
- * and safe error serialisation (no internal details leaked in production).
+ * and safe error serialization (no internal details leaked in production).
  *
  * @packageDocumentation
  */

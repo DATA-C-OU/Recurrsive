@@ -293,7 +293,7 @@ const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.Ba
 /**
  * Cognitive complexity (G. Ann Campbell, SonarSource, 2017): how hard a
  * function is to follow, not how many paths it has. Each break in the flow
- * (if, else, a loop, switch, catch, a ternary, a labelled jump) adds one, and
+ * (if, else, a loop, switch, catch, a ternary, a labeled jump) adds one, and
  * one more for each level it is nested at; a run of the same boolean
  * operator adds one however long it is. A flat list of tests or a long
  * `a || b || c` reads easily and scores low; nested branches score high.
@@ -1232,7 +1232,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const query: DangerousCallFact = {
       kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
       signedIn: AUTH_CALL.test(functionCode()), scopedToUser: args.some((a) => readsIdentity(a)),
-      // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learnt when the function ends
+      // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learned when the function ends
       ...(scope().scopedQuery ? { ownershipChecked: true } : {}),
       snippet: snippet(node), loc: loc(node),
     };

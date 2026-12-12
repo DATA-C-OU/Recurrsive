@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
   { value: '49', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
-  { value: '0.7 to 10 s', label: 'to analyse 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
+  { value: '0.7 to 10 s', label: 'to analyze 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: '49 of 75', label: 'sampled findings an AI reviewer judged true on three public projects the rules had never run on; 41 more were debatable', icon: BadgeCheck },
 ];
@@ -52,7 +52,7 @@ const STEPS = [
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise its author expects it to be and why; a labelled corpus has measured that for 13 of the 49 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 13 of the 49 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
@@ -62,7 +62,7 @@ const STEPS = [
   {
     icon: CheckCircle2,
     title: 'Verify the outcome',
-    text: 'Accept, implement, re-analyse: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes. Validated means the rule no longer finds it: whether the change is a good one is still a review\'s to say.',
+    text: 'Accept, implement, re-analyze: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes. Validated means the rule no longer finds it: whether the change is a good one is still a review\'s to say.',
   },
 ];
 
@@ -89,7 +89,7 @@ const SURFACES = [
   {
     icon: Layers,
     title: 'Dashboard',
-    text: 'Opportunities with their evidence, decisions that carry over between runs, the rule catalogue, outcomes, scheduled reports and webhooks.',
+    text: 'Opportunities with their evidence, decisions that carry over between runs, the rule catalog, outcomes, scheduled reports and webhooks.',
   },
   {
     icon: Workflow,
@@ -225,7 +225,7 @@ export default function HomePage() {
           <SectionHeading
             badge="What it checks"
             title={<>49 rules, each with its <span className="text-gradient">precision and basis</span></>}
-            text="The full catalogue, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
+            text="The full catalog, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">
             {ANALYZERS.map((a) => (
@@ -248,7 +248,7 @@ export default function HomePage() {
           <div className="grid-2">
             {[
               ['Confidence you can check', 'Every finding carries the rule’s precision and says where it comes from: its author’s estimate, brought to what reviewers judged of the rule’s findings where any were judged, then adjusted by your team’s own accept and reject decisions. The limits below say how far that goes.'],
-              ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence) set by the rule’s author, shown next to the estimate and labelled as an estimate. They are a starting point for your own, not a measurement.'],
+              ['Effort with its formula', 'Hours come from a per-rule model (base + per occurrence) set by the rule’s author, shown next to the estimate and labeled as an estimate. They are a starting point for your own, not a measurement.'],
               ['Impact only from evidence', 'When there is no data to measure an effect, the opportunity says “not quantified” and names the data that would quantify it.'],
               ['A model that reads, never invents', 'With a key configured, a language model checks each finding against the code, says what each priority and effort mean in your project, and writes a brief of where to start. It changes no number; any answer with a figure not in the evidence is rejected.'],
             ].map(([title, text]) => (

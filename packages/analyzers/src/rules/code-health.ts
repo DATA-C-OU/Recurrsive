@@ -255,7 +255,7 @@ const KNOWLEDGE_MIN_TEAM = 3;
 const AUTHOR_GONE_DAYS = 90;
 
 /**
- * Over what span a history finding counted: "in the year before the analysed
+ * Over what span a history finding counted: "in the year before the analyzed
  * commit", or, when the clone holds less than the window, since the oldest
  * commit it holds. Said without the window's start date, which moves with
  * every commit: a finding's words change when what it is about changes, so
@@ -265,7 +265,7 @@ const AUTHOR_GONE_DAYS = 90;
 function sinceText(history: NonNullable<ProjectFacts['history']>): string {
   if (history.window.truncated) return `since ${day(history.window.first)} (the oldest commit the clone holds)`;
   const days = Math.round((Date.parse(history.window.until) - Date.parse(history.window.since)) / 86_400_000);
-  return `in the ${days === 365 ? 'year' : plural(days, 'day')} before the analysed commit`;
+  return `in the ${days === 365 ? 'year' : plural(days, 'day')} before the analyzed commit`;
 }
 
 /**

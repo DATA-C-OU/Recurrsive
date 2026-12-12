@@ -57,7 +57,7 @@ export interface LLMResponse {
 // ---------------------------------------------------------------------------
 
 /**
- * Options that control LLM generation behaviour.
+ * Options that control LLM generation behavior.
  */
 export interface LLMOptions {
   /**

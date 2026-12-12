@@ -28,7 +28,7 @@ function esc(value: unknown): string {
     .replace(/'/g, '&#039;');
 }
 
-/** The gauge's colour, from green at the top of the scale to red at the bottom: a colour for the number, not a named level. */
+/** The gauge's color, from green at the top of the scale to red at the bottom: a color for the number, not a named level. */
 const gaugeColor = (score: number): string => (score >= 80 ? '#22c55e' : score >= 60 ? '#84cc16' : score >= 40 ? '#eab308' : score >= 20 ? '#f97316' : '#ef4444');
 
 const SEVERITY_CLASS = new Set(['critical', 'high', 'medium', 'low', 'info']);

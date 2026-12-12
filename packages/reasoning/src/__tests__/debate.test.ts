@@ -1,9 +1,9 @@
 /**
- * Debate rounds on verdicts, on a real repository analysed by the real fact
+ * Debate rounds on verdicts, on a real repository analyzed by the real fact
  * extractor; only the model is scripted (the network boundary). Each rule of
  * the judge is exercised: a grounded challenge conceded changes the verdict,
- * an ungrounded one does not count, a grounded defence keeps it disputed, an
- * ungrounded defence counts as conceding, a failed exchange leaves the first
+ * an ungrounded one does not count, a grounded defense keeps it disputed, an
+ * ungrounded defense counts as conceding, a failed exchange leaves the first
  * reading, a lookup asked for is answered in the next round, and a debate is
  * kept while its evidence is unchanged.
  */
@@ -169,10 +169,10 @@ describe('a debate on a verdict', () => {
     expect(f.verdict).toBe('unclear');
     expect(f.reason).toBe('Disputed after one round: one reading of the evidence finds it confirmed, the other a likely false positive.');
     expect(f.debate).toMatchObject({ outcome: 'disputed', first: { verdict: 'confirmed' } });
-    expect(f.debate!.rounds[0]).toMatchObject({ challenge: { verdict: 'likely_false_positive' }, defence: { concedes: false, cites: [{ at: location('csv-kit') }] } });
+    expect(f.debate!.rounds[0]).toMatchObject({ challenge: { verdict: 'likely_false_positive' }, defense: { concedes: false, cites: [{ at: location('csv-kit') }] } });
   });
 
-  it('counts a defence that cites no line shown, twice, as conceding', async () => {
+  it('counts a defense that cites no line shown, twice, as conceding', async () => {
     const o = explained('d', 'low', [{ file: 'package.json', line: lineOf('left-pad'), verdict: 'unclear', reason: 'Cannot tell.' }]);
     const model = scripted((t) => (isChallenge(t)
       ? { readings: [{ location: location('left-pad'), stands: false, verdict: 'confirmed', reason: 'Declared here and named nowhere else.', cites: [{ at: location('left-pad'), quote: '"left-pad"' }], look_for: [] }] }
@@ -180,7 +180,7 @@ describe('a debate on a verdict', () => {
     const r = await debateVerdicts([o], model, { context });
     const f = r.opportunities[0]!.explanation!.findings[0]!;
     expect(f.verdict).toBe('confirmed');
-    expect(f.debate!.rounds[0]!.defence).toMatchObject({ concedes: true, ungrounded: true });
+    expect(f.debate!.rounds[0]!.defense).toMatchObject({ concedes: true, ungrounded: true });
   });
 
   it('answers in the next round what a debater asked to see, and says when a search finds nothing', async () => {

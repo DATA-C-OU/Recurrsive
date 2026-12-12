@@ -1,6 +1,6 @@
 /**
  * End-to-end tests of the commands that read `recurrsive analyze` output:
- * the engine fixture is copied to a temp dir, analysed twice (with a file
+ * the engine fixture is copied to a temp dir, analyzed twice (with a file
  * removed in between), and each local command runs on the real files.
  */
 

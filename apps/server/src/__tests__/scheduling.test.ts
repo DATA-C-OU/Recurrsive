@@ -106,13 +106,13 @@ describe('scheduled reports', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
   });
 
-  it('fails a report-only run of a project never analysed, saying what to do', async () => {
-    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analysed', repository: dir } })).json().data;
+  it('fails a report-only run of a project never analyzed, saying what to do', async () => {
+    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analyzed', repository: dir } })).json().data;
     const reportOnly = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'early', schedule: '0 9 * * 1', reanalyze: false, projectId: project.slug } })).json().data;
     expect(reportOnly).toMatchObject({ reanalyze: false, projectId: project.id });
     const run = await runNow(reportOnly.id);
-    expect(run).toMatchObject({ status: 'failed', files: [], project: { id: project.id, name: 'never analysed' } });
-    expect(run.error).toMatch(/has not been analysed yet/);
+    expect(run).toMatchObject({ status: 'failed', files: [], project: { id: project.id, name: 'never analyzed' } });
+    expect(run.error).toMatch(/has not been analyzed yet/);
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
     expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/${reportOnly.id}`, headers: auth })).statusCode).toBe(404);
   });
@@ -172,7 +172,7 @@ describe('scheduled reports', () => {
     await store.delete('schedules', 'stored-before');
   });
 
-  it('verifies a fix without anyone re-analysing: the schedule re-analyses its project', async () => {
+  it('verifies a fix without anyone re-analyzing: the schedule re-analyses its project', async () => {
     const project = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: auth })).json().data.find((p: { repository: string }) => p.repository === dir);
     const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${project.id}`, headers: auth })).json().data as Array<{ id: string; tags: string[]; status: string }>;
     const target = opportunities.find((o) => o.tags.includes('security.insecure-random-token'))!;

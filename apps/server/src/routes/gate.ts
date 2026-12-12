@@ -5,7 +5,7 @@
  *
  * The one gate (`evaluateGate` in `@recurrsive/engine`) over the project's
  * opportunities as they are now, decisions included, by the rules in force
- * at its latest analysis: its own, read from the analysed commit (`gate` in
+ * at its latest analysis: its own, read from the analyzed commit (`gate` in
  * the repository's Recurrsive configuration), or the defaults. The CLI's
  * exit code, MCP and the project's Overview give the same answer.
  *

@@ -159,7 +159,7 @@ async function npmrcsOf(facts: ProjectFacts): Promise<string[]> {
   return read.filter((content): content is string => content !== undefined);
 }
 
-/** Analyse the project at `root` end to end. */
+/** Analyze the project at `root` end to end. */
 export async function analyzeProject(root: string, options: AnalyzeOptions = {}): Promise<AnalysisRun> {
   const started = Date.now();
   const startedAt = nowISO();

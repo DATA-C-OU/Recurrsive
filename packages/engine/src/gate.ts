@@ -97,7 +97,7 @@ export function evaluateGate(input: GateInput): GateVerdict {
     reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);
   }
 
-  // A rule the project names and the analysis does not have (misspelt, or removed since) gates nothing: said, so it is not relied on
+  // A rule the project names and the analysis does not have (misspelled, or removed since) gates nothing: said, so it is not relied on
   const known = new Set(allRules().map((r) => r.id));
   const unknown = Object.keys(inForce.rules.rules).filter((id) => !known.has(id)).sort();
   const notes = unknown.length > 0

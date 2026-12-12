@@ -42,7 +42,7 @@ beforeAll(async () => {
   project = started.json().project.id as string;
   for (let i = 0; i < 400 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
 
-  // A dense neighbourhood: a clique of 40 (every pair related both ways), one of them also the centre of a star of 600
+  // A dense neighbourhood: a clique of 40 (every pair related both ways), one of them also the center of a star of 600
   const entities = [...Array.from({ length: 40 }, (_, i) => entity(1 + i)), ...Array.from({ length: 600 }, (_, i) => entity(1000 + i))];
   const relationships = [];
   let n = 0;

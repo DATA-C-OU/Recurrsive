@@ -50,7 +50,7 @@ export const RecurrsiveConfigSchema = z.object({
    * an advisory database (osv.dev) about every package version the lockfiles
    * install, in every analysis; `--vulnerabilities` asks for one run. Off
    * unless stated: it sends those names and versions to that database. A key
-   * it does not name is an error, never dropped: a misspelt one would
+   * it does not name is an error, never dropped: a misspelled one would
    * otherwise ask nothing.
    */
   vulnerabilities: z.strictObject({ lookup: z.boolean().default(false) }).optional(),

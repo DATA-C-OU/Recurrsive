@@ -17,7 +17,7 @@ import type { ProjectHealthRow, ProjectRecord, Timeline } from '../server-types.
 import { cell, markdownContents as markdown } from './markdown.js';
 
 function health(score: number | null): string {
-  return score === null ? 'not analysed' : `${score}/100`;
+  return score === null ? 'not analyzed' : `${score}/100`;
 }
 
 /**
@@ -43,7 +43,7 @@ export function registerProjectResources(server: McpServer): void {
       }
       const lines = ['# Projects', '', `**Projects:** ${projects.length}`, ''];
       if (projects.length === 0) {
-        lines.push('No projects yet. A project is registered when it is added in the dashboard or first analysed.');
+        lines.push('No projects yet. A project is registered when it is added in the dashboard or first analyzed.');
         return markdown(uri, lines);
       }
       lines.push(
@@ -62,7 +62,7 @@ export function registerProjectResources(server: McpServer): void {
     'recurrsive://projects/comparison',
     {
       description: 'The projects on the Recurrsive server ranked by the health score of their latest analysis, ' +
-        'with the average over the analysed ones.',
+        'with the average over the analyzed ones.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
@@ -75,11 +75,11 @@ export function registerProjectResources(server: McpServer): void {
       } catch (error) {
         throw apiResourceError(error, uri.href);
       }
-      const analysed = rows.filter((r) => r.healthScore !== null).length;
+      const analyzed = rows.filter((r) => r.healthScore !== null).length;
       const lines = ['# Project health comparison', ''];
       lines.push(typeof avgHealth === 'number'
-        ? `**Average health of the ${analysed} analysed project${analysed === 1 ? '' : 's'}:** ${avgHealth}/100`
-        : '**No project has been analysed yet.**');
+        ? `**Average health of the ${analyzed} analyzed project${analyzed === 1 ? '' : 's'}:** ${avgHealth}/100`
+        : '**No project has been analyzed yet.**');
       if (rows.length > 0) {
         lines.push('', '| Rank | Project | Health | Language | Last analysis |', '| --- | --- | --- | --- | --- |');
         rows.forEach((r, i) => {

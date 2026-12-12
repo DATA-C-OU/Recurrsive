@@ -121,7 +121,7 @@ describe('the size of a cloned repository', () => {
     expect(await exists(analysedPathOf(git.url))).toBe(false);
   });
 
-  it('beyond RECURRSIVE_MAX_REPOSITORY_MB, likewise; within both limits it is analysed', async () => {
+  it('beyond RECURRSIVE_MAX_REPOSITORY_MB, likewise; within both limits it is analyzed', async () => {
     await git.commit({ 'data/blob.txt': 'x'.repeat(1_200_000) }, 'a large file');
     process.env['RECURRSIVE_MAX_REPOSITORY_MB'] = '1';
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });

@@ -235,7 +235,7 @@ export async function apiDelete<T>(path: string): Promise<T> {
 // Error presentation
 // ---------------------------------------------------------------------------
 
-/** What to say when the server has nothing analysed yet. */
+/** What to say when the server has nothing analyzed yet. */
 const RUN_AN_ANALYSIS =
   'Run an analysis on the server first: add the project in the dashboard and click Analyze (or POST /api/v1/analyze), ' +
   'then try again. The analyze_project tool analyses in this MCP process only and does not change the server.';

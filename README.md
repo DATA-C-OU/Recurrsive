@@ -12,7 +12,7 @@ Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
-and re-analyse, Recurrsive verifies the outcome: fixed, partly fixed or
+and re-analyze, Recurrsive verifies the outcome: fixed, partly fixed or
 regressed.
 
 Findings, ranking, scores, effort and impact are deterministic and never
@@ -23,7 +23,7 @@ decides how each debate ends), says what each opportunity's priority and
 effort mean in your project, writes a fix plan, and briefs the whole
 analysis (where to start, what looks like noise, what drives the health
 index). It changes no number, and an answer with a figure that is not in the
-evidence is rejected. What its verdicts are worth is measured on labelled
+evidence is rejected. What its verdicts are worth is measured on labeled
 code (`evaluation/reasoning/`): it dismissed none of 37 real problems and
 caught 14 of 26 false alarms. In that set every dismissal was right (14 of
 14, one model, one run: a strong sign, not a guarantee), and a confirmation
@@ -132,7 +132,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 49 rules 
 | Accessibility | 3 | images without alt, mouse-only click handlers, links without href |
 | API contracts | 3 | write endpoints without validation, duplicate routes, OpenAPI drift |
 
-The full catalogue, with each rule's precision, basis, rationale and fix, is served
+The full catalog, with each rule's precision, basis, rationale and fix, is served
 at `GET /api/v1/rules`. Rules can be disabled per deployment.
 
 **Languages:** TypeScript, JavaScript and Python. Other languages are inventoried

@@ -15,7 +15,7 @@ node scripts/packages.mjs check               # what would be published to npm k
 node apps/server/dist/bin.js                   # API on :3000; open the dashboard: its first-run setup makes your admin account
 pnpm --filter @recurrsive/server dev          # recompile the server on change (tsc --watch)
 pnpm --filter @recurrsive/dashboard dev       # dashboard on :3100
-node apps/cli/dist/bin.js analyze .           # analyse this repository with itself
+node apps/cli/dist/bin.js analyze .           # analyze this repository with itself
 ```
 
 The PostgreSQL half of the store contract tests runs when `TEST_DATABASE_URL`
@@ -40,13 +40,13 @@ See the table in the [README](../README.md#repository) and
   analysis.
 - **Deterministic.** IDs are UUIDv5 over stable keys, and ranking ties break by
   ID. The same input gives the same output.
-- **Tests exercise behaviour.** Prefer the real engine on the fixture app
+- **Tests exercise behavior.** Prefer the real engine on the fixture app
   (`packages/engine/src/__tests__/fixtures/sample-app`) and real SQLite or
   PostgreSQL over mocks. Replace only the network boundary.
 - **Dogfood.** Run `recurrsive analyze .` before a release. Recurrsive's own
   findings are fixed or justified.
 - Commits go on a branch, CI must be green, and docs change in the same commit as
-  the behaviour they describe.
+  the behavior they describe.
 
 ## Adding a rule
 

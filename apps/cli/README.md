@@ -1,6 +1,6 @@
 # Recurrsive CLI
 
-The `recurrsive` executable: analyse a project locally, inspect the results, and
+The `recurrsive` executable: analyze a project locally, inspect the results, and
 work with a Recurrsive server.
 
 ## Local commands (no server needed)

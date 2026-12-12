@@ -1,5 +1,5 @@
 /**
- * One behavioural contract for every IServerStore backend.
+ * One behavioral contract for every IServerStore backend.
  *
  * SQLite always runs. PostgreSQL runs when TEST_DATABASE_URL points at a
  * disposable database (CI provides one); each run uses its own table names

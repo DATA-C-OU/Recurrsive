@@ -44,7 +44,7 @@ interface ScheduledReport {
   formats: ReportFormat[];
   /** The project reported on (its id). Each report is the one report of its latest analysis. */
   projectId: string;
-  /** Re-analyse the project's repository before writing the report, so it reflects the code as it is now. */
+  /** Re-analyze the project's repository before writing the report, so it reflects the code as it is now. */
   reanalyze: boolean;
   status: 'active' | 'paused' | 'error';
   lastRunAt: string | null;
@@ -66,7 +66,7 @@ interface ReportRun {
   scheduleId: string;
   /** The project reported on, as it was named when the run started. */
   project: { id: string; name: string };
-  /** Whether this run re-analysed the project first. */
+  /** Whether this run re-analyzed the project first. */
   reanalyzed: boolean;
   status: 'generating' | 'completed' | 'failed';
   /** First requested format (kept for list views); every file is in `files`. */
@@ -83,7 +83,7 @@ interface ReportRun {
 /** Generated files kept (oldest are trimmed). */
 const MAX_STORED_FILES = 500;
 const MAX_RUNS = 2_000;
-/** A schedule runs at most this often: each run may re-analyse a repository, which takes minutes. */
+/** A schedule runs at most this often: each run may re-analyze a repository, which takes minutes. */
 export const MIN_INTERVAL_MINUTES = 15;
 /** Schedules on one server. */
 export const MAX_SCHEDULES = 50;
@@ -107,7 +107,7 @@ async function createRun(schedule: ScheduledReport, project: ProjectRecord): Pro
   return run;
 }
 
-/** Run a schedule of a project now: re-analyse when it asks for it, then write every requested format. */
+/** Run a schedule of a project now: re-analyze when it asks for it, then write every requested format. */
 async function executeScheduledRun(schedule: ScheduledReport, project: ProjectRecord): Promise<ReportRun> {
   return completeRun(schedule, project, await createRun(schedule, project));
 }
@@ -127,7 +127,7 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
       run.reanalyzed = true;
     }
     const input = state.isInitialized() ? await reportInputOf(state, { title: `${schedule.name}: ${record.name}` }) : null;
-    if (!input) throw new Error('This project has not been analysed yet: run an analysis, or turn on re-analysis for this schedule.');
+    if (!input) throw new Error('This project has not been analyzed yet: run an analysis, or turn on re-analysis for this schedule.');
 
     // The one report of the analysis, in each format asked for
     for (const format of schedule.formats) {
@@ -224,7 +224,7 @@ function cronProblem(expression: string): string | null {
       const next = nextRun(cron, previous);
       if (!next) break;
       if (next.getTime() - previous.getTime() < MIN_INTERVAL_MINUTES * 60_000) {
-        return `it runs more often than every ${MIN_INTERVAL_MINUTES} minutes (each run may re-analyse the repository); for example "*/${MIN_INTERVAL_MINUTES} * * * *" or "0 * * * *"`;
+        return `it runs more often than every ${MIN_INTERVAL_MINUTES} minutes (each run may re-analyze the repository); for example "*/${MIN_INTERVAL_MINUTES} * * * *" or "0 * * * *"`;
       }
       previous = next;
     }

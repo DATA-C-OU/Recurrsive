@@ -11,7 +11,7 @@ const ANATOMY = [
   ['Problem and evidence', 'What the rule found, where (file and line), and how many occurrences across how many files.'],
   ['Recommendation', 'The rule’s fix, written for the person who will make it. With a model configured, steps that name your own code.'],
   ['Confidence and its basis', 'The rule’s precision and where it comes from (its author’s estimate, brought to what reviewers judged where any of its findings were), adjusted by your team’s accept and reject decisions.'],
-  ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labelled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
+  ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labeled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
   ['Impact, or what is missing', 'Quantified only from evidence (formula, assumptions, range); otherwise “not quantified” with the data that would quantify it.'],
   ['Risk of the change', 'How much code the fix touches (locations and files), and the size of change that follows from it.'],
   ['Validation plan', 'The re-analysis result that counts as the fix (the rule reports 0 occurrences) and the checks to run.'],
@@ -20,7 +20,7 @@ const ANATOMY = [
 const LOOP = [
   { icon: ClipboardList, title: 'Decide', text: 'Accept, reject (with a reason) or archive. Decisions persist and carry over to the next analysis.' },
   { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens; webhooks and Slack announce what matters.' },
-  { icon: RefreshCw, title: 'Re-analyse', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
+  { icon: RefreshCw, title: 'Re-analyze', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
   { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops firing after a tracked change; partial progress is recorded; a validated fix that comes back reopens as a regression.' },
 ];
 

@@ -55,9 +55,9 @@ function ProjectBreadcrumb() {
           ))}
         </select>
       </label>
-      {/* On a phone the project's name has the room: when it was analysed is on its Overview */}
+      {/* On a phone the project's name has the room: when it was analyzed is on its Overview */}
       <span className="truncate max-sm:hidden">
-        {current.lastAnalysis ? `analysed ${timeAgo(current.lastAnalysis)}` : "not analysed yet"}
+        {current.lastAnalysis ? `analyzed ${timeAgo(current.lastAnalysis)}` : "not analyzed yet"}
       </span>
     </nav>
   );
@@ -79,7 +79,7 @@ function useShortcutKey(): string {
   );
 }
 
-/** Role pill colours (text meets 4.5:1 on the pill background). */
+/** Role pill colors (text meets 4.5:1 on the pill background). */
 const ROLE_STYLES: Record<string, string> = {
   admin: "bg-purple-500/15 text-purple-200",
   analyst: "bg-blue-500/15 text-blue-200",

@@ -33,7 +33,7 @@ export type GateLevels = z.infer<typeof GateLevelsSchema>;
 /**
  * A project's gate rules. The most specific statement wins: a rule's, then
  * its category's, then the project's. A key this schema does not name is an
- * error, never dropped: a misspelt rule would otherwise gate nothing.
+ * error, never dropped: a misspelled rule would otherwise gate nothing.
  */
 export const GateRulesSchema = z.strictObject({
   /** At or above this severity an open opportunity fails the gate (default `high`). */

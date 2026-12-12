@@ -30,7 +30,7 @@ export default function SystemMapPage() {
   const types = Object.keys(stats.data?.entities_by_type ?? {}).sort();
 
   return (
-    <Page title="System map" subtitle="The knowledge graph extracted from the analysed code">
+    <Page title="System map" subtitle="The knowledge graph extracted from the analyzed code">
       <DataView state={stats} loadingLabel="Loading graph statistics…">
         {(s) => (
           <div className="grid gap-4 md:grid-cols-2">

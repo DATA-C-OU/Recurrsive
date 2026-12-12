@@ -9,7 +9,7 @@
  * - `GET /api/v1/projects/compare/health` — health scores side by side
  *
  * Health scores are the server's values; a project that has never been
- * analysed is shown as "not analysed" rather than with a score.
+ * analyzed is shown as "not analyzed" rather than with a score.
  *
  * @packageDocumentation
  */
@@ -27,7 +27,7 @@ interface Project {
   slug: string;
   description: string;
   repository: string;
-  /** The branch analysed; null = the repository's default. */
+  /** The branch analyzed; null = the repository's default. */
   branch?: string | null;
   language: string | null;
   frameworks?: string[];
@@ -49,7 +49,7 @@ interface HealthRow {
 }
 
 function health(p: { healthScore: number | null }, width = 15): string {
-  return p.healthScore === null ? dim('not analysed') : progressBar(p.healthScore, 100, width);
+  return p.healthScore === null ? dim('not analyzed') : progressBar(p.healthScore, 100, width);
 }
 
 /** Register the `projects` command on the Commander program. */
@@ -146,13 +146,13 @@ export function registerProjectsCommand(program: Command): void {
         ['Project', 'Health', 'Language', 'Frameworks', 'Last Analysis'],
         rows.map((r) => [bold(r.name), health(r, 12), r.language ?? '–', (r.frameworks ?? []).join(', ') || '–', dim(r.lastAnalysis ?? 'never')]),
       ));
-      const analysed = rows.filter((r): r is HealthRow & { healthScore: number } => r.healthScore !== null);
+      const analyzed = rows.filter((r): r is HealthRow & { healthScore: number } => r.healthScore !== null);
       console.log('');
-      if (analysed.length > 0) {
-        const avg = Math.round(analysed.reduce((s, r) => s + r.healthScore, 0) / analysed.length);
-        info(`${bold('Average health')} (${plural(analysed.length, 'analysed project')}): ${progressBar(avg, 100, 20)}`);
+      if (analyzed.length > 0) {
+        const avg = Math.round(analyzed.reduce((s, r) => s + r.healthScore, 0) / analyzed.length);
+        info(`${bold('Average health')} (${plural(analyzed.length, 'analyzed project')}): ${progressBar(avg, 100, 20)}`);
       } else {
-        info('No project has been analysed yet, so there are no health scores to compare.');
+        info('No project has been analyzed yet, so there are no health scores to compare.');
       }
     });
 }

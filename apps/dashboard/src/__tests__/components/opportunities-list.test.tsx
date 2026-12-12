@@ -46,11 +46,11 @@ describe('OpportunitiesList', () => {
     expect(screen.getByRole('link', { name: /Opportunity 0/ })).toHaveAttribute('href', '/projects/app/opportunities/opp-0');
   });
 
-  it('says whether nothing is open or nothing was analysed, which are different', () => {
+  it('says whether nothing is open or nothing was analyzed, which are different', () => {
     const { unmount } = render(<OpportunitiesList opportunities={[]} />);
     expect(screen.getByText('Nothing open: every opportunity of the latest analysis is decided or fixed.')).toBeInTheDocument();
     unmount();
-    render(<OpportunitiesList opportunities={[]} analysed={false} />);
-    expect(screen.getByText('Not analysed yet: the first analysis lists what to do here.')).toBeInTheDocument();
+    render(<OpportunitiesList opportunities={[]} analyzed={false} />);
+    expect(screen.getByText('Not analyzed yet: the first analysis lists what to do here.')).toBeInTheDocument();
   });
 });

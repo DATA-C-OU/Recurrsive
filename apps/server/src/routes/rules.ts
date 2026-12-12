@@ -1,11 +1,11 @@
 /**
  * @module @recurrsive/server/routes/rules
  *
- * The rule catalogue (what the analysis checks, how precise each rule is and
+ * The rule catalog (what the analysis checks, how precise each rule is and
  * why), per-deployment rule configuration, and the outcome log produced by
  * re-analysis.
  *
- * - GET  /api/v1/rules           — catalogue with enabled state (viewer)
+ * - GET  /api/v1/rules           — catalog with enabled state (viewer)
  * - PUT  /api/v1/rules/:id       — enable/disable a rule (admin)
  * - GET  /api/v1/outcomes        — verified outcomes, newest first (viewer)
  */
@@ -21,7 +21,7 @@ import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG
 
 export { getRuleConfig, type RuleConfig };
 
-function catalogue(disabled: Set<string>) {
+function catalog(disabled: Set<string>) {
   return ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => ({
     id: r.id,
     analyzer: a.id,
@@ -47,7 +47,7 @@ function catalogue(disabled: Set<string>) {
 export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/rules', async (_request, reply) => {
     const config = await getRuleConfig();
-    const rules = catalogue(new Set(config.disabled));
+    const rules = catalog(new Set(config.disabled));
     return reply.send({ data: rules, total: rules.length });
   });
 

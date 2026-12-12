@@ -82,7 +82,7 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(screen.queryByText(/Explanations:/)).toBeNull();
   });
 
-  it('shows the brief: where to start, what looks like noise and what drives the health index, linked and labelled', async () => {
+  it('shows the brief: where to start, what looks like noise and what drives the health index, linked and labeled', async () => {
     const brief = {
       summary: 'Health 90, up from 88; one high-severity risk is left open.',
       start_with: [{ opportunity_id: 'o1', why: 'High severity, three queries, a small fix.', title: 'SQL built from request input', status: 'proposed', rank: 1 }],
@@ -92,7 +92,7 @@ describe('Overview: the explanation step of the latest analysis', () => {
     };
     withRun({ requested: true, considered: 2, explained: 2, reused: 0, failed: 0, stale_dropped: 0, model: 'claude-opus-5-5', brief: { status: 'written' } }, brief);
     renderProjectPage(<OverviewPage />);
-    // the model's reading is there, folded under the ranking it does not change, and labelled for what it is
+    // the model's reading is there, folded under the ranking it does not change, and labeled for what it is
     expect(await screen.findByText("The model's reading of this analysis")).toBeInTheDocument();
     expect(screen.getByTestId('brief-label')).toHaveTextContent('Written by a language model (claude-opus-5-5)');
     expect(screen.getByTestId('brief-label')).toHaveTextContent('It changes no number or rank');

@@ -117,22 +117,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     fetchSession().then(
       (u) => {
-        if (cancelled) return;
+        if (canceled) return;
         setUser(u);
         setResolving(false);
       },
       (err: unknown) => {
-        if (cancelled) return;
+        if (canceled) return;
         setUser(null);
         setError(err instanceof Error ? err.message : String(err));
         setResolving(false);
       },
     );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, []);
 

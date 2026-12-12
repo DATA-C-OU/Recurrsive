@@ -16,7 +16,7 @@
  *   1. One version: every manifest of the workspace and `VERSION` in
  *      @recurrsive/core state the same one.
  *   2. Closed: a published package depends on no private one.
- *   3. Each manifest says what the registry and a reader need (licence,
+ *   3. Each manifest says what the registry and a reader need (license,
  *      repository and directory, engines, public access, a README) and ships
  *      `dist` without source maps, whose sources are not shipped.
  *   4. Each tarball holds its manifest, README, LICENSE and compiled files and
@@ -134,14 +134,14 @@ function must(command, args, options = {}) {
   return result.stdout;
 }
 
-/** One package as the registry would receive it. The licence is the repository's one file, carried into each tarball. */
+/** One package as the registry would receive it. The license is the repository's one file, carried into each tarball. */
 function pack(pkg, into) {
-  const licence = join(ROOT, pkg.dir, 'LICENSE');
-  copyFileSync(join(ROOT, 'LICENSE'), licence);
+  const license = join(ROOT, pkg.dir, 'LICENSE');
+  copyFileSync(join(ROOT, 'LICENSE'), license);
   try {
     must('pnpm', ['pack', '--pack-destination', into], { cwd: join(ROOT, pkg.dir) });
   } finally {
-    rmSync(licence, { force: true });
+    rmSync(license, { force: true });
   }
   const tarball = join(into, `${pkg.name.replace('@', '').replace('/', '-')}-${pkg.manifest.version}.tgz`);
   if (!existsSync(tarball)) throw new Error(`${pkg.dir}: pnpm pack did not write ${tarball}`);

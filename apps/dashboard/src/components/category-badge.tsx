@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { humanize } from "@/lib/format";
 
-/** Category colours keyed by the server's lowercase category ids. Text shades meet 4.5:1 on the tinted pill. */
+/** Category colors keyed by the server's lowercase category ids. Text shades meet 4.5:1 on the tinted pill. */
 const CATEGORY_STYLES: Record<string, string> = {
   security: "bg-red-500/10 text-red-200 border-red-500/30",
   performance: "bg-blue-500/10 text-blue-200 border-blue-500/30",

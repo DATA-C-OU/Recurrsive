@@ -53,7 +53,7 @@ export interface RecoveryReport {
   sessions: number;
 }
 
-/** Whether a project is recorded for the analysed path (an analysis records it once its clone is done). */
+/** Whether a project is recorded for the analyzed path (an analysis records it once its clone is done). */
 async function projectExists(analysedPath: string): Promise<boolean> {
   return (await store.all<ProjectRecord>('projects')).some((p) => analysedPathOfProject(p) === analysedPath);
 }
@@ -100,7 +100,7 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
   report.deliveries = await closeQueuedDeliveries(INTERRUPTED);
   report.sessions = await pruneEndedSessions(now);
 
-  // One copy of each analysis: its project's state keeps it under the analysed path. Copies once kept
+  // One copy of each analysis: its project's state keeps it under the analyzed path. Copies once kept
   // under the project's ID as well go (nothing reads them any more).
   for (const record of await store.all<{ id: string }>('projects')) {
     if (await store.delete('analysis_cache', record.id)) report.duplicateCaches++;

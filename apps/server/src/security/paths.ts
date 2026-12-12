@@ -1,5 +1,5 @@
 /**
- * Which directories the API may analyse.
+ * Which directories the API may analyze.
  *
  * - Local paths are allowed only under the roots listed in
  *   RECURRSIVE_ALLOWED_PATHS (comma-separated). Unset means none: an API
@@ -39,7 +39,7 @@ export type LocalPathCheck = { ok: true; path: string } | { ok: false; reason: s
 export async function checkLocalPath(input: string): Promise<LocalPathCheck> {
   const roots = allowedRoots();
   if (roots.length === 0) {
-    return { ok: false, reason: 'Analysing local paths is disabled on this server (set RECURRSIVE_ALLOWED_PATHS). Use a git URL instead.' };
+    return { ok: false, reason: 'Analyzing local paths is disabled on this server (set RECURRSIVE_ALLOWED_PATHS). Use a git URL instead.' };
   }
   if (!path.isAbsolute(input)) return { ok: false, reason: `"${input}" is not an absolute path.` };
   let real: string;

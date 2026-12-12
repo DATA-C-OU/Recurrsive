@@ -83,7 +83,7 @@ export default function ArchitecturePage() {
         <p>
           A finding is confirmed when the code does what the rule describes and what the rule says is at stake can happen there; it is
           likely a false positive when it does not, or when nothing is at stake at that location. What these verdicts are worth is
-          measured on code people labelled by hand (88 locations in public repositories at pinned commits, including the false alarms
+          measured on code people labeled by hand (88 locations in public repositories at pinned commits, including the false alarms
           the rules have since stopped raising): the model dismissed none of 37 real problems and caught 14 of 26 false alarms. In
           that set every dismissal was right (14 of 14: a strong sign from one model and one run, not a guarantee); a confirmation
           means only that nothing the model was shown contradicts the rule, and it confirmed the other 12 false alarms too. A finding made
@@ -105,7 +105,7 @@ export default function ArchitecturePage() {
           and any impact measured in production, and in a debate the lines its lookups find, so that text is sent to the model provider
           (only files inside the checkout; a symbolic link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
           not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations, debates and
-          briefs are reused while what they read is unchanged, so re-analysing does not ask the model again, and dropped once it changes;
+          briefs are reused while what they read is unchanged, so re-analyzing does not ask the model again, and dropped once it changes;
           each analysis records how many were written, reused or failed, why each failure failed, and the tokens the model read and
           wrote.
         </p>

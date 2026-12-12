@@ -146,7 +146,7 @@ export function exportToSarif(opportunities: readonly Opportunity[]): string {
           rules,
         },
       },
-      originalUriBaseIds: { '%SRCROOT%': { description: { text: 'Root of the analysed repository' } } },
+      originalUriBaseIds: { '%SRCROOT%': { description: { text: 'Root of the analyzed repository' } } },
       results,
     }],
   };

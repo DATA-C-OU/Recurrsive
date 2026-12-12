@@ -66,17 +66,17 @@ describe('after a restart', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
     await utimes(stale, twoHoursAgo, twoHoursAgo);
 
-    // An analysis kept twice, under its analysed path and under its project's ID: the second copy goes
+    // An analysis kept twice, under its analyzed path and under its project's ID: the second copy goes
     await store.set('projects', 'proj-dup', { id: 'proj-dup', name: 'dup', repository: '/tmp/dup' });
     await store.set('analysis_cache', 'proj-dup', { findings: [] });
-    await store.set('analysis_cache', '/tmp/dup-analysed', { findings: [] });
+    await store.set('analysis_cache', '/tmp/dup-analyzed', { findings: [] });
 
     const report = await recoverAfterRestart();
     expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1, duplicateCaches: 1 });
     expect(await store.has('analysis_cache', 'proj-dup')).toBe(false);
-    expect(await store.has('analysis_cache', '/tmp/dup-analysed')).toBe(true);
+    expect(await store.has('analysis_cache', '/tmp/dup-analyzed')).toBe(true);
     await store.delete('projects', 'proj-dup');
-    await store.delete('analysis_cache', '/tmp/dup-analysed');
+    await store.delete('analysis_cache', '/tmp/dup-analyzed');
     expect(await store.get('schedule_runs', 'run-int')).toMatchObject({ status: 'failed', error: INTERRUPTED });
     expect(await store.get('schedule_runs', 'run-done')).toMatchObject({ status: 'completed' });
     const batch = await store.get<{ status: string; projects: Array<{ status: string; error?: string }> }>('batches', 'batch-int');
@@ -127,7 +127,7 @@ describe('an analysis a restart interrupts', () => {
     await store.set(RUNNING_ANALYSES, firstClone, { analysedPath: firstClone, name: 'new', trigger: 'manual', startedAt: tenMinutesAgo, includeReasoning: false });
     const delivery = { at: tenMinutesAgo, event: 'push', repository: 'org/app', ref: 'refs/heads/main', message: 'Analysis of app queued.', projects: [{ id: 'p', name: 'app' }] };
     await recordDelivery({ ...delivery, id: 'delivery-queued', result: 'queued' });
-    await recordDelivery({ ...delivery, id: 'delivery-done', result: 'analysed', message: 'Analysed app.' });
+    await recordDelivery({ ...delivery, id: 'delivery-done', result: 'analyzed', message: 'Analyzed app.' });
     const day = 86_400_000;
     const session = (id: string, fields: Record<string, string>) => store.set('auth_sessions', id, {
       id, userId: 'u', role: 'viewer', createdAt: tenMinutesAgo, lastSeenAt: tenMinutesAgo, expiresAt: new Date(Date.now() + day).toISOString(), ip: 'x', userAgent: 'x', method: 'password', ...fields,
@@ -149,7 +149,7 @@ describe('an analysis a restart interrupts', () => {
     expect(await store.has('analysis_history', firstClone)).toBe(false);
     expect(await store.has(RUNNING_ANALYSES, firstClone)).toBe(false);
     expect(await store.get('push_deliveries', 'delivery-queued')).toMatchObject({ result: 'failed', message: INTERRUPTED });
-    expect(await store.get('push_deliveries', 'delivery-done')).toMatchObject({ result: 'analysed' });
+    expect(await store.get('push_deliveries', 'delivery-done')).toMatchObject({ result: 'analyzed' });
     expect((await store.all<{ id: string }>('auth_sessions')).map((s) => s.id).sort()).toEqual(expect.arrayContaining(['s-live', 's-revoked-now']));
     expect(await store.has('auth_sessions', 's-revoked-old')).toBe(false);
     expect(await store.has('auth_sessions', 's-expired-old')).toBe(false);

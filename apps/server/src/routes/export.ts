@@ -68,7 +68,7 @@ type Filters = NonNullable<ExportRequest['filters']>;
 /** One CSV cell (RFC 4180): quoted when it holds a comma, quote or line break. */
 function csvCell(value: string | number | null | undefined): string {
   let text = value === null || value === undefined ? '' : String(value);
-  // Names come from the analysed repository: text a spreadsheet would run as a formula is kept as text
+  // Names come from the analyzed repository: text a spreadsheet would run as a formula is kept as text
   if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

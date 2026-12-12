@@ -39,7 +39,7 @@ ${tangled('  ')}
   it('is named by the link of a chain that was given a name, by an attribute, or by the function that returns it', () => {
     const code = `import { Command } from 'commander';
 export function register(program: Command) {
-  program.command('analyze').description('Analyse a repository').option('--gate', 'Fail when the gate fails').action(async (input: any) => {
+  program.command('analyze').description('Analyze a repository').option('--gate', 'Fail when the gate fails').action(async (input: any) => {
     let total = 0;
 ${tangled('    ')}
     return total;

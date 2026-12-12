@@ -74,7 +74,7 @@ The tool returns an error that says what to do (a resource read fails with the s
 | Server not reachable | The server at `<url>` could not be reached: start it or set `RECURRSIVE_API_URL` |
 | HTTP 401 | No credentials are configured (set `RECURRSIVE_API_KEY`), or the server rejected the ones in the named variable |
 | HTTP 403 | Permission denied, with the server's reason (e.g. "This action requires the admin role") |
-| HTTP 404 `NO_ANALYSIS` | The server has no analysis yet: analyse a project on the server first (dashboard: Analyze) |
+| HTTP 404 `NO_ANALYSIS` | The server has no analysis yet: analyze a project on the server first (dashboard: Analyze) |
 | Other errors | The HTTP status and the server's message |
 
 ## Tools
@@ -87,7 +87,7 @@ Local (run `analyze_project` first):
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_project` | Analyse a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
+| `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity or category |
@@ -107,14 +107,14 @@ Server-backed (role needed on the server):
 | --- | --- | --- |
 | `list_projects` | Projects with repository, language, frameworks, latest health score and last analysis | viewer |
 | `get_project` | One project by ID or slug | viewer |
-| `compare_project_health` | Projects ranked by latest health score, with the average of the analysed ones | viewer |
+| `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
-| `start_batch_analysis` | Analyse up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
+| `start_batch_analysis` | Analyze up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
 | `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |
 | `list_webhooks` | Webhooks with events, state, whether deliveries are signed, and delivery counts (a secret is never returned) | admin |
 | `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
@@ -123,7 +123,7 @@ Server-backed (role needed on the server):
 
 The timeline, search, report, gate and analytics read the project `RECURRSIVE_PROJECT` names (its id or slug).
 Without it, a server with one project reads that one, and a server with several refuses, naming them: which
-project an assistant reads never changes because another project was analysed.
+project an assistant reads never changes because another project was analyzed.
 
 ## Resources
 
