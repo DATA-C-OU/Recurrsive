@@ -38,6 +38,7 @@ import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
+import { frameworkOfPackage } from './frameworks.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -575,8 +576,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const fw = frameworkOf();
   if (fw !== 'unknown') out.frameworks.add(fw);
   for (const spec of importedFrom.values()) {
-    const pkg = packageNameOf(spec);
-    if (['react', 'next', 'vue', 'svelte', '@angular/core', 'react-native', 'solid-js'].includes(pkg)) out.frameworks.add(pkg);
+    const framework = frameworkOfPackage(packageNameOf(spec));
+    if (framework) out.frameworks.add(framework);
   }
 
   // LLM client bindings created in this file: variable/property name → client fact.

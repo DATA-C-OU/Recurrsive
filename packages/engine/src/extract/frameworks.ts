@@ -1,0 +1,17 @@
+/**
+ * Which framework a package is, by its exact name: one map for every path
+ * that finds a framework (a manifest's dependencies, a file's imports), so a
+ * project lists each framework once and by one name.
+ */
+
+const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
+  next: 'next', react: 'react', 'react-native': 'react-native', vue: 'vue', svelte: 'svelte', 'solid-js': 'solid',
+  '@angular/core': 'angular', nuxt: 'nuxt', astro: 'astro', remix: 'remix', '@remix-run/node': 'remix', '@remix-run/react': 'remix',
+  fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
+  django: 'django', flask: 'flask', fastapi: 'fastapi',
+};
+
+/** The framework a package is, or undefined when it is none the analysis knows. */
+export function frameworkOfPackage(name: string): string | undefined {
+  return Object.hasOwn(FRAMEWORK_PACKAGES, name) ? FRAMEWORK_PACKAGES[name] : undefined;
+}

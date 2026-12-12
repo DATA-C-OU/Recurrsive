@@ -14,6 +14,7 @@ import type {
 } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
+import { frameworkOfPackage } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
@@ -197,17 +198,12 @@ function aiProvidersOf(all: TsFileFacts, packages: ProjectFacts['packages']): Ll
 }
 
 /** Packages that say which framework a project is built on, under the name the facts give it. */
-const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
-  next: 'next', react: 'react', vue: 'vue', svelte: 'svelte', '@angular/core': 'angular', fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa',
-  '@nestjs/core': 'nestjs', django: 'django', flask: 'flask', fastapi: 'fastapi', astro: 'astro', remix: 'remix', '@remix-run/node': '@remix-run/node', nuxt: 'nuxt',
-};
-
 /** The frameworks the project uses: those its code shows, and those it declares. */
 function frameworksOf(all: TsFileFacts, packages: ProjectFacts['packages']): string[] {
   const frameworks = new Set(all.frameworks);
   for (const p of packages) {
     for (const dep of Object.keys({ ...p.dependencies, ...p.devDependencies })) {
-      const framework = FRAMEWORK_PACKAGES[dep];
+      const framework = frameworkOfPackage(dep);
       if (framework) frameworks.add(framework);
     }
   }
