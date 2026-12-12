@@ -46,7 +46,7 @@ function ProjectBreadcrumb() {
           value={current.slug}
           onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
           // Never wider than the room the header leaves it: on a phone it shortens instead of running under the buttons
-          className="max-w-[min(16rem,100%)] truncate rounded-md border border-white/10 bg-white/5 py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-blue/50 focus:outline-none"
+          className="max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
         >
           {(projects ?? [current]).map((p) => (
             <option key={p.id} value={p.slug}>
@@ -81,9 +81,9 @@ function useShortcutKey(): string {
 
 /** Role pill colors (text meets 4.5:1 on the pill background). */
 const ROLE_STYLES: Record<string, string> = {
-  admin: "bg-purple-500/15 text-purple-200",
-  analyst: "bg-blue-500/15 text-blue-200",
-  viewer: "bg-slate-500/20 text-slate-200",
+  admin: "border border-border bg-card text-text-secondary",
+  analyst: "border border-border bg-card text-text-secondary",
+  viewer: "border border-border bg-card text-text-secondary",
 };
 
 export default function Header({ title, subtitle, actions }: HeaderProps) {
@@ -180,7 +180,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition-colors focus-within:border-accent-blue/50 md:flex">
+            <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition-colors focus-within:border-accent-purple/50 md:flex">
               {inProject && (<>
               <Search className="h-4 w-4 text-text-secondary" aria-hidden="true" />
               <input
@@ -219,7 +219,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
               >
                 {/* The initials are drawn, not written: a picture of the person, not words a screen reader's name must repeat */}
                 <span
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-purple-700 text-xs font-bold text-white before:content-[attr(data-initials)]"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-accent-purple/30 bg-accent-purple/10 text-xs font-bold text-accent-purple before:content-[attr(data-initials)]"
                   data-initials={initials}
                   aria-hidden="true"
                 />
