@@ -85,7 +85,7 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
   const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
   if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
     return (
-      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-text-secondary">
+      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         Analyzing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
       </p>
@@ -161,7 +161,7 @@ export function AnalyzeButton({
         Analyze
       </button>
       {error && (
-        <span role="alert" className="max-w-xs text-xs text-red-200">
+        <span role="alert" className="max-w-xs text-xs text-state-danger">
           {error}
         </span>
       )}
