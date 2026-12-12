@@ -14,15 +14,15 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 const RULE = 'security.insecure-random-token';
 let app: FastifyInstance;
 let git: GitServer;
 let projectId = '';
-const admin = { authorization: `Bearer ${createToken('decide-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'decide-admin')).token}` };
 
 type Opp = { id: string; status: string; tags: string[]; false_positive?: boolean; confidence: number };
 

@@ -16,14 +16,14 @@ import type { FastifyInstance } from 'fastify';
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { onServerEvent, type WSEvent } from '../state.js';
 import { projects } from '../project-states.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let dirA = '';
 let dirB = '';
-const auth = { authorization: `Bearer ${createToken('scope-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'scope-admin')).token}` };
 const events: WSEvent[] = [];
 let stopListening: () => void = () => {};
 

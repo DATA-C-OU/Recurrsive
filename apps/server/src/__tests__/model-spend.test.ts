@@ -18,18 +18,18 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { modelTokensUsedToday } from '../model-budget.js';
 import { LimitConfigError, limitProblems } from '../config/limits.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let git: GitServer;
 let model: Server;
 let calls = 0;
-const admin = { authorization: `Bearer ${createToken('spend-admin', 'admin')}` };
-const analyst = { authorization: `Bearer ${createToken('spend-analyst', 'analyst')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'spend-admin')).token}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'spend-analyst')).token}` };
 
 /** Any answer: what matters here is whether the model is asked, and what it costs. */
 function message(input: string) {

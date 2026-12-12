@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { routeCatalog } from '../middleware/access.js';
+import { signIn } from './helpers/sign-in.js';
 
 /** Routes whose query string stays open, each with why. */
 const OPEN_QUERY: Record<string, string> = {
@@ -29,7 +29,7 @@ interface QuerySchema {
 
 let app: FastifyInstance;
 const savedEnv = { ...process.env };
-const admin = { authorization: `Bearer ${createToken('q-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'q-admin')).token}` };
 
 const queryOf = (route: { schema?: unknown }): QuerySchema | undefined => (route.schema as { querystring?: QuerySchema } | undefined)?.querystring;
 

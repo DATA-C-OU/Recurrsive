@@ -29,7 +29,8 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 // Imports under test
 // ---------------------------------------------------------------------------
 
-import { createToken, verifyToken, authMiddleware, optionalAuth } from '../middleware/auth.js';
+import { createToken, issueSessionToken, verifyToken, authMiddleware, optionalAuth } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 import type { AuthUser } from '../middleware/auth.js';
 import {
   generateApiKey,
@@ -48,40 +49,29 @@ import { registerAuthRoutes } from '../routes/auth.js';
 // ---------------------------------------------------------------------------
 
 describe('JWT Token — createToken / verifyToken', () => {
+  /** A session the token names; verifyToken checks the signature and the claims, the middleware checks the session. */
+  const session = { id: 'session-1', expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+
   it('creates a token string with three dot-separated parts', async () => {
-    const token = createToken('user-1', 'admin');
-    const parts = token.split('.');
+    const parts = createToken('user-1', 'admin', 'ada', session).split('.');
     expect(parts).toHaveLength(3);
-    // Each part should be non-empty base64url
-    for (const part of parts) {
-      expect(part.length).toBeGreaterThan(0);
-    }
+    for (const part of parts) expect(part.length).toBeGreaterThan(0);
   });
 
-  it('verifyToken returns the correct payload for a valid token', async () => {
-    const token = createToken('user-42', 'analyst');
-    const payload = verifyToken(token);
-    expect(payload).not.toBeNull();
-    expect(payload!.sub).toBe('user-42');
-    expect(payload!.role).toBe('analyst');
-    expect(typeof payload!.iat).toBe('number');
-    expect(typeof payload!.exp).toBe('number');
+  it('verifyToken returns the payload, the session included', async () => {
+    const payload = verifyToken(createToken('user-42', 'analyst', 'ada', session));
+    expect(payload).toMatchObject({ sub: 'user-42', role: 'analyst', username: 'ada', sid: 'session-1' });
     expect(payload!.exp).toBeGreaterThan(payload!.iat);
   });
 
   it('rejects a token with a tampered payload', async () => {
-    const token = createToken('user-1', 'admin');
-    const parts = token.split('.');
-    // Tamper with the payload (flip a character)
-    const tampered = `${parts[0]}.${parts[1]!.slice(0, -1)}X.${parts[2]}`;
-    expect(verifyToken(tampered)).toBeNull();
+    const parts = createToken('user-1', 'admin', undefined, session).split('.');
+    expect(verifyToken(`${parts[0]}.${parts[1]!.slice(0, -1)}X.${parts[2]}`)).toBeNull();
   });
 
   it('rejects a token with a tampered signature', async () => {
-    const token = createToken('user-1', 'admin');
-    const parts = token.split('.');
-    const tampered = `${parts[0]}.${parts[1]}.invalidsignature`;
-    expect(verifyToken(tampered)).toBeNull();
+    const parts = createToken('user-1', 'admin', undefined, session).split('.');
+    expect(verifyToken(`${parts[0]}.${parts[1]}.invalidsignature`)).toBeNull();
   });
 
   it('rejects a token with wrong number of parts', async () => {
@@ -91,17 +81,15 @@ describe('JWT Token — createToken / verifyToken', () => {
   });
 
   it('rejects an expired token', async () => {
-    // Create a token with -1 second TTL (already expired)
-    const token = createToken('user-1', 'viewer', -1);
-    expect(verifyToken(token)).toBeNull();
+    expect(verifyToken(createToken('user-1', 'viewer', undefined, session, -1))).toBeNull();
   });
 
-  it('respects custom TTL', async () => {
-    const token = createToken('user-1', 'viewer', 7200);
-    const payload = verifyToken(token);
-    expect(payload).not.toBeNull();
-    // exp should be ~2 hours after iat
+  it('respects a custom TTL, and never outlives its session', async () => {
+    const payload = verifyToken(createToken('user-1', 'viewer', undefined, session, 7200));
     expect(payload!.exp - payload!.iat).toBe(7200);
+    const ending = { id: 'session-2', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    const short = verifyToken(createToken('user-1', 'viewer', undefined, ending, 7200));
+    expect(short!.exp).toBeLessThanOrEqual(Math.floor(Date.parse(ending.expiresAt) / 1000));
   });
 
   it('rejects an empty string', async () => {
@@ -293,7 +281,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it ('accepts request with a valid JWT Bearer token', async () => {
-    const token = createToken('user-admin', 'admin');
+    const { id, token } = await signIn('admin', 'user-admin');
     const res = await app.inject({
       method: 'GET',
       url: '/protected',
@@ -301,8 +289,25 @@ describe('Auth middleware — Fastify integration', () => {
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
-    expect(body.userId).toBe('user-admin');
+    expect(body.userId).toBe(id);
     expect(body.role).toBe('admin');
+  });
+
+  it('refuses a validly signed token whose session is not active, and one for an account that may not act', async () => {
+    // Signed with the server's secret, but no session of that id was ever started
+    const unstarted = createToken('user-admin', 'admin', 'user-admin', { id: 'no-such-session', expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect((await app.inject({ method: 'GET', url: '/protected', headers: { authorization: `Bearer ${unstarted}` } })).statusCode).toBe(401);
+    // A real session of an account that does not exist
+    const { token } = await issueSessionToken({ id: 'no-such-account', role: 'admin', username: 'ghost' }, undefined, 'password');
+    expect((await app.inject({ method: 'GET', url: '/protected', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401);
+  });
+
+  it('a change of role ends the account\'s sessions: its tokens never act in the role they were issued with', async () => {
+    const { id, token } = await signIn('admin', `demoted-${Date.now()}`);
+    const call = () => app.inject({ method: 'GET', url: '/protected', headers: { authorization: `Bearer ${token}` } });
+    expect(JSON.parse((await call()).payload).role).toBe('admin');
+    await updateUser(id, { role: 'viewer' });
+    expect((await call()).statusCode).toBe(401);
   });
 
   it ('rejects request with an invalid JWT', async () => {
@@ -357,7 +362,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it ('optional auth decorates user when valid token is given', async () => {
-    const token = createToken('user-viewer', 'viewer');
+    const { id, token } = await signIn('viewer', 'user-viewer');
     const res = await app.inject({
       method: 'GET',
       url: '/optional',
@@ -366,12 +371,12 @@ describe('Auth middleware — Fastify integration', () => {
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
     expect(body.authenticated).toBe(true);
-    expect(body.userId).toBe('user-viewer');
+    expect(body.userId).toBe(id);
   });
 
   // RBAC integration
   it ('admin can access admin-only route', async () => {
-    const token = createToken('user-admin', 'admin');
+    const token = (await signIn('admin', 'user-admin')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/admin-only',
@@ -383,7 +388,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it('viewer cannot access admin-only route (403)', async () => {
-    const token = createToken('user-viewer', 'viewer');
+    const token = (await signIn('viewer', 'user-viewer')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/admin-only',
@@ -395,7 +400,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it('analyst cannot access admin-only route (403)', async () => {
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/admin-only',
@@ -405,7 +410,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it ('analyst can access analyst-or-above route', async () => {
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/analyst-up',
@@ -415,7 +420,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it ('admin can access analyst-or-above route', async () => {
-    const token = createToken('user-admin', 'admin');
+    const token = (await signIn('admin', 'user-admin')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/analyst-up',
@@ -425,7 +430,7 @@ describe('Auth middleware — Fastify integration', () => {
   });
 
   it('viewer cannot access analyst-or-above route (403)', async () => {
-    const token = createToken('user-viewer', 'viewer');
+    const token = (await signIn('viewer', 'user-viewer')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/analyst-up',

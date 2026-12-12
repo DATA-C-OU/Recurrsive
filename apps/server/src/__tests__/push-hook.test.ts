@@ -15,15 +15,15 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { canonicalRepository } from '../push-hook.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let git: GitServer;
 let secret = '';
-const admin = { authorization: `Bearer ${createToken('hook-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'hook-admin')).token}` };
 
 interface Delivery { id: string; result: string; message: string; project?: { id: string; name: string } }
 
@@ -79,7 +79,7 @@ describe('re-analysis on push', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: admin })).json().data)
       .toMatchObject({ configured: false, url: 'https://recurrsive.example.com/api/v1/hooks/github' });
 
-    const viewer = { authorization: `Bearer ${createToken('hook-viewer', 'viewer')}` };
+    const viewer = { authorization: `Bearer ${(await signIn('viewer', 'hook-viewer')).token}` };
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: viewer })).statusCode).toBe(403);
 
     const created = await app.inject({ method: 'POST', url: '/api/v1/push-hook/secret', headers: admin });

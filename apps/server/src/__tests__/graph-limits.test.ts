@@ -14,13 +14,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { MAX_NEIGHBORS } from '../routes/graph.js';
 import { MAX_SNAPSHOT_RECORDS } from '@recurrsive/graph';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const admin = { authorization: `Bearer ${createToken('graph-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'graph-admin')).token}` };
 const NOW = '2026-12-08T00:00:00.000Z';
 
 let app: FastifyInstance;

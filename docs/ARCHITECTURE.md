@@ -580,7 +580,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
   and method (`middleware/access.ts`): public, viewer, analyst or admin. The
   route catalog drives both enforcement and the generated OpenAPI document
   (`routes/openapi.ts`).
-- **Sessions**: JWTs carry a server-side session ID with an absolute lifetime.
+- **Sessions**: every JWT is a session's: it carries a server-side session ID with an absolute lifetime, and a token without one, or whose session is not active, is refused.
   Sessions are revoked on logout, password change, role change (an admin's or
   an SSO sign-in's) or disable (`middleware/sessions.ts`). A session token
   acts with the account's current role, and refresh signs that role. One

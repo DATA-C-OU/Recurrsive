@@ -13,10 +13,10 @@ const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fi
 const ctx = vi.hoisted(() => ({ dir: '' }));
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
-const auth = { authorization: `Bearer ${createToken('loop-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'loop-admin')).token}` };
 
 async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: ctx.dir } });

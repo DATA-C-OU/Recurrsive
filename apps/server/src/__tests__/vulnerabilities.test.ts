@@ -14,13 +14,13 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { Finding } from '@recurrsive/core';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let dir = '';
 let projectId = '';
-const admin = { authorization: `Bearer ${createToken('vulns-admin', 'admin')}` };
-const analyst = { authorization: `Bearer ${createToken('vulns-analyst', 'analyst')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'vulns-admin')).token}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'vulns-analyst')).token}` };
 const asked: string[] = [];
 
 const ADVISORY = {

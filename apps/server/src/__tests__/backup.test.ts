@@ -12,15 +12,15 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { listBackups, takeBackup, takeBackupIfDue } from '../backup.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 const savedEnv = { ...process.env };
 const dir = mkdtempSync(join(tmpdir(), 'recurrsive-backup-'));
-const admin = { authorization: `Bearer ${createToken('b-admin', 'admin')}` };
-const viewer = { authorization: `Bearer ${createToken('b-viewer', 'viewer')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'b-admin')).token}` };
+const viewer = { authorization: `Bearer ${(await signIn('viewer', 'b-viewer')).token}` };
 
 beforeAll(async () => {
   delete process.env['DATABASE_URL'];

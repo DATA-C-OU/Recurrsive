@@ -13,11 +13,11 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { gitUrlProblem, repositoryProblem } from '../project-records.js';
 import { cloneRepository } from '../state.js';
+import { signIn } from './helpers/sign-in.js';
 
-const analyst = { authorization: `Bearer ${createToken('clone-url-analyst', 'analyst')}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'clone-url-analyst')).token}` };
 let app: FastifyInstance;
 let victim = '';
 
@@ -81,7 +81,7 @@ describe('a URL look-alike never reaches the file system', () => {
   });
 
   it('is refused by project creation', async () => {
-    const admin = { authorization: `Bearer ${createToken('clone-url-admin', 'admin')}` };
+    const admin = { authorization: `Bearer ${(await signIn('admin', 'clone-url-admin')).token}` };
     const res = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { name: 'look-alike', repository: 'https:/github.com/../../data' } });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json().message).toMatch(/^"repository" is not an http\(s\):\/\/ URL\.$/);

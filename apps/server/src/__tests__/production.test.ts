@@ -16,10 +16,10 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 const TOKEN = 'ops-token-for-the-test-0123456789abcdef';
 const METRICS = `# TYPE app_jobs gauge
@@ -35,9 +35,9 @@ let metrics: Server;
 let metricsUrl = '';
 let metricsUp = true;
 let lastAuth: string | undefined;
-const admin = { authorization: `Bearer ${createToken('prod-admin', 'admin')}` };
-const analyst = { authorization: `Bearer ${createToken('prod-analyst', 'analyst')}` };
-const viewer = { authorization: `Bearer ${createToken('prod-viewer', 'viewer')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'prod-admin')).token}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'prod-analyst')).token}` };
+const viewer = { authorization: `Bearer ${(await signIn('viewer', 'prod-viewer')).token}` };
 
 async function idle(): Promise<void> {
   for (let i = 0; i < 200; i++) {

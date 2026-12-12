@@ -68,10 +68,10 @@ export interface TokenPayload {
   iat: number;
   /** Expiry timestamp (Unix seconds). */
   exp: number;
-  /** Optional username (present for local/SSO users, absent for API keys). */
+  /** The account's username when it has one. */
   username?: string;
-  /** Server-side session id; tokens with a sid are valid only while the session is. */
-  sid?: string;
+  /** The server-side session: a token acts only while its session is active, for the account as it is now. */
+  sid: string;
 }
 
 /** Shape of the `user` object decorated onto Fastify requests. */
@@ -132,34 +132,29 @@ function sign(headerPayload: string): string {
 }
 
 /**
- * Create a signed JWT token.
+ * Create a signed token for a session. Every token is a session's: it acts
+ * only while the session is active, for its account as the account is now,
+ * and never past the session's own expiry.
  *
- * @param userId - User identifier (`sub` claim).
- * @param role - Role to embed in the token.
- * @param ttlSeconds - Token time-to-live in seconds (default: 3600).
- * @param username - Optional username to embed in the token.
+ * @param userId - The account (`sub` claim).
+ * @param role - The account's role when the token is issued.
+ * @param username - The account's username, when it has one.
+ * @param session - The session the token belongs to (`sid` claim) and when it expires.
+ * @param ttlSeconds - Token time-to-live in seconds (default: TOKEN_TTL_SECONDS).
  * @returns A signed `header.payload.signature` JWT string.
  */
 export function createToken(
   userId: string,
   role: Role,
-  ttlSeconds?: number,
-  username?: string,
-  options: { sid?: string; notAfterMs?: number } = {},
+  username: string | undefined,
+  session: { id: string; expiresAt: string },
+  ttlSeconds = TOKEN_TTL_SECONDS,
 ): string {
   const now = Math.floor(Date.now() / 1000);
-  let exp = now + (ttlSeconds ?? TOKEN_TTL_SECONDS);
-  if (options.notAfterMs !== undefined) exp = Math.min(exp, Math.floor(options.notAfterMs / 1000));
-
-  const tokenPayload: TokenPayload = { sub: userId, role, iat: now, exp };
-  if (username) {
-    tokenPayload.username = username;
-  }
-  if (options.sid) tokenPayload.sid = options.sid;
-
+  const exp = Math.min(now + ttlSeconds, Math.floor(Date.parse(session.expiresAt) / 1000));
+  const tokenPayload: TokenPayload = { sub: userId, role, iat: now, exp, sid: session.id, ...(username ? { username } : {}) };
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(JSON.stringify(tokenPayload));
-
   const signature = sign(`${header}.${payload}`);
   return `${header}.${payload}.${signature}`;
 }
@@ -200,7 +195,8 @@ export function verifyToken(token: string): TokenPayload | null {
       typeof decoded.sub !== 'string' ||
       typeof decoded.role !== 'string' ||
       typeof decoded.iat !== 'number' ||
-      typeof decoded.exp !== 'number'
+      typeof decoded.exp !== 'number' ||
+      typeof decoded.sid !== 'string'
     ) {
       return null;
     }
@@ -237,26 +233,20 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
 }
 
 /**
- * Who a bearer token acts for. A session-backed token dies with its session (logout, revocation,
- * expiry) and acts for the account as it is now: not at all once it may not act, never in a role it
- * no longer has.
+ * Who a bearer token acts for. A token dies with its session (logout, revocation, expiry) and acts
+ * for the account as it is now: not at all once it may not act, never in a role it no longer has.
  */
 async function userOfToken(token: string): Promise<AuthUser | null> {
   const payload = verifyToken(token);
-  if (!payload) return null;
-  let role = payload.role;
-  if (payload.sid) {
-    if (!(await activeSession(payload.sid))) return null;
-    const account = await findUserById(payload.sub);
-    if (!account || !accountMayAct(account)) return null;
-    role = account.role;
-  }
+  if (!payload || !(await activeSession(payload.sid))) return null;
+  const account = await findUserById(payload.sub);
+  if (!account || !accountMayAct(account)) return null;
   return {
     id: payload.sub,
-    role,
+    role: account.role,
     authMethod: 'jwt',
-    ...(payload.username ? { username: payload.username } : {}),
-    ...(payload.sid ? { sessionId: payload.sid } : {}),
+    ...(account.username ? { username: account.username } : {}),
+    sessionId: payload.sid,
   };
 }
 
@@ -350,7 +340,7 @@ export async function issueSessionToken(
   provider?: string,
 ): Promise<{ token: string; session: Session }> {
   const session = await startSession(user, request, method, provider);
-  const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+  const token = createToken(user.id, user.role, user.username, session);
   // The request that opened the session is that account's from here on: the audit trail names who signed in
   if (request) {
     (request as FastifyRequest & { user?: AuthUser }).user = { id: user.id, role: user.role, authMethod: 'jwt', ...(user.username ? { username: user.username } : {}), sessionId: session.id };

@@ -35,13 +35,13 @@ vi.mock('../security/outbound.js', async (importOriginal) => {
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { flushEventDispatch } from '../events/dispatch.js';
 import { deliverWithRetry } from '../routes/webhooks.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let dir = '';
-const auth = { authorization: `Bearer ${createToken('events-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'events-admin')).token}` };
 
 async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir } });
@@ -121,7 +121,7 @@ describe('outbound events', () => {
 
     // A webhook's address often carries a token: neither it nor the delivery log is a viewer's or an analyst's to read
     for (const role of ['viewer', 'analyst'] as const) {
-      const other = { authorization: `Bearer ${createToken(`events-${role}`, role)}` };
+      const other = { authorization: `Bearer ${(await signIn(role, `events-${role}`)).token}` };
       for (const url of ['/api/v1/webhooks', `/api/v1/webhooks/${hook['id'] as string}/deliveries`, '/api/v1/webhooks/events']) {
         expect((await app.inject({ method: 'GET', url, headers: other })).statusCode, `${role} ${url}`).toBe(403);
       }
@@ -175,8 +175,11 @@ describe('outbound events', () => {
 
 describe('request handling', () => {
   it('treats an empty JSON body as no body, but still rejects malformed and prototype-polluting JSON', async () => {
-    const empty = await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { ...auth, 'content-type': 'application/json' }, payload: '' });
+    // Signing out ends the session it is sent with: a session of its own, not the one the other requests use
+    const own = (await signIn('admin', 'events-admin')).headers;
+    const empty = await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { ...own, 'content-type': 'application/json' }, payload: '' });
     expect(empty.statusCode).not.toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: own })).statusCode).toBe(401);
     const bad = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: { ...auth, 'content-type': 'application/json' }, payload: '{"url":' });
     expect(bad.statusCode).toBe(400);
     const poisoned = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: { ...auth, 'content-type': 'application/json' }, payload: '{"__proto__":{"admin":true},"url":"https://x.example.com","events":["analysis.complete"]}' });

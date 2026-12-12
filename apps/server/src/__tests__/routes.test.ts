@@ -99,7 +99,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 }));
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 // ---------------------------------------------------------------------------
 // Test setup
@@ -108,7 +108,7 @@ import { createToken } from '../middleware/auth.js';
 let app: FastifyInstance;
 
 // Shared auth token for tests — routes now require auth middleware
-const adminToken = createToken('test-admin', 'admin');
+const adminToken = (await signIn('admin', 'test-admin')).token;
 const authHeaders = { authorization: `Bearer ${adminToken}` };
 
 beforeAll (async () => {
@@ -903,9 +903,7 @@ describe ('Audit Routes', () => {
   });
 
   it('GET /api/v1/audit returns audit events with auth', async () => {
-    // Import createToken to generate a valid JWT for testing
-    const { createToken } = await import('../middleware/auth.js');
-    const token = createToken('test-admin', 'admin');
+    const token = (await signIn('admin', 'test-admin')).token;
 
     const res = await app.inject({
       method: 'GET',
@@ -920,8 +918,7 @@ describe ('Audit Routes', () => {
   });
 
   it('GET /api/v1/audit respects limit param', async () => {
-    const { createToken } = await import('../middleware/auth.js');
-    const token = createToken('test-admin', 'admin');
+    const token = (await signIn('admin', 'test-admin')).token;
 
     const res = await app.inject({
       method: 'GET',
@@ -934,8 +931,7 @@ describe ('Audit Routes', () => {
   });
 
   it('GET /api/v1/audit/stats returns audit statistics', async () => {
-    const { createToken } = await import('../middleware/auth.js');
-    const token = createToken('test-admin', 'admin');
+    const token = (await signIn('admin', 'test-admin')).token;
 
     const res = await app.inject({
       method: 'GET',

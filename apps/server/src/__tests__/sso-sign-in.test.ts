@@ -9,16 +9,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { createUser, findUserByEmail, listUsers, updateUser } from '../middleware/users.js';
 import { store } from '../store.js';
 import { SSO_CODE_TTL_MS } from '../routes/sso.js';
 import { ATTACKER_KEY, IDP_CERT, IDP_ENTITY, IDP_KEY, b64, buildResponse, signAssertion } from './helpers/saml-idp.js';
 import type { SSOConfig } from '../sso/saml.js';
 import { inflateRawSync } from 'node:zlib';
+import { signIn as signInAs } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
-const admin = { authorization: `Bearer ${createToken('sso-operator', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signInAs('admin', 'sso-operator')).token}` };
 const DASHBOARD = 'https://app.example.test';
 const SERVER = 'https://api.example.test';
 const STATE = 'st4te-of-the-browser-that-started';

@@ -20,16 +20,16 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { measureCheckout } from '../state.js';
 import { analysedPathOf } from '../project-records.js';
 import { runBatchAnalysis, type BatchRun } from '../routes/batch.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const admin = { authorization: `Bearer ${createToken('queue-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'queue-admin')).token}` };
 const exists = (p: string) => access(p).then(() => true, () => false);
 
 let app: FastifyInstance;

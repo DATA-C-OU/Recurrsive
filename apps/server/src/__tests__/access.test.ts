@@ -10,18 +10,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { resolveAccess, routeAccess, PUBLIC_ROUTES } from '../middleware/access.js';
 import { getAuditEvents } from '../middleware/audit.js';
 import type { Access } from '../middleware/access.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 const savedEnv = { ...process.env };
 
 const tokens = {
-  viewer: createToken('t-viewer', 'viewer'),
-  analyst: createToken('t-analyst', 'analyst'),
-  admin: createToken('t-admin', 'admin'),
+  viewer: (await signIn('viewer', 't-viewer')).token,
+  analyst: (await signIn('analyst', 't-analyst')).token,
+  admin: (await signIn('admin', 't-admin')).token,
 };
 
 function concrete(path: string): string {
