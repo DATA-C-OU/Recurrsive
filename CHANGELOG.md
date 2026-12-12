@@ -126,6 +126,9 @@ they remain in the git history.
   identity provider as the provider id is typed
   (`GET /api/v1/sso/service-provider/:id`); schedules offer the usual times
   by name; a project's pages are grouped by what they are for.
+- One mark, the bolt on the brand gradient, is the tab icon and the header
+  logo of the dashboard and the website (the website had no icon). The
+  overview's counts of findings link to the findings, filtered.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is
