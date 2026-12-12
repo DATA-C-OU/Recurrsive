@@ -63,6 +63,16 @@ describe('private repositories', () => {
     expect(JSON.stringify(await store.all('projects'))).not.toContain(TOKEN);
   });
 
+  it('takes the user name a host expects (x-access-token), and refuses one git cannot carry (a colon, a space)', async () => {
+    const put = (username: string) => app.inject({ method: 'PUT', url: '/api/v1/git-credentials/names.example.test', headers: auth, payload: { token: TOKEN, username } });
+    // The pattern was escaped twice and refused every name with an "s" in it, the documented one included
+    expect((await put('x-access-token')).statusCode).toBe(200);
+    expect((await put('oauth2')).statusCode).toBe(200);
+    expect((await put('a:b')).statusCode).toBe(400);
+    expect((await put('a b')).statusCode).toBe(400);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/git-credentials/names.example.test', headers: auth })).statusCode).toBe(204);
+  });
+
   it('clones and analyses with a stored token, which is never returned or stored in clear', async () => {
     const put = await app.inject({ method: 'PUT', url: `/api/v1/git-credentials/${encodeURIComponent(host)}`, headers: auth, payload: { token: TOKEN } });
     expect(put.statusCode, put.body).toBe(200);
