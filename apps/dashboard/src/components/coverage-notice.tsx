@@ -12,6 +12,7 @@
  */
 
 import type { Coverage } from '@/lib/api';
+import { plural } from '@/lib/format';
 
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
   if (!coverage) return null;
@@ -20,7 +21,7 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
     return (
       <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
         <p className="font-medium">
-          {partial.length === 1 ? 'A rule' : `${partial.length} rules`} ran on part of what {partial.length === 1 ? 'it reads' : 'they read'}: {partial[0]!.reason}.
+          {partial.length === 1 ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {partial.length === 1 ? 'it reads' : 'they read'}: {partial[0]!.reason}.
         </p>
         <p className="mt-1">
           What {partial.length === 1 ? 'it' : 'they'} found is there; what {partial.length === 1 ? 'it' : 'they'} did not find was not checked, so{' '}

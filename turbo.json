@@ -71,6 +71,54 @@
       ],
       "outputs": [],
       "outputLogs": "new-only"
+    },
+    "@recurrsive/core#test": {
+      "dependsOn": [
+        "build"
+      ],
+      "outputs": [],
+      "outputLogs": "new-only",
+      "env": [
+        "TEST_DATABASE_URL"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/CONTRIBUTING.md",
+        "$TURBO_ROOT$/action.yml",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/.next/**",
+        "!$TURBO_ROOT$/**/.turbo/**"
+      ]
+    },
+    "@recurrsive/analyzers#test": {
+      "dependsOn": [
+        "build"
+      ],
+      "outputs": [],
+      "outputLogs": "new-only",
+      "env": [
+        "TEST_DATABASE_URL"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/CONTRIBUTING.md",
+        "$TURBO_ROOT$/action.yml",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/.next/**",
+        "!$TURBO_ROOT$/**/.turbo/**"
+      ]
     }
   }
 }
