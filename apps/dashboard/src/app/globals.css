@@ -1,7 +1,7 @@
 @import "../../../../packages/brand/tokens.css";
 @import "tailwindcss";
 
-/* ── Custom theme tokens (Cyber/Synthwave Theme) ─────────────────────────── */
+/* ── Framework aliases mapped to the shared Recurrsive brand tokens ──────── */
 @theme {
   --color-base: var(--rc-bg-canvas);
   --color-surface: var(--rc-bg-sidebar);
@@ -18,8 +18,7 @@
   --color-accent-red: var(--rc-danger);
   --color-accent-pink: var(--rc-brand);
 
-  /* Text tokens meet WCAG AA (4.5:1) on every background in use, including
-     bg-white/10 overlays (#1f1e2c): primary 15.7, secondary 7.6, tertiary 6.8, muted 5.8. */
+  /* Semantic text hierarchy; contrast is tested on actual component surfaces. */
   --color-text-primary: var(--rc-text-primary);
   --color-text-secondary: var(--rc-text-secondary);
   --color-text-tertiary: var(--rc-text-tertiary);
@@ -30,6 +29,22 @@
   --color-accent-secondary: var(--rc-brand-secondary);
 
   --font-sans: var(--rc-font-sans);
+  --font-mono: var(--rc-font-mono);
+
+  --spacing: var(--rc-space-1);
+  --radius-sm: var(--rc-radius-sm);
+  --radius-md: var(--rc-radius-md);
+  --radius-lg: var(--rc-radius-lg);
+  --radius-xl: var(--rc-radius-xl);
+  --shadow-sm: var(--rc-shadow-sm);
+  --shadow-md: var(--rc-shadow-md);
+  --shadow-lg: var(--rc-shadow-overlay);
+
+  --color-severity-critical: var(--rc-severity-critical);
+  --color-severity-high: var(--rc-severity-high);
+  --color-severity-medium: var(--rc-severity-medium);
+  --color-severity-low: var(--rc-severity-low);
+  --color-severity-info: var(--rc-severity-info);
 }
 
 /* ── Base resets ──────────────────────────────────────────── */
@@ -47,7 +62,7 @@ html {
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
   scrollbar-width: thin;
-  scrollbar-color: var(--color-accent-purple) transparent;
+  scrollbar-color: var(--rc-border-strong) transparent;
 }
 
 body {
@@ -78,7 +93,7 @@ body {
 
 /* ── Focus visible ───────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid var(--color-accent-cyan);
+  outline: 2px solid var(--rc-brand);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -100,7 +115,7 @@ body {
   top: 0;
 }
 
-/* ── Custom Cyberpunk Classes ────────────────────────────── */
+/* ── Shared component compatibility classes ──────────────── */
 
 /* Frosted glassmorphism container */
 .glass-card {
@@ -159,8 +174,8 @@ body {
   width: 3px;
   height: 55%;
   border-radius: 0 4px 4px 0;
-  background: linear-gradient(180deg, #c084fc, #06b6d4);
-  box-shadow: 0 0 10px rgba(192, 132, 252, 0.5);
+  background: var(--rc-brand);
+  box-shadow: none;
 }
 
 /* Pulse dot animation */
@@ -192,9 +207,9 @@ body {
 .skeleton {
   background: linear-gradient(
     90deg,
-    rgba(192, 132, 252, 0.02) 25%,
-    rgba(192, 132, 252, 0.06) 50%,
-    rgba(192, 132, 252, 0.02) 75%
+    var(--rc-bg-surface) 25%,
+    var(--rc-bg-raised) 50%,
+    var(--rc-bg-surface) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.8s ease-in-out infinite;
@@ -235,7 +250,7 @@ body {
 .stagger-children > *:nth-child(12) { animation-delay: 0.48s; }
 .stagger-children > *:nth-child(n+13) { animation-delay: 0.52s; opacity: 0; animation: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.52s forwards; }
 
-/* Recharts overrides for Cyber/Synthwave theme */
+/* Recharts presentation aligned with shared surfaces and text. */
 .recharts-cartesian-grid line {
   stroke: rgba(255, 255, 255, 0.03) !important;
 }
