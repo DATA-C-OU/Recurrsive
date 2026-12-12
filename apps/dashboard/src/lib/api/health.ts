@@ -30,6 +30,8 @@ export interface Coverage {
   not_assessed?: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
   asked: string[];
+  /** Lines of product source code the analysis read; null when not recorded (absent from a server before it was reported). */
+  product_lines?: number | null;
   /** All of it, in words. */
   summary: string;
 }
@@ -47,6 +49,8 @@ export interface HealthScore {
   previous_score: number | null;
   /** What the number is and how it is computed. */
   formula: string;
+  /** The size the points were divided over (absent from a server before it was reported). */
+  size?: number;
 }
 
 export interface HealthScorePoint {
@@ -55,6 +59,8 @@ export interface HealthScorePoint {
   grade?: string;
   /** Every rule ran in that analysis; null when not recorded. */
   complete: boolean | null;
+  /** On the latest analysis's scale (false: scored before the size of the code was counted; absent from a server before it was reported). */
+  same_scale?: boolean;
 }
 
 export interface PerformanceMetric {
@@ -99,6 +105,7 @@ export async function getHealthScore(): Promise<HealthScore> {
     analyzed_at: raw.analyzed_at,
     previous_score: typeof raw['previous_score'] === 'number' ? raw['previous_score'] : null,
     formula: typeof raw['formula'] === 'string' ? raw['formula'] : '',
+    ...(typeof raw['size'] === 'number' ? { size: raw['size'] } : {}),
   };
 }
 

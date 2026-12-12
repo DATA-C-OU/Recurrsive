@@ -35,7 +35,7 @@ import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
-  readProductionMetrics, reconcileScopeOf, scoreFindings, suppressedCounts, SEVERITY_HEALTH_POINTS, withFailOn,
+  readProductionMetrics, reconcileScopeOf, scoreFindings, sizeFactor, suppressedCounts, SEVERITY_HEALTH_POINTS, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
@@ -215,11 +215,13 @@ async function readByModel(request: Request, run: Run, ranked: Opportunity[], pr
         health: {
           overall: index.overall,
           dimensions: index.dimensions,
-          ...(previous.findings ? { previous: scoreFindings(previous.findings).overall } : {}),
+          // Both over the size measured now, so the change says what the findings did
+          ...(previous.findings ? { previous: scoreFindings(previous.findings, run.coverage.productLines).overall } : {}),
+          size: sizeFactor(run.coverage.productLines),
           ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
         },
         severityPoints: SEVERITY_HEALTH_POINTS,
-        indexOfPoints: healthOfPoints,
+        indexOfPoints: (points: number) => healthOfPoints(points, run.coverage.productLines),
       },
       ...(previous.brief ? { previousBrief: previous.brief } : {}),
     },

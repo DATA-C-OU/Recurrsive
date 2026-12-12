@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { fullCoverage } from '@recurrsive/engine';
 import { buildTimeline, type StoredOutcome } from '../timeline.js';
 import type { FailedRun, SuccessfulRun } from '../state.js';
 
@@ -22,8 +23,8 @@ describe('buildTimeline', () => {
     expect(t.snapshots.map((s) => s.overall_health)).toEqual([74, 81]);
     expect(t.snapshots[1]!.maturity_scores.find((m) => m.dimension === 'security')).toEqual({ dimension: 'security', score: 82, findings: 2 });
     expect(t.trends.find((s) => s.dimension === 'overall_health')!.data_points).toEqual([
-      { timestamp: '2026-11-01T10:00:05.000Z', value: 74, complete: null },
-      { timestamp: '2026-11-02T10:00:05.000Z', value: 81, complete: null },
+      { timestamp: '2026-11-01T10:00:05.000Z', value: 74, complete: null, same_scale: true },
+      { timestamp: '2026-11-02T10:00:05.000Z', value: 81, complete: null, same_scale: true },
     ]);
     expect(t.trends.find((s) => s.dimension === 'security')!.data_points.map((p) => p.value)).toEqual([61, 82]);
   });
@@ -52,6 +53,20 @@ describe('buildTimeline', () => {
     const t = buildTimeline([run('old', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { dimensionCounts: { security: 1 } })], [], () => undefined);
     expect(t.snapshots[0]!.coverage).toMatchObject({ recorded: false, complete: null, rules: null });
     expect(t.snapshots[0]!.maturity_scores.every((m) => typeof m.score === 'number')).toBe(true);
+  });
+
+  it('scores each run over the size it counted, and marks the points scored before the size was counted', () => {
+    const t = buildTimeline([
+      run('before', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { healthScore: 0, dimensionCounts: { security: 30 }, coverage: fullCoverage() }),
+      run('sized', '2026-11-02T10:00:00.000Z', '2026-11-02T10:00:05.000Z', { healthScore: 71, dimensionCounts: { security: 30 }, coverage: { ...fullCoverage(), productLines: 60_000 } }),
+    ], [], () => undefined);
+    // The same 30 findings over 60,000 lines (size 3) score as 10 do at the scale's size
+    const security = (i: number) => t.snapshots[i]!.maturity_scores.find((m) => m.dimension === 'security')!.score;
+    expect([security(0), security(1)]).toEqual([5, 37]);
+    expect(t.snapshots.map((s) => s.coverage.product_lines)).toEqual([null, 60_000]);
+    for (const series of t.trends) {
+      expect(series.data_points.map((p) => p.same_scale)).toEqual([false, true]);
+    }
   });
 
   it('is deterministic for the same input', () => {

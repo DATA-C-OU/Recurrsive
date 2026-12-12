@@ -30,8 +30,8 @@ export interface EvolutionSnapshot {
 
 export interface TrendSeries {
   dimension: string;
-  /** `complete`: every rule ran in that analysis; null when not recorded. */
-  data_points: Array<{ timestamp: string; value: number; complete: boolean | null }>;
+  /** `complete`: every rule ran in that analysis; null when not recorded. `same_scale`: on the latest analysis's scale (absent from a server before it was reported). */
+  data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale?: boolean }>;
 }
 
 export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';

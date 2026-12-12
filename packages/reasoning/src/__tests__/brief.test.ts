@@ -40,9 +40,9 @@ function source(overrides: Partial<BriefSource> = {}): BriefSource {
       finding('security.sql-injection', 'high'), finding('security.sql-injection', 'high'), finding('security.sql-injection', 'high'),
       finding('ai.llm-call-without-timeout', 'medium'), finding('ai.llm-call-without-timeout', 'medium'), finding('docs.no-readme', 'low'),
     ],
-    health: { overall: 90, previous: 88, dimensions: [{ dimension: 'security', score: 74 }, { dimension: 'ai', score: 82 }] },
+    health: { overall: 90, previous: 88, size: 1, dimensions: [{ dimension: 'security', score: 74 }, { dimension: 'ai', score: 82 }] },
     severityPoints: { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 },
-    indexOfPoints: healthOfPoints,
+    indexOfPoints: (points) => healthOfPoints(points, undefined),
     ...overrides,
   };
 }
@@ -75,7 +75,7 @@ describe('what the brief is written from', () => {
     expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority score [0-9.]+; effort 4 hours \(S\); 3 occurrences; health points 15 \(index 98 without them\); impact not quantified/);
     // What the brief is asked (what would move the index most) is computed by the engine, opportunity by opportunity:
     // 19.5 points give 91, 4.5 without the SQL findings give 98, 15.5 without the two timeouts give 93
-    expect(healthOfPoints(19.5)).toBe(91);
+    expect(healthOfPoints(19.5, undefined)).toBe(91);
     expect(text).toMatch(/#2 \[22222222\] [^\n]*health points 4 \(index 93 without them\)/);
     // An opportunity whose findings carry no points says so, and nothing about the index
     const none = briefInput(source({ opportunities: [opp(A, 'dependency.version-drift', 'info', 2)], findings: [finding('dependency.version-drift', 'info')] })).text;

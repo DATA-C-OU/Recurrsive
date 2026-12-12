@@ -30,7 +30,8 @@ export default function HealthPage() {
                 {h.formula && (
                   <details className="w-full text-xs text-text-secondary">
                     <summary className="cursor-pointer text-text-primary">How is this computed?</summary>
-                    <p className="mt-1">{h.formula} Each dimension: 100 × e^(−findings/10).</p>
+                    <p className="mt-1">{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
+                    <p className="mt-1">{sizeSentence(h.coverage.product_lines, h.size)}</p>
                   </details>
                 )}
               </div>
@@ -81,4 +82,13 @@ export default function HealthPage() {
 
     </Page>
   );
+}
+
+/** What size this analysis was divided over, in words. */
+function sizeSentence(productLines: number | null | undefined, size: number | undefined): string {
+  if (productLines === null || productLines === undefined) {
+    return 'This analysis did not record the size of the product code, so its size is 1.';
+  }
+  const factor = size ?? 1;
+  return `This project: ${plural(productLines, 'line')} of product code, so its size is ${factor <= 1 ? '1' : factor.toFixed(1)}.`;
 }

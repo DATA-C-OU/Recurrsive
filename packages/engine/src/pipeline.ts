@@ -266,6 +266,8 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
       analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
+      // The size the health index's points are divided over: the product code the rules judge
+      productLines: facts.files.reduce((n, f) => (ix.isProduct(f.path) ? n + f.lines : n), 0),
     }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },

@@ -53,8 +53,8 @@ async function exportMarkdown(): Promise<string> {
   return download.body;
 }
 
-type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; summary: string };
-type Health = { overall_health: number; dimensions: Record<string, number | null>; dimension_details: Array<{ dimension: string; score: number | null; rules: { run: number; total: number }; evidence: string[] }>; coverage: Coverage };
+type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; product_lines: number | null; summary: string };
+type Health = { overall_health: number; size: number; dimensions: Record<string, number | null>; dimension_details: Array<{ dimension: string; score: number | null; rules: { run: number; total: number }; evidence: string[] }>; coverage: Coverage };
 type Timeline = { snapshots: Array<{ maturity_scores: Array<{ dimension: string; score: number | null }>; coverage: Coverage }>; trends: Array<{ dimension: string; data_points: unknown[] }> };
 
 beforeAll(async () => {
@@ -88,9 +88,13 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], summary: `All ${ALL_RULES} rules ran.`,
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: expect.any(Number), summary: `All ${ALL_RULES} rules ran.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
+    // The sample app is far below the 20,000 lines the scale is set for: its points are counted whole, and every point is on one scale
+    expect(health.coverage.product_lines).toBeGreaterThan(0);
+    expect(health.size).toBe(1);
+    expect((await get<Array<{ same_scale: boolean }>>('/api/v1/health-score/history')).every((p) => p.same_scale)).toBe(true);
 
     // A dimension's score leads to what it counts: the findings it lists are the ones its score is computed from
     for (const [dimension, score] of Object.entries(health.dimensions)) {

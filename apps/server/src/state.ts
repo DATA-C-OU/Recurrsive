@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, productionEstimators, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -799,11 +799,13 @@ export class ServerState {
         health: {
           overall: index.overall,
           dimensions: index.dimensions,
-          ...(previousCache ? { previous: scoreFindings(previousCache.findings).overall } : {}),
+          // Both over the size measured now, so the change says what the findings did
+          ...(previousCache ? { previous: scoreFindings(previousCache.findings, run.coverage.productLines).overall } : {}),
+          size: sizeFactor(run.coverage.productLines),
           ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
         },
         severityPoints: SEVERITY_HEALTH_POINTS,
-        indexOfPoints: healthOfPoints,
+        indexOfPoints: (points: number) => healthOfPoints(points, run.coverage.productLines),
       },
       previousCache?.brief,
       requested,
@@ -860,7 +862,7 @@ export class ServerState {
     await store.set('analysis_cache', this.projectPath!, cache);
 
     const completedAt = nowISO();
-    const health = scoreFindings(cache.findings);
+    const health = scoreFindings(cache.findings, cache.coverage?.productLines);
     await this.appendHistory({
       id: started.runId,
       startedAt: started.startedAt,

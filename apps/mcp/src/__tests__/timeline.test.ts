@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { coverageReport, fullCoverage, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import { compareRuns } from '../tools/timeline.js';
+import type { TimelineSnapshot } from '../server-types.js';
+
+/** A run as the server's timeline records it, with the product lines its analysis counted (none: before they were counted). */
+function run(id: string, overall: number, productLines?: number): TimelineSnapshot {
+  return {
+    id,
+    timestamp: `2026-12-0${id}T10:00:00.000Z`,
+    duration_ms: 1000,
+    overall_health: overall,
+    finding_count: 40,
+    opportunity_count: 12,
+    maturity_scores: HEALTH_DIMENSIONS.map((dimension) => ({ dimension, score: overall, findings: 4 })),
+    coverage: coverageReport(productLines === undefined ? fullCoverage() : { ...fullCoverage(), productLines }),
+    changes: { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 },
+  };
+}
+
+describe('comparing two runs of the timeline', () => {
+  it('states the change in health between two runs on one scale', () => {
+    const result = compareRuns([run('1', 40, 90_000), run('2', 55, 95_000)], 1, 2);
+    expect(result.change.overall_health).toBe(15);
+    expect(result.dimensions.every((d) => d.score_change === 15)).toBe(true);
+  });
+
+  it('states none between a run scored before the size of the code was counted and one divided over its size', () => {
+    const result = compareRuns([run('1', 0), run('2', 71, 390_000)], 1, 2);
+    expect(result.change.overall_health).toBeNull();
+    expect(result.dimensions.every((d) => d.score_change === null)).toBe(true);
+    // The counts are not on a scale: their change is still stated
+    expect(result.change.finding_count).toBe(0);
+    expect(result.note).toContain('different scales');
+  });
+});

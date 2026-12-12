@@ -8,14 +8,9 @@
  */
 
 import type { Finding } from '@recurrsive/core';
-import { healthIndex, HEALTH_INDEX_EXPLANATION, scoreFindings, type AnalysisCoverage, type HealthIndex } from '@recurrsive/engine';
+import { healthIndex, HEALTH_INDEX_EXPLANATION, type AnalysisCoverage, type HealthIndex } from '@recurrsive/engine';
 
 export { HEALTH_INDEX_EXPLANATION };
-
-/** Overall health index (0-100) of a set of findings. */
-export function computeHealthScore(findings: readonly Finding[]): number {
-  return scoreFindings(findings).overall;
-}
 
 /**
  * The full index: overall and each dimension with its score, level and

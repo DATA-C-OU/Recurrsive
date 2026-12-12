@@ -17,7 +17,7 @@
  */
 
 import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
-import { coverageReport, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
+import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
 
 /** What a surface knows about an analysis, from which the report is built. */
@@ -77,6 +77,10 @@ export interface AnalysisReport {
     complete: boolean;
     /** What the number is and how it is computed. */
     formula: string;
+    /** The size its points were divided over (product lines ÷ 20,000, at least 1). */
+    size: number;
+    /** That size, in one sentence. */
+    size_description: string;
     dimensions: Array<{ dimension: MaturityDimension; score: number | null; findings: number; rules: { run: number; total: number } }>;
   };
   /** Whether the project passes its gate as it stands: read from the open opportunities below, by the rules it names. */
@@ -155,6 +159,8 @@ export function buildReport(input: ReportInput): AnalysisReport {
       overall: index.overall,
       complete: index.complete,
       formula: HEALTH_INDEX_EXPLANATION,
+      size: sizeFactor(input.coverage?.productLines),
+      size_description: describeHealthSize(input.coverage?.productLines),
       dimensions: index.dimensions.map((d) => ({ dimension: d.dimension, score: d.score, findings: d.findings, rules: d.rules })),
     },
     gate: evaluateGate({ opportunities: open, coverage: storedCoverage(input.coverage), ...(input.gate ? { inForce: input.gate } : {}) }),

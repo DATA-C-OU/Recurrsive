@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { OpportunityCategorySchema } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
-import { CATEGORY_DIMENSION, healthIndex, scoreFindings } from '../health.js';
+import { CATEGORY_DIMENSION, describeHealthSize, dimensionScore, healthIndex, healthOfPoints, sameHealthScale, scoreFindings, sizeFactor } from '../health.js';
 import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from '../coverage.js';
 
 const f = (severity: string, category = 'security') => ({ severity, category }) as never;
 
 describe('health index', () => {
   it('is 100 with no findings and falls with severity points', () => {
-    expect(scoreFindings([]).overall).toBe(100);
-    expect(scoreFindings([f('critical')]).overall).toBe(95); // 100·e^(−10/200)
-    expect(scoreFindings(Array.from({ length: 20 }, () => f('high'))).overall).toBe(61); // 100 points
-    expect(scoreFindings([f('info')]).overall).toBe(100);
+    expect(scoreFindings([], undefined).overall).toBe(100);
+    expect(scoreFindings([f('critical')], undefined).overall).toBe(95); // 100·e^(−10/200)
+    expect(scoreFindings(Array.from({ length: 20 }, () => f('high')), undefined).overall).toBe(61); // 100 points
+    expect(scoreFindings([f('info')], undefined).overall).toBe(100);
   });
 
   it('maps every rule category to a dimension', () => {
@@ -43,6 +43,53 @@ describe('health index', () => {
       expect(d.rules.run).toBe(0);
       expect(d.rules.total).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('the health index over a project\'s size', () => {
+  it('keeps the plain scale up to 20,000 lines of product code, and when the size was not recorded', () => {
+    expect([sizeFactor(undefined), sizeFactor(0), sizeFactor(8_000), sizeFactor(20_000)]).toEqual([1, 1, 1, 1]);
+    expect(healthOfPoints(100, undefined)).toBe(61);
+    expect(healthOfPoints(100, 15_000)).toBe(61);
+    expect(dimensionScore(10, 15_000)).toBe(dimensionScore(10, undefined));
+  });
+
+  it('divides a larger project\'s points over its size: the same density gives the same index at any size', () => {
+    expect(sizeFactor(60_000)).toBe(3);
+    expect(healthOfPoints(300, 60_000)).toBe(healthOfPoints(100, 20_000));
+    expect(dimensionScore(30, 60_000)).toBe(dimensionScore(10, undefined));
+    // Counted whole, a large system with 1,347 points read 0 whatever it fixed; over 390,000 lines it reads, and moves
+    expect(healthOfPoints(1347, undefined)).toBe(0);
+    expect(healthOfPoints(1347, 390_000)).toBe(71);
+    expect(healthOfPoints(1347 - 200, 390_000)).toBeGreaterThan(healthOfPoints(1347, 390_000));
+  });
+
+  it('is what the analysis\'s coverage says the size is, on every surface that reads it', () => {
+    const findings = Array.from({ length: 30 }, () => ({ severity: 'medium' as const, category: 'architecture' as const }));
+    const small = healthIndex(findings, fullCoverage());
+    const large = healthIndex(findings, { ...fullCoverage(), productLines: 60_000 });
+    expect(small.overall).toBe(scoreFindings(findings, undefined).overall);
+    expect(large.overall).toBe(scoreFindings(findings, 60_000).overall);
+    expect(large.overall).toBeGreaterThan(small.overall);
+    expect(large.dimensions.find((d) => d.dimension === 'architecture')!.score).toBe(dimensionScore(30, 60_000));
+  });
+
+  it('compares two indexes only on one scale: a change of scale is not a change of health', () => {
+    // Both measured their size: a density each, comparable as the project grows
+    expect(sameHealthScale(30_000, 390_000)).toBe(true);
+    // Neither measured, or the measured one is within the scale's size: both at size 1
+    expect(sameHealthScale(undefined, null)).toBe(true);
+    expect(sameHealthScale(undefined, 12_000)).toBe(true);
+    // One scored before its size was counted, the other divided over a larger size: two scales
+    expect(sameHealthScale(undefined, 390_000)).toBe(false);
+    expect(sameHealthScale(60_000, null)).toBe(false);
+    expect(coverageReport({ ...fullCoverage(), productLines: 4_200 }).product_lines).toBe(4_200);
+  });
+
+  it('says the size it divided over, in one sentence every surface shows beside the formula', () => {
+    expect(describeHealthSize(390_000)).toBe('This project has 390,000 lines of product code, so its size is 19.5.');
+    expect(describeHealthSize(4_200)).toBe('This project has 4,200 lines of product code, so its size is 1.');
+    expect(describeHealthSize(undefined)).toBe('This analysis did not record the size of its product code, so its size is 1.');
   });
 });
 
@@ -149,7 +196,7 @@ describe('analysis coverage', () => {
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: null, summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

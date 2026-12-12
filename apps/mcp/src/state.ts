@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -172,11 +172,13 @@ export class ServerState {
           health: {
             overall: index.overall,
             dimensions: index.dimensions,
-            ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings).overall } : {}),
+            // Both over the size measured now, so the change says what the findings did
+            ...(this.analysisCache ? { previous: scoreFindings(this.analysisCache.findings, run.coverage.productLines).overall } : {}),
+            size: sizeFactor(run.coverage.productLines),
             ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
           },
           severityPoints: SEVERITY_HEALTH_POINTS,
-          indexOfPoints: healthOfPoints,
+          indexOfPoints: (points: number) => healthOfPoints(points, run.coverage.productLines),
         },
         ...(this.analysisCache?.brief ? { previousBrief: this.analysisCache.brief } : {}),
       },

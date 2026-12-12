@@ -42,6 +42,7 @@ const releases = [
       'Reasoning by Claude through the official SDK, for every open opportunity: each finding checked against its code, what its priority and effort mean in your project, a fix plan; then a brief of the analysis (where to start, likely noise, what drives the health index). The model sets no number; an answer with a figure that is not in the evidence is rejected',
       'Everything is Apache-2.0, SAML SSO and the audit trail included: no feature is held back for a paid plan',
       'One health index for every surface, with its formula stated',
+      'The health index judged over a project\'s size: points divided over its product code in units of 20,000 lines, so a project up to that size keeps its number and a larger one is judged by how dense its findings are, not how many; a score from before the size was counted is not compared with one divided over a larger size',
       'Dashboard rewritten on the real API: no invented numbers, accessible (WCAG 2.1 AA checks), works on phones',
       'MCP: server-backed tools authenticate with an API key, read the server’s real projects, timeline, reports and webhooks, and say what to do when the server is unreachable, refuses the key or has nothing analyzed yet',
       'What a change does, before it lands: recurrsive change, MCP check_change and the Action\'s base input say what a change introduces, fixes and suppresses against its base, judged by the gate; a file a rule could not judge is never counted as fixed',

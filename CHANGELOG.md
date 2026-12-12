@@ -36,6 +36,13 @@ they remain in the git history.
 - The health index is a number, not a maturity level: reports, the API and
   MCP no longer label it or a dimension "initial" to "optimizing" (`level`
   is gone from the report's JSON and from `GET /api/v1/health-score`).
+- The health index is judged over a project's size: its points are divided
+  over the product code in units of 20,000 lines (at least 1), so a project
+  of up to 20,000 lines keeps its number and a larger one is judged by how
+  dense its findings are. Counted whole, three large codebases read 0 to 15
+  whatever they fixed. Coverage gives `product_lines`, the health response
+  `size`, and a score from before the size was counted is not compared with
+  one divided over a larger size (`same_scale`).
 - MCP prompts ask only for what the tools can answer: `cost_analysis`,
   `risk_assessment` and `security_review` are removed (they asked for cloud
   costs, likelihood matrices and compliance reviews the analysis has no data

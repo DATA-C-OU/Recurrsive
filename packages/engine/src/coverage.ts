@@ -74,6 +74,13 @@ export interface AnalysisCoverage {
   dimensions: Record<MaturityDimension, { run: number; total: number }>;
   /** Every rule ran. */
   complete: boolean;
+  /**
+   * Lines of product source code (not tests, fixtures, scripts, generated or
+   * vendored files): the size the health index divides its points over.
+   * Absent in coverage recorded before it was, when the index uses the size
+   * its scale is set for.
+   */
+  productLines?: number;
 }
 
 /** The dimension each rule reports to. */
@@ -97,6 +104,8 @@ interface RunRecord {
   asked?: readonly string[];
   evidencePartial?: readonly EvidencePartial[];
   notAssessed?: readonly RuleNotAssessed[];
+  /** Lines of product source code the analysis read. */
+  productLines?: number;
 }
 
 type RuleDefinition = (typeof ANALYZER_DEFINITIONS)[number]['rules'][number];
@@ -149,6 +158,7 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
     ...(notAssessed.length > 0 ? { notAssessed } : {}),
     dimensions,
     complete: rules.run === rules.total,
+    ...(run.productLines !== undefined ? { productLines: run.productLines } : {}),
   };
 }
 
@@ -257,6 +267,8 @@ export interface CoverageReport {
   asked: string[];
   /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
+  /** Lines of product source code the analysis read (what the health index is divided over); null when not recorded. */
+  product_lines: number | null;
   /** All of it, in words. */
   summary: string;
 }
@@ -267,7 +279,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: null, summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -281,6 +293,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     evidence_partial: (coverage.evidencePartial ?? []).map((p) => ({ rule_id: p.ruleId, need_id: p.needId, reason: p.reason })),
     asked: coverage.asked ?? [],
     not_assessed: (coverage.notAssessed ?? []).map((n) => ({ rule_id: n.ruleId, files: n.files, reason: n.reason })),
+    product_lines: coverage.productLines ?? null,
     summary: describeCoverage(coverage),
   };
 }
