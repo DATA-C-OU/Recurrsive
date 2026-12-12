@@ -131,13 +131,21 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
 }
 
 /** A labeled number. `value` is shown as given; pass DASH for missing data. */
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="glass-card p-4">
+export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
+  const body = (
+    <>
       <p className="text-xs font-medium text-text-secondary">{label}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums text-text-primary">{value}</p>
       {hint && <p className="mt-1 text-xs text-text-secondary">{hint}</p>}
-    </div>
+    </>
+  );
+  // A number that counts things a page lists leads to that list
+  return href ? (
+    <Link href={href} className="glass-card block p-4 hover:bg-white/[0.06]">
+      {body}
+    </Link>
+  ) : (
+    <div className="glass-card p-4">{body}</div>
   );
 }
 

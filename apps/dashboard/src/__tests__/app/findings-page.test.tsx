@@ -67,4 +67,12 @@ describe('Findings page', () => {
     expect(within(second!).getByText('1 occurrence')).toBeInTheDocument();
     expect(within(second!).queryByRole('link', { name: /^Opportunity:/ })).not.toBeInTheDocument();
   });
+
+  it('reads its filters from the address, so a count elsewhere can link to them', async () => {
+    serve([finding('f1', 'dependency.missing-lockfile', [{ file: 'package.json', start_line: 1 }])]);
+    renderProjectPage(<FindingsPage />, '/findings?severity=high');
+    await screen.findByRole('list', { name: 'Findings' });
+    expect(screen.getByLabelText('Severity')).toHaveValue('high');
+    expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => u.startsWith('/api/v1/findings?') && u.includes('severity=high'))).toBe(true);
+  });
 });

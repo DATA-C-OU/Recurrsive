@@ -47,6 +47,15 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(await screen.findByTestId('debate-line')).toHaveTextContent('Debate: 11 verdicts checked against more of the code: 4 upheld, 7 changed, 0 disputed (4 in this analysis; 7 kept from an earlier one, the code they read unchanged).');
   });
 
+  it('each count of findings leads to them, filtered; a count of none leads nowhere', async () => {
+    withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
+    renderProjectPage(<OverviewPage />);
+    const medium = await screen.findByRole('link', { name: /^Medium\s*10$/ });
+    expect(medium).toHaveAttribute('href', '/projects/werhythm-production/findings?severity=medium');
+    expect(screen.getByRole('link', { name: /^Findings\s*20$/ })).toHaveAttribute('href', '/projects/werhythm-production/findings');
+    expect(screen.queryByRole('link', { name: /^Critical/ })).not.toBeInTheDocument();
+  });
+
   it('an unchanged analysis still says how its debated verdicts stand', async () => {
     withRun({
       requested: true, considered: 16, explained: 0, reused: 16, failed: 0, stale_dropped: 0,
