@@ -128,6 +128,19 @@ describe('the lookup of known vulnerabilities on a server', () => {
     expect(found!.metadata?.['data']).toMatchObject({ package: 'lodash', version: '4.17.20', reach: 'product', fixed_in: '4.17.21', imported_in: ['src/index.ts'], advisories: [{ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], severity: 'high' }] });
   });
 
+  it('is one of the fields a person sets on a project, and an analysis keeps every one of them', async () => {
+    // Every field the update takes, from the route's own description, but the two that cannot change once analyzed (the repository moves, the branch is another project)
+    const spec = (await get('/api/v1/openapi.json')).json() as { paths: Record<string, { put?: { requestBody?: { content: Record<string, { schema: { properties: Record<string, unknown> } }> } } }> };
+    const fields = Object.keys(spec.paths['/api/v1/projects/{id}']!.put!.requestBody!.content['application/json']!.schema.properties).filter((f) => f !== 'repository' && f !== 'branch');
+    const values: Record<string, unknown> = { name: 'Shop, renamed', slug: 'shop-renamed', description: 'Set by a person', lookupVulnerabilities: false };
+    expect(fields.sort()).toEqual(Object.keys(values).sort());
+    const set = await app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers: admin, payload: values });
+    expect(set.statusCode, set.body).toBe(200);
+    await analyze();
+    const after = (await get(`/api/v1/projects/${projectId}`)).json().data as Record<string, unknown>;
+    for (const f of fields) expect(after[f], f).toEqual(values[f]);
+  });
+
   it('is not asked for a project an admin says never, whatever the workspace\'s setting', async () => {
     const put = (lookupVulnerabilities: boolean | null, headers = admin) =>
       app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers, payload: { lookupVulnerabilities } });
@@ -140,6 +153,10 @@ describe('the lookup of known vulnerabilities on a server', () => {
     // The workspace's setting is on; this project's choice wins: nothing was sent
     expect(asked).toEqual([]);
     expect((await coverage()).asked).toEqual([]);
+    // The choice is the project's, not the analysis's: it outlives the analysis, so the next one honours it too
+    expect((await get(`/api/v1/projects/${projectId}`)).json().data.lookupVulnerabilities).toBe(false);
+    await analyze();
+    expect(asked).toEqual([]);
     // Following again, the workspace's setting applies
     expect((await put(null)).json().data.lookupVulnerabilities).toBeNull();
     await analyze();

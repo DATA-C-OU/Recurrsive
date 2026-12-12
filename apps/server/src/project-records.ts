@@ -145,18 +145,16 @@ export async function findProject(idOrSlug: string): Promise<ProjectRecord | nul
   return (await store.all<ProjectRecord>('projects')).find((p) => p.slug === idOrSlug) ?? null;
 }
 
-/** Find (or register) the project for an analysis and refresh its detected language and frameworks. */
+/**
+ * Find (or register) the project for an analysis and refresh what the
+ * analysis detects: its language and frameworks. Every other field is kept
+ * as it is: an analysis owns what it detects, and nothing a person set.
+ */
 export async function upsertProjectForAnalysis(input: { repository: string; analysedPath: string; name: string; facts: ProjectFacts }): Promise<ProjectRecord> {
   const projects = await store.all<ProjectRecord>('projects');
   const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
   const base = existing ?? newProjectRecord({ name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.' });
-  // Only the current fields: records created earlier carried placeholders (settings, framework)
-  const record: ProjectRecord = {
-    id: base.id, name: base.name, slug: base.slug, description: base.description, repository: base.repository, branch: base.branch ?? null,
-    language: dominantLanguage(input.facts), frameworks: input.facts.frameworks,
-    healthScore: base.healthScore ?? null, lastAnalysis: base.lastAnalysis ?? null,
-    createdAt: base.createdAt, updatedAt: nowISO(),
-  };
+  const record: ProjectRecord = { ...base, language: dominantLanguage(input.facts), frameworks: input.facts.frameworks, updatedAt: nowISO() };
   await store.set('projects', record.id, record);
   return record;
 }
