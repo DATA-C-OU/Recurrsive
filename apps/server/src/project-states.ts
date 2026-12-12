@@ -76,6 +76,42 @@ export function projectNameOf(repository: string): string {
   return last && last.length > 0 ? last : 'project';
 }
 
+/** What a request asks to analyze, as given: a git URL (and branch), or a local path. */
+type RequestedRepository = { gitUrl: string; branch: string | null } | { path: string };
+
+/** The repository a request names, checked as written: 400 when it names none, a malformed URL or a malformed branch. */
+function checkedRepository(request: AnalysisRequest): RequestedRepository {
+  if (request.gitUrl) {
+    const urlProblem = gitUrlProblem(request.gitUrl);
+    if (urlProblem) throw new HttpError(400, `"gitUrl" ${urlProblem}.`);
+    const branch = request.branch || null;
+    if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
+    return { gitUrl: request.gitUrl, branch };
+  }
+  if (!request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
+  return { path: request.path };
+}
+
+/** Where an analysis runs and what it is called. A local path must be under an allowed root (403); a git URL is cloned when its turn comes. */
+async function targetOf(repository: RequestedRepository): Promise<{ gitUrl: string | null; branch: string | null; analysedPath: string; name: string }> {
+  if ('gitUrl' in repository) {
+    const { gitUrl, branch } = repository;
+    return { gitUrl, branch, analysedPath: analysedPathOf(gitUrl, branch), name: projectNameOf(gitUrl) };
+  }
+  const check = await checkLocalPath(repository.path);
+  if (!check.ok) throw new HttpError(403, check.reason);
+  return { gitUrl: null, branch: null, analysedPath: check.path, name: projectNameOf(check.path) };
+}
+
+/** A clone of the repository at the branch; 422 when it cannot be cloned (too large, unreachable, refused). */
+async function cloneFor(gitUrl: string, branch: string | null): Promise<string> {
+  try {
+    return await cloneRepository(gitUrl, branch);
+  } catch (err) {
+    throw new HttpError(422, err instanceof Error ? err.message : String(err), err instanceof RepositoryTooLargeError ? 'REPOSITORY_TOO_LARGE' : 'CLONE_FAILED');
+  }
+}
+
 export class ProjectStates {
   /** Open states by analyzed path, least recently used first. */
   private readonly open = new Map<string, ServerState>();
@@ -162,27 +198,47 @@ export class ProjectStates {
    * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed), 429 (queue full).
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
-    if (!request.gitUrl && !request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
-    const urlProblem = request.gitUrl ? gitUrlProblem(request.gitUrl) : null;
-    if (urlProblem) throw new HttpError(400, `"gitUrl" ${urlProblem}.`);
-    const branch = request.gitUrl && request.branch ? request.branch : null;
-    if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
+    const repository = checkedRepository(request);
     if (request.trigger === 'manual' && (this.running || this.waiting > 0)) {
       const r = this.running;
       throw new HttpError(409, r ? `An analysis of ${r.name} is running; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
     }
+    const target = await targetOf(repository);
+    const release = await this.turnFor(target.analysedPath);
+    let cloned: string | null = null;
+    try {
+      // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
+      // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
+      const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
+      const { analysedPath, name, branch } = target;
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
+      if (target.gitUrl) {
+        this.running = { projectId: '', name, trigger: request.trigger };
+        cloned = await cloneFor(target.gitUrl, branch);
+      }
+      const project = await ensureProjectRecord({ repository: target.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
+      this.running = { projectId: project.id, name: project.name, trigger: request.trigger };
+      const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
+      state.markAnalysisStarting();
+      logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
-    // Local paths must be under an allowed root; git URLs are cloned when their turn comes.
-    let localPath: string | null = null;
-    if (!request.gitUrl) {
-      const check = await checkLocalPath(request.path!);
-      if (!check.ok) throw new HttpError(403, check.reason);
-      localPath = check.path;
+      const clone = cloned;
+      const done = state.runAnalysis(request.analyzers, includeReasoning)
+        .then(() => undefined, (err: unknown) => logger.error(`Analysis of ${project.name} failed: ${err instanceof Error ? err.message : String(err)}`))
+        .finally(() => this.ended(analysedPath, clone, release));
+      return { project, state, done };
+    } catch (err) {
+      await this.ended(target.analysedPath, cloned, release);
+      throw err;
     }
-    const analysedPath = localPath ?? analysedPathOf(request.gitUrl!, branch);
-    const name = projectNameOf(request.gitUrl ?? localPath!);
+  }
 
-    // Checked and counted with nothing awaited between, so two requests cannot both take the last place
+  /**
+   * Wait for this analysis's turn, counted in the queue while it waits. Checked and counted with
+   * nothing awaited between, so two requests cannot both take the last place. Returns what gives
+   * the next one its turn.
+   */
+  private async turnFor(analysedPath: string): Promise<() => void> {
     this.assertCanQueue();
     this.waiting++;
     this.waitingPaths.add(analysedPath);
@@ -192,41 +248,14 @@ export class ProjectStates {
     await turn;
     this.waiting--;
     this.waitingPaths.delete(analysedPath);
+    return release;
+  }
 
-    let cloned: string | null = null;
-    try {
-      // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
-      // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
-      const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
-      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
-      if (request.gitUrl) {
-        this.running = { projectId: '', name, trigger: request.trigger };
-        try {
-          cloned = await cloneRepository(request.gitUrl, branch);
-        } catch (err) {
-          throw new HttpError(422, err instanceof Error ? err.message : String(err), err instanceof RepositoryTooLargeError ? 'REPOSITORY_TOO_LARGE' : 'CLONE_FAILED');
-        }
-      }
-      const project = await ensureProjectRecord({ repository: request.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
-      this.running = { projectId: project.id, name: project.name, trigger: request.trigger };
-      const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
-      state.markAnalysisStarting();
-      logger.info(`Analysis of ${project.name} started (${request.trigger})`);
-
-      const done = state.runAnalysis(request.analyzers, includeReasoning)
-        .then(() => undefined, (err: unknown) => logger.error(`Analysis of ${project.name} failed: ${err instanceof Error ? err.message : String(err)}`))
-        .finally(async () => {
-          if (cloned) await removeClone(cloned);
-          await this.finished(analysedPath);
-          release();
-        });
-      return { project, state, done };
-    } catch (err) {
-      if (cloned) await removeClone(cloned);
-      await this.finished(analysedPath);
-      release();
-      throw err;
-    }
+  /** An analysis that had its turn ended: its clone goes, its record clears, and the next one runs. */
+  private async ended(analysedPath: string, cloned: string | null, release: () => void): Promise<void> {
+    if (cloned) await removeClone(cloned);
+    await this.finished(analysedPath);
+    release();
   }
 
   /** An analysis ended (recorded in its history, or refused before it ran): nothing runs, and nothing is left to recover. */

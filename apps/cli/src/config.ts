@@ -235,30 +235,50 @@ export interface ApiResponse {
   body: unknown;
 }
 
+/** The path with the project the command names (--project / RECURRSIVE_PROJECT): a server with several refuses a request that names none. */
+function withProject(path: string): string {
+  const project = process.env['RECURRSIVE_PROJECT']?.trim();
+  if (!project || !path.startsWith('/api/v1/') || /[?&]project=/.test(path)) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
+}
+
+/** The headers and body of a request: named so sessions and audit entries say which client made them. */
+function requestInit(base: string, options: ApiOptions): { headers: Record<string, string>; body?: string } {
+  const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': `recurrsive-cli/${VERSION}`, ...(options.headers ?? {}) };
+  if (options.token) headers['Authorization'] = `Bearer ${options.token}`;
+  else if (options.auth !== false) Object.assign(headers, resolveAuth(base).headers);
+  if (options.body === undefined) return { headers };
+  headers['Content-Type'] = 'application/json';
+  return { headers, body: typeof options.body === 'string' ? options.body : JSON.stringify(options.body) };
+}
+
+/** A body as JSON when it is JSON, as text otherwise, `undefined` when empty. */
+function parseBody(text: string): unknown {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text; // not JSON: the text is the answer (a proxy's error page, a plain message)
+  }
+}
+
+/** The error a refused request throws, with what the server said about it. */
+function refusal(res: Response, method: string, url: string, parsed: unknown): ApiError {
+  const field = (name: string): string | undefined => {
+    if (!parsed || typeof parsed !== 'object' || !(name in parsed)) return undefined;
+    const value: unknown = Reflect.get(parsed, name);
+    return typeof value === 'string' ? value : undefined;
+  };
+  const message = typeof parsed === 'string' ? parsed.slice(0, 500) : field('message') ?? '';
+  return new ApiError(res.status, method, url, message, field('error') ?? (res.statusText || undefined), field('code'));
+}
+
 /** Perform a request and return the raw (not unwrapped) response. Throws on non-2xx. */
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<ApiResponse> {
   const base = resolveServerUrl(options.server);
-  // --project / RECURRSIVE_PROJECT: which project the server reads (a server with several refuses a request that names none)
-  const project = process.env['RECURRSIVE_PROJECT']?.trim();
-  const scoped = project && path.startsWith('/api/v1/') && !/[?&]project=/.test(path)
-    ? `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`
-    : path;
-  const url = `${base}${scoped}`;
+  const url = `${base}${withProject(path)}`;
   const method = (options.method ?? 'GET').toUpperCase();
-
-  // Named so sessions and audit entries say which client made them
-  const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': `recurrsive-cli/${VERSION}`, ...(options.headers ?? {}) };
-  if (options.token) {
-    headers['Authorization'] = `Bearer ${options.token}`;
-  } else if (options.auth !== false) {
-    Object.assign(headers, resolveAuth(base).headers);
-  }
-
-  let body: string | undefined;
-  if (options.body !== undefined) {
-    body = typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
-    headers['Content-Type'] = 'application/json';
-  }
+  const { headers, body } = requestInit(base, options);
 
   // The wait covers the whole answer, body included: a server that sends headers and then stalls is not an answer
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -271,32 +291,9 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
     throw new ApiConnectionError(base, whyUnanswered(err, timeoutMs));
   }
 
-  const contentType = (res.headers?.get?.('content-type') ?? '').toLowerCase();
-  let parsed: unknown = undefined;
-  if (text) {
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      parsed = text;
-    }
-  }
-
-  if (!res.ok) {
-    let serverMessage = '';
-    let serverError: string | undefined;
-    let serverCode: string | undefined;
-    if (parsed && typeof parsed === 'object') {
-      const o = parsed as Record<string, unknown>;
-      if (typeof o['message'] === 'string') serverMessage = o['message'];
-      if (typeof o['error'] === 'string') serverError = o['error'];
-      if (typeof o['code'] === 'string') serverCode = o['code'];
-    } else if (typeof parsed === 'string') {
-      serverMessage = parsed.slice(0, 500);
-    }
-    throw new ApiError(res.status, method, url, serverMessage, serverError ?? (res.statusText || undefined), serverCode);
-  }
-
-  return { status: res.status, contentType, body: parsed };
+  const parsed = parseBody(text);
+  if (!res.ok) throw refusal(res, method, url, parsed);
+  return { status: res.status, contentType: (res.headers?.get?.('content-type') ?? '').toLowerCase(), body: parsed };
 }
 
 /** Return `body.data` for `{ data }` envelopes, otherwise the body itself. */

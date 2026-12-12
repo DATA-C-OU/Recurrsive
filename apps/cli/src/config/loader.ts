@@ -12,7 +12,7 @@
 
 import yaml from 'js-yaml';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve, dirname, join, relative } from 'node:path';
+import { basename, resolve, dirname, join, relative } from 'node:path';
 import { RecurrsiveConfigSchema, type GateRulesInForce, type RecurrsiveConfig } from '@recurrsive/core';
 import { ConfigError } from '@recurrsive/core';
 import { DEFAULT_GATE, PROJECT_CONFIG_FILES, configProblems, readProjectConfigData } from '@recurrsive/engine';
@@ -131,7 +131,7 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
     rawConfig = await readProjectConfigData(configFilePath);
   } else {
     // Use defaults with detected project name
-    const projectName = options?.projectName ?? inferProjectName(cwd);
+    const projectName = options?.projectName ?? projectNameAt(cwd);
     return {
       config: createDefaultConfig(projectName),
       configPath: null,
@@ -151,7 +151,7 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
 
   return {
     // A file that does not name the project leaves it its package's or its directory's name
-    config: { ...result.data, project: result.data.project ?? { name: options?.projectName ?? inferProjectName(projectRoot) } },
+    config: { ...result.data, project: result.data.project ?? { name: options?.projectName ?? projectNameAt(projectRoot) } },
     configPath: configFilePath,
     projectRoot,
   };
@@ -187,29 +187,22 @@ export function getDefaultConfig(projectName?: string): RecurrsiveConfig {
 }
 
 /**
- * Infer the project name from the directory name or package.json.
+ * A project's name when its configuration names none: its package.json's
+ * `name`, or else its directory's name. `init` writes the same name.
  *
  * @param dir - Project root directory.
- * @returns Inferred project name.
  */
-function inferProjectName(dir: string): string {
-  // Try to read package.json
+export function projectNameAt(dir: string): string {
   const pkgPath = join(dir, 'package.json');
   if (existsSync(pkgPath)) {
     try {
-      const raw = readFileSync(pkgPath, 'utf-8') as string;
-      const pkg = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof pkg['name'] === 'string') {
-        return pkg['name'];
-      }
-    } catch { // expected
-      // Fall through to directory name
+      const pkg: unknown = JSON.parse(readFileSync(pkgPath, 'utf-8'));
+      if (pkg && typeof pkg === 'object' && 'name' in pkg && typeof pkg.name === 'string' && pkg.name) return pkg.name;
+    } catch {
+      // Not JSON: the directory names the project (the analysis reports the manifest itself)
     }
   }
-
-  // Use last segment of the path
-  const segments = dir.split(/[/\\]/);
-  return segments[segments.length - 1] ?? 'my-project';
+  return basename(resolve(dir)) || 'my-project';
 }
 
 /**

@@ -5,9 +5,9 @@
  * {@link ProjectFacts}. Shared by the CLI, MCP server and API server.
  */
 
-export { extractFacts } from './facts.js';
+export { extractFacts, isCheckedCode } from './facts.js';
 export type { ExtractOptions } from './facts.js';
-export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES } from './inventory.js';
+export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES, PARSED_LANGUAGES } from './inventory.js';
 export { readHistory, historyOf, parseLog, type HistoryOptions } from './history.js';
 export type { InventoryEntry } from './inventory.js';
 export { extractTypeScript, packageNameOf } from './extract/typescript.js';

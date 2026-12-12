@@ -58,12 +58,12 @@ async function projectExists(analysedPath: string): Promise<boolean> {
   return (await store.all<ProjectRecord>('projects')).some((p) => analysedPathOfProject(p) === analysedPath);
 }
 
-export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
-  const report: RecoveryReport = { analyses: 0, scheduleRuns: 0, batches: 0, deliveries: 0, clones: 0, duplicateCaches: 0, sessions: 0 };
-  const at = nowISO();
-
-  // The analysis that was running: a failed run in its project's history, unless the run was recorded
-  // before the process stopped (it stopped between recording the run and clearing this)
+/**
+ * The analysis that was running: a failed run in its project's history, unless the run was recorded
+ * before the process stopped (it stopped between recording the run and clearing this).
+ */
+async function closeInterruptedAnalyses(now: number, at: string): Promise<number> {
+  let closed = 0;
   for (const [key, running] of await store.entries<RunningAnalysis>(RUNNING_ANALYSES)) {
     const history = (await store.get<AnalysisHistoryEntry[]>('analysis_history', running.analysedPath)) ?? [];
     const started = Date.parse(running.startedAt);
@@ -76,17 +76,26 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
         includeReasoning: running.includeReasoning, status: 'error', error: INTERRUPTED, findingCount: 0, opportunityCount: 0,
       };
       await store.set('analysis_history', running.analysedPath, [...history, interrupted].slice(-MAX_HISTORY_ENTRIES));
-      report.analyses++;
+      closed++;
     }
     await store.delete(RUNNING_ANALYSES, key);
   }
+  return closed;
+}
 
+async function closeInterruptedScheduleRuns(at: string): Promise<number> {
+  let closed = 0;
   for (const [id, run] of await store.entries<RunRecord>('schedule_runs')) {
     if (run.status !== 'generating') continue;
     await store.set('schedule_runs', id, { ...run, status: 'failed', completedAt: at, error: INTERRUPTED });
-    report.scheduleRuns++;
+    closed++;
   }
+  return closed;
+}
 
+/** A batch's unfinished projects fail; the batch is failed if none finished, partial otherwise. */
+async function closeInterruptedBatches(at: string): Promise<number> {
+  let closed = 0;
   for (const [id, batch] of await store.entries<BatchRecord>('batches')) {
     if (batch.status !== 'pending' && batch.status !== 'running') continue;
     const projects = batch.projects.map((p) =>
@@ -94,37 +103,55 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     );
     const status = projects.every((p) => p.status === 'failed') ? 'failed' : 'partial';
     await store.set('batches', id, { ...batch, status, completed_at: at, projects });
-    report.batches++;
+    closed++;
   }
+  return closed;
+}
 
-  report.deliveries = await closeQueuedDeliveries(INTERRUPTED);
-  report.sessions = await pruneEndedSessions(now);
-
-  // One copy of each analysis: its project's state keeps it under the analyzed path. Copies once kept
-  // under the project's ID as well go (nothing reads them any more).
+/** One copy of each analysis: its project's state keeps it under the analyzed path. Copies once kept under the project's ID go (nothing reads them). */
+async function removeDuplicateCaches(): Promise<number> {
+  let removed = 0;
   for (const record of await store.all<{ id: string }>('projects')) {
-    if (await store.delete('analysis_cache', record.id)) report.duplicateCaches++;
+    if (await store.delete('analysis_cache', record.id)) removed++;
   }
+  return removed;
+}
 
+/** Clones older than STALE_CLONE_MS: what an analysis stopped mid-way left behind. */
+async function removeStaleClones(now: number): Promise<number> {
   const root = cloneRoot();
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = await readdir(root);
   } catch {
-    entries = []; // no clone was ever made
+    return 0; // no clone was ever made
   }
+  let removed = 0;
   for (const name of entries) {
     const dir = path.join(root, name);
     try {
       const info = await stat(dir);
       if (now - info.mtimeMs < STALE_CLONE_MS) continue;
       await rm(dir, { recursive: true, force: true });
-      report.clones++;
+      removed++;
     } catch (err) {
       logger.warn(`Could not remove the stale clone ${dir}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+  return removed;
+}
 
+export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
+  const at = nowISO();
+  const report: RecoveryReport = {
+    analyses: await closeInterruptedAnalyses(now, at),
+    scheduleRuns: await closeInterruptedScheduleRuns(at),
+    batches: await closeInterruptedBatches(at),
+    deliveries: await closeQueuedDeliveries(INTERRUPTED),
+    sessions: await pruneEndedSessions(now),
+    duplicateCaches: await removeDuplicateCaches(),
+    clones: await removeStaleClones(now),
+  };
   if (Object.values(report).some((n) => n > 0)) {
     logger.info(
       `After the restart: ${plural(report.analyses, 'analysis', 'analyses')}, ${plural(report.scheduleRuns, 'schedule run')}, ${plural(report.batches, 'batch', 'batches')} `
