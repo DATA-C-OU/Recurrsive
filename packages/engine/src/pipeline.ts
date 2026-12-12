@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
+import { FileFactCache } from './fact-cache.js';
 import { decideVulnerabilityLookup, gateRulesOf, vulnerabilityChoice } from './project-config.js';
 import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
@@ -39,6 +40,12 @@ import { factsToGraph } from './graph.js';
 export type PipelineStage = 'extract' | 'graph' | 'analyze' | 'opportunities';
 
 export interface AnalyzeOptions extends ExtractOptions {
+  /**
+   * A file to keep each file's facts in between analyses (see `fact-cache.ts`):
+   * a file whose content has not changed is not read again. Left out, every
+   * file is read.
+   */
+  factCacheFile?: string;
   analyzers?: Analyzer[];
   /** Only run these analyzer IDs. */
   analyzerIds?: string[];
@@ -169,14 +176,23 @@ async function npmrcsOf(facts: ProjectFacts): Promise<string[]> {
 }
 
 /** Analyze the project at `root` end to end. */
+/** The project's facts, reading again only the files that changed since the cache was kept (when one is given), and saying so. */
+async function extractStage(root: string, options: AnalyzeOptions, stage: (stage: PipelineStage, detail: string) => void): Promise<ProjectFacts> {
+  stage('extract', 'Extracting facts');
+  const kept = !options.cache && options.factCacheFile ? await FileFactCache.open(options.factCacheFile) : undefined;
+  const facts = await extractFacts(root, kept ? { ...options, cache: kept } : options);
+  if (kept) await kept.save();
+  const unchanged = kept && kept.reused > 0 ? ` (${plural(kept.reused, 'file')} unchanged since the last analysis, not read again)` : '';
+  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}${unchanged}`);
+  return facts;
+}
+
 export async function analyzeProject(root: string, options: AnalyzeOptions = {}): Promise<AnalysisRun> {
   const started = Date.now();
   const startedAt = nowISO();
   const stage = options.onStage ?? (() => {});
 
-  stage('extract', 'Extracting facts');
-  const facts = await extractFacts(root, options);
-  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}`);
+  const facts = await extractStage(root, options, stage);
 
   // Evidence from outside the repository, only when it is asked for
   const asks = typeof options.vulnerabilities === 'object'

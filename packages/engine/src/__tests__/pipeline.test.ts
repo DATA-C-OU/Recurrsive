@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { Finding } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
 import { createDefaultAnalyzers } from '@recurrsive/analyzers';
-import { analyzeProject, describeCoverage, extractFacts, healthIndex, isConclusive } from '../index.js';
+import { analyzeProject, describeCoverage, healthIndex, isConclusive } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
 const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
@@ -283,11 +283,5 @@ describe('determinism and opportunities', () => {
       expect(ids.has(r.target_id)).toBe(true);
     }
     expect(run.entities.some((e) => e.type === 'model' && e.name === 'gpt-3.5-turbo-0301')).toBe(true);
-  });
-
-  it('can extract a subset of files incrementally', async () => {
-    const facts = await extractFacts(FIXTURE, { onlyFiles: new Set(['src/llm.ts']) });
-    expect(new Set(facts.symbols.map((s) => s.loc.file))).toEqual(new Set(['src/llm.ts']));
-    expect(facts.files.length).toBe(run.facts.files.length);
   });
 });

@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { SeveritySchema, type Severity } from '@recurrsive/core';
-import { analyzeChange, changeLine, changeMarkdown, headDescription, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, changeLine, changeMarkdown, headDescription, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -118,7 +118,7 @@ export function registerChangeCommand(program: Command): void {
       try {
         report = await analyzeChange(loaded.projectRoot, {
           ...(opts.base ? { base: opts.base } : {}),
-          analyze: { gate, ...(selection.ids ? { analyzerIds: selection.ids } : {}) },
+          analyze: { gate, factCacheFile: userFactCacheFile(loaded.projectRoot), ...(selection.ids ? { analyzerIds: selection.ids } : {}) },
           cache: fileCache(outputDirOf(loaded.config, loaded.projectRoot)),
           ...(quiet ? {} : { onStage: (_stage, detail) => info(dim(`${detail}…`)) }),
         });

@@ -17,7 +17,7 @@ import * as path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@recurrsive/graph';
-import { analyzeChange, describeGateRules, describeGateVerdict, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '@recurrsive/engine';
 import { state } from '../state.js';
 import { errorResult, jsonResult, noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
@@ -200,6 +200,7 @@ export function registerGovernanceTools(server: McpServer): void {
       try {
         const report = await analyzeChange(path.resolve(root), {
           ...(base ? { base } : {}),
+          analyze: { factCacheFile: userFactCacheFile(path.resolve(root)) },
           cache: { read: async (key) => bases.get(key), write: async (key, value) => void bases.set(key, value) },
         });
         return jsonResult(report);

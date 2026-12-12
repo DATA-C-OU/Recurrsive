@@ -16,6 +16,8 @@ export interface AnalysisRequest {
   lookup: { chosen: boolean | undefined; byDefault: boolean };
   /** The project's production metrics, when it has a source: the worker builds its impact estimators from them. */
   signals: ProductionSignals | null;
+  /** Where the project's files' facts are kept between analyses (beside its knowledge graph); none when the graph is in memory. */
+  factCacheFile?: string;
 }
 
 /** From the worker. */
