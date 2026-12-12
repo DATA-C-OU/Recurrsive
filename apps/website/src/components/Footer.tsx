@@ -122,6 +122,9 @@ export function Footer() {
                         ? { target: '_blank', rel: 'noopener noreferrer' }
                         : {})}
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        minHeight: 44,
                         fontSize: '0.88rem',
                         color: 'var(--text-secondary)',
                         transition: 'color var(--transition-fast)',
