@@ -128,7 +128,7 @@ function SeriesTable({ signals }: { signals: ProductionSignals }) {
             <tbody className="divide-y divide-white/5">
               {matching.slice(0, SHOWN_SERIES).map((s) => (
                 <tr key={s.key}>
-                  <td className="break-all py-1.5 pr-4 font-mono text-xs text-text-primary">{s.key}</td>
+                  <td className="wrap-anywhere py-1.5 pr-4 font-mono text-xs text-text-primary">{s.key}</td>
                   <td className="py-1.5 text-right font-mono text-xs tabular-nums text-text-primary">{formatValue(s.value)}</td>
                 </tr>
               ))}
@@ -208,7 +208,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-text-secondary">
           <li>
             {signals.ai_spend
-              ? <>The measured AI spend (${signals.ai_spend.usd.toFixed(2)} over 24 h, from <code className="break-all">{signals.ai_spend.series.join(" + ")}</code>) bounds the impact of any model calls without an output cap that the analysis finds: the money they are part of is between $0 and that amount per day. The share per call is not measured.</>
+              ? <>The measured AI spend (${signals.ai_spend.usd.toFixed(2)} over 24 h, from <code className="wrap-anywhere">{signals.ai_spend.series.join(" + ")}</code>) bounds the impact of any model calls without an output cap that the analysis finds: the money they are part of is between $0 and that amount per day. The share per call is not measured.</>
               : <>No series measures AI spend (a gauge named like <code>*_ai_cost_usd_24h</code>), so the impact of AI opportunities stays unquantified.</>}
           </li>
           <li>Every analysis of this project reads these metrics first and records the read with the run; a failed read never fails the analysis.</li>
@@ -301,7 +301,7 @@ export default function ProductionPage() {
             >
               {p.source && (
                 <p className="mb-4 text-sm text-text-primary">
-                  <span className="break-all">{p.source.url}</span>{" "}
+                  <span className="wrap-anywhere">{p.source.url}</span>{" "}
                   <span className="text-xs text-text-secondary">
                     · {p.source.has_token ? "with a token (stored encrypted, never shown)" : "no token"} · saved {formatDateTime(p.source.updated_at)} by {p.source.updated_by}
                   </span>

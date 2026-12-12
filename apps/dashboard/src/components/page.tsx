@@ -113,6 +113,23 @@ export function Section({
   );
 }
 
+/**
+ * The sections of a long page, as links to each (`Section`s, or anything
+ * with the `id`). Only the sections the person can see are given.
+ */
+export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label: string }> }) {
+  return (
+    <nav aria-label="On this page" className="glass-card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+      <span className="text-xs text-text-secondary">On this page</span>
+      {items.map((i) => (
+        <a key={i.id} href={`#${i.id}`} className="text-blue-300 hover:underline">
+          {i.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 /** A labelled number. `value` is shown as given; pass DASH for missing data. */
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (

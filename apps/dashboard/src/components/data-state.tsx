@@ -92,7 +92,8 @@ export function EmptyState({
   icon,
 }: {
   title: string;
-  description?: ReactNode;
+  /** Why there is nothing, and what makes something appear: an empty state always says both. */
+  description: ReactNode;
   action?: ReactNode;
   icon?: ReactNode;
 }) {
@@ -102,7 +103,7 @@ export function EmptyState({
         {icon ?? <Inbox className="h-6 w-6" aria-hidden="true" />}
       </div>
       <p className="text-base font-semibold text-text-primary">{title}</p>
-      {description && <div className="mt-1.5 max-w-md text-sm text-text-secondary">{description}</div>}
+      <div className="mt-1.5 max-w-md text-sm text-text-secondary">{description}</div>
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
@@ -156,7 +157,7 @@ export function DataView<T>({
   if (state.error && isNotAnalyzedError(state.error)) return <NoAnalysisState />;
   if (state.error) return <ErrorState error={state.error} onRetry={state.reload} title={errorTitle} />;
   if (state.data === undefined) return <LoadingState label={loadingLabel} />;
-  if (isEmpty?.(state.data)) return <>{empty ?? <EmptyState title="Nothing here yet" />}</>;
+  if (isEmpty?.(state.data)) return <>{empty ?? <EmptyState title="Nothing here yet" description="Nothing has been recorded here yet." />}</>;
   return <>{children(state.data)}</>;
 }
 

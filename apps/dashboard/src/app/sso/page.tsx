@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleField } from "@/components/role-field";
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Page, Section, buttonClass, inputClass } from "@/components/page";
@@ -74,14 +75,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <span className="mb-1 block">IdP signing certificate (PEM)</span>
           <textarea required rows={4} value={certificate} onChange={(e) => setCertificate(e.target.value)} className={`${inputClass} font-mono text-xs`} />
         </label>
-        <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Role for new accounts</span>
-          <select value={defaultRole} onChange={(e) => setDefaultRole(e.target.value as Role)} className={inputClass}>
-            <option value="viewer">viewer</option>
-            <option value="analyst">analyst</option>
-            <option value="admin">admin</option>
-          </select>
-        </label>
+        <RoleField label="Role for new accounts" value={defaultRole} onChange={setDefaultRole} />
         <label className="flex items-start gap-2 self-end pb-2 text-xs text-text-secondary">
           <input type="checkbox" checked={autoProvision} onChange={(e) => setAutoProvision(e.target.checked)} className="mt-0.5 h-4 w-4" />
           <span>Create an account for anyone the provider signs in. Off: only people who already have an account through this provider.</span>
@@ -158,7 +152,18 @@ export default function SsoPage() {
           }}
         />
       )}
-      <DataView state={providers} loadingLabel="Loading providers…" isEmpty={isEmptyList} empty={<EmptyState title="No SAML providers configured" />}>
+      <DataView state={providers} loadingLabel="Loading providers…" isEmpty={isEmptyList} empty={<EmptyState
+            title="No SAML providers configured"
+            description="Add your organisation's identity provider, and people sign in through it from the login page."
+            action={
+              !adding ? (
+                <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add provider
+                </button>
+              ) : undefined
+            }
+          />}>
         {(list) => (
           <ul className="space-y-3">
             {list.map((p) => (
@@ -178,11 +183,11 @@ export default function SsoPage() {
                       <dt>Enter at the identity provider</dt>
                       <dd />
                       <dt className="pl-3">Reply (ACS) URL</dt>
-                      <dd><code className="break-all text-text-primary">{p.serviceProvider.acsUrl}</code></dd>
+                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.acsUrl}</code></dd>
                       <dt className="pl-3">Entity ID (audience)</dt>
-                      <dd><code className="break-all text-text-primary">{p.serviceProvider.entityId}</code></dd>
+                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.entityId}</code></dd>
                       <dt className="pl-3">Metadata</dt>
-                      <dd><code className="break-all text-text-primary">{p.serviceProvider.metadataUrl}</code></dd>
+                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.metadataUrl}</code></dd>
                     </dl>
                   ) : (
                     <p className="mt-2 text-xs text-amber-100">The addresses to enter at the identity provider are known once the server has PUBLIC_URL.</p>

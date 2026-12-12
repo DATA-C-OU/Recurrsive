@@ -432,7 +432,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
                 <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[f.verdict].className)}>
                   {VERDICT[f.verdict].label}
                 </span>
-                <code className="text-text-primary [overflow-wrap:anywhere]">{f.location}</code>
+                <code className="text-text-primary wrap-anywhere">{f.location}</code>
                 <span className="block text-text-secondary sm:ml-2 sm:inline"><Inline text={f.reason} /></span>
                 {f.debate ? <DebateNote debate={f.debate} /> : null}
               </li>
@@ -661,7 +661,7 @@ export default function OpportunityDetail({
               <li key={ev.id} className="flex items-start gap-2 text-sm">
                 <FileCode2 className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
                 <span className="min-w-0">
-                  <code className="text-text-primary [overflow-wrap:anywhere]">{ev.description}</code>
+                  <code className="text-text-primary wrap-anywhere">{ev.description}</code>
                   {/* The rule's own evidence carries the opportunity's confidence, said once above; only what differs is said here */}
                   {(ev.source !== o.reasoning.proposer || ev.confidence !== o.confidence) && (
                     <span className="ml-2 text-xs text-text-secondary">

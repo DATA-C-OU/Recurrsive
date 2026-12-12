@@ -49,7 +49,7 @@ export default function TimelinePage() {
           state={events}
           loadingLabel="Loading events…"
           isEmpty={isEmptyList}
-          empty={<EmptyState title="No events recorded" />}
+          empty={<EmptyState title="No events recorded" description="Analyses, fixes verified and regressions appear here as they happen." />}
         >
           {(list) => (
             <ol className="relative space-y-4 border-l border-white/10 pl-6">

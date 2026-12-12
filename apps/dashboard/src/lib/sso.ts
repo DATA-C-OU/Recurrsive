@@ -5,8 +5,7 @@
  */
 
 import type { Role } from '@/lib/auth-context';
-
-const ROLES: readonly Role[] = ['admin', 'analyst', 'viewer'];
+import { roleOf } from '@/lib/navigation';
 
 /**
  * A provider's id as the form's `pattern`: what the server accepts
@@ -25,7 +24,7 @@ export function parseGroupRoles(text: string): Record<string, Role> | string {
     const at = line.lastIndexOf('=');
     const group = at > 0 ? line.slice(0, at).trim() : '';
     const role = at > 0 ? line.slice(at + 1).trim().toLowerCase() : '';
-    const known = ROLES.find((r) => r === role);
+    const known = roleOf(role);
     if (!group || !known) return `Line ${i + 1} is not 'group = role' with a role of admin, analyst or viewer: ${line}`;
     mapping[group] = known;
   }

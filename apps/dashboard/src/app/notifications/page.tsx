@@ -80,7 +80,7 @@ export default function NotificationsPage() {
   return (
     <Page title="Notifications" subtitle="Delivery channels and the server's delivery log">
       <Section title="Channels">
-        <DataView state={channels} loadingLabel="Loading channels…" isEmpty={isEmptyList} empty={<EmptyState title="No channels available" />}>
+        <DataView state={channels} loadingLabel="Loading channels…" isEmpty={isEmptyList} empty={<EmptyState title="No channels available" description="This server offers no notification channel." />}>
           {(list) => (
             <ul className="space-y-3">
               {list.map((c) => (
@@ -92,7 +92,7 @@ export default function NotificationsPage() {
       </Section>
 
       <Section title="Delivery log" description="The server keeps the most recent deliveries">
-        <DataView state={history} loadingLabel="Loading deliveries…" isEmpty={(p) => p.data.length === 0} empty={<EmptyState title="No notifications sent yet" />}>
+        <DataView state={history} loadingLabel="Loading deliveries…" isEmpty={(p) => p.data.length === 0} empty={<EmptyState title="No notifications sent yet" description="Each notification the server sends is listed here: after an analysis, and when an admin sends a test." />}>
           {(page) => (
             <ul className="divide-y divide-white/5">
               {page.data.map((n) => (

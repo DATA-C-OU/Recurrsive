@@ -31,7 +31,7 @@ export default function AnalyticsPage() {
 
   return (
     <Page title="Analytics" subtitle="Analysis runs and how the latest findings break down">
-      <DataView state={runs} loadingLabel="Loading analysis runs…" isEmpty={isEmptyList} empty={<EmptyState title="No analyses yet" />}>
+      <DataView state={runs} loadingLabel="Loading analysis runs…" isEmpty={isEmptyList} empty={<EmptyState title="No analyses yet" description="Each analysis of this project is listed here once it has run. Start one from the project's overview." />}>
         {(list) => {
           const ok = list.filter((r) => r.status === "success");
           // Successful runs only: a failed run found nothing, it did not find zero

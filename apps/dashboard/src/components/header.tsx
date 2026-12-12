@@ -7,7 +7,6 @@ import { Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
-import NotificationsPanel from "./notifications-panel";
 import CommandPalette from "./command-palette";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
@@ -206,8 +205,6 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
             </div>
 
             <LiveIndicator status={status} />
-
-            <NotificationsPanel />
 
             <div className="relative" ref={menuRef}>
               <button

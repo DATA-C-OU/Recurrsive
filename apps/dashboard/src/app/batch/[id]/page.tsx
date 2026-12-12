@@ -60,7 +60,7 @@ export default function BatchRunPage() {
                             {p.project.name}
                           </Link>
                         ) : (
-                          <code className="break-all text-text-primary">{p.target}</code>
+                          <code className="wrap-anywhere text-text-primary">{p.target}</code>
                         )}
                         {p.error && <p className="mt-1 text-xs text-red-200">{p.error}</p>}
                       </td>

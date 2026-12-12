@@ -235,7 +235,18 @@ export default function SchedulingPage() {
           onCancel={() => setCreating(false)}
         />
       )}
-      <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState title="No schedules" />}>
+      <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState
+            title="No schedules"
+            description={canEdit ? "A schedule re-analyses a project at the times you choose." : "A schedule re-analyses a project at the times an analyst or admin chooses."}
+            action={
+              canEdit && !creating ? (
+                <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New schedule
+                </button>
+              ) : undefined
+            }
+          />}>
         {(list) => (
           <ul className="space-y-3">
             {list.map((s) => (

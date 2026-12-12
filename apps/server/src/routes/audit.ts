@@ -15,6 +15,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { requireRole } from '../middleware/rbac.js';
 import {
   AUDIT_ACTIONS,
+  AUDIT_KINDS,
   AUDIT_STATUS_GROUPS,
   getAuditEvents,
   getAuditStats,
@@ -27,6 +28,7 @@ import * as Q from './query.js';
 
 interface AuditQuery {
   action?: AuditAction;
+  kind?: (typeof AUDIT_KINDS)[number];
   userId?: string;
   method?: string;
   status?: (typeof AUDIT_STATUS_GROUPS)[number];
@@ -59,6 +61,7 @@ export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
    *
    * Query parameters:
    * - `action` — Filter by action: `read`, `write`, `delete`, `auth`, `admin`.
+   * - `kind` — `changes` (requests that changed something) or `reads`.
    * - `userId` — Filter by user ID.
    * - `method` — Filter by HTTP method: `GET`, `POST`, `PUT`, `DELETE`, etc.
    * - `status` — Filter by status group: `2xx`, `3xx`, `4xx`, `5xx`.
@@ -72,6 +75,7 @@ export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
     schema: {
       querystring: Q.queryOf({
         action: Q.oneOf(AUDIT_ACTIONS, 'Kind of request'),
+        kind: Q.oneOf(AUDIT_KINDS, 'Only the requests that changed something, or only the reads'),
         userId: Q.text('User ID', 100),
         method: Q.oneOf(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], 'HTTP method'),
         status: Q.oneOf(AUDIT_STATUS_GROUPS, 'Group of response status'),
@@ -81,9 +85,9 @@ export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
       }),
     },
   }, async (request, reply) => {
-    const { action, userId, method, status, from, to, limit, offset } = request.query;
+    const { action, kind, userId, method, status, from, to, limit, offset } = request.query;
     const filters: AuditEventFilter = {
-      ...(action ? { action } : {}), ...(userId ? { userId } : {}), ...(method ? { method } : {}), ...(status ? { status } : {}),
+      ...(action ? { action } : {}), ...(kind ? { kind } : {}), ...(userId ? { userId } : {}), ...(method ? { method } : {}), ...(status ? { status } : {}),
       ...(from ? { from } : {}), ...(to ? { to } : {}), limit, offset,
     };
 

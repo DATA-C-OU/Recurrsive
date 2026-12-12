@@ -137,7 +137,7 @@ export function YourApiKeys() {
         <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
           <p className="font-medium">Key “{created.name}” created. Copy it now: it will not be shown again.</p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="break-all text-text-primary">{created.key}</code>
+            <code className="wrap-anywhere text-text-primary">{created.key}</code>
             <button
               type="button"
               onClick={() => void navigator.clipboard?.writeText(created.key)}

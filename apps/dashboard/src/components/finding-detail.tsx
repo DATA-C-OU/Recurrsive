@@ -107,7 +107,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
             {f.locations.map((l, i) => (
               <li key={`${l.file}-${l.start_line}-${i}`} className="flex items-center gap-2 text-sm">
                 <FileCode2 className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                <code className="text-text-primary [overflow-wrap:anywhere]">{locationLabel(l)}</code>
+                <code className="text-text-primary wrap-anywhere">{locationLabel(l)}</code>
               </li>
             ))}
           </ul>
