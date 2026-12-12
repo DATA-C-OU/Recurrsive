@@ -76,11 +76,27 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
 }
 
 /** What an analysis checked, said in the one notice that fits it (the gravest first). */
+/** Files a rule ran over and could not judge: what it did not find there was not checked. */
+function NotAssessedNotice({ unjudged }: { unjudged: NonNullable<Coverage['not_assessed']> }) {
+  return (
+    <div role="status" className={AMBER}>
+      {unjudged.map((n) => (
+        <p key={n.rule_id}>
+          <code>{n.rule_id}</code> could not judge {plural(n.files.length, 'file')}: {n.reason}. What it did not find there was not checked
+          {' '}({n.files.slice(0, 3).join(', ')}{n.files.length > 3 ? ` and ${plural(n.files.length - 3, 'more')}` : ''}).
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
   if (!coverage) return null;
   const partial = coverage.evidence_partial ?? [];
+  const unjudged = coverage.not_assessed ?? [];
   if (coverage.complete !== false) {
     if (partial.length > 0) return <PartialNotice coverage={coverage} partial={partial} />;
+    if (unjudged.length > 0) return <NotAssessedNotice unjudged={unjudged} />;
     // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository
     return coverage.asked.length > 0 ? <p role="status" className="text-xs text-text-secondary">{coverage.asked.join(' ')}</p> : null;
   }

@@ -54,5 +54,5 @@ export function standingRules(): Rule[] {
 }
 
 export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor, partialEvidence, precisionBasis } from './framework.js';
-export type { Rule, RuleHit, EvidenceNeedId } from './framework.js';
+export type { Rule, RuleHit, EvidenceNeedId, NotAssessed } from './framework.js';
 export { importCycles, cycleLocations } from './code-health.js';

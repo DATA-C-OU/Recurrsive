@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -358,4 +359,31 @@ describe('what an analysis checked', () => {
     // Security was measured: its row has a number
     expect(health).toMatch(/\| security \| \d+\/100 \| /);
   }, 60_000);
+
+  it('check_change says what an edit does against its base, for an agent between two edits', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-change-'));
+    try {
+      await cp(FIXTURE, repo, { recursive: true });
+      const env = { ...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
+      const git = (...args: string[]): void => void execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: repo, env });
+      git('init', '--quiet', '--initial-branch=main');
+      git('add', '--all');
+      git('commit', '--quiet', '-m', 'base');
+      // The edit: the shell command built from input goes with the file that held it
+      await rm(join(repo, 'app.py'));
+      const { text, isError } = await callTool('check_change', { path: repo });
+      expect(isError, text).toBe(false);
+      const report = JSON.parse(text) as { verdict: string; summary: string; introduced: unknown[]; fixed: Array<{ rule: string; before: number; after: number }> };
+      expect(report.verdict).toBe('pass');
+      expect(report.introduced).toEqual([]);
+      expect(report.fixed).toEqual(expect.arrayContaining([expect.objectContaining({ rule: 'security.shell-command-from-input', before: 1, after: 0 })]));
+      expect(report.summary).toMatch(/^This change introduces no finding and fixes \d+ findings\. It passes\.$/);
+      // A base the repository does not have is said, not judged as passing
+      const missing = await callTool('check_change', { path: repo, base: 'no-such-branch' });
+      expect(missing).toEqual({ isError: true, text: 'The change could not be judged: No commit "no-such-branch" in this repository.' });
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
 });
+

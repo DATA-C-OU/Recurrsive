@@ -26,6 +26,8 @@ export interface Coverage {
   evidence_skipped: Array<{ rule_id: string; need_id: string; state: 'unavailable' | 'failed'; reason: string }>;
   /** Rules that ran on evidence that shows what is there but not what is not (absent from a server before it was reported). */
   evidence_partial?: Array<{ rule_id: string; need_id: string; reason: string }>;
+  /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
+  not_assessed?: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
   asked: string[];
   /** All of it, in words. */

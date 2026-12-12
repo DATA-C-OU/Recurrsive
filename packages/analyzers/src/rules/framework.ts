@@ -98,10 +98,22 @@ export function isAskedFor(rule: { needs?: EvidenceNeedId[] }, facts: ProjectFac
   return (rule.needs ?? []).every((need) => evidenceFor(need, facts).state !== 'not_applicable');
 }
 
+/** Files a rule ran over but could not judge, and why: its silence there was not a check. */
+export interface NotAssessed {
+  files: string[];
+  reason: string;
+}
+
 export interface Rule {
   id: string;
   /** Evidence that must be available before this rule can make a meaningful assessment. */
   needs?: EvidenceNeedId[];
+  /**
+   * The files this analysis gave the rule no way to judge (a module in a package where nothing is known to
+   * start cannot be said to be unused). A finding that leaves such a file was not fixed: it left what the
+   * rule could see. Left out, or nothing returned: every file the rule reads was judged.
+   */
+  notAssessed?: (facts: ProjectFacts, ix: FactIndex) => NotAssessed | undefined;
   title: string;
   category: OpportunityCategory;
   severity: Severity;

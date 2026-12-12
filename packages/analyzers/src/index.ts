@@ -31,6 +31,7 @@ export {
   ANALYZER_DEFINITIONS,
   type Rule,
   type RuleHit,
+  type NotAssessed,
   type EvidenceNeedId,
 } from './rules/index.js';
 

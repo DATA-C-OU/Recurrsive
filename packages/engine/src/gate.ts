@@ -33,13 +33,26 @@ function reaches(severity: Severity, threshold: GateThreshold): threshold is Sev
 
 interface Stated { threshold: GateThreshold; stated_by: GateRuleSource }
 
-/** One threshold for an opportunity: the most specific statement of it wins (its rule's, then its category's, then the project's). */
-function stated(rules: GateRules, opportunity: Opportunity, level: 'fail_on' | 'warn_on'): Stated {
-  const ofRule = rules.rules[ruleOf(opportunity)]?.[level];
+/** One threshold for what a rule of a category found: the most specific statement of it wins (its rule's, then its category's, then the project's). */
+function stated(rules: GateRules, subject: { rule: string; category: Opportunity['category'] }, level: 'fail_on' | 'warn_on'): Stated {
+  const ofRule = rules.rules[subject.rule]?.[level];
   if (ofRule !== undefined) return { threshold: ofRule, stated_by: 'rule' };
-  const ofCategory = rules.categories[opportunity.category]?.[level];
+  const ofCategory = rules.categories[subject.category]?.[level];
   if (ofCategory !== undefined) return { threshold: ofCategory, stated_by: 'category' };
   return { threshold: rules[level], stated_by: 'project' };
+}
+
+/**
+ * What the rules in force say of something a rule found at a severity: it
+ * fails the gate, it warns, or neither. One judgment for the gate over a
+ * project's open opportunities and for a change's introduced findings.
+ */
+export function gateLevelOf(rules: GateRules, subject: { rule: string; category: Opportunity['category']; severity: Severity }): { level: 'fail' | 'warn'; threshold: Severity; stated_by: GateRuleSource } | null {
+  const fail = stated(rules, subject, 'fail_on');
+  if (reaches(subject.severity, fail.threshold)) return { level: 'fail', threshold: fail.threshold, stated_by: fail.stated_by };
+  const warn = stated(rules, subject, 'warn_on');
+  if (reaches(subject.severity, warn.threshold)) return { level: 'warn', threshold: warn.threshold, stated_by: warn.stated_by };
+  return null;
 }
 
 function hit(opportunity: Opportunity, threshold: Severity, statedBy: GateRuleSource): GateHit {
@@ -71,10 +84,8 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const failing: GateHit[] = [];
   const warnings: GateHit[] = [];
   for (const opportunity of open) {
-    const fail = stated(inForce.rules, opportunity, 'fail_on');
-    const warn = stated(inForce.rules, opportunity, 'warn_on');
-    if (reaches(opportunity.severity, fail.threshold)) failing.push(hit(opportunity, fail.threshold, fail.stated_by));
-    else if (reaches(opportunity.severity, warn.threshold)) warnings.push(hit(opportunity, warn.threshold, warn.stated_by));
+    const judged = gateLevelOf(inForce.rules, { rule: ruleOf(opportunity), category: opportunity.category, severity: opportunity.severity });
+    if (judged) (judged.level === 'fail' ? failing : warnings).push(hit(opportunity, judged.threshold, judged.stated_by));
   }
 
   const reasons: string[] = [];

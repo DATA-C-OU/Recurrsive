@@ -53,6 +53,11 @@ export interface ReconcileScope {
    * that they did not find is carried over unchanged, never closed as no longer detected.
    */
   partial?: ReadonlySet<string>;
+  /**
+   * Files each rule ran over but could not judge this time: an opportunity of a rule whose locations left
+   * such a file was not fixed there, so it is carried over unchanged, never closed or counted as progress.
+   */
+  notAssessed?: ReadonlyMap<string, ReadonlySet<string>>;
   /** What each rule detects, as it states it now: said for the rules that found nothing this time, whose opportunities do not carry it. Omitted: not known, and every rule is taken as unchanged. */
   ruleBasis?: Readonly<Record<string, string>>;
   /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
@@ -210,9 +215,15 @@ class Reconciliation {
     const before = occurrences(old);
     const after = occurrences(carried);
     const hidden = this.suppressedOf(ruleOf(carried), before - after);
-    if (ruleChanged || !WORKED_ON.has(old.status) || after + hidden >= before) return undefined;
+    if (ruleChanged || !WORKED_ON.has(old.status) || after + hidden >= before || this.leftUnjudged(old)) return undefined;
     const outcome = this.outcome(carried, 'progress', before, after, hidden);
     return { opportunity: { ...carried, actual_impact: impact(`Progress: ${outcomeCounts(outcome)}.`, before, after) }, outcome };
+  }
+
+  /** Whether one of its locations is in a file its rule could not judge this time: what left there was not fixed. */
+  private leftUnjudged(old: Opportunity): boolean {
+    const unjudged = this.scope.notAssessed?.get(ruleOf(old));
+    return unjudged !== undefined && old.locations.some((l) => unjudged.has(l.file));
   }
 
   /** One the previous run had and that does not fire now. */
@@ -221,6 +232,7 @@ class Reconciliation {
     // Its rule did not run this time, or ran on less than it reads: its absence was not checked, nothing changes
     if (this.scope.rulesRun && !this.scope.rulesRun.has(ruleOf(old))) return { opportunity: old };
     if (this.scope.partial?.has(ruleOf(old))) return { opportunity: old };
+    if (this.leftUnjudged(old)) return { opportunity: old };
     const before = occurrences(old);
     // What left the count by a suppression is not a fix; what left beside it is
     const hidden = this.suppressedOf(ruleOf(old), before);

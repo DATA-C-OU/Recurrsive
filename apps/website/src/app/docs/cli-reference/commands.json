@@ -275,6 +275,34 @@
    "subcommands": []
   },
   {
+   "name": "change",
+   "usage": "change [options] [path]",
+   "description": "What the working tree's change does against its base: the findings it introduces, fixes and suppresses, judged by the gate (exit code 2 when it does not pass)",
+   "options": [
+    [
+     "--base <ref>",
+     "Branch, tag or commit to judge the change against (default: where HEAD leaves the default branch)"
+    ],
+    [
+     "--fail-on <severity>",
+     "Judge introduced findings with this severity as the failing threshold, over the project's"
+    ],
+    [
+     "--analyzers <ids>",
+     "Comma-separated analyzer IDs to run on both sides"
+    ],
+    [
+     "--json",
+     "Output the report as JSON"
+    ],
+    [
+     "--markdown",
+     "Output the report as Markdown (for a pull request or a job summary)"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "webhooks",
    "usage": "webhooks",
    "description": "Webhook integrations on the Recurrsive server",

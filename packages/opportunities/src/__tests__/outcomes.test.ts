@@ -149,6 +149,19 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     expect(reconcileOpportunities(previous, [], T1, { rulesRun: partial }).outcomes.map((o) => o.kind).sort()).toEqual(['resolved_untracked', 'validated', 'validated']);
   });
 
+  it('a rule that could not judge some files this time verifies nothing that left them', () => {
+    // a has its 4 locations in src/0.ts … src/3.ts; b its 2 in src/0.ts and src/1.ts
+    const previous = [opp('a', 4, 'implemented'), opp('b', 2, 'in_progress')];
+    const notAssessed = new Map([['a', new Set(['src/2.ts'])], ['b', new Set(['src/9.ts'])]]);
+    const r = reconcileOpportunities(previous, [], T1, { notAssessed });
+    // a: one of its files could not be judged, so its absence is not a fix
+    expect(r.opportunities.find((o) => o.id === 'a')).toMatchObject({ status: 'implemented' });
+    // b: none of its files is among those, so its absence is verified
+    expect(r.outcomes).toEqual([{ opportunityId: 'b', ruleId: 'b', kind: 'validated', before: 2, after: 0, at: T1 }]);
+    // fewer, with a location in a file that could not be judged: no progress is claimed
+    expect(reconcileOpportunities([opp('a', 4, 'in_progress')], [opp('a', 1)], T1, { notAssessed }).outcomes).toEqual([]);
+  });
+
   it('every location suppressed in the repository closes it as suppressed, never as a fix', () => {
     const r = reconcileOpportunities([opp('a', 2, 'implemented')], [], T1, { suppressed: { after: { a: 2 } } });
     expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'suppressed' });

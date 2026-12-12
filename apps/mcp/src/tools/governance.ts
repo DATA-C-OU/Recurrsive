@@ -17,9 +17,9 @@ import * as path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal } from '@recurrsive/graph';
-import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
+import { analyzeChange, describeGateRules, describeGateVerdict, type SideAnalysis } from '@recurrsive/engine';
 import { state } from '../state.js';
-import { jsonResult, noAnalysisResult } from './result.js';
+import { errorResult, jsonResult, noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
 
 // ---------------------------------------------------------------------------
@@ -173,6 +173,39 @@ export function registerGovernanceTools(server: McpServer): void {
       if (!state.isInitialized()) return noAnalysisResult();
       const verdict = state.gateVerdict();
       return jsonResult({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(verdict.in_force), ...verdict });
+    },
+  );
+
+  // ── check_change ───────────────────────────────────────────────────────
+
+  // A base commit analyzed by the same rules gives the same findings: kept for the session, so asking again after an edit analyzes only the working tree
+  const bases = new Map<string, SideAnalysis>();
+  defineTool(
+    server,
+    'check_change',
+    'What the working tree\'s change does against its base, before it lands: the findings it introduces (each judged by the project\'s gate: ' +
+    'fails or warns), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed ' +
+    'what it meant to and introduced nothing the gate fails on; the verdict is "pass" or "fail". The base is a branch, tag or commit ' +
+    '(default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule ' +
+    'could no longer judge is said apart, never counted as fixed.',
+    {
+      path: z.string().optional().describe('A directory in a git repository (default: the analyzed project)'),
+      base: z.string().optional().describe('Branch, tag or commit to judge the change against'),
+    },
+    async ({ path: dir, base }) => {
+      const root = dir ?? (state.isInitialized() ? state.getProjectPath() : undefined);
+      if (!root) {
+        return errorResult('Give the path of the repository to judge (no project is analyzed in this session).');
+      }
+      try {
+        const report = await analyzeChange(path.resolve(root), {
+          ...(base ? { base } : {}),
+          cache: { read: async (key) => bases.get(key), write: async (key, value) => void bases.set(key, value) },
+        });
+        return jsonResult(report);
+      } catch (err) {
+        return errorResult(`The change could not be judged: ${err instanceof Error ? err.message : String(err)}`);
+      }
     },
   );
 }
