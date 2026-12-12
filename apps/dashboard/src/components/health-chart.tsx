@@ -19,7 +19,7 @@ function tickFormatter(data: HealthPoint[]): (value: string) => string {
   const times = data.map((p) => new Date(p.timestamp).getTime()).filter((t) => !Number.isNaN(t));
   const short = times.length > 0 && Math.max(...times) - Math.min(...times) < TWO_DAYS_MS;
   return short
-    ? (v) => new Date(v).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    ? (v) => new Date(v).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
     : (v) => formatDate(v);
 }
 
@@ -66,7 +66,7 @@ function ChartTooltip({ active, payload }: TooltipContentProps) {
       <p className="text-xs text-text-secondary">{formatDateTime(point?.timestamp)}</p>
       <p className="text-sm font-semibold tabular-nums text-text-primary">Health {payload[0]?.value}</p>
       {point?.complete === false && <p className="text-xs text-state-warning">From the rules that ran: not every rule ran in this analysis.</p>}
-      {point?.same_scale === false && <p className="text-xs text-amber-200">{EARLIER_SCALE}</p>}
+      {point?.same_scale === false && <p className="text-xs text-state-warning">{EARLIER_SCALE}</p>}
     </div>
   );
 }
@@ -114,7 +114,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
         <div className="h-[240px]" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={timed} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--rc-divider)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--rc-divider)" vertical={false} />
               {/* Analyses sit at their time: five on one afternoon are close together, not five days apart */}
               <XAxis
                 dataKey="t"
@@ -128,7 +128,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
                 tickLine={false}
                 minTickGap={24}
               />
-              <YAxis domain={[0, 100]} tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis domain={[0, 100]} tick={{ fill: "var(--rc-text-tertiary)", fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip content={ChartTooltip} />
               <Area type="monotone" dataKey="score" name="Health" stroke="var(--rc-brand)" strokeWidth={2} fill="var(--rc-brand-soft)" />
             </AreaChart>
