@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { Github, Heart } from 'lucide-react';
 
 const FOOTER_LINKS = {
@@ -56,20 +57,7 @@ export function Footer() {
                 marginBottom: 'var(--space-md)',
               }}
             >
-              <span
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 7,
-                  background: 'var(--gradient-brand)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.8rem',
-                }}
-              >
-                R
-              </span>
+              <Image src="/icon.svg" alt="" width={28} height={28} unoptimized />
               Recurrsive
             </Link>
             <p
