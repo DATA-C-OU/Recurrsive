@@ -13,10 +13,11 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
+import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type AnalysisRun as PipelineRun, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
+import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
 import { analyzeInWorker } from './analysis-thread.js';
+import type { AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -503,7 +504,7 @@ export class ServerState {
   private projectInfo: ProjectInfo | null = null;
   private analysisCache: AnalysisCache | null = null;
   /** Facts from the most recent analysis (typed project model). */
-  private lastFacts: ProjectFacts | null = null;
+  private lastFacts: PipelineRun['facts'] | null = null;
   private lastExplanation: ExplanationOutcome = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
   private _analysisStatus: AnalysisStatus = {
     phase: 'idle',
@@ -576,6 +577,11 @@ export class ServerState {
   }
 
 
+  /** An analysis of this project is running: its worker writes the knowledge graph, which has one writer at a time. */
+  get analysisRunning(): boolean {
+    return this._analysisLock;
+  }
+
   /**
    * Mark analysis as starting to prevent race conditions.
    *
@@ -610,7 +616,7 @@ export class ServerState {
   }
 
   /** Typed facts from the most recent analysis, or null before the first run. */
-  getFacts(): ProjectFacts | null {
+  getFacts(): PipelineRun['facts'] | null {
     return this.lastFacts;
   }
 
@@ -627,7 +633,7 @@ export class ServerState {
    */
   private async reason(
     opportunities: Opportunity[],
-    facts: ProjectFacts,
+    facts: ReasoningInput['facts'],
     brief: Omit<BriefSource, 'opportunities'>,
     previousBrief: ProjectBrief | undefined,
     requested: boolean,
@@ -690,8 +696,8 @@ export class ServerState {
         const production = await this.productionEvidence();
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
-        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup);
-        await this.storeGraph(run);
+        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup);
+        await this.storeGraph(run, graph);
         const outcomes = await this.recordOutcomes(run, previousCache);
         const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
         const cache = this.cacheOf(run, read, outcomes.suppressedByRule, production.summary, started.start);
@@ -732,11 +738,12 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }): Promise<PipelineRun> {
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }): Promise<AnalysisResult> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const ruleConfig = await getRuleConfig();
     // On its own thread: the server keeps answering (its health check too) while a large repository is analyzed
-    const run = await analyzeInWorker({
+    const graphFile = projectGraphPath(this.projectPath!);
+    const result = await analyzeInWorker({
       root: this.projectPath!,
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       disabledRules: ruleConfig.disabled,
@@ -744,11 +751,14 @@ export class ServerState {
       lookup,
       signals,
       ...(projectFactCachePath(this.projectPath!) ? { factCacheFile: projectFactCachePath(this.projectPath!)! } : {}),
+      // A graph in a file is written by the worker; one in memory lives on this thread and is written here
+      ...(graphFile !== ':memory:' ? { graphFile } : {}),
     }, (stage, detail) => {
       const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
       this.updateStatus(phase, progressOf[stage], detail);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
     });
+    const { run, graph } = result;
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
     if (run.facts.stats.parseErrors.length > 0) {
       logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
@@ -761,16 +771,22 @@ export class ServerState {
       });
     }
     logger.info(
-      `Analysis: ${run.facts.stats.files} files, ${run.entities.length} entities, ${run.findings.length} findings, ` +
+      `Analysis: ${run.facts.stats.files} files, ${'written' in graph ? graph.written.entities : graph.entities.length} entities, ${run.findings.length} findings, ` +
       `${run.opportunities.length} opportunities (${run.analyzers.run.length} analyzers ran, ${run.analyzers.failed.length} failed)`,
     );
-    return run;
+    return result;
   }
 
-  /** The knowledge graph holds what the code holds now (deterministic IDs: upsert and prune), and the project says what it is made of. */
-  private async storeGraph(run: PipelineRun): Promise<void> {
-    this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
-    await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+  /**
+   * The knowledge graph holds what the code holds now (deterministic IDs:
+   * upsert and prune: written by the worker into a graph file, here for a
+   * graph kept in memory), and the project says what it is made of.
+   */
+  private async storeGraph(run: PipelineRun, graph: RunGraph): Promise<void> {
+    if (!('written' in graph)) {
+      this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
+      await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, graph.entities, graph.relationships);
+    }
     this.projectInfo = {
       ...this.projectInfo!,
       languages: Object.keys(run.facts.languages),

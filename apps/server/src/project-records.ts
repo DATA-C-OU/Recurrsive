@@ -107,7 +107,7 @@ export function newProjectRecord(input: { name: string; repository: string; bran
   };
 }
 
-function dominantLanguage(facts: ProjectFacts): string | null {
+function dominantLanguage(facts: Pick<ProjectFacts, 'languages'>): string | null {
   const entries = Object.entries(facts.languages).filter(([, n]) => (n ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
   return entries[0]?.[0] ?? null;
 }
@@ -150,7 +150,7 @@ export async function findProject(idOrSlug: string): Promise<ProjectRecord | nul
  * analysis detects: its language and frameworks. Every other field is kept
  * as it is: an analysis owns what it detects, and nothing a person set.
  */
-export async function upsertProjectForAnalysis(input: { repository: string; analysedPath: string; name: string; facts: ProjectFacts }): Promise<ProjectRecord> {
+export async function upsertProjectForAnalysis(input: { repository: string; analysedPath: string; name: string; facts: Pick<ProjectFacts, 'languages' | 'frameworks'> }): Promise<ProjectRecord> {
   const projects = await store.all<ProjectRecord>('projects');
   const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
   const base = existing ?? newProjectRecord({ name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.' });

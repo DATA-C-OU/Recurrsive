@@ -6,7 +6,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createGraphClient } from '@recurrsive/graph';
 import { analyzeInWorker } from '../analysis-thread.js';
 import type { AnalysisRequest } from '../analysis-messages.js';
 
@@ -19,7 +22,7 @@ describe('an analysis on its own thread', () => {
     delay.enable();
     const stages: string[] = [];
     const started = Date.now();
-    const run = await analyzeInWorker(request(ENGINE), (stage) => stages.push(stage));
+    const { run } = await analyzeInWorker(request(ENGINE), (stage) => stages.push(stage));
     const took = Date.now() - started;
     delay.disable();
     expect(run.facts.stats.files).toBeGreaterThan(50);
@@ -35,6 +38,32 @@ describe('an analysis on its own thread', () => {
   it('says why when the analysis cannot finish, and this thread goes on', async () => {
     await expect(analyzeInWorker(request('/nonexistent/recurrsive-analysis-root'), () => {})).rejects.toThrow();
     const again = await analyzeInWorker(request(resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app')), () => {});
-    expect(again.findings.length).toBeGreaterThan(0);
+    expect(again.run.findings.length).toBeGreaterThan(0);
   }, 120_000);
+
+  it('writes the knowledge graph into the project\'s graph file itself, and sends back neither the graph nor the calls', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'worker-graph-'));
+    try {
+      const graphFile = join(dir, 'graph.db');
+      const result = await analyzeInWorker({ ...request(ENGINE), graphFile }, () => {});
+      if (!('written' in result.graph)) throw new Error('the worker handed the graph back instead of writing it');
+      expect(result.graph.written.entities).toBeGreaterThan(100);
+      expect('entities' in result.run).toBe(false);
+      expect('calls' in result.run.facts).toBe(false);
+      // What the worker wrote is there for the server thread to read
+      const graph = await createGraphClient({ provider: 'sqlite', sqlitePath: graphFile, autoMigrate: true });
+      try {
+        const stats = await graph.getStats();
+        expect(stats.totalEntities).toBe(result.graph.written.entities);
+        expect(stats.totalRelationships).toBe(result.graph.written.relationships);
+      } finally {
+        await graph.dispose();
+      }
+      // Without a graph file (a graph kept in memory, on the server thread), the graph comes back to be written there
+      const inMemory = await analyzeInWorker(request(ENGINE), () => {});
+      expect('entities' in inMemory.graph && inMemory.graph.entities.length).toBe(result.graph.written.entities);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 });

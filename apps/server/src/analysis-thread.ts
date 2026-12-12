@@ -7,15 +7,15 @@
  */
 
 import { Worker } from 'node:worker_threads';
-import { osvSource, type AnalysisRun, type PipelineStage } from '@recurrsive/engine';
-import type { AnalysisRequest, ServerMessage, WorkerMessage } from './analysis-messages.js';
+import { osvSource, type PipelineStage } from '@recurrsive/engine';
+import type { AnalysisRequest, AnalysisResult, ServerMessage, WorkerMessage } from './analysis-messages.js';
 
 /** The worker's entry: built next to this module; run from the sources (the server's own tests), the build's. */
 const WORKER_ENTRY = new URL(import.meta.url.endsWith('.ts') ? '../dist/analysis-worker.js' : './analysis-worker.js', import.meta.url);
 
 /** The analysis `request` describes, on a worker; `onStage` hears its progress. */
-export function analyzeInWorker(request: AnalysisRequest, onStage: (stage: PipelineStage, detail: string) => void): Promise<AnalysisRun> {
-  return new Promise<AnalysisRun>((resolve, reject) => {
+export function analyzeInWorker(request: AnalysisRequest, onStage: (stage: PipelineStage, detail: string) => void): Promise<AnalysisResult> {
+  return new Promise<AnalysisResult>((resolve, reject) => {
     const worker = new Worker(WORKER_ENTRY, { workerData: request });
     let settled = false;
     const settle = (finish: () => void): void => {
@@ -36,7 +36,7 @@ export function analyzeInWorker(request: AnalysisRequest, onStage: (stage: Pipel
           );
           return;
         case 'done':
-          settle(() => resolve(message.run));
+          settle(() => resolve(message.result));
           return;
         case 'failed':
           settle(() => reject(new Error(message.message)));
