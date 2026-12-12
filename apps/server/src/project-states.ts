@@ -19,7 +19,7 @@ import type { FastifyRequest } from 'fastify';
 import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
-import { cloneRepository, projectGraphPath, removeClone, repositoryHeads, RepositoryTooLargeError, ServerState, type AnalysisCache } from './state.js';
+import { cloneRepository, projectFactCachePath, projectGraphPath, removeClone, repositoryHeads, RepositoryTooLargeError, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -287,6 +287,9 @@ export class ProjectStates {
     }
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
+    // The facts its files gave go with it
+    const facts = projectFactCachePath(analysedPath);
+    if (facts) await rm(facts, { force: true });
     await deleteProductionSource(record.id);
     await forgetProject(record.id);
     // Exports and scheduled reports of it hold its findings: they go with it
@@ -358,6 +361,9 @@ export class ProjectStates {
     if (graphFrom !== ':memory:') {
       for (const suffix of ['', '-wal', '-shm']) await rename(graphFrom + suffix, graphTo + suffix).catch(() => undefined); // none yet: the next analysis writes it
     }
+    // Its files' facts follow it (they are kept by path and content, both unchanged by the move)
+    const [factsFrom, factsTo] = [projectFactCachePath(from), projectFactCachePath(to)];
+    if (factsFrom && factsTo) await rename(factsFrom, factsTo).catch(() => undefined); // none yet: the next analysis writes them
     await store.set('projects', moved.id, moved);
     await store.delete('analysis_cache', from);
     await store.delete('analysis_history', from);

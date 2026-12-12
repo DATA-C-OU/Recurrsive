@@ -202,7 +202,7 @@ export interface ChangeOptions {
   /** The base: a branch, tag or commit. Left out: where HEAD leaves the default branch (`origin/HEAD`, else `main` or `master`), or HEAD itself. */
   base?: string;
   /** How both sides are analyzed (the analyzers and disabled rules of the project); history and the vulnerability lookup are never read for a change. */
-  analyze?: Pick<AnalyzeOptions, 'analyzers' | 'analyzerIds' | 'disabledRules' | 'gate'>;
+  analyze?: Pick<AnalyzeOptions, 'analyzers' | 'analyzerIds' | 'disabledRules' | 'gate' | 'factCacheFile'>;
   /** Analyses of base commits, kept by key: a commit analyzed by the same rules gives the same findings, so it is analyzed once. */
   cache?: { read(key: string): Promise<SideAnalysis | undefined>; write(key: string, value: SideAnalysis): Promise<void> };
   onStage?: (stage: 'base' | 'head', detail: string) => void;

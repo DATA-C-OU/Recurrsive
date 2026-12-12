@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -141,6 +141,7 @@ export class ServerState {
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       estimators: productionEstimators(production),
       ...(lookupVulnerabilities !== undefined ? { vulnerabilities: lookupVulnerabilities } : {}),
+      factCacheFile: userFactCacheFile(this.projectPath!),
     });
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
 

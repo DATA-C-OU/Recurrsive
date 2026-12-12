@@ -295,6 +295,13 @@ export function projectGraphPath(projectPath: string): string {
   return path.join(path.dirname(base), 'graphs', `${key}.db`);
 }
 
+/** Where a project's files' facts are kept between analyses, beside its graph (`facts/<key>.json`); none when graphs are kept in memory. */
+export function projectFactCachePath(projectPath: string): string | undefined {
+  const graph = projectGraphPath(projectPath);
+  if (graph === ':memory:') return undefined;
+  return path.join(path.dirname(path.dirname(graph)), 'facts', `${path.basename(graph, '.db')}.json`);
+}
+
 /** Whether a path exists, without blocking the event loop. */
 async function exists(p: string): Promise<boolean> {
   try {
@@ -736,6 +743,7 @@ export class ServerState {
       ruleFeedback: ruleFeedback(previous),
       lookup,
       signals,
+      ...(projectFactCachePath(this.projectPath!) ? { factCacheFile: projectFactCachePath(this.projectPath!)! } : {}),
     }, (stage, detail) => {
       const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
       this.updateStatus(phase, progressOf[stage], detail);

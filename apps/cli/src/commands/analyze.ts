@@ -35,7 +35,7 @@ import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
-  readProductionMetrics, reconcileScopeOf, scoreFindings, sizeFactor, suppressedCounts, SEVERITY_HEALTH_POINTS, withFailOn,
+  readProductionMetrics, reconcileScopeOf, scoreFindings, sizeFactor, suppressedCounts, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
@@ -179,6 +179,8 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
       ...(request.analyzerIds ? { analyzerIds: request.analyzerIds } : {}),
       // Asked for this run, or by the project's configuration for every run; otherwise nothing leaves the machine
       vulnerabilities: opts.vulnerabilities === true || loaded.config.vulnerabilities?.lookup === true,
+      // Each file's facts are kept in the user's cache directory: an unchanged file is not read again
+      factCacheFile: userFactCacheFile(request.projectPath),
       onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
     });
   } catch (err) {

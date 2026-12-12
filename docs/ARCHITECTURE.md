@@ -18,6 +18,16 @@ inventory ─► extract ─► graph ─► analyze ─► opportunities
 `opportunities`). The result holds the facts, the graph snapshot, findings,
 ranked opportunities and stats.
 
+Extracting each file's facts is most of an analysis's time (9.9 s of 11 on a
+repository of 2,699 files), and a file's facts depend on its path and content
+alone. So they are kept between analyses (`fact-cache.ts`, `factCacheFile`):
+under a key made of the extraction's own code (its extractors, the core they
+use, the parser's version), the file's path and its content, so a change to
+any of them reads the file again. A cache holds only what the last analysis
+used. The server keeps a project's beside its graph (`facts/`, deleted and
+moved with it); the CLI and MCP in the user's cache directory, never in the
+repository; the change check shares one between the base and the head.
+
 The pipeline is CPU work. The server runs each analysis on its own worker
 thread (`apps/server/src/analysis-thread.ts`, `analysis-worker.ts`), so it
 keeps answering requests, its health check among them, while a large

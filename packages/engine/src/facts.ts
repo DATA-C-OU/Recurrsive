@@ -19,6 +19,7 @@ import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
+import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
 import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
@@ -38,10 +39,10 @@ const PLATFORMS = ['web', 'native', 'ios', 'android'];
 export interface ExtractOptions {
   /** Project name; defaults to the root package name or directory name. */
   name?: string;
-  /** Only extract these repository-relative paths' code facts (incremental runs). */
-  onlyFiles?: Set<string>;
   /** The git history window to read; `false` reads none. */
   gitHistory?: HistoryOptions | false;
+  /** Facts of files kept from an earlier analysis: a file whose content has not changed is not read again. */
+  cache?: FactCache;
 }
 
 function emptyFileFacts(): TsFileFacts {
@@ -74,8 +75,8 @@ export function isCheckedCode(e: InventoryEntry): boolean {
 }
 
 /** Whether a file is code whose facts are extracted. */
-function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
-  return isCheckedCode(e) && (!only || only.has(e.path));
+function isCode(e: InventoryEntry): boolean {
+  return isCheckedCode(e);
 }
 
 /**
@@ -83,18 +84,17 @@ function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
  * Nothing is reported in it, but what it imports is used: a hook only a copied component calls is not
  * unused, nor is the package only a generated client imports. (Minified bundles are not read.)
  */
-function isBuiltWithNotOwned(e: InventoryEntry, only: Set<string> | undefined): boolean {
+function isBuiltWithNotOwned(e: InventoryEntry): boolean {
   return PARSED_LANGUAGES.has(e.language)
-    && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path)
-    && (!only || only.has(e.path));
+    && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path);
 }
 
 /** What the files a project builds with and does not maintain import. One that cannot be parsed says nothing: it is not the project's to fix. */
-function importsOfTheRest(entries: readonly InventoryEntry[]): TsFileFacts['imports'] {
+function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): TsFileFacts['imports'] {
   const imports: TsFileFacts['imports'] = [];
   for (const e of entries) {
     try {
-      imports.push(...(e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!)).imports);
+      imports.push(...factsOfFile(e, cache).imports);
     } catch {
       // not the project's code: its uses stay unknown, which no rule reports
     }
@@ -102,13 +102,22 @@ function importsOfTheRest(entries: readonly InventoryEntry[]): TsFileFacts['impo
   return imports;
 }
 
+/** One file's facts: kept ones when its content has not changed since they were extracted, else read from it (and kept). */
+function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFacts {
+  const kept = cache?.get(e.path, e.content!);
+  if (kept) return kept;
+  const facts = e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!);
+  cache?.set(e.path, e.content!, facts);
+  return facts;
+}
+
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
-function extractCode(codeEntries: readonly InventoryEntry[]): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
+function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
   const all = emptyFileFacts();
   const parseErrors: ProjectFacts['stats']['parseErrors'] = [];
   for (const e of codeEntries) {
     try {
-      const facts = e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!);
+      const facts = factsOfFile(e, cache);
       for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
         if (key === 'frameworks') facts.frameworks.forEach((f) => all.frameworks.add(f));
         else (all[key] as unknown[]).push(...(facts[key] as unknown[]));
@@ -226,9 +235,9 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const packageDirOf = (path: string): string | undefined =>
     manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
 
-  const codeEntries = entries.filter((e) => isCode(e, options.onlyFiles));
-  const { all, parseErrors } = extractCode(codeEntries);
-  all.imports.push(...importsOfTheRest(entries.filter((e) => isBuiltWithNotOwned(e, options.onlyFiles))));
+  const codeEntries = entries.filter(isCode);
+  const { all, parseErrors } = extractCode(codeEntries, options.cache);
+  all.imports.push(...importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache));
   const { suppressions, invalidSuppressions } = await readSuppressions(entries);
   all.secrets.push(...(await secretsOutsideCode(entries, new Set(codeEntries))));
 

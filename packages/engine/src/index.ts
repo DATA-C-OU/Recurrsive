@@ -6,6 +6,8 @@
  */
 
 export { extractFacts, isCheckedCode } from './facts.js';
+export { extractorVersion, FileFactCache, userFactCacheFile } from './fact-cache.js';
+export type { FactCache } from './fact-cache.js';
 export type { ExtractOptions } from './facts.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES, PARSED_LANGUAGES } from './inventory.js';
 export { readHistory, historyOf, parseLog, type HistoryOptions } from './history.js';
