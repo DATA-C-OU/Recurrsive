@@ -143,7 +143,7 @@ export default function FindingsPage() {
                         {opportunity && (
                           <Link
                             href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)}
-                            className="relative z-10 text-blue-300 hover:underline"
+                            className="relative z-10 text-accent-purple hover:underline"
                           >
                             Opportunity: {opportunity.title}
                           </Link>
