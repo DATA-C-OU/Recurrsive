@@ -42,21 +42,21 @@
   --red: var(--rc-danger);
 
   /* Spacing */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
-  --space-2xl: 48px;
-  --space-3xl: 64px;
-  --space-4xl: 96px;
+  --space-xs: var(--rc-space-1);
+  --space-sm: var(--rc-space-2);
+  --space-md: var(--rc-space-4);
+  --space-lg: var(--rc-space-6);
+  --space-xl: var(--rc-space-8);
+  --space-2xl: var(--rc-space-12);
+  --space-3xl: var(--rc-space-16);
+  --space-4xl: calc(var(--rc-space-16) + var(--rc-space-8));
 
   /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
-  --radius-full: 9999px;
+  --radius-sm: var(--rc-radius-sm);
+  --radius-md: var(--rc-radius-md);
+  --radius-lg: var(--rc-radius-xl);
+  --radius-xl: var(--rc-radius-xl);
+  --radius-full: var(--rc-radius-pill);
 
   /* Typography */
   /* The fonts are served by this site (next/font in app/layout.tsx): no visitor's browser asks another company for them */
@@ -64,21 +64,21 @@
   --font-mono: var(--rc-font-mono);
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 40px rgba(124, 58, 237, 0.15);
-  --shadow-glow-strong: 0 0 60px rgba(124, 58, 237, 0.25);
+  --shadow-sm: var(--rc-shadow-sm);
+  --shadow-md: var(--rc-shadow-md);
+  --shadow-lg: var(--rc-shadow-overlay);
+  --shadow-glow: var(--rc-shadow-sm);
+  --shadow-glow-strong: var(--rc-shadow-md);
 
   /* Transitions */
-  --transition-fast: 150ms ease;
-  --transition-base: 250ms ease;
-  --transition-slow: 400ms ease;
+  --transition-fast: var(--rc-duration-fast) var(--rc-ease-standard);
+  --transition-base: var(--rc-duration-normal) var(--rc-ease-standard);
+  --transition-slow: var(--rc-duration-slow) var(--rc-ease-standard);
 
   /* Layout */
-  --nav-height: 72px;
+  --nav-height: var(--rc-nav-height);
   --max-width: 1200px;
-  --max-width-wide: 1400px;
+  --max-width-wide: var(--rc-content-max);
 }
 
 /* ── Reset & Base ─────────────────────────────────────────────────────────── */
@@ -350,7 +350,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   position: absolute;
   border-radius: 50%;
   filter: blur(80px);
-  opacity: 0.4;
+  opacity: 0.10;
   pointer-events: none;
 }
 
@@ -439,9 +439,9 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--purple) !important;
+  outline: 2px solid var(--rc-brand) !important;
   outline-offset: 3px !important;
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.25) !important;
+  box-shadow: var(--rc-focus-ring) !important;
 }
 
 
