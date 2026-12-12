@@ -61,7 +61,9 @@ function declarationsOf(sf: ts.SourceFile): {
   };
 
   const visit = (node: ts.Node): void => {
-    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+    if ((ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) && node.parent === sf) {
+      // Only top-level declarations are resolved. Local/namespace declarations need
+      // lexical scope resolution; guessing which one a type name refers to is unsafe.
       add(types, node.name.text, node);
     } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       add(variables, node.name.text, node);
