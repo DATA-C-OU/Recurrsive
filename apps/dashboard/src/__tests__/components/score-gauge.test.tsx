@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import ScoreGauge from '../../components/score-gauge';
+import ScoreGauge, { healthScoreColor } from '../../components/score-gauge';
 
 describe('ScoreGauge', () => {
   it('renders the score value', () => {
