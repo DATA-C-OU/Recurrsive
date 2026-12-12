@@ -51,6 +51,53 @@
   --color-severity-medium: var(--rc-severity-medium);
   --color-severity-low: var(--rc-severity-low);
   --color-severity-info: var(--rc-severity-info);
+
+  /* Compatibility aliases for existing utility classes. New UI code must use state-* and severity-* tokens. */
+  --color-blue-100: var(--rc-info);
+  --color-blue-200: var(--rc-info);
+  --color-blue-300: var(--rc-brand);
+  --color-blue-400: var(--rc-info);
+  --color-blue-500: var(--rc-info);
+  --color-blue-600: var(--rc-info);
+  --color-blue-700: var(--rc-info);
+
+  --color-red-100: var(--rc-danger);
+  --color-red-200: var(--rc-danger);
+  --color-red-300: var(--rc-danger);
+  --color-red-400: var(--rc-danger);
+  --color-red-500: var(--rc-danger);
+  --color-red-600: var(--rc-danger);
+
+  --color-amber-100: var(--rc-warning);
+  --color-amber-200: var(--rc-warning);
+  --color-amber-300: var(--rc-warning);
+  --color-amber-400: var(--rc-warning);
+  --color-amber-500: var(--rc-warning);
+
+  --color-emerald-100: var(--rc-success);
+  --color-emerald-200: var(--rc-success);
+  --color-emerald-300: var(--rc-success);
+  --color-emerald-400: var(--rc-success);
+  --color-emerald-500: var(--rc-success);
+  --color-green-100: var(--rc-success);
+  --color-green-200: var(--rc-success);
+  --color-green-300: var(--rc-success);
+  --color-green-400: var(--rc-success);
+  --color-green-500: var(--rc-success);
+
+  --color-purple-100: var(--rc-brand);
+  --color-purple-200: var(--rc-brand);
+  --color-purple-300: var(--rc-brand);
+  --color-purple-400: var(--rc-brand);
+  --color-purple-500: var(--rc-brand);
+  --color-purple-600: var(--rc-brand);
+
+  --color-slate-100: var(--rc-text-primary);
+  --color-slate-200: var(--rc-text-secondary);
+  --color-slate-300: var(--rc-text-secondary);
+  --color-slate-400: var(--rc-text-tertiary);
+  --color-slate-500: var(--rc-text-disabled);
+  --color-slate-600: var(--rc-text-disabled);
 }
 
 /* ── Base resets ──────────────────────────────────────────── */
@@ -63,7 +110,7 @@
 html {
   /* Native controls (checkboxes, selects, scrollbars, date pickers) are drawn for a dark page, in the accent color */
   color-scheme: dark;
-  accent-color: var(--color-accent-blue);
+  accent-color: var(--rc-brand);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
