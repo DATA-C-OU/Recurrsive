@@ -10,6 +10,7 @@ import { useLiveApi } from "@/hooks/useApi";
 import { getFindings, getFindingsSummary, getSuppressions, type Finding } from "@/lib/api";
 import { formatPercent, humanize, plural } from "@/lib/format";
 import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
+import { useQueryState } from "@/lib/query-state";
 import { useProjectHref } from '@/lib/projects-context';
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
@@ -17,8 +18,9 @@ const PAGE_SIZE = 50;
 
 export default function FindingsPage() {
   const href = useProjectHref();
-  const [severity, setSeverity] = useState("");
-  const [category, setCategory] = useState("");
+  // The filters are in the address: a count elsewhere links to them, and Back returns to them
+  const [severity, setSeverity] = useQueryState("severity");
+  const [category, setCategory] = useQueryState("category");
   const [offset, setOffset] = useState(0);
   const summary = useLiveApi(() => getFindingsSummary(), []);
   const findings = useLiveApi(

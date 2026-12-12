@@ -227,6 +227,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
   const opportunities = useLiveApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
   const history = useLiveApi(() => getHealthScoreHistory(), []);
   const metrics = useLiveApi(() => getPerformanceMetrics(), []);
+  const href = useProjectHref();
   const gate = useLiveApi(() => getGate(), []);
   const g = gate.data;
   const blocking = new Set((g?.failing ?? []).map((h) => h.id));
@@ -296,9 +297,14 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
           <DataView state={summary} loadingLabel="Loading findings…">
             {(s) => (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                <Stat label="Findings" value={s.total} />
+                <Stat label="Findings" value={s.total} href={s.total > 0 ? href("/findings") : undefined} />
                 {SEVERITIES.map((sev) => (
-                  <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />
+                  <Stat
+                    key={sev}
+                    label={humanize(sev)}
+                    value={s.by_severity[sev] ?? 0}
+                    href={(s.by_severity[sev] ?? 0) > 0 ? href(`/findings?severity=${sev}`) : undefined}
+                  />
                 ))}
               </div>
             )}
