@@ -127,4 +127,22 @@ describe('the lookup of known vulnerabilities on a server', () => {
     expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'package.json', start_line: 6 }] });
     expect(found!.metadata?.['data']).toMatchObject({ package: 'lodash', version: '4.17.20', reach: 'product', fixed_in: '4.17.21', imported_in: ['src/index.ts'], advisories: [{ id: 'GHSA-35jh-r3h4-6jhm', aliases: ['CVE-2021-23337'], severity: 'high' }] });
   });
+
+  it('is not asked for a project an admin says never, whatever the workspace\'s setting', async () => {
+    const put = (lookupVulnerabilities: boolean | null, headers = admin) =>
+      app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers, payload: { lookupVulnerabilities } });
+    const refused = await put(false, analyst);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().message).toBe('Only an admin decides what a project\'s analyses send outside the server.');
+    expect((await put(false)).json().data.lookupVulnerabilities).toBe(false);
+    asked.length = 0;
+    await analyze();
+    // The workspace's setting is on; this project's choice wins: nothing was sent
+    expect(asked).toEqual([]);
+    expect((await coverage()).asked).toEqual([]);
+    // Following again, the workspace's setting applies
+    expect((await put(null)).json().data.lookupVulnerabilities).toBeNull();
+    await analyze();
+    expect(asked).toEqual(['lodash@4.17.20', 'ms@2.1.3', 'lodash@4.17.21']);
+  });
 });

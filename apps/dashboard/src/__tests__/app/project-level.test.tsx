@@ -19,10 +19,13 @@ import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'admin' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
+/** The workspace's settings as the server gives them: the parts a project's settings read. */
+const CONFIG = { data: { vulnerabilities: { source: 'osv.dev', lookup_by_default: true } } };
+
 function serve(extra: (url: string, init?: RequestInit) => Response | null = () => null) {
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-    Promise.resolve(answerProjects(String(url)) ?? extra(String(url), init) ?? jsonResponse({ data: [], total: 0 })),
+    Promise.resolve(answerProjects(String(url)) ?? extra(String(url), init) ?? (String(url).startsWith('/api/v1/config') ? jsonResponse(CONFIG) : jsonResponse({ data: [], total: 0 }))),
   );
 }
 
@@ -156,5 +159,31 @@ describe('project settings', () => {
     renderProjectPage(<ProjectSettingsPage />, '/settings');
     await screen.findByRole('heading', { name: 'Repository' });
     expect(screen.queryByRole('button', { name: 'Delete project' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a project from the lookup of known vulnerabilities when an admin says never, and says the order', async () => {
+    let sent: unknown;
+    serve((url, init) => {
+      if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'PUT') {
+        sent = JSON.parse(String(init.body));
+        return jsonResponse({ data: { ...PROJECT, lookupVulnerabilities: false } });
+      }
+      return null;
+    });
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    const select = await screen.findByLabelText('Known vulnerabilities for this project');
+    expect(select).toHaveValue('follow');
+    expect(await screen.findByText(/The workspace's setting is on\./)).toBeInTheDocument();
+    expect(screen.getByText(/This project's choice wins; when it follows, the repository's own configuration/)).toBeInTheDocument();
+    fireEvent.change(select, { target: { value: 'never' } });
+    await waitFor(() => expect(sent).toEqual({ lookupVulnerabilities: false }));
+  });
+
+  it('shows the lookup choice to someone who is not an admin, without letting them change it', async () => {
+    auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
+    serve();
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    expect(await screen.findByLabelText('Known vulnerabilities for this project')).toBeDisabled();
+    expect(screen.getByText(/Only an admin changes it\./)).toBeInTheDocument();
   });
 });

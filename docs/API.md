@@ -328,10 +328,14 @@ most 4 MB, 10 s.
 
 Known vulnerabilities: with the analysis setting `lookup_vulnerabilities`
 (`PATCH /api/v1/config`, admin; `GET /api/v1/config` shows it as
-`vulnerabilities: { source, lookup_by_default }`), every analysis asks osv.dev
+`vulnerabilities: { source, lookup_by_default }`), an analysis asks osv.dev
 which package versions the project's lockfiles install have known
-vulnerabilities; a repository whose own configuration says
-`vulnerabilities: { lookup: true }` is looked up whatever the setting says.
+vulnerabilities. The most specific choice made wins: a project's own
+(`lookupVulnerabilities` on `PUT /api/v1/projects/:id`, admin: `true` always,
+`false` never, `null` follows), then the repository's configuration
+(`vulnerabilities: { lookup: true }` or `false`), then this setting; nothing is
+asked when none was made. A repository that says `lookup: false` is not looked
+up because the setting is on.
 What is sent is those names and versions, never a name under a scope the
 project's `.npmrc` keeps on a registry of its own. The rule
 `dependency.known-vulnerability` reports each vulnerable version (in a

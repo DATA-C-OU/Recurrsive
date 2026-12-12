@@ -13,7 +13,7 @@ import { Calendar, MoveRight, Trash2 } from 'lucide-react';
 import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { deleteProject, getSchedules, moveProject } from '@/lib/api';
+import { deleteProject, getConfig, getSchedules, moveProject, setProjectLookup } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -78,6 +78,78 @@ function RepositoryAddress() {
         </p>
       )}
     </form>
+  );
+}
+
+const LOOKUP_CHOICES = [
+  { value: 'follow', label: 'Follow the repository, then the workspace' },
+  { value: 'always', label: 'Always ask for this project' },
+  { value: 'never', label: 'Never ask for this project' },
+] as const;
+type LookupChoice = (typeof LOOKUP_CHOICES)[number]['value'];
+
+function choiceOf(value: boolean | null | undefined): LookupChoice {
+  return value === true ? 'always' : value === false ? 'never' : 'follow';
+}
+
+/**
+ * Whether this project's analyses ask osv.dev about what it installs. The
+ * most specific choice wins: this project's (an admin's), then the
+ * repository's own configuration, then the workspace's setting. What an
+ * analysis did ask is in its coverage.
+ */
+function OutsideLookup() {
+  const project = useCurrentProject();
+  const { reload } = useProjects();
+  const { user } = useAuth();
+  const config = useApi(() => getConfig(), []);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const current = choiceOf(project.lookupVulnerabilities);
+  const workspace = config.data?.vulnerabilities.lookup_by_default;
+  const admin = hasRole(user?.role, 'admin');
+
+  async function choose(next: LookupChoice) {
+    setSaving(true);
+    setError(null);
+    try {
+      await setProjectLookup(project.id, next === 'always' ? true : next === 'never' ? false : null);
+      reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Section
+      title="What analyses send outside"
+      description="Known vulnerabilities: an analysis that asks sends the names and versions in the project's lockfiles to osv.dev, and nothing else. This project's choice wins; when it follows, the repository's own configuration (vulnerabilities.lookup) decides, then the workspace's setting."
+    >
+      <label className="block max-w-md text-xs text-text-secondary">
+        <span className="mb-1 block">Known vulnerabilities for this project</span>
+        <select
+          value={current}
+          disabled={!admin || saving}
+          onChange={(e) => void choose(LOOKUP_CHOICES.find((c) => c.value === e.target.value)?.value ?? 'follow')}
+          className={inputClass}
+        >
+          {LOOKUP_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>{c.label}</option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-2 text-xs text-text-secondary">
+        {workspace === undefined ? '' : `The workspace's setting is ${workspace ? 'on' : 'off'}. `}
+        {admin ? 'Takes effect at the next analysis.' : 'Only an admin changes it.'}
+      </p>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -193,6 +265,8 @@ export default function ProjectSettingsPage() {
           All schedules, for every project: <Link href="/scheduling" className="text-blue-300 hover:underline">Schedules</Link>.
         </p>
       </Section>
+
+      <OutsideLookup />
 
       {hasRole(user?.role, 'admin') && <DangerZone />}
     </Page>

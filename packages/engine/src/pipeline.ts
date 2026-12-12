@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
-import { asksForVulnerabilities, gateRulesOf } from './project-config.js';
+import { decideVulnerabilityLookup, gateRulesOf, vulnerabilityChoice } from './project-config.js';
 import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
@@ -56,6 +56,13 @@ export interface AnalyzeOptions extends ExtractOptions {
    * project's dependencies to a third party.
    */
   vulnerabilities?: AdvisorySource | boolean;
+  /**
+   * Whether to ask when neither `vulnerabilities` nor the repository's
+   * configuration says: the default of the workspace the project is analyzed
+   * in (a server's setting). A repository that says `lookup: false` is not
+   * asked about whatever this is.
+   */
+  vulnerabilitiesByDefault?: boolean;
   /** The gate rules in force, when the caller has already read them; otherwise the project's own, read from its root. */
   gate?: GateRulesInForce;
   onStage?: (stage: PipelineStage, detail: string) => void;
@@ -170,7 +177,9 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}`);
 
   // Evidence from outside the repository, only when it is asked for
-  const asks = options.vulnerabilities ?? (await asksForVulnerabilities(facts.root));
+  const asks = typeof options.vulnerabilities === 'object'
+    ? options.vulnerabilities
+    : decideVulnerabilityLookup({ chosen: options.vulnerabilities, repository: await vulnerabilityChoice(facts.root), byDefault: options.vulnerabilitiesByDefault });
   const advisories = asks === true ? osvSource() : asks || undefined;
   if (advisories) {
     stage('extract', `Asking ${advisories.name} about ${plural(facts.lockedPackages.length, 'installed package')}`);

@@ -327,9 +327,9 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
               In each analysis, ask {config.vulnerabilities.source} which package versions the project installs have known vulnerabilities
               <span className="block text-xs text-text-secondary">
                 The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
-                paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. A
-                repository can also ask for itself, with <code>vulnerabilities.lookup</code> in its configuration; while this is off, only those
-                are looked up. A lookup that does not complete is said in the analysis, and its gate does not pass.
+                paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
+                workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
+                choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
               </span>
             </span>
           </label>

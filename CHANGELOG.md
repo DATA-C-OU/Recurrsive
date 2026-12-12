@@ -36,6 +36,11 @@ they remain in the git history.
 - The health index is a number, not a maturity level: reports, the API and
   MCP no longer label it or a dimension "initial" to "optimizing" (`level`
   is gone from the report's JSON and from `GET /api/v1/health-score`).
+- Known vulnerabilities are looked up by the most specific choice made: a
+  project's own (an admin's, under its settings), then the repository's
+  configuration, then the workspace's setting. A repository that says
+  `lookup: false` is no longer looked up because the workspace's setting is
+  on, and a private repository the team cannot edit can be kept from it.
 - The health index is judged over a project's size: its points are divided
   over the product code in units of 20,000 lines (at least 1), so a project
   of up to 20,000 lines keeps its number and a larger one is judged by how

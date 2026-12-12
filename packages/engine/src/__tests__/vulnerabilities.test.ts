@@ -15,7 +15,7 @@ import {
   analyzeProject, coverageReport, describeCoverage, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates,
 } from '../index.js';
 import type { AdvisorySource } from '../index.js';
-import { asksForVulnerabilities } from '../project-config.js';
+import { asksForVulnerabilities, decideVulnerabilityLookup, vulnerabilityChoice } from '../project-config.js';
 
 const locked = (name: string, version: string, ecosystem: 'npm' | 'pypi' = 'npm', line?: number): LockedPackageFact =>
   ({ ecosystem, name, version, lockfile: ecosystem === 'npm' ? 'package-lock.json' : 'poetry.lock', ...(line ? { line } : {}) });
@@ -347,8 +347,38 @@ describe('in an analysis', () => {
       expect(await asksForVulnerabilities(configured)).toBe(true);
       await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: "yes please"\n');
       expect(await asksForVulnerabilities(configured)).toBe(false);
+      // What the repository says, as a choice: true, false, or nothing said
+      expect(await vulnerabilityChoice(root)).toBeUndefined();
+      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
+      expect(await vulnerabilityChoice(configured)).toBe(false);
+      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'version: "1"\n');
+      expect(await vulnerabilityChoice(configured)).toBeUndefined();
     } finally {
       await rm(configured, { recursive: true, force: true });
+    }
+  });
+
+  it('is decided by the most specific choice made: this run or project, then the repository, then the workspace', () => {
+    expect(decideVulnerabilityLookup({})).toBe(false);
+    expect(decideVulnerabilityLookup({ byDefault: true })).toBe(true);
+    // A repository that says no is not asked about because a workspace's default says yes
+    expect(decideVulnerabilityLookup({ repository: false, byDefault: true })).toBe(false);
+    expect(decideVulnerabilityLookup({ repository: true, byDefault: false })).toBe(true);
+    // A project's own choice on the server wins over both
+    expect(decideVulnerabilityLookup({ chosen: false, repository: true, byDefault: true })).toBe(false);
+    expect(decideVulnerabilityLookup({ chosen: true, repository: false, byDefault: false })).toBe(true);
+  });
+
+  it('is not asked when the repository says no, whatever the workspace\'s default', async () => {
+    const declined = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-declined-'));
+    try {
+      await mkdir(join(declined, '.recurrsive'));
+      await writeFile(join(declined, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
+      await writeFile(join(declined, 'package.json'), JSON.stringify({ name: 'declined', version: '1.0.0', dependencies: { 'left-pad': '1.3.0' } }));
+      const run = await analyzeProject(declined, { vulnerabilitiesByDefault: true });
+      expect(run.coverage.asked ?? []).toEqual([]);
+    } finally {
+      await rm(declined, { recursive: true, force: true });
     }
   });
 });
