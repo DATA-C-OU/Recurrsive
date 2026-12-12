@@ -170,6 +170,7 @@ export class ApiConnectionError extends Error {
  */
 export function describeApiError(err: unknown): string {
   if (err instanceof ApiConnectionError) {
+    if (err.reason.startsWith('no complete answer')) return `${err.message}. It is reachable but slow, or busy; try again.`;
     return `${err.message}. Is the server running? Set RECURRSIVE_API_URL or use \`recurrsive login --server <url>\`.`;
   }
   if (err instanceof ApiError) {
@@ -209,6 +210,21 @@ export interface ApiOptions {
   token?: string;
   /** Server base URL override. */
   server?: string;
+  /** How long to wait for the whole answer, in milliseconds (default `REQUEST_TIMEOUT_MS`). */
+  timeoutMs?: number;
+}
+
+/** A request the server has not answered in full after this long is abandoned (the MCP client waits as long). */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+/** Why a request got no answer: the wait ran out, or the connection failed for the reason the runtime gives. */
+function whyUnanswered(err: unknown, timeoutMs: number): string {
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+    const seconds = timeoutMs / 1000;
+    return `no complete answer within ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+  }
+  if (!(err instanceof Error)) return String(err);
+  return err.cause instanceof Error ? err.cause.message : err.message;
 }
 
 /** A raw API response. */
@@ -244,16 +260,18 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
     headers['Content-Type'] = 'application/json';
   }
 
+  // The wait covers the whole answer, body included: a server that sends headers and then stalls is not an answer
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   let res: Response;
+  let text: string;
   try {
-    res = await fetch(url, { method, headers, ...(body !== undefined ? { body } : {}) });
+    res = await fetch(url, { method, headers, signal: AbortSignal.timeout(timeoutMs), ...(body !== undefined ? { body } : {}) });
+    text = res.status === 204 ? '' : await res.text();
   } catch (err) {
-    const cause = err instanceof Error ? ((err.cause as Error | undefined)?.message ?? err.message) : String(err);
-    throw new ApiConnectionError(base, cause);
+    throw new ApiConnectionError(base, whyUnanswered(err, timeoutMs));
   }
 
   const contentType = (res.headers?.get?.('content-type') ?? '').toLowerCase();
-  const text = res.status === 204 ? '' : await res.text();
   let parsed: unknown = undefined;
   if (text) {
     try {
