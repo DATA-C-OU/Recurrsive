@@ -16,8 +16,12 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 49 rules in 11 analyzers, each stating its detection precision and basis;
+- 50 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A rule for waits and retries that give up without saying so
+  (`reliability.silent-wait`): a loop bounded by a count of tries that
+  sleeps and can stop early, after which nothing says it ran out, in product
+  code and in tests. It is what Recurrsive missed in its own tests.
 - Known vulnerabilities of what the lockfiles install, when an analysis asks
   (`--vulnerabilities`, `vulnerabilities.lookup` in the project's
   configuration, an admin's setting on a server, `lookup_vulnerabilities` on
@@ -27,11 +31,11 @@ they remain in the git history.
   Each vulnerable version is reported at the line that sets it, with how the
   project reaches the package (which sets the severity) and the first version
   that fixes all its advisories, itself checked with the database. Off by
-  default; an analysis that did not ask counts 48 rules, and a lookup that
+  default; an analysis that did not ask counts 49 rules, and a lookup that
   does not complete fails the gate.
 - What the website, the README and the strategy promise is what was measured:
   precision is quoted from the one audit there is (39 of 41 judged findings
-  true, for 13 of the 49 rules), with what is an estimate and what has not
+  true, for 13 rules), with what is an estimate and what has not
   been shown said next to it ("What has been shown, and what has not").
 - The health index is a number, not a maturity level: reports, the API and
   MCP no longer label it or a dimension "initial" to "optimizing" (`level`

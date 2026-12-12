@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
-  { value: '49', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
+  { value: '50', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
   { value: '0.7 to 10 s', label: 'to analyze 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: '49 of 75', label: 'sampled findings an AI reviewer judged true on three public projects the rules had never run on; 41 more were debatable', icon: BadgeCheck },
@@ -52,7 +52,7 @@ const STEPS = [
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 13 of the 49 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 13 of the 50 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
@@ -69,7 +69,7 @@ const STEPS = [
 const ANALYZERS = [
   { name: 'AI systems', rules: 7, examples: 'model calls without a timeout or output cap, JSON parsed without validation, retired models, no observability' },
   { name: 'Security', rules: 12, examples: 'request data followed to a URL the server fetches or a query that bypasses access control, committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
-  { name: 'Reliability', rules: 3, examples: 'files that keep needing fixes (from git history), outbound HTTP without a timeout, errors swallowed silently' },
+  { name: 'Reliability', rules: 4, examples: 'files that keep needing fixes (from git history), outbound HTTP without a timeout, errors swallowed silently, waits and retries that give up without saying so' },
   { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking I/O where requests are served' },
   { name: 'Architecture', rules: 7, examples: 'hotspots (complex code that changes often, from git history), files that always change together, code only one person changes, import cycles, functions too complex to change safely, oversized modules, exported code nothing uses' },
   { name: 'Dependencies', rules: 5, examples: 'imports not declared, unused runtime dependencies, version drift, no lockfile; installed versions with known vulnerabilities, when you ask for the lookup' },
@@ -109,14 +109,14 @@ const AUDIENCE =
 
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
-  ['Free, every feature', 'The engine, the 49 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
+  ['Free, every feature', 'The engine, the 50 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
   ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, debated 23 verdicts and wrote the brief; $0.06 for the next one, which reused every reading and debated the one verdict left over the limit of 24 an analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
 
 const NOT_YET = [
   'Use by a team other than its makers. It has been run on four repositories, by the people who built it; no outside team has used it yet. Nothing here says what it does for a team\'s delivery, defects or incidents, because that has not been observed.',
-  'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. For 25 of the 49 rules the precision a finding shows is its author\'s estimate brought to what reviewers judged of the rule\'s findings; for the other 24 it is the author\'s estimate alone. What it misses is not measured: of 8 known misses in the first corpus, 3 are still missed.',
+  'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. For 25 of the 50 rules the precision a finding shows is its author\'s estimate brought to what reviewers judged of the rule\'s findings; for the other 25 it is the author\'s estimate alone. What it misses is not measured: of 8 known misses in the first corpus, 3 are still missed.',
   'Effort hours checked against real work. They come from each rule\'s author, and have not been compared with the time fixes took.',
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
   'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
@@ -224,7 +224,7 @@ export default function HomePage() {
         <div className="container">
           <SectionHeading
             badge="What it checks"
-            title={<>49 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            title={<>50 rules, each with its <span className="text-gradient">precision and basis</span></>}
             text="The full catalog, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">

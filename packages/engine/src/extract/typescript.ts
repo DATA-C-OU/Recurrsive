@@ -918,6 +918,29 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     out.performance.push({ kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node), ...enclosing() });
   };
 
+  // A wait or retry bounded by a count of tries, that sleeps and can stop early, and gives up without saying so
+  const silentWait = (node: ts.ForStatement | ts.WhileStatement | ts.DoStatement): void => {
+    const condition = ts.isForStatement(node) ? node.condition : node.expression;
+    if (!condition) return;
+    const counter = countedBy(condition);
+    if (!counter) return;
+    // Counted: the condition compares a variable the loop steps, with a bound
+    const steps = (ts.isForStatement(node) && node.incrementor ? node.incrementor.getText(sf) : '') + node.statement.getText(sf);
+    if (!new RegExp(`(\\+\\+\\s*${counter}\\b|\\b${counter}\\s*(\\+\\+|\\+=))`).test(steps)) return;
+    const body = node.statement.getText(sf);
+    // It waits: it sleeps between tries
+    if (!/\bawait\b/.test(body) || !/\bsetTimeout\b|\b(sleep|delay|wait|pause|backoff|waitForTimeout)\s*\(/.test(body)) return;
+    // It is a wait, not paced work: it can stop before the count (a condition beside the count, or a way out of the body)
+    const stopsEarly = /&&|\|\|/.test(condition.getText(sf)) || /\b(break|return)\b/.test(body);
+    if (!stopsEarly) return;
+    // Running out can say so inside (an exit on a condition of the count: the last try throws or returns its result), or after the loop
+    if (endsOnLastTry(node.statement, counter)) return;
+    // What it waited for is checked within the next few statements (a cleanup can come first)
+    const tested = condition.getText(sf);
+    if (statementsAfter(node, 3).some((s) => saysItRanOut(s, tested))) return;
+    out.errorHandling.push({ kind: 'silent_wait', loc: loc(node), ...enclosing() });
+  };
+
   // ── Calls ───────────────────────────────────────────────────────────────
   // require('x') / import('x')
   const moduleLoad = ({ call, callee }: CallSite): void => {
@@ -1295,6 +1318,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** What one node says. The order is the order its facts are recorded in. */
   const read = (node: ts.Node): void => {
     if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) awaitInLoop(node);
+    if (ts.isForStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) silentWait(node);
     if (ts.isCallExpression(node)) call(node);
     if (ts.isNewExpression(node)) construction(node);
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
@@ -1404,4 +1428,67 @@ function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactL
       }
     }
   }
+}
+
+/** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */
+function countedBy(condition: ts.Expression): string | undefined {
+  let found: string | undefined;
+  const look = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.LessThanToken || n.operatorToken.kind === ts.SyntaxKind.LessThanEqualsToken) && ts.isIdentifier(n.left)) {
+      found = n.left.text;
+      return;
+    }
+    ts.forEachChild(n, look);
+  };
+  look(condition);
+  return found;
+}
+
+/** Up to `count` statements that follow `node` in its block. */
+function statementsAfter(node: ts.Statement, count: number): ts.Statement[] {
+  const parent = node.parent;
+  if (!parent || !(ts.isBlock(parent) || ts.isSourceFile(parent) || ts.isModuleBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent))) return [];
+  const statements = parent.statements;
+  const i = statements.indexOf(node);
+  return i >= 0 ? statements.slice(i + 1, i + 1 + count) : [];
+}
+
+/**
+ * Whether a statement right after a wait says that it ran out: it throws;
+ * returns a status (a literal: `false`, `null`, `'lost'`) or what the loop's
+ * condition tested (`return told()` after `while (!told() && …)`), so the
+ * caller can tell; or checks (an assertion, a condition that throws or returns).
+ */
+function saysItRanOut(statement: ts.Statement, tested: string): boolean {
+  if (ts.isThrowStatement(statement)) return true;
+  if (ts.isReturnStatement(statement)) {
+    const value = statement.expression;
+    if (!value) return false;
+    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value) || value.kind === ts.SyntaxKind.FalseKeyword || value.kind === ts.SyntaxKind.NullKeyword) return true;
+    return tested.includes(value.getText());
+  }
+  if (ts.isIfStatement(statement)) return /\b(throw|return)\b/.test(statement.thenStatement.getText());
+  if (ts.isExpressionStatement(statement)) return /^(await\s+)?(expect|assert|t\.(fail|ok|true|false)|fail)\b/.test(statement.expression.getText());
+  return false;
+}
+
+/** Whether a loop's body ends on a condition of its count (`if (attempt === max - 1) throw e`, `… || attempt === max) return result`): running out says so inside. */
+function endsOnLastTry(body: ts.Statement, counter: string): boolean {
+  const mentions = new RegExp(`\\b${counter}\\b`);
+  let found = false;
+  const look = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isThrowStatement(n) || ts.isReturnStatement(n)) {
+      for (let p: ts.Node | undefined = n.parent; p && p !== body.parent; p = p.parent) {
+        if ((ts.isIfStatement(p) && mentions.test(p.expression.getText())) || (ts.isConditionalExpression(p) && mentions.test(p.condition.getText()))) {
+          found = true;
+          return;
+        }
+      }
+    }
+    ts.forEachChild(n, look);
+  };
+  look(body);
+  return found;
 }

@@ -229,7 +229,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 49 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 50 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known
