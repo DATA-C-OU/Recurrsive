@@ -1,6 +1,6 @@
 # @recurrsive/analyzers
 
-The rule framework and the 50 rules of Recurrsive, in 11 analyzers. A rule
+The rule framework and the 51 rules of Recurrsive, in 11 analyzers. A rule
 reads only the typed `ProjectFacts` the engine extracts (never the raw files),
 states its detection precision and the basis for it, and says why it matters,
 how to fix it and how the effort is estimated.
@@ -33,7 +33,7 @@ console.log(run.findings.length, run.opportunities.length);
 | `dependency` | undeclared-import, unused-runtime-dependency, version-drift, missing-lockfile |
 | `docs` | missing-readme, missing-security-policy, undocumented-env-vars |
 | `devex`: delivery | no-ci, no-tests, ci-skips-tests |
-| `data` | destructive-migration |
+| `data` | object-reconstruction-drops-fields, destructive-migration |
 | `ux`: accessibility | image-without-alt, click-handler-not-keyboard-accessible, anchor-without-href |
 | `api-contract` | mutating-endpoint-without-validation, duplicate-route, spec-drift |
 
