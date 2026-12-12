@@ -54,6 +54,25 @@ describe('shared Recurrsive brand system', () => {
     expect(website).toContain('--bg-primary: var(--rc-bg-canvas);');
   });
 
+  it('keeps shared text and action colors readable on core surfaces', () => {
+    const tokens = read('packages/brand/tokens.css');
+    const backgrounds = ['bg-canvas', 'bg-surface'].map((name) => tokenHex(tokens, `rc-${name}`));
+    const foregrounds = [
+      'text-primary',
+      'text-secondary',
+      'text-tertiary',
+      'text-disabled',
+      'brand',
+      'brand-secondary',
+    ].map((name) => tokenHex(tokens, `rc-${name}`));
+
+    for (const foreground of foregrounds) {
+      for (const background of backgrounds) {
+        expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('uses one identical app mark on the website and dashboard', () => {
     expect(read('apps/dashboard/src/app/icon.svg')).toBe(read('apps/website/src/app/icon.svg'));
   });
