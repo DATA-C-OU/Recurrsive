@@ -43,6 +43,24 @@ they remain in the git history.
   says what they do not check. 11 prompts.
 - Recurrsive calls itself "engineering intelligence for your codebase", not
   an "Engineering Intelligence Platform".
+- A function without a name is measured for complexity too: an inline route
+  handler, a command's action or a tool's callback is reported by what it is
+  handed to ("callback of app.post('/orders') at line 12"). They were
+  measured nowhere before. Recurrsive's own largest functions were of this
+  kind and are split along their parts (the `analyze` and `graph` commands,
+  MCP tool handlers, two server routes), with behaviour unchanged.
+- An option written as nothing is not set: `max_tokens: undefined`, `null`
+  or Python's `None`, and `timeout=None`, read as absent in every rule that
+  asks whether an option is there. A limit that only one branch of a
+  condition sets (`big ? 4096 : null`) is reported as such. What a spread
+  adds is read when it is written in the call (`...(body ? { body } : {})`),
+  so a request whose options are all written there is no longer skipped.
+- The CLI gives up on a server that does not answer within 30 seconds and
+  says so. It waited without limit before.
+- Corrected: a known miss of the precision corpus counted as caught when any
+  rule had a finding near it. It counts now only when a rule about that
+  problem reports it. By that measure the earlier figures were 0 and 1 of 8,
+  not 4 and 5; with the changes above 5 of 8 are caught.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

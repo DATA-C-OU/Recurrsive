@@ -205,8 +205,13 @@ export interface LlmCallFact {
   model?: string;
   /** The model argument is computed at runtime (variable, config, env). */
   modelDynamic: boolean;
-  /** Output token cap: a literal, `dynamic`, or absent. */
-  maxTokens: number | 'dynamic' | 'absent';
+  /**
+   * Output token cap: a number written in the call; `partial` when one branch of
+   * a condition sets one and the other sets nothing; `dynamic` when it cannot be
+   * read there; `absent` when the call sets none (one written as `undefined`,
+   * `null` or `None` is none).
+   */
+  maxTokens: number | 'partial' | 'dynamic' | 'absent';
   temperature?: number;
   stream: boolean;
   usesTools: boolean;

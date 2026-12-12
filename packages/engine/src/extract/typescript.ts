@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
-import { stableId } from '@recurrsive/core';
+import { isComplexFunction, stableId } from '@recurrsive/core';
 import type {
   AccessibilityFact,
   DangerousCallFact,
@@ -35,6 +35,7 @@ import { containsAwait, iterationsIndependent } from './ts-loops.js';
 import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
+import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
 
 export interface TsFileFacts {
@@ -183,32 +184,6 @@ function stringValue(node: ts.Node | undefined): string | undefined {
   if (!node) return undefined;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   return undefined;
-}
-
-function propName(name: ts.PropertyName | ts.BindingName | undefined): string | undefined {
-  if (!name) return undefined;
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name) || ts.isNumericLiteral(name)) {
-    return name.text;
-  }
-  return undefined;
-}
-
-function objectProps(node: ts.Node | undefined): Map<string, ts.Expression> {
-  const out = new Map<string, ts.Expression>();
-  if (!node || !ts.isObjectLiteralExpression(node)) return out;
-  for (const p of node.properties) {
-    if (ts.isPropertyAssignment(p)) {
-      const n = propName(p.name);
-      if (n) out.set(n, p.initializer);
-    } else if (ts.isShorthandPropertyAssignment(p)) {
-      out.set(p.name.text, p.name);
-    }
-  }
-  return out;
-}
-
-function hasSpread(node: ts.Node | undefined): boolean {
-  return !!node && ts.isObjectLiteralExpression(node) && node.properties.some((p) => ts.isSpreadAssignment(p));
 }
 
 /** Dotted text of a callee (`a.b.c`), or undefined when not a plain chain. */
@@ -508,13 +483,23 @@ function importedBindings(sf: ts.SourceFile): Map<string, string> {
   return importedFrom;
 }
 
-/** The limit a model call puts on its answer: a number written in the call, `dynamic` when it cannot be read there, or `absent`. */
-function answerLimit(params: ts.Expression | undefined, props: Map<string, ts.Expression>): LlmCallFact['maxTokens'] {
-  const generation = objectProps(props.get('generationConfig') ?? props.get('config'));
-  const limit = props.get('max_tokens') ?? props.get('max_completion_tokens') ?? props.get('max_output_tokens')
-    ?? props.get('maxTokens') ?? props.get('maxOutputTokens') ?? generation.get('maxOutputTokens') ?? generation.get('max_output_tokens');
-  if (limit) return ts.isNumericLiteral(limit) ? Number(limit.text) : 'dynamic';
-  return (params && !ts.isObjectLiteralExpression(params)) || hasSpread(params) ? 'dynamic' : 'absent';
+/** The names providers give the limit on a model's answer. */
+const LIMIT_NAMES = ['max_tokens', 'max_completion_tokens', 'max_output_tokens', 'maxTokens', 'maxOutputTokens'];
+
+/**
+ * The limit a model call puts on its answer: a number written in the call, `partial`
+ * when one branch of a condition sets it and the other sets nothing, `dynamic` when
+ * it cannot be read there, or `absent`.
+ */
+function answerLimit(params: ts.Expression | undefined): LlmCallFact['maxTokens'] {
+  const call = written(params);
+  const generation = written(call.set.get('generationConfig') ?? call.set.get('config'));
+  const from = [call, generation].find((w) => LIMIT_NAMES.some((n) => w.set.has(n)));
+  if (!from) return (params && !ts.isObjectLiteralExpression(params)) || call.unread || generation.unread ? 'dynamic' : 'absent';
+  const name = LIMIT_NAMES.find((n) => from.set.has(n))!;
+  const limit = from.set.get(name)!;
+  if (!ts.isNumericLiteral(limit)) return onOneBranchOnly(limit) ? 'partial' : 'dynamic';
+  return from.partly.has(name) ? 'partial' : Number(limit.text);
 }
 
 /** Whether the code around a model call checks its answer against a schema, or asks the provider for one. */
@@ -616,7 +601,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The code of the function being read. */
   const functionCode = (): string => codeOf(scope().node);
 
-  const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
+  const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
     const l = loc(node);
     out.symbols.push({
       id: stableId('symbol', path, qualified),
@@ -627,9 +612,55 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       exported: isExported(node),
       async: isAsyncFn(node),
       lineCount: (l.endLine ?? l.line) - l.line + 1,
-      complexity: kind === 'function' || kind === 'method' ? complexityOf(node) : 0,
+      complexity,
       parameterCount: params,
     });
+  };
+
+  /** A callee in a few words: `app.post`, `defineTool`, and for a long chain its two ends (`program.….action`). */
+  const shortCallee = (callee: ts.Expression): string => {
+    const text = callee.getText(sf).replace(/\s+/g, '');
+    if (text.length <= 40 && !text.includes('(')) return text;
+    let root: ts.Expression = callee;
+    while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
+    const first = ts.isIdentifier(root) ? root.text : root.kind === ts.SyntaxKind.ThisKeyword ? 'this' : '';
+    const last = ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+    return first && last ? `${first}.….${last}` : first || last || 'a call';
+  };
+  const labelOf = (call: ts.CallExpression): string | undefined => {
+    const label = call.arguments.find((a): a is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a));
+    return label && label.text.length > 0 && label.text.length <= 60 ? label.text : undefined;
+  };
+
+  /**
+   * What a function without a name is, in words a finding can carry: what it
+   * is handed to, with the name that call was given (`callback of
+   * app.post('/orders')`, `callback of defineTool('analyze_project')`, and
+   * for a chain the link that names it: `action callback of
+   * program.command('analyze')`), the handler of an attribute (`onClick
+   * handler`), or simply what it is.
+   */
+  const describeAnonymous = (node: ts.ArrowFunction | ts.FunctionExpression): string => {
+    let p: ts.Node = node.parent;
+    while (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isAwaitExpression(p)) p = p.parent;
+    if (ts.isCallExpression(p) && p.arguments.some((a) => a === node)) {
+      const own = labelOf(p);
+      if (own !== undefined) return `callback of ${shortCallee(p.expression)}('${own}')`;
+      // a chain: its first link that was given a name says which chain this is (`program.command('analyze')`, whatever options follow)
+      let first: { call: ts.CallExpression; name: string } | undefined;
+      for (let link: ts.Expression = p.expression; ts.isPropertyAccessExpression(link) || ts.isCallExpression(link); link = link.expression) {
+        const named = ts.isCallExpression(link) ? labelOf(link) : undefined;
+        if (ts.isCallExpression(link) && named !== undefined) first = { call: link, name: named };
+      }
+      if (first) {
+        const method = ts.isPropertyAccessExpression(p.expression) ? `${p.expression.name.text} ` : '';
+        return `${method}callback of ${shortCallee(first.call.expression)}('${first.name}')`;
+      }
+      return `callback of ${shortCallee(p.expression)}()`;
+    }
+    if (ts.isJsxExpression(p) && ts.isJsxAttribute(p.parent)) return `${p.parent.name.getText(sf)} handler`;
+    if (ts.isReturnStatement(p)) return `function returned by ${scope().name.replace(/^<module>\.?/, '') || 'the module'}`;
+    return 'anonymous function';
   };
 
   const handledByCatch = (call: ts.CallExpression): boolean => {
@@ -653,11 +684,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     let model = stringValue(modelNode);
     // Vercel AI SDK: model: openai('gpt-4o') / anthropic('claude-…')
     if (!model && modelNode && ts.isCallExpression(modelNode)) model = stringValue(modelNode.arguments[0]);
-    const maxTokens = answerLimit(params, props);
+    const maxTokens = answerLimit(params);
     const tempNode = props.get('temperature');
-    const reqOpts = objectProps(args[1]);
     let timeout: Presence = 'unknown';
-    if (reqOpts.has('timeout') || reqOpts.has('signal') || props.has('abortSignal') || props.has('signal')) timeout = 'present';
+    if (optionPresence(args[1], ['timeout', 'signal']) === 'present' || optionPresence(params, ['abortSignal', 'signal']) === 'present') timeout = 'present';
     const recv = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression) : undefined;
     const tail = ts.isPropertyAccessExpression(call.expression) ? chainText(call.expression) : undefined;
     const clientKey = tail?.split('.').slice(0, tail.startsWith('this.') ? 2 : 1).join('.');
@@ -809,14 +839,30 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const p = node.parent;
     if (ts.isVariableDeclaration(p) || ts.isPropertyAssignment(p)) return { name: propName(p.name), kind: 'function' };
     if (ts.isPropertyDeclaration(p)) return { name: propName(p.name), kind: 'method' };
+    // handed to a call under its own name: `memo(function Row() { … })`
+    if (ts.isFunctionExpression(node) && node.name) return { name: node.name.text, kind: 'function' };
     return { name: undefined, kind: 'function' };
   };
 
-  /** A function is a symbol when it has a name, and opens its scope either way. */
+  /**
+   * A function is a symbol when it has a name, and opens its scope either
+   * way. One without a name is measured all the same, and is a symbol when
+   * it is complex: an inline route or tool handler is where complexity
+   * gathers, and a function nobody named is still one somebody has to change.
+   * (Every function without a name as a symbol would be most of the symbols
+   * of a repository, nearly all of them one-line callbacks nothing reads.)
+   */
   const enterFunction = (node: ts.SignatureDeclaration, qualifier: string): void => {
     const { name, kind } = functionName(node);
     const q = name ? (qualifier ? `${qualifier}.${name}` : name) : `${scope().name}.<anonymous@${loc(node).line}>`;
     if (name) pushSymbol(node, kind, name, q, node.parameters.length);
+    else if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      const l = loc(node);
+      const complexity = complexityOf(node);
+      if (isComplexFunction({ kind: 'function', complexity, lineCount: (l.endLine ?? l.line) - l.line + 1 })) {
+        pushSymbol(node, 'function', `${describeAnonymous(node)} at line ${l.line}`, q, node.parameters.length, complexity);
+      }
+    }
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
     scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
@@ -922,9 +968,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const fetchCall = (call: ts.CallExpression): void => {
     const url = call.arguments[0];
     const opts = call.arguments[1];
-    let timeout: Presence = 'absent';
-    if (opts && !ts.isObjectLiteralExpression(opts)) timeout = 'unknown';
-    else if (opts && (objectProps(opts).has('signal') || hasSpread(opts))) timeout = objectProps(opts).has('signal') ? 'present' : 'unknown';
+    const timeout = optionPresence(opts, ['signal']);
     const target = stringValue(url) ?? (url && ts.isTemplateExpression(url) ? url.head.text : undefined);
     out.outbound.push({
       id: stableId('outbound', path, call.getStart(sf)), api: 'fetch', ...(target ? { target } : {}), timeout,
@@ -936,7 +980,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const axiosCall = (call: ts.CallExpression, text: string): void => {
     const first = call.arguments[0];
     const cfg = text === 'axios' ? first : call.arguments[text.endsWith('get') || text.endsWith('delete') || text.endsWith('head') ? 1 : 2];
-    const timeout: Presence = cfg ? (objectProps(cfg).has('timeout') || objectProps(cfg).has('signal') ? 'present' : ts.isObjectLiteralExpression(cfg) ? 'absent' : 'unknown') : 'absent';
+    const timeout = optionPresence(cfg, ['timeout', 'signal']);
     const target = text === 'axios' ? stringValue(objectProps(first).get('url')) : stringValue(first);
     out.outbound.push({
       id: stableId('outbound', path, call.getStart(sf)), api: 'axios', ...(target ? { target } : {}), timeout,
@@ -1052,8 +1096,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const opts = node.arguments?.[0];
     const props = objectProps(opts);
     const retries = props.get('maxRetries');
-    const timeout: Presence = props.has('timeout') || props.has('httpOptions') ? 'present'
-      : opts && (!ts.isObjectLiteralExpression(opts) || hasSpread(opts)) ? 'unknown' : 'absent';
+    const timeout = optionPresence(opts, ['timeout', 'httpOptions']);
     const binding = boundTo(node);
     const fact: LlmClientFact = {
       id: stableId('llm_client', path, node.getStart(sf)), provider, timeout, loc: loc(node),

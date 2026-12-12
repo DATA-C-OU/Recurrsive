@@ -161,6 +161,42 @@ async function saveExport(record: ExportRecord, content: string): Promise<void> 
 // Route registration
 // ---------------------------------------------------------------------------
 
+/** Why an export cannot be made as asked, as the 400 that says so, or null when it can. */
+function exportRefusal(format: ExportFormat | undefined, scope: ExportScope | undefined, filters: ExportRequest['filters']): Record<string, unknown> | null {
+  if (!format || !VALID_FORMATS.includes(format)) {
+    return { error: 'Invalid format', message: `Format must be one of: ${VALID_FORMATS.join(', ')}`, valid_formats: VALID_FORMATS };
+  }
+  if (!scope || !VALID_SCOPES.includes(scope)) {
+    return { error: 'Invalid scope', message: `Scope must be one of: ${VALID_SCOPES.join(', ')}`, valid_scopes: VALID_SCOPES };
+  }
+  if (format === 'sarif' && scope !== 'opportunities' && scope !== 'all') {
+    return { error: 'Invalid scope', message: 'SARIF holds opportunities (one result per location). Use scope "opportunities", or another format for findings or health.' };
+  }
+  const filtered = !!filters && Object.values(filters).some((v) => v !== undefined && v !== '');
+  if (REPORT_EXPORTS.has(format) && filtered) {
+    return { error: 'Invalid filters', message: 'A Markdown or SARIF export is the report of the whole analysis (its health index is computed from every finding). Filters apply to the json and csv data exports.' };
+  }
+  return null;
+}
+
+/** How many records a report export holds: the open opportunities for SARIF; the parts asked for otherwise. */
+function reportCount(report: ReturnType<typeof buildReport>, format: ExportFormat, scope: ExportScope): number {
+  if (format === 'sarif') return report.opportunities.open.length;
+  const has = (part: ExportScope): boolean => scope === 'all' || scope === part;
+  return (has('findings') ? report.findings.total : 0) + (has('opportunities') ? report.opportunities.open.length : 0) + (has('health') ? 1 : 0);
+}
+
+/** The file an export holds and how many records are in it, or null when the project has no analysis. */
+async function exportOf(state: ServerState, format: ExportFormat, scope: ExportScope, filters: Filters): Promise<{ content: string; count: number; data: NonNullable<ReturnType<typeof exportData>> } | null> {
+  const data = exportData(state, filters);
+  if (!data) return null;
+  if (!REPORT_EXPORTS.has(format)) return { content: renderData(data, format === 'json' ? 'json' : 'csv', scope), count: recordCount(data, scope), data };
+  const input = await reportInputOf(state);
+  if (!input) return null;
+  const content = generateReport(input, format === 'sarif' ? 'sarif' : 'markdown', format === 'sarif' ? {} : { sections: sectionsOf(scope) });
+  return { content, count: reportCount(buildReport(input), format, scope), data };
+}
+
 /**
  * Register export routes.
  *
@@ -192,54 +228,11 @@ export async function registerExportRoutes(app: FastifyInstance): Promise<void> 
     async (request, reply) => {
       const state = await projectState(request);
       const { format, scope, filters } = request.body ?? ({} as ExportRequest);
-
-      if (!format || !VALID_FORMATS.includes(format)) {
-        return reply.status(400).send({
-          error: 'Invalid format',
-          message: `Format must be one of: ${VALID_FORMATS.join(', ')}`,
-          valid_formats: VALID_FORMATS,
-        });
-      }
-
-      if (!scope || !VALID_SCOPES.includes(scope)) {
-        return reply.status(400).send({
-          error: 'Invalid scope',
-          message: `Scope must be one of: ${VALID_SCOPES.join(', ')}`,
-          valid_scopes: VALID_SCOPES,
-        });
-      }
-
-      if (format === 'sarif' && scope !== 'opportunities' && scope !== 'all') {
-        return reply.status(400).send({
-          error: 'Invalid scope',
-          message: 'SARIF holds opportunities (one result per location). Use scope "opportunities", or another format for findings or health.',
-        });
-      }
-
-      const filtered = !!filters && Object.values(filters).some((v) => v !== undefined && v !== '');
-      if (REPORT_EXPORTS.has(format) && filtered) {
-        return reply.status(400).send({
-          error: 'Invalid filters',
-          message: 'A Markdown or SARIF export is the report of the whole analysis (its health index is computed from every finding). Filters apply to the json and csv data exports.',
-        });
-      }
-
-      const data = exportData(state, filters ?? {});
-      if (!data) return sendNoAnalysis(reply);
-      let content: string;
-      let count: number;
-      if (REPORT_EXPORTS.has(format)) {
-        const input = await reportInputOf(state);
-        if (!input) return sendNoAnalysis(reply);
-        content = generateReport(input, format === 'sarif' ? 'sarif' : 'markdown', format === 'sarif' ? {} : { sections: sectionsOf(scope) });
-        const report = buildReport(input);
-        // What the file holds: the open opportunities for SARIF; the parts asked for otherwise
-        count = format === 'sarif' ? report.opportunities.open.length
-          : (scope === 'all' || scope === 'findings' ? report.findings.total : 0) + (scope === 'all' || scope === 'opportunities' ? report.opportunities.open.length : 0) + (scope === 'all' || scope === 'health' ? 1 : 0);
-      } else {
-        content = renderData(data, format === 'json' ? 'json' : 'csv', scope);
-        count = recordCount(data, scope);
-      }
+      const refusal = exportRefusal(format, scope, filters);
+      if (refusal) return reply.status(400).send(refusal);
+      const exported = await exportOf(state, format, scope, filters ?? {});
+      if (!exported) return sendNoAnalysis(reply);
+      const { content, count, data } = exported;
       const exportId = `exp_${generateId().slice(0, 8)}`;
       const record: ExportRecord = {
         export_id: exportId,

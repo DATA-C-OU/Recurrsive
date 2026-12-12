@@ -73,10 +73,10 @@ Shown, by something that ran:
   were true, for 13 of the 49 rules, and 22 more were debatable
   (`node scripts/precision.mjs`, `evaluation/precision/results.json`). For
   the other 36 the precision a finding shows is the rule author's estimate.
-  What it misses is not measured: of 8 known misses in that corpus, 4 are still missed.
-- **It is fast and gives the same answer for the same commit.** 0.8 to 13.7 s
-  for 320 to 3,436 files, on four repositories (11 December 2026).
-- **It condenses.** On those four, 20 to 496 findings became 3 to 20
+  What it misses is not measured: of 8 known misses in that corpus, 3 are still missed.
+- **It is fast and gives the same answer for the same commit.** 0.8 to 9.7 s
+  for 320 to 3,436 files, on four repositories (12 December 2026).
+- **It condenses.** On those four, 23 to 539 findings became 3 to 20
   opportunities.
 - **The loop closes, on its makers' code.** Opportunities accepted on this
   repository were fixed and validated by the next analysis, in production;

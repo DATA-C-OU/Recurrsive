@@ -19,6 +19,8 @@ export interface FakeResponse {
   status?: number;
   body?: unknown;
   contentType?: string;
+  /** Take the request and never answer it: `headers` sends the status line and headers first, then nothing. */
+  stall?: 'at once' | 'after headers';
 }
 
 export type RouteHandler = (req: RecordedRequest) => FakeResponse;
@@ -58,6 +60,13 @@ export async function startFakeApi(): Promise<FakeApi> {
         ? handler(recorded)
         : { status: 404, body: { error: 'Not Found', message: 'The requested endpoint does not exist', statusCode: 404 } };
       const status = response.status ?? 200;
+      if (response.stall) {
+        if (response.stall === 'after headers') {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.flushHeaders();
+        }
+        return;
+      }
       if (status === 204 || response.body === undefined) {
         res.writeHead(status);
         res.end();
@@ -79,7 +88,11 @@ export async function startFakeApi(): Promise<FakeApi> {
     on(route, response) {
       routes.set(route, typeof response === 'function' ? response : () => response);
     },
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      // A stalled request holds its connection open: closing waits for none of them
+      server.closeAllConnections();
+    }),
   };
 }
 

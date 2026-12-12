@@ -15,6 +15,7 @@ import {
   apiDelete,
   ApiError,
   ApiConnectionError,
+  REQUEST_TIMEOUT_MS,
   describeApiError,
   resolveAuth,
   resolveServerUrl,
@@ -115,6 +116,26 @@ describe('errors', () => {
     const err = await apiGet('/api/v1/projects').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiConnectionError);
     expect(describeApiError(err)).toContain(process.env['RECURRSIVE_API_URL']);
+  });
+
+  it('gives up on a server that takes the request and never answers, and says how long it waited', async () => {
+    api.on('GET /api/v1/projects', { stall: 'at once' });
+    const started = Date.now();
+    const err = await apiGet('/api/v1/projects', { timeoutMs: 200 }).catch((e: unknown) => e);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(err).toBeInstanceOf(ApiConnectionError);
+    expect(describeApiError(err)).toBe(`Could not reach the Recurrsive server at ${api.url}: no complete answer within 0.2 seconds. It is reachable but slow, or busy; try again.`);
+  });
+
+  it('gives up on a server that sends its headers and then stalls: the wait covers the whole answer', async () => {
+    api.on('GET /api/v1/projects', { stall: 'after headers' });
+    const err = await apiGet('/api/v1/projects', { timeoutMs: 200 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiConnectionError);
+    expect(describeApiError(err)).toContain('no complete answer within 0.2 seconds');
+  });
+
+  it('waits thirty seconds unless told otherwise, as the MCP client does', () => {
+    expect(REQUEST_TIMEOUT_MS).toBe(30_000);
   });
 });
 

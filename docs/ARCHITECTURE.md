@@ -114,6 +114,31 @@ is `generated`, whatever its name.
 Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
 languages: each break in the flow adds one plus its nesting, else and else-if
 one, a run of one boolean operator one, a chained ternary reads as else-if.
+Each function is measured on its own, whether or not it has a name: a nested
+function is not charged to the one around it. A function without a name (an
+inline route handler, a tool's callback, a function another one returns) is
+measured like any other and is kept as a symbol when it is complex by the
+rule's definition (`isComplexFunction` in core, the one place that says what
+complex means), named for what it is handed to: "callback of
+app.post('/orders') at line 12", "action callback of
+program.command('analyze') at line 76". Every function without a name as a
+symbol would be most of the symbols of a repository (two and a half times
+the named ones here), nearly all of them one-line callbacks nothing reads. A
+function expression handed to a call under its own name (`memo(function
+Row() {…})`) is known by that name.
+
+The options of a call are read one way, by every rule that asks whether one
+is set (a timeout or an abort signal on a request, a limit on a model's
+answer, a schema on a route): from the object literal the call is given
+(`extract/ts-options.ts`; keyword arguments in Python). An option written as
+nothing (`undefined`, `null`, `void 0`, `None`) is not set. What a spread
+adds is read when it is written where it stands (`...{ a }`, `...(c ? { a }
+: {})`, `...(c && { a })`); a spread of anything read elsewhere makes the
+options unreadable there, and a rule that reports absence then says nothing.
+An option only one branch sets is set partly: for a presence that is
+`unknown`, for a model call's limit the fact says `partial` (also when the
+value itself is a condition with nothing on one side, unless the condition
+only asks whether the value was given).
 
 A rule that asks what code does reads the code. What a string, a template, a
 regular expression, a JSX text or a comment says is not a call, a read or a
