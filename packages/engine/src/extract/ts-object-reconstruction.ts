@@ -162,14 +162,17 @@ function inferExpressionType(
   if (ts.isIdentifier(node)) {
     if (seen.has(node.text)) return undefined;
     const candidates = variables.get(node.text);
-    if (!candidates || candidates.length !== 1) return undefined;
-    const declaration = candidates[0]!;
-    const annotated = typeReference(declaration.type);
-    if (annotated) return annotated;
-    if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
-      return inferExpressionType(declaration.initializer, variables, returns, new Set(seen).add(node.text));
-    }
-    return undefined;
+    if (!candidates?.length) return undefined;
+    const inferred = candidates.map((declaration) => {
+      const annotated = typeReference(declaration.type);
+      if (annotated) return annotated;
+      if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
+        return inferExpressionType(declaration.initializer, variables, returns, new Set(seen).add(node.text));
+      }
+      return undefined;
+    });
+    const first = inferred[0];
+    return first && inferred.every((item) => item?.name === first.name && item.array === first.array) ? first : undefined;
   }
 
   if (ts.isNewExpression(node)) {
