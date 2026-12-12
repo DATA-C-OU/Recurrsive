@@ -119,7 +119,7 @@ show replaces this list.
 
 ## Open source
 
-**Everything in this repository is and stays Apache-2.0**: the engine, the 50
+**Everything in this repository is and stays Apache-2.0**: the engine, the 51
 rules, the CLI, the GitHub Action, the MCP server, the API server and the
 dashboard, including SAML SSO, roles, API keys, the audit trail, scheduled
 reports, webhooks, private repositories and production metrics.
