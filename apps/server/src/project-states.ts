@@ -25,6 +25,7 @@ import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
+import { forgetProject } from './connections/issues.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -287,6 +288,7 @@ export class ProjectStates {
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
     await deleteProductionSource(record.id);
+    await forgetProject(record.id);
     // Exports and scheduled reports of it hold its findings: they go with it
     for (const [id, exported] of await store.entries<{ project?: { id: string | null } }>('exports')) {
       if (exported.project?.id !== record.id) continue;

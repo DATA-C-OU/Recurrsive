@@ -2,8 +2,9 @@
  * @module Data changed
  *
  * The one signal between the event stream and what is on screen: the server
- * said an analysis started, finished or failed, or a decision was made, so
- * what a page read about analyses and opportunities may be out of date.
+ * said an analysis started, finished or failed, a decision was made, or an
+ * opportunity's issue changed, so what a page read about analyses and
+ * opportunities may be out of date.
  * `useLiveApi` reads again when it fires.
  */
 

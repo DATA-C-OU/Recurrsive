@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 export interface GitServer {
   /** host:port */
   host: string;
-  /** https://host:port/app.git */
+  /** https://host:port/app.git (or the path asked for, `org/app.git`) */
   url: string;
   /** Commit new content to a branch of the served repository (main by default; a new branch starts from main). */
   commit(files: Record<string, string>, message: string, branch?: string): Promise<void>;
@@ -23,7 +23,7 @@ export interface GitServer {
 
 const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
-export async function startGitServer(files: Record<string, string>, auth?: { username: string; token: string }): Promise<GitServer> {
+export async function startGitServer(files: Record<string, string>, auth?: { username: string; token: string }, path = 'app.git'): Promise<GitServer> {
   const dir = await mkdtemp(join(tmpdir(), 'recurrsive-git-'));
   const work = join(dir, 'work');
   const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, ...IDENTITY } });
@@ -38,8 +38,8 @@ export async function startGitServer(files: Record<string, string>, auth?: { use
   git(['init', '-q', '-b', 'main'], work);
   git(['add', '.'], work);
   git(['commit', '-q', '-m', 'init'], work);
-  git(['clone', '-q', '--bare', work, join(dir, 'repos', 'app.git')], dir);
-  git(['remote', 'add', 'origin', join(dir, 'repos', 'app.git')], work);
+  git(['clone', '-q', '--bare', work, join(dir, 'repos', path)], dir);
+  git(['remote', 'add', 'origin', join(dir, 'repos', path)], work);
 
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
     '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'pipe' });
@@ -80,7 +80,7 @@ export async function startGitServer(files: Record<string, string>, auth?: { use
 
   return {
     host,
-    url: `https://${host}/app.git`,
+    url: `https://${host}/${path}`,
     async commit(content, message, branch = 'main') {
       if (branch !== 'main') git(['checkout', '-q', '-B', branch, 'main'], work);
       await write(content);

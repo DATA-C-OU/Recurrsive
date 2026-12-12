@@ -27,7 +27,7 @@
  * failed request; 1 otherwise; 2 when the sweep itself could not run.
  */
 
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,8 +54,21 @@ mkdirSync(join(OUT, 'shots'), { recursive: true });
 const SIGNED_OUT = ['/login', '/invite/not-a-valid-invitation'];
 /** A failed request a page makes on purpose, and handles: the invitation it is shown is not valid. */
 const EXPECTED = [/^4\d\d (GET|POST) \/api\/(auth\/|v1\/)?invites?\/not-a-valid-invitation/];
-const WORKSPACE = ['/', '/projects', '/rules', '/settings', '/account', '/users', '/audit', '/notifications', '/webhooks', '/scheduling', '/sso', '/batch'];
-const PROJECT = ['', '/opportunities', '/findings', '/health', '/history', '/production', '/reports', '/settings', '/system-map'];
+/**
+ * The dashboard's pages, read from its one definition of them
+ * (apps/dashboard/src/lib/navigation.ts), so a page added there is swept
+ * without anyone remembering to list it here.
+ */
+function navigationPages(block) {
+  const source = readFileSync(new URL('../apps/dashboard/src/lib/navigation.ts', import.meta.url), 'utf8');
+  const start = source.indexOf(`export const ${block}`);
+  const pages = start < 0 ? [] : [...source.slice(start, source.indexOf('];', start)).matchAll(/href: '([^']*)'/g)].map((m) => m[1]);
+  if (pages.length === 0) throw new Error(`No pages found in ${block} (apps/dashboard/src/lib/navigation.ts)`);
+  return pages;
+}
+/** The workspace's pages, and those reached from them rather than from the navigation. */
+const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/batch'])];
+const PROJECT = navigationPages('PROJECT_NAV');
 /** The detail pages a project's lists link to: the first of each is visited. */
 const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map', /\/system-map\/[^/?#]+$/]];
 

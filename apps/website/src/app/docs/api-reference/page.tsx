@@ -60,6 +60,7 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
             [<code key="h">GET /api/v1/reports/:format</code>, 'Report of the project’s latest analysis: markdown, html, json or sarif'],
             [<code key="j">POST /api/v1/hooks/github</code>, <>GitHub push deliveries, verified by <code>X-Hub-Signature-256</code> with the secret an admin generates (<code>POST /api/v1/push-hook/secret</code>); a push to the branch a project tracks (its own, or the repository&apos;s default) re-analyses it</>],
             [<code key="i">PUT /api/v1/git-credentials/:host</code>, <>Admin: store a read-only token <code>{'{ token, username? }'}</code> for cloning private repositories from that host; GET lists hosts (never tokens), DELETE removes</>],
+            [<code key="m">PUT /api/v1/connections/issues/projects/:project</code>, <>Admin: work a project&apos;s opportunities in its repository&apos;s GitHub issues <code>{'{ enabled }'}</code>: accepted opens the issue, a verified fix closes it with the evidence, a regression reopens it, a rejection closes it as not planned; a security or privacy finding is never opened on a public repository. The host&apos;s token: <code>PUT /api/v1/connections/issues/hosts/:host</code>; GET /api/v1/connections/issues lists hosts (never tokens) and projects</>],
             [<code key="k">PUT /api/v1/production/source</code>, <>Admin: connect the project&apos;s Prometheus metrics <code>{'{ url, token? }'}</code> (token sent as a bearer, stored encrypted, never returned) and read them at once; every analysis reads them first. DELETE removes</>],
             [<code key="l">GET /api/v1/production</code>, 'The latest read of the project’s production metrics: series, firing alerts, the AI spend measured over 24 h, or why the read failed; POST /api/v1/production/read reads now'],
           ]}
@@ -77,7 +78,7 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
       <Section title="Real-time events">
         <p>
           A WebSocket at <code>/ws</code> streams <code>analysis:started</code>, <code>analysis:progress</code>,{' '}
-          <code>analysis:finding</code>, <code>analysis:complete</code>, <code>analysis:error</code> and <code>opportunity:updated</code>, each
+          <code>analysis:finding</code>, <code>analysis:complete</code>, <code>analysis:error</code>, <code>opportunity:updated</code> and <code>opportunity:issue</code>, each
           with the project it is about. Open it with a one-time ticket: <code>POST /api/v1/auth/ws-ticket</code> (signed in, or with an API
           key) answers <code>{'{ ticket, expires_in }'}</code>, and <code>/ws?ticket=…</code> accepts it once within 30 seconds. No session
           token or API key goes in the address. The stream is one-way, and it closes with code 4001 when the session or key it was opened

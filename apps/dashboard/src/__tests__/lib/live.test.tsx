@@ -196,7 +196,7 @@ describe('the connection', () => {
 });
 
 describe('what the pages do with it', () => {
-  it.each(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated'])('%s makes what is shown of analyses and opportunities read again; a form\'s source is left alone', async (type) => {
+  it.each(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated', 'opportunity:issue'])('%s makes what is shown of analyses and opportunities read again; a form\'s source is left alone', async (type) => {
     render(<Page />);
     await pass(0);
     Socket.opened[0]!.says('connected');

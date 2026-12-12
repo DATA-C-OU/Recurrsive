@@ -12,6 +12,7 @@ import {
   Bell,
   BookCheck,
   Calendar,
+  CircleDot,
   Clock,
   FileText,
   FolderGit2,
@@ -63,6 +64,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     key: 'integrations',
     label: 'Integrations',
     items: [
+      { href: '/issue-tracking', label: 'Issue tracking', icon: CircleDot, minRole: 'admin', keywords: ['github', 'issues', 'tracker', 'connections'] },
       { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['events'] },
       { href: '/notifications', label: 'Notifications', icon: Bell, keywords: ['slack'] },
     ],

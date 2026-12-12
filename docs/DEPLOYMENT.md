@@ -354,6 +354,14 @@ What holds state, and what a restore needs:
   logs), and never returned. Redirects are not followed, so the token reaches
   only that host. Changing the key makes stored tokens unreadable: save them
   again. URLs with embedded credentials are refused.
+- Issue tracking: an admin stores a token per GitHub host
+  (Integrations → Issue tracking) with Issues: read and write on the tracked
+  repositories; it is a different token from the read-only clone token, and
+  issues and comments appear as its owner. It is encrypted with
+  `SECRETS_ENCRYPTION_KEY` like the clone tokens, sent only to that host's API
+  through the outbound guard (public addresses only, no redirects), and never
+  returned or logged. An issue links to its opportunity in the dashboard
+  (`DASHBOARD_URL`, or the one origin `CORS_ORIGIN` lists).
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for the model's reasoning (explanations

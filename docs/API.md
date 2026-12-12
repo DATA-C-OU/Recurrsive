@@ -266,6 +266,37 @@ Private repositories: `PUT /api/v1/git-credentials/:host` with
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
 names and dates, never tokens; `DELETE` removes one.
 
+Issue tracking (admins): a project's opportunities worked in its
+repository's own issues, on GitHub or GitHub Enterprise.
+`PUT /api/v1/connections/issues/hosts/:host` with `{ token, api_url? }` stores
+an encrypted token for that host (Issues: read and write on the tracked
+repositories; `api_url` only for an Enterprise API not at
+`https://<host>/api/v3`); `DELETE` removes it.
+`PUT /api/v1/connections/issues/projects/:project` with `{ enabled }` turns a
+project on or off. Turning it on first reads the repository (its visibility)
+and its issues with the token (a refusal is a `502` naming what the token
+lacks, no token a `409`),
+then brings the tracker to the record and answers how many issues it
+`changed`, or the `error` that stopped it. From then on one rule keeps each
+issue to its opportunity: accepted or in progress, the issue is opened (once)
+or reopened; rejected or archived, it is closed as not planned with the
+decision's reason; an analysis that records progress comments with the counts,
+one that verifies the fix comments with the evidence and closes it as
+completed, a regression comments and reopens it. A security or privacy
+opportunity is never opened as an issue on a public repository, where anyone
+could read it before the fix: the visibility is read again at the moment such
+an issue would be opened, and the opportunity is counted as `withheld`. A call
+that fails is kept on
+the project (`last_error`) until one works, and never blocks the decision or
+the analysis behind it. `GET /api/v1/connections/issues` lists the hosts
+(never a token) and every project: its `repository` (`owner/name`, or `null`
+when it is not on a GitHub host), whether it is `tracked`, `public` (as last
+read; `null` before tracking was ever turned on), `last_error`, `to_open` and
+`to_close` (what turning it on would do now), `withheld`, and its open and
+closed issues. `GET /api/v1/opportunities/:id` gives the opportunity's
+`issue` (`number`, `url`, `state`, `updated_at`), and the event
+`opportunity:issue` tells open pages it changed.
+
 Production metrics (runtime evidence), per `?project=`:
 `PUT /api/v1/production/source` with `{ url, token? }` (admin) connects the
 endpoint where the project's deployment exposes Prometheus metrics and reads it
@@ -352,8 +383,9 @@ the model read and wrote for explanations and brief together (`input_tokens`,
 error? }`. A failed step never fails the analysis.
 
 Real-time events: a WebSocket at `/ws` streams `analysis:started`,
-`analysis:progress`, `analysis:finding`, `analysis:complete`, `analysis:error`
-and `opportunity:updated`, each as `{ type, timestamp, data, project: { id,
+`analysis:progress`, `analysis:finding`, `analysis:complete`, `analysis:error`,
+`opportunity:updated` and `opportunity:issue` (an opportunity's issue was
+opened, closed or reopened), each as `{ type, timestamp, data, project: { id,
 name } }`. The first message is `{ type: "connected" }`. The stream is one-way:
 what a client sends is not read.
 

@@ -57,6 +57,8 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/api-keys',
   '/api/v1/sso',
   '/api/v1/git-credentials',
+  // A token that acts on the team's issue tracker, and which projects it acts for
+  '/api/v1/connections',
   '/api/v1/push-hook',
   '/api/v1/audit',
   // A webhook's address often carries a token (Slack, Teams, Zapier): reading registrations is an admin's too
