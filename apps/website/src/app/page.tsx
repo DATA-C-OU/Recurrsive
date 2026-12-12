@@ -146,7 +146,7 @@ export default function HomePage() {
               Open source · Apache-2.0 · runs on your servers
             </span>
             <h1 className="animate-fade-in stagger-1" style={{ marginBottom: 'var(--space-lg)' }}>
-              Know what to fix next, <span className="text-gradient">and check that it got fixed</span>
+              Know what to fix next, <span className="text-gradient">and check what the next analysis detects</span>
             </h1>
             <p
               className="animate-fade-in stagger-2"
