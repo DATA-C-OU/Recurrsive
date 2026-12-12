@@ -1,3 +1,51 @@
+/** A refusal of a change: the status and what is said with it. */
+interface Refusal { status: number; body: Record<string, unknown> }
+
+/**
+ * Whether a change gives an analysed project another address. Its repository
+ * cannot be exchanged for another one, but its address can change: a
+ * repository that was renamed or transferred is the same repository (which
+ * `projects.sameRepository` decides, once the address is known usable).
+ */
+function movesRepository(project: ProjectRecord, body: Partial<Project>): boolean {
+  return body.repository !== undefined && body.repository !== project.repository && Boolean(project.lastAnalysis);
+}
+
+/** Why a project cannot be changed as asked, from the request alone, or null when nothing in it is refused. */
+function changeRefusal(project: ProjectRecord, body: Partial<Project>, role: string | undefined): Refusal | null {
+  const branchChanged = body.branch !== undefined && (body.branch || null) !== (project.branch ?? null);
+  if (branchChanged && project.lastAnalysis) {
+    return { status: 409, body: { error: 'Conflict', message: 'This project has analyses of its branch; add the other branch as a new project instead.', code: 'REPOSITORY_ANALYSED' } };
+  }
+  if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
+    return { status: 400, body: { error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` } };
+  }
+  if (movesRepository(project, body) && role !== 'admin') {
+    return { status: 403, body: { error: 'Forbidden', message: 'Only an admin changes where an analysed project\'s repository is read from.' } };
+  }
+  if (body.repository === undefined) return null;
+  if (hasEmbeddedCredentials(body.repository)) {
+    return { status: 400, body: { error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' } };
+  }
+  const unusable = repositoryProblem(body.repository);
+  return unusable ? { status: 400, body: { error: 'Bad Request', message: `"repository" ${unusable}.` } } : null;
+}
+
+/** The refusal when another project already is what this one would become (its repository and branch, or its slug), or null. */
+async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<Refusal | null> {
+  const others = (await store.all<ProjectRecord>('projects')).filter((p) => p.id !== project.id);
+  const repository = body.repository ?? project.repository;
+  const branch = body.branch !== undefined ? body.branch || null : project.branch ?? null;
+  const same = others.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch ?? undefined));
+  if (same) {
+    return { status: 409, body: { error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } } };
+  }
+  if (body.slug !== undefined && slugify(body.slug) !== project.slug && others.some((p) => p.slug === slugify(body.slug!))) {
+    return { status: 409, body: { error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' } };
+  }
+  return null;
+}
+
 /**
  * @module @recurrsive/server/routes/projects
  *
@@ -208,35 +256,12 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
 
       const body = request.body as Partial<Project>;
-      const branchChanged = body.branch !== undefined && (body.branch || null) !== (project.branch ?? null);
-      if (branchChanged && project.lastAnalysis) {
-        return reply.status(409).send({ error: 'Conflict', message: 'This project has analyses of its branch; add the other branch as a new project instead.', code: 'REPOSITORY_ANALYSED' });
-      }
-      if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
-        return reply.status(400).send({ error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` });
-      }
-      // An analysed project's repository cannot be exchanged for another one, but its address can change:
-      // a repository that was renamed or transferred is the same repository (decided below, once the address is known usable)
-      const moves = body.repository !== undefined && body.repository !== project.repository && Boolean(project.lastAnalysis);
-      if (moves && (request as typeof request & { user?: { role?: string } }).user?.role !== 'admin') {
-        return reply.status(403).send({ error: 'Forbidden', message: 'Only an admin changes where an analysed project\'s repository is read from.' });
-      }
-      if (body.repository !== undefined && hasEmbeddedCredentials(body.repository)) {
-        return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
-      }
-      const unusable = body.repository !== undefined ? repositoryProblem(body.repository) : null;
-      if (unusable) return reply.status(400).send({ error: 'Bad Request', message: `"repository" ${unusable}.` });
-      const others = (await store.all<ProjectRecord>('projects')).filter((p) => p.id !== project.id);
+      const role = (request as typeof request & { user?: { role?: string } }).user?.role;
+      const refusal = changeRefusal(project, body, role) ?? (await takenBy(project, body));
+      if (refusal) return reply.status(refusal.status).send(refusal.body);
       const repository = body.repository ?? project.repository;
       const branch = body.branch !== undefined ? body.branch || null : project.branch ?? null;
-      const same = others.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch ?? undefined));
-      if (same) {
-        return reply.status(409).send({ error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
-      }
-      if (body.slug !== undefined && slugify(body.slug) !== project.slug
-        && others.some((p) => p.slug === slugify(body.slug!))) {
-        return reply.status(409).send({ error: 'Conflict', message: `The slug "${slugify(body.slug)}" is taken.`, code: 'SLUG_TAKEN' });
-      }
+      const moves = movesRepository(project, body);
       if (moves && !(await projects.sameRepository(project, repository))) {
         return reply.status(409).send({
           error: 'Conflict',

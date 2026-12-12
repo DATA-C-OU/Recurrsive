@@ -76,229 +76,120 @@ export function registerGraphCommand(program: Command): void {
     .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
     .option('--neighbors <id>', 'Show neighbors of an entity')
     .option('--depth <n>', 'Neighbor traversal depth', parseInt)
-    .action(
-      async (opts: {
-        stats?: boolean;
-        type?: string;
-        search?: string;
-        neighbors?: string;
-        depth?: number;
-      }) => {
-        let client: ExtendedGraphClient | null = null;
-
-        try {
-          const result = await getGraphClient();
-          client = result.client;
-          if (!client) {
-            error('No knowledge graph found. Run `recurrsive analyze` first.');
-            process.exitCode = 1;
-            return;
-          }
-
-          // Default to --stats if no options given
-          if (!opts.type && !opts.search && !opts.neighbors) {
-            opts.stats = true;
-          }
-
-          // ── Stats ──────────────────────────────────────────────
-          if (opts.stats) {
-            const stats: GraphStats = await client.getStats();
-
-            header('Knowledge Graph Statistics');
-
-            console.log(
-              `  ${bold('Total entities:')}       ${cyan(bold(String(stats.totalEntities)))}`,
-            );
-            console.log(
-              `  ${bold('Total relationships:')}  ${cyan(bold(String(stats.totalRelationships)))}`,
-            );
-            console.log('');
-
-            // Entity counts by type
-            if (Object.keys(stats.entityCountsByType).length > 0) {
-              console.log(bold('  Entities by type:'));
-              console.log('');
-
-              const entityRows = Object.entries(stats.entityCountsByType)
-                .sort((a, b) => b[1] - a[1])
-                .map(([type, count]) => [
-                  type,
-                  String(count),
-                  progressBar(count, stats.totalEntities, 15),
-                ]);
-
-              console.log(table(['Type', 'Count', 'Distribution'], entityRows));
-              console.log('');
-            }
-
-            // Relationship counts by type
-            if (Object.keys(stats.relationshipCountsByType).length > 0) {
-              console.log(bold('  Relationships by type:'));
-              console.log('');
-
-              const relRows = Object.entries(stats.relationshipCountsByType)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 15)
-                .map(([type, count]) => [type, String(count)]);
-
-              console.log(table(['Type', 'Count'], relRows));
-
-              const shown = relRows.length;
-              const total = Object.keys(stats.relationshipCountsByType).length;
-              if (shown < total) {
-                console.log(
-                  dim(`  ... and ${total - shown} more relationship types`),
-                );
-              }
-              console.log('');
-            }
-          }
-
-          // ── List by type ───────────────────────────────────────
-          if (opts.type) {
-            const entityType = opts.type as EntityType;
-
-            header(`Entities: ${entityType}`);
-
-            const entities = await client.getEntities(entityType);
-
-            if (entities.length === 0) {
-              info(`No entities of type "${entityType}" found.`);
-            } else {
-              const rows = entities.slice(0, 50).map((e) => [
-                e.name,
-                e.qualified_name.slice(0, 60) +
-                  (e.qualified_name.length > 60 ? '…' : ''),
-                e.source,
-                e.id.slice(0, 8),
-              ]);
-
-              console.log(
-                table(['Name', 'Qualified Name', 'Source', 'ID'], rows),
-              );
-
-              if (entities.length > 50) {
-                console.log(
-                  dim(`\n  Showing 50 of ${entities.length} entities.`),
-                );
-              }
-              console.log('');
-            }
-          }
-
-          // ── Search ─────────────────────────────────────────────
-          if (opts.search) {
-            const pattern = opts.search;
-
-            header(`Search: "${pattern}"`);
-
-            // The graph's own search, as `recurrsive search` and every other surface: one more than is shown, to say when there are more
-            const found = await client.searchEntities(pattern, { limit: SEARCH_SHOWN + 1 });
-
-            if (found.length === 0) {
-              info(`No entities matching "${pattern}" found.`);
-            } else {
-              const rows = found.slice(0, SEARCH_SHOWN).map((m) => [
-                m.name,
-                m.type,
-                m.qualified_name.slice(0, 50) +
-                  (m.qualified_name.length > 50 ? '…' : ''),
-                m.id.slice(0, 8),
-              ]);
-
-              console.log(
-                found.length > SEARCH_SHOWN
-                  ? `  The closest ${bold(String(SEARCH_SHOWN))} of more matches:\n`
-                  : `  Found ${bold(plural(found.length, 'match', 'matches'))}:\n`,
-              );
-              console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], rows));
-
-              if (found.length > SEARCH_SHOWN) {
-                console.log(
-                  dim(`\n  More entities match. Narrow the search, or list more: recurrsive search "${pattern}" --limit <n>`),
-                );
-              }
-              console.log('');
-            }
-          }
-
-          // ── Neighbors ──────────────────────────────────────────
-          if (opts.neighbors) {
-            const depth = opts.depth ?? 1;
-            const resolved = await resolveEntityId(client, opts.neighbors);
-            const entity = resolved && resolved !== 'ambiguous' ? await client.getEntity(resolved) : null;
-            const entityId = entity?.id ?? opts.neighbors;
-            if (!entity) {
-              error(resolved === 'ambiguous'
-                ? `ID prefix "${opts.neighbors}" matches several entities; use more characters.`
-                : `Entity not found: ${opts.neighbors}`);
-              info('Find IDs with --search or --type.');
-              process.exitCode = 1;
-            } else {
-              header(`Neighbors of: ${entity.name} (depth ${depth})`);
-
-              console.log(
-                `  ${bold('Entity:')}  ${cyan(entity.name)} (${entity.type})`,
-              );
-              console.log(`  ${bold('ID:')}      ${dim(entity.id)}`);
-              console.log('');
-
-              const subgraph = await client.getNeighbors(entityId, depth);
-
-              if (subgraph.entities.length === 0) {
-                info('No neighbors found.');
-              } else {
-                // Show connected entities
-                const entityRows = subgraph.entities
-                  .filter((e) => e.id !== entityId)
-                  .map((e) => [
-                    e.name,
-                    e.type,
-                    e.id.slice(0, 8),
-                  ]);
-
-                if (entityRows.length > 0) {
-                  console.log(
-                    bold('  Connected entities:\n'),
-                  );
-                  console.log(table(['Name', 'Type', 'ID'], entityRows));
-                  console.log('');
-                }
-
-                // Show relationships
-                if (subgraph.relationships.length > 0) {
-                  console.log(bold('  Relationships:\n'));
-
-                  const relRows = subgraph.relationships.map((r) => {
-                    const sourceEntity = subgraph.entities.find(
-                      (e) => e.id === r.source_id,
-                    );
-                    const targetEntity = subgraph.entities.find(
-                      (e) => e.id === r.target_id,
-                    );
-                    return [
-                      sourceEntity?.name ?? r.source_id.slice(0, 8),
-                      magenta(r.type),
-                      targetEntity?.name ?? r.target_id.slice(0, 8),
-                    ];
-                  });
-
-                  console.log(table(['From', 'Relationship', 'To'], relRows));
-                  console.log('');
-                }
-              }
-            }
-          }
-        } catch (err: unknown) {
-          error(
-            `Graph error: ${err instanceof Error ? err.message : String(err)}`,
-          );
+    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number }) => {
+      let client: ExtendedGraphClient | null = null;
+      try {
+        client = (await getGraphClient()).client;
+        if (!client) {
+          error('No knowledge graph found. Run `recurrsive analyze` first.');
           process.exitCode = 1;
-        } finally {
-          if (client) {
-            await client.dispose();
-          }
+          return;
         }
-      },
-    );
+        // Each option is a view of the graph; with none, the statistics
+        if (opts.stats || (!opts.type && !opts.search && !opts.neighbors)) await showStats(client);
+        if (opts.type) await listByType(client, opts.type as EntityType);
+        if (opts.search) await searchGraph(client, opts.search);
+        if (opts.neighbors) await showNeighbors(client, opts.neighbors, opts.depth ?? 1);
+      } catch (err: unknown) {
+        error(`Graph error: ${err instanceof Error ? err.message : String(err)}`);
+        process.exitCode = 1;
+      } finally {
+        if (client) await client.dispose();
+      }
+    });
+}
+
+/** `long…`: a name cut to what a table column holds. */
+const cut = (text: string, length: number): string => text.slice(0, length) + (text.length > length ? '…' : '');
+
+/** How many entities and relationships the graph holds, by type. */
+async function showStats(client: ExtendedGraphClient): Promise<void> {
+  const stats: GraphStats = await client.getStats();
+  header('Knowledge Graph Statistics');
+  console.log(`  ${bold('Total entities:')}       ${cyan(bold(String(stats.totalEntities)))}`);
+  console.log(`  ${bold('Total relationships:')}  ${cyan(bold(String(stats.totalRelationships)))}`);
+  console.log('');
+
+  if (Object.keys(stats.entityCountsByType).length > 0) {
+    console.log(bold('  Entities by type:'));
+    console.log('');
+    const entityRows = Object.entries(stats.entityCountsByType)
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, count]) => [type, String(count), progressBar(count, stats.totalEntities, 15)]);
+    console.log(table(['Type', 'Count', 'Distribution'], entityRows));
+    console.log('');
+  }
+
+  const relationshipTypes = Object.entries(stats.relationshipCountsByType);
+  if (relationshipTypes.length > 0) {
+    console.log(bold('  Relationships by type:'));
+    console.log('');
+    const relRows = relationshipTypes.sort((a, b) => b[1] - a[1]).slice(0, 15).map(([type, count]) => [type, String(count)]);
+    console.log(table(['Type', 'Count'], relRows));
+    if (relRows.length < relationshipTypes.length) console.log(dim(`  ... and ${relationshipTypes.length - relRows.length} more relationship types`));
+    console.log('');
+  }
+}
+
+/** The entities of one type, the first fifty. */
+async function listByType(client: ExtendedGraphClient, entityType: EntityType): Promise<void> {
+  header(`Entities: ${entityType}`);
+  const entities = await client.getEntities(entityType);
+  if (entities.length === 0) {
+    info(`No entities of type "${entityType}" found.`);
+    return;
+  }
+  console.log(table(['Name', 'Qualified Name', 'Source', 'ID'], entities.slice(0, 50).map((e) => [e.name, cut(e.qualified_name, 60), e.source, e.id.slice(0, 8)])));
+  if (entities.length > 50) console.log(dim(`\n  Showing 50 of ${entities.length} entities.`));
+  console.log('');
+}
+
+/** The graph's own search, as `recurrsive search` and every other surface. */
+async function searchGraph(client: ExtendedGraphClient, pattern: string): Promise<void> {
+  header(`Search: "${pattern}"`);
+  // One more than is shown, to say when there are more
+  const found = await client.searchEntities(pattern, { limit: SEARCH_SHOWN + 1 });
+  if (found.length === 0) {
+    info(`No entities matching "${pattern}" found.`);
+    return;
+  }
+  const more = found.length > SEARCH_SHOWN;
+  console.log(more ? `  The closest ${bold(String(SEARCH_SHOWN))} of more matches:\n` : `  Found ${bold(plural(found.length, 'match', 'matches'))}:\n`);
+  console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], found.slice(0, SEARCH_SHOWN).map((m) => [m.name, m.type, cut(m.qualified_name, 50), m.id.slice(0, 8)])));
+  if (more) console.log(dim(`\n  More entities match. Narrow the search, or list more: recurrsive search "${pattern}" --limit <n>`));
+  console.log('');
+}
+
+/** An entity's neighbours to a depth: the entities it is connected to, and how. */
+async function showNeighbors(client: ExtendedGraphClient, id: string, depth: number): Promise<void> {
+  const resolved = await resolveEntityId(client, id);
+  const entity = resolved && resolved !== 'ambiguous' ? await client.getEntity(resolved) : null;
+  if (!entity) {
+    error(resolved === 'ambiguous' ? `ID prefix "${id}" matches several entities; use more characters.` : `Entity not found: ${id}`);
+    info('Find IDs with --search or --type.');
+    process.exitCode = 1;
+    return;
+  }
+  header(`Neighbors of: ${entity.name} (depth ${depth})`);
+  console.log(`  ${bold('Entity:')}  ${cyan(entity.name)} (${entity.type})`);
+  console.log(`  ${bold('ID:')}      ${dim(entity.id)}`);
+  console.log('');
+
+  const subgraph = await client.getNeighbors(entity.id, depth);
+  if (subgraph.entities.length === 0) {
+    info('No neighbors found.');
+    return;
+  }
+  const entityRows = subgraph.entities.filter((e) => e.id !== entity.id).map((e) => [e.name, e.type, e.id.slice(0, 8)]);
+  if (entityRows.length > 0) {
+    console.log(bold('  Connected entities:\n'));
+    console.log(table(['Name', 'Type', 'ID'], entityRows));
+    console.log('');
+  }
+  if (subgraph.relationships.length > 0) {
+    const nameOf = (entityId: string): string => subgraph.entities.find((e) => e.id === entityId)?.name ?? entityId.slice(0, 8);
+    console.log(bold('  Relationships:\n'));
+    console.log(table(['From', 'Relationship', 'To'], subgraph.relationships.map((r) => [nameOf(r.source_id), magenta(r.type), nameOf(r.target_id)])));
+    console.log('');
+  }
 }

@@ -26,13 +26,14 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, evidenceLines, plural } from '@recurrsive/core';
+  EntityTypeSchema, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { buildReport, debateLine, debateRoundLines, labelledStatements, problemStatements, readingLine, reasoningLines } from '@recurrsive/presentation';
+import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, priorityFormula, rankingOf } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
+import { opportunityDetail } from './opportunity-detail.js';
 import { defineTool } from './define.js';
 
 // ---------------------------------------------------------------------------
@@ -111,6 +112,123 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
   return lines;
 }
 
+/** An entity of the graph in a few lines: what it is, where it is, where it came from. */
+function entityLines(entity: Entity): string[] {
+  const loc = entity.source_location;
+  const lineRange = loc?.start_line ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}` : '';
+  return [
+    `## ${entity.name}`,
+    '',
+    `- **Type:** ${entity.type}`,
+    `- **Qualified Name:** ${entity.qualified_name}`,
+    ...(entity.description ? [`- **Description:** ${entity.description}`] : []),
+    ...(loc?.file ? [`- **Location:** \`${loc.file}${lineRange}\``] : []),
+    `- **Source:** ${entity.source}`,
+    `- **Tags:** ${entity.tags.join(', ') || 'none'}`,
+    '',
+  ];
+}
+
+/** The relationships of a query's entities, the first twenty, or nothing when there are none. */
+function relationshipLines(relationships: readonly Relationship[]): string[] {
+  if (relationships.length === 0) return [];
+  return [
+    '## Relationships',
+    '',
+    ...relationships.slice(0, 20).map((rel) => `- \`${rel.source_id}\` —[**${rel.type}**]→ \`${rel.target_id}\` (confidence: ${(rel.confidence * 100).toFixed(0)}%)`),
+    '',
+  ];
+}
+
+/** What the explanation step did. */
+function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
+  return ['## Explanations', '', ...reasoningLines(e), 'Read one with get_opportunity_detail.'];
+}
+
+/** The model's brief of the analysis: where to start, likely noise, what drives the health index. */
+function briefLines(b: ProjectBrief, opportunities: readonly Opportunity[]): string[] {
+  const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
+  return [
+    '## Brief',
+    '',
+    `_Written by a language model (${b.model}) on ${b.generated_at} from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank._`,
+    '',
+    b.summary,
+    '',
+    '**Start with:**',
+    '',
+    ...b.start_with.map((i, n) => `${n + 1}. ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`),
+    ...(b.likely_noise.length > 0 ? ['', '**Probably noise here:**', '', ...b.likely_noise.map((i) => `- ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`)] : []),
+    '',
+    `**Health score:** ${b.health}`,
+  ];
+}
+
+/** What the production read found, or why it failed. */
+function productionLines(p: ProductionSignals): string[] {
+  if (!p.ok) return ['## Production', '', `Not read: ${p.error} The analysis ran without production evidence.`];
+  const firing = p.alerts.filter((a) => a.firing).map((a) => a.name);
+  return [
+    '## Production',
+    '',
+    `${p.series_count} series read from ${p.source} at ${p.read_at}.`,
+    `- **Alerts firing:** ${p.alerts.length === 0 ? 'no alert series' : firing.length > 0 ? firing.join(', ') : `none of ${p.alerts.length}`}`,
+    `- **AI spend, last 24 h:** ${p.ai_spend ? `$${p.ai_spend.usd.toFixed(2)} (measured by the service: ${p.ai_spend.series.join(' + ')})` : 'no AI cost series'}`,
+  ];
+}
+
+/** What an analysis found, in a page: its counts, what the model wrote, the findings by category, the first open opportunities and the health index. */
+function analysisSummary(path: string, cache: AnalysisCache): string {
+  // The one report's model: open opportunities in rank order, closed ones counted apart
+  const input = state.reportInput();
+  const report = input ? buildReport(input) : null;
+  const closedCount = report ? Object.values(report.opportunities.closed).reduce((a, b) => a + b, 0) : 0;
+  const summary = [
+    `# Analysis Complete`,
+    '',
+    `**Project:** ${path}`,
+    `**Duration:** ${(cache.durationMs / 1000).toFixed(1)}s`,
+    `**Findings:** ${cache.findings.length}`,
+    `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
+    `**Analyzed at:** ${cache.analyzedAt}`,
+    ...(cache.production ? ['', ...productionLines(cache.production)] : []),
+    ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
+    ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
+    ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
+      ? ['', '## Suppressions', '',
+        `${plural(cache.suppressions.applied, 'location')} suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
+        ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
+        ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
+      : []),
+    '',
+    '## Finding Summary by Category',
+    '',
+  ];
+
+  // Group findings by category
+  const findingsByCategory = new Map<string, number>();
+  for (const finding of cache.findings) {
+    const count = findingsByCategory.get(finding.category) ?? 0;
+    findingsByCategory.set(finding.category, count + 1);
+  }
+  for (const [category, count] of findingsByCategory.entries()) {
+    summary.push(`- **${category}:** ${plural(count, 'finding')}`);
+  }
+
+  if (report && report.opportunities.open.length > 0) {
+    summary.push('', '## Top open opportunities', '');
+    for (const opp of report.opportunities.open.slice(0, 5)) {
+      summary.push(`${opp.ranking.rank}. [${opp.severity.toUpperCase()}] ${opp.title} (${opp.category})`);
+    }
+    summary.push('', 'Every one, in detail: the `recurrsive://report/latest` resource.');
+  }
+
+  // Compute health score
+  const health = computeHealthScore(cache.findings);
+  summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', HEALTH_INDEX_EXPLANATION, '', ...coverageLines(cache.coverage));
+  return summary.join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // Tool Registration
 // ---------------------------------------------------------------------------
@@ -121,43 +239,6 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
  * @param server - The MCP server instance to register tools on.
  */
 export function registerAnalyzeTools(server: McpServer): void {
-  /** What the explanation step did. */
-  function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
-    return ['## Explanations', '', ...reasoningLines(e), 'Read one with get_opportunity_detail.'];
-  }
-
-  /** The model's brief of the analysis: where to start, likely noise, what drives the health index. */
-  function briefLines(b: ProjectBrief, opportunities: readonly Opportunity[]): string[] {
-    const titled = (id: string) => opportunities.find((o) => o.id === id)?.title ?? id;
-    return [
-      '## Brief',
-      '',
-      `_Written by a language model (${b.model}) on ${b.generated_at} from this analysis: the rule engine's numbers and the explanations read together. It changes no number or rank._`,
-      '',
-      b.summary,
-      '',
-      '**Start with:**',
-      '',
-      ...b.start_with.map((i, n) => `${n + 1}. ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`),
-      ...(b.likely_noise.length > 0 ? ['', '**Probably noise here:**', '', ...b.likely_noise.map((i) => `- ${titled(i.opportunity_id)} (\`${i.opportunity_id}\`): ${i.why}`)] : []),
-      '',
-      `**Health score:** ${b.health}`,
-    ];
-  }
-
-  /** What the production read found, or why it failed. */
-  function productionLines(p: ProductionSignals): string[] {
-    if (!p.ok) return ['## Production', '', `Not read: ${p.error} The analysis ran without production evidence.`];
-    const firing = p.alerts.filter((a) => a.firing).map((a) => a.name);
-    return [
-      '## Production',
-      '',
-      `${p.series_count} series read from ${p.source} at ${p.read_at}.`,
-      `- **Alerts firing:** ${p.alerts.length === 0 ? 'no alert series' : firing.length > 0 ? firing.join(', ') : `none of ${p.alerts.length}`}`,
-      `- **AI spend, last 24 h:** ${p.ai_spend ? `$${p.ai_spend.usd.toFixed(2)} (measured by the service: ${p.ai_spend.series.join(' + ')})` : 'no AI cost series'}`,
-    ];
-  }
-
   // ── analyze_project ────────────────────────────────────────────────────
 
   defineTool(
@@ -212,56 +293,8 @@ export function registerAnalyzeTools(server: McpServer): void {
 
         const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url, lookup_vulnerabilities);
 
-        // The one report's model: open opportunities in rank order, closed ones counted apart
-        const input = state.reportInput();
-        const report = input ? buildReport(input) : null;
-        const closedCount = report ? Object.values(report.opportunities.closed).reduce((a, b) => a + b, 0) : 0;
-        const summary = [
-          `# Analysis Complete`,
-          '',
-          `**Project:** ${path}`,
-          `**Duration:** ${(cache.durationMs / 1000).toFixed(1)}s`,
-          `**Findings:** ${cache.findings.length}`,
-          `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
-          `**Analyzed at:** ${cache.analyzedAt}`,
-          ...(cache.production ? ['', ...productionLines(cache.production)] : []),
-          ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
-          ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
-          ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
-            ? ['', '## Suppressions', '',
-              `${plural(cache.suppressions.applied, 'location')} suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
-              ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
-              ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
-            : []),
-          '',
-          '## Finding Summary by Category',
-          '',
-        ];
-
-        // Group findings by category
-        const findingsByCategory = new Map<string, number>();
-        for (const finding of cache.findings) {
-          const count = findingsByCategory.get(finding.category) ?? 0;
-          findingsByCategory.set(finding.category, count + 1);
-        }
-        for (const [category, count] of findingsByCategory.entries()) {
-          summary.push(`- **${category}:** ${plural(count, 'finding')}`);
-        }
-
-        if (report && report.opportunities.open.length > 0) {
-          summary.push('', '## Top open opportunities', '');
-          for (const opp of report.opportunities.open.slice(0, 5)) {
-            summary.push(`${opp.ranking.rank}. [${opp.severity.toUpperCase()}] ${opp.title} (${opp.category})`);
-          }
-          summary.push('', 'Every one, in detail: the `recurrsive://report/latest` resource.');
-        }
-
-        // Compute health score
-        const health = computeHealthScore(cache.findings);
-        summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', HEALTH_INDEX_EXPLANATION, '', ...coverageLines(cache.coverage));
-
         return {
-          content: [{ type: 'text' as const, text: summary.join('\n') }],
+          content: [{ type: 'text' as const, text: analysisSummary(path, cache) }],
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -366,212 +399,11 @@ export function registerAnalyzeTools(server: McpServer): void {
           };
         }
 
-        const detail = [
-          `# ${opp.title}`,
-          '',
-          `**ID:** ${opp.id}`,
-          `**Type:** ${opp.type}`,
-          `**Category:** ${opp.category}`,
-          `**Severity:** ${opp.severity}`,
-          `**Status:** ${opp.status}`,
-          `**Confidence:** ${(opp.confidence * 100).toFixed(0)}%`,
-          `**Created:** ${opp.created_at}`,
-          `**Updated:** ${opp.updated_at}`,
-          '',
-          '## Problem',
-          '',
-          ...(problemStatements(opp.problem).length > 1 ? problemStatements(opp.problem).map((s) => `- ${s}`) : [opp.problem]),
-          '',
-          '## Recommendation',
-          '',
-          opp.recommendation,
-          '',
-          '## Evidence',
-          '',
-        ];
-
-        for (const ev of opp.evidence) {
-          detail.push(
-            `### ${ev.type} evidence (confidence: ${(ev.confidence * 100).toFixed(0)}%)`,
-            '',
-            ...evidenceLines(ev),
-            '',
-            `- **Source:** ${ev.source}`,
-            `- **Collected:** ${ev.collected_at}`,
-            `- **Related entities:** ${ev.entity_ids.join(', ') || 'none'}`,
-            '',
-          );
-        }
-
-        detail.push(
-          '## Expected Impact',
-          '',
-          `**Summary:** ${opp.expected_impact.summary}`,
-          '',
-        );
-
-        if (opp.expected_impact.metrics.length > 0) {
-          detail.push('**Metrics:**', '');
-          for (const m of opp.expected_impact.metrics) {
-            const parts = [`- **${m.name}**`];
-            if (m.current_value !== undefined) parts.push(`current: ${String(m.current_value)}`);
-            if (m.expected_value !== undefined) parts.push(`expected: ${String(m.expected_value)}`);
-            if (m.change_percent !== undefined) parts.push(`change: ${m.change_percent}%`);
-            detail.push(parts.join(', '));
-          }
-          detail.push('');
-        }
-
-        if (opp.expected_impact.affected_services.length > 0) {
-          detail.push(`**Affected Services:** ${opp.expected_impact.affected_services.join(', ')}`, '');
-        }
-
-        if (opp.expected_impact.business_value) {
-          detail.push(`**Business Value:** ${opp.expected_impact.business_value}`, '');
-        }
-
-        detail.push(
-          '## Effort Estimate',
-          '',
-          `- **T-shirt size:** ${opp.effort.t_shirt}`,
-        );
-        if (opp.effort.estimated_hours !== undefined) {
-          detail.push(`- **Estimated hours:** ${opp.effort.estimated_hours}`);
-        }
-        if (opp.effort.estimated_days !== undefined) {
-          detail.push(`- **Estimated days:** ${opp.effort.estimated_days}`);
-        }
-        if (opp.effort.skills_required.length > 0) {
-          detail.push(`- **Skills required:** ${opp.effort.skills_required.join(', ')}`);
-        }
-        if (opp.effort.dependencies.length > 0) {
-          detail.push(`- **Dependencies:** ${opp.effort.dependencies.join(', ')}`);
-        }
-        detail.push('');
-
-        detail.push(
-          '## Risk Assessment',
-          '',
-          `- **Level:** ${opp.risk.level}`,
-          `- **Description:** ${opp.risk.description}`,
-          '',
-        );
-        if (opp.risk.mitigations.length > 0) {
-          detail.push('**Mitigations:**', '');
-          for (const m of opp.risk.mitigations) {
-            detail.push(`- ${m}`);
-          }
-          detail.push('');
-        }
-
-        detail.push(
-          '## Validation Plan',
-          '',
-        );
-        for (const step of opp.validation.steps) {
-          detail.push(`- [${step.type}] ${step.description}${step.duration ? ` (${step.duration})` : ''}`);
-        }
-        detail.push('');
-        if (opp.validation.success_criteria.length > 0) {
-          detail.push('**Success Criteria:**', '');
-          for (const c of opp.validation.success_criteria) {
-            detail.push(`- ${c}`);
-          }
-          detail.push('');
-        }
-
-        detail.push(
-          '## Rollback Plan',
-          '',
-          `- **Strategy:** ${opp.rollback.strategy}`,
-        );
-        if (opp.rollback.estimated_duration) {
-          detail.push(`- **Estimated duration:** ${opp.rollback.estimated_duration}`);
-        }
-        if (opp.rollback.data_impact) {
-          detail.push(`- **Data impact:** ${opp.rollback.data_impact}`);
-        }
-        detail.push('');
-        if (opp.rollback.steps.length > 0) {
-          detail.push('**Steps:**', '');
-          for (const step of opp.rollback.steps) {
-            detail.push(`1. ${step}`);
-          }
-          detail.push('');
-        }
-
-        // Source locations
-        if (opp.locations.length > 0) {
-          detail.push('## Source Locations', '');
-          for (const loc of opp.locations) {
-            const lineRange = loc.start_line
-              ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}`
-              : '';
-            detail.push(`- \`${loc.file}${lineRange}\``);
-          }
-          detail.push('');
-        }
-
-        // Related opportunities
-        if (opp.related.length > 0) {
-          detail.push(`## Related Opportunities`, '', `IDs: ${opp.related.join(', ')}`, '');
-        }
-
-        // How it was found: one deterministic rule; the model only explains
-        detail.push(
-          '## How it was found',
-          '',
-          `- **Rule:** ${opp.tags?.[0] ?? opp.reasoning.proposer.replace(/^rule:/, '')}`,
-          ...(opp.reasoning.reasoning_trace ? [`- **Detection basis:** ${opp.reasoning.reasoning_trace}`] : []),
-          '',
-        );
-
-        // Where it ranks: the rule engine's formula with this opportunity's numbers
-        const r = rankingOf(state.getOpportunities().list()).get(opp.id);
-        if (r) {
-          detail.push(
-            '## Priority',
-            '',
-            r.rank !== null
-              ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${priorityFormula(r)}.`
-              : 'Not ranked: decided opportunities need no more work, so they rank below every open one.',
-            '',
-          );
-        }
-
         const failure = state.getAnalysisCache()?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
-        if (!opp.explanation && failure) {
-          detail.push('## Explanation', '', `Not written: the model's explanation failed (${failure.error}). Analysing again with include_reasoning tries again.`, '');
-        }
-        if (opp.explanation) {
-          detail.push(
-            '## Explanation',
-            '',
-            `_Written by a language model (${opp.explanation.model}) on ${opp.explanation.generated_at} from the evidence above; it changes no score, rank, effort or impact._`,
-            '',
-            opp.explanation.summary,
-            '',
-            ...(opp.explanation.findings.length > 0
-              ? [`**Findings checked** (${opp.explanation.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`, '',
-                ...opp.explanation.findings.flatMap((f) => {
-                  const debate = debateLine(f);
-                  return [`- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`, ...(f.debate ? debateRoundLines(f.debate).map((l) => `  ${l}`) : [])];
-                }), '']
-              : []),
-            `**Priority here:** ${opp.explanation.priority}`,
-            '',
-            `**Effort here:** ${opp.explanation.effort}`,
-            '',
-            '**Fix plan:**',
-            '',
-            ...opp.explanation.steps.map((s, i) => `${i + 1}. ${s}`),
-            '',
-            ...(opp.explanation.caveats.length > 0 ? ['**Caveats:**', '', ...opp.explanation.caveats.map((c) => `- ${c}`), ''] : []),
-          );
-        }
+        const detail = opportunityDetail(opp, state.getOpportunities().list(), failure?.error);
 
         return {
-          content: [{ type: 'text' as const, text: detail.join('\n') }],
+          content: [{ type: 'text' as const, text: detail }],
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -649,40 +481,9 @@ export function registerAnalyzeTools(server: McpServer): void {
           `**Query:** ${query}`,
           `**Results:** ${plural(entities.length, 'entity', 'entities')}`,
           '',
+          ...entities.flatMap(entityLines),
+          ...relationshipLines(relationships),
         ];
-
-        for (const entity of entities) {
-          output.push(
-            `## ${entity.name}`,
-            '',
-            `- **Type:** ${entity.type}`,
-            `- **Qualified Name:** ${entity.qualified_name}`,
-          );
-          if (entity.description) {
-            output.push(`- **Description:** ${entity.description}`);
-          }
-          if (entity.source_location?.file) {
-            const loc = entity.source_location;
-            const lineRange = loc.start_line
-              ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}`
-              : '';
-            output.push(`- **Location:** \`${loc.file}${lineRange}\``);
-          }
-          output.push(`- **Source:** ${entity.source}`);
-          output.push(`- **Tags:** ${entity.tags.join(', ') || 'none'}`);
-          output.push('');
-        }
-
-        if (relationships.length > 0) {
-          output.push('## Relationships', '');
-          for (const rel of relationships.slice(0, 20)) {
-            output.push(
-              `- \`${rel.source_id}\` —[**${rel.type}**]→ \`${rel.target_id}\`` +
-              ` (confidence: ${(rel.confidence * 100).toFixed(0)}%)`,
-            );
-          }
-          output.push('');
-        }
 
         return {
           content: [{ type: 'text' as const, text: output.join('\n') }],

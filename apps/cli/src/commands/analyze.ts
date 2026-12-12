@@ -73,290 +73,374 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--vulnerabilities', 'Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)')
     .option('--explain', 'Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)')
     .option('--verbose', 'Show parse errors and every opportunity')
-    .action(async (pathArg: string, opts: {
-      format?: string; analyzers?: string; output?: string; gate?: boolean; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean; vulnerabilities?: boolean;
-    }) => {
-      const projectPath = resolve(pathArg);
-      banner();
-      if (!existsSync(projectPath)) {
-        error(`Path does not exist: ${projectPath}`);
-        process.exit(1);
-      }
-      const loaded = await loadConfig({ cwd: projectPath });
-      const { config, projectRoot } = loaded;
-      const requested = opts.format ?? config.output.format;
-      const format = REPORT_FORMATS.find((f) => f === requested);
-      if (!format) {
-        error(`Unknown format "${requested}"${opts.format ? '' : ' (output.format in the config)'}. Use ${REPORT_FORMATS.join(', ')}.`);
-        process.exit(1);
-      }
-      const selection = selectAnalyzers(opts.analyzers, config.analyzers.enabled, config.analyzers.disabled);
-      for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_IDS.join(', ')}.`);
-      if (selection.ids?.length === 0) {
-        error('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
-        process.exit(1);
-      }
-      if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) {
-        error(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
-        process.exit(1);
-      }
-
-      // Said before any work is done: a run that asked for the model's reading and cannot have it is not a run to wait for
-      const llm = opts.explain ? llmFromEnvironment() : null;
-      if (opts.explain && !llm) {
-        error('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
-        process.exit(1);
-      }
-
-      let production: ProductionSignals | null = null;
-      if (opts.metricsUrl) {
-        if (!/^https?:\/\//i.test(opts.metricsUrl)) {
-          error('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
-          process.exit(1);
-        }
-        const reading = new Spinner('Reading production metrics...').start();
-        production = await readProductionMetrics(opts.metricsUrl, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null });
-        if (production.ok) reading.succeed(`Read ${production.series_count} series from ${production.source}`);
-        else reading.fail(`Production metrics not read: ${production.error} The analysis continues without them.`);
-      }
+    .action(async (pathArg: string, opts: AnalyzeFlags) => {
+      // Each phase reads what the ones before it produced; nothing is written until the analysis and its reading are whole
+      const request = await requestOf(pathArg, opts);
+      const production = await productionOf(opts.metricsUrl);
       // The previous run's decisions: carried over, used to calibrate rules, and checked for fixes
-      const outputDir = resolve(projectRoot, config.output.directory);
-      const previous = await readPrevious(outputDir);
+      const previous = await readPrevious(request.outputDir);
+      const analysed = await analyse(request, opts, previous, production);
+      const reasoned = await readByModel(request, analysed.run, analysed.ranked, previous, Boolean(opts.explain));
+      const result: Result = { ...analysed, reasoned, open: reasoned.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)), production };
+      warnOfWhatWasSkipped(analysed.run, Boolean(opts.verbose));
+      await persist(request, opts, result);
 
-      const spinner = new Spinner('Extracting facts...').start();
-      let run;
-      try {
-        run = await analyzeProject(projectPath, {
-          name: config.project.name,
-          ruleFeedback: ruleFeedback(previous.opportunities),
-          estimators: productionEstimators(production),
-          // The project's own gate rules, or the defaults; --fail-on replaces their threshold for this run
-          gate: opts.failOn ? withFailOn(gateOf(loaded), opts.failOn as Severity) : gateOf(loaded),
-          ...(selection.ids ? { analyzerIds: selection.ids } : {}),
-          // Asked for this run, or by the project's configuration for every run; otherwise nothing leaves the machine
-          vulnerabilities: opts.vulnerabilities === true || config.vulnerabilities?.lookup === true,
-          onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
-        });
-      } catch (err) {
-        spinner.fail('Analysis failed');
-        error(err instanceof Error ? err.message : String(err));
-        process.exit(1);
-      }
-      const { facts, findings } = run;
-      // Carry decisions over, validate what was fixed, reopen regressions; only rules that ran were checked,
-      // and a location suppressed in the repository is not a fix
-      const suppressedByRule: Record<string, number> = {};
-      for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
-      const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, {
-        rulesRun: new Set(run.rulesRun),
-        ruleBasis: run.ruleBasis,
-        suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
-      });
-      const ranked = rankOpportunities(reconciled.opportunities);
-      const outcomeCount = (kind: string) => reconciled.outcomes.filter((o) => o.kind === kind).length;
-      spinner.succeed(
-        `Analyzed ${bold(plural(facts.stats.files, 'file'))} (${facts.stats.sourceFiles} source, ${facts.stats.testFiles} test) in ${formatDuration(run.durationMs)}`,
-      );
-
-      // The model's reading: asked for with --explain; what an earlier run wrote about code that changed is dropped either way
-      const index = healthIndex(findings, run.coverage);
-      const reading = llm ? new Spinner(`Asking ${llm.model} to read ${plural(ranked.filter((o) => !CLOSED_STATUSES.has(o.status)).length, 'open opportunity', 'open opportunities')}...`).start() : null;
-      const reasoned = await reasonOverAnalysis(
-        {
-          root: projectPath,
-          facts,
-          opportunities: ranked,
-          brief: {
-            project: facts.name,
-            findings,
-            health: {
-              overall: index.overall,
-              dimensions: index.dimensions,
-              ...(previous.findings ? { previous: scoreFindings(previous.findings).overall } : {}),
-              ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
-            },
-            severityPoints: SEVERITY_HEALTH_POINTS,
-            indexOfPoints: healthOfPoints,
-          },
-          ...(previous.brief ? { previousBrief: previous.brief } : {}),
-        },
-        {
-          requested: Boolean(opts.explain),
-          llm,
-          onProgress: (stage, done, total) => reading?.update(stage === 'explaining'
-            ? `Explained ${done} of ${plural(total, 'open opportunity', 'open opportunities')}`
-            : stage === 'debating'
-              ? `Debating verdicts against more of the code: ${done} of ${plural(total, 'opportunity', 'opportunities')} done`
-              : 'Writing the brief of this analysis'),
-        },
-      );
-      const opportunities = reasoned.opportunities;
-      const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status));
-      const record = reasoned.record;
-      if (reading) {
-        const [first = ''] = reasoningLines(record);
-        if (record.explained + record.reused === 0 && record.error) reading.fail(`The model wrote nothing: ${record.error}`);
-        else reading.succeed(`Explanations: ${first}`);
-      }
-
-      if (facts.stats.parseErrors.length > 0) {
-        warning(`${plural(facts.stats.parseErrors.length, 'file')} could not be parsed and ${facts.stats.parseErrors.length === 1 ? 'was' : 'were'} skipped.`);
-        if (opts.verbose) for (const p of facts.stats.parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
-      }
-      for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
-      for (const i of run.suppressions.invalid) warning(`Suppression not applied at ${i.loc.file}:${i.loc.line}: ${i.problem}`);
-      const unused = run.suppressions.unused;
-      if (unused.length > 0) {
-        warning(`${plural(unused.length, 'suppression')} ${unused.length === 1 ? 'matches' : 'match'} nothing any more; remove ${unused.length === 1 ? 'it' : 'them'}: ${unused.slice(0, 5).map((u) => `${u.loc.file}:${u.loc.line}`).join(', ')}${unused.length > 5 ? ', …' : ''}`);
-      }
-
-      // ── Persist ────────────────────────────────────────────────────────
-      await mkdir(join(outputDir, 'reports'), { recursive: true });
-
-      if (opts.graph) {
-        try {
-          const graph = await createProjectGraph(outputDir);
-          try {
-            const r = await graph.syncSnapshot(`engine:${facts.name}`, run.entities, run.relationships);
-            if (opts.verbose) info(`Graph synced: ${r.upserted} upserted, ${r.removed} stale removed`);
-          } finally {
-            await graph.dispose();
-          }
-        } catch (err) {
-          warning(`Knowledge graph not saved: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-
-      const manager = new OpportunityManager(opportunities);
-      await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
-      await manager.save(join(outputDir, 'opportunities.json'));
-      const summary: AnalysisSummaryFile = {
-        project: facts.name,
-        commit: facts.commit,
-        analyzed_at: run.startedAt,
-        duration_ms: run.durationMs,
-        stats: facts.stats,
-        languages: facts.languages,
-        frameworks: facts.frameworks,
-        ai_providers: facts.aiProviders,
-        graph: { entities: run.entities.length, relationships: run.relationships.length },
-        analyzers: run.analyzers,
-        coverage: run.coverage,
-        counts: { findings: findings.length, opportunities: open.length },
-        ...(opts.explain ? { explanations: record } : {}),
-        ...(reasoned.brief ? { brief: reasoned.brief } : {}),
-        suppressions: {
-          applied: run.suppressions.applied,
-          unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
-          invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
-        },
-        ...(production ? {
-          production: {
-            ok: production.ok, read_at: production.read_at, source: production.source,
-            ...(production.error ? { error: production.error } : {}),
-            series_count: production.series_count,
-            alerts_firing: production.alerts.filter((a) => a.firing).map((a) => a.name),
-            ...(production.ai_spend ? { ai_spend_usd_24h: production.ai_spend.usd } : {}),
-          },
-        } : {}),
-      };
-      await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
-      // One line per run, read by `recurrsive timeline`.
-      await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
-
-      // The one report of this analysis, as `recurrsive report` and the server render it
-      const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${REPORT_FILE_TYPES[format].extension}`);
-      await mkdir(dirname(reportPath), { recursive: true });
-      await writeFile(reportPath, generateReport({
-        project: { name: facts.name, commit: facts.commit ?? null },
-        analyzedAt: run.startedAt,
-        findings,
-        opportunities,
-        coverage: run.coverage,
-        gate: run.gate,
-        ...(reasoned.brief ? { brief: reasoned.brief } : {}),
-      }, format), 'utf-8');
-      success(`Report saved to ${dim(reportPath)}`);
-
-      // ── Summary ───────────────────────────────────────────────────────
-      header('Analysis Summary');
-      console.log(`  ${bold('Project:')}        ${cyan(facts.name)}${facts.commit ? dim(` @ ${facts.commit.slice(0, 10)}`) : ''}`);
-      console.log(`  ${bold('Languages:')}      ${Object.entries(facts.languages).map(([l, n]) => `${l} (${n})`).join(', ') || '—'}`);
-      if (facts.frameworks.length) console.log(`  ${bold('Frameworks:')}     ${facts.frameworks.join(', ')}`);
-      if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
-      console.log(`  ${bold('Knowledge graph:')} ${plural(run.entities.length, 'entity', 'entities')}, ${plural(run.relationships.length, 'relationship')}`);
-      // Said whenever not every rule ran: the numbers below are from the rules that did
-      if (!run.coverage.complete) console.log(`  ${bold('Rules:')}          ${run.coverage.failed.length === 0 ? yellow(describeCoverage(run.coverage)) : red(describeCoverage(run.coverage))}`);
-      // What was asked outside the repository, whenever something was (the line above says it too when it is printed)
-      if (run.coverage.complete) for (const asked of run.coverage.asked ?? []) console.log(`  ${bold('Asked:')}          ${asked}`);
-      console.log(`  ${bold('Findings:')}       ${findings.length}`);
-      console.log(`  ${bold('Opportunities:')}  ${open.length} open${opportunities.length > open.length ? dim(` (${opportunities.length - open.length} closed: validated, rejected or archived)`) : ''}`);
-      const gate = evaluateGate({ opportunities, coverage: run.coverage, inForce: run.gate });
-      console.log(`  ${bold('Gate:')}           ${gate.verdict === 'pass' ? (gate.warnings.length > 0 ? yellow(describeGateVerdict(gate)) : green(describeGateVerdict(gate))) : red(describeGateVerdict(gate))}`);
-      console.log(dim(`                  ${describeGateRules(run.gate)}`));
-      for (const note of gate.notes) warning(note);
-      if (previous.opportunities.length > 0) {
-        const parts = [
-          [outcomeCount('validated'), 'validated (fixed, confirmed by this run)'],
-          [outcomeCount('progress'), 'with fewer occurrences'],
-          [outcomeCount('regressed'), 'regressed'],
-          [outcomeCount('resolved_untracked'), 'no longer detected (not counted as a fix)'],
-          [outcomeCount('suppressed'), 'suppressed in the repository'],
-          [outcomeCount('new'), 'new'],
-        ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`);
-        console.log(`  ${bold('Since last run:')} ${parts.length > 0 ? parts.join(', ') : 'no change'}`);
-      }
-      if (run.suppressions.applied.length > 0) {
-        console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
-        if (opts.verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
-      }
-      if (production?.ok) {
-        const firing = production.alerts.filter((a) => a.firing).map((a) => a.name);
-        console.log(`  ${bold('Production:')}     ${production.series_count} series from ${production.source}`);
-        console.log(`  ${bold('Alerts firing:')}  ${production.alerts.length === 0 ? dim('no alert series') : firing.length > 0 ? firing.join(', ') : `none of ${production.alerts.length}`}`);
-        if (production.ai_spend) console.log(`  ${bold('AI spend (24 h):')} $${production.ai_spend.usd.toFixed(2)} ${dim('(measured by the service)')}`);
-      }
-      console.log('');
-
-      if (opts.explain) {
-        header('The model\'s reading');
-        for (const line of reasoningLines(record)) console.log(`  ${line}`);
-        for (const f of record.failures ?? []) console.log(dim(`  Not explained: ${opportunities.find((o) => o.id === f.opportunity_id)?.title ?? f.opportunity_id}: ${f.error}`));
-        console.log('');
-      }
-      if (reasoned.brief) printBrief(reasoned.brief, opportunities);
-
-      const bySeverity = SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length] as const).filter(([, n]) => n > 0);
-      if (bySeverity.length) {
-        console.log(table(['Severity', 'Findings'], bySeverity.map(([s, n]) => [severityColor(s), String(n)])));
-        console.log('');
-      }
-
-      if (open.length) {
-        header('Top Opportunities');
-        for (const o of open.slice(0, opts.verbose ? open.length : 10)) {
-          const q = o.expected_impact.quantification;
-          const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : 'impact not quantified';
-          console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
-          console.log(dim(`     priority ${computeScore(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt}) · ${impact}`));
-        }
-        console.log('');
-        info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
-        const explained = open.filter((o) => o.explanation).length;
-        if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities --detail <id>')}`);
-      } else if (opportunities.length > 0) {
-        success('Nothing open: every opportunity is validated, rejected or archived.');
-      } else if (run.coverage.complete) {
-        success('No issues found: every rule ran and none matched.');
-      } else {
-        info(`No issues found by the rules that ran. ${describeCoverage(run.coverage)}`);
-      }
-
+      const gate = evaluateGate({ opportunities: reasoned.opportunities, coverage: analysed.run.coverage, inForce: analysed.run.gate });
+      printSummary(result, gate, previous.opportunities.length > 0, Boolean(opts.verbose));
+      printReading(result, Boolean(opts.explain));
+      printOpportunities(result, request.outputDir, Boolean(opts.verbose));
       if ((opts.gate || opts.failOn) && gate.verdict === 'fail') {
         for (const line of gateFailureLines(gate)) error(line);
         process.exit(2);
       }
     });
+}
+
+interface AnalyzeFlags {
+  format?: string; analyzers?: string; output?: string; gate?: boolean; failOn?: string; graph: boolean; verbose?: boolean; metricsUrl?: string; explain?: boolean; vulnerabilities?: boolean;
+}
+
+type Loaded = Awaited<ReturnType<typeof loadConfig>>;
+type Previous = Awaited<ReturnType<typeof readPrevious>>;
+type Run = Awaited<ReturnType<typeof analyzeProject>>;
+type Reasoned = Awaited<ReturnType<typeof reasonOverAnalysis>>;
+type Outcomes = ReturnType<typeof reconcileOpportunities>['outcomes'];
+type Gate = ReturnType<typeof evaluateGate>;
+
+/** What a run was asked for, checked before any work is done. */
+interface Request {
+  projectPath: string;
+  loaded: Loaded;
+  format: (typeof REPORT_FORMATS)[number];
+  analyzerIds: string[] | undefined;
+  llm: ReturnType<typeof llmFromEnvironment>;
+  outputDir: string;
+}
+
+/** An analysis with everything said of it: the run, its opportunities in rank order, what changed since the last run, the model's reading, the deployment's metrics. */
+interface Result {
+  run: Run;
+  ranked: Opportunity[];
+  outcomes: Outcomes;
+  reasoned: Reasoned;
+  open: Opportunity[];
+  production: ProductionSignals | null;
+}
+
+/** What was asked cannot be done: said, and the command ends. */
+function refuse(message: string): never {
+  error(message);
+  process.exit(1);
+}
+
+/** The request, or a refusal that names what is wrong with it: a run that cannot give what was asked is not a run to wait for. */
+async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> {
+  const projectPath = resolve(pathArg);
+  banner();
+  if (!existsSync(projectPath)) refuse(`Path does not exist: ${projectPath}`);
+  const loaded = await loadConfig({ cwd: projectPath });
+  const { config, projectRoot } = loaded;
+  const requested = opts.format ?? config.output.format;
+  const format = REPORT_FORMATS.find((f) => f === requested);
+  if (!format) refuse(`Unknown format "${requested}"${opts.format ? '' : ' (output.format in the config)'}. Use ${REPORT_FORMATS.join(', ')}.`);
+  const selection = selectAnalyzers(opts.analyzers, config.analyzers.enabled, config.analyzers.disabled);
+  for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_IDS.join(', ')}.`);
+  if (selection.ids?.length === 0) refuse('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
+  if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) refuse(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
+  const llm = opts.explain ? llmFromEnvironment() : null;
+  if (opts.explain && !llm) refuse('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
+  if (opts.metricsUrl && !/^https?:\/\//i.test(opts.metricsUrl)) refuse('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
+  return { projectPath, loaded, format, analyzerIds: selection.ids, llm, outputDir: resolve(projectRoot, config.output.directory) };
+}
+
+/** The deployment's metrics, when a URL was given: read first, and the analysis continues without them when they cannot be read. */
+async function productionOf(url: string | undefined): Promise<ProductionSignals | null> {
+  if (!url) return null;
+  const reading = new Spinner('Reading production metrics...').start();
+  const production = await readProductionMetrics(url, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null });
+  if (production.ok) reading.succeed(`Read ${production.series_count} series from ${production.source}`);
+  else reading.fail(`Production metrics not read: ${production.error} The analysis continues without them.`);
+  return production;
+}
+
+/** The analysis, with the previous run's decisions carried over, its fixes validated and its regressions reopened. */
+async function analyse(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; ranked: Opportunity[]; outcomes: Outcomes }> {
+  const { loaded } = request;
+  const spinner = new Spinner('Extracting facts...').start();
+  let run: Run;
+  try {
+    run = await analyzeProject(request.projectPath, {
+      name: loaded.config.project.name,
+      ruleFeedback: ruleFeedback(previous.opportunities),
+      estimators: productionEstimators(production),
+      // The project's own gate rules, or the defaults; --fail-on replaces their threshold for this run
+      gate: opts.failOn ? withFailOn(gateOf(loaded), opts.failOn as Severity) : gateOf(loaded),
+      ...(request.analyzerIds ? { analyzerIds: request.analyzerIds } : {}),
+      // Asked for this run, or by the project's configuration for every run; otherwise nothing leaves the machine
+      vulnerabilities: opts.vulnerabilities === true || loaded.config.vulnerabilities?.lookup === true,
+      onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
+    });
+  } catch (err) {
+    spinner.fail('Analysis failed');
+    refuse(err instanceof Error ? err.message : String(err));
+  }
+  // Only rules that ran were checked, and a location suppressed in the repository is not a fix
+  const suppressedByRule: Record<string, number> = {};
+  for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+  const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, {
+    rulesRun: new Set(run.rulesRun),
+    ruleBasis: run.ruleBasis,
+    suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
+  });
+  const { stats } = run.facts;
+  spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${formatDuration(run.durationMs)}`);
+  return { run, ranked: rankOpportunities(reconciled.opportunities), outcomes: reconciled.outcomes };
+}
+
+/** The model's reading: asked for with --explain; what an earlier run wrote about code that changed is dropped either way. */
+async function readByModel(request: Request, run: Run, ranked: Opportunity[], previous: Previous, requested: boolean): Promise<Reasoned> {
+  const { facts, findings } = run;
+  const { llm } = request;
+  const index = healthIndex(findings, run.coverage);
+  const reading = llm ? new Spinner(`Asking ${llm.model} to read ${plural(ranked.filter((o) => !CLOSED_STATUSES.has(o.status)).length, 'open opportunity', 'open opportunities')}...`).start() : null;
+  const progress = (stage: string, done: number, total: number): string => (stage === 'explaining'
+    ? `Explained ${done} of ${plural(total, 'open opportunity', 'open opportunities')}`
+    : stage === 'debating'
+      ? `Debating verdicts against more of the code: ${done} of ${plural(total, 'opportunity', 'opportunities')} done`
+      : 'Writing the brief of this analysis');
+  const reasoned = await reasonOverAnalysis(
+    {
+      root: request.projectPath,
+      facts,
+      opportunities: ranked,
+      brief: {
+        project: facts.name,
+        findings,
+        health: {
+          overall: index.overall,
+          dimensions: index.dimensions,
+          ...(previous.findings ? { previous: scoreFindings(previous.findings).overall } : {}),
+          ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
+        },
+        severityPoints: SEVERITY_HEALTH_POINTS,
+        indexOfPoints: healthOfPoints,
+      },
+      ...(previous.brief ? { previousBrief: previous.brief } : {}),
+    },
+    { requested, llm, onProgress: (stage, done, total) => reading?.update(progress(stage, done, total)) },
+  );
+  if (reading) {
+    const { record } = reasoned;
+    const [first = ''] = reasoningLines(record);
+    if (record.explained + record.reused === 0 && record.error) reading.fail(`The model wrote nothing: ${record.error}`);
+    else reading.succeed(`Explanations: ${first}`);
+  }
+  return reasoned;
+}
+
+/** What the analysis could not read or apply, said before its results: files it could not parse, analyzers that failed, suppressions that are wrong or match nothing. */
+function warnOfWhatWasSkipped(run: Run, verbose: boolean): void {
+  const { parseErrors } = run.facts.stats;
+  if (parseErrors.length > 0) {
+    warning(`${plural(parseErrors.length, 'file')} could not be parsed and ${parseErrors.length === 1 ? 'was' : 'were'} skipped.`);
+    if (verbose) for (const p of parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
+  }
+  for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
+  for (const i of run.suppressions.invalid) warning(`Suppression not applied at ${i.loc.file}:${i.loc.line}: ${i.problem}`);
+  const unused = run.suppressions.unused;
+  if (unused.length > 0) {
+    warning(`${plural(unused.length, 'suppression')} ${unused.length === 1 ? 'matches' : 'match'} nothing any more; remove ${unused.length === 1 ? 'it' : 'them'}: ${unused.slice(0, 5).map((u) => `${u.loc.file}:${u.loc.line}`).join(', ')}${unused.length > 5 ? ', …' : ''}`);
+  }
+}
+
+/** The knowledge graph of this run, kept beside its results; a graph that cannot be saved does not lose the analysis. */
+async function saveGraph(outputDir: string, run: Run, verbose: boolean): Promise<void> {
+  try {
+    const graph = await createProjectGraph(outputDir);
+    try {
+      const r = await graph.syncSnapshot(`engine:${run.facts.name}`, run.entities, run.relationships);
+      if (verbose) info(`Graph synced: ${r.upserted} upserted, ${r.removed} stale removed`);
+    } finally {
+      await graph.dispose();
+    }
+  } catch (err) {
+    warning(`Knowledge graph not saved: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** What `analysis.json` keeps of a run. */
+function summaryOf({ run, open, reasoned, production }: Result, explained: boolean): AnalysisSummaryFile {
+  const { facts, findings } = run;
+  return {
+    project: facts.name,
+    commit: facts.commit,
+    analyzed_at: run.startedAt,
+    duration_ms: run.durationMs,
+    stats: facts.stats,
+    languages: facts.languages,
+    frameworks: facts.frameworks,
+    ai_providers: facts.aiProviders,
+    graph: { entities: run.entities.length, relationships: run.relationships.length },
+    analyzers: run.analyzers,
+    coverage: run.coverage,
+    counts: { findings: findings.length, opportunities: open.length },
+    ...(explained ? { explanations: reasoned.record } : {}),
+    ...(reasoned.brief ? { brief: reasoned.brief } : {}),
+    suppressions: {
+      applied: run.suppressions.applied,
+      unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
+      invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
+    },
+    ...(production ? {
+      production: {
+        ok: production.ok, read_at: production.read_at, source: production.source,
+        ...(production.error ? { error: production.error } : {}),
+        series_count: production.series_count,
+        alerts_firing: production.alerts.filter((a) => a.firing).map((a) => a.name),
+        ...(production.ai_spend ? { ai_spend_usd_24h: production.ai_spend.usd } : {}),
+      },
+    } : {}),
+  };
+}
+
+/** The results on disk: the graph, the findings, the opportunities with their decisions, the summary, the run's line of history, and the one report. */
+async function persist(request: Request, opts: AnalyzeFlags, result: Result): Promise<void> {
+  const { outputDir, format } = request;
+  const { run, reasoned, open } = result;
+  const { facts, findings } = run;
+  await mkdir(join(outputDir, 'reports'), { recursive: true });
+  if (opts.graph) await saveGraph(outputDir, run, Boolean(opts.verbose));
+
+  await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
+  await new OpportunityManager(reasoned.opportunities).save(join(outputDir, 'opportunities.json'));
+  const summary = summaryOf(result, Boolean(opts.explain));
+  await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
+  // One line per run, read by `recurrsive timeline`.
+  await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
+
+  // The one report of this analysis, as `recurrsive report` and the server render it
+  const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${REPORT_FILE_TYPES[format].extension}`);
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, generateReport({
+    project: { name: facts.name, commit: facts.commit ?? null },
+    analyzedAt: run.startedAt,
+    findings,
+    opportunities: reasoned.opportunities,
+    coverage: run.coverage,
+    gate: run.gate,
+    ...(reasoned.brief ? { brief: reasoned.brief } : {}),
+  }, format), 'utf-8');
+  success(`Report saved to ${dim(reportPath)}`);
+}
+
+/** What changed since the previous run, in one line. */
+function sinceLastRun(outcomes: Outcomes): string {
+  const count = (kind: string): number => outcomes.filter((o) => o.kind === kind).length;
+  const parts = ([
+    ['validated', 'validated (fixed, confirmed by this run)'],
+    ['progress', 'with fewer occurrences'],
+    ['regressed', 'regressed'],
+    ['resolved_untracked', 'no longer detected (not counted as a fix)'],
+    ['suppressed', 'suppressed in the repository'],
+    ['new', 'new'],
+  ] as const).filter(([kind]) => count(kind) > 0).map(([kind, label]) => `${count(kind)} ${label}`);
+  return parts.length > 0 ? parts.join(', ') : 'no change';
+}
+
+/** What the rules covered and what was asked outside the repository, said whenever the numbers below need it. */
+function printCoverage(run: Run): void {
+  // Said whenever not every rule ran: the numbers below are from the rules that did
+  if (!run.coverage.complete) {
+    const said = describeCoverage(run.coverage);
+    console.log(`  ${bold('Rules:')}          ${run.coverage.failed.length === 0 ? yellow(said) : red(said)}`);
+    return;
+  }
+  // What was asked outside the repository, whenever something was (the line above says it too when it is printed)
+  for (const asked of run.coverage.asked ?? []) console.log(`  ${bold('Asked:')}          ${asked}`);
+}
+
+/** The deployment's metrics, when they were read. */
+function printProduction(production: ProductionSignals | null): void {
+  if (!production?.ok) return;
+  const firing = production.alerts.filter((a) => a.firing).map((a) => a.name);
+  const alerts = production.alerts.length === 0 ? dim('no alert series') : firing.length > 0 ? firing.join(', ') : `none of ${production.alerts.length}`;
+  console.log(`  ${bold('Production:')}     ${production.series_count} series from ${production.source}`);
+  console.log(`  ${bold('Alerts firing:')}  ${alerts}`);
+  if (production.ai_spend) console.log(`  ${bold('AI spend (24 h):')} $${production.ai_spend.usd.toFixed(2)} ${dim('(measured by the service)')}`);
+}
+
+/** The verdict of the gate, in its colour, with the rules that judged. */
+function printGate(gate: Gate, run: Run): void {
+  const said = describeGateVerdict(gate);
+  const coloured = gate.verdict !== 'pass' ? red(said) : gate.warnings.length > 0 ? yellow(said) : green(said);
+  console.log(`  ${bold('Gate:')}           ${coloured}`);
+  console.log(dim(`                  ${describeGateRules(run.gate)}`));
+  for (const note of gate.notes) warning(note);
+}
+
+/** The analysis in a few lines: what was read, what was found, whether it passes its gate, what changed. */
+function printSummary(result: Result, gate: Gate, hadPreviousRun: boolean, verbose: boolean): void {
+  const { run, open, reasoned, outcomes, production } = result;
+  const { facts, findings } = run;
+  const closed = reasoned.opportunities.length - open.length;
+  header('Analysis Summary');
+  console.log(`  ${bold('Project:')}        ${cyan(facts.name)}${facts.commit ? dim(` @ ${facts.commit.slice(0, 10)}`) : ''}`);
+  console.log(`  ${bold('Languages:')}      ${Object.entries(facts.languages).map(([l, n]) => `${l} (${n})`).join(', ') || '—'}`);
+  if (facts.frameworks.length) console.log(`  ${bold('Frameworks:')}     ${facts.frameworks.join(', ')}`);
+  if (facts.aiProviders.length) console.log(`  ${bold('AI providers:')}   ${facts.aiProviders.join(', ')} ${dim(`(${facts.llmCalls.length} model call sites)`)}`);
+  console.log(`  ${bold('Knowledge graph:')} ${plural(run.entities.length, 'entity', 'entities')}, ${plural(run.relationships.length, 'relationship')}`);
+  printCoverage(run);
+  console.log(`  ${bold('Findings:')}       ${findings.length}`);
+  console.log(`  ${bold('Opportunities:')}  ${open.length} open${closed > 0 ? dim(` (${closed} closed: validated, rejected or archived)`) : ''}`);
+  printGate(gate, run);
+  if (hadPreviousRun) console.log(`  ${bold('Since last run:')} ${sinceLastRun(outcomes)}`);
+  if (run.suppressions.applied.length > 0) {
+    console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
+    if (verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
+  }
+  printProduction(production);
+  console.log('');
+}
+
+/** What the model wrote, when it was asked, and its brief of the analysis. */
+function printReading({ reasoned }: Result, explained: boolean): void {
+  const { record, opportunities } = reasoned;
+  if (explained) {
+    header('The model\'s reading');
+    for (const line of reasoningLines(record)) console.log(`  ${line}`);
+    for (const f of record.failures ?? []) console.log(dim(`  Not explained: ${opportunities.find((o) => o.id === f.opportunity_id)?.title ?? f.opportunity_id}: ${f.error}`));
+    console.log('');
+  }
+  if (reasoned.brief) printBrief(reasoned.brief, opportunities);
+}
+
+/** One open opportunity in two lines: what it is, and its priority, confidence, effort and impact. */
+function printOpportunity(o: Opportunity): void {
+  const q = o.expected_impact.quantification;
+  const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : 'impact not quantified';
+  console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
+  console.log(dim(`     priority ${computeScore(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt}) · ${impact}`));
+}
+
+/** The findings by severity and the open opportunities in rank order, or why there are none. */
+function printOpportunities({ run, open, reasoned }: Result, outputDir: string, verbose: boolean): void {
+  const bySeverity = SEVERITIES.map((s) => [s, run.findings.filter((f) => f.severity === s).length] as const).filter(([, n]) => n > 0);
+  if (bySeverity.length) {
+    console.log(table(['Severity', 'Findings'], bySeverity.map(([s, n]) => [severityColor(s), String(n)])));
+    console.log('');
+  }
+  if (open.length === 0) {
+    if (reasoned.opportunities.length > 0) success('Nothing open: every opportunity is validated, rejected or archived.');
+    else if (run.coverage.complete) success('No issues found: every rule ran and none matched.');
+    else info(`No issues found by the rules that ran. ${describeCoverage(run.coverage)}`);
+    return;
+  }
+  header('Top Opportunities');
+  for (const o of open.slice(0, verbose ? open.length : 10)) printOpportunity(o);
+  console.log('');
+  info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
+  const explained = open.filter((o) => o.explanation).length;
+  if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities --detail <id>')}`);
 }
 
 /** The model's brief of the analysis: where to start, what looks like noise here, what drives the health index. */
