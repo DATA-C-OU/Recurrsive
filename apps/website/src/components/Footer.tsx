@@ -80,8 +80,8 @@ export function Footer() {
                   rel="noopener noreferrer"
                   aria-label={s.label}
                   style={{
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     borderRadius: 'var(--radius-sm)',
                     background: 'var(--bg-glass)',
                     border: '1px solid var(--border-subtle)',
@@ -160,7 +160,7 @@ export function Footer() {
               gap: '4px',
             }}
           >
-            Made with <Heart size={12} style={{ color: 'var(--red)' }} /> for engineering teams
+            Made with <Heart size={12} style={{ color: 'var(--text-tertiary)' }} /> for engineering teams
           </p>
         </div>
       </div>
