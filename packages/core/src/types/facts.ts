@@ -628,6 +628,11 @@ export interface ProjectFacts {
   history?: HistoryFact;
   /** Module path aliases from tsconfig/jsconfig `paths` (e.g. `@/`, `~/`), not packages. */
   pathAliases: string[];
+  /**
+   * The package JSX compiles to calls into, per directory whose tsconfig or jsconfig says so
+   * (`compilerOptions.jsxImportSource`); a file under none of them uses `react`.
+   */
+  jsxRuntimes?: Array<{ dir: string; source: string }>;
   /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
   suppressions: SuppressionFact[];
   invalidSuppressions: InvalidSuppressionFact[];

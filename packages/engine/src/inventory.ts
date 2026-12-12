@@ -72,6 +72,8 @@ const TEST_PATTERNS = [
   /(^|\/)test_[^/]+\.py$/i,
   /_test\.(py|go)$/i,
   /(^|\/)conftest\.py$/i,
+  // A container or Compose definition named for tests runs the tests: what it sets is for them, not for a deployment
+  /(^|\/)(docker-compose|compose|dockerfile|containerfile)[.-](test|tests|e2e|ci)(\.[a-z]+)?$/i,
 ];
 const FIXTURE_PATTERNS = [
   /(^|\/)(__fixtures__|fixtures?|__mocks__|testdata|__snapshots__|mocks?|stubs?|examples?\/fixtures)\//i,

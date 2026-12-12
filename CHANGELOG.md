@@ -83,6 +83,10 @@ they remain in the git history.
   rules whose findings reviewers have judged, the estimate is brought to
   what they judged, and the finding says so. `GET /api/v1/rules` gives
   `stated_precision` and `judged` beside `precision`.
+- The JSX runtime a package uses is read from its tsconfig or jsconfig
+  (`jsxImportSource`), `react` by default. A variable a Dockerfile's shipped
+  image or a Compose file sets is not reported as undocumented; container
+  and Compose files named for tests count as tests.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

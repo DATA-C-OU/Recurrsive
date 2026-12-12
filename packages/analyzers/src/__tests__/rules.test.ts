@@ -1076,6 +1076,23 @@ describe('corrected on first contact with code the rules had never run on', () =
     expect(said['api/package.json']).toContain('`react`');
   });
 
+  it('takes the runtime the nearest tsconfig names for JSX as used, react when none names one', async () => {
+    const RULE = 'dependency.unused-runtime-dependency';
+    const imp = (f: string, packageName: string) => ({ file: f, specifier: packageName, kind: 'external' as const, packageName, typeOnly: false, dynamic: false, names: ['x'], loc: at(f) });
+    const hits = await found({
+      files: [file('widget/src/app.tsx', 'source', 'widget'), file('site/src/page.tsx', 'source', 'site')],
+      packages: [npm('widget', { preact: '^10.0.0', react: '^19.0.0', zod: '^4.0.0' }), npm('site', { react: '^19.0.0', zod: '^4.0.0' })],
+      imports: [imp('widget/src/app.tsx', 'zod'), imp('site/src/page.tsx', 'zod')],
+      jsxRuntimes: [{ dir: 'widget', source: 'preact' }],
+    }, RULE);
+    const said = Object.fromEntries(hits.map((h) => [h.locations[0]!.file, h.description.split('. ')[0]]));
+    // the widget compiles JSX to preact: preact is used there, and react, which nothing there uses, is told
+    expect(said['widget/package.json']).toContain('`react`');
+    expect(said['widget/package.json']).not.toContain('`preact`');
+    // under no config that names one, JSX compiles to react
+    expect(said['site/package.json']).toBeUndefined();
+  });
+
   it('reports HTML put into a page only when it is not text written in the file', async () => {
     const RULE = 'security.html-injection';
     const html = (dynamic: boolean, line: number) => ({ kind: 'dangerously_set_inner_html' as const, dynamic, inputDerived: false, snippet: '<script />', loc: at('src/layout.tsx', line) });
