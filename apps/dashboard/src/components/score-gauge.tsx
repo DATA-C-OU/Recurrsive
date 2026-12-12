@@ -14,7 +14,6 @@ interface ScoreGaugeProps {
 export function healthScoreColor(value: number): string {
   if (value >= 90) return "var(--rc-success)";
   if (value >= 75) return "var(--rc-info)";
-  if (value >= 60) return "var(--rc-warning)";
   if (value >= 40) return "var(--rc-warning)";
   return "var(--rc-danger)";
 }
