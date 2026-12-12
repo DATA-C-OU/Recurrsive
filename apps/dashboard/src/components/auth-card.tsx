@@ -10,7 +10,7 @@ import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react';
 import { LogoMark } from './logo';
 
 export const authButtonClass =
-  'w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-text-muted';
+  'w-full rounded-lg border border-accent-purple bg-accent-purple py-2.5 text-sm font-semibold text-text-inverse transition-colors hover:bg-accent-purple-hover hover:border-accent-purple-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-card disabled:text-text-muted';
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   // The tab says which public page this is, as every signed-in page does (components/header.tsx)
@@ -56,7 +56,7 @@ export function AuthField({
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className="w-full rounded-lg border border-border bg-base px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-blue/60 focus:outline-none"
+        className="w-full rounded-lg border border-border bg-base px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none"
         {...inputProps}
       />
       {hint && (
@@ -65,7 +65,7 @@ export function AuthField({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-xs text-red-200">
+        <p id={`${id}-error`} className="mt-1 text-xs text-state-danger">
           {error}
         </p>
       )}
