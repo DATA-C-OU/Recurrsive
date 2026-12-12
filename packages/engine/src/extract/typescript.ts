@@ -35,6 +35,7 @@ import { containsAwait, iterationsIndependent } from './ts-loops.js';
 import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
+import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
 
 export interface TsFileFacts {
@@ -183,32 +184,6 @@ function stringValue(node: ts.Node | undefined): string | undefined {
   if (!node) return undefined;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   return undefined;
-}
-
-function propName(name: ts.PropertyName | ts.BindingName | undefined): string | undefined {
-  if (!name) return undefined;
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name) || ts.isNumericLiteral(name)) {
-    return name.text;
-  }
-  return undefined;
-}
-
-function objectProps(node: ts.Node | undefined): Map<string, ts.Expression> {
-  const out = new Map<string, ts.Expression>();
-  if (!node || !ts.isObjectLiteralExpression(node)) return out;
-  for (const p of node.properties) {
-    if (ts.isPropertyAssignment(p)) {
-      const n = propName(p.name);
-      if (n) out.set(n, p.initializer);
-    } else if (ts.isShorthandPropertyAssignment(p)) {
-      out.set(p.name.text, p.name);
-    }
-  }
-  return out;
-}
-
-function hasSpread(node: ts.Node | undefined): boolean {
-  return !!node && ts.isObjectLiteralExpression(node) && node.properties.some((p) => ts.isSpreadAssignment(p));
 }
 
 /** Dotted text of a callee (`a.b.c`), or undefined when not a plain chain. */
@@ -508,13 +483,23 @@ function importedBindings(sf: ts.SourceFile): Map<string, string> {
   return importedFrom;
 }
 
-/** The limit a model call puts on its answer: a number written in the call, `dynamic` when it cannot be read there, or `absent`. */
-function answerLimit(params: ts.Expression | undefined, props: Map<string, ts.Expression>): LlmCallFact['maxTokens'] {
-  const generation = objectProps(props.get('generationConfig') ?? props.get('config'));
-  const limit = props.get('max_tokens') ?? props.get('max_completion_tokens') ?? props.get('max_output_tokens')
-    ?? props.get('maxTokens') ?? props.get('maxOutputTokens') ?? generation.get('maxOutputTokens') ?? generation.get('max_output_tokens');
-  if (limit) return ts.isNumericLiteral(limit) ? Number(limit.text) : 'dynamic';
-  return (params && !ts.isObjectLiteralExpression(params)) || hasSpread(params) ? 'dynamic' : 'absent';
+/** The names providers give the limit on a model's answer. */
+const LIMIT_NAMES = ['max_tokens', 'max_completion_tokens', 'max_output_tokens', 'maxTokens', 'maxOutputTokens'];
+
+/**
+ * The limit a model call puts on its answer: a number written in the call, `partial`
+ * when one branch of a condition sets it and the other sets nothing, `dynamic` when
+ * it cannot be read there, or `absent`.
+ */
+function answerLimit(params: ts.Expression | undefined): LlmCallFact['maxTokens'] {
+  const call = written(params);
+  const generation = written(call.set.get('generationConfig') ?? call.set.get('config'));
+  const from = [call, generation].find((w) => LIMIT_NAMES.some((n) => w.set.has(n)));
+  if (!from) return (params && !ts.isObjectLiteralExpression(params)) || call.unread || generation.unread ? 'dynamic' : 'absent';
+  const name = LIMIT_NAMES.find((n) => from.set.has(n))!;
+  const limit = from.set.get(name)!;
+  if (!ts.isNumericLiteral(limit)) return onOneBranchOnly(limit) ? 'partial' : 'dynamic';
+  return from.partly.has(name) ? 'partial' : Number(limit.text);
 }
 
 /** Whether the code around a model call checks its answer against a schema, or asks the provider for one. */
@@ -699,11 +684,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     let model = stringValue(modelNode);
     // Vercel AI SDK: model: openai('gpt-4o') / anthropic('claude-…')
     if (!model && modelNode && ts.isCallExpression(modelNode)) model = stringValue(modelNode.arguments[0]);
-    const maxTokens = answerLimit(params, props);
+    const maxTokens = answerLimit(params);
     const tempNode = props.get('temperature');
-    const reqOpts = objectProps(args[1]);
     let timeout: Presence = 'unknown';
-    if (reqOpts.has('timeout') || reqOpts.has('signal') || props.has('abortSignal') || props.has('signal')) timeout = 'present';
+    if (optionPresence(args[1], ['timeout', 'signal']) === 'present' || optionPresence(params, ['abortSignal', 'signal']) === 'present') timeout = 'present';
     const recv = ts.isPropertyAccessExpression(call.expression) ? rootIdentifier(call.expression) : undefined;
     const tail = ts.isPropertyAccessExpression(call.expression) ? chainText(call.expression) : undefined;
     const clientKey = tail?.split('.').slice(0, tail.startsWith('this.') ? 2 : 1).join('.');
@@ -984,9 +968,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const fetchCall = (call: ts.CallExpression): void => {
     const url = call.arguments[0];
     const opts = call.arguments[1];
-    let timeout: Presence = 'absent';
-    if (opts && !ts.isObjectLiteralExpression(opts)) timeout = 'unknown';
-    else if (opts && (objectProps(opts).has('signal') || hasSpread(opts))) timeout = objectProps(opts).has('signal') ? 'present' : 'unknown';
+    const timeout = optionPresence(opts, ['signal']);
     const target = stringValue(url) ?? (url && ts.isTemplateExpression(url) ? url.head.text : undefined);
     out.outbound.push({
       id: stableId('outbound', path, call.getStart(sf)), api: 'fetch', ...(target ? { target } : {}), timeout,
@@ -998,7 +980,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const axiosCall = (call: ts.CallExpression, text: string): void => {
     const first = call.arguments[0];
     const cfg = text === 'axios' ? first : call.arguments[text.endsWith('get') || text.endsWith('delete') || text.endsWith('head') ? 1 : 2];
-    const timeout: Presence = cfg ? (objectProps(cfg).has('timeout') || objectProps(cfg).has('signal') ? 'present' : ts.isObjectLiteralExpression(cfg) ? 'absent' : 'unknown') : 'absent';
+    const timeout = optionPresence(cfg, ['timeout', 'signal']);
     const target = text === 'axios' ? stringValue(objectProps(first).get('url')) : stringValue(first);
     out.outbound.push({
       id: stableId('outbound', path, call.getStart(sf)), api: 'axios', ...(target ? { target } : {}), timeout,
@@ -1114,8 +1096,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const opts = node.arguments?.[0];
     const props = objectProps(opts);
     const retries = props.get('maxRetries');
-    const timeout: Presence = props.has('timeout') || props.has('httpOptions') ? 'present'
-      : opts && (!ts.isObjectLiteralExpression(opts) || hasSpread(opts)) ? 'unknown' : 'absent';
+    const timeout = optionPresence(opts, ['timeout', 'httpOptions']);
     const binding = boundTo(node);
     const fact: LlmClientFact = {
       id: stableId('llm_client', path, node.getStart(sf)), provider, timeout, loc: loc(node),

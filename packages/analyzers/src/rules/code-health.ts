@@ -16,7 +16,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: fetch/axios/requests call with an options object that has no timeout or abort signal',
+    basis: 'AST: fetch/axios/requests call whose options set no timeout or abort signal (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left)',
     rationale: 'Python requests and axios wait indefinitely by default, Node\'s fetch for up to 5 minutes (undici\'s header and body timeouts), and a browser\'s fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
     fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },

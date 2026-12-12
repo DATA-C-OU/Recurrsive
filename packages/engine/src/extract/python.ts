@@ -141,7 +141,35 @@ function pyInput(n: TSNode | null | undefined, tainted: ReadonlyMap<string, numb
   }));
 }
 
+/** Whether a value is written as nothing: `None`, or a condition between two of them. */
+function isNone(value: TSNode): boolean {
+  if (value.type === 'parenthesized_expression') return value.namedChildren.length === 1 && isNone(value.namedChildren[0]!);
+  if (value.type === 'conditional_expression') return isNone(value.namedChildren[0]!) && isNone(value.namedChildren[2]!);
+  return value.type === 'none';
+}
+
+/**
+ * Whether a value is there on one branch of a condition and `None` on the other
+ * (`4096 if big else None`). A condition that asks about the value itself hands on
+ * what it was given, which is not this.
+ */
+function onOneBranchOnly(value: TSNode): boolean {
+  if (value.type === 'parenthesized_expression') return value.namedChildren.length === 1 && onOneBranchOnly(value.namedChildren[0]!);
+  if (value.type !== 'conditional_expression' || value.namedChildren.length !== 3) return false;
+  const [whenTrue, condition, whenFalse] = value.namedChildren as [TSNode, TSNode, TSNode];
+  if (isNone(whenTrue) === isNone(whenFalse)) return false;
+  return !condition.text.includes((isNone(whenTrue) ? whenFalse : whenTrue).text);
+}
+
+/** The keyword arguments a call sets. One written as `None` is not set, in every reader. */
 function kwargs(call: TSNode): Map<string, TSNode> {
+  const out = new Map<string, TSNode>();
+  for (const [name, value] of keywordArguments(call)) if (!isNone(value)) out.set(name, value);
+  return out;
+}
+
+/** Every keyword argument as written, `None` included. */
+function keywordArguments(call: TSNode): Map<string, TSNode> {
   const out = new Map<string, TSNode>();
   const args = call.childForFieldName('arguments');
   for (const a of args?.namedChildren ?? []) {
@@ -461,7 +489,7 @@ class PythonFile {
     this.out.llmCalls.push({
       id: stableId('llm_call', this.path, node.startIndex), provider, api: chain.api,
       ...(model ? { model } : {}), modelDynamic: !model,
-      maxTokens: !mt ? unbounded : mt.type === 'integer' ? Number(mt.text) : 'dynamic',
+      maxTokens: !mt ? unbounded : mt.type === 'integer' ? Number(mt.text) : onOneBranchOnly(mt) ? 'partial' : 'dynamic',
       ...(temperature?.type === 'float' || temperature?.type === 'integer' ? { temperature: Number(temperature.text) } : {}),
       stream: kw.get('stream')?.text === 'True' || /stream/.test(text), usesTools: kw.has('tools') || kw.has('functions'),
       timeout: kw.has('timeout') ? 'present' : client?.timeout ?? 'unknown',
@@ -473,13 +501,14 @@ class PythonFile {
     });
   }
 
-  /** Outbound HTTP: requests has no default timeout; httpx defaults to 5s. */
+  /** Outbound HTTP: requests has no default timeout; httpx defaults to 5s, which `timeout=None` turns off. */
   private outboundRequest({ node, text, kw, args }: CallSite): void {
     const httpm = /^(requests|httpx)\.(get|post|put|patch|delete|head|request)$/.exec(text);
     if (!httpm || !this.importedFrom.has(httpm[1]!)) return;
     const lib = httpm[1] as 'requests' | 'httpx';
     const target = strValue(args[0]);
-    const stated = kw.has('timeout') || lib === 'httpx';
+    const turnedOff = keywordArguments(node).has('timeout') && !kw.has('timeout');
+    const stated = kw.has('timeout') || (lib === 'httpx' && !turnedOff);
     this.out.outbound.push({
       id: stableId('outbound', this.path, node.startIndex), api: lib, ...(target ? { target } : {}),
       timeout: stated ? 'present' : node.text.includes('**') ? 'unknown' : 'absent',

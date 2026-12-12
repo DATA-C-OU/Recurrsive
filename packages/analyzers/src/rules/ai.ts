@@ -7,6 +7,14 @@ import type { LlmCallFact } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
 
+/** What a file's model calls without an output limit are: `none` set no limit at all, `partly` set one on one branch of a condition only. */
+function uncappedIn(file: string, none: number, partly: number): string {
+  const said: string[] = [];
+  if (none) said.push(`${plural(none, 'model call')} in ${file} ${none === 1 ? 'sets' : 'set'} no output token limit`);
+  if (partly) said.push(`${plural(partly, 'model call')}${none ? '' : ` in ${file}`} ${partly === 1 ? 'sets' : 'set'} one on one branch of a condition and none on the other`);
+  return `${said.join('; ')}.`;
+}
+
 const product = (calls: LlmCallFact[], isProduct: (f: string) => boolean): LlmCallFact[] =>
   calls.filter((c) => isProduct(c.loc.file));
 
@@ -62,14 +70,14 @@ export const aiRules: Rule[] = [
     category: 'cost',
     severity: 'medium',
     precision: 0.9,
-    basis: 'AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call',
+    basis: 'AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call, one written as nothing (`undefined`, `null`, `None`), or one that a condition sets on one branch and leaves out on the other',
     rationale: 'Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.',
     fix: 'Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason "length" / stop_reason "max_tokens").',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     quantifiableWith: ['Per-call output token distribution and prices from Langfuse/Helicone usage data'],
     check: (facts, ix) => perFile(
-      product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => c.maxTokens === 'absent' && !/embed/i.test(c.api)),
-      (file, l) => `${plural(l.length, 'model call')} in ${file} ${l.length === 1 ? 'sets' : 'set'} no output token limit.`,
+      product(facts.llmCalls, (f) => ix.isProduct(f)).filter((c) => (c.maxTokens === 'absent' || c.maxTokens === 'partial') && !/embed/i.test(c.api)),
+      (file, l) => uncappedIn(file, l.filter((c) => c.maxTokens === 'absent').length, l.filter((c) => c.maxTokens === 'partial').length),
     ),
   },
   {
