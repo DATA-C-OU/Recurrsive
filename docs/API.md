@@ -288,7 +288,11 @@ advisory's affected ranges, which the database was asked about as well) and
 `advisories` with each one's `id`, `aliases`, `severity`, `fixed_in` and
 `url`). Its location is the line that sets the version: the manifest's
 declaration, or the lockfile's entry for a package nothing declares. `GET /api/v1/rules`
-marks such a rule `when_asked: true`. A lookup that does not complete is in
+marks such a rule `when_asked: true`. Each rule there has `precision` (what a
+finding shows as its confidence), `stated_precision` (its author's estimate)
+and `judged` (`true_positive`, `false_positive`, `debatable`: what reviewers
+judged of its findings on audited repositories, or `null` when none was
+judged, in which case the two precisions are equal). A lookup that does not complete is in
 `coverage.evidence_skipped` with `state: "failed"`, and the gate fails with
 "The analysis is incomplete".
 

@@ -65,8 +65,12 @@ export interface Rule {
   title: string;
   category: string;
   severity: string;
-  /** Stated detection precision (0–1). */
+  /** Detection precision (0–1): the author's estimate, brought to what reviewers judged of the rule's findings when any were. */
   precision: number;
+  /** The rule author's estimate (equal to `precision` when no finding of the rule has been judged). */
+  stated_precision: number;
+  /** What reviewers judged of the rule's findings on audited repositories; null when none was judged. */
+  judged: { true_positive: number; false_positive: number; debatable: number } | null;
   /** How the rule detects the issue. */
   basis: string;
   rationale: string;

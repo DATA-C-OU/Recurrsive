@@ -52,6 +52,14 @@ function RuleRow({ rule: r, canEdit }: { rule: Rule; canEdit: boolean }) {
             <span className="text-text-secondary">{r.basis}</span>
           </p>
           <p>
+            <span className="font-medium text-text-primary">Precision: </span>
+            <span className="text-text-secondary">
+              {r.judged
+                ? `${formatPercent(r.precision)}: its author's estimate of ${formatPercent(r.stated_precision)}, brought to what reviewers judged of its findings on audited repositories (${r.judged.true_positive} true, ${r.judged.false_positive} false, ${r.judged.debatable} debatable; a debatable one counts half as each).`
+                : `${formatPercent(r.precision)}: its author's estimate. No finding of this rule has been judged by a reviewer.`}
+            </span>
+          </p>
+          <p>
             <span className="font-medium text-text-primary">Why it matters: </span>
             <span className="text-text-secondary">{r.rationale}</span>
           </p>

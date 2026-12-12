@@ -25,7 +25,7 @@ import type {
   Severity,
 } from '@recurrsive/core';
 import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles } from '@recurrsive/core';
-import type { RuleFeedback } from '@recurrsive/core';
+import type { Judged, RuleFeedback } from '@recurrsive/core';
 
 export interface RuleHit {
   /** Stable key that identifies this occurrence group across runs (e.g. a file path). */
@@ -105,8 +105,15 @@ export interface Rule {
   title: string;
   category: OpportunityCategory;
   severity: Severity;
-  /** Probability that a hit is a true positive, from the detection method. */
+  /**
+   * Probability that a hit is a true positive. In a rule's definition, its author's estimate from the detection
+   * method; as shipped (`allRules`), that estimate brought to what reviewers judged of the rule's findings.
+   */
   precision: number;
+  /** The author's estimate, kept beside the precision once that has been brought to what was judged. */
+  stated?: number;
+  /** What reviewers judged of the findings the rule reports on the audited repositories; absent when none was judged. */
+  judged?: Judged;
   /** How the precision was established / what the detection relies on. */
   basis: string;
   /** Why it matters. */
@@ -290,6 +297,14 @@ export const dependencyLoc = (p: { manifest: string; dependencyLines?: Record<st
 
 const MAX_EVIDENCE = 25;
 
+/** Where a rule's precision comes from: what reviewers judged of its findings, or its author's estimate alone. */
+export function precisionBasis(rule: Pick<Rule, 'judged'>): string {
+  const j = rule.judged;
+  if (!j) return 'precision is the rule author\'s estimate: no finding of this rule has been judged by a reviewer';
+  const total = j.true_positive + j.false_positive + j.debatable;
+  return `precision is the author's estimate brought to what reviewers judged of ${plural(total, 'finding')} of this rule on audited repositories (${j.true_positive} true, ${j.false_positive} false, ${j.debatable} debatable)`;
+}
+
 export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, collectedAt: string): Finding {
   const confidence = Math.max(0, Math.min(1, hit.confidence ?? rule.precision));
   const evidence: Evidence[] = hit.locations.slice(0, MAX_EVIDENCE).map((l) => ({
@@ -337,7 +352,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       rule_key: hit.key,
       occurrences: hit.locations.length,
       problems: hit.problems ?? hit.locations.length,
-      confidence_basis: rule.basis,
+      confidence_basis: `${rule.basis}; ${precisionBasis(rule)}`,
       rule_basis: rule.basis,
       effort: rule.effort,
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
@@ -420,7 +435,7 @@ export class RuleAnalyzer implements Analyzer {
         if (fb) {
           f.metadata = {
             ...f.metadata,
-            confidence_basis: `${rule.basis}; calibrated with this project's decisions (${fb.confirmed} confirmed, ${fb.falsePositive} false positive)`,
+            confidence_basis: `${rule.basis}; ${precisionBasis(rule)}; calibrated with this project's decisions (${fb.confirmed} confirmed, ${fb.falsePositive} false positive)`,
           };
         }
         findings.push(f);

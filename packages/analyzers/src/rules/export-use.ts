@@ -203,12 +203,16 @@ export class ExportUse {
     }
   }
 
+  /** A use of an export is a use of the thing exported: of every name the module exports it under. */
   private mark(e: ExportFact, byTest: string | undefined): void {
-    const key = `${e.file}\0${e.name}`;
-    const users = this.users.get(key) ?? { product: false, tests: new Set<string>() };
-    if (byTest === undefined) users.product = true;
-    else users.tests.add(byTest);
-    this.users.set(key, users);
+    const sameThing = e.local === undefined ? [e] : [...(this.own.get(e.file)?.values() ?? [])].filter((other) => other.local === e.local);
+    for (const each of sameThing.length > 0 ? sameThing : [e]) {
+      const key = `${each.file}\0${each.name}`;
+      const users = this.users.get(key) ?? { product: false, tests: new Set<string>() };
+      if (byTest === undefined) users.product = true;
+      else users.tests.add(byTest);
+      this.users.set(key, users);
+    }
   }
 
   /** Who uses an export. */

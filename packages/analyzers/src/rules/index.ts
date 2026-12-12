@@ -3,14 +3,26 @@
  */
 
 import type { Analyzer } from '@recurrsive/core';
+import { judgedPrecision } from '@recurrsive/core';
 import { RuleAnalyzer, isOptIn } from './framework.js';
+import { JUDGED } from './judged.js';
 import type { Rule } from './framework.js';
 import { aiRules } from './ai.js';
 import { securityRules } from './security.js';
 import { reliabilityRules, performanceRules, architectureRules } from './code-health.js';
 import { dependencyRules, docsRules, devexRules, dataRules, uxRules, apiRules } from './project.js';
 
-export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description: string; rules: Rule[] }> = [
+/**
+ * A rule as shipped. Its definition states its author's estimate of its precision; where reviewers have
+ * judged findings it reports (rules/judged.ts, from the evaluation corpus), the precision every finding
+ * shows as its confidence is that estimate brought to what they judged, and the rule carries both.
+ */
+function asJudged(rule: Rule): Rule {
+  const judged = JUDGED[rule.id];
+  return judged ? { ...rule, stated: rule.precision, precision: judgedPrecision(rule.precision, judged), judged } : rule;
+}
+
+const DEFINED: Array<{ id: string; name: string; description: string; rules: Rule[] }> = [
   { id: 'ai', name: 'AI Systems', description: 'How the code calls language models: timeouts, output caps, validation, observability, retired models.', rules: aiRules },
   { id: 'security', name: 'Security', description: 'Committed credentials, injection sinks, TLS, CI supply chain and container hardening.', rules: securityRules },
   { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls and swallowed errors.', rules: reliabilityRules },
@@ -23,6 +35,9 @@ export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description
   { id: 'ux', name: 'Accessibility', description: 'WCAG issues detectable in JSX.', rules: uxRules },
   { id: 'api-contract', name: 'API Contracts', description: 'Input validation, duplicate routes and drift from the OpenAPI description.', rules: apiRules },
 ];
+
+export const ANALYZER_DEFINITIONS: Array<{ id: string; name: string; description: string; rules: Rule[] }> =
+  DEFINED.map((d) => ({ ...d, rules: d.rules.map(asJudged) }));
 
 export function createRuleAnalyzers(): Analyzer[] {
   return ANALYZER_DEFINITIONS.map((d) => new RuleAnalyzer(d.id, d.name, d.description, d.rules));
@@ -38,6 +53,6 @@ export function standingRules(): Rule[] {
   return allRules().filter((rule) => !isOptIn(rule));
 }
 
-export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor } from './framework.js';
+export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor, precisionBasis } from './framework.js';
 export type { Rule, RuleHit, EvidenceNeedId } from './framework.js';
 export { importCycles, cycleLocations } from './code-health.js';

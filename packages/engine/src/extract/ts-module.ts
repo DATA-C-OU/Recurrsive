@@ -246,6 +246,7 @@ export function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
       kind: e.kind ?? local?.kind ?? 'value',
       loc: { file: path, line: at.line + 1, column: at.character + 1 },
       usedLocally,
+      ...(e.local ? { local: e.local } : {}),
     };
   });
 }

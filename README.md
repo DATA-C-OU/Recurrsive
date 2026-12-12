@@ -34,10 +34,10 @@ other 12 false alarms too.
 
 | Repository | Files | Time | Findings → opportunities |
 | --- | --- | --- | --- |
-| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.8 s | 138 findings → 20 opportunities |
-| Recurrsive itself | 694 (351 source) | 3.5 s | 23 findings → 3 opportunities |
-| A private product | 1,324 (421 source) | 6.0 s | 168 findings → 13 opportunities |
-| A larger private product | 3,436 (1,688 source) | 9.7 s | 539 findings → 15 opportunities |
+| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.7 s | 138 findings → 20 opportunities |
+| Recurrsive itself | 700 (353 source) | 2.8 s | 23 findings → 3 opportunities |
+| A private product | 1,324 (421 source) | 5.9 s | 168 findings → 13 opportunities |
+| A larger private product | 3,436 (1,688 source) | 10 s | 539 findings → 15 opportunities |
 
 All four on 12 December 2026, one machine, rules only (no model, no lookup),
 reading a year of git history where the checkout has it.
@@ -61,10 +61,10 @@ Shown, by something that ran:
   of them this repository) it was 39 of 66 when first reviewed; the rules
   were then corrected on those very findings, and of what they still flag
   there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. 21 of the 49 rules have a judged finding they still
-  flag; for the other 28 the precision a finding shows is the rule author's
-  estimate, and where both exist the estimates have run above what was
-  judged. What it misses is not measured: of 8 known misses in the first
+  to expect on new code. For 25 of the 49 rules the precision a finding shows is
+  its author's estimate brought to what reviewers judged of the rule's
+  findings (a debatable one counts half as true and half as false); for the
+  other 24 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 8 known misses in the first
   corpus, 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first

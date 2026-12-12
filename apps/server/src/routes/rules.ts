@@ -30,6 +30,9 @@ function catalogue(disabled: Set<string>) {
     category: r.category,
     severity: r.severity,
     precision: r.precision,
+    // where the precision comes from: the author's estimate, and what reviewers judged of the rule's findings when any were
+    stated_precision: r.stated ?? r.precision,
+    judged: r.judged ?? null,
     basis: r.basis,
     rationale: r.rationale,
     fix: r.fix,

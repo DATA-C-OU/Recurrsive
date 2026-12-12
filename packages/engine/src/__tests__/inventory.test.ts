@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inventory, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
+import { inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -69,16 +69,16 @@ describe('scripts are scripts only at the root of the repository or of a package
   const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
 
   it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
-    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
-    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
-    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
-    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set() })).toBe('script');
+    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
   });
 
   it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
-    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
-    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
-    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set() })).toBe('source');
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
   });
 });
 
@@ -114,6 +114,65 @@ describe('files a package script writes are generated, whatever their name', () 
       expect(roles['supabase/types.ts']).toBe('generated');
       expect(roles['lib/index.js']).toBe('generated');
       expect(roles['supabase/client.ts']).toBe('source');
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * What a project's own linter is told to skip is not code the project holds to
+ * its standards: a component kit a generator copied in, a generated client.
+ * Found on the first repositories the rules had never run on: a reviewer judged
+ * every "unused export" reported inside such a kit false.
+ */
+describe('files the project\'s own linter is told to skip', () => {
+  it('reads Biome\'s negated includes, anchored at the configuration unless they start with **', () => {
+    expect(linterExclusions('biome.jsonc', `{
+      // comments and a trailing comma are part of the format
+      "files": { "includes": ["**/*", "!components/ui", "!!lib/utils.ts", "!**/src/client/**/*",], },
+      "linter": { "includes": ["**", "!legacy"] }
+    }`)).toEqual(['/components/ui', '/lib/utils.ts', '**/src/client/**/*', '/legacy']);
+  });
+
+  it('reads the ignore lists Biome had before version 2, and an .eslintignore\'s lines', () => {
+    expect(linterExclusions('biome.json', '{ "files": { "ignore": ["src/gen"] }, "linter": { "ignore": ["**/*.gen.ts"] } }')).toEqual(['/src/gen', '**/*.gen.ts']);
+    expect(linterExclusions('web/.eslintignore', '# copied in\nsrc/components/ui\n\n*.gen.ts\n')).toEqual(['src/components/ui', '*.gen.ts']);
+  });
+
+  it('takes code in a directory whose name starts with a dot for a tool\'s configuration, at any depth', () => {
+    // Found on the same repositories: `.eloqnt/config.ts`, which a command-line tool loads by its place, reported for an export nothing imports
+    expect(roleOf('.eloqnt/config.ts', 'typescript')).toBe('config');
+    expect(roleOf('apps/docs/.vitepress/theme/index.ts', 'typescript')).toBe('config');
+    expect(roleOf('.storybook/preview.tsx', 'typescript')).toBe('config');
+    // a test there is still a test, and a name with a dot inside it is not such a directory
+    expect(roleOf('.storybook/__tests__/preview.test.ts', 'typescript')).toBe('test');
+    expect(roleOf('src/v1.2/handler.ts', 'typescript')).toBe('source');
+  });
+
+  it('says nothing for a configuration that excludes nothing, or is not one', () => {
+    expect(linterExclusions('biome.json', '{ "files": { "includes": ["**"] } }')).toEqual([]);
+    expect(linterExclusions('biome.json', 'not json')).toEqual([]);
+  });
+
+  it('makes them vendored, from the configuration\'s own directory down, and leaves tests and everything else as they were', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'recurrsive-notlinted-'));
+    try {
+      for (const dir of ['web/src/components/ui', 'web/src/client', 'web/src/app', 'web/tests', 'api/src/components/ui']) await mkdir(join(base, dir), { recursive: true });
+      await writeFile(join(base, 'web/biome.json'), JSON.stringify({ files: { includes: ['**', '!**/src/components/ui/**/*', '!src/client', '!tests'] } }));
+      await writeFile(join(base, 'web/src/components/ui/button.tsx'), 'export const Button = () => null;\n');
+      await writeFile(join(base, 'web/src/client/sdk.ts'), 'export const sdk = 1;\n');
+      await writeFile(join(base, 'web/src/app/page.tsx'), 'export default function Page() { return null; }\n');
+      await writeFile(join(base, 'web/tests/page.test.ts'), 'export {};\n');
+      await writeFile(join(base, 'api/src/components/ui/button.tsx'), 'export const Button = () => null;\n');
+      const roles = Object.fromEntries((await inventory(base)).map((e) => [e.path, e.role]));
+      expect(roles['web/src/components/ui/button.tsx']).toBe('vendored');
+      expect(roles['web/src/client/sdk.ts']).toBe('vendored');
+      expect(roles['web/src/app/page.tsx']).toBe('source');
+      // a test the linter skips is still a test
+      expect(roles['web/tests/page.test.ts']).toBe('test');
+      // another package's files are not this configuration's to speak for
+      expect(roles['api/src/components/ui/button.tsx']).toBe('source');
     } finally {
       await rm(base, { recursive: true, force: true });
     }

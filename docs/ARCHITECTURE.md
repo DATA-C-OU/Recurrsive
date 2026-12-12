@@ -205,8 +205,20 @@ IDs and:
 
 - skips rules disabled for the deployment;
 - calibrates confidence from the project's own decisions with a Beta-binomial
-  update weighted against the declared precision, and says so in the finding's
+  update weighted against the rule's precision, and says so in the finding's
   `confidence_basis`.
+
+The precision a rule ships with is not only its author's estimate. Where
+reviewers have judged findings the rule reports on the audited repositories
+(`evaluation/precision/labels.json`), the estimate is a prior worth ten
+findings, updated with what they judged; a debatable finding counts half as
+true and half as false (`judgedPrecision` in core, the same update a project's
+decisions make). `scripts/precision.mjs` writes those counts to
+`rules/judged.ts` with its results; `rules/index.ts` applies them, and the
+rule keeps both numbers (`stated`, `judged`). Every finding's
+`confidence_basis` says which it has: the estimate brought to N judged
+findings, or the estimate alone. `rule_basis` stays what the rule detects, so
+a change of judged counts is not a change of rule.
 
 There are 49 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 

@@ -13,6 +13,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
+import ts from 'typescript';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
 import { batchProcess } from '@recurrsive/core';
 
@@ -88,7 +89,7 @@ const GENERATED_PATTERNS = [
 ];
 const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i];
 const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
-const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.json|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
+const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
 
 /** Files whose directory is a package root: a manifest makes it one. */
@@ -121,6 +122,12 @@ export interface RepositoryLayout {
   packageRoots: ReadonlySet<string>;
   /** Files written by a package script (`gen > types.ts`, `-o client.ts`, `--outDir lib`): generated, whatever their name. */
   generated: ReadonlySet<string>;
+  /**
+   * Files the project's own linter is told to skip (Biome's configuration, `.eslintignore`): code the project
+   * does not hold to its own standards, because it was copied in or written by a tool (a component kit a
+   * generator installed, a generated client). Not the project's code to maintain, whatever its path.
+   */
+  notLinted: ReadonlySet<string>;
 }
 
 const OUTPUT_FLAGS = new Set(['-o', '--out', '--output', '--outfile', '--out-file', '--output-file', '--outdir', '--out-dir', '--output-dir']);
@@ -183,10 +190,58 @@ export async function layoutOf(root: string, paths: readonly string[]): Promise<
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
     }
   }
-  return { packageRoots, generated };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths) };
 }
 
-const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set() };
+/** The entries of a JSON value at a dotted path that are strings (`files.includes` of a Biome configuration). */
+function stringsAt(value: unknown, path: string): string[] {
+  let at: unknown = value;
+  for (const key of path.split('.')) at = at && typeof at === 'object' && key in at ? (at as Record<string, unknown>)[key] : undefined;
+  return Array.isArray(at) ? at.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/**
+ * What a linter's configuration tells it to skip, as patterns relative to the configuration's directory.
+ * Biome: the negated entries of `files.includes` and `linter.includes` (and `ignore`, its name before
+ * version 2), which are relative to the configuration and match a folder with its contents; a pattern is
+ * anchored there unless it starts with `**`. `.eslintignore`: its lines, which are already written this way.
+ */
+export function linterExclusions(file: string, content: string): string[] {
+  if (/(^|\/)\.eslintignore$/.test(file)) {
+    return content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+  }
+  // Biome's configuration is JSON with comments and trailing commas: TypeScript's reader takes both
+  const parsed: unknown = ts.parseConfigFileTextToJson(file, content).config;
+  const negated = [...stringsAt(parsed, 'files.includes'), ...stringsAt(parsed, 'linter.includes')]
+    .filter((g) => g.startsWith('!')).map((g) => g.replace(/^!+/, ''));
+  const ignored = [...stringsAt(parsed, 'files.ignore'), ...stringsAt(parsed, 'linter.ignore')];
+  return [...negated, ...ignored].filter((g) => g !== '').map((g) => (g.startsWith('**') || g.startsWith('/') ? g : `/${g}`));
+}
+
+const LINTER_CONFIGURATION = /(^|\/)(biome\.jsonc?|\.eslintignore)$/;
+
+/** The files a repository's linter configurations tell the linter to skip. */
+async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<string>> {
+  const skipped = new Set<string>();
+  for (const file of paths.filter((p) => LINTER_CONFIGURATION.test(p))) {
+    let content: string;
+    try {
+      content = await readFile(join(root, ...file.split('/')), 'utf8');
+    } catch {
+      continue; // unreadable: nothing is known to be skipped
+    }
+    const patterns = linterExclusions(file, content);
+    if (patterns.length === 0) continue;
+    const dir = posix.dirname(file) === '.' ? '' : `${posix.dirname(file)}/`;
+    const matcher = ignore().add(patterns);
+    for (const path of paths) {
+      if (path.startsWith(dir) && path !== file && matcher.ignores(path.slice(dir.length))) skipped.add(path);
+    }
+  }
+  return skipped;
+}
+
+const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set() };
 
 export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE): FileRole {
   const { packageRoots } = layout;
@@ -200,10 +255,13 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
+  // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place
+  if (CODE_LANGS.has(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !CODE_LANGS.has(language)) return 'docs';
   if (CODE_LANGS.has(language) && isScriptPath(path, packageRoots)) return 'script';
   if (language === 'shell') return 'script';
-  if (CODE_LANGS.has(language) || language === 'sql') return 'source';
+  // What would be the project's source, and its own linter is told to skip, is not its code to maintain
+  if (CODE_LANGS.has(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
   if (language === 'json' || language === 'yaml' || language === 'toml') return 'config';
   return 'asset';
 }

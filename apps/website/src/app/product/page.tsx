@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const ANATOMY = [
   ['Problem and evidence', 'What the rule found, where (file and line), and how many occurrences across how many files.'],
   ['Recommendation', 'The rule’s fix, written for the person who will make it. With a model configured, steps that name your own code.'],
-  ['Confidence and its basis', 'The rule’s stated detection precision and why, adjusted by your team’s accept and reject decisions.'],
+  ['Confidence and its basis', 'The rule’s precision and where it comes from (its author’s estimate, brought to what reviewers judged where any of its findings were), adjusted by your team’s accept and reject decisions.'],
   ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labelled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
   ['Impact, or what is missing', 'Quantified only from evidence (formula, assumptions, range); otherwise “not quantified” with the data that would quantify it.'],
   ['Risk of the change', 'How much code the fix touches (locations and files), and the size of change that follows from it.'],

@@ -135,6 +135,11 @@ export interface ExportFact {
   loc: FactLocation;
   /** The module's own code also uses it, beyond declaring and exporting it. */
   usedLocally: boolean;
+  /**
+   * The module's own name for what is exported, when it has one. Two exports of one module with the same
+   * name here are one thing under two names (`export function Nav` and `export default Nav`): used if either is.
+   */
+  local?: string;
 }
 
 export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'unknown';
@@ -215,6 +220,8 @@ export interface LlmCallFact {
   temperature?: number;
   stream: boolean;
   usesTools: boolean;
+  /** The call turns the SDK's own telemetry on (`telemetry` / `experimental_telemetry`), so it is traced. */
+  telemetry?: true;
   /** Timeout on the request or on the client it uses. */
   timeout: Presence;
   /** Inside try/catch or chained .catch(). */
@@ -238,6 +245,11 @@ export interface EnvVarFact {
   name: string;
   hasDefault: boolean;
   loc: FactLocation;
+  /**
+   * The repository sets the variable here itself (an assignment, a build configuration's own definition)
+   * rather than reading it: whoever deploys the code does not have to provide it.
+   */
+  sets?: true;
 }
 
 export type SecretKind =

@@ -70,6 +70,19 @@ they remain in the git history.
   `scripts/precision-record.mjs` records its labels, and
   `scripts/precision.mjs` reports each audit as first labelled and as it
   stands.
+- Corrected on those reviews, each at its mechanism: files a project's own
+  linter is told to skip (Biome's configuration, `.eslintignore`) are not
+  reported on, and what they import still counts as used; one thing exported
+  under two names is used when either is; a variable the repository sets
+  itself (a Next.js `env` block, a bundler's `define`, an assignment in
+  shipped code) is not an undocumented environment variable; HTML put into
+  a page is reported only when it is not text written in the file; a model
+  call the SDK traces is observed; a package with JSX uses `react`; code in
+  a dot-directory is a tool's configuration.
+- A finding's confidence is no longer its rule author's estimate alone: for
+  rules whose findings reviewers have judged, the estimate is brought to
+  what they judged, and the finding says so. `GET /api/v1/rules` gives
+  `stated_precision` and `judged` beside `precision`.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is
