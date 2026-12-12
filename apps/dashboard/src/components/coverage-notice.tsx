@@ -17,7 +17,7 @@ import { humanize, plural } from '@/lib/format';
 import { useProjectHref } from '@/lib/projects-context';
 
 const NOTE = 'rounded-lg border px-3 py-2 text-sm';
-const AMBER = `${NOTE} border-amber-500/30 bg-amber-500/10 text-amber-100`;
+const AMBER = `${NOTE} border-state-warning/30 bg-state-warning/10 text-state-warning`;
 
 /** Whether a count is of one thing (its words are singular). */
 const one = (n: number) => n === 1;
@@ -42,7 +42,7 @@ function PartialNotice({ coverage, partial }: { coverage: Coverage; partial: Non
 function FailedNotice({ coverage }: { coverage: Coverage }) {
   const single = one(coverage.failed.length);
   return (
-    <div role="alert" className={`${NOTE} border-red-500/30 bg-red-500/10 text-red-100`}>
+    <div role="alert" className={`${NOTE} border-state-danger/30 bg-state-danger/10 text-state-danger`}>
       <p className="font-medium">This analysis is incomplete: {single ? 'an analyzer' : plural(coverage.failed.length, 'analyzer')} failed.</p>
       <ul className="mt-1 list-disc pl-5">
         {coverage.failed.map((f) => (
@@ -126,7 +126,7 @@ export function DimensionScore({ dimension, score }: { dimension: string; score:
   return (
     <Link
       href={href(`/findings?dimension=${encodeURIComponent(dimension)}`)}
-      className="font-medium tabular-nums text-text-primary underline decoration-white/30 underline-offset-2 hover:decoration-current"
+      className="font-medium tabular-nums text-text-primary underline decoration-[var(--rc-border-strong)] underline-offset-2 hover:decoration-current"
       aria-label={`${humanize(dimension)} ${text}: its findings`}
     >
       {text}
