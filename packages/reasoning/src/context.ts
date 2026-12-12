@@ -20,7 +20,7 @@
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
 import { plural } from '@recurrsive/core';
-import { excerptOf, readCheckoutLines, renderExcerpt, type Excerpt } from './excerpt.js';
+import { excerptOf, renderExcerpt, type Checkout, type Excerpt } from './excerpt.js';
 
 /** A piece of evidence: what it is, and its numbered lines. */
 export interface Evidence {
@@ -158,16 +158,19 @@ export function importedNames(text: string): Map<string, ImportedName> {
   return out;
 }
 
+/** The files a debate's lookups can read: the repository's code. They are loaded into the checkout before a debate is held or checked. */
+export function codeFilesOf(facts: Pick<ProjectFacts, 'files'>): string[] {
+  return facts.files.map((f) => f.path).filter((f) => CODE_FILE.test(f));
+}
+
 /**
- * The evidence a debate can be given about a checkout: read from `root`,
- * found through the facts the analysis extracted from it.
+ * The evidence a debate can be given about a checkout, found through the
+ * facts the analysis extracted from it. It reads the code files
+ * ({@link codeFilesOf}) and the locations debated from the checkout, which
+ * must have loaded them.
  */
-export function codeContext(root: string, facts: Pick<ProjectFacts, 'files' | 'symbols' | 'imports' | 'packages'>): CodeContext {
-  const cache = new Map<string, string[] | null>();
-  const read = (file: string): string[] | null => {
-    if (!cache.has(file)) cache.set(file, readCheckoutLines(root, file));
-    return cache.get(file) ?? null;
-  };
+export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files' | 'symbols' | 'imports' | 'packages'>): CodeContext {
+  const read = (file: string): string[] | null => checkout.lines(file);
   const roleOf = new Map<string, FileRole>(facts.files.map((f) => [f.path, f.role]));
   const symbolsByName = new Map<string, SymbolFact[]>();
   const symbolsByFile = new Map<string, SymbolFact[]>();
@@ -176,7 +179,7 @@ export function codeContext(root: string, facts: Pick<ProjectFacts, 'files' | 's
     symbolsByFile.set(s.loc.file, [...(symbolsByFile.get(s.loc.file) ?? []), s]);
   }
   const workspaceDirs = new Map(facts.packages.filter((p) => p.name).map((p) => [p.name!, p.dir]));
-  const codeFiles = facts.files.map((f) => f.path).filter((f) => CODE_FILE.test(f));
+  const codeFiles = codeFilesOf(facts);
 
   /** The innermost function or method around a line, if any. */
   const functionAround = (file: string, n: number, except?: SymbolFact): SymbolFact | undefined => (symbolsByFile.get(file) ?? [])

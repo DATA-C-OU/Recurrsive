@@ -160,6 +160,11 @@ export interface ShownCode {
   text: string;
 }
 
+/** The files whose code an opportunity's explanation may show: those of the locations {@link excerptsOf} looks at. */
+export function excerptedFiles(o: Opportunity): string[] {
+  return o.locations.slice(0, MAX_EXCERPTS * 2).filter((l) => l.start_line).map((l) => l.file);
+}
+
 /** The code around the first locations that have it (at most {@link MAX_EXCERPTS}), each with the location as the model must name it. */
 export function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']): ShownCode[] {
   if (!excerpt) return [];

@@ -524,7 +524,13 @@ locations have no line to read (a missing file) and get no verdict.
 Excerpts and the debate's evidence come from `readCheckoutLines`, which reads
 only regular files inside the checkout and never follows a symbolic link (the engine's inventory does not
 follow them either, and server clones check them out as plain files), and are
-sent to the provider with the rest. Every line it reads is redacted first
+sent to the provider with the rest. The step reads what it needs first, a few
+files at a time and without holding the thread (a `Checkout`: the files the
+opportunities point at, and the code files a debate's lookups search when a
+debate is held or checked), then serves them from memory; a file it did not
+load is refused, never read on the spot. On a server the step runs beside the
+requests it answers, and `performance.blocking-work` found it reading every
+file with `readFileSync` there. Every line it reads is redacted first
 (`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
 `SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
 a quoted value assigned to a secret's name become their first four characters

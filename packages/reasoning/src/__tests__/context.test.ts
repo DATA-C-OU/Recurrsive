@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '@recurrsive/engine';
 import { codeContext, importedNames, ShownLines, type CodeContext } from '../context.js';
+import { Checkout } from '../excerpt.js';
 
 let repo = '';
 let context: CodeContext;
@@ -46,7 +47,10 @@ beforeAll(async () => {
     await mkdir(join(repo, path, '..'), { recursive: true });
     await writeFile(join(repo, path), text);
   }
-  context = codeContext(repo, await extractFacts(repo));
+  const facts = await extractFacts(repo);
+  const checkout = new Checkout(repo);
+  await checkout.load(facts.files.map((f) => f.path));
+  context = codeContext(checkout, facts);
 });
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
