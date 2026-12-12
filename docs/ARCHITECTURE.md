@@ -32,10 +32,18 @@ The pipeline is CPU work. The server runs each analysis on its own worker
 thread (`apps/server/src/analysis-thread.ts`, `analysis-worker.ts`), so it
 keeps answering requests, its health check among them, while a large
 repository is analyzed, and the analysis's memory is given back when it
-ends. The worker only computes: what it needs from outside the process (the
-lookup of known vulnerabilities) it asks the server's thread for, which does
-all such I/O. Progress and the result come back as messages
-(`analysis-messages.ts`, the one contract both sides are typed by).
+ends. The worker computes, and writes the run's knowledge graph into the
+project's graph file itself, through its own SQLite connection (the graph is
+in WAL mode, so the server's reads never wait on it, and a snapshot import is
+refused while an analysis runs: one writer at a time). Written on the
+server's thread, the graph of a 3,436-file repository held it for 16 s in
+production. What the worker needs from outside the process (the lookup of
+known vulnerabilities) it asks the server's thread for, which does all such
+network I/O. Progress and the result come back as messages
+(`analysis-messages.ts`, the one contract both sides are typed by); the
+result is what the server keeps: the run without the graph's contents and
+its facts without the calls, which the server reads neither of. A graph kept
+in memory lives on the server's thread and is written there.
 
 ### Inventory (`engine/src/inventory.ts`)
 

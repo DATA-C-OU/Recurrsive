@@ -93,6 +93,11 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       return sendNoAnalysis(reply);
     }
 
+    // The graph has one writer at a time: an analysis's worker writes it while the analysis runs
+    if (state.analysisRunning) {
+      return reply.status(409).send({ error: 'Conflict', message: 'An analysis of this project is writing its knowledge graph; import the snapshot when it finishes.', code: 'ANALYSIS_RUNNING' });
+    }
+
     try {
       // Checked whole (its lists, their size, every record against the graph's schema), then written in one transaction
       const result = await importGraphSnapshot(state.getGraph(), request.body);

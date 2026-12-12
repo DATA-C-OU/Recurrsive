@@ -92,6 +92,19 @@ describe('a neighbourhood', () => {
 });
 
 describe('a snapshot import', () => {
+  it('waits for an analysis of the project, whose worker writes the graph: one writer at a time', async () => {
+    const again = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir } });
+    expect(again.statusCode, again.body).toBe(202);
+    // The worker's start alone takes longer than this request: the analysis is running when it is asked
+    const refused = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [entity(1)], relationships: [] } });
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
+    await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
+    // What was imported before the analysis is still there: the analysis wrote its own source's entities, not another's
+    const still = await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${id(1)}?project=${project}`, headers: admin });
+    expect(still.statusCode, still.body).toBe(200);
+  });
+
   it('holds at most 200,000 entities and 200,000 relationships', async () => {
     const tooMany = Array.from({ length: MAX_SNAPSHOT_RECORDS + 1 }, () => ({}));
     const res = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [], relationships: tooMany } });

@@ -211,7 +211,8 @@ is a file each of them imports. `POST /api/v1/snapshots/import` takes at most
 200,000 entities and 200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }`
 beyond), checks every record against the graph's schema (`400` naming the
 first that does not match; nothing is written) and writes them in one
-transaction, whole or not at all.
+transaction, whole or not at all; while an analysis of the project runs, which
+writes the graph itself, it is refused (`409 { code: 'ANALYSIS_RUNNING' }`).
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after
