@@ -70,7 +70,7 @@ export function impactLabel(o: Pick<Opportunity, 'expected_impact'>): string {
 
 function Block({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={clsx('rounded-xl border border-white/10 bg-white/[0.03] p-4', className)}>
+    <section className={clsx('rounded-xl border border-border bg-card p-4', className)}>
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">{title}</h3>
       {children}
     </section>
