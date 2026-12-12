@@ -4,7 +4,7 @@ import { ArrowRight, CheckCircle2, ClipboardList, Gauge, Lock, RefreshCw, Scale,
 export const metadata: Metadata = {
   title: 'Product',
   description:
-    'What Recurrsive gives you: ranked opportunities with evidence, stated confidence and effort, a decision and outcome loop that verifies fixes, and the same analysis in the CLI, CI, dashboard, API and MCP.',
+    'What Recurrsive gives you: ranked opportunities with evidence, stated confidence and effort, a decision and outcome loop that checks what a later analysis detects, and the same analysis in the CLI, CI, dashboard, API and MCP.',
 };
 
 const ANATOMY = [
@@ -13,7 +13,7 @@ const ANATOMY = [
   ['Confidence and its basis', 'The rule’s precision and where it comes from (its author’s estimate, brought to what reviewers judged where any of its findings were), adjusted by your team’s accept and reject decisions.'],
   ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labeled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
   ['Impact, or what is missing', 'Quantified only from evidence (formula, assumptions, range); otherwise “not quantified” with the data that would quantify it.'],
-  ['Risk of the change', 'How much code the fix touches (locations and files), and the size of change that follows from it.'],
+  ['Change scope', 'How many locations and files a proposed change touches; this describes scope, not a measured probability of introducing defects.'],
   ['Validation plan', 'The re-analysis result that counts as the fix (the rule reports 0 occurrences) and the checks to run.'],
 ];
 
@@ -27,7 +27,7 @@ const LOOP = [
 const SURFACES = [
   { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. analyze --gate fails a build when an open opportunity reaches the project\'s threshold; recurrsive gate gives the verdict; recurrsive change judges a change against its base.' },
   { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: overview, opportunities and decisions, findings, health, history, system map, production and reports, with whether it passes its gate. For the workspace: projects, schedules, rules, issue tracking, webhooks, Slack, users, SSO and the audit trail.' },
-  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; check_change after each edit, and the fix_opportunity prompt that works an opportunity to a passing change; with an API key, the server’s projects, timeline, reports and webhooks too.' },
+  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; check_change after each edit, and the fix_opportunity prompt that guides an agent through an edit-and-check loop with check_change, showing whether the gate passes or what remains; with an API key, the server’s projects, timeline, reports and webhooks too.' },
   { icon: Server, title: 'API', text: 'REST and WebSocket; the OpenAPI description is generated from the routes the server registers, with each operation’s required role.' },
 ];
 
