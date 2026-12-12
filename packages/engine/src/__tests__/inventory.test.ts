@@ -140,6 +140,16 @@ describe('files the project\'s own linter is told to skip', () => {
     expect(linterExclusions('web/.eslintignore', '# copied in\nsrc/components/ui\n\n*.gen.ts\n')).toEqual(['src/components/ui', '*.gen.ts']);
   });
 
+  it('takes a container or Compose definition named for tests for a test', () => {
+    // Found on a repository the rules had never run on: docker-compose.test.yml sets DISABLE_BOT_CHECK for its tests, which no deployment gets
+    for (const name of ['docker-compose.test.yml', 'compose.e2e.yaml', 'docker-compose-ci.yml', 'ops/Dockerfile.test', 'Containerfile.tests']) {
+      expect(roleOf(name, name.includes('ocker') && !name.includes('compose') || name.includes('Container') ? 'dockerfile' : 'yaml'), name).toBe('test');
+    }
+    expect(roleOf('docker-compose.yml', 'yaml')).toBe('config');
+    expect(roleOf('docker-compose.prod.yml', 'yaml')).toBe('config');
+    expect(roleOf('Dockerfile', 'dockerfile')).toBe('build');
+  });
+
   it('takes code in a directory whose name starts with a dot for a tool\'s configuration, at any depth', () => {
     // Found on the same repositories: `.eloqnt/config.ts`, which a command-line tool loads by its place, reported for an export nothing imports
     expect(roleOf('.eloqnt/config.ts', 'typescript')).toBe('config');

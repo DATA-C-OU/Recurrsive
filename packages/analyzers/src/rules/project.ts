@@ -235,8 +235,15 @@ export const dependencyRules: Rule[] = [
         const dir = ix.files.get(imp.file)?.packageDir ?? '';
         used.set(dir, (used.get(dir) ?? new Set()).add(imp.packageName));
       }
-      // JSX compiles to calls into its runtime, which no file imports by name: a package with JSX files uses react
-      const hasJsx = new Set(facts.files.filter((f) => /\.[jt]sx$/.test(f.path)).map((f) => f.packageDir ?? ''));
+      // JSX compiles to calls into its runtime, which no file imports by name: the package the nearest tsconfig or jsconfig
+      // names (jsxImportSource), react when none does. A package with JSX files uses that one.
+      const runtimes = [...(facts.jsxRuntimes ?? [])].sort((a, b) => b.dir.length - a.dir.length);
+      const runtimeOf = (file: string): string => runtimes.find((r) => r.dir === '' || file.startsWith(`${r.dir}/`))?.source ?? 'react';
+      const jsxUses = new Map<string, Set<string>>();
+      for (const f of facts.files.filter((x) => /\.[jt]sx$/.test(x.path))) {
+        const dir = f.packageDir ?? '';
+        jsxUses.set(dir, (jsxUses.get(dir) ?? new Set()).add(runtimeOf(f.path)));
+      }
       const hits: RuleHit[] = [];
       for (const p of facts.packages) {
         if (p.ecosystem !== 'npm' || p.isWorkspaceRoot) continue;
@@ -245,7 +252,7 @@ export const dependencyRules: Rule[] = [
         // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
         const neededByImported = (d: string): boolean => (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => u.has(dependent));
         const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
-          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d) && !(d === 'react' && hasJsx.has(p.dir)));
+          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d) && !jsxUses.get(p.dir)?.has(d));
         if (unused.length && u.size > 0) {
           // One location per dependency, on the line that declares it
           hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: unused.map((d) => dependencyLoc(p, d)), data: { packages: unused } });
@@ -356,7 +363,7 @@ export const docsRules: Rule[] = [
     category: 'documentation',
     severity: 'low',
     precision: 0.85,
-    basis: 'Names read via process.env / os.environ in product code compared with the keys of every .env example file; a variable the repository sets itself (an assignment, the env block of a Next.js configuration, a bundler\'s define) is not one a deployment has to provide',
+    basis: 'Names read via process.env / os.environ in product code compared with the keys of every .env example file; a variable the repository sets itself (an assignment in shipped code, the env block of a Next.js configuration, a bundler\'s define, the ENV of the image a Dockerfile ships, a literal value in a Compose file) is not one a deployment has to provide',
     rationale: 'Configuration the example does not mention is discovered at runtime, usually as a production incident or a broken local setup.',
     fix: 'Add each variable to the env example with a comment saying what it does and whether it is required.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },

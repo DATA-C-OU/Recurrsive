@@ -19,7 +19,7 @@ import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import { extractPython } from './extract/python.js';
-import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -259,7 +259,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     outbound: all.outbound,
     llmClients: all.llmClients,
     llmCalls: all.llmCalls,
-    envVars: all.envVars,
+    envVars: [...all.envVars, ...extractEnvironmentSetByContainers(entries)],
     secrets: all.secrets,
     dangerous: all.dangerous,
     errorHandling: all.errorHandling,
@@ -276,6 +276,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     suppressions,
     invalidSuppressions,
     pathAliases: extractPathAliases(entries),
+    jsxRuntimes: extractJsxRuntimes(entries),
     languages,
     frameworks: frameworksOf(all, packages),
     aiProviders: aiProvidersOf(all, packages),

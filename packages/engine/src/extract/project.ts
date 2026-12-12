@@ -6,7 +6,7 @@
 import { posix } from 'node:path';
 import yaml from 'js-yaml';
 import ts from 'typescript';
-import type { ApiSpecFact, CiFact, ContainerFact, DocFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
+import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
 
@@ -556,6 +556,109 @@ export function extractPathAliasMappings(files: InventoryEntry[]): PathAlias[] {
       const targets = Array.isArray(values) ? values.filter((v): v is string => typeof v === 'string').map((v) => posix.normalize(posix.join(base, v))) : [];
       if (targets.length > 0) out.push({ dir, pattern, targets });
     }
+  }
+  return out;
+}
+
+/** The package each tsconfig or jsconfig compiles JSX to (`compilerOptions.jsxImportSource`), by the config's directory. */
+export function extractJsxRuntimes(files: InventoryEntry[]): Array<{ dir: string; source: string }> {
+  const out: Array<{ dir: string; source: string }> = [];
+  for (const f of files) {
+    if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
+    const config: unknown = ts.parseConfigFileTextToJson(f.path, f.content).config;
+    const options = config && typeof config === 'object' && 'compilerOptions' in config ? config.compilerOptions : undefined;
+    const source = options && typeof options === 'object' && 'jsxImportSource' in options ? options.jsxImportSource : undefined;
+    if (typeof source === 'string' && source !== '' && !out.some((r) => r.dir === dirOf(f.path))) out.push({ dir: dirOf(f.path), source });
+  }
+  return out.sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
+/** An environment variable's value that only passes another one on (`$NAME`, `${NAME}`): it sets nothing itself. */
+const PASSES_ON = /^\$\{?[A-Za-z_][A-Za-z0-9_]*(:?[-?][^}]*)?\}?$/;
+
+/** The `ENV` instructions of a Dockerfile's final stage and the stages it is built from: what the image it ships sets. */
+function dockerfileSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
+  // A continued instruction is one instruction: its parts keep the line it starts on
+  const instructions: Array<{ text: string; line: number }> = [];
+  let open: { text: string; line: number } | undefined;
+  f.content.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\r$/, '');
+    if (!open && /^\s*(#|$)/.test(line)) return;
+    const part = line.replace(/\\\s*$/, '');
+    open = open ? { text: `${open.text} ${part.trim()}`, line: open.line } : { text: part.trim(), line: i + 1 };
+    if (!/\\\s*$/.test(line)) {
+      instructions.push(open);
+      open = undefined;
+    }
+  });
+  const stages: Array<{ alias?: string; from: string; env: EnvVarFact[] }> = [];
+  for (const { text, line } of instructions) {
+    const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(text);
+    if (from) {
+      stages.push({ from: from[1]!.toLowerCase(), ...(from[2] ? { alias: from[2].toLowerCase() } : {}), env: [] });
+      continue;
+    }
+    const env = /^ENV\s+(.+)$/i.exec(text);
+    const stage = stages.at(-1);
+    if (!env || !stage) continue;
+    const body = env[1]!.trim();
+    const pairs = /^[A-Za-z_][A-Za-z0-9_]*=/.test(body)
+      ? [...body.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((m) => [m[1]!, m[2]!.replace(/^["']|["']$/g, '')] as const)
+      : [[body.split(/\s+/)[0]!, body.split(/\s+/).slice(1).join(' ')] as const];
+    for (const [name, value] of pairs) {
+      if (value !== '' && !PASSES_ON.test(value)) stage.env.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line, column: 1 } });
+    }
+  }
+  const shipped: EnvVarFact[] = [];
+  const seen = new Set<number>();
+  for (let i = stages.length - 1; i >= 0 && !seen.has(i);) {
+    seen.add(i);
+    shipped.push(...stages[i]!.env);
+    const parent = stages[i]!.from;
+    i = stages.findIndex((s, j) => j < i && s.alias === parent);
+  }
+  return shipped;
+}
+
+/** The literal values a Compose file gives its services' environments (`${NAME}` and an empty value pass one on, and set nothing). */
+function composeSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
+  let doc: unknown;
+  try {
+    doc = yaml.load(f.content);
+  } catch {
+    return []; // not readable YAML: it sets nothing anyone can rely on
+  }
+  const services = doc && typeof doc === 'object' && 'services' in doc && doc.services && typeof doc.services === 'object' ? Object.values(doc.services) : [];
+  const lines = f.content.split('\n');
+  const lineOf = (name: string): number => Math.max(1, lines.findIndex((l) => new RegExp(`^\\s*-?\\s*["']?${name}["']?\\s*[:=]`).test(l)) + 1);
+  const out: EnvVarFact[] = [];
+  for (const service of services) {
+    const environment: unknown = service && typeof service === 'object' && 'environment' in service ? service.environment : undefined;
+    const entries: Array<[string, unknown]> = Array.isArray(environment)
+      ? environment.filter((e): e is string => typeof e === 'string').map((e) => (e.includes('=') ? [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)] : [e, undefined]))
+      : environment && typeof environment === 'object' ? Object.entries(environment) : [];
+    for (const [name, value] of entries) {
+      const text = value === null || value === undefined ? '' : String(value);
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && text !== '' && !text.includes('$')) out.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line: lineOf(name), column: 1 } });
+    }
+  }
+  return out;
+}
+
+const COMPOSE_FILE = /(^|\/)(docker-)?compose[^/]*\.ya?ml$/i;
+
+/**
+ * Environment variables the repository's container definitions set for what they run: the `ENV` of the
+ * image a Dockerfile ships, and the literal values a Compose file gives a service. A deployment of that
+ * image or that file does not owe them. (Where code sets them, the code extractor reads it.)
+ */
+export function extractEnvironmentSetByContainers(files: InventoryEntry[]): EnvVarFact[] {
+  const out: EnvVarFact[] = [];
+  for (const f of files) {
+    if (f.content === undefined || f.role === 'fixture' || f.role === 'example' || f.role === 'test') continue;
+    const file = { ...f, content: f.content };
+    if (f.language === 'dockerfile') out.push(...dockerfileSets(file));
+    else if (COMPOSE_FILE.test(f.path)) out.push(...composeSets(file));
   }
   return out;
 }
