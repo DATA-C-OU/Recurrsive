@@ -10,8 +10,12 @@
  * For each rule: how many labelled true and false positives it still flags,
  * and its precision on them (debatable ones are counted apart, never as
  * either). The overall figure is of the audit's labels; a label that names
- * who added it (`by`) counts for its rule and is totalled apart. For each labelled false negative: whether any finding now points
- * at it (same file, within three lines). Needs git and the network to fetch
+ * who added it (`by`) counts for its rule and is totalled apart. For each
+ * labelled false negative (a problem the audit found that no rule reported):
+ * whether a rule that names that problem now has a finding there (same file,
+ * within three lines). The label says which rules those are (`expects`, empty
+ * when no rule is about it); a finding of any other rule at the same place
+ * says something else and does not count. Needs git and the network to fetch
  * (each repository's history without file contents, then the commit's files);
  * run `pnpm --filter @recurrsive/engine build` first. Deterministic: the
  * same rules and the same commits give the same numbers (history is read
@@ -32,6 +36,7 @@ const out = flag('--out');
 const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'));
 
 const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.js'));
+const { allRules } = await import(join(ROOT, 'packages/analyzers/dist/index.js'));
 const corpus = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.json'), 'utf8'));
 
 const covers = (l, file, line, slack = 0) => l.file === file && l.start_line !== undefined
@@ -65,11 +70,18 @@ for (const repo of corpus.repositories) {
   }
 }
 
+const known = new Set(allRules().map((r) => r.id));
 const caught = [];
 for (const fn of corpus.false_negatives ?? []) {
+  const where = `${fn.file}:${fn.line}`;
+  if (!Array.isArray(fn.expects)) throw new Error(`The known miss at ${where} does not say which rules would report it (expects).`);
+  const unknown = fn.expects.filter((id) => !known.has(id));
+  if (unknown.length > 0) throw new Error(`The known miss at ${where} expects ${unknown.join(', ')}: no such rule.`);
   const run = await analysed(fn.url, fn.commit);
-  const by = run.findings.filter((f) => f.locations.some((l) => covers(l, fn.file, fn.line, 3))).map((f) => f.metadata?.rule_id ?? f.analyzer_id);
-  caught.push({ file: fn.file, line: fn.line, kind: fn.kind, caught_by: [...new Set(by)] });
+  const by = run.findings
+    .filter((f) => fn.expects.includes(f.metadata?.rule_id ?? f.analyzer_id) && f.locations.some((l) => covers(l, fn.file, fn.line, 3)))
+    .map((f) => f.metadata?.rule_id ?? f.analyzer_id);
+  caught.push({ file: fn.file, line: fn.line, kind: fn.kind, expects: fn.expects, caught_by: [...new Set(by)] });
 }
 
 const precision = (t) => (t.true_positive.flagged + t.false_positive.flagged === 0 ? null : t.true_positive.flagged / (t.true_positive.flagged + t.false_positive.flagged));
@@ -96,7 +108,8 @@ console.log(`\noverall: ${overall.true_positive} true and ${overall.false_positi
 if (addedLater.true_positive + addedLater.false_positive + addedLater.debatable + addedLater.true_positives_missed > 0) {
   console.log(`labelled later by a rule's author (not in the figure above): ${addedLater.true_positive} true and ${addedLater.false_positive} false positives flagged, ${addedLater.debatable} debatable, ${addedLater.true_positives_missed} true positives missed`);
 }
-console.log(`false negatives now caught: ${result.false_negatives.caught} of ${result.false_negatives.total}`);
+console.log(`known misses now reported by a rule that names them: ${result.false_negatives.caught} of ${result.false_negatives.total}`);
+for (const c of caught) console.log(`  ${c.caught_by.length > 0 ? "caught" : "missed"}  ${c.file}:${c.line}  ${c.caught_by.length > 0 ? c.caught_by.join(", ") : c.expects.length > 0 ? `(expected ${c.expects.join(", ")})` : "(no rule is about this)"}`);
 if (out) {
   writeFileSync(resolve(out), `${JSON.stringify(result, null, 2)}\n`);
   console.log(`written ${out}`);

@@ -127,6 +127,19 @@ the named ones here), nearly all of them one-line callbacks nothing reads. A
 function expression handed to a call under its own name (`memo(function
 Row() {…})`) is known by that name.
 
+The options of a call are read one way, by every rule that asks whether one
+is set (a timeout or an abort signal on a request, a limit on a model's
+answer, a schema on a route): from the object literal the call is given
+(`extract/ts-options.ts`; keyword arguments in Python). An option written as
+nothing (`undefined`, `null`, `void 0`, `None`) is not set. What a spread
+adds is read when it is written where it stands (`...{ a }`, `...(c ? { a }
+: {})`, `...(c && { a })`); a spread of anything read elsewhere makes the
+options unreadable there, and a rule that reports absence then says nothing.
+An option only one branch sets is set partly: for a presence that is
+`unknown`, for a model call's limit the fact says `partial` (also when the
+value itself is a condition with nothing on one side, unless the condition
+only asks whether the value was given).
+
 A rule that asks what code does reads the code. What a string, a template, a
 regular expression, a JSX text or a comment says is not a call, a read or a
 check: `Math.random(` inside a pattern generates no token, a comment naming

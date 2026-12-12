@@ -1,6 +1,6 @@
 {
   "measured_at": "2026-12-12",
-  "recurrsive_commit": "14be796e0c1710914ba8d57ff7ea048668f432da",
+  "recurrsive_commit": "b017875a12b317f3702fb93cd8f28ae91bde565e",
   "overall": {
     "true_positive": 39,
     "false_positive": 2,
@@ -330,62 +330,80 @@
         "file": "app/api/chat/openai/route.ts",
         "line": 31,
         "kind": "reliability",
+        "expects": [
+          "ai.llm-call-without-output-cap"
+        ],
         "caught_by": [
-          "ai.no-llm-observability",
-          "api.mutating-endpoint-without-validation"
+          "ai.llm-call-without-output-cap"
         ]
       },
       {
         "file": "app/api/chat/azure/route.ts",
         "line": 58,
         "kind": "reliability",
+        "expects": [
+          "ai.llm-call-without-output-cap"
+        ],
         "caught_by": [
-          "ai.no-llm-observability",
-          "api.mutating-endpoint-without-validation"
+          "ai.llm-call-without-output-cap"
         ]
       },
       {
         "file": "app/api/chat/openrouter/route.ts",
         "line": 31,
         "kind": "reliability",
+        "expects": [
+          "ai.llm-call-without-output-cap"
+        ],
         "caught_by": [
-          "ai.no-llm-observability",
-          "api.mutating-endpoint-without-validation"
+          "ai.llm-call-without-output-cap"
         ]
       },
       {
         "file": "package-lock.json",
         "line": 13973,
         "kind": "security",
+        "expects": [
+          "dependency.known-vulnerability"
+        ],
         "caught_by": []
       },
       {
         "file": "lib/view.js",
         "line": 201,
         "kind": "performance",
+        "expects": [
+          "performance.blocking-io-in-async"
+        ],
         "caught_by": []
       },
       {
         "file": "packages/engine/src/inventory.ts",
         "line": 168,
         "kind": "reliability",
+        "expects": [],
         "caught_by": []
       },
       {
         "file": "apps/cli/src/config.ts",
         "line": 249,
         "kind": "reliability",
+        "expects": [
+          "reliability.http-call-without-timeout"
+        ],
         "caught_by": [
-          "architecture.complex-function"
+          "reliability.http-call-without-timeout"
         ]
       },
       {
         "file": "apps/mcp/src/tools/analyze.ts",
         "line": 378,
         "kind": "maintainability",
+        "expects": [
+          "architecture.complex-function"
+        ],
         "caught_by": [
-          "architecture.complex-function",
-          "architecture.hotspot"
+          "architecture.complex-function"
         ]
       }
     ]

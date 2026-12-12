@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
   { value: '49', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
-  { value: '0.7 to 10 s', label: 'to analyse 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
+  { value: '0.8 to 10 s', label: 'to analyse 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: '39 of 41', label: 'flagged findings an independent audit found true, for 13 of the 49 rules; the others are not measured yet', icon: BadgeCheck },
 ];

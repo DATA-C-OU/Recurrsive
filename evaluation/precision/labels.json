@@ -1290,7 +1290,10 @@
       "file": "app/api/chat/openai/route.ts",
       "line": 31,
       "what": "max_tokens is null for every model except gpt-4-vision-preview and gpt-4o, so output is uncapped; the extractor records null as dynamic.",
-      "kind": "reliability"
+      "kind": "reliability",
+      "expects": [
+        "ai.llm-call-without-output-cap"
+      ]
     },
     {
       "url": "https://github.com/mckaywrigley/chatbot-ui",
@@ -1298,7 +1301,10 @@
       "file": "app/api/chat/azure/route.ts",
       "line": 58,
       "what": "max_tokens is null except for gpt-4-vision-preview, so output is uncapped.",
-      "kind": "reliability"
+      "kind": "reliability",
+      "expects": [
+        "ai.llm-call-without-output-cap"
+      ]
     },
     {
       "url": "https://github.com/mckaywrigley/chatbot-ui",
@@ -1306,7 +1312,10 @@
       "file": "app/api/chat/openrouter/route.ts",
       "line": 31,
       "what": "max_tokens: undefined leaves output uncapped.",
-      "kind": "reliability"
+      "kind": "reliability",
+      "expects": [
+        "ai.llm-call-without-output-cap"
+      ]
     },
     {
       "url": "https://github.com/mckaywrigley/chatbot-ui",
@@ -1314,7 +1323,10 @@
       "file": "package-lock.json",
       "line": 13973,
       "what": "The lockfile resolves next 14.1.0, below the fix for CVE-2024-34351 (14.1.1), per public advisories not checked online in this audit.",
-      "kind": "security"
+      "kind": "security",
+      "expects": [
+        "dependency.known-vulnerability"
+      ]
     },
     {
       "url": "https://github.com/expressjs/express",
@@ -1322,7 +1334,10 @@
       "file": "lib/view.js",
       "line": 201,
       "what": "fs.statSync runs on the view lookup path at render time (per request when view cache is off); the blocking-I/O rule only inspects async functions.",
-      "kind": "performance"
+      "kind": "performance",
+      "expects": [
+        "performance.blocking-io-in-async"
+      ]
     },
     {
       "url": "https://github.com/Talomia/Recurrsive",
@@ -1330,7 +1345,8 @@
       "file": "packages/engine/src/inventory.ts",
       "line": 168,
       "what": "Promise.all over every repository path runs lstat and readFile with no concurrency limit, risking EMFILE and a memory spike on large monorepos.",
-      "kind": "reliability"
+      "kind": "reliability",
+      "expects": []
     },
     {
       "url": "https://github.com/Talomia/Recurrsive",
@@ -1338,7 +1354,10 @@
       "file": "apps/cli/src/config.ts",
       "line": 249,
       "what": "The CLI's request to the server has no timeout; it was missed because a spread in the options makes the extractor record 'unknown'.",
-      "kind": "reliability"
+      "kind": "reliability",
+      "expects": [
+        "reliability.http-call-without-timeout"
+      ]
     },
     {
       "url": "https://github.com/Talomia/Recurrsive",
@@ -1346,7 +1365,10 @@
       "file": "apps/mcp/src/tools/analyze.ts",
       "line": 378,
       "what": "A tool handler with complexity 43 that is never analysed, because every apps/mcp/src/tools file is classified as a script.",
-      "kind": "maintainability"
+      "kind": "maintainability",
+      "expects": [
+        "architecture.complex-function"
+      ]
     }
   ],
   "note": "Labels from an independent audit of the rules against the code, 2026-12-08, on public repositories at pinned commits. Security defects found in third-party code that no rule caught are kept out of this file until they are disclosed to their maintainers. Labels that carry their own `by` were added later by whoever it names, and say how each was checked."

@@ -78,7 +78,10 @@ describe('how many rules the product says it has', () => {
 describe('what the product says was measured', () => {
   const results = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')) as {
     overall: { true_positive: number; false_positive: number; debatable: number; rules_measured: number };
-    false_negatives: { total: number; caught: number };
+    false_negatives: { total: number; caught: number; each: { file: string; line: number; expects: string[]; caught_by: string[] }[] };
+  };
+  const labels = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.json'), 'utf8')) as {
+    false_negatives: { file: string; line: number; what: string; expects?: string[] }[];
   };
   const { true_positive: right, false_positive: wrong, debatable, rules_measured: measured } = results.overall;
   const judged = right + wrong;
@@ -93,6 +96,23 @@ describe('what the product says was measured', () => {
     expect(judged).toBeGreaterThan(0);
     expect(measured).toBeGreaterThan(0);
     expect(measured).toBeLessThanOrEqual(RULES);
+  });
+
+  it('a known miss counts as caught only when a rule about that problem reports it', () => {
+    const ids = new Set(ANALYZER_DEFINITIONS.flatMap((d) => d.rules.map((r) => r.id)));
+    // every known miss says which rules are about it (none, when no rule is), and names rules that exist
+    for (const miss of labels.false_negatives) {
+      expect(Array.isArray(miss.expects), `${miss.file}:${miss.line}`).toBe(true);
+      for (const id of miss.expects ?? []) expect(ids.has(id), `${miss.file}:${miss.line} expects ${id}`).toBe(true);
+    }
+    // the kept results are of those labels, and count a miss as caught by nothing else
+    expect(results.false_negatives.each.map((c) => `${c.file}:${c.line}`)).toEqual(labels.false_negatives.map((m) => `${m.file}:${m.line}`));
+    for (const [i, c] of results.false_negatives.each.entries()) {
+      expect(c.expects, `${c.file}:${c.line}`).toEqual(labels.false_negatives[i]!.expects);
+      for (const id of c.caught_by) expect(c.expects, `${c.file}:${c.line} caught by ${id}`).toContain(id);
+    }
+    expect(results.false_negatives.total).toBe(results.false_negatives.each.length);
+    expect(results.false_negatives.caught).toBe(results.false_negatives.each.filter((c) => c.caught_by.length > 0).length);
   });
 
   it.each(said)('%s quotes the precision that was measured, with how little of the product it covers', (_doc, text) => {
