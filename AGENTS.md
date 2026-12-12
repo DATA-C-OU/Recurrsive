@@ -1,5 +1,9 @@
 # Working on Recurrsive with others
 
+The **Master** is a role, not a model identity. The owner designates one lead
+agent/session to hold it; the role can be handed over explicitly. All agents
+and tools follow the same review, verification and release requirements.
+
 Recurrsive is built by more than one contributor at a time: a lead, the
 **Master**, and collaborators, today one, **Codio**. This file says who does
 what, so that nothing is built twice and nothing reaches `main` unread.
@@ -11,8 +15,8 @@ read it first.
 - **The Master** leads. It reads every change before it lands, runs the whole
   gate on it, merges, deploys, verifies in production and keeps
   [docs/ROADMAP.md](docs/ROADMAP.md) true. It decides product and business
-  questions as CLAUDE.md says ("Decide, and write it down"). A Claude session
-  on this repository is the Master.
+  questions as CLAUDE.md says ("Decide, and write it down"). The owner
+  designates the Master; no model, vendor or session is Master by default.
 - **Codio** is a collaborator. It builds roadmap items on its own branches and
   opens pull requests. Its work is wanted: the Master's job is to bring it to
   `main` at the quality the product is held to, not to build it again.
@@ -21,8 +25,9 @@ read it first.
 
 ## Taking over the Master role
 
-A session that becomes the Master (a new one, or one that takes over after
-another stopped) starts from the hand-off at the top of
+The owner-designated lead agent is the Master, regardless of model, vendor or
+coding environment. A session that becomes the Master (a new one, or one that
+takes over after another stopped) starts from the hand-off at the top of
 [docs/ROADMAP.md](docs/ROADMAP.md) ("Where things stand, and how to pick up"):
 what is live and on which commit, what is in flight, which branches are not
 in `main`, what waits for the owner, and what comes next. It checks that
