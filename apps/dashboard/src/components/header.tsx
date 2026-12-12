@@ -180,7 +180,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition-colors focus-within:border-accent-purple/50 md:flex">
+            <div className="hidden items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 transition-colors focus-within:border-accent-purple/50 md:flex">
               {inProject && (<>
               <Search className="h-4 w-4 text-text-secondary" aria-hidden="true" />
               <input
@@ -196,7 +196,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
               <button
                 type="button"
                 onClick={() => setShowCommandPalette(true)}
-                className="hidden items-center gap-1.5 rounded bg-white/5 px-1.5 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-white/10 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded bg-card px-1.5 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-card-hover lg:inline-flex"
                 aria-keyshortcuts="Control+K Meta+K"
               >
                 Go to
@@ -211,7 +211,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 ref={menuButtonRef}
                 type="button"
                 onClick={() => setShowUserMenu((v) => !v)}
-                className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/5"
+                className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-card-hover"
                 // The name it is called by starts with what it shows: the person's name and role, then what it opens
                 aria-label={user ? `${name} ${user.role} account menu` : "Account menu"}
                 aria-expanded={showUserMenu}
@@ -235,14 +235,14 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
 
               {showUserMenu && (
                 <div
-                  className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-xl border border-white/10 bg-surface shadow-2xl"
+                  className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
                   role="menu"
                   aria-label="Account"
                   tabIndex={-1}
                   onKeyDown={handleMenuKeyDown}
                 >
                   {user && (
-                    <div className="border-b border-white/10 px-4 py-3" role="presentation">
+                    <div className="border-b border-border px-4 py-3" role="presentation">
                       <p className="text-sm font-medium text-text-primary">{name}</p>
                       <p className="text-xs text-text-secondary">{user.role}</p>
                     </div>
@@ -250,7 +250,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                   <Link
                     href="/account"
                     onClick={() => setShowUserMenu(false)}
-                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-white/5 focus:bg-white/5"
+                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-card-hover focus:bg-card"
                     role="menuitem"
                   >
                     <UserRound className="h-4 w-4" aria-hidden="true" />
@@ -259,7 +259,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-red-300 hover:bg-white/5 focus:bg-white/5"
+                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-red-300 hover:bg-card-hover focus:bg-card"
                     role="menuitem"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
