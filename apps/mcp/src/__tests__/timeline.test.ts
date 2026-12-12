@@ -14,6 +14,8 @@ function run(id: string, overall: number, productLines?: number): TimelineSnapsh
     opportunity_count: 12,
     maturity_scores: HEALTH_DIMENSIONS.map((dimension) => ({ dimension, score: overall, findings: 4 })),
     coverage: coverageReport(productLines === undefined ? fullCoverage() : { ...fullCoverage(), productLines }),
+    // In these timelines the latest run counted its size: one that did not is on an earlier scale
+    same_scale: productLines !== undefined,
     changes: { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 },
   };
 }
@@ -32,5 +34,6 @@ describe('comparing two runs of the timeline', () => {
     // The counts are not on a scale: their change is still stated
     expect(result.change.finding_count).toBe(0);
     expect(result.note).toContain('different scales');
+    expect([result.baseline.health_on_latest_scale, result.target.health_on_latest_scale]).toEqual([false, true]);
   });
 });

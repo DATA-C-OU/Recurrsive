@@ -64,6 +64,7 @@ describe('buildTimeline', () => {
     const security = (i: number) => t.snapshots[i]!.maturity_scores.find((m) => m.dimension === 'security')!.score;
     expect([security(0), security(1)]).toEqual([5, 37]);
     expect(t.snapshots.map((s) => s.coverage.product_lines)).toEqual([null, 60_000]);
+    expect(t.snapshots.map((s) => s.same_scale)).toEqual([false, true]);
     for (const series of t.trends) {
       expect(series.data_points.map((p) => p.same_scale)).toEqual([false, true]);
     }

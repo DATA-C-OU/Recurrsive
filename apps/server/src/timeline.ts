@@ -8,7 +8,7 @@
 
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
-import type { AnalysisHistoryEntry } from './state.js';
+import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
 
 /** An outcome as stored in the ledger: what the reconciliation recorded, and the project it was recorded for. */
 export type StoredOutcome = Outcome & { project?: string };
@@ -37,6 +37,8 @@ export interface TimelineSnapshot {
   maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
   /** What the run checked. */
   coverage: CoverageReport;
+  /** Its health is on the latest analysis's scale (false: scored before the size of the code was counted, so not comparable with it). */
+  same_scale: boolean;
   changes: RunChanges;
 }
 
@@ -96,6 +98,8 @@ export function buildTimeline(
   const recorded = outcomes.filter((o): o is StoredOutcome & { kind: Exclude<StoredOutcome['kind'], 'new'> } => o.kind !== 'new');
   const snapshots: TimelineSnapshot[] = [];
   const events: TimelineEvent[] = [];
+  // The scale every score is read against: the latest successful analysis's
+  const latestLines = runs.filter((r): r is SuccessfulRun => r.status === 'success').at(-1)?.coverage?.productLines;
 
   for (const run of runs) {
     if (run.status !== 'success') {
@@ -122,6 +126,7 @@ export function buildTimeline(
       opportunity_count: run.opportunityCount,
       maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: coverage.dimensions[d].run > 0 ? dimensionScore(counts[d] ?? 0, coverage.productLines) : null, findings: counts[d] ?? 0 })),
       coverage: coverageReport(run.coverage),
+      same_scale: sameHealthScale(run.coverage?.productLines, latestLines),
       changes,
     });
 
@@ -144,8 +149,7 @@ export function buildTimeline(
   }
 
   const trends: TrendSeries[] = [];
-  const latestLines = snapshots.at(-1)?.coverage.product_lines;
-  const point = (s: TimelineSnapshot, value: number) => ({ timestamp: s.timestamp, value, complete: s.coverage.complete, same_scale: sameHealthScale(s.coverage.product_lines, latestLines) });
+  const point = (s: TimelineSnapshot, value: number) => ({ timestamp: s.timestamp, value, complete: s.coverage.complete, same_scale: s.same_scale });
   const health = snapshots.map((s) => point(s, s.overall_health));
   if (snapshots.length > 0) {
     trends.push({ dimension: 'overall_health', data_points: health });

@@ -24,6 +24,8 @@ export interface EvolutionSnapshot {
   maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
   /** What the run checked. */
   coverage: Coverage;
+  /** Its health is on the latest analysis's scale (false: scored before the size of the code was counted; absent from a server before it was reported). */
+  same_scale?: boolean;
   /** Outcomes this run observed. */
   changes: { validated: number; progress: number; regressed: number; no_longer_detected: number };
 }

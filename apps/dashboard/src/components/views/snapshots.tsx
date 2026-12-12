@@ -68,7 +68,11 @@ export default function SnapshotsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.overall_health}</td>
+                      <td className="px-4 py-3 tabular-nums text-text-primary">
+                        {s.overall_health}
+                        {/* Not comparable with the latest: scored before the size of the code was counted */}
+                        {s.same_scale === false && <span className="block text-xs text-text-secondary">earlier scale, before the code&apos;s size was counted</span>}
+                      </td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
                       <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
                       <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
