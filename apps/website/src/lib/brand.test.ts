@@ -73,6 +73,19 @@ describe('shared Recurrsive brand system', () => {
     }
   });
 
+  it('maps legacy utility color families to semantic states', () => {
+    const dashboard = read('apps/dashboard/src/app/globals.css');
+    for (const mapping of [
+      '--color-blue-500: var(--rc-info)',
+      '--color-red-500: var(--rc-danger)',
+      '--color-amber-500: var(--rc-warning)',
+      '--color-emerald-500: var(--rc-success)',
+      '--color-purple-500: var(--rc-brand)',
+    ]) {
+      expect(dashboard).toContain(mapping);
+    }
+  });
+
   it('uses the canonical mark on the website and dashboard', () => {
     const canonical = read('packages/brand/mark.svg');
     expect(read('apps/dashboard/src/app/icon.svg')).toBe(canonical);
