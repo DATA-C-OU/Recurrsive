@@ -210,6 +210,14 @@ function inferExpressionType(
   return undefined;
 }
 
+function copiedSource(expression: ts.Expression): ts.Identifier | undefined {
+  const node = unwrapExpression(expression);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+    return copiedSource(node.left);
+  }
+  return ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) ? node.expression : undefined;
+}
+
 function copiedProperty(expression: ts.Expression): { source: string; field: string } | undefined {
   const node = unwrapExpression(expression);
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
@@ -256,13 +264,10 @@ export function extractObjectReconstructions(
           const sources = new Set(copied.map((field) => field.source));
           const source = sources.size === 1 ? [...sources][0] : undefined;
           const copiedNames = new Set(copied.map((field) => field.name));
-          const sourceProperty = source ? sourceFields.find((field) => field?.source === source) : undefined;
-          const sourceAccess = sourceProperty
+          const sourceAccess = source
             ? assignments.find((property, index) => sourceFields[index]?.source === source)?.initializer
             : undefined;
-          const sourceExpression = sourceAccess ? copiedProperty(sourceAccess) && ts.isPropertyAccessExpression(unwrapExpression(sourceAccess))
-            ? unwrapExpression(sourceAccess).expression
-            : sourceAccess : undefined;
+          const sourceExpression = sourceAccess ? copiedSource(sourceAccess) : undefined;
           const inferred = sourceExpression
             ? inferExpressionType(sourceExpression, variables, returns, new Set())
             : undefined;
