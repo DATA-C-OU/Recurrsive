@@ -215,7 +215,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
           <li>Other impacts stay unquantified: aggregate metrics cannot be attributed to the code locations a finding names.</li>
         </ul>
         <p className="mt-3 text-sm">
-          <Link href={href("/opportunities")} className="text-blue-300 underline-offset-2 hover:underline">See the opportunities</Link>
+          <Link href={href("/opportunities")} className="text-accent-purple underline-offset-2 hover:underline">See the opportunities</Link>
         </p>
       </Section>
 
