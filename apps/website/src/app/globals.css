@@ -343,28 +343,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .stagger-5 { animation-delay: 0.5s; opacity: 0; }
 .stagger-6 { animation-delay: 0.6s; opacity: 0; }
 
-/* ── Decorative ───────────────────────────────────────────────────────────── */
-
-.glow-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.10;
-  pointer-events: none;
-}
-
-.glow-purple {
-  background: radial-gradient(circle, rgba(124, 58, 237, 0.4), transparent 70%);
-}
-
-.glow-blue {
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.3), transparent 70%);
-}
-
-.glow-cyan {
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.3), transparent 70%);
-}
-
 /* ── Dividers ─────────────────────────────────────────────────────────────── */
 
 .divider {
@@ -377,7 +355,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .divider-gradient {
   width: 100%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border-medium), transparent);
+  background: var(--rc-divider);
 }
 
 /* ── Code Block ───────────────────────────────────────────────────────────── */
