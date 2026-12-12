@@ -39,6 +39,7 @@ import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
 import { SeverityBadge } from './category-badge';
+import { OpportunityStatusBadge } from './opportunity-status-badge';
 import { Inline } from './inline';
 import { buttonClass, inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
@@ -233,7 +234,8 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
   }
 
   return (
-    <section aria-label="Decision" className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] p-4">
+    <section aria-label="Decision" className="rounded-xl border border-accent-purple/25 bg-accent-purple/[0.06] p-4">
+      <div className="mb-2"><OpportunityStatusBadge status={opportunity.status} /></div>
       <p className="text-sm text-text-primary" data-testid="status-guidance">
         <span className="font-semibold">{STATUS_NAME[opportunity.status]}.</span> {statusGuidance(opportunity)}
       </p>
@@ -302,7 +304,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
         <p className="mt-2 text-xs text-text-secondary">Analysts and admins record decisions on opportunities.</p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-state-danger">
           {error}
         </p>
       )}
@@ -354,9 +356,9 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
 }
 
 const VERDICT: Record<FindingVerdict, { label: string; className: string }> = {
-  confirmed: { label: 'Confirmed', className: 'border-green-500/30 bg-green-500/10 text-green-100' },
-  likely_false_positive: { label: 'Likely false positive', className: 'border-amber-500/30 bg-amber-500/10 text-amber-100' },
-  unclear: { label: 'Unclear', className: 'border-white/15 bg-white/5 text-text-secondary' },
+  confirmed: { label: 'Confirmed', className: 'border-state-success/30 bg-state-success/10 text-state-success' },
+  likely_false_positive: { label: 'Likely false positive', className: 'border-state-warning/30 bg-state-warning/10 text-state-warning' },
+  unclear: { label: 'Unclear', className: 'border-border bg-card text-text-secondary' },
 };
 
 /** What a debater relied on: each cited line and the words quoted from it. */
