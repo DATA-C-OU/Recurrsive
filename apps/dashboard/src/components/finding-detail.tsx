@@ -137,7 +137,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
         {opportunity ? (
           <>
             Decided on through its opportunity:{" "}
-            <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-blue-300 hover:underline">
+            <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-accent-purple hover:underline">
               {opportunity.title}
             </Link>
             .
