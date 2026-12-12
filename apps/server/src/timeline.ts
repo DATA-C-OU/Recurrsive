@@ -6,7 +6,7 @@
  * observed them). Nothing is estimated.
  */
 
-import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, storedCoverage, type CoverageReport } from '@recurrsive/engine';
+import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import type { AnalysisHistoryEntry } from './state.js';
 
@@ -42,8 +42,11 @@ export interface TimelineSnapshot {
 
 export interface TrendSeries {
   dimension: string;
-  /** `complete`: every rule ran in that analysis (null: not recorded); a point from fewer rules is not like for like. */
-  data_points: Array<{ timestamp: string; value: number; complete: boolean | null }>;
+  /**
+   * `complete`: every rule ran in that analysis (null: not recorded); a point from fewer rules is not like for like.
+   * `same_scale`: the point is on the latest analysis's scale (false: scored before the size of the code was counted).
+   */
+  data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale: boolean }>;
 }
 
 export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';
@@ -117,7 +120,7 @@ export function buildTimeline(
       overall_health: run.healthScore,
       finding_count: run.findingCount,
       opportunity_count: run.opportunityCount,
-      maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: coverage.dimensions[d].run > 0 ? dimensionScore(counts[d] ?? 0) : null, findings: counts[d] ?? 0 })),
+      maturity_scores: HEALTH_DIMENSIONS.map((d) => ({ dimension: d, score: coverage.dimensions[d].run > 0 ? dimensionScore(counts[d] ?? 0, coverage.productLines) : null, findings: counts[d] ?? 0 })),
       coverage: coverageReport(run.coverage),
       changes,
     });
@@ -141,7 +144,9 @@ export function buildTimeline(
   }
 
   const trends: TrendSeries[] = [];
-  const health = snapshots.map((s) => ({ timestamp: s.timestamp, value: s.overall_health, complete: s.coverage.complete }));
+  const latestLines = snapshots.at(-1)?.coverage.product_lines;
+  const point = (s: TimelineSnapshot, value: number) => ({ timestamp: s.timestamp, value, complete: s.coverage.complete, same_scale: sameHealthScale(s.coverage.product_lines, latestLines) });
+  const health = snapshots.map((s) => point(s, s.overall_health));
   if (snapshots.length > 0) {
     trends.push({ dimension: 'overall_health', data_points: health });
     for (const d of HEALTH_DIMENSIONS) {
@@ -150,7 +155,7 @@ export function buildTimeline(
         dimension: d,
         data_points: snapshots.flatMap((s) => {
           const score = s.maturity_scores.find((m) => m.dimension === d)!.score;
-          return score === null ? [] : [{ timestamp: s.timestamp, value: score, complete: s.coverage.complete }];
+          return score === null ? [] : [point(s, score)];
         }),
       });
     }

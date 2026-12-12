@@ -23,7 +23,7 @@ function cell(text: string): string {
 }
 
 function health(report: AnalysisReport): string[] {
-  const lines = ['## Health', '', `**${healthLine(report)}.** ${report.coverage.summary}`, '', `_${report.health.formula}_`, ''];
+  const lines = ['## Health', '', `**${healthLine(report)}.** ${report.coverage.summary}`, '', `_${report.health.formula} ${report.health.size_description}_`, ''];
   lines.push('| Dimension | Score | Findings | Rules run |', '|---|---|---|---|');
   for (const d of report.health.dimensions) {
     lines.push(d.score === null

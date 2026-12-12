@@ -63,8 +63,9 @@ describe('commands on real analyze output', () => {
     const text = (await run(dir, 'health')).output;
     expect(text).toContain('Findings by Severity');
     // the index is the one the server shows for the same findings, with its formula stated
-    expect(data.health_index.overall).toBe(scoreFindings(findings).overall);
-    expect(text).toContain(`Health index: ${scoreFindings(findings).overall}/100`);
+    expect(data.coverage.product_lines).toBeGreaterThan(0);
+    expect(data.health_index.overall).toBe(scoreFindings(findings, data.coverage.product_lines).overall);
+    expect(text).toContain(`Health index: ${scoreFindings(findings, data.coverage.product_lines).overall}/100`);
     expect(text).toContain('The weights are a choice, not a measurement');
     expect(text).not.toMatch(/Health Score/i);
   });

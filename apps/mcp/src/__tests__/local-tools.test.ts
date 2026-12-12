@@ -132,7 +132,8 @@ describe('local tools on a real analysis', () => {
   it('get_health_score and check_gate answer from the run, as the engine does', async () => {
     // The same index the server and dashboard show for these findings (one formula, in the engine)
     const cache = state.getAnalysisCache()!;
-    const expected = scoreFindings(cache.findings).overall;
+    const expected = scoreFindings(cache.findings, cache.coverage.productLines).overall;
+    expect(cache.coverage.productLines).toBeGreaterThan(0);
     expect((await callTool('get_health_score')).text).toMatch(new RegExp(`^# Health index: ${expected}/100`));
 
     // The verdict `recurrsive analyze --gate` exits with, for the same code
@@ -233,7 +234,7 @@ describe('local tools on a real analysis', () => {
     expect(await read('recurrsive://report/latest')).toBe(generateReport(input, 'markdown'));
     expect(await read('recurrsive://health/latest')).toBe(generateReport(input, 'markdown', { sections: ['health', 'findings'] }));
     expect(await read('recurrsive://opportunities/top')).toBe(generateReport(input, 'markdown', { sections: ['opportunities'], limit: 10 }));
-    expect(await read('recurrsive://health/latest')).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings).overall}/100`);
+    expect(await read('recurrsive://health/latest')).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings, state.getAnalysisCache()!.coverage.productLines).overall}/100`);
     expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
     expect(await read('recurrsive://gate/verdict')).toBe(generateReport(input, 'markdown', { sections: ['gate'] }));
     expect(await read('recurrsive://gate/verdict')).toContain('## Gate\n\n**The gate fails: ');

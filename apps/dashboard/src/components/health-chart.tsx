@@ -49,6 +49,8 @@ export interface HealthPoint {
   score: number;
   /** Every rule ran in that analysis (false: the score is from the rules that ran; null or absent: not recorded). */
   complete?: boolean | null;
+  /** On the latest analysis's scale (false: scored before the size of the code was counted; absent: not reported). */
+  same_scale?: boolean | undefined;
 }
 
 interface HealthChartProps {
@@ -64,16 +66,26 @@ function ChartTooltip({ active, payload }: TooltipContentProps) {
       <p className="text-xs text-text-secondary">{formatDateTime(point?.timestamp)}</p>
       <p className="text-sm font-semibold tabular-nums text-text-primary">Health {payload[0]?.value}</p>
       {point?.complete === false && <p className="text-xs text-amber-200">From the rules that ran: not every rule ran in this analysis.</p>}
+      {point?.same_scale === false && <p className="text-xs text-amber-200">{EARLIER_SCALE}</p>}
     </div>
   );
 }
 
-/** Points from an analysis in which not every rule ran are not like for like with the others: the caption says how many. */
+/** What is said of a point scored on an earlier scale than the latest. */
+const EARLIER_SCALE = 'Scored before the size of the code was counted: not on the same scale as the latest analysis.';
+
+/** Points that are not like for like with the latest (fewer rules ran, or an earlier scale): the caption says how many. */
 function partialNote(data: HealthPoint[]): string {
   const partial = data.filter((p) => p.complete === false).length;
-  if (partial === 0) return '';
-  if (partial < data.length) return ` ${partial} of them from an analysis in which not every rule ran.`;
-  return data.length === 1 ? ' Not every rule ran in it.' : ' Not every rule ran in these analyses.';
+  const earlier = data.filter((p) => p.same_scale === false).length;
+  let note = '';
+  if (partial > 0) {
+    note += partial < data.length ? ` ${partial} of them from an analysis in which not every rule ran.` : data.length === 1 ? ' Not every rule ran in it.' : ' Not every rule ran in these analyses.';
+  }
+  if (earlier > 0) {
+    note += ` ${earlier} of them scored before the size of the code was counted, so not on the latest analysis's scale.`;
+  }
+  return note;
 }
 
 /** Health score recorded at each completed analysis. */

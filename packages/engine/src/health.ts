@@ -5,15 +5,19 @@
  *
  * - Each open finding adds severity points: critical 10, high 5, medium 2,
  *   low 0.5, info 0.
- * - Overall = round(100 × e^(−points / 200)): 100 with no findings, about 61
- *   with 100 points, never below 0.
+ * - The scale is set for a project of 20,000 lines of product code. A larger
+ *   project's points are divided over its size (`size` = its product lines ÷
+ *   20,000, at least 1): it is judged by how dense its findings are, not how
+ *   many, so a large system's index can still move as it improves (counted
+ *   whole, hundreds of findings held it at 0 whatever was fixed).
+ * - Overall = round(100 × e^(−points / (200 × size))): 100 with no findings,
+ *   about 61 with 100 points on 20,000 lines, never below 0.
  * - Per dimension (the rule categories grouped as below) = round(100 ×
- *   e^(−findings / 10)), counting findings, not points. A dimension none of
- *   whose rules ran has no score: it was not measured.
+ *   e^(−findings / (10 × size))), counting findings, not points. A dimension
+ *   none of whose rules ran has no score: it was not measured.
  *
  * The weights are a choice, not a measurement: the index is for comparing a
- * project with itself over time (did it improve?), not projects with each
- * other.
+ * project with itself over time (did it improve?).
  */
 
 import type { Finding, MaturityDimension } from '@recurrsive/core';
@@ -45,18 +49,38 @@ export const CATEGORY_DIMENSION: Readonly<Record<string, MaturityDimension>> = {
   product: 'product',
 };
 
-/** Score of one dimension from its finding count. */
-export function dimensionScore(findings: number): number {
-  return Math.round(100 * Math.exp(-findings / 10));
+/** The lines of product code the index's scale is set for: a project this size or smaller is counted whole. */
+export const HEALTH_SCALE_LINES = 20_000;
+
+/** How many times the scale's size a project is, at least 1 (1 when its size was not recorded). */
+export function sizeFactor(productLines: number | undefined): number {
+  return Math.max(1, (productLines ?? 0) / HEALTH_SCALE_LINES);
 }
 
-/** The overall index a sum of severity points gives: the index's formula, in one place. */
-export function healthOfPoints(points: number): number {
-  return Math.round(100 * Math.exp(-points / 200));
+/**
+ * Whether two analyses' indexes are on one scale, so that their difference
+ * says what the findings did. An analysis that did not record the size of its
+ * code was scored at size 1; one that did, over its size. Two that both
+ * recorded it are on one scale (the index is then a density, whatever the
+ * size), and so are two at size 1. Takes each analysis's product lines.
+ */
+export function sameHealthScale(a: number | null | undefined, b: number | null | undefined): boolean {
+  if (a !== null && a !== undefined && b !== null && b !== undefined) return true;
+  return sizeFactor(a ?? undefined) === 1 && sizeFactor(b ?? undefined) === 1;
 }
 
-/** Overall index and findings per dimension of a set of findings. */
-export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'category'>[]): { overall: number; counts: Record<string, number> } {
+/** Score of one dimension from its finding count, over the project's size (its product lines; undefined when not recorded: size 1). Required, so no surface scores without it. */
+export function dimensionScore(findings: number, productLines: number | undefined): number {
+  return Math.round(100 * Math.exp(-findings / (10 * sizeFactor(productLines))));
+}
+
+/** The overall index a sum of severity points gives, over the project's size: the index's formula, in one place. */
+export function healthOfPoints(points: number, productLines: number | undefined): number {
+  return Math.round(100 * Math.exp(-points / (200 * sizeFactor(productLines))));
+}
+
+/** Overall index and findings per dimension of a set of findings, over the project's size. */
+export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'category'>[], productLines: number | undefined): { overall: number; counts: Record<string, number> } {
   let points = 0;
   const counts: Record<string, number> = {};
   for (const f of findings) {
@@ -64,7 +88,7 @@ export function scoreFindings(findings: readonly Pick<Finding, 'severity' | 'cat
     const dim = CATEGORY_DIMENSION[f.category];
     if (dim) counts[dim] = (counts[dim] ?? 0) + 1;
   }
-  return { overall: healthOfPoints(points), counts };
+  return { overall: healthOfPoints(points, productLines), counts };
 }
 
 /** One dimension of the index. Its score is null when none of its rules ran: not measured is not 100. */
@@ -88,17 +112,19 @@ export interface HealthIndex {
 export interface HealthCoverage {
   dimensions: Readonly<Record<MaturityDimension, { run: number; total: number }>>;
   complete: boolean;
+  /** Lines of product code, when the analysis measured them. */
+  productLines?: number;
 }
 
 /** The index of a set of findings, given what the analysis that found them checked. */
 export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'category'>[], coverage: HealthCoverage): HealthIndex {
-  const { overall, counts } = scoreFindings(findings);
+  const { overall, counts } = scoreFindings(findings, coverage.productLines);
   return {
     overall,
     dimensions: HEALTH_DIMENSIONS.map((dimension) => {
       const n = counts[dimension] ?? 0;
       const rules = coverage.dimensions[dimension];
-      const score = rules.run > 0 ? dimensionScore(n) : null;
+      const score = rules.run > 0 ? dimensionScore(n, coverage.productLines) : null;
       return { dimension, score, findings: n, rules: { run: rules.run, total: rules.total } };
     }),
     complete: coverage.complete,
@@ -107,5 +133,14 @@ export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'categ
 
 /** One sentence that says what the number is, for every surface that shows it. */
 export const HEALTH_INDEX_EXPLANATION =
-  'Health index: 100 × e^(−points/200), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5). '
+  'Health index: 100 × e^(−points / (200 × size)), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5) '
+  + 'and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. '
   + 'The weights are a choice, not a measurement: use it to compare a project with itself over time.';
+
+/** What size an analysis's index was divided over, in one sentence for every surface that states the formula. */
+export function describeHealthSize(productLines: number | undefined): string {
+  if (productLines === undefined) return 'This analysis did not record the size of its product code, so its size is 1.';
+  const size = sizeFactor(productLines);
+  const lines = `${productLines.toLocaleString('en-US')} ${productLines === 1 ? 'line' : 'lines'}`;
+  return `This project has ${lines} of product code, so its size is ${size === 1 ? '1' : size.toFixed(1)}.`;
+}

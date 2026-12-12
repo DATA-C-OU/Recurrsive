@@ -19,7 +19,7 @@ import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
-import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, healthIndex, HEALTH_INDEX_EXPLANATION, storedCoverage } from '@recurrsive/engine';
+import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage } from '@recurrsive/engine';
 import type { AnalysisCoverage, HealthIndex } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -101,7 +101,7 @@ function healthJson(v: HealthView): object {
     parse_errors: summary.stats.parseErrors.length,
     analyzers: summary.analyzers,
     coverage: coverageReport(summary.coverage),
-    health_index: { overall: index.overall, complete: index.complete, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
+    health_index: { overall: index.overall, complete: index.complete, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION, size: sizeFactor(summary.coverage?.productLines) },
     findings: { total: findings.length, by_severity: v.bySeverity, by_category: Object.fromEntries(v.byCategory.map(([c, , n]) => [c, n])) },
     opportunities: { total: opportunities.length, open: open.length, open_by_type: v.byType },
     top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
@@ -206,7 +206,7 @@ export function registerHealthCommand(program: Command): void {
       printDimensions(view);
       printFindingCounts(view);
       printOpenItems(view);
-      console.log(dim(`  ${HEALTH_INDEX_EXPLANATION}`));
+      console.log(dim(`  ${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(view.summary.coverage?.productLines)}`));
       console.log(dim(`  Details: ${cyan('recurrsive opportunities')} · history: ${cyan('recurrsive timeline')}`));
       console.log('');
     });

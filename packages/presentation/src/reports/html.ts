@@ -84,7 +84,7 @@ function health(report: AnalysisReport): string {
     ? [esc(d.dimension), '<span class="muted">not measured</span>', '—', `0 of ${d.rules.total}`]
     : [esc(d.dimension), String(d.score), String(d.findings), `${d.rules.run} of ${d.rules.total}`]);
   return `<h2>Health</h2>
-<div class="health">${gauge(report.health.overall)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)}</p></div></div>
+<div class="health">${gauge(report.health.overall)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)} ${esc(report.health.size_description)}</p></div></div>
 ${table(['Dimension', 'Score', 'Level', 'Findings', 'Rules run'], rows)}`;
 }
 

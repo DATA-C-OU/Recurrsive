@@ -14,6 +14,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { sameHealthScale } from '@recurrsive/engine';
 import { apiGet, apiErrorResult } from '../api.js';
 import type { RunChanges, Timeline, TimelineSnapshot } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
@@ -44,6 +45,8 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
     outcomes.regressed += s.changes.regressed;
     outcomes.no_longer_detected += s.changes.no_longer_detected;
   }
+  // Scores on two scales (one run counted the size of the code, the other was scored before it was) have no difference to state
+  const sameScale = sameHealthScale(baseline.coverage.product_lines, target.coverage.product_lines);
   const dimensions = target.maturity_scores.map((t) => {
     const b = baseline.maturity_scores.find((m) => m.dimension === t.dimension);
     return {
@@ -51,7 +54,7 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
       baseline_score: b?.score ?? null,
       target_score: t.score,
       // A change compares two measurements: there is none when either run did not measure the dimension
-      score_change: b && b.score !== null && t.score !== null ? t.score - b.score : null,
+      score_change: sameScale && b && b.score !== null && t.score !== null ? t.score - b.score : null,
       baseline_findings: b?.findings ?? null,
       target_findings: t.findings,
     };
@@ -60,14 +63,14 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
     baseline: runSummary(baseline, baselineRun),
     target: runSummary(target, targetRun),
     change: {
-      overall_health: target.overall_health - baseline.overall_health,
+      overall_health: sameScale ? target.overall_health - baseline.overall_health : null,
       finding_count: target.finding_count - baseline.finding_count,
       opportunity_count: target.opportunity_count - baseline.opportunity_count,
     },
     dimensions,
     outcomes_recorded_after_baseline: outcomes,
     note: 'Changes are net differences between the totals the two runs recorded (null where a run predates the stored ' +
-      'score). Outcomes are what the runs after the baseline recorded: fixes verified, progress, regressions and ' +
+      'score, and for health where the two scores are on different scales: one run was scored before the size of the code was counted). Outcomes are what the runs after the baseline recorded: fixes verified, progress, regressions and ' +
       'findings no longer detected that are not counted as fixes (nobody was working on them, or their rule changed).',
   };
 }

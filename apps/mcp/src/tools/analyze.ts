@@ -28,9 +28,9 @@ import {
   OpportunityStatusSchema,
   EntityTypeSchema, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
-import { computeHealthIndex, computeHealthScore, HEALTH_INDEX_EXPLANATION } from '../health.js';
+import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
-import { CATEGORY_DIMENSION, describeCoverage, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
 import { opportunityDetail } from './opportunity-detail.js';
@@ -234,8 +234,8 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
   }
 
   // Compute health score
-  const health = computeHealthScore(cache.findings);
-  summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', HEALTH_INDEX_EXPLANATION, '', ...coverageLines(cache.coverage));
+  const health = computeHealthIndex(cache.findings, cache.coverage).overall;
+  summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', `${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(cache.coverage.productLines)}`, '', ...coverageLines(cache.coverage));
   return summary.join('\n');
 }
 
@@ -530,13 +530,13 @@ export function registerAnalyzeTools(server: McpServer): void {
         const stats = await state.getGraph().getStats();
         const findings = cache.findings;
         const coverage = cache.coverage;
-        const health = computeHealthScore(findings);
+        const health = computeHealthIndex(findings, coverage).overall;
         const maturity = computeMaturityScores(findings, opportunities, coverage);
 
         const output = [
           `# Health index: ${health}/100${coverage.complete ? '' : ' (from the rules that ran)'}`,
           '',
-          HEALTH_INDEX_EXPLANATION,
+          `${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(coverage.productLines)}`,
           '',
           ...coverageLines(coverage),
           `**Project:** ${state.getProjectInfo().name}`,

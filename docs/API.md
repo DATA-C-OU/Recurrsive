@@ -125,7 +125,19 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, evidence_skipped, evidence_partial, asked, summary }`. A dimension none of whose rules ran
+disabled_rules, evidence_skipped, evidence_partial, asked, not_assessed, product_lines, summary }`.
+The index is `100 × e^(−points / (200 × size))` (`formula` says it in one
+sentence): each finding adds severity points, and `size` (in the response) is
+the product code in units of 20,000 lines, at least 1, from `product_lines`
+(the lines of product source the analysis read: not tests, fixtures, scripts,
+generated or vendored files). A project of up to 20,000 lines is counted
+whole; a larger one is judged by how dense its findings are, so its index can
+move as it improves. A dimension scores `100 × e^(−findings / (10 × size))`.
+`previous_score` and `change` compare with the previous run only when both
+are on one scale: a run stored before its size was counted (`product_lines`
+`null`) was scored at size 1, so it is not compared with one divided over a
+larger size, and each point of the history and of the trends says so in
+`same_scale` (on the latest analysis's scale). A dimension none of whose rules ran
 scores `null`, "not measured", never 100. A dimension's score is computed from
 the findings in the categories it covers, and `GET /api/v1/findings?dimension=<dimension>`
 lists exactly those (an unknown dimension is a `400` that names the known ones). `evidence_skipped` lists each rule
@@ -151,7 +163,7 @@ runs without it. `conclusive` is false when an analyzer failed or required evide
 unavailable. An analysis stored before coverage was recorded says
 `recorded: false` with `complete`, `conclusive` and `rules` `null`, and is
 scored as it was then. Each point of `/api/v1/health-score/history` and of the
-timeline's trends carries `complete`; each timeline snapshot its `coverage`,
+timeline's trends carries `complete` and `same_scale`; each timeline snapshot its `coverage`,
 and a dimension's trend has no point for a run that did not measure it.
 
 Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the

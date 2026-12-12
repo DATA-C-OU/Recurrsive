@@ -43,7 +43,11 @@ describe('the report of an analysis', () => {
   it('has the engine numbers: health index, coverage, open opportunities in rank order', () => {
     const opportunities = withClosed(run.opportunities);
     const report = buildReport(input(run, { opportunities }));
-    expect(report.health.overall).toBe(scoreFindings(run.findings).overall);
+    expect(report.health.overall).toBe(scoreFindings(run.findings, run.coverage.productLines).overall);
+    // The size the points were divided over, as a number and in words (the sample app is within the scale's 20,000 lines)
+    expect(run.coverage.productLines).toBeGreaterThan(0);
+    expect(report.health.size).toBe(1);
+    expect(report.health.size_description).toBe(`This project has ${run.coverage.productLines!.toLocaleString('en-US')} lines of product code, so its size is 1.`);
     // the index is a number; no name of a maturity level is put on it, in the report or in any dimension
     expect(report.health).not.toHaveProperty('level');
     for (const d of report.health.dimensions) expect(d).not.toHaveProperty('level');

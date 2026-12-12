@@ -54,6 +54,12 @@ describe('HealthChart', () => {
     expect(screen.getByText(/3 analyses from .* latest score 92\./)).toBeInTheDocument();
   });
 
+  it('says how many points are on an earlier scale than the latest', () => {
+    const rescaled: HealthPoint[] = [{ ...POINTS[0]!, score: 0, same_scale: false }, { ...POINTS[1]!, same_scale: true }, { ...POINTS[2]!, same_scale: true }];
+    render(<HealthChart data={rescaled} />);
+    expect(screen.getByText(/latest score 92\. 1 of them scored before the size of the code was counted, so not on the latest analysis's scale\./)).toBeInTheDocument();
+  });
+
   it('hides the drawing from assistive technology, and nothing in it takes focus', () => {
     // The caption carries what the chart shows; a focusable element inside a hidden one is a trap for keyboard users
     const { container } = render(<HealthChart data={POINTS} />);

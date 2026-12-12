@@ -34,6 +34,8 @@ export interface BriefSource {
     previous?: number;
     /** What the analysis checked, in one sentence, when not every rule ran (`describeCoverage`). */
     coverage?: string;
+    /** The project's size in the index's units (product lines ÷ 20,000, at least 1): its points are divided over it. */
+    size: number;
   };
   /** Health points per finding severity (the index's weights). */
   severityPoints: Readonly<Record<string, number>>;
@@ -186,8 +188,8 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
 
   const text = [
     `Project: ${source.project}`,
-    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−points/200); each finding adds points by severity (${Object.entries(source.severityPoints).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total points: ${round1(total)}, from ${plural(source.findings.length, 'finding')}.`,
-    `Health by dimension (100 × e^(−findings/10)): ${source.health.dimensions.map((d) => `${d.dimension.replace(/_/g, ' ')} ${d.score ?? 'not measured'}`).join(', ')}`,
+    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−points / (200 × size)), size ${round1(source.health.size)} (the product code in units of 20,000 lines, at least 1); each finding adds points by severity (${Object.entries(source.severityPoints).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total points: ${round1(total)}, from ${plural(source.findings.length, 'finding')}.`,
+    `Health by dimension (100 × e^(−findings / (10 × size))): ${source.health.dimensions.map((d) => `${d.dimension.replace(/_/g, ' ')} ${d.score ?? 'not measured'}`).join(', ')}`,
     ...(source.health.coverage ? [`Not every rule ran in this analysis (${source.health.coverage}) A dimension "not measured" had none of its rules run: say nothing about it, and do not read the index as covering it.`] : []),
     `Decided opportunities: ${decided.size > 0 ? [...decided].map(([s, n]) => `${n} ${s.replace(/_/g, ' ')}`).join(', ') : 'none'}.`,
     `Open opportunities (${open.length}), in rank order:`,

@@ -7,7 +7,7 @@
  */
 
 import { isClosed } from '@recurrsive/opportunities';
-import { coverageReport, HEALTH_INDEX_EXPLANATION } from '@recurrsive/engine';
+import { coverageReport, HEALTH_INDEX_EXPLANATION, sameHealthScale, sizeFactor } from '@recurrsive/engine';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
@@ -117,9 +117,10 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
     }
 
     const { overall, dimensions, coverage } = health;
-    // Score of the previous successful run of this project
+    // Score of the previous successful run of this project, when on the same scale: a change of scale is not a change of health
     const scored = state.getAnalysisHistory().filter((r): r is SuccessfulRun => r.status === 'success');
-    const previousScore = scored.length >= 2 ? scored[scored.length - 2]!.healthScore : null;
+    const previous = scored.length >= 2 ? scored[scored.length - 2]! : undefined;
+    const previousScore = previous && sameHealthScale(previous.coverage?.productLines, coverage?.productLines) ? previous.healthScore : null;
 
     // Each dimension's score; null for one none of whose rules ran (not measured is not 100)
     const dimScores: Record<string, number | null> = {};
@@ -139,6 +140,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         previous_score: previousScore,
         /** What the number is and how it is computed (the engine's one formula). */
         formula: HEALTH_INDEX_EXPLANATION,
+        /** The size the points were divided over: product lines ÷ 20,000, at least 1 (1 when not recorded). */
+        size: sizeFactor(coverage?.productLines),
         change: previousScore === null ? null : overall - previousScore,
         finding_count: cache.findings.length,
         /** Open opportunities (closed ones stay in the cache for history). */
@@ -237,6 +240,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
 
     const history = state.getAnalysisHistory();
     const successfulRuns = history.filter((h): h is SuccessfulRun => h.status === 'success');
+    const latestLines = successfulRuns.at(-1)?.coverage?.productLines;
 
     const scoreHistory = successfulRuns.map(entry => {
       // The score recorded when the run completed
@@ -254,6 +258,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         grade,
         // Whether every rule ran (null: not recorded): a score from fewer rules is not like for like
         complete: entry.coverage ? entry.coverage.complete : null,
+        // Whether it is on the latest analysis's scale: one scored before the size of the code was counted may not be
+        same_scale: sameHealthScale(entry.coverage?.productLines, latestLines),
       };
     });
 

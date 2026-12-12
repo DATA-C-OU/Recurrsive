@@ -56,7 +56,7 @@ const input = (n: number): ReasoningInput => ({
   root,
   facts: { files: [], symbols: [], imports: [], packages: [] },
   opportunities: Array.from({ length: n }, (_, i) => opp(`o${i}`)),
-  brief: { project: 'app', findings: [], health: { overall: 90, dimensions: [] }, severityPoints: { medium: 2 }, indexOfPoints: () => 90 },
+  brief: { project: 'app', findings: [], health: { overall: 90, size: 1, dimensions: [] }, severityPoints: { medium: 2 }, indexOfPoints: () => 90 },
 });
 
 beforeAll(async () => {
