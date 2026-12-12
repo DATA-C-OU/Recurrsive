@@ -21,7 +21,7 @@ const product = (calls: LlmCallFact[], isProduct: (f: string) => boolean): LlmCa
 const OBSERVABILITY_PACKAGES = [
   'langfuse', 'langfuse-node', '@langfuse/', 'helicone', '@helicone/', '@arizeai/', 'arize-phoenix', 'openinference',
   '@traceloop/', 'traceloop-sdk', 'langsmith', 'braintrust', 'weave', 'posthog-node', '@posthog/ai', 'openlit', 'portkey-ai',
-  'agentops', 'logfire', '@opentelemetry/instrumentation-openai', 'opentelemetry-instrumentation-openai',
+  'agentops', 'logfire', '@opentelemetry/instrumentation-openai', 'opentelemetry-instrumentation-openai', '@ai-sdk/otel',
 ];
 
 /**
@@ -138,7 +138,7 @@ export const aiRules: Rule[] = [
     category: 'ai_quality',
     severity: 'medium',
     precision: 0.75,
-    basis: 'No LLM observability/tracing dependency in any manifest and no call site reads token usage',
+    basis: 'No LLM observability/tracing dependency in any manifest (OpenTelemetry\'s instrumentations for model calls count), no call site that turns the SDK\'s telemetry on, and none that reads token usage',
     rationale: 'Without per-call traces (prompt, model, tokens, latency, errors) you cannot see cost per feature, catch quality regressions, debug bad answers, or measure the effect of a prompt or model change.',
     fix: 'Instrument model calls with an LLM observability tool (Langfuse, Helicone, Arize/OpenInference, OpenTelemetry GenAI conventions) or record usage, latency and outcome per call yourself.',
     effort: { baseHours: 4, perOccurrenceHours: 0.25 },
@@ -147,7 +147,7 @@ export const aiRules: Rule[] = [
       if (calls.length === 0) return [];
       const deps = facts.packages.flatMap((p) => Object.keys({ ...p.dependencies, ...p.devDependencies }));
       const observed = deps.some((d) => OBSERVABILITY_PACKAGES.some((o) => (o.endsWith('/') ? d.startsWith(o) : d === o)));
-      if (observed || calls.some((c) => c.readsUsage)) return [];
+      if (observed || calls.some((c) => c.readsUsage || c.telemetry)) return [];
       return [{ key: 'project', message: `${plural(calls.length, 'model call site')} and no tracing or usage capture.`, locations: calls.map((c) => c.loc) }];
     },
   },

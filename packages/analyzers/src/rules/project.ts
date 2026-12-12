@@ -235,6 +235,8 @@ export const dependencyRules: Rule[] = [
         const dir = ix.files.get(imp.file)?.packageDir ?? '';
         used.set(dir, (used.get(dir) ?? new Set()).add(imp.packageName));
       }
+      // JSX compiles to calls into its runtime, which no file imports by name: a package with JSX files uses react
+      const hasJsx = new Set(facts.files.filter((f) => /\.[jt]sx$/.test(f.path)).map((f) => f.packageDir ?? ''));
       const hits: RuleHit[] = [];
       for (const p of facts.packages) {
         if (p.ecosystem !== 'npm' || p.isWorkspaceRoot) continue;
@@ -243,7 +245,7 @@ export const dependencyRules: Rule[] = [
         // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
         const neededByImported = (d: string): boolean => (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => u.has(dependent));
         const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
-          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d));
+          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d) && !(d === 'react' && hasJsx.has(p.dir)));
         if (unused.length && u.size > 0) {
           // One location per dependency, on the line that declares it
           hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: unused.map((d) => dependencyLoc(p, d)), data: { packages: unused } });
@@ -354,13 +356,17 @@ export const docsRules: Rule[] = [
     category: 'documentation',
     severity: 'low',
     precision: 0.85,
-    basis: 'Names read via process.env / os.environ in product code compared with the keys of every .env example file',
+    basis: 'Names read via process.env / os.environ in product code compared with the keys of every .env example file; a variable the repository sets itself (an assignment, the env block of a Next.js configuration, a bundler\'s define) is not one a deployment has to provide',
     rationale: 'Configuration the example does not mention is discovered at runtime, usually as a production incident or a broken local setup.',
     fix: 'Add each variable to the env example with a comment saying what it does and whether it is required.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
     check: (facts, ix) => {
       const examples = facts.docs.filter((d) => d.kind === 'env_example');
-      const reads = facts.envVars.filter((e) => ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name));
+      // What the repository sets itself, in the code it ships or the configuration it is built with, nobody has to be told
+      // to provide. A test or a script that sets a variable to exercise the code provides it to no deployment.
+      const ships = (file: string): boolean => ix.isProduct(file) || ix.role(file) === 'config' || ix.role(file) === 'build';
+      const setHere = new Set(facts.envVars.filter((e) => e.sets && ships(e.loc.file)).map((e) => e.name));
+      const reads = facts.envVars.filter((e) => !e.sets && ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name) && !setHere.has(e.name));
       if (reads.length === 0) return [];
       const names = [...new Set(reads.map((r) => r.name))];
       if (examples.length === 0) {

@@ -74,6 +74,30 @@ function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
     && (!only || only.has(e.path));
 }
 
+/**
+ * Whether a file is code the project builds with and does not maintain: copied in, or written by a tool.
+ * Nothing is reported in it, but what it imports is used: a hook only a copied component calls is not
+ * unused, nor is the package only a generated client imports. (Minified bundles are not read.)
+ */
+function isBuiltWithNotOwned(e: InventoryEntry, only: Set<string> | undefined): boolean {
+  return (e.language === 'typescript' || e.language === 'javascript' || e.language === 'python')
+    && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path)
+    && (!only || only.has(e.path));
+}
+
+/** What the files a project builds with and does not maintain import. One that cannot be parsed says nothing: it is not the project's to fix. */
+function importsOfTheRest(entries: readonly InventoryEntry[]): TsFileFacts['imports'] {
+  const imports: TsFileFacts['imports'] = [];
+  for (const e of entries) {
+    try {
+      imports.push(...(e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!)).imports);
+    } catch {
+      // not the project's code: its uses stay unknown, which no rule reports
+    }
+  }
+  return imports;
+}
+
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
 function extractCode(codeEntries: readonly InventoryEntry[]): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
   const all = emptyFileFacts();
@@ -205,6 +229,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
 
   const codeEntries = entries.filter((e) => isCode(e, options.onlyFiles));
   const { all, parseErrors } = extractCode(codeEntries);
+  all.imports.push(...importsOfTheRest(entries.filter((e) => isBuiltWithNotOwned(e, options.onlyFiles))));
   const { suppressions, invalidSuppressions } = await readSuppressions(entries);
   all.secrets.push(...(await secretsOutsideCode(entries, new Set(codeEntries))));
 

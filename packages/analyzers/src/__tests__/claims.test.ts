@@ -8,7 +8,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { judgedPrecision } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS } from '../index.js';
+import { JUDGED } from '../rules/judged.js';
 
 const ROOT = resolve(__dirname, '../../../..');
 const RULES = allRules().length;
@@ -79,6 +81,7 @@ describe('what the product says was measured', () => {
   interface Judged { true_positive: number; false_positive: number; debatable: number }
   const results = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')) as {
     overall: Judged & { rules_measured: number };
+    rules: { rule: string; judged_now?: Judged }[];
     audits: {
       labelled_at: string;
       commits: (Judged & { url: string })[];
@@ -168,6 +171,16 @@ describe('what the product says was measured', () => {
     expect(text).toContain(`${measured} of the ${RULES} rules`);
     expect(text).toContain(`the other ${RULES - measured} `);
     expect(text).toContain(`of ${results.false_negatives.total} known misses in the first corpus, ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
+  });
+
+  it('each rule\'s judged counts are the kept results\', and the precision it ships with is its estimate brought to them', () => {
+    const kept = Object.fromEntries(results.rules.filter((r) => r.judged_now).map((r) => [r.rule, r.judged_now]));
+    expect(JUDGED).toEqual(kept);
+    expect(Object.keys(JUDGED)).toHaveLength(measured);
+    for (const rule of allRules()) {
+      expect(rule.judged, rule.id).toEqual(JUDGED[rule.id]);
+      if (rule.judged) expect(rule.precision, rule.id).toBe(judgedPrecision(rule.stated!, rule.judged));
+    }
   });
 
   it('the home page leads with the figure of code the rules had never run on', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AnalysisContext, Finding, ProjectFacts } from '@recurrsive/core';
-import { FindingSchema, HISTORY_DEFAULTS } from '@recurrsive/core';
+import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision } from '@recurrsive/core';
 import {
   createDefaultAnalyzers,
   allRules,
@@ -12,6 +12,7 @@ import {
   hitToFinding,
   importCycles,
   cycleLocations,
+  precisionBasis,
 } from '../index.js';
 import type { RuleAnalyzer } from '../index.js';
 
@@ -406,8 +407,29 @@ describe('project configuration and calibration', () => {
     // two analyses compare by it, and a decision is not a change of rule
     const [plain] = await reliability().analyze(ctx(f));
     expect(finding!.metadata?.['rule_basis']).toBe(plain!.metadata?.['rule_basis']);
-    expect(plain!.metadata?.['rule_basis']).toBe(plain!.metadata?.['confidence_basis']);
     expect(String(finding!.metadata?.['rule_basis'])).not.toContain('calibrated');
+    // The confidence says where it comes from: what the rule detects, then what its precision rests on
+    const rule = allRules().find((r) => r.id === 'reliability.swallowed-error')!;
+    expect(plain!.metadata?.['confidence_basis']).toBe(`${plain!.metadata?.['rule_basis']}; ${precisionBasis(rule)}`);
+  });
+
+  it('brings a rule\'s stated precision to what reviewers judged of its findings, and says which it is', () => {
+    for (const rule of allRules()) {
+      if (rule.judged) {
+        // the author's estimate is kept beside it, and the precision is that estimate moved by the judged findings alone
+        expect(rule.stated, rule.id).toBeGreaterThan(0);
+        expect(rule.precision, rule.id).toBe(judgedPrecision(rule.stated!, rule.judged));
+        expect(precisionBasis(rule), rule.id).toContain(`${rule.judged.true_positive} true, ${rule.judged.false_positive} false, ${rule.judged.debatable} debatable`);
+      } else {
+        expect(rule.stated, rule.id).toBeUndefined();
+        expect(precisionBasis(rule), rule.id).toContain('the rule author\'s estimate');
+      }
+    }
+    // findings judged false lower it, findings judged true raise it, and debatable ones pull it towards one half
+    expect(judgedPrecision(0.9, { true_positive: 0, false_positive: 5, debatable: 0 })).toBe(0.6);
+    expect(judgedPrecision(0.6, { true_positive: 10, false_positive: 0, debatable: 0 })).toBe(0.8);
+    expect(judgedPrecision(0.9, { true_positive: 0, false_positive: 0, debatable: 10 })).toBe(0.7);
+    expect(judgedPrecision(0.9, undefined)).toBe(0.9);
   });
 });
 
@@ -785,6 +807,24 @@ describe('exported code nothing uses', () => {
     expect(hits.map((h) => h.locations[0]!.file).sort()).toEqual(['apps/app/src/lib/util.ts', 'apps/site/src/app/widget.tsx']);
   });
 
+  it('takes one thing exported under two names as one thing: used under either, it is used', async () => {
+    // Found on a repository the rules had never run on: `export function AppSidebar` beside `export default AppSidebar`, imported as the default
+    const files = [file('src/main.ts'), file('src/nav.tsx'), file('src/other.tsx')];
+    const exports = [exp('src/main.ts', 'start'),
+      { ...exp('src/nav.tsx', 'AppSidebar'), local: 'AppSidebar' }, { ...exp('src/nav.tsx', 'default'), local: 'AppSidebar' }, { ...exp('src/nav.tsx', 'Unrelated'), local: 'Unrelated' },
+      // two anonymous exports share no name of their own: each stands for itself
+      exp('src/other.tsx', 'default'), exp('src/other.tsx', 'alsoUnused')];
+    const hits = await found({
+      files, exports, packages: [pkg('', 'app', { entries: { '.': 'src/main.ts' } })],
+      imports: [use('src/main.ts', 'src/nav.tsx', ['default']), use('src/main.ts', 'src/other.tsx', ['default'])],
+    });
+    const said = Object.fromEntries(hits.map((h) => [h.locations[0]!.file, h.description.split('. ')[0]]));
+    expect(Object.keys(said).sort()).toEqual(['src/nav.tsx', 'src/other.tsx']);
+    expect(said['src/nav.tsx']).toContain('Unrelated');
+    expect(said['src/nav.tsx']).not.toContain('AppSidebar');
+    expect(said['src/other.tsx']).toContain('alsoUnused');
+  });
+
   it('takes the variants of a module written per platform as one module: whoever imports it uses each of them', async () => {
     // Found on the same product: 43 files such as player.web.tsx and player.native.tsx, imported as './player'
     const files = [file('src/main.ts'), file('src/player.web.tsx'), file('src/player.native.tsx'), file('src/only.ios.ts'), file('src/only.android.ts'), file('src/lonely.web.ts')];
@@ -969,3 +1009,78 @@ describe('exported code nothing uses', () => {
   });
 });
 
+/**
+ * What the first repositories the rules had never run on showed to be wrong
+ * (three public projects, a reviewer's labels recorded before any correction):
+ * each case here is one the reviewer judged false, at the rule.
+ */
+describe('corrected on first contact with code the rules had never run on', () => {
+  const at = (f: string, line = 1) => ({ file: f, line, column: 1 });
+  const found = async (f: Partial<ProjectFacts>, rule: string): Promise<Finding[]> => {
+    const all = await Promise.all(createDefaultAnalyzers().map((a) => a.analyze(ctx(facts(f)))));
+    return all.flat().filter((x) => x.tags[0] === rule);
+  };
+  const npm = (dir: string, dependencies: Record<string, string>) => ({
+    manifest: `${dir ? `${dir}/` : ''}package.json`, dir, ecosystem: 'npm' as const, name: dir || 'root', private: true, dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+  });
+  const call = (f: string, more: Partial<ProjectFacts['llmCalls'][number]> = {}) => ({
+    id: `call-${f}`, provider: 'openai' as const, api: 'streamText', modelDynamic: true, maxTokens: 256, stream: true, usesTools: false, timeout: 'present' as const,
+    handled: true, unvalidatedJsonParse: false, schemaValidated: false, readsUsage: false, loc: at(f), ...more,
+  });
+
+  it('does not call a variable undocumented when the repository sets it itself', async () => {
+    const RULE = 'docs.undocumented-env-vars';
+    const read = (name: string, f = 'src/app.ts') => ({ name, hasDefault: false, loc: at(f) });
+    const base = {
+      files: [file('src/app.ts'), { ...file('next.config.ts'), role: 'config' as const }],
+      docs: [{ kind: 'env_example' as const, path: '.env.example', keys: ['DATABASE_URL'] }],
+    };
+    // read in product code, set by the build configuration: nobody deploying it provides it
+    const set = { name: 'NEXT_PUBLIC_BASE_PATH', hasDefault: false, sets: true as const, loc: at('next.config.ts') };
+    expect(await found({ ...base, envVars: [read('DATABASE_URL'), read('NEXT_PUBLIC_BASE_PATH'), set] }, RULE)).toEqual([]);
+    // the same read with nothing setting it is still said, and so is another variable beside one that is set
+    const alone = await found({ ...base, envVars: [read('NEXT_PUBLIC_BASE_PATH')] }, RULE);
+    expect(alone[0]!.description).toContain('NEXT_PUBLIC_BASE_PATH');
+    const beside = await found({ ...base, envVars: [read('NEXT_PUBLIC_BASE_PATH'), set, read('SMTP_URL')] }, RULE);
+    expect(beside[0]!.description).toContain('SMTP_URL');
+    expect(beside[0]!.description).not.toContain('NEXT_PUBLIC_BASE_PATH');
+    // a test that sets a variable to exercise the code provides it to no deployment: the read is still undocumented
+    const inTest = await found({
+      files: [...base.files, file('src/app.test.ts', 'test')], docs: base.docs,
+      envVars: [read('IGNORE_IP'), { name: 'IGNORE_IP', hasDefault: false, sets: true as const, loc: at('src/app.test.ts') }],
+    }, RULE);
+    expect(inTest[0]!.description).toContain('IGNORE_IP');
+  });
+
+  it('knows a model call is observed when OpenTelemetry instruments it, or the call turns the SDK\'s telemetry on', async () => {
+    const RULE = 'ai.no-llm-observability';
+    const files = [file('src/ask.ts')];
+    expect(await found({ files, llmCalls: [call('src/ask.ts')], packages: [npm('', { ai: '^6.0.0' })] }, RULE)).toHaveLength(1);
+    expect(await found({ files, llmCalls: [call('src/ask.ts')], packages: [npm('', { ai: '^6.0.0', '@ai-sdk/otel': '^1.0.0' })] }, RULE)).toEqual([]);
+    expect(await found({ files, llmCalls: [call('src/ask.ts', { telemetry: true })], packages: [npm('', { ai: '^6.0.0' })] }, RULE)).toEqual([]);
+  });
+
+  it('takes react as used by a package that has JSX files, and only by that package', async () => {
+    const RULE = 'dependency.unused-runtime-dependency';
+    const imp = (f: string, packageName: string) => ({ file: f, specifier: packageName, kind: 'external' as const, packageName, typeOnly: false, dynamic: false, names: ['x'], loc: at(f) });
+    const hits = await found({
+      files: [file('emails/src/welcome.tsx', 'source', 'emails'), file('api/src/main.ts', 'source', 'api')],
+      packages: [npm('emails', { react: '^19.0.0', '@react-email/components': '^1.0.0', 'left-pad': '^1.0.0' }), npm('api', { react: '^19.0.0', fastify: '^5.0.0' })],
+      imports: [imp('emails/src/welcome.tsx', '@react-email/components'), imp('api/src/main.ts', 'fastify')],
+    }, RULE);
+    const said = Object.fromEntries(hits.map((h) => [h.locations[0]!.file, h.description.split('. ')[0]]));
+    // JSX compiles to calls into react's runtime, which no file names: only left-pad is unused there
+    expect(said['emails/package.json']).toContain('`left-pad`');
+    expect(said['emails/package.json']).not.toContain('`react`');
+    // a package with no JSX that declares react and never imports it is still told
+    expect(said['api/package.json']).toContain('`react`');
+  });
+
+  it('reports HTML put into a page only when it is not text written in the file', async () => {
+    const RULE = 'security.html-injection';
+    const html = (dynamic: boolean, line: number) => ({ kind: 'dangerously_set_inner_html' as const, dynamic, inputDerived: false, snippet: '<script />', loc: at('src/layout.tsx', line) });
+    expect(await found({ files: [file('src/layout.tsx')], dangerous: [html(false, 3)] }, RULE)).toEqual([]);
+    const hits = await found({ files: [file('src/layout.tsx')], dangerous: [html(false, 3), html(true, 9)] }, RULE);
+    expect(hits[0]!.locations.map((l) => l.start_line)).toEqual([9]);
+  });
+});

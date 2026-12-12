@@ -44,7 +44,9 @@ export default function ArchitecturePage() {
 
       <Section title="Rules and confidence">
         <p>
-          Each rule declares its detection precision and the basis for it, which becomes the finding&apos;s confidence. A project&apos;s own
+          Each rule declares its detection precision and the basis for it. Where reviewers have judged findings of the rule on audited
+          repositories, that estimate is brought to what they judged, and the result is the finding&apos;s confidence; the finding says
+          which it is. A project&apos;s own
           decisions recalibrate it with a Beta-binomial update: rejections as false positives lower it, accepting or fixing raises it,
           and the finding says so.
         </p>

@@ -21,7 +21,12 @@
  * improve. A repository whose labels are a draw (scripts/precision-sample.mjs
  * records how many locations each rule reported) also gets the figure
  * weighted by what each rule reported, since a draw of the same size from
- * every rule under-counts the rules that report most. For each
+ * every rule under-counts the rules that report most.
+ *
+ * With --out, the run also writes packages/analyzers/src/rules/judged.ts: for
+ * each rule, what the audits judged of the findings it still reports. The
+ * product reads it to bring each rule's stated precision to what was judged
+ * (rebuild the analyzers after a run). For each
  * labelled false negative (a problem the audit found that no rule reported):
  * whether a rule that names that problem now has a finding there (same file,
  * within three lines). The label says which rules those are (`expects`, empty
@@ -62,9 +67,14 @@ const tally = (rule) => {
 // A label that names who added it (`by`) was not part of an audit: counted for its rule, and apart in the totals
 const audited = empty();
 const added = empty();
-const measured = new Set();
 // The repositories labelled on one date, with what the rules still report of them
 const audits = new Map();
+// Per rule, what the audits judged of the findings it still reports: what its precision is brought to
+const judgedNow = new Map();
+const stillReported = (rule) => {
+  if (!judgedNow.has(rule)) judgedNow.set(rule, { true_positive: 0, false_positive: 0, debatable: 0 });
+  return judgedNow.get(rule);
+};
 // Per rule, what the audits judged when they labelled: every such label was a finding the rule reported that day
 const whenLabelled = new Map();
 const firstJudged = (rule) => {
@@ -96,14 +106,13 @@ for (const repo of corpus.repositories) {
     (label.by ? added : audited)[label.label][flagged ? 'flagged' : 'missed']++;
     if (label.by) continue;
     audit.now[label.label][flagged ? 'flagged' : 'missed']++;
+    if (flagged) stillReported(label.rule)[label.label]++;
     commit[label.label]++;
     if (label.label !== 'debatable') audit.rules.add(label.rule);
     firstJudged(label.rule)[label.label]++;
     const counts = asLabelled.get(label.rule) ?? { true_positive: 0, false_positive: 0, debatable: 0 };
     counts[label.label]++;
     asLabelled.set(label.rule, counts);
-    // a rule has a measured precision when an audit could judge at least one finding it still flags
-    if (flagged && label.label !== 'debatable') measured.add(label.rule);
   }
   if (repo.reported) {
     for (const rule of asLabelled.keys()) {
@@ -168,6 +177,7 @@ const byAudit = [...audits.values()].sort((a, b) => a.labelled_at.localeCompare(
 });
 const table = [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rule, t]) => ({
   rule, ...t, precision: precision(t),
+  ...(judgedNow.has(rule) ? { judged_now: judgedNow.get(rule) } : {}),
   ...(whenLabelled.has(rule) ? { when_labelled: { ...whenLabelled.get(rule), precision: share(whenLabelled.get(rule).true_positive, whenLabelled.get(rule).false_positive) } } : {}),
 }));
 // The headline is the audit's labels alone; what a rule's author labelled is reported beside it, never mixed in
@@ -177,7 +187,7 @@ const addedLater = { true_positive: added.true_positive.flagged, false_positive:
 const result = {
   measured_at: new Date().toISOString().slice(0, 10),
   recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
-  overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), rules_measured: measured.size, true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
+  overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), rules_measured: judgedNow.size, true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
   audits: byAudit,
   labelled_by_others_than_the_audit: addedLater,
   rules: table,
@@ -206,4 +216,21 @@ for (const c of caught) console.log(`  ${c.caught_by.length > 0 ? "caught" : "mi
 if (out) {
   writeFileSync(resolve(out), `${JSON.stringify(result, null, 2)}\n`);
   console.log(`written ${out}`);
+  const rows = [...judgedNow.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([rule, j]) => `  '${rule}': { true_positive: ${j.true_positive}, false_positive: ${j.false_positive}, debatable: ${j.debatable} },`);
+  const judged = join(ROOT, 'packages/analyzers/src/rules/judged.ts');
+  writeFileSync(judged, `/**
+ * What reviewers judged of the findings each rule still reports, on the
+ * audited repositories (evaluation/precision/labels.json). Written by
+ * scripts/precision.mjs with its results; a test holds it to them. Each
+ * rule's stated precision is brought to these counts (rules/index.ts).
+ */
+
+import type { Judged } from '@recurrsive/core';
+
+export const JUDGED: Readonly<Record<string, Judged>> = {
+${rows.join('\n')}
+};
+`);
+  console.log(`written ${judged}`);
 }

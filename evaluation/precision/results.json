@@ -1,14 +1,14 @@
 {
   "measured_at": "2026-12-12",
-  "recurrsive_commit": "0a53146722dfa5f394b0f25a4f3612599b723420",
+  "recurrsive_commit": "7362a93d675c27fe0f548c07eaa70ab342af8eec",
   "overall": {
     "true_positive": 88,
-    "false_positive": 28,
-    "debatable": 63,
-    "precision": 0.7586206896551724,
-    "rules_measured": 21,
+    "false_positive": 8,
+    "debatable": 59,
+    "precision": 0.9166666666666666,
+    "rules_measured": 25,
     "true_positives_missed": 0,
-    "false_positives_removed": 25
+    "false_positives_removed": 45
   },
   "audits": [
     {
@@ -105,19 +105,19 @@
       },
       "now": {
         "true_positive": 49,
-        "false_positive": 26,
-        "debatable": 41,
-        "precision": 0.6533333333333333,
+        "false_positive": 6,
+        "debatable": 37,
+        "precision": 0.8909090909090909,
         "true_positives_missed": 0,
-        "false_positives_removed": 0
+        "false_positives_removed": 20
       }
     }
   ],
   "labelled_by_others_than_the_audit": {
-    "true_positive": 80,
+    "true_positive": 77,
     "false_positive": 0,
     "debatable": 0,
-    "true_positives_missed": 0
+    "true_positives_missed": 3
   },
   "rules": [
     {
@@ -135,6 +135,11 @@
         "missed": 0
       },
       "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 0,
@@ -157,6 +162,11 @@
         "missed": 0
       },
       "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 7
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 0,
@@ -179,6 +189,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 2,
+        "false_positive": 0,
+        "debatable": 3
+      },
       "when_labelled": {
         "true_positive": 2,
         "false_positive": 0,
@@ -193,14 +208,19 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 5,
-        "missed": 0
+        "flagged": 0,
+        "missed": 5
       },
       "debatable": {
         "flagged": 1,
         "missed": 0
       },
-      "precision": 0,
+      "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 5,
@@ -223,6 +243,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 3,
+        "false_positive": 0,
+        "debatable": 4
+      },
       "when_labelled": {
         "true_positive": 3,
         "false_positive": 0,
@@ -245,6 +270,11 @@
         "missed": 0
       },
       "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 5
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 0,
@@ -267,6 +297,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 8,
+        "false_positive": 0,
+        "debatable": 4
+      },
       "when_labelled": {
         "true_positive": 8,
         "false_positive": 2,
@@ -289,6 +324,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 4,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 4,
         "false_positive": 0,
@@ -311,6 +351,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 13,
+        "false_positive": 0,
+        "debatable": 7
+      },
       "when_labelled": {
         "true_positive": 13,
         "false_positive": 3,
@@ -333,6 +378,11 @@
         "missed": 0
       },
       "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 0,
@@ -365,18 +415,23 @@
     {
       "rule": "architecture.unused-export",
       "true_positive": {
-        "flagged": 85,
-        "missed": 0
+        "flagged": 82,
+        "missed": 3
       },
       "false_positive": {
-        "flagged": 7,
-        "missed": 0
+        "flagged": 0,
+        "missed": 7
       },
       "debatable": {
-        "flagged": 3,
-        "missed": 0
+        "flagged": 0,
+        "missed": 3
       },
-      "precision": 0.9239130434782609,
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 5,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 5,
         "false_positive": 7,
@@ -399,6 +454,11 @@
         "missed": 0
       },
       "precision": 0,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 2,
@@ -413,14 +473,19 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 1,
-        "missed": 2
+        "flagged": 0,
+        "missed": 3
       },
       "debatable": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": 0.9,
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 9,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 9,
         "false_positive": 3,
@@ -443,6 +508,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 3,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 3,
         "false_positive": 7,
@@ -465,6 +535,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 1,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 1,
         "false_positive": 0,
@@ -487,6 +562,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 3,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 3,
         "false_positive": 1,
@@ -501,14 +581,19 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 5,
-        "missed": 0
+        "flagged": 0,
+        "missed": 5
       },
       "debatable": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": 0.5454545454545454,
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 6,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 6,
         "false_positive": 5,
@@ -531,6 +616,11 @@
         "missed": 0
       },
       "precision": 0.6,
+      "judged_now": {
+        "true_positive": 6,
+        "false_positive": 4,
+        "debatable": 2
+      },
       "when_labelled": {
         "true_positive": 6,
         "false_positive": 7,
@@ -549,10 +639,15 @@
         "missed": 0
       },
       "debatable": {
-        "flagged": 3,
-        "missed": 0
+        "flagged": 2,
+        "missed": 1
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 4,
+        "false_positive": 0,
+        "debatable": 2
+      },
       "when_labelled": {
         "true_positive": 4,
         "false_positive": 0,
@@ -567,14 +662,19 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 2,
-        "missed": 1
+        "flagged": 1,
+        "missed": 2
       },
       "debatable": {
         "flagged": 9,
         "missed": 0
       },
-      "precision": 0.6,
+      "precision": 0.75,
+      "judged_now": {
+        "true_positive": 3,
+        "false_positive": 1,
+        "debatable": 9
+      },
       "when_labelled": {
         "true_positive": 3,
         "false_positive": 3,
@@ -597,6 +697,11 @@
         "missed": 0
       },
       "precision": 0,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 2,
+        "debatable": 2
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 2,
@@ -619,6 +724,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 1,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
         "true_positive": 1,
         "false_positive": 0,
@@ -633,14 +743,19 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 1,
-        "missed": 0
+        "flagged": 0,
+        "missed": 1
       },
       "debatable": {
         "flagged": 3,
         "missed": 0
       },
-      "precision": 0,
+      "precision": null,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 3
+      },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 1,
@@ -685,6 +800,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 8,
+        "false_positive": 0,
+        "debatable": 5
+      },
       "when_labelled": {
         "true_positive": 8,
         "false_positive": 0,
@@ -707,6 +827,11 @@
         "missed": 0
       },
       "precision": 1,
+      "judged_now": {
+        "true_positive": 9,
+        "false_positive": 0,
+        "debatable": 0
+      },
       "when_labelled": {
         "true_positive": 9,
         "false_positive": 0,

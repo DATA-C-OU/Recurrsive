@@ -15,6 +15,7 @@ export {
   RuleAnalyzer,
   FactIndex,
   hitToFinding,
+  precisionBasis,
   perFile,
   fileLoc,
   wholeFile,

@@ -31,5 +31,5 @@ export {
 
 export { batchProcess } from './async.js';
 
-export { calibratedPrecision } from './calibration.js';
-export type { RuleFeedback } from './calibration.js';
+export { calibratedPrecision, judgedPrecision } from './calibration.js';
+export type { Judged, RuleFeedback } from './calibration.js';

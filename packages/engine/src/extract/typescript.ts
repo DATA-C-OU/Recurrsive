@@ -36,7 +36,8 @@ import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } f
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
-import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
+import { environmentDefinitions } from './ts-env.js';
+import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -483,6 +484,12 @@ function importedBindings(sf: ts.SourceFile): Map<string, string> {
   return importedFrom;
 }
 
+/** Whether a model call turns the SDK's telemetry on: the option is set, and not to `isEnabled: false`. */
+function tracesItself(props: Map<string, ts.Expression>): boolean {
+  const telemetry = props.get('telemetry') ?? props.get('experimental_telemetry');
+  return !!telemetry && objectProps(telemetry).get('isEnabled')?.kind !== ts.SyntaxKind.FalseKeyword;
+}
+
 /** The names providers give the limit on a model's answer. */
 const LIMIT_NAMES = ['max_tokens', 'max_completion_tokens', 'max_output_tokens', 'maxTokens', 'maxOutputTokens'];
 
@@ -709,6 +716,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       ...(tempNode && ts.isNumericLiteral(tempNode) ? { temperature: Number(tempNode.text) } : {}),
       stream: /stream/i.test(api) || (props.get('stream')?.kind === ts.SyntaxKind.TrueKeyword) || /\.stream$|Stream$/.test(tail ?? ''),
       usesTools: props.has('tools') || props.has('functions') || props.has('tool_choice'),
+      ...(tracesItself(props) ? { telemetry: true as const } : {}),
       timeout,
       handled: scope().tryDepth > 0 || handledByCatch(call),
       unvalidatedJsonParse: parsedAtOnce && !schemaValidated,
@@ -1127,7 +1135,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const assigned = ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
     if (objText === 'process.env' || objText === 'import.meta.env') {
       const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringValue(node.argumentExpression);
-      if (name && !assigned) out.envVars.push({ name, hasDefault: hasDefaultValue(node), loc: loc(node) });
+      if (name) out.envVars.push({ name, hasDefault: assigned ? false : hasDefaultValue(node), loc: loc(node), ...(assigned ? { sets: true as const } : {}) });
     }
     if (objText === 'process.env' && ts.isPropertyAccessExpression(node) && node.name.text === 'NODE_TLS_REJECT_UNAUTHORIZED'
       && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
@@ -1140,7 +1148,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     // x.innerHTML = nonLiteral
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
       && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')
-      && isDynamicString(node.right)) {
+      && !isWrittenText(node.right)) {
       out.dangerous.push({ kind: 'inner_html', dynamic: true, inputDerived: isInputDerived(node.right, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
@@ -1268,7 +1276,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
     if (attrs.has('dangerouslySetInnerHTML')) {
       const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic: true, inputDerived: !!html && INPUT_NAME.test(codeText(html, sf)), snippet: snippet(node), loc: loc(node) });
+      // `{{ __html: … }}`: text written in the file (a constant script, a literal) carries no data into the page
+      const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
+      const dynamic = !markup || !isWrittenText(markup);
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, inputDerived: dynamic && !!html && INPUT_NAME.test(codeText(html, sf)), snippet: snippet(node), loc: loc(node) });
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;
@@ -1355,6 +1366,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
   out.secrets.push(...scanSecrets(path, content));
   out.exports.push(...exportsOf(sf, path));
+  out.envVars.push(...environmentDefinitions(sf, path));
   return out;
 }
 
