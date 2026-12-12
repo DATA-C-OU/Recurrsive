@@ -38,6 +38,19 @@ describe('ScoreGauge', () => {
     expect(screen.getByText('80')).toBeInTheDocument();
   });
 
+  it.each([
+    [100, 'var(--rc-success)'],
+    [90, 'var(--rc-success)'],
+    [89, 'var(--rc-info)'],
+    [75, 'var(--rc-info)'],
+    [74, 'var(--rc-warning)'],
+    [40, 'var(--rc-warning)'],
+    [39, 'var(--rc-danger)'],
+    [0, 'var(--rc-danger)'],
+  ])('maps health score %i to semantic token %s', (score, token) => {
+    expect(healthScoreColor(score)).toBe(token);
+  });
+
   it('renders with custom size', () => {
     const { container } = render(<ScoreGauge value={50} size={200} />);
     const svg = container.querySelector('svg');
