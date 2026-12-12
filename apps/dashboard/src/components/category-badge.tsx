@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { humanize } from "@/lib/format";
 
-/** Category colors keyed by the server's lowercase category ids. Text shades meet 4.5:1 on the tinted pill. */
+/** Categories identify the kind of work; they do not imply severity, rank, or impact. */
 const CATEGORY_STYLE = "bg-card text-text-secondary border-border";
 
 interface CategoryBadgeProps {
@@ -24,7 +24,7 @@ export default function CategoryBadge({ category, size = "sm" }: CategoryBadgePr
   );
 }
 
-// ── Severity badge ───────────────────────────────────────
+// ── Severity badge: one of the five engine-defined severity levels ──
 
 const SEVERITY_STYLES: Record<string, { pill: string; dot: string }> = {
   critical: { pill: "bg-severity-critical/10 text-severity-critical", dot: "bg-severity-critical" },
