@@ -27,6 +27,11 @@
   /* Semantic accent aliases — referenced by auth pages, error boundary, etc. */
   --color-accent: var(--rc-brand);
   --color-accent-secondary: var(--rc-brand-secondary);
+  --color-text-inverse: var(--rc-text-inverse);
+  --color-state-success: var(--rc-success);
+  --color-state-warning: var(--rc-warning);
+  --color-state-danger: var(--rc-danger);
+  --color-state-info: var(--rc-info);
 
   --font-sans: var(--rc-font-sans);
   --font-mono: var(--rc-font-mono);
