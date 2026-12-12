@@ -435,6 +435,25 @@ export const devexRules: Rule[] = [
 
 export const dataRules: Rule[] = [
   {
+    id: 'data.object-reconstruction-drops-fields',
+    title: 'Object copies that omit fields of their type',
+    category: 'data',
+    severity: 'medium',
+    precision: 0.75,
+    basis: 'AST: a typed variable is initialized with an object literal whose local interface/type shape is known; at least three and at least 60% of its fields copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.',
+    rationale: 'A field-by-field copy freezes the fields known at the time it was written. When the type later gains an optional setting or other field, the copy still compiles but silently drops that value when it replaces the source record.',
+    fix: 'Start from the source with an object spread, then override only the fields that the update owns (for example, { ...base, language, frameworks, updatedAt }). If a smaller object is intentional, give it a narrower type rather than the source record type.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => (facts.objectReconstructions ?? [])
+      .filter((item) => ix.isProduct(item.loc.file))
+      .map((item) => ({
+        key: `${item.loc.file}:${item.loc.line}:${item.typeName}:${item.source}`,
+        message: `A ${item.typeName} is rebuilt from ${item.source} field by field in ${item.loc.file}, but omits ${item.omittedFields.join(', ')}. Those fields will not carry over when this object replaces the source.`,
+        locations: [item.loc],
+        data: { type: item.typeName, source: item.source, copied_fields: item.copiedFields, omitted_fields: item.omittedFields },
+      })),
+  },
+  {
     id: 'data.destructive-migration',
     title: 'Destructive schema migrations',
     category: 'data',
