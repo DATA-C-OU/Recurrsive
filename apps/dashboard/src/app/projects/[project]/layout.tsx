@@ -56,7 +56,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
           title={`No project “${ref}”`}
           description={
             <>
-              It may have been deleted, or its slug changed. <Link href="/" className="text-blue-300 underline">See all projects</Link>
+              It may have been deleted, or its slug changed. <Link href="/" className="text-accent-purple underline">See all projects</Link>
             </>
           }
         />
