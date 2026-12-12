@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createServer, SESSION_PRUNE_INTERVAL_MS } from '../index.js';
 import { store } from '../store.js';
+import { waitWhile } from './helpers/eventually.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,7 +35,7 @@ describe('pruning ended sessions', () => {
 
     // An hour passes: the server's own tick prunes what ended more than a day ago
     (hourly[0]!.tick as () => void)();
-    for (let i = 0; i < 100 && (await store.count('auth_sessions')) > 1; i++) await new Promise((r) => setTimeout(r, 5));
+    await waitWhile(async () => (await store.count('auth_sessions')) > 1, '(await store.count(\'auth_sessions\')) > 1');
     expect((await store.all<{ id: string }>('auth_sessions')).map((s) => s.id)).toEqual(['live']);
 
     await app.close();

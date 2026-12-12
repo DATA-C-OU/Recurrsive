@@ -17,6 +17,7 @@ import { redactRequestUrl } from '../middleware/audit.js';
 import { store } from '../store.js';
 import { checkListeners, listenerCount } from '../ws/events.js';
 import { SOCKET_TICKET_TTL_SECONDS, clearSocketTickets, issueSocketTicket, redeemSocketTicket } from '../ws/tickets.js';
+import { eventually } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const PASSWORD = 'correct horse battery staple 42';
@@ -45,11 +46,9 @@ async function listen(query: string): Promise<Stream> {
 }
 
 async function until(what: string, check: () => boolean | Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 200; i++) {
-    if (await check()) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error(`timed out waiting for ${what}`);
+  await eventually(async () => {
+    if (await check()) return true;
+  }, what);
 }
 
 async function person(username: string, role: 'viewer' | 'analyst' | 'admin') {

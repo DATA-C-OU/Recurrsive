@@ -29,6 +29,7 @@ import { recoverAfterRestart, INTERRUPTED } from '../boot-recovery.js';
 import { MAX_SCHEDULES } from '../routes/scheduling.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -100,7 +101,7 @@ describe('an analysis a restart interrupts', () => {
     const url = `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/stuck.git`;
     const { projects, RUNNING_ANALYSES } = await import('../project-states.js');
     const running = projects.start({ gitUrl: url, trigger: 'schedule' });
-    for (let i = 0; i < 400 && !projects.runningAnalysis(); i++) await new Promise((r) => setTimeout(r, 5));
+    await waitWhile(() => !projects.runningAnalysis(), '!projects.runningAnalysis()');
     expect(await store.get(RUNNING_ANALYSES, analysedPathOf(url))).toMatchObject({ analysedPath: analysedPathOf(url), trigger: 'schedule', includeReasoning: false });
     for (const s of sockets) s.destroy();
     hanging.close();
@@ -221,7 +222,7 @@ describe('deleting a project', () => {
     expect(started.statusCode, started.body).toBe(202);
     const projectId = started.json().project.id as string;
     const { projects } = await import('../project-states.js');
-    for (let i = 0; i < 200 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+    await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 
     const exported = await app.inject({ method: 'POST', url: `/api/v1/export?project=${projectId}`, headers: admin, payload: { format: 'json', scope: 'all' } });
     expect(exported.statusCode, exported.body).toBe(201);
@@ -232,7 +233,7 @@ describe('deleting a project', () => {
     const run = await app.inject({ method: 'POST', url: `/api/v1/schedules/${scheduleId}/run`, headers: admin });
     expect(run.statusCode).toBe(202);
     const runId = run.json().data.id as string;
-    for (let i = 0; i < 200 && (await store.get<{ status: string }>('schedule_runs', runId))?.status === 'generating'; i++) await new Promise((r) => setTimeout(r, 25));
+    await waitWhile(async () => (await store.get<{ status: string }>('schedule_runs', runId))?.status === 'generating', '(await store.get<{ status: string }>(\'schedule_runs\', runId))?.status === \'generating\'');
     expect(await store.get('schedule_runs', runId)).toMatchObject({ status: 'completed' });
 
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${projectId}`, headers: admin })).statusCode).toBe(204);

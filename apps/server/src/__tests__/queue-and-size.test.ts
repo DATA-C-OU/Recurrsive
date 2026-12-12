@@ -27,6 +27,7 @@ import { runBatchAnalysis, type BatchRun } from '../routes/batch.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const admin = { authorization: `Bearer ${(await signIn('admin', 'queue-admin')).token}` };
@@ -37,7 +38,7 @@ let base = '';
 let git: GitServer;
 
 async function idle(): Promise<void> {
-  for (let i = 0; i < 800 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+  await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 }
 
 beforeAll(async () => {
@@ -76,9 +77,9 @@ describe('the analysis queue', () => {
     await cp(FIXTURE, other, { recursive: true });
 
     const running = projects.start({ gitUrl: `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/stuck.git`, trigger: 'manual' });
-    for (let i = 0; i < 400 && !projects.runningAnalysis(); i++) await new Promise((r) => setTimeout(r, 5));
+    await waitWhile(() => !projects.runningAnalysis(), '!projects.runningAnalysis()');
     const waiting = projects.start({ path: other, trigger: 'schedule' });
-    for (let i = 0; i < 400 && projects.queued() < 1; i++) await new Promise((r) => setTimeout(r, 5));
+    await waitWhile(() => projects.queued() < 1, 'projects.queued() < 1');
     expect(projects.queued()).toBe(1);
     expect(projects.runningAnalysis()).not.toBeNull();
 

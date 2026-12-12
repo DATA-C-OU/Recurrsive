@@ -19,6 +19,7 @@ import { canonicalRepository } from '../push-hook.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually, waitWhile } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -48,11 +49,9 @@ async function deliver(body: unknown, opts: { event?: string; id?: string; key?:
 }
 
 async function idle(): Promise<void> {
-  for (let i = 0; i < 200; i++) {
-    if (!projects.runningAnalysis() && projects.queued() === 0) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('analyses did not finish');
+  await eventually(async () => {
+    if (!projects.runningAnalysis() && projects.queued() === 0) return true;
+  }, 'analyses to finish');
 }
 
 async function opportunities(projectId: string) {
@@ -134,7 +133,7 @@ describe('re-analysis on push', () => {
 
     // The delivery says how its analysis ended, not "queued" for good
     const deliveriesNow = async () => (await app.inject({ method: 'GET', url: '/api/v1/push-hook/deliveries', headers: admin })).json().data as Delivery[];
-    for (let i = 0; i < 200 && (await deliveriesNow()).find((d) => d.id === 'delivery-1')?.result === 'queued'; i++) await new Promise((r) => setTimeout(r, 10));
+    await waitWhile(async () => (await deliveriesNow()).find((d) => d.id === 'delivery-1')?.result === 'queued', '(await deliveriesNow()).find((d) => d.id === \'delivery-1\')?.result === \'queued\'');
     const deliveries = await deliveriesNow();
     expect(deliveries.find((d) => d.id === 'delivery-1')).toMatchObject({ result: 'analyzed', message: 'Analyzed app.', projects: [{ id: projectId }] });
     expect(deliveries.some((d) => d.result === 'ignored')).toBe(true);

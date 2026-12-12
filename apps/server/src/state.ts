@@ -15,7 +15,8 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, productionEstimators, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
+import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type AnalysisRun as PipelineRun, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
+import { analyzeInWorker } from './analysis-thread.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -106,7 +107,6 @@ export interface AnalysisStatus {
 export const MAX_HISTORY_ENTRIES = 100;
 
 /** What one run of the shared pipeline returned. */
-type PipelineRun = Awaited<ReturnType<typeof analyzeProject>>;
 
 /** A run as it began: its id, and when (as a clock reading for its duration, and as the moment it is recorded under). */
 interface RunStart {
@@ -683,7 +683,7 @@ export class ServerState {
         const production = await this.productionEvidence();
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
-        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.estimators, lookup);
+        const run = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup);
         await this.storeGraph(run);
         const outcomes = await this.recordOutcomes(run, previousCache);
         const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
@@ -717,30 +717,29 @@ export class ServerState {
   }
 
   /** Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal). */
-  private async productionEvidence(): Promise<{ summary?: ProductionRunSummary; estimators: ReturnType<typeof productionEstimators> }> {
-    if (!this.projectId) return { estimators: [] };
+  private async productionEvidence(): Promise<{ summary?: ProductionRunSummary; signals: ProductionSignals | null }> {
+    if (!this.projectId) return { signals: null };
     this.updateStatus('collecting', 5, 'Reading production metrics…');
     const signals = await readProduction(this.projectId);
-    return signals ? { summary: summarizeRun(signals), estimators: productionEstimators(signals) } : { estimators: [] };
+    return signals ? { summary: summarizeRun(signals), signals } : { signals: null };
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], estimators: ReturnType<typeof productionEstimators>, lookup: { chosen: boolean | undefined; byDefault: boolean }): Promise<PipelineRun> {
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }): Promise<PipelineRun> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const ruleConfig = await getRuleConfig();
-    const run = await analyzeProject(this.projectPath!, {
-      estimators,
+    // On its own thread: the server keeps answering (its health check too) while a large repository is analyzed
+    const run = await analyzeInWorker({
+      root: this.projectPath!,
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       disabledRules: ruleConfig.disabled,
       ruleFeedback: ruleFeedback(previous),
-      // The most specific choice wins: the project's (an admin's), then the repository's own configuration, then the server's setting
-      ...(lookup.chosen !== undefined ? { vulnerabilities: lookup.chosen } : {}),
-      vulnerabilitiesByDefault: lookup.byDefault,
-      onStage: (stage, detail) => {
-        const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
-        this.updateStatus(phase, progressOf[stage], detail);
-        this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
-      },
+      lookup,
+      signals,
+    }, (stage, detail) => {
+      const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
+      this.updateStatus(phase, progressOf[stage], detail);
+      this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
     });
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
     if (run.facts.stats.parseErrors.length > 0) {

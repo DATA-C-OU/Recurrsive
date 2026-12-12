@@ -28,6 +28,7 @@ import { createServer } from '../index.js';
 import { dropRetiredScheduleFields, runDueSchedules } from '../routes/scheduling.js';
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let dir = '';
@@ -35,13 +36,11 @@ const auth = { authorization: `Bearer ${(await signIn('admin', 'sched-admin')).t
 
 async function analyze(): Promise<void> {
   expect((await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir } })).statusCode).toBe(202);
-  for (let i = 0; i < 100; i++) {
+  await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'complete' && !s.running) return true;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 /** "Run now" answers at once; wait for the run to finish. */
@@ -49,13 +48,11 @@ async function runNow(scheduleId: string): Promise<{ id: string; status: string;
   const res = await app.inject({ method: 'POST', url: `/api/v1/schedules/${scheduleId}/run`, headers: auth });
   expect(res.statusCode, res.body).toBe(202);
   expect(res.json().data.status).toBe('generating');
-  for (let i = 0; i < 200; i++) {
+  return await eventually(async () => {
     const runs = (await app.inject({ method: 'GET', url: `/api/v1/schedules/${scheduleId}/runs`, headers: auth })).json().data;
     const run = runs.find((r: { id: string }) => r.id === res.json().data.id);
     if (run && run.status !== 'generating') return run;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('run did not finish');
+  }, 'the run to finish');
 }
 
 beforeAll(async () => {

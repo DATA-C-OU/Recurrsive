@@ -17,6 +17,7 @@ import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 import { CATEGORY_DIMENSION, dimensionScore } from '@recurrsive/engine';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 // the rules of an analysis that asks for nothing beyond the repository
@@ -30,13 +31,11 @@ const auth = { authorization: `Bearer ${(await signIn('admin', 'coverage-admin')
 async function analyze(payload: Record<string, unknown>): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir, ...payload } });
   expect(res.statusCode, res.body).toBe(202);
-  for (let i = 0; i < 100; i++) {
+  await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'complete' && !s.running) return true;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 async function get<T>(url: string): Promise<T> {

@@ -21,6 +21,7 @@ import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -84,12 +85,11 @@ async function analyze(includeReasoning: boolean) {
   expect(res.statusCode, res.body).toBe(202);
   const projectId = res.json().project.id as string;
   const messages = new Set<string>();
-  for (let i = 0; i < 400; i++) {
+  await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: `/api/v1/analysis/status?project=${projectId}`, headers: admin })).json().data;
     if (s.message) messages.add(s.message as string);
-    if (!projects.runningAnalysis() && projects.queued() === 0) break;
-    await new Promise((r) => setTimeout(r, 20));
-  }
+    if (!projects.runningAnalysis() && projects.queued() === 0) return true;
+  }, 'the analysis to finish');
   const history = (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${projectId}`, headers: admin })).json().data;
   const opportunities = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<{ id: string; tags: string[]; explanation?: { model: string; input_hash?: string; summary: string; findings: FindingReading[] } }>;
   return { run: history[0], opportunities, messages: [...messages], projectId };

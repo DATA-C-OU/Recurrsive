@@ -19,6 +19,7 @@ import { createServer } from '../index.js';
 import { onServerEvent, type WSEvent } from '../state.js';
 import { projects } from '../project-states.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually, waitWhile } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let dirA = '';
@@ -37,13 +38,11 @@ async function analyze(path: string): Promise<{ id: string; name: string }> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path } });
   expect(res.statusCode, res.body).toBe(202);
   const project = res.json().project as { id: string; name: string };
-  for (let i = 0; i < 100; i++) {
+  return await eventually(async () => {
     const s = (await get(`/api/v1/analysis/status?project=${project.id}`)).json().data;
     if (s.phase === 'complete' && !s.running) return project;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 async function opportunityIds(project?: string): Promise<string[]> {
@@ -82,7 +81,7 @@ describe('several projects on one server', () => {
     expect(second.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
     expect(second.json().message).toContain(first.json().project.name);
     await analyze(dirA).catch(() => undefined); // wait for the first to finish
-    for (let i = 0; i < 100 && projects.runningAnalysis(); i++) await new Promise((r) => setTimeout(r, 50));
+    await waitWhile(() => projects.runningAnalysis(), 'projects.runningAnalysis()');
   });
 
   it('keeps each project\'s results apart, and asks which one when none is named', async () => {
@@ -237,11 +236,10 @@ describe('several projects on one server', () => {
     expect(started.statusCode, started.body).toBe(202);
     const id = started.json().data.batch_id as string;
     let batch: { status: string; completed_at: string | null; projects: Array<Record<string, unknown>> } | undefined;
-    for (let i = 0; i < 200; i++) {
+    await eventually(async () => {
       batch = (await get(`/api/v1/batch/status/${id}`)).json().data;
-      if (batch!.completed_at) break;
-      await new Promise((r) => setTimeout(r, 50));
-    }
+      if (batch!.completed_at) return true;
+    }, 'the batch to finish');
     expect(batch!.status).toBe('partial');
     expect(batch!.projects[0]).toMatchObject({ target: A.slug, status: 'completed', project: { id: A.id, slug: A.slug, name: A.name } });
     expect(batch!.projects[0]!['opportunities_count']).toBe((await opportunityIds(A.id)).length);

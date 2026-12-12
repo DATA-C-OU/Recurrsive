@@ -15,6 +15,7 @@ import { createServer } from '../index.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 const TOKEN = 'ghp_test_token_0123456789';
 let gitServer: GitServer;
@@ -25,13 +26,11 @@ const auth = { authorization: `Bearer ${(await signIn('admin', 'git-admin')).tok
 async function analyze(gitUrl: string): Promise<{ status: number; message?: string }> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { gitUrl } });
   if (res.statusCode !== 202) return { status: res.statusCode, message: res.json().message };
-  for (let i = 0; i < 150; i++) {
+  return await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
     if (s.phase === 'complete' && !s.running) return { status: 202 };
     if (s.phase === 'error') return { status: 500, message: s.error };
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 beforeAll(async () => {

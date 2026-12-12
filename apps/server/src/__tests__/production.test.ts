@@ -20,6 +20,7 @@ import { projects } from '../project-states.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 const TOKEN = 'ops-token-for-the-test-0123456789abcdef';
 const METRICS = `# TYPE app_jobs gauge
@@ -40,11 +41,9 @@ const analyst = { authorization: `Bearer ${(await signIn('analyst', 'prod-analys
 const viewer = { authorization: `Bearer ${(await signIn('viewer', 'prod-viewer')).token}` };
 
 async function idle(): Promise<void> {
-  for (let i = 0; i < 200; i++) {
-    if (!projects.runningAnalysis() && projects.queued() === 0) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('analyses did not finish');
+  await eventually(async () => {
+    if (!projects.runningAnalysis() && projects.queued() === 0) return true;
+  }, 'analyses to finish');
 }
 
 beforeAll(async () => {
