@@ -75,7 +75,7 @@ export function ErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-state-danger hover:bg-red-500/20"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-state-danger/30 bg-state-danger/10 px-2.5 py-1.5 text-xs font-medium text-state-danger hover:bg-state-danger/20"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Retry
