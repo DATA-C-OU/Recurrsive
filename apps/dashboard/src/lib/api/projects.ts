@@ -20,6 +20,8 @@ export interface Project {
   frameworks?: string[];
   /** Health score of the latest analysis; null until the project has been analyzed. */
   healthScore: number | null;
+  /** An admin's choice for this project's lookup of known vulnerabilities; null or absent: the repository's configuration, then the workspace's setting. */
+  lookupVulnerabilities?: boolean | null;
   lastAnalysis: string | null;
   createdAt: string;
   updatedAt: string;
@@ -74,6 +76,11 @@ export function createProject(input: ProjectInput): Promise<Project> {
  */
 export function moveProject(id: string, repository: string): Promise<Project> {
   return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { repository } });
+}
+
+/** `PUT /api/v1/projects/:id` with `lookupVulnerabilities` (admin): true always asks osv.dev, false never does, null follows the repository, then the workspace. */
+export function setProjectLookup(id: string, lookupVulnerabilities: boolean | null): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { lookupVulnerabilities } });
 }
 
 /** `DELETE /api/v1/projects/:id` */

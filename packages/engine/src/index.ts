@@ -30,7 +30,7 @@ export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, wit
 export { analyzeChange, changeLine, changeMarkdown, headDescription } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
-export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
+export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, decideVulnerabilityLookup, vulnerabilityChoice, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
 export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';

@@ -26,6 +26,12 @@ export interface ProjectRecord {
   frameworks: string[];
   /** Health score of the latest analysis (null before one). */
   healthScore: number | null;
+  /**
+   * An admin's choice for this project's lookup of known vulnerabilities
+   * (true: always ask, false: never); null or absent: the repository's own
+   * configuration decides, then the workspace's setting.
+   */
+  lookupVulnerabilities?: boolean | null;
   lastAnalysis: string | null;
   createdAt: string;
   updatedAt: string;

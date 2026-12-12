@@ -86,20 +86,38 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
 }
 
 /**
- * Whether the project at `root` asks for the lookup of known
- * vulnerabilities (`vulnerabilities.lookup` in its configuration). Without a
- * file that says so, nothing is asked: the lookup sends what the project
- * installs to a third party, which is the project's to decide. A file that
- * cannot be read or is not valid asks for nothing here; the gate says what
- * is wrong with it.
+ * What the project at `root` says about the lookup of known vulnerabilities
+ * (`vulnerabilities.lookup` in its configuration): true or false when it
+ * says, undefined when it says nothing. A file that cannot be read or is not
+ * valid says nothing here; the gate says what is wrong with it.
  */
-export async function asksForVulnerabilities(root: string): Promise<boolean> {
+export async function vulnerabilityChoice(root: string): Promise<boolean | undefined> {
   const file = projectConfigFileAt(root);
-  if (!file) return false;
+  if (!file) return undefined;
   try {
     const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
-    return config.success && config.data.vulnerabilities?.lookup === true;
+    return config.success && config.data.vulnerabilities ? config.data.vulnerabilities.lookup : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * Whether the project at `root` asks for the lookup itself. Without a file
+ * that says so, nothing is asked: the lookup sends what the project
+ * installs to a third party, which is the project's to decide.
+ */
+export async function asksForVulnerabilities(root: string): Promise<boolean> {
+  return (await vulnerabilityChoice(root)) === true;
+}
+
+/**
+ * Whether an analysis asks for the lookup, from the choices made at each
+ * level: the most specific one that was made wins. A choice for this run or
+ * this project (`chosen`, e.g. `--vulnerabilities` or the project's setting
+ * on a server), then the repository's own configuration, then the default of
+ * the workspace it is analyzed in; nothing asked when none was made.
+ */
+export function decideVulnerabilityLookup(levels: { chosen?: boolean | undefined; repository?: boolean | undefined; byDefault?: boolean | undefined }): boolean {
+  return levels.chosen ?? levels.repository ?? levels.byDefault ?? false;
 }
