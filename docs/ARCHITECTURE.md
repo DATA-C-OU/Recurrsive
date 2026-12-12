@@ -18,6 +18,15 @@ inventory ─► extract ─► graph ─► analyze ─► opportunities
 `opportunities`). The result holds the facts, the graph snapshot, findings,
 ranked opportunities and stats.
 
+The pipeline is CPU work. The server runs each analysis on its own worker
+thread (`apps/server/src/analysis-thread.ts`, `analysis-worker.ts`), so it
+keeps answering requests, its health check among them, while a large
+repository is analyzed, and the analysis's memory is given back when it
+ends. The worker only computes: what it needs from outside the process (the
+lookup of known vulnerabilities) it asks the server's thread for, which does
+all such I/O. Progress and the result come back as messages
+(`analysis-messages.ts`, the one contract both sides are typed by).
+
 ### Inventory (`engine/src/inventory.ts`)
 
 Files come from `git ls-files` (falling back to a walk that honours

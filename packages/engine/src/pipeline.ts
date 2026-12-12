@@ -63,6 +63,8 @@ export interface AnalyzeOptions extends ExtractOptions {
    * asked about whatever this is.
    */
   vulnerabilitiesByDefault?: boolean;
+  /** The database to ask when the decision is to ask (default osv.dev, asked from this thread). */
+  advisorySource?: AdvisorySource;
   /** The gate rules in force, when the caller has already read them; otherwise the project's own, read from its root. */
   gate?: GateRulesInForce;
   onStage?: (stage: PipelineStage, detail: string) => void;
@@ -180,7 +182,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const asks = typeof options.vulnerabilities === 'object'
     ? options.vulnerabilities
     : decideVulnerabilityLookup({ chosen: options.vulnerabilities, repository: await vulnerabilityChoice(facts.root), byDefault: options.vulnerabilitiesByDefault });
-  const advisories = asks === true ? osvSource() : asks || undefined;
+  const advisories = asks === true ? (options.advisorySource ?? osvSource()) : asks || undefined;
   if (advisories) {
     stage('extract', `Asking ${advisories.name} about ${plural(facts.lockedPackages.length, 'installed package')}`);
     facts.vulnerabilities = await lookupVulnerabilities(facts.lockedPackages, advisories, privateScopes(await npmrcsOf(facts)));
