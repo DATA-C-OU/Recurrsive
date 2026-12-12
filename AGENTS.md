@@ -19,6 +19,17 @@ read it first.
 - **The owner** holds what only a person can: accounts, domains, money,
   people. The owner can overrule anything here.
 
+## Taking over the Master role
+
+A session that becomes the Master (a new one, or one that takes over after
+another stopped) starts from the hand-off at the top of
+[docs/ROADMAP.md](docs/ROADMAP.md) ("Where things stand, and how to pick up"):
+what is live and on which commit, what is in flight, which branches are not
+in `main`, what waits for the owner, and what comes next. It checks that
+section against the repository and production before acting on it
+(`scripts/deployed.mjs` says which commit each service runs), and a Master
+that stops for a while rewrites it before it stops.
+
 ## Before starting anything
 
 1. `git fetch --prune origin`, then `git branch -r --no-merged origin/main`.
@@ -45,7 +56,9 @@ never been pushed.
 
 1. A pull request against `main`, with every check of CI green.
 2. The Master merges: its own pull requests once CI is green, a collaborator's
-   once it has reviewed them (below).
+   once it has reviewed them (below). A merge commit, at the head CI judged,
+   never a squash: a contribution's commits stay its own, and `git branch
+   --no-merged` stays true about what is in flight.
 3. The Master deploys what the change touches, verifies it in production and
    records it in the roadmap (CLAUDE.md, "Verify in production").
 
@@ -56,8 +69,10 @@ Nobody else merges, deploys or publishes.
 A description is a claim until the review has run it.
 
 - **It runs.** On the branch as pushed: `pnpm turbo run build typecheck lint
-  test`, `node apps/cli/dist/bin.js analyze . --gate`, `node
-  scripts/packages.mjs check`.
+  test`, `node apps/cli/dist/bin.js change .` (what the change introduces,
+  fixes and suppresses against `main`, judged by the gate: a finding it
+  introduces is fixed or explained), `node apps/cli/dist/bin.js analyze .
+  --gate`, `node scripts/packages.mjs check`.
 - **Every changed test expectation is a change of behaviour.** An expectation
   that went from "finds these" to "finds nothing" is a rule that stopped
   working, until the commit shows the old behaviour was wrong.
