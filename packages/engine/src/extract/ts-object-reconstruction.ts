@@ -22,7 +22,7 @@ interface ReconstructionContext {
 interface NamedAssignments {
   target: TypeInfo;
   shape: Set<string>;
-  properties: ts.PropertyAssignment[];
+  properties: readonly ts.PropertyAssignment[];
   names: string[];
 }
 
@@ -294,9 +294,9 @@ function namedAssignments(node: ts.Node, declarations: Declarations): NamedAssig
   if (!shape) return undefined;
 
   const properties = node.initializer.properties;
-  if (!properties.every(ts.isPropertyAssignment)) return undefined;
+  const assignments = properties.filter(ts.isPropertyAssignment);
+  if (assignments.length !== properties.length) return undefined;
 
-  const assignments = properties as ts.PropertyAssignment[];
   const names = assignments.map((property) => propertyName(property.name));
   if (names.some((name) => name === undefined)) return undefined;
 
