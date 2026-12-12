@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
+import { OpportunityStatusBadge } from "@/components/opportunity-status-badge";
 import { impactLabel } from "@/components/opportunity-detail";
 import type { Opportunity } from "@/lib/api";
 import { formatHours, formatPercent } from "@/lib/format";
@@ -51,7 +52,10 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="line-clamp-2 text-sm font-medium leading-snug text-text-primary">{opp.title}</p>
-                  <SeverityBadge severity={opp.severity} />
+                  <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                    <SeverityBadge severity={opp.severity} />
+                    <OpportunityStatusBadge status={opp.status} />
+                  </div>
                 </div>
                 {blocking?.has(opp.id) && (
                   <p className="mt-2 inline-flex rounded-full border border-state-danger/30 bg-state-danger/10 px-2 py-0.5 text-[11px] font-medium text-state-danger">
