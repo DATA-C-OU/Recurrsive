@@ -76,7 +76,7 @@ export default function SystemMapPage() {
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
           </label>
         </form>
-        <DataView state={entities} loadingLabel="Loading entities…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="No entities match" />}>
+        <DataView state={entities} loadingLabel="Loading entities…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="No entities match" description="Nothing in the knowledge graph matches this search and type. Clear the search, or choose another type." />}>
           {({ list, total }) => (
             <>
               <ul className="divide-y divide-white/5" aria-label="Entities">

@@ -69,7 +69,7 @@ function RepositoryAddress() {
       </p>
       {moved && (
         <p role="status" className="mt-2 text-sm text-emerald-200">
-          This project now reads <span className="break-all">{moved}</span>. Everything recorded about it is kept.
+          This project now reads <span className="wrap-anywhere">{moved}</span>. Everything recorded about it is kept.
         </p>
       )}
       {error && (
@@ -145,7 +145,7 @@ export default function ProjectSettingsPage() {
           ] as Array<[string, string]>).map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
               <dt className="text-text-secondary">{k}</dt>
-              <dd className="break-all text-right text-text-primary">{v}</dd>
+              <dd className="wrap-anywhere text-right text-text-primary">{v}</dd>
             </div>
           ))}
         </dl>

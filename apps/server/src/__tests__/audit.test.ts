@@ -441,6 +441,24 @@ describe('Audit buffer — circular buffer behaviour', () => {
     expect((await getAuditEvents({ action: 'read' })).events.every((e) => e.method === 'GET')).toBe(true);
     expect((await getAuditStats()).byAction['write']).toBe(1);
   });
+
+  it('lists only the changes, or only the reads, when asked', async () => {
+    const app = Fastify({ logger: false });
+    registerAuditMiddleware(app);
+    app.get('/api/v1/opportunities', async (_request, reply) => reply.send({}));
+    app.patch('/api/v1/opportunities/:id', async (_request, reply) => reply.send({}));
+    app.delete('/api/v1/schedules/:id', async (_request, reply) => reply.send({}));
+    await app.ready();
+    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
+    await app.inject({ method: 'PATCH', url: '/api/v1/opportunities/op-1' });
+    await app.inject({ method: 'DELETE', url: '/api/v1/schedules/s-1' });
+    await app.close();
+
+    const changes = await getAuditEvents({ kind: 'changes' });
+    expect(changes.events.map((e) => e.method).sort()).toEqual(['DELETE', 'PATCH']);
+    const reads = await getAuditEvents({ kind: 'reads' });
+    expect(reads.events.map((e) => e.method)).toEqual(['GET']);
+  });
 });
 
 // ---------------------------------------------------------------------------

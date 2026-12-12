@@ -32,7 +32,8 @@ range is a `400` whose message names it (`Unknown query parameter "sevrity".`,
 info.`, `Query parameter "limit" must be <= 500.`): a misspelt filter is never
 answered with everything, nor a misspelt value with nothing. Lists take
 `limit` and `offset` as whole numbers and say in their answer which page it
-is; audit `from` and `to` are ISO 8601 date-times with their zone. The event
+is; audit `from` and `to` are ISO 8601 date-times with their zone, and audit
+`kind` is `changes` (requests that changed something) or `reads`. The event
 stream alone refuses in its own protocol (close code 4001).
 
 Requests are limited per minute: a signed-in request (a session or an API

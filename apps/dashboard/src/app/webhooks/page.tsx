@@ -131,7 +131,7 @@ function WebhookRow({ webhook: w, onChanged }: { webhook: Webhook; onChanged: ()
     <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="break-all text-sm font-semibold text-text-primary">{w.url}</p>
+          <p className="wrap-anywhere text-sm font-semibold text-text-primary">{w.url}</p>
           <p className="text-xs text-text-secondary">
             {w.active ? "active" : "inactive"} · {w.signed ? "signed" : "unsigned"} · {w.events.join(", ")} · {w.delivery_count} deliveries, {w.failure_count} failed · created{" "}
             {formatDateTime(w.created_at)}
@@ -220,7 +220,18 @@ export default function WebhooksPage() {
           )}
         </DataView>
       )}
-      <DataView state={webhooks} loadingLabel="Loading webhooks…" isEmpty={isEmptyList} empty={<EmptyState title="No webhooks registered" />}>
+      <DataView state={webhooks} loadingLabel="Loading webhooks…" isEmpty={isEmptyList} empty={<EmptyState
+            title="No webhooks registered"
+            description="A webhook sends the events you choose to an address you own, signed with its secret."
+            action={
+              !creating ? (
+                <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New webhook
+                </button>
+              ) : undefined
+            }
+          />}>
         {(list) => (
           <ul className="space-y-3">
             {list.map((w) => (

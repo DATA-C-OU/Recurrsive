@@ -72,13 +72,13 @@ export default function SearchPage() {
       </form>
 
       {q.trim() === "" ? (
-        <EmptyState title="Enter a search term" />
+        <EmptyState title="Enter a search term" description="Search finds findings, opportunities and parts of the code in the latest analysis, by name." />
       ) : (
         <DataView
           state={results}
           loadingLabel="Searching…"
           isEmpty={isEmptyList}
-          empty={<EmptyState title={`No results for “${q}”`} />}
+          empty={<EmptyState title={`No results for “${q}”`} description="Nothing in the latest analysis matches. Try a shorter term, or search everything." />}
         >
           {(list) => (
             <ul className="space-y-2" aria-label="Search results">

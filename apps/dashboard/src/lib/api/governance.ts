@@ -170,6 +170,8 @@ export interface AuditEvent {
 }
 
 /** `GET /api/v1/audit` */
-export function getAuditLog(params: { action?: string; limit?: number; offset?: number } = {}): Promise<Page<AuditEvent>> {
+export function getAuditLog(
+  params: { action?: string; kind?: string; userId?: string; limit?: number; offset?: number } = {},
+): Promise<Page<AuditEvent>> {
   return apiFetchPage<AuditEvent>(`/api/v1/audit${query({ ...params })}`);
 }

@@ -4,14 +4,14 @@
  * Workspace settings: how this workspace analyses, reaches repositories and
  * is deployed, and (admins) every API key in it. Your own password, sessions
  * and keys are under Your account. Deployment values are shown read-only;
- * the analyzers, the reasoning default and the vulnerability lookup are editable (admin), and every
+ * the reasoning default and the vulnerability lookup are editable (admin; which analyzers and rules run is on Rules), and every
  * change is saved to the server or reported as failed with its message.
  */
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { OnThisPage, Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
@@ -178,7 +178,7 @@ function PushHookPanel() {
             <ol className="list-decimal space-y-1 pl-5 text-text-secondary">
               <li>
                 In the repository on GitHub: Settings → Webhooks → Add webhook. Payload URL{' '}
-                {info.url ? <code className="break-all text-text-primary">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-text-primary">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
+                {info.url ? <code className="wrap-anywhere text-text-primary">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-text-primary">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
                 , content type <code className="text-text-primary">application/json</code>, the secret below, events: just the push event.
               </li>
               <li>The repository must be a project here (Projects), with the same URL.</li>
@@ -187,7 +187,7 @@ function PushHookPanel() {
               <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-100">
                 <p className="font-medium">Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works.</p>
                 <div className="mt-2 flex items-center gap-2">
-                  <code className="break-all text-text-primary">{secret}</code>
+                  <code className="wrap-anywhere text-text-primary">{secret}</code>
                   <button type="button" onClick={() => void navigator.clipboard?.writeText(secret)} className={buttonClass('secondary', 'sm')} aria-label="Copy the secret">
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -248,28 +248,20 @@ function PushHookPanel() {
 // ─── Deployment configuration ────────────────────────────────────────────────
 
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
-  const [enabled, setEnabled] = useState<Set<string>>(() => new Set(config.analyzers.filter((a) => a.enabled).map((a) => a.id)));
   const [reasoning, setReasoning] = useState(config.reasoning.enabled_by_default);
   const [lookup, setLookup] = useState(config.vulnerabilities.lookup_by_default);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const initialEnabled = config.analyzers.filter((a) => a.enabled).map((a) => a.id).sort().join(',');
-  const analyzersChanged = [...enabled].sort().join(',') !== initialEnabled;
   const reasoningChanged = reasoning !== config.reasoning.enabled_by_default;
   const lookupChanged = lookup !== config.vulnerabilities.lookup_by_default;
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (enabled.size === 0) {
-      setResult({ ok: false, message: 'Enable at least one analyzer.' });
-      return;
-    }
     setSaving(true);
     setResult(null);
     try {
       await updateConfig({
-        ...(analyzersChanged ? { enabled_analyzers: [...enabled] } : {}),
         ...(reasoningChanged ? { enable_reasoning: reasoning } : {}),
         ...(lookupChanged ? { lookup_vulnerabilities: lookup } : {}),
       });
@@ -287,8 +279,8 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       title="Analysis"
       description={
         <>
-          Applies to the next analysis{config.updated_at ? ` · last changed ${formatDateTime(config.updated_at)}` : ''}. Individual rules are
-          switched on the{' '}
+          Applies to the next analysis{config.updated_at ? ` · last changed ${formatDateTime(config.updated_at)}` : ''}. Which analyzers and
+          rules run is set on the{' '}
           <Link href="/rules" className="text-blue-300 hover:underline">
             Rules
           </Link>{' '}
@@ -297,36 +289,6 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       }
     >
       <form onSubmit={save} className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-text-primary">Analyzers</legend>
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {config.analyzers.map((a) => (
-              <label key={a.id} className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  disabled={!canEdit}
-                  checked={enabled.has(a.id)}
-                  onChange={(e) =>
-                    setEnabled((prev) => {
-                      const next = new Set(prev);
-                      if (e.target.checked) next.add(a.id);
-                      else next.delete(a.id);
-                      return next;
-                    })
-                  }
-                />
-                <span className="text-text-primary">
-                  {a.name}
-                  <span className="block text-xs text-text-secondary">
-                    {plural(a.rules, 'rule')}{a.rules_disabled > 0 ? `, ${a.rules_disabled} disabled` : ''}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-text-primary">Language-model explanations</legend>
           <label className="flex items-start gap-2 text-sm">
@@ -375,7 +337,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
 
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={saving || (!analyzersChanged && !reasoningChanged && !lookupChanged)} className={buttonClass('primary')}>
+            <button type="submit" disabled={saving || (!reasoningChanged && !lookupChanged)} className={buttonClass('primary')}>
               {saving ? 'Saving…' : 'Save analysis settings'}
             </button>
             <Feedback result={result} />
@@ -406,7 +368,7 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
         {rows.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
             <dt className="text-text-secondary">{k}</dt>
-            <dd className="break-all text-right text-text-primary">{v}</dd>
+            <dd className="wrap-anywhere text-right text-text-primary">{v}</dd>
           </div>
         ))}
       </dl>
@@ -449,7 +411,7 @@ function BackupsPanel() {
           <div className="space-y-3 text-sm">
             <p className="text-text-secondary" data-testid="backup-settings">
               {b.every_hours > 0 ? `The server takes one every ${plural(b.every_hours, 'hour')}` : 'The server takes none by itself'} and keeps the newest {b.keep}, in{' '}
-              <code className="break-all text-text-primary">{b.directory}</code>.{' '}
+              <code className="wrap-anywhere text-text-primary">{b.directory}</code>.{' '}
               {b.data[0] ? `Last one: ${formatDateTime(b.data[0].taken_at)}.` : 'None has been taken yet.'}
             </p>
             {b.data.length > 0 && (
@@ -529,15 +491,48 @@ export default function SettingsPage() {
 
   return (
     <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
-      <DataView state={config} loadingLabel="Loading configuration…">
-        {(c) => <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />}
-      </DataView>
-      {isAdmin && <RepositoryAccessPanel />}
-      {isAdmin && <PushHookPanel />}
-      {isAdmin && <WorkspaceApiKeys />}
-      {isAdmin && <BackupsPanel />}
-      {config.data && <DeploymentValues config={config.data} />}
-      <ServerStatus />
+      <OnThisPage
+        items={[
+          { id: 'analysis', label: 'Analysis' },
+          ...(isAdmin
+            ? [
+                { id: 'repository-access', label: 'Repository access' },
+                { id: 'push', label: 'Re-analyse on push' },
+                { id: 'api-keys', label: 'API keys' },
+                { id: 'backups', label: 'Backups' },
+              ]
+            : []),
+          { id: 'deployment', label: 'Deployment' },
+          { id: 'server', label: 'API server' },
+        ]}
+      />
+      <div id="analysis" className="scroll-mt-6">
+        <DataView state={config} loadingLabel="Loading configuration…">
+          {(c) => <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />}
+        </DataView>
+      </div>
+      {isAdmin && (
+        <>
+          <div id="repository-access" className="scroll-mt-6">
+            <RepositoryAccessPanel />
+          </div>
+          <div id="push" className="scroll-mt-6">
+            <PushHookPanel />
+          </div>
+          <div id="api-keys" className="scroll-mt-6">
+            <WorkspaceApiKeys />
+          </div>
+          <div id="backups" className="scroll-mt-6">
+            <BackupsPanel />
+          </div>
+        </>
+      )}
+      <div id="deployment" className="scroll-mt-6">
+        {config.data && <DeploymentValues config={config.data} />}
+      </div>
+      <div id="server" className="scroll-mt-6">
+        <ServerStatus />
+      </div>
     </Page>
   );
 }

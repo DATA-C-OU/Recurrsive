@@ -107,6 +107,13 @@ they remain in the git history.
   each with its file and line and a link to the opportunity it is decided
   through. On a phone an opportunity opens on its own page. Successful runs
   name the commit they analysed (`GET /api/v1/analysis/history`).
+- Dashboard, the workspace: analyzers and rules are switched on the Rules
+  page, each switch taking effect at once; every role is described where it
+  is chosen, and role changes, disabling and deleting a user are confirmed
+  with what they do; the audit trail lists changes as sentences, filtered by
+  person (`kind` on `GET /api/v1/audit`); every empty state says why and what
+  to do; the header's bell, which showed the server's delivery log, is
+  removed.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

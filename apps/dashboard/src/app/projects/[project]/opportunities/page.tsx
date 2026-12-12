@@ -95,7 +95,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               description="Every opportunity is validated, rejected or archived. Choose Closed or All in Status to see them."
             />
           ) : (
-            <EmptyState title="No opportunities match these filters" />
+            <EmptyState title="No opportunities match these filters" description="Clear the search, or choose All in a filter." />
           )
         ) : (
           <ul className="space-y-2" aria-label="Opportunities">

@@ -70,7 +70,7 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
                     <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} className="mt-0.5 h-4 w-4 shrink-0" />
                     <span className="min-w-0 text-text-primary">
                       {p.name}
-                      <span className="block break-all text-xs text-text-secondary">
+                      <span className="block wrap-anywhere text-xs text-text-secondary">
                         {p.repository}
                         {p.branch ? ` · ${p.branch}` : ""}
                       </span>
@@ -122,7 +122,13 @@ export default function BatchPage() {
         state={history}
         loadingLabel="Loading batch runs…"
         isEmpty={isEmptyList}
-        empty={<EmptyState icon={<Layers className="h-6 w-6" aria-hidden="true" />} title="No batch runs yet" />}
+        empty={<EmptyState icon={<Layers className="h-6 w-6" aria-hidden="true" />} title="No batch runs yet"
+            description={
+              hasRole(user?.role, "analyst")
+                ? "A batch analyses several projects one after another. Start one with the form above."
+                : "A batch analyses several projects one after another; an analyst or admin starts one."
+            }
+          />}
       >
         {(runs) => (
           <ul className="space-y-2" aria-label="Batch runs">

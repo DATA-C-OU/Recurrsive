@@ -64,9 +64,14 @@ export interface AuditEvent {
 }
 
 /** Filter options for querying audit events. */
+/** What a request did: changed something (stored as a change), or only read. */
+export const AUDIT_KINDS = ['changes', 'reads'] as const;
+
 export interface AuditEventFilter {
   /** Filter by action type. */
   action?: AuditAction;
+  /** Only the requests that changed something, or only the reads. */
+  kind?: (typeof AUDIT_KINDS)[number];
   /** Filter by user ID. */
   userId?: string;
   /** Filter by HTTP method. */
@@ -355,9 +360,9 @@ function isRead(method: string, url = ''): boolean {
  * are never reads and plain reads never changes; sign-in and administration
  * events are both (signing in changes, opening the users page reads).
  */
-async function loadEvents(action?: AuditAction): Promise<AuditEvent[]> {
-  const changes = action === 'read' ? [] : await store.recent<AuditEvent>(AUDIT_TABLE, MAX_EVENTS);
-  const reads = action === 'write' || action === 'delete' ? [] : await store.recent<AuditEvent>(READS_TABLE, MAX_READS);
+async function loadEvents(action?: AuditAction, kind?: AuditEventFilter['kind']): Promise<AuditEvent[]> {
+  const changes = action === 'read' || kind === 'reads' ? [] : await store.recent<AuditEvent>(AUDIT_TABLE, MAX_EVENTS);
+  const reads = action === 'write' || action === 'delete' || kind === 'changes' ? [] : await store.recent<AuditEvent>(READS_TABLE, MAX_READS);
   if (reads.length === 0) return changes;
   if (changes.length === 0) return reads;
   return [...changes, ...reads].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -377,7 +382,7 @@ export async function getAuditEvents(filters?: AuditEventFilter): Promise<{
   total: number;
 }> {
   // Newest first; a filter on the action reads only the table that holds it
-  let events = await loadEvents(filters?.action);
+  let events = await loadEvents(filters?.action, filters?.kind);
 
   if (filters?.action) {
     events = events.filter((e) => e.action === filters.action);

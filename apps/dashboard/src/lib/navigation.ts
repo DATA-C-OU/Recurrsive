@@ -99,6 +99,29 @@ export function projectNavFor(ref: string, name?: string): NavSection[] {
 
 const RANK: Record<Role, number> = { viewer: 0, analyst: 1, admin: 2 };
 
+/** The roles, the most rights first. */
+export const ROLES: readonly Role[] = ['admin', 'analyst', 'viewer'];
+
+/**
+ * What each role may do, as the server's access policy decides it
+ * (`resolveAccess` in the server's middleware/access.ts): said wherever a role is chosen.
+ */
+export const ROLE_MEANING: Readonly<Record<Role, string>> = {
+  admin: 'Everything an analyst does, and people, invitations, single sign-on, every API key, webhooks, notifications, rules, analysis settings, backups and the audit trail.',
+  analyst: 'Adds projects, runs analyses, records decisions on opportunities and sets schedules; reads everything.',
+  viewer: 'Reads every project, its analyses and decisions; changes nothing but their own account.',
+};
+
+/** A role named in a sentence ("an admin", "a viewer"). */
+export function aRole(role: Role): string {
+  return `${role === 'admin' || role === 'analyst' ? 'an' : 'a'} ${role}`;
+}
+
+/** The role a form's value names, if it names one. */
+export function roleOf(value: string): Role | undefined {
+  return ROLES.find((r) => r === value);
+}
+
 /** Whether `role` meets `minRole`. */
 export function hasRole(role: Role | undefined, minRole: Role | undefined): boolean {
   if (!minRole) return true;

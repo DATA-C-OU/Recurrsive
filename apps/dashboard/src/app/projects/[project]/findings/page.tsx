@@ -194,7 +194,7 @@ function SuppressedSection() {
         <ul className="mt-3 space-y-1 text-sm text-amber-200" aria-label="Suppressions not applied">
           {s.invalid.map((i) => (
             <li key={`${i.at}-${i.problem}`}>
-              Not applied at <code className="break-all">{i.at}</code>: {i.problem}
+              Not applied at <code className="wrap-anywhere">{i.at}</code>: {i.problem}
             </li>
           ))}
         </ul>
@@ -203,8 +203,8 @@ function SuppressedSection() {
         <ul className="mt-3 divide-y divide-white/5 text-sm">
           {s.applied.map((a) => (
             <li key={`${a.rule_id}-${a.file}-${a.line ?? ""}`} className="py-2">
-              <span className="font-mono text-xs text-text-primary break-all">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
-              <span className="text-xs text-text-secondary">· {a.rule_id} · by <code className="break-all">{a.by}</code></span>
+              <span className="font-mono text-xs text-text-primary wrap-anywhere">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
+              <span className="text-xs text-text-secondary">· {a.rule_id} · by <code className="wrap-anywhere">{a.by}</code></span>
               <span className="block text-text-secondary">{a.reason}</span>
             </li>
           ))}

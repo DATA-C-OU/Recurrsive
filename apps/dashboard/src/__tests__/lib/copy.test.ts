@@ -27,4 +27,14 @@ describe('the copy of the dashboard', () => {
     );
     expect(hits).toEqual([]);
   });
+
+  it('wraps long names where they overflow, never splitting every word at any letter', () => {
+    // `break-all` breaks ordinary words mid-letter; `wrap-anywhere` breaks only what does not fit (a path, a key, an address)
+    const hits = sourceFiles(SRC).flatMap((file) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .flatMap((line, i) => (/\bbreak-all\b|word-break:\s*break-all/.test(line) ? [`${relative(SRC, file)}:${i + 1}`] : [])),
+    );
+    expect(hits).toEqual([]);
+  });
 });

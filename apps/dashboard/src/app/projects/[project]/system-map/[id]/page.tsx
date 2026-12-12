@@ -45,7 +45,7 @@ export default function EntityPage() {
                   {Object.entries(e.properties ?? {}).map(([k, v]) => (
                     <div key={k} className="flex gap-2">
                       <dt className="shrink-0 text-text-secondary">{k}</dt>
-                      <dd className="min-w-0 break-all text-text-primary">{formatValue(v)}</dd>
+                      <dd className="min-w-0 wrap-anywhere text-text-primary">{formatValue(v)}</dd>
                     </div>
                   ))}
                 </dl>

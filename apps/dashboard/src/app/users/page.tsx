@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
 import { Page, Section, buttonClass, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
+import { RoleField } from '@/components/role-field';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import {
@@ -21,7 +22,8 @@ import {
 } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth, type Role } from '@/lib/auth-context';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, humanize } from '@/lib/format';
+import { ROLES, ROLE_MEANING, aRole, roleOf } from '@/lib/navigation';
 import {
   PASSWORD_MAX,
   PASSWORD_MIN,
@@ -33,7 +35,6 @@ import {
   validateUsername,
 } from '@/lib/validation';
 
-const ROLES: Role[] = ['admin', 'analyst', 'viewer'];
 const TABS = ['Users', 'Invites'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -108,16 +109,7 @@ function CreateUserForm({ onDone }: { onDone: (created: boolean) => void }) {
             className={inputClass}
           />
         </label>
-        <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Role</span>
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)} className={inputClass}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+        <RoleField value={role} onChange={setRole} />
         {error && (
           <p role="alert" className="text-sm text-red-200 md:col-span-3">
             {error}
@@ -142,7 +134,9 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
   const [notice, setNotice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [newPassword, setNewPassword] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // A role chosen in the list, not yet given: it is said what it allows, and asked
+  const [pendingRole, setPendingRole] = useState<Role | null>(null);
+  const name = u.displayName || u.username;
 
   async function act(fn: () => Promise<unknown>, done?: string) {
     setBusy(true);
@@ -171,7 +165,8 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
             {isSelf && <span className="ml-2 text-xs font-normal text-blue-200">(you)</span>}
           </p>
           <p className="text-xs text-text-secondary">
-            {u.status ?? 'active'} · {u.authMethod ?? 'local'} · created {formatDateTime(u.createdAt)}
+            {humanize(u.role)} · {u.status === 'disabled' ? 'disabled' : u.status === 'pending' ? 'not signed in yet' : 'active'} ·{' '}
+            {u.authMethod === 'sso' ? 'single sign-on' : 'password'} · created {formatDateTime(u.createdAt)}
             {u.lastLoginAt ? ` · last login ${formatDateTime(u.lastLoginAt)}` : ''}
           </p>
         </div>
@@ -179,56 +174,83 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
           <label className="text-xs text-text-secondary">
             <span className="sr-only">Role for {u.username}</span>
             <select
-              value={u.role}
+              value={pendingRole ?? u.role}
               disabled={busy || isSelf}
-              onChange={(e) => act(() => updateUser(u.id, { role: e.target.value as Role }), 'Role updated.')}
+              title={isSelf ? 'Another admin can change your role.' : undefined}
+              onChange={(e) => {
+                const next = roleOf(e.target.value);
+                setPendingRole(next && next !== u.role ? next : null);
+              }}
               className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-xs text-text-primary"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {humanize(r)}
                 </option>
               ))}
             </select>
           </label>
+          {!isSelf &&
+            (u.status === 'disabled' ? (
+              <button type="button" disabled={busy} onClick={() => act(() => updateUser(u.id, { status: 'active' }), `${name} can sign in again.`)} className={buttonClass('secondary', 'sm')}>
+                Enable
+              </button>
+            ) : (
+              <ConfirmButton
+                variant="secondary"
+                disabled={busy}
+                label={`Disable ${name}`}
+                consequence={`${name} cannot sign in, and their sessions and API keys stop working, until an admin enables the account again.`}
+                confirm="Disable account"
+                onConfirm={() => act(() => updateUser(u.id, { status: 'disabled' }), `${name} is disabled.`)}
+              >
+                Disable
+              </ConfirmButton>
+            ))}
+          {u.authMethod !== 'sso' && (
+            <button type="button" onClick={() => setResetting((r) => !r)} aria-expanded={resetting} className={buttonClass('secondary', 'sm')}>
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset password
+            </button>
+          )}
           {!isSelf && (
+            <ConfirmButton
+              disabled={busy}
+              label={`Delete user ${u.username}`}
+              consequence={`${name}'s sessions end and API keys are revoked, and the username and email are freed. To keep the account, disable it instead.`}
+              confirm="Delete user"
+              onConfirm={() => act(() => deleteUser(u.id))}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </ConfirmButton>
+          )}
+        </div>
+      </div>
+      {pendingRole && (
+        <div role="group" aria-label={`Make ${name} ${aRole(pendingRole)}`} className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <p className="text-text-primary">
+            Make {name} {aRole(pendingRole)}? {humanize(pendingRole)}: {ROLE_MEANING[pendingRole]}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={() =>
-                act(() => updateUser(u.id, { status: u.status === 'disabled' ? 'active' : 'disabled' }), 'Status updated.')
+                act(async () => {
+                  await updateUser(u.id, { role: pendingRole });
+                  setPendingRole(null);
+                }, `${name} is now ${aRole(pendingRole)}.`)
               }
-              className={buttonClass('secondary', 'sm')}
+              className={buttonClass('primary', 'sm')}
             >
-              {u.status === 'disabled' ? 'Enable' : 'Disable'}
+              Change role
             </button>
-          )}
-          <button type="button" onClick={() => setResetting((r) => !r)} aria-expanded={resetting} className={buttonClass('secondary', 'sm')}>
-            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset password
-          </button>
-          {!isSelf &&
-            (confirmDelete ? (
-              <>
-                <button type="button" disabled={busy} onClick={() => act(() => deleteUser(u.id))} className={buttonClass('danger', 'sm')}>
-                  Confirm delete
-                </button>
-                <button type="button" onClick={() => setConfirmDelete(false)} className={buttonClass('secondary', 'sm')}>
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className={buttonClass('danger', 'sm')}
-                aria-label={`Delete user ${u.username}`}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ))}
+            <button type="button" disabled={busy} onClick={() => setPendingRole(null)} className={buttonClass('secondary', 'sm')}>
+              Keep {u.role}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       {resetting && (
         <form
           className="mt-3 flex flex-wrap items-end gap-2"
@@ -309,27 +331,18 @@ function InviteForm({ onCreated }: { onCreated: (invite: Invite) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3" noValidate>
-      <label className="min-w-[240px] flex-1 text-xs text-text-secondary">
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)_auto] md:items-start" noValidate>
+      <label className="text-xs text-text-secondary">
         <span className="mb-1 block">Email</span>
         <input required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
       </label>
-      <label className="text-xs text-text-secondary">
-        <span className="mb-1 block">Role</span>
-        <select value={role} onChange={(e) => setRole(e.target.value as Role)} className={inputClass}>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" disabled={saving} className={buttonClass('primary')}>
+      <RoleField value={role} onChange={setRole} />
+      <button type="submit" disabled={saving} className={clsx(buttonClass('primary'), 'justify-self-start md:mt-5')}>
         <UserPlus className="h-4 w-4" aria-hidden="true" />
         {saving ? 'Inviting…' : 'Create invite'}
       </button>
       {error && (
-        <p role="alert" className="w-full text-sm text-red-200">
+        <p role="alert" className="text-sm text-red-200 md:col-span-3">
           {error}
         </p>
       )}
@@ -369,7 +382,7 @@ function InvitesPanel() {
               Invite link for {created.email} ({created.role}). Copy it now: it is shown only once, and anyone with it can join as{' '}
               {created.role} until {formatDateTime(created.expiresAt)}.
             </p>
-            <p className="mt-2 break-all text-xs text-text-secondary">
+            <p className="mt-2 wrap-anywhere text-xs text-text-secondary">
               <code>{inviteLink(created.token)}</code>
             </p>
             <button type="button" onClick={() => copy(created.token!)} className={`${buttonClass('secondary', 'sm')} mt-2`}>
@@ -384,7 +397,7 @@ function InvitesPanel() {
           {error}
         </p>
       )}
-      <DataView state={invites} loadingLabel="Loading invites…" isEmpty={isEmptyList} empty={<EmptyState title="No invites" />}>
+      <DataView state={invites} loadingLabel="Loading invites…" isEmpty={isEmptyList} empty={<EmptyState title="No invites" description="An invitation is a link a person opens to choose their own password. Create one with the form above." />}>
         {(list) => (
           <ul className="space-y-2">
             {list.map((i) => (
@@ -487,7 +500,7 @@ export default function UsersPage() {
             <p className="text-xs text-text-secondary">
               Accounts stored on the server. Built-in demo accounts (development only) are not listed.
             </p>
-            <DataView state={users} loadingLabel="Loading users…" isEmpty={isEmptyList} empty={<EmptyState title="No user accounts" />}>
+            <DataView state={users} loadingLabel="Loading users…" isEmpty={isEmptyList} empty={<EmptyState title="No user accounts" description="Accounts appear here once they are created or an invitation is accepted." />}>
               {(list) => (
                 <ul className="space-y-3">
                   {list.map((u) => (
