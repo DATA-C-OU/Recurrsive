@@ -72,9 +72,7 @@ export function Navbar() {
         right: 0,
         height: 'var(--nav-height)',
         zIndex: 100,
-        background: 'rgba(10, 10, 15, 0.8)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
+        background: 'var(--bg-secondary)',
         borderBottom: '1px solid var(--border-subtle)',
       }}
     >
