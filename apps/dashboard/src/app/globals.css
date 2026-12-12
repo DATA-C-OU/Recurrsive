@@ -12,6 +12,7 @@
 
   --color-accent-blue: var(--rc-info);
   --color-accent-purple: var(--rc-brand);
+  --color-accent-purple-hover: var(--rc-brand-hover);
   --color-accent-cyan: var(--rc-brand-secondary);
   --color-accent-green: var(--rc-success);
   --color-accent-amber: var(--rc-warning);
