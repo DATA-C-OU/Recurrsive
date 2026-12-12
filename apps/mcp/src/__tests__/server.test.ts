@@ -48,7 +48,7 @@ const SERVER_RESOURCES = [
 const PROMPTS = [
   'interpret_health_report', 'plan_improvement_cycle', 'explain_opportunity',
   'architecture_review', 'security_assessment',
-  'gate_report',
+  'gate_report', 'fix_opportunity',
   'batch_analysis_plan', 'audit_review',
   'deep_dive_finding', 'compare_snapshots', 'generate_action_items',
 ];
