@@ -19,15 +19,15 @@ const ANATOMY = [
 
 const LOOP = [
   { icon: ClipboardList, title: 'Decide', text: 'Accept, reject (with a reason) or archive. Decisions persist and carry over to the next analysis.' },
-  { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens; webhooks and Slack announce what matters.' },
+  { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens, in the repository’s GitHub issues when its project is tracked there (accepted opens the issue; a security finding is never opened on a public repository). Before it lands, recurrsive change says what the change introduces, fixes and suppresses; webhooks and Slack announce what matters.' },
   { icon: RefreshCw, title: 'Re-analyze', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
-  { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops firing after a tracked change; partial progress is recorded; a validated fix that comes back reopens as a regression.' },
+  { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops firing after a tracked change, and its issue closed with that evidence; partial progress is recorded; a validated fix that comes back reopens as a regression, and its issue with it.' },
 ];
 
 const SURFACES = [
-  { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. analyze --gate fails a build when an open opportunity reaches the project\'s threshold; recurrsive gate gives the verdict.' },
-  { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: overview, opportunities and decisions, findings, health, history, system map, production and reports, with whether it passes its gate. For the workspace: projects, schedules, rules, webhooks, Slack, users, SSO and the audit trail.' },
-  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; with an API key, the server’s projects, timeline, reports and webhooks too.' },
+  { icon: Terminal, title: 'CLI', text: 'analyze, opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. analyze --gate fails a build when an open opportunity reaches the project\'s threshold; recurrsive gate gives the verdict; recurrsive change judges a change against its base.' },
+  { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: overview, opportunities and decisions, findings, health, history, system map, production and reports, with whether it passes its gate. For the workspace: projects, schedules, rules, issue tracking, webhooks, Slack, users, SSO and the audit trail.' },
+  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; check_change after each edit, and the fix_opportunity prompt that works an opportunity to a passing change; with an API key, the server’s projects, timeline, reports and webhooks too.' },
   { icon: Server, title: 'API', text: 'REST and WebSocket; the OpenAPI description is generated from the routes the server registers, with each operation’s required role.' },
 ];
 
