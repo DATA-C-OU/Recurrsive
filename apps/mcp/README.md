@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 30 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 33 tools, 11 resources and 12 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -110,6 +110,9 @@ Server-backed (role needed on the server):
 | `get_project` | One project by ID or slug | viewer |
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
+| `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
+| `get_server_opportunity` | One of them with its evidence, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
+| `decide_opportunity` | Record a decision as the key's owner (kept in the audit trail): `accepted` takes it on (the next analysis verifies the fix; a tracked project opens its issue), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
@@ -151,6 +154,9 @@ using the tools above, and asks only for what those tools can answer; a test che
 names exists. `fix_opportunity` is the loop an agent works in: read the opportunity, change the code, ask
 `check_change` after every edit until its findings are fixed and nothing the gate fails on is introduced,
 run the tests, and report, never counting a suppression or a finding its rule can no longer see as a fix.
+Where the team keeps the project on a Recurrsive server, it records the decision there with `decide_opportunity`:
+accepted before the code changes, so the next analysis verifies the fix, or rejected as a false positive with
+the reason, leaving the code alone.
 
 ## One health index
 
