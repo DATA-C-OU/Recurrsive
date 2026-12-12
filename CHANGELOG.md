@@ -16,8 +16,9 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 50 rules in 11 analyzers, each stating its detection precision and basis;
+- 51 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - A rule for waits and retries that give up without saying so
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product
