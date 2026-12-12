@@ -22,6 +22,7 @@ export {
   dependencyLoc,
   isOptIn,
   isAskedFor,
+  partialEvidence,
   importCycles,
   cycleLocations,
   createRuleAnalyzers,

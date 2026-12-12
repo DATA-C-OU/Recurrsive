@@ -108,6 +108,16 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
       '',
     );
   }
+  if ((coverage.evidencePartial ?? []).length > 0) {
+    lines.push(
+      '## Some rules ran on part of what they read',
+      '',
+      ...(coverage.evidencePartial ?? []).map((p) => `- Rule \`${p.ruleId}\` ran, but ${p.reason}`),
+      '',
+      'What they found is there; what they did not find was not checked, so their opportunities are left as they were.',
+      '',
+    );
+  }
   lines.push(`**Rules:** ${describeCoverage(coverage)}`, '');
   return lines;
 }

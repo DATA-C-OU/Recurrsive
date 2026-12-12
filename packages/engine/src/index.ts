@@ -13,7 +13,7 @@ export type { InventoryEntry } from './inventory.js';
 export { extractTypeScript, packageNameOf } from './extract/typescript.js';
 export { extractPython } from './extract/python.js';
 export { scanSecrets } from './extract/secrets.js';
-export { analyzeProject, InMemoryGraph } from './pipeline.js';
+export { analyzeProject, InMemoryGraph, reconcileScopeOf, suppressedCounts } from './pipeline.js';
 export type { AnalyzeOptions, AnalysisRun, PipelineStage } from './pipeline.js';
 export { factsToGraph, entityId } from './graph.js';
 export type { GraphData } from './graph.js';
@@ -22,7 +22,7 @@ export {
   HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_HEALTH_POINTS, HEALTH_INDEX_EXPLANATION,
 } from './health.js';
 export type { DimensionHealth, HealthCoverage, HealthIndex } from './health.js';
-export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, evidenceGaps, fullCoverage, isConclusive, storedCoverage } from './coverage.js';
+export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, evidenceGaps, partialGaps, fullCoverage, isConclusive, storedCoverage } from './coverage.js';
 export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './coverage.js';
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';

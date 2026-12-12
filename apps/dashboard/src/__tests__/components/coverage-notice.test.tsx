@@ -60,6 +60,20 @@ describe('CoverageNotice', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says which rules ran on part of what they read, and that their silence was not a check', () => {
+    render(<CoverageNotice coverage={{
+      ...base,
+      conclusive: false,
+      evidence_partial: [
+        { rule_id: 'architecture.hotspot', need_id: 'git.history', reason: 'the git history read is shorter than its window (a shallow clone, or more commits than one analysis reads)' },
+        { rule_id: 'reliability.defect-prone-file', need_id: 'git.history', reason: 'the git history read is shorter than its window (a shallow clone, or more commits than one analysis reads)' },
+      ],
+    }} />);
+    const note = screen.getByRole('status');
+    expect(note).toHaveTextContent('2 rules ran on part of what they read: the git history read is shorter than its window');
+    expect(note).toHaveTextContent('what they did not find was not checked, so their opportunities stay as they were: architecture.hotspot, reliability.defect-prone-file');
+  });
+
   it('alerts when an analyzer failed, naming it and why', () => {
     render(<CoverageNotice coverage={{ ...base, complete: false, conclusive: false, rules: { run: 30, total: 40 }, failed: [{ id: 'security', error: 'parser crashed' }], summary: '30 of 40 rules ran; failed: security.' }} />);
     const alert = screen.getByRole('alert');

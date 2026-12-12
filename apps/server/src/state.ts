@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, describeCoverage, healthIndex, healthOfPoints, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
+import { analyzeProject, describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, productionEstimators, scoreFindings, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type SuppressedLocation } from '@recurrsive/engine';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
@@ -770,13 +770,8 @@ export class ServerState {
    * and suppressed locations are not fixes. Each outcome goes to the ledger.
    */
   private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
-    const suppressedByRule: Record<string, number> = {};
-    for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
-    const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), {
-      rulesRun: new Set(run.rulesRun),
-      ruleBasis: run.ruleBasis,
-      suppressed: { before: previousCache?.suppressions.byRule ?? {}, after: suppressedByRule },
-    });
+    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {});
+    const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), scope);
     for (const outcome of reconciled.outcomes) {
       if (outcome.kind === 'new') continue;
       await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });

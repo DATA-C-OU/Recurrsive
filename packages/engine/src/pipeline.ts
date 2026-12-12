@@ -25,13 +25,13 @@ import type {
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, isAskedFor } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { asksForVulnerabilities, gateRulesOf } from './project-config.js';
 import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
-import type { ImpactEstimator } from '@recurrsive/opportunities';
+import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
 import type { ExtractOptions } from './facts.js';
 import { factsToGraph } from './graph.js';
@@ -246,13 +246,18 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     .flatMap((execution) => execution.evidence.flatMap((evidence) => (evidence.state === 'unavailable' || evidence.state === 'failed'
       ? [{ ruleId: execution.ruleId, needId: evidence.id, state: evidence.state, reason: evidence.reason ?? 'Required evidence was not available.' }]
       : [])));
+  // Ran on evidence that shows what is there but not what is not (a history shorter than its window)
+  const evidencePartial = rulesChecked.flatMap((rule) => {
+    const partial = partialEvidence(rule, facts);
+    return partial ? [{ ruleId: rule.id, needId: partial.needId, reason: partial.reason }] : [];
+  });
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
     coverage: coverageOf({
-      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor,
+      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
     }),
@@ -261,4 +266,29 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     startedAt,
     durationMs: Date.now() - started,
   };
+}
+
+/**
+ * What a run checked, as the comparison with the analysis before reads it, and
+ * the locations it had suppressed by rule (kept for the next comparison): one
+ * scope for every surface that keeps outcomes (the CLI, the server).
+ */
+export function reconcileScopeOf(run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'>, suppressedBefore?: Readonly<Record<string, number>>): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
+  const suppressedByRule = suppressedCounts(run.suppressions.applied);
+  return {
+    scope: {
+      rulesRun: new Set(run.rulesRun),
+      partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
+      ruleBasis: run.ruleBasis,
+      suppressed: { ...(suppressedBefore ? { before: suppressedBefore } : {}), after: suppressedByRule },
+    },
+    suppressedByRule,
+  };
+}
+
+/** How many locations each rule had suppressed in the repository. */
+export function suppressedCounts(applied: ReadonlyArray<{ rule_id: string }>): Record<string, number> {
+  const byRule: Record<string, number> = {};
+  for (const a of applied) byRule[a.rule_id] = (byRule[a.rule_id] ?? 0) + 1;
+  return byRule;
 }
