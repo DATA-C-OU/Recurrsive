@@ -172,7 +172,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   return (
     <>
       <header className="relative border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
-        <div className="flex items-center justify-between gap-4">
+        <div className="mx-auto flex w-full max-w-[var(--rc-content-max)] items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <ProjectBreadcrumb />
             <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
