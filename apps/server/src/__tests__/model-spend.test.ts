@@ -23,6 +23,7 @@ import { modelTokensUsedToday } from '../model-budget.js';
 import { LimitConfigError, limitProblems } from '../config/limits.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -46,7 +47,7 @@ function message(input: string) {
 }
 
 async function waitForIdle(): Promise<void> {
-  for (let i = 0; i < 400 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 20));
+  await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 }
 
 async function analyze(headers: Record<string, string>, includeReasoning: boolean) {

@@ -13,6 +13,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -51,11 +52,10 @@ beforeAll(async () => {
   await app.ready();
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
-  for (let i = 0; i < 100; i++) {
+  await eventually(async () => {
     const s = (await get('/api/v1/analysis/status')).json().data;
-    if (s.phase === 'complete' && !s.running) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
+    if (s.phase === 'complete' && !s.running) return true;
+  }, 'the analysis to finish');
 });
 
 afterAll(async () => {

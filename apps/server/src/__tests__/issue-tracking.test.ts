@@ -23,6 +23,7 @@ import { flushEventDispatch } from '../events/dispatch.js';
 import { onServerEvent, type WSEvent } from '../state.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 const TOKEN = 'ghp_issue-tracking-test-token';
 
@@ -67,11 +68,8 @@ const admin = (await signIn('admin', 'issues-admin')).headers;
 const analyst = (await signIn('analyst', 'issues-analyst')).headers;
 
 async function idle(): Promise<void> {
-  for (let i = 0; i < 400; i++) {
-    if (!projects.runningAnalysis() && projects.queued() === 0) return flushEventDispatch();
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('analyses did not finish');
+  await waitWhile(() => projects.runningAnalysis() !== null || projects.queued() > 0, 'an analysis running or queued');
+  await flushEventDispatch();
 }
 
 async function analyze(url = git.url): Promise<string> {

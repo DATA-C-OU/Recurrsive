@@ -14,6 +14,7 @@ const ctx = vi.hoisted(() => ({ dir: '' }));
 
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 const auth = { authorization: `Bearer ${(await signIn('admin', 'loop-admin')).token}` };
@@ -21,13 +22,11 @@ const auth = { authorization: `Bearer ${(await signIn('admin', 'loop-admin')).to
 async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: ctx.dir } });
   expect(res.statusCode, res.body).toBe(202);
-  for (let i = 0; i < 100; i++) {
+  await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
-    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'complete' && !s.running) return true;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 async function opportunities(): Promise<Array<{ id: string; status: string; tags: string[]; actual_impact?: { summary: string } }>> {

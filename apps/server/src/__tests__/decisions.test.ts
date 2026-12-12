@@ -17,6 +17,7 @@ import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 const RULE = 'security.insecure-random-token';
 let app: FastifyInstance;
@@ -30,7 +31,7 @@ async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   projectId = res.json().project.id;
-  for (let i = 0; i < 200 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+  await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 }
 async function target(): Promise<Opp> {
   const list = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Opp[];

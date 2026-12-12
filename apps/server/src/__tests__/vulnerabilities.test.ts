@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Finding } from '@recurrsive/core';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 let app: FastifyInstance;
 let dir = '';
@@ -48,13 +49,11 @@ async function analyze(): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   projectId = (res.json().project as { id: string }).id;
-  for (let i = 0; i < 200; i++) {
+  await eventually(async () => {
     const s = (await get(`/api/v1/analysis/status?project=${projectId}`)).json().data;
-    if (s.phase === 'complete' && !s.running) return;
+    if (s.phase === 'complete' && !s.running) return true;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 const coverage = async () => (await get(`/api/v1/health-score?project=${projectId}`)).json().data.coverage as { complete: boolean; rules: { run: number; total: number }; asked: string[]; summary: string };

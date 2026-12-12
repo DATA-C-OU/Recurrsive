@@ -18,6 +18,7 @@ import { projects } from '../project-states.js';
 import { MAX_NEIGHBORS } from '../routes/graph.js';
 import { MAX_SNAPSHOT_RECORDS } from '@recurrsive/graph';
 import { signIn } from './helpers/sign-in.js';
+import { waitWhile } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const admin = { authorization: `Bearer ${(await signIn('admin', 'graph-admin')).token}` };
@@ -40,7 +41,7 @@ beforeAll(async () => {
   const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir } });
   expect(started.statusCode, started.body).toBe(202);
   project = started.json().project.id as string;
-  for (let i = 0; i < 400 && (projects.runningAnalysis() || projects.queued() > 0); i++) await new Promise((r) => setTimeout(r, 25));
+  await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 
   // A dense neighbourhood: a clique of 40 (every pair related both ways), one of them also the center of a star of 600
   const entities = [...Array.from({ length: 40 }, (_, i) => entity(1 + i)), ...Array.from({ length: 600 }, (_, i) => entity(1000 + i))];

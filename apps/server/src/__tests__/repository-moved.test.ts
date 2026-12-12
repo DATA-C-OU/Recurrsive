@@ -16,6 +16,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -32,13 +33,11 @@ async function analyze(path: string): Promise<{ id: string; slug: string }> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path, include_reasoning: false } });
   expect(res.statusCode, res.body).toBe(202);
   const project = res.json().project as { id: string; slug: string };
-  for (let i = 0; i < 150; i++) {
+  return await eventually(async () => {
     const s = (await app.inject({ method: 'GET', url: `/api/v1/analysis/status?project=${project.slug}`, headers: admin })).json().data;
     if (s.phase === 'complete' && !s.running) return project;
     if (s.phase === 'error') throw new Error(s.error);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('analysis did not finish');
+  }, 'the analysis to finish');
 }
 
 async function read<T>(url: string): Promise<T> {
