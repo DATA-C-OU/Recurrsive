@@ -261,7 +261,7 @@ export function extractObjectReconstructions(
         if (shape && hasOnlyNamedAssignments && assignments.length > 0) {
           const names = assignments.map((property) => propertyName(property.name)!);
           const sourceFields = assignments.map((property) => copiedProperty(property.initializer));
-          const copied = assignments.flatMap((property, index) => {
+          const copied = assignments.flatMap((_, index) => {
             const name = names[index]!;
             const source = sourceFields[index];
             return source && source.field === name ? [{ name, source: source.source }] : [];
@@ -270,7 +270,7 @@ export function extractObjectReconstructions(
           const source = sources.size === 1 ? [...sources][0] : undefined;
           const copiedNames = new Set(copied.map((field) => field.name));
           const sourceAccess = source
-            ? assignments.find((property, index) => sourceFields[index]?.source === source)?.initializer
+            ? assignments.find((_, index) => sourceFields[index]?.source === source)?.initializer
             : undefined;
           const sourceExpression = sourceAccess ? copiedSource(sourceAccess) : undefined;
           const inferred = sourceExpression
