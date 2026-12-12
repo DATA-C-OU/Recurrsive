@@ -95,9 +95,9 @@ describe('rules: true positives and near-misses', () => {
     expect(lines('reliability.swallowed-error', 'app.py')).toHaveLength(1);
   });
 
-  it('flags independent sequential awaits only', () => {
+  it('flags independent sequential awaits, and blocking work a route reaches', () => {
     expect(lines('performance.sequential-await-in-loop', 'src/server.ts')).toHaveLength(1);
-    expect(lines('performance.blocking-io-in-async', 'src/server.ts')).toEqual([36]);
+    expect(lines('performance.blocking-work', 'src/server.ts')).toEqual([36]);
   });
 
   it('flags dynamic evaluation, insecure tokens and shell commands from input', () => {

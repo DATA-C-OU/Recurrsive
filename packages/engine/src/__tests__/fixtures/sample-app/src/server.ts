@@ -19,7 +19,7 @@ app.post('/items', { schema: { body: { type: 'object' } } }, async (req) => req.
 app.put('/items/:id', async (req) => Body.parse(req.body));
 
 // action endpoint without a body → not flagged
-app.post('/items/:id/archive', async () => ({ ok: true }));
+app.post('/items/:id/archive', async () => ({ ok: true, page: await loadTemplate() }));
 
 // parameterised query with a placeholder index → not flagged
 export async function list(params: unknown[]) {

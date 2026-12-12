@@ -123,7 +123,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 50 rules 
 | AI systems | 7 | LLM calls without timeout or output cap, unvalidated JSON output, retired models, no observability |
 | Security | 12 | request data followed into a URL the server fetches (SSRF) or a query through a client that bypasses row-level security (IDOR), committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
 | Reliability | 4 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors, waits and retries that give up without saying so |
-| Performance | 2 | independent awaits in loops, blocking I/O in request-serving packages |
+| Performance | 2 | independent awaits in loops, blocking work (synchronous I/O, compilers, key derivation) that a route or request hook reaches, with the calls that lead there |
 | Architecture | 7 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules, exported code nothing uses |
 | Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
 | Documentation | 3 | README, security policy, undocumented env vars |

@@ -1,0 +1,247 @@
+/**
+ * Calls between functions as a TypeScript or JavaScript file writes them
+ * (the edges of the call graph before they are resolved), and the calls that
+ * hold the thread until they are done.
+ *
+ * What a call names is kept only when it could lead to a function of the
+ * repository: a name the file declares or imports, `this.name`, a member of
+ * a module the file imports, or a member of anything else whose name is not
+ * one of the methods every program calls on values of the language and its
+ * libraries (`push`, `then`, `send`, …), which a project's own method of the
+ * same name would otherwise be taken for.
+ */
+
+import ts from 'typescript';
+import { COMMON_METHODS } from '@recurrsive/core';
+import type { CallFact, ImportFact, SymbolFact } from '@recurrsive/core';
+
+/**
+ * What a call or `new` names, as {@link CallFact.to} writes it: `name`,
+ * `this.name`, `a.b.name`, or `.name` when what it is called on is not a
+ * plain chain of names (a call's result, an element). Undefined for what no
+ * name can be read from (a function written in place, an element access).
+ */
+export function calleeRef(expr: ts.Expression): string | undefined {
+  let e = expr;
+  while (ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e) || ts.isAsExpression(e)) e = e.expression;
+  if (ts.isIdentifier(e)) return e.text;
+  if (!ts.isPropertyAccessExpression(e)) return undefined;
+  const chain = plainChain(e);
+  return chain ?? `.${e.name.text}`;
+}
+
+/** `a.b.c` or `this.a.c` for a chain of names, undefined when any link is something else. */
+function plainChain(e: ts.Expression): string | undefined {
+  if (ts.isIdentifier(e)) return e.text;
+  if (e.kind === ts.SyntaxKind.ThisKeyword) return 'this';
+  if (ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e)) return plainChain(e.expression);
+  if (!ts.isPropertyAccessExpression(e)) return undefined;
+  const left = plainChain(e.expression);
+  return left === undefined ? undefined : `${left}.${e.name.text}`;
+}
+
+/**
+ * Names that hold a value of something a module gives, and the name that
+ * module's thing is known by in the file: from the declared type (`client:
+ * Anthropic`, `private readonly store: Store`, a parameter `db: Database`) or
+ * from how the value is made (`new Anthropic()`, `createClient()`, either
+ * side of `??`, `||` or `?:`). A field is `this.name`; a constructor's
+ * parameter property is both its name and `this.name`.
+ */
+export function holdersOf(node: ts.Node): { names: string[]; from: string } | undefined {
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) return held([node.name.text], node.type, node.initializer);
+  if (ts.isPropertyDeclaration(node) && (ts.isIdentifier(node.name) || ts.isPrivateIdentifier(node.name))) return held([`this.${node.name.text}`], node.type, node.initializer);
+  if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
+    const property = ts.isConstructorDeclaration(node.parent) && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.ParameterPropertyModifier) !== 0;
+    return held(property ? [node.name.text, `this.${node.name.text}`] : [node.name.text], node.type, node.initializer);
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    const left = node.left;
+    if (ts.isIdentifier(left)) return held([left.text], undefined, node.right);
+    if (ts.isPropertyAccessExpression(left) && left.expression.kind === ts.SyntaxKind.ThisKeyword) return held([`this.${left.name.text}`], undefined, node.right);
+  }
+  return undefined;
+}
+
+function held(names: string[], type: ts.TypeNode | undefined, value: ts.Expression | undefined): { names: string[]; from: string } | undefined {
+  const from = (type && typeName(type)) ?? (value && madeFrom(value));
+  return from ? { names, from } : undefined;
+}
+
+/** The first name of a declared type that names a thing (`Store`, `ts.Program` → `ts`, `Store | undefined` → `Store`). */
+function typeName(type: ts.TypeNode): string | undefined {
+  if (ts.isUnionTypeNode(type)) {
+    for (const member of type.types) {
+      const name = typeName(member);
+      if (name) return name;
+    }
+    return undefined;
+  }
+  if (!ts.isTypeReferenceNode(type)) return undefined;
+  let name: ts.EntityName = type.typeName;
+  while (ts.isQualifiedName(name)) name = name.left;
+  return name.text;
+}
+
+/** The name a value is made from: the class of a `new` or the function called (its chain's first name), looking through `await`, `??`, `||` and `?:`. */
+function madeFrom(value: ts.Expression): string | undefined {
+  let e = value;
+  while (ts.isAwaitExpression(e) || ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+  if (ts.isBinaryExpression(e) && (e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || e.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+    return madeFrom(e.right) ?? madeFrom(e.left);
+  }
+  if (ts.isConditionalExpression(e)) return madeFrom(e.whenTrue) ?? madeFrom(e.whenFalse);
+  if (!ts.isNewExpression(e) && !ts.isCallExpression(e)) return undefined;
+  let root: ts.Expression = e.expression;
+  while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
+  return ts.isIdentifier(root) ? root.text : undefined;
+}
+
+/**
+ * Whether a call runs once per process, at first use, whoever calls it: it
+ * makes the value of `x ??= …` or `x ||= …`; it is in a branch taken while a
+ * name is not yet set, which the branch sets (`if (!ready) { …; ready = true
+ * }`); or its function returns what it keeps before reaching it (`if (held)
+ * return held;`, `if (this.db) return this.db;`, `if (x !== undefined)
+ * return x;`).
+ */
+export function runsOnce(call: ts.Node, fn: ts.Node | undefined): boolean {
+  for (let n: ts.Node = call; n.parent; n = n.parent) {
+    const p = n.parent;
+    const op = ts.isBinaryExpression(p) ? p.operatorToken.kind : undefined;
+    if (ts.isBinaryExpression(p) && p.right === n && (op === ts.SyntaxKind.QuestionQuestionEqualsToken || op === ts.SyntaxKind.BarBarEqualsToken)) return true;
+    if (ts.isIfStatement(p) && p.thenStatement === n && setsWhatIsUnset(p)) return true;
+  }
+  const body = fn && (ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn) || ts.isFunctionExpression(fn) || ts.isArrowFunction(fn) || ts.isGetAccessorDeclaration(fn)) && fn.body && ts.isBlock(fn.body) ? fn.body : undefined;
+  if (!body) return false;
+  for (const st of body.statements) {
+    if (st.end > call.getStart()) break;
+    if (ts.isIfStatement(st) && returnsWhatItChecks(st)) return true;
+  }
+  return false;
+}
+
+/** `if (!x) { …; x = … }` and its forms (`x === undefined`, `x == null`): the branch runs while the name is unset, and sets it. */
+function setsWhatIsUnset(st: ts.IfStatement): boolean {
+  const cond = st.expression;
+  let unset: string | undefined;
+  if (ts.isPrefixUnaryExpression(cond) && cond.operator === ts.SyntaxKind.ExclamationToken) unset = plainChain(cond.operand);
+  else if (ts.isBinaryExpression(cond) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken].includes(cond.operatorToken.kind)
+    && (cond.right.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(cond.right) && cond.right.text === 'undefined'))) unset = plainChain(cond.left);
+  if (unset === undefined) return false;
+  let sets = false;
+  const visit = (n: ts.Node): void => {
+    if (sets || ts.isFunctionLike(n)) return;
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && plainChain(n.left) === unset) sets = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(st.thenStatement);
+  return sets;
+}
+
+/** `if (x) return x;` and its forms: the branch returns the very name the condition found set. */
+function returnsWhatItChecks(st: ts.IfStatement): boolean {
+  const then = st.thenStatement;
+  const ret = ts.isReturnStatement(then) ? then : ts.isBlock(then) && then.statements.length === 1 && ts.isReturnStatement(then.statements[0]!) ? then.statements[0] : undefined;
+  if (!ret?.expression) return false;
+  let cond = st.expression;
+  if (ts.isBinaryExpression(cond) && [ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(cond.operatorToken.kind)
+    && (cond.right.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(cond.right) && cond.right.text === 'undefined'))) cond = cond.left;
+  const checked = plainChain(cond);
+  return checked !== undefined && checked === plainChain(ret.expression);
+}
+
+/** The functions a call hands over by name to be called (`items.map(format)`, `app.get('/x', this.list)`). */
+export function handedOver(call: ts.CallExpression | ts.NewExpression): Array<{ to: string; node: ts.Node }> {
+  const out: Array<{ to: string; node: ts.Node }> = [];
+  for (const arg of call.arguments ?? []) {
+    if (ts.isIdentifier(arg)) out.push({ to: arg.text, node: arg });
+    else if (ts.isPropertyAccessExpression(arg) && arg.expression.kind === ts.SyntaxKind.ThisKeyword) out.push({ to: `this.${arg.name.text}`, node: arg });
+  }
+  return out;
+}
+
+/**
+ * The calls of a file worth resolving: those that could lead to a function
+ * of the repository (see the module's comment). Calls into a module of the
+ * runtime (`fs.readFile`, `path.join`) never do.
+ */
+export function callsWorthResolving(calls: CallFact[], symbols: readonly SymbolFact[], imports: readonly ImportFact[]): CallFact[] {
+  const declared = new Set(symbols.filter((s) => s.kind === 'function' || s.kind === 'method' || s.kind === 'class').map((s) => s.name));
+  const bound = new Map<string, ImportFact['kind']>();
+  for (const imp of imports) {
+    if (imp.typeOnly) continue;
+    for (const local of Object.keys(imp.bindings ?? {})) bound.set(local, imp.kind);
+  }
+  return calls.filter(({ to }) => {
+    if (to.includes('#')) return true;
+    const parts = to.split('.');
+    const last = parts[parts.length - 1]!;
+    // A bare name: a function of the file, or one imported from outside the runtime (globals and parameters are neither)
+    if (parts.length === 1) return declared.has(to) || (bound.has(to) && bound.get(to) !== 'builtin');
+    const root = parts[0]!;
+    if (root === 'this') return true;
+    if (root === '') return !COMMON_METHODS.has(last);
+    const kind = bound.get(root);
+    if (kind !== undefined) return kind !== 'builtin';
+    return !COMMON_METHODS.has(last);
+  });
+}
+
+/**
+ * Library calls that hold the thread until they are done, by the package
+ * they come from: the parse and compile entry points of compilers and
+ * parsers, and spreadsheet readers. Any function a library or the runtime
+ * names with a `Sync` ending holds it too (Node's naming of the synchronous
+ * form of an API: `readFileSync`, `execSync`, `scryptSync`, `gzipSync`,
+ * `transformSync`).
+ */
+const HEAVY_CALLS: Record<string, ReadonlySet<string>> = {
+  typescript: new Set(['createProgram', 'createSourceFile', 'transpileModule', 'transpile', 'createLanguageService']),
+  '@babel/parser': new Set(['parse', 'parseExpression']),
+  '@babel/core': new Set(['parse']),
+  acorn: new Set(['parse']),
+  esprima: new Set(['parse', 'parseScript', 'parseModule']),
+  xlsx: new Set(['read', 'readFile', 'write', 'writeFile']),
+};
+
+/** Packages that draw a page: what they name with a `Sync` ending (`flushSync`) renders in a browser, it reads and waits for nothing. */
+const UI_PACKAGES = new Set(['react', 'react-dom', 'preact', 'solid-js', 'vue', 'svelte']);
+
+/**
+ * The API a call holds the thread with, when it is one: a function with a
+ * `Sync` ending (or `sync`, `glob.sync`) of the runtime or of a package, or a
+ * heavy call of a package listed in {@link HEAVY_CALLS}. `boundTo` says which
+ * module the file imported a name from.
+ */
+export function blockingApi(callee: ts.Expression, boundTo: (name: string) => string | undefined): string | undefined {
+  let e = callee;
+  while (ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e)) e = e.expression;
+  let name: string;
+  let root: ts.Expression;
+  if (ts.isIdentifier(e)) {
+    name = e.text;
+    root = e;
+  } else if (ts.isPropertyAccessExpression(e)) {
+    name = e.name.text;
+    root = e.expression;
+    while (ts.isPropertyAccessExpression(root)) root = root.expression;
+  } else {
+    return undefined;
+  }
+  // `require('fs').readFileSync(…)`
+  const required = ts.isCallExpression(root) && ts.isIdentifier(root.expression) && root.expression.text === 'require'
+    && root.arguments[0] && ts.isStringLiteral(root.arguments[0]) ? root.arguments[0].text : undefined;
+  const module = required ?? (ts.isIdentifier(root) ? boundTo(root.text) : undefined);
+  if (module === undefined || module.startsWith('.')) return undefined;
+  const bare = module.replace(/^node:/, '');
+  if (UI_PACKAGES.has(packageOf(bare))) return undefined;
+  if (/^[a-z][A-Za-z0-9]*Sync$/.test(name) || (name === 'sync' && e !== root)) return name;
+  return HEAVY_CALLS[packageOf(bare)]?.has(name) ? name : undefined;
+}
+
+/** The package a module specifier names (`@scope/pkg/sub` → `@scope/pkg`). */
+function packageOf(spec: string): string {
+  const parts = spec.split('/');
+  return spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!;
+}

@@ -28,7 +28,7 @@ console.log(run.findings.length, run.opportunities.length);
 | `ai`: AI systems | llm-call-without-timeout, llm-call-without-output-cap, unvalidated-structured-output, retired-model, model-hardcoded-in-many-places, no-llm-observability, llm-call-unhandled |
 | `security` | hardcoded-credential, sql-built-from-input, shell-command-from-input, dynamic-code-evaluation, html-injection, tls-verification-disabled, insecure-random-token, unpinned-ci-actions, container-runs-as-root, unpinned-base-image |
 | `reliability` | http-call-without-timeout, swallowed-error |
-| `performance` | sequential-await-in-loop, blocking-io-in-async |
+| `performance` | sequential-await-in-loop, blocking-work |
 | `architecture` | import-cycle, complex-function, oversized-module |
 | `dependency` | undeclared-import, unused-runtime-dependency, version-drift, missing-lockfile |
 | `docs` | missing-readme, missing-security-policy, undocumented-env-vars |

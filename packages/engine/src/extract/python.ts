@@ -244,7 +244,7 @@ const TYPED_BODY = /:\s*[A-Z][A-Za-z0-9_]*(Model|Request|Body|Schema|In|Create|U
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
@@ -448,7 +448,8 @@ class PythonFile {
     this.envRead(site);
     this.dangerousCall(site);
     if (/^(open|os\.listdir|os\.path\.exists|time\.sleep)$/.test(site.text) && this.top().async) {
-      this.out.performance.push({ kind: 'sync_io_in_async', detail: site.text, loc: this.loc(n), ...this.enclosing() });
+      // Without a call graph for Python, a blocking call is known to run after start only inside an async function
+      this.out.performance.push({ kind: 'blocking_call', detail: site.text, loc: this.loc(n), ...this.enclosing(), inAsync: true });
     }
   }
 

@@ -70,7 +70,7 @@ const ANALYZERS = [
   { name: 'AI systems', rules: 7, examples: 'model calls without a timeout or output cap, JSON parsed without validation, retired models, no observability' },
   { name: 'Security', rules: 12, examples: 'request data followed to a URL the server fetches or a query that bypasses access control, committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
   { name: 'Reliability', rules: 4, examples: 'files that keep needing fixes (from git history), outbound HTTP without a timeout, errors swallowed silently, waits and retries that give up without saying so' },
-  { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking I/O where requests are served' },
+  { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking work a request reaches through the call graph' },
   { name: 'Architecture', rules: 7, examples: 'hotspots (complex code that changes often, from git history), files that always change together, code only one person changes, import cycles, functions too complex to change safely, oversized modules, exported code nothing uses' },
   { name: 'Dependencies', rules: 5, examples: 'imports not declared, unused runtime dependencies, version drift, no lockfile; installed versions with known vulnerabilities, when you ask for the lookup' },
   { name: 'Documentation', rules: 3, examples: 'no README, no security policy, environment variables nobody documented' },

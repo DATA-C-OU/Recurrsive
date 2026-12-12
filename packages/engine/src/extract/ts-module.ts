@@ -107,6 +107,49 @@ export function importedNames(node: ts.ImportDeclaration): string[] {
   return names;
 }
 
+/**
+ * The names an import declaration gives what it takes, as this file's name →
+ * the name the module exports it under (`import { a as b }` is `{ b: 'a' }`,
+ * `import x` is `{ x: 'default' }`, `import * as ns` is `{ ns: '*' }`). Names
+ * imported only as types are bound too: a declared type says what a value is.
+ */
+export function importBindings(node: ts.ImportDeclaration): Record<string, string> {
+  const clause = node.importClause;
+  const bindings: Record<string, string> = {};
+  if (!clause) return bindings;
+  if (clause.name) bindings[clause.name.text] = 'default';
+  const named = clause.namedBindings;
+  if (named && ts.isNamespaceImport(named)) bindings[named.name.text] = '*';
+  if (named && ts.isNamedImports(named)) for (const el of named.elements) bindings[el.name.text] = (el.propertyName ?? el.name).text;
+  return bindings;
+}
+
+/**
+ * The names a `require('x')` or an awaited `import('x')` is kept under:
+ * `const m = require('x')` is `{ m: '*' }`, `const { a, b: c } = await
+ * import('x')` is `{ a: 'a', c: 'b' }`. None when it is not kept in a
+ * declaration, or when an `import('x')` is kept as the promise it gives.
+ */
+export function loadBindings(call: ts.CallExpression): Record<string, string> {
+  let node: ts.Node = call;
+  let awaited = false;
+  while (ts.isAwaitExpression(node.parent) || ts.isParenthesizedExpression(node.parent)) {
+    awaited ||= ts.isAwaitExpression(node.parent);
+    node = node.parent;
+  }
+  const parent = node.parent;
+  if (!ts.isVariableDeclaration(parent) || parent.initializer !== node) return {};
+  if (call.expression.kind === ts.SyntaxKind.ImportKeyword && !awaited) return {};
+  if (ts.isIdentifier(parent.name)) return { [parent.name.text]: '*' };
+  const bindings: Record<string, string> = {};
+  if (!ts.isObjectBindingPattern(parent.name)) return bindings;
+  for (const el of parent.name.elements) {
+    const taken = el.propertyName ?? el.name;
+    if (!el.dotDotDotToken && ts.isIdentifier(el.name) && ts.isIdentifier(taken)) bindings[el.name.text] = taken.text;
+  }
+  return bindings;
+}
+
 /** What an `export … from` passes on: the name it is exported under here → the name it has in the module it comes from (`*` for all of it). */
 export function reexportedNames(node: ts.ExportDeclaration): Record<string, string> {
   const clause = node.exportClause;

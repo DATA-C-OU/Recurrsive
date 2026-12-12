@@ -13,6 +13,7 @@ import { posix } from 'node:path';
 import { isComplexFunction, stableId } from '@recurrsive/core';
 import type {
   AccessibilityFact,
+  CallFact,
   DangerousCallFact,
   EndpointFact,
   EnvVarFact,
@@ -27,12 +28,14 @@ import type {
   OutboundCallFact,
   PerformanceFact,
   Presence,
+  RequestHookFact,
   SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { containsAwait, iterationsIndependent } from './ts-loops.js';
-import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
+import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
+import { blockingApi, callsWorthResolving, calleeRef, handedOver, holdersOf, runsOnce } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
@@ -53,6 +56,8 @@ export interface TsFileFacts {
   dangerous: DangerousCallFact[];
   errorHandling: ErrorHandlingFact[];
   performance: PerformanceFact[];
+  requestHooks: RequestHookFact[];
+  calls: CallFact[];
   accessibility: AccessibilityFact[];
   frameworks: Set<string>;
 }
@@ -113,20 +118,25 @@ const LLM_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
 const VERCEL_AI_FUNCS = new Set(['generateText', 'streamText', 'generateObject', 'streamObject']);
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
+/** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
+const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
+
 const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes|hono|v1|admin|publicRoutes|protectedRoutes|[a-z]+Router|[a-z]+Routes|[a-z]+App)$/i;
 const NEXT_ROUTE_FILE = /(^|\/)app\/(.+\/)?route\.[cm]?[jt]sx?$/;
 const NEXT_PAGES_API = /(^|\/)pages\/api\/(.+)\.[cm]?[jt]sx?$/;
-
-const SYNC_IO = new Set([
-  'readFileSync', 'writeFileSync', 'appendFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync',
-  'mkdirSync', 'rmSync', 'unlinkSync', 'copyFileSync', 'renameSync', 'execSync', 'execFileSync', 'spawnSync',
-]);
 
 const TOKENISH_NAME = /(token|secret|password|passwd|nonce|salt|otp|apikey|api_key|sessionid|session_id)/i;
 const NON_INTERACTIVE = new Set(['div', 'span', 'li', 'p', 'td', 'tr', 'section', 'article', 'img', 'label', 'ul', 'h1', 'h2', 'h3', 'h4']);
 
 interface Scope {
   name: string;
+  /**
+   * The function the call graph counts this code's calls for: the scope's
+   * own when it has a name or answers a route, the enclosing one's for a
+   * function written in place (a callback runs as part of, or after, what
+   * hands it over).
+   */
+  graphNode: string;
   /** try-block nesting depth inside this function. */
   tryDepth: number;
   loopDepth: number;
@@ -547,7 +557,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -583,7 +593,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // LLM client bindings created in this file: variable/property name → client fact.
   const clientBindings = new Map<string, LlmClientFact>();
 
-  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean, names: string[] = ['*'], reexport?: Record<string, string>): void => {
+  /** Names this file keeps a module under through `require` or an awaited `import()`, with the module they come from. */
+  const loadedFrom = new Map<string, string>();
+  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean, names: string[] = ['*'], reexport?: Record<string, string>, bindings?: Record<string, string>): void => {
     let kind: ImportFact['kind'];
     let resolved: string | undefined;
     if (spec.startsWith('.') || spec.startsWith('/')) {
@@ -597,12 +609,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     out.imports.push({
       file: path, specifier: spec, kind, typeOnly, dynamic, names, loc: loc(node),
       ...(reexport ? { reexport } : {}),
+      ...(bindings && Object.keys(bindings).length > 0 ? { bindings } : {}),
       ...(kind === 'package' ? { packageName: packageNameOf(spec) } : {}),
       ...(resolved ? { resolved } : {}),
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
@@ -816,10 +829,51 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The function a fact stands in, when it stands in one. */
   const enclosing = (): { enclosingSymbol?: string } => (scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {});
 
+  // ── Calls between functions ─────────────────────────────────────────────
+  /** Route and hook handlers written in place, by their node: each learns its qualified name when its function is entered. */
+  const routeHandlers = new Map<ts.Node, { handler?: string }>();
+  /** The function that answers a route or a hook: written in place (named when it is entered), or the name the file calls it by. */
+  const routeHandler = (endpoint: { handler?: string }, handler: ts.Node | undefined): void => {
+    let h = handler;
+    // A handler wrapped by a helper (`asyncHandler(async (req, res) => …)`) is the function the helper is given
+    while (h && (ts.isParenthesizedExpression(h) || ts.isAsExpression(h) || ts.isCallExpression(h))) {
+      h = ts.isCallExpression(h) ? [...h.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a) || ts.isIdentifier(a)) : h.expression;
+    }
+    if (!h) return;
+    if (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) routeHandlers.set(h, endpoint);
+    else if (ts.isIdentifier(h) || ts.isPropertyAccessExpression(h)) {
+      const ref = calleeRef(h);
+      if (ref) endpoint.handler = ref;
+    }
+  };
+  const callsSeen = new Set<string>();
+  /** One edge per caller, callee and kind, where it is first written. Code at a module's top level runs once, at load, and is no caller. */
+  const callEdge = (to: string | undefined, kind: CallFact['kind'], node: ts.Node): void => {
+    const from = scope().graphNode;
+    if (to === undefined || from === '<module>') return;
+    const key = `${from}\0${to}\0${kind}`;
+    if (callsSeen.has(key)) return;
+    callsSeen.add(key);
+    out.calls.push({ from, to, kind, loc: loc(node) });
+  };
+  /** Names that hold what an import made, by the import's binding: a call on one is a call on what the module makes. */
+  const holders = new Map<string, Set<string>>();
+  const holder = (node: ts.Node): void => {
+    const kept = holdersOf(node);
+    if (!kept || !(importedFrom.has(kept.from) || loadedFrom.has(kept.from))) return;
+    const names = holders.get(kept.from) ?? new Set();
+    for (const name of kept.names) names.add(name);
+    holders.set(kept.from, names);
+  };
+  const callEdges = (node: ts.CallExpression | ts.NewExpression): void => {
+    callEdge(calleeRef(node.expression), ts.isNewExpression(node) ? 'new' : 'call', node);
+    for (const passed of handedOver(node)) callEdge(passed.to, 'reference', passed.node);
+  };
+
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node));
+      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node), undefined, importBindings(node));
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const passed = reexportedNames(node);
       addImport(node.moduleSpecifier.text, node, node.isTypeOnly, false, [...new Set(Object.values(passed))], passed);
@@ -872,8 +926,12 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         pushSymbol(node, 'function', `${describeAnonymous(node)} at line ${l.line}`, q, node.parameters.length, complexity);
       }
     }
+    // The call graph counts a function written in place as part of what encloses it, unless it answers a route
+    const route = routeHandlers.get(node);
+    if (route) route.handler = `${path}#${q}`;
+    const graphNode = name || route ? q : scope().graphNode;
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-    scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
+    scopes.push({ name: q, graphNode, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
 
   // ── Control flow ────────────────────────────────────────────────────────
@@ -948,7 +1006,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const required = ts.isIdentifier(callee) && callee.text === 'require' && call.arguments.length === 1;
     if (!required && !dynamic) return;
     const spec = stringValue(call.arguments[0]);
-    if (spec) addImport(spec, call, false, dynamic, takenFrom(call));
+    if (!spec) return;
+    const bindings = loadBindings(call);
+    for (const name of Object.keys(bindings)) loadedFrom.set(name, spec);
+    addImport(spec, call, false, dynamic, takenFrom(call), undefined, bindings);
   };
 
   /** Whether a route's options, its middleware or its handler check what the request sends. */
@@ -967,7 +1028,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
     const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
     const handlerNode = call.arguments[call.arguments.length - 1]!;
-    out.endpoints.push({
+    const endpoint: EndpointFact = {
       id: stableId('endpoint', path, last.toUpperCase(), route, call.getStart(sf)),
       method: last.toUpperCase(),
       path: route,
@@ -975,7 +1036,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       loc: loc(call),
       hasValidation: routeValidates(options, middlewareNames, handlerNode),
       readsBody: readsBody(handlerNode, sf),
-    });
+    };
+    routeHandler(endpoint, handlerNode);
+    out.endpoints.push(endpoint);
   };
 
   // fastify.route({ method, url, schema })
@@ -988,11 +1051,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const m = p.get('method');
     const methods = m && ts.isArrayLiteralExpression(m) ? m.elements.map((e) => stringValue(e) ?? '?') : [stringValue(m) ?? 'ALL'];
     for (const method of methods) {
-      out.endpoints.push({
+      const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
         method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), sf),
-      });
+      };
+      routeHandler(endpoint, p.get('handler'));
+      out.endpoints.push(endpoint);
     }
   };
 
@@ -1067,10 +1132,31 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
   };
 
-  // Sync I/O inside async functions
-  const syncIo = ({ call, last }: CallSite): void => {
-    if (!last || !SYNC_IO.has(last) || !scope().async || scope().name === '<module>') return;
-    out.performance.push({ kind: 'sync_io_in_async', detail: last, loc: loc(call), ...enclosing() });
+  // Calls that hold the thread until they are done, in any function (at a module's top level they run once, at load)
+  const blockingCall = ({ call }: CallSite): void => {
+    if (scope().name === '<module>') return;
+    const api = blockingApi(call.expression, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
+    if (!api) return;
+    out.performance.push({
+      kind: 'blocking_call', detail: api, loc: loc(call), ...enclosing(), inAsync: scope().async, runsIn: scope().graphNode,
+      ...(runsOnce(call, scope().node) ? { once: true } : {}),
+    });
+  };
+
+  // What a server runs on requests beside its routes: a not-found or error handler, a per-request hook, middleware
+  const requestHook = ({ call, callee, last }: CallSite): void => {
+    if (!ts.isPropertyAccessExpression(callee) || !last || fw === 'unknown' || fw === 'nestjs') return;
+    const recv = rootIdentifier(callee);
+    if (!recv || !ROUTER_RECEIVER.test(recv)) return;
+    const first = stringValue(call.arguments[0]);
+    let hook: string | undefined;
+    if (last === 'setNotFoundHandler' || last === 'setErrorHandler') hook = `${recv}.${last}`;
+    else if (last === 'addHook' && first !== undefined && PER_REQUEST_HOOKS.has(first)) hook = `${recv}.addHook('${first}')`;
+    else if (last === 'use' && fw !== 'fastify') hook = `${recv}.use`;
+    if (!hook) return;
+    const fact: RequestHookFact = { hook, loc: loc(call) };
+    routeHandler(fact, call.arguments[call.arguments.length - 1]);
+    if (fact.handler !== undefined || call.arguments.some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a))) out.requestHooks.push(fact);
   };
 
   // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
@@ -1109,7 +1195,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     outboundRequest(site);
     modelCall(site);
     dangerousCall(site);
-    syncIo(site);
+    blockingCall(site);
+    requestHook(site);
+    callEdges(node);
     emptyCatchHandler(site);
     denoEnvRead(site);
   };
@@ -1320,10 +1408,14 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) awaitInLoop(node);
     if (ts.isForStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) silentWait(node);
     if (ts.isCallExpression(node)) call(node);
-    if (ts.isNewExpression(node)) construction(node);
+    if (ts.isNewExpression(node)) {
+      construction(node);
+      callEdges(node);
+    }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
     unsafeWrite(node);
     if (ts.isVariableDeclaration(node) && node.initializer) declared(node, node.initializer);
+    if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) holder(node);
     if (ts.isBinaryExpression(node)) assigned(node);
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
@@ -1389,6 +1481,11 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // NestJS: @Controller('x') + @Get('y')
   if (fw === 'nestjs') extractNest(sf, path, loc, out);
 
+  for (const imp of out.imports) {
+    const held = Object.keys(imp.bindings ?? {}).filter((local) => holders.has(local));
+    if (held.length > 0) imp.holders = Object.fromEntries(held.map((local) => [local, [...holders.get(local)!].sort()]));
+  }
+  out.calls = callsWorthResolving(out.calls, out.symbols, out.imports);
   out.secrets.push(...scanSecrets(path, content));
   out.exports.push(...exportsOf(sf, path));
   out.envVars.push(...environmentDefinitions(sf, path));

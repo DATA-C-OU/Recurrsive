@@ -186,4 +186,5 @@ export {
   SEVERITY_WEIGHTS,
   EFFORT_WEIGHTS,
   HISTORY_DEFAULTS,
+  COMMON_METHODS,
 } from './constants/index.js';

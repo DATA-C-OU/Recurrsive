@@ -4,10 +4,11 @@
 
 import { posix } from 'node:path';
 import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES } from '@recurrsive/core';
-import type { FactLocation, ProjectFacts } from '@recurrsive/core';
+import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
-import { ExportUse } from './export-use.js';
+import { CallGraph } from './call-graph.js';
+import type { Reached } from './call-graph.js';
 
 export const reliabilityRules: Rule[] = [
   {
@@ -108,19 +109,39 @@ export const performanceRules: Rule[] = [
     ),
   },
   {
-    id: 'performance.blocking-io-in-async',
-    title: 'Blocking I/O inside async functions',
+    id: 'performance.blocking-work',
+    title: 'Work that holds the server\'s thread',
     category: 'performance',
     severity: 'medium',
     precision: 0.8,
-    basis: 'AST: synchronous fs/child_process call (readFileSync, execSync, …) or open()/time.sleep inside an async function, in a package that serves requests (registers endpoints or depends on a server framework)',
-    rationale: 'Synchronous I/O blocks the event loop: every concurrent request on the process waits until it finishes.',
-    fix: 'Use the async API (fs/promises, execFile with a promise, aiofiles/asyncio.sleep), or move the work to startup.',
+    basis: 'TypeScript and JavaScript: a call that holds the thread until it is done (a synchronous API of the runtime or a package, named with a `Sync` ending by Node\'s convention; the parse and compile entry points of the TypeScript compiler, Babel, Acorn and Esprima; xlsx\'s readers and writers), in a function that a route\'s handler or a request hook (a not-found or error handler, a per-request hook, middleware) reaches through the call graph; the calls that lead there are shown. Not when it runs once per process, at first use (its function returns what it keeps before it, or it makes the value of `x ??= …`). Python: open(), os.listdir, os.path.exists or time.sleep inside an async function of a package that serves requests. Never at a module\'s top level (it runs once, at load), never in browser code',
+    rationale: 'A server answers its requests on one thread. While a synchronous call reads a file, waits for a process or compiles code, every other request waits too: the server looks down to its health check and its users for as long as the call takes, and the time grows with the input.',
+    fix: 'Take the work off the thread that answers requests: the asynchronous API (fs/promises, execFile with a promise, zlib\'s and crypto\'s callback forms), a worker thread for CPU work (a compiler, a key derivation, a large parse), or a job queue; or do it once at startup.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
-    check: (facts, ix) => perFile(
-      facts.performance.filter((p) => p.kind === 'sync_io_in_async' && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc.file) && ix.servesRequests(p.loc.file)),
-      (file, l) => `${plural(l.length, 'blocking call')} in async code in ${file}: ${[...new Set(l.map((p) => p.detail))].join(', ')}.`,
-    ),
+    quantifiableWith: ['Event-loop delay or p99 latency of the routes that reach the call'],
+    check: (facts, ix) => {
+      const blocking = facts.performance.filter((p) => p.kind === 'blocking_call' && !p.once && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc.file));
+      if (blocking.length === 0) return [];
+      const graph = ix.callGraph;
+      const entries: Array<{ label: string; handler?: string; loc: FactLocation }> = [
+        ...facts.endpoints.map((e) => ({ label: `${e.method} ${e.path}`, handler: e.handler, loc: e.loc })),
+        ...facts.requestHooks.map((h) => ({ label: h.hook, handler: h.handler, loc: h.loc })),
+      ];
+      const starts = graph.startsOf(entries);
+      const reached = graph.reachFrom(starts.keys());
+      const onRequest = (p: PerformanceFact): Reached | undefined => (p.runsIn ? reached.get(`${p.loc.file}#${p.runsIn}`) : undefined);
+      // Where the call graph is built it decides; where it is not (Python), an async function is the sign that the call runs on requests
+      const runsOnRequests = (p: PerformanceFact): boolean => (p.runsIn !== undefined ? onRequest(p) !== undefined : p.inAsync === true && ix.servesRequests(p.loc.file));
+      return perFile(blocking.filter(runsOnRequests), (file, l) => {
+        const apis = [...new Set(l.map((p) => p.detail))].join(', ');
+        const first = l.find((p) => onRequest(p) !== undefined);
+        const at = first ? onRequest(first) : undefined;
+        const entry = at ? starts.get(at.start) : undefined;
+        const chain = first && entry ? [entry.label, ...CallGraph.pathTo(reached, `${first.loc.file}#${first.runsIn}`).map((e) => e.text), first.detail] : [];
+        const reach = entry ? ` ${entry.label} reaches it: ${chain.join(' → ')}.` : '';
+        return `${plural(l.length, 'call')} in ${file} ${l.length === 1 ? 'holds' : 'hold'} the server's thread until done (${apis}).${reach}`;
+      });
+    },
   },
 ];
 
@@ -491,7 +512,7 @@ export const architectureRules: Rule[] = [
     fix: 'Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
     notAssessed: (facts, ix) => {
-      const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
+      const use = ix.exportUse;
       const files = facts.files
         .filter((f) => ix.isProduct(f.path) && /\.[cm]?[jt]sx?$/.test(f.path) && !/\.d\.[cm]?ts$/.test(f.path) && use.undecided(f.path))
         .map((f) => f.path).sort();
@@ -500,7 +521,7 @@ export const architectureRules: Rule[] = [
         : undefined;
     },
     check: (facts, ix) => {
-      const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
+      const use = ix.exportUse;
       const tested = (tests: ReadonlySet<string>): string => (tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : '');
       const named = (e: { name: string }): string => (e.name === 'default' ? 'the default export' : `\`${e.name}\``);
       const listed = (names: string[]): string => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);

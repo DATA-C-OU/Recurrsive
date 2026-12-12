@@ -1,0 +1,180 @@
+/**
+ * The call graph: calls as files write them, resolved across a project, and
+ * what a request reaches through them. Built for a defect none of the rules
+ * named: an analysis ran on the thread that answered requests, and held the
+ * server for 50 s (fixed by moving it to a worker). Each test writes a small
+ * repository to disk and reads it with the real extractor.
+ */
+
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FactIndex, allRules } from '@recurrsive/analyzers';
+import { extractFacts } from '../facts.js';
+import { extractTypeScript } from '../extract/typescript.js';
+
+const roots: string[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+/** A repository of the given files (a fastify server unless a manifest says otherwise). */
+async function repo(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'recurrsive-calls-'));
+  roots.push(root);
+  const all = { 'package.json': JSON.stringify({ name: 'server', private: true, dependencies: { fastify: '^5' } }), ...files };
+  for (const [path, content] of Object.entries(all)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+  return root;
+}
+
+/** What the blocking-work rule says of a repository: one message per file. */
+async function blockingWork(files: Record<string, string>): Promise<string[]> {
+  const facts = await extractFacts(await repo(files), {});
+  const rule = allRules().find((r) => r.id === 'performance.blocking-work')!;
+  return rule.check(facts, new FactIndex(facts)).map((h) => h.message).sort();
+}
+
+describe('the call graph follows calls across a project', () => {
+  it('from a route through a local function, an import, a barrel and a method, to a blocking call', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { render } from './pages/index.js'",
+        'const app = Fastify()',
+        "app.get('/page', async () => page())",
+        'function page() { return render() }',
+      ].join('\n'),
+      'src/pages/index.ts': "export * from './render.js'",
+      'src/pages/render.ts': [
+        "import { Templates } from '../templates.js'",
+        'const templates = new Templates()',
+        'export function render() { return templates.load() }',
+      ].join('\n'),
+      'src/templates.ts': [
+        "import { readFileSync } from 'node:fs'",
+        'export class Templates {',
+        "  load() { return this.read('page.html') }",
+        "  read(name: string) { return readFileSync(name, 'utf8') }",
+        '}',
+      ].join('\n'),
+    });
+    expect(said).toEqual([
+      "1 call in src/templates.ts holds the server's thread until done (readFileSync). GET /page reaches it: GET /page → page → render → templates.load → this.read → readFileSync.",
+    ]);
+  });
+
+  it('counts compilers and parsers as work that holds the thread, and a UI library\'s flushSync as none', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import ts from 'typescript'",
+        'const app = Fastify()',
+        "app.post('/check', async (req) => ts.createSourceFile('a.ts', String(req.body), ts.ScriptTarget.Latest))",
+      ].join('\n'),
+    });
+    expect(said).toEqual([
+      "1 call in src/server.ts holds the server's thread until done (createSourceFile). POST /check reaches it: POST /check → createSourceFile.",
+    ]);
+    const ui = extractTypeScript('src/row.tsx', "import { flushSync } from 'react-dom'\nexport function Row() { flushSync(() => {}); return null }");
+    expect(ui.performance).toEqual([]);
+  });
+
+  it('starts from request hooks and from handlers a helper wraps', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { existsSync } from 'node:fs'",
+        'const app = Fastify()',
+        'app.setNotFoundHandler(async (req, reply) => (existsSync(req.url) ? reply.send() : reply.code(404).send()))',
+      ].join('\n'),
+      'src/express.ts': [
+        "import express from 'express'",
+        "import { statSync } from 'node:fs'",
+        'const router = express.Router()',
+        'declare function asyncHandler(f: unknown): never',
+        "router.get('/size', asyncHandler(async (req, res) => res.json(statSync('x').size)))",
+      ].join('\n'),
+    });
+    expect(said).toEqual([
+      "1 call in src/express.ts holds the server's thread until done (statSync). GET /size reaches it: GET /size → statSync.",
+      "1 call in src/server.ts holds the server's thread until done (existsSync). app.setNotFoundHandler reaches it: app.setNotFoundHandler → existsSync.",
+    ]);
+  });
+
+  it('says nothing of work done once per process, at startup or in another thread', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { readFileSync } from 'node:fs'",
+        "import { Worker } from 'node:worker_threads'",
+        'const app = Fastify()',
+        'let manifest: string | undefined',
+        'let schema: string | undefined',
+        "function readManifest() { if (manifest) return manifest; manifest = readFileSync('m.json', 'utf8'); return manifest }",
+        "function readSchema() { return (schema ??= readFileSync('s.json', 'utf8')) }",
+        'let ready = false',
+        "function prepare() { if (!ready) { readFileSync('wasm.bin'); ready = true } }",
+        "export async function start() { const page = readFileSync('index.html', 'utf8'); await app.listen({ port: 3000 }); return page }",
+        "app.get('/manifest', async () => { prepare(); return readManifest() + readSchema() })",
+        "app.post('/analyze', async () => { new Worker(new URL('./worker.js', import.meta.url)); return { started: true } })",
+      ].join('\n'),
+      'src/worker.ts': [
+        "import { readFileSync } from 'node:fs'",
+        "export function analyze() { return readFileSync('big.json', 'utf8') }",
+        'analyze()',
+      ].join('\n'),
+    });
+    expect(said).toEqual([]);
+  });
+
+  it('never follows a call on what a package from outside the repository made, by its name alone', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import Anthropic from '@anthropic-ai/sdk'",
+        'const app = Fastify()',
+        'class Model {',
+        '  private readonly client: Anthropic',
+        '  constructor(client?: Anthropic) { this.client = client ?? new Anthropic() }',
+        '  complete() { return this.client.messages.create({ model: "m", max_tokens: 1, messages: [] }) }',
+        '}',
+        "app.post('/explain', async () => new Model().complete())",
+      ].join('\n'),
+      'src/okta.ts': [
+        "import { generateKeyPairSync } from 'node:crypto'",
+        "export class Okta { create() { return generateKeyPairSync('ed25519') } }",
+      ].join('\n'),
+    });
+    expect(said).toEqual([]);
+  });
+
+  it('follows a method by its name alone only into packages the caller depends on', async () => {
+    const files = {
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['apps/*', 'packages/*'] }),
+      'apps/server/package.json': JSON.stringify({ name: 'server', private: true, dependencies: { fastify: '^5', engine: '*' } }),
+      'apps/server/src/server.ts': [
+        "import Fastify from 'fastify'",
+        'const app = Fastify()',
+        'declare const state: { runAnalysis(): unknown }',
+        "app.post('/analyze', async () => state.runAnalysis())",
+      ].join('\n'),
+      'apps/cli/package.json': JSON.stringify({ name: 'cli', private: true, dependencies: { commander: '^12' } }),
+      'apps/cli/src/state.ts': [
+        "import { readFileSync } from 'node:fs'",
+        "export class CliState { runAnalysis() { return readFileSync('x', 'utf8') } }",
+      ].join('\n'),
+    };
+    expect(await blockingWork(files)).toEqual([]);
+    const reachable = await blockingWork({
+      ...files,
+      'apps/server/package.json': JSON.stringify({ name: 'server', private: true, dependencies: { fastify: '^5', cli: '*' } }),
+    });
+    expect(reachable).toEqual([
+      "1 call in apps/cli/src/state.ts holds the server's thread until done (readFileSync). POST /analyze reaches it: POST /analyze → state.runAnalysis → readFileSync.",
+    ]);
+  });
+});
