@@ -61,6 +61,15 @@ they remain in the git history.
   rule had a finding near it. It counts now only when a rule about that
   problem reports it. By that measure the earlier figures were 0 and 1 of 8,
   not 4 and 5; with the changes above 5 of 8 are caught.
+- Precision is now stated as measured on code the rules had never run on:
+  on three public projects an AI reviewer (not a person) judged a sample of
+  116 findings, 49 true, 26 false and 41 debatable. The earlier "39 of 41"
+  was the figure after the rules had been corrected on the audited findings
+  (39 of 66 when first reviewed) and is now called that.
+  `scripts/precision-sample.mjs` draws a sample from a repository,
+  `scripts/precision-record.mjs` records its labels, and
+  `scripts/precision.mjs` reports each audit as first labelled and as it
+  stands.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

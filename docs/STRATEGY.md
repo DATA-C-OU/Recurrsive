@@ -67,13 +67,22 @@ attractive):
 
 Shown, by something that ran:
 
-- **The findings are mostly right where they were checked.** An independent
-  audit labelled findings on three public projects at pinned commits (one of
-  them this repository): of those still flagged that it could judge, 39 of 41
-  were true, for 13 of the 49 rules, and 22 more were debatable
-  (`node scripts/precision.mjs`, `evaluation/precision/results.json`). For
-  the other 36 the precision a finding shows is the rule author's estimate.
-  What it misses is not measured: of 8 known misses in that corpus, 3 are still missed.
+- **About two in three findings hold up on code the rules have never seen.**
+  On three public projects chosen before any result (12 December 2026) a
+  separate AI reviewer (not a person, and not shown the rules' code) read a
+  sample of 116 findings against the code: 49 were true, 26 false and 41
+  debatable, so 49 of the 75 it could judge (weighted by how many locations
+  each rule reported, 67%). On the first corpus it was 39 of 66 when first
+  reviewed; the rules were then corrected on those very findings, and of what
+  they still flag there 39 of 41 are true: the corrections held, which is
+  not what to expect on new code
+  (`node scripts/precision.mjs`, `evaluation/precision/results.json`).
+  21 of the 49 rules have a judged finding they still flag; for the other 28
+  the precision a finding shows is the rule author's estimate, and where both
+  exist the estimates have run above what was judged. A third of what is
+  reported is debatable: true as written, and a matter of judgement whether
+  it is a problem. What it misses is not measured: of 8 known misses in the
+  first corpus, 3 are still missed.
 - **It is fast and gives the same answer for the same commit.** 0.8 to 9.7 s
   for 320 to 3,436 files, on four repositories (12 December 2026).
 - **It condenses.** On those four, 23 to 539 findings became 3 to 20

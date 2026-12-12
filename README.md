@@ -50,15 +50,28 @@ so decisions carry over between runs and each run verifies the last one's
 
 Shown, by something that ran:
 
-- The findings are mostly right where they were checked. An independent audit
-  labelled findings on three public projects at pinned commits (one of them
-  this repository): of those still flagged that it could judge, 39 of 41 were true,
-  for 13 of the 49 rules, and 22 more were debatable. For the other 36 the
-  precision a finding shows is the rule author's estimate. What it misses is
-  not measured: of 8 known misses in that corpus, 3 are still missed. (A miss
-  counts as caught only when a rule about that problem reports it there; a
-  finding of another rule at the same line does not.)
-  (`node scripts/precision.mjs`, kept as `evaluation/precision/results.json`.)
+- About two in three findings held up on code the rules had never seen. On
+  three public projects chosen before any result (vercel/ai-chatbot, the
+  FastAPI full-stack template and umami, at pinned commits, 12 December 2026)
+  a separate AI reviewer (not a person, and not shown the rules' code) read a
+  sample of 116 findings against the code, up to five per rule and project:
+  49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge
+  (10 of 27, 5 of 8 and 34 of 40 by project; weighted by how many locations
+  each rule reported, 67%). On the first corpus (three public projects, one
+  of them this repository) it was 39 of 66 when first reviewed; the rules
+  were then corrected on those very findings, and of what they still flag
+  there 39 of 41 are true. That figure says the corrections held, not what
+  to expect on new code. 21 of the 49 rules have a judged finding they still
+  flag; for the other 28 the precision a finding shows is the rule author's
+  estimate, and where both exist the estimates have run above what was
+  judged. What it misses is not measured: of 8 known misses in the first
+  corpus, 3 are still missed. (A miss counts as caught only when a rule
+  about that problem reports it there; a finding of another rule at the same
+  line does not.) The labels are kept as they were given, so the first
+  figures do not move when a rule is corrected later
+  (`node scripts/precision.mjs`, kept as `evaluation/precision/results.json`;
+  `scripts/precision-sample.mjs` draws a sample, `precision-record.mjs`
+  records its labels).
 - The same commit gives the same findings, ranks and IDs, in the times above.
 - The loop closes on its makers' code: opportunities accepted on this
   repository were fixed and then validated by the next analysis.

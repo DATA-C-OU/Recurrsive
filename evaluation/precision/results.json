@@ -1,15 +1,118 @@
 {
   "measured_at": "2026-12-12",
-  "recurrsive_commit": "b017875a12b317f3702fb93cd8f28ae91bde565e",
+  "recurrsive_commit": "0a53146722dfa5f394b0f25a4f3612599b723420",
   "overall": {
-    "true_positive": 39,
-    "false_positive": 2,
-    "debatable": 22,
-    "precision": 0.9512195121951219,
-    "rules_measured": 13,
+    "true_positive": 88,
+    "false_positive": 28,
+    "debatable": 63,
+    "precision": 0.7586206896551724,
+    "rules_measured": 21,
     "true_positives_missed": 0,
     "false_positives_removed": 25
   },
+  "audits": [
+    {
+      "labelled_at": "2026-12-08",
+      "commits": [
+        {
+          "url": "https://github.com/mckaywrigley/chatbot-ui",
+          "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8",
+          "true_positive": 32,
+          "false_positive": 15,
+          "debatable": 21,
+          "precision": 0.6808510638297872
+        },
+        {
+          "url": "https://github.com/expressjs/express",
+          "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+          "true_positive": 0,
+          "false_positive": 1,
+          "debatable": 0,
+          "precision": 0
+        },
+        {
+          "url": "https://github.com/Talomia/Recurrsive",
+          "commit": "4238d59e90784f913b5bceda34c5b2665af1b00e",
+          "true_positive": 1,
+          "false_positive": 0,
+          "debatable": 0,
+          "precision": 1
+        },
+        {
+          "url": "https://github.com/Talomia/Recurrsive",
+          "commit": "c86f9c2184ddc34cfa3a3d6d100987cec6554e18",
+          "true_positive": 6,
+          "false_positive": 11,
+          "debatable": 1,
+          "precision": 0.35294117647058826
+        }
+      ],
+      "rules_judged": 16,
+      "when_labelled": {
+        "true_positive": 39,
+        "false_positive": 27,
+        "debatable": 22,
+        "precision": 0.5909090909090909
+      },
+      "now": {
+        "true_positive": 39,
+        "false_positive": 2,
+        "debatable": 22,
+        "precision": 0.9512195121951219,
+        "true_positives_missed": 0,
+        "false_positives_removed": 25
+      }
+    },
+    {
+      "labelled_at": "2026-12-12",
+      "commits": [
+        {
+          "url": "https://github.com/vercel/ai-chatbot",
+          "commit": "a8989b522fa3672a2ae52f053105e40993b36ca1",
+          "true_positive": 10,
+          "false_positive": 17,
+          "debatable": 14,
+          "precision": 0.37037037037037035
+        },
+        {
+          "url": "https://github.com/fastapi/full-stack-fastapi-template",
+          "commit": "a79cf1cd4c4b3884b24a9361844726736ae423fb",
+          "true_positive": 5,
+          "false_positive": 3,
+          "debatable": 10,
+          "precision": 0.625
+        },
+        {
+          "url": "https://github.com/umami-software/umami",
+          "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+          "true_positive": 34,
+          "false_positive": 6,
+          "debatable": 17,
+          "precision": 0.85
+        }
+      ],
+      "rules_judged": 17,
+      "when_labelled": {
+        "true_positive": 49,
+        "false_positive": 26,
+        "debatable": 41,
+        "precision": 0.6533333333333333,
+        "weighted_by_what_each_rule_reported": {
+          "precision": 0.6726534753932014,
+          "locations_reported": 797,
+          "locations_of_judged_rules": 657
+        }
+      },
+      "now": {
+        "true_positive": 49,
+        "false_positive": 26,
+        "debatable": 41,
+        "precision": 0.6533333333333333,
+        "true_positives_missed": 0,
+        "false_positives_removed": 0
+      }
+    }
+  ],
   "labelled_by_others_than_the_audit": {
     "true_positive": 80,
     "false_positive": 0,
@@ -17,6 +120,28 @@
     "true_positives_missed": 0
   },
   "rules": [
+    {
+      "rule": "ai.llm-call-unhandled",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 1,
+        "precision": null
+      }
+    },
     {
       "rule": "ai.llm-call-without-output-cap",
       "true_positive": {
@@ -28,10 +153,16 @@
         "missed": 0
       },
       "debatable": {
-        "flagged": 2,
+        "flagged": 7,
         "missed": 0
       },
-      "precision": null
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 7,
+        "precision": null
+      }
     },
     {
       "rule": "ai.llm-call-without-timeout",
@@ -47,7 +178,13 @@
         "flagged": 3,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 2,
+        "false_positive": 0,
+        "debatable": 3,
+        "precision": 1
+      }
     },
     {
       "rule": "ai.no-llm-observability",
@@ -56,14 +193,20 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 5,
         "missed": 0
       },
       "debatable": {
         "flagged": 1,
         "missed": 0
       },
-      "precision": null
+      "precision": 0,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 5,
+        "debatable": 1,
+        "precision": 0
+      }
     },
     {
       "rule": "api.mutating-endpoint-without-validation",
@@ -79,12 +222,40 @@
         "flagged": 4,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 3,
+        "false_positive": 0,
+        "debatable": 4,
+        "precision": 1
+      }
+    },
+    {
+      "rule": "architecture.change-coupling",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 5,
+        "precision": null
+      }
     },
     {
       "rule": "architecture.complex-function",
       "true_positive": {
-        "flagged": 5,
+        "flagged": 8,
         "missed": 0
       },
       "false_positive": {
@@ -92,15 +263,43 @@
         "missed": 2
       },
       "debatable": {
+        "flagged": 4,
+        "missed": 0
+      },
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 8,
+        "false_positive": 2,
+        "debatable": 4,
+        "precision": 0.8
+      }
+    },
+    {
+      "rule": "architecture.hotspot",
+      "true_positive": {
+        "flagged": 4,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
         "flagged": 1,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 4,
+        "false_positive": 0,
+        "debatable": 1,
+        "precision": 1
+      }
     },
     {
       "rule": "architecture.import-cycle",
       "true_positive": {
-        "flagged": 3,
+        "flagged": 13,
         "missed": 0
       },
       "false_positive": {
@@ -111,7 +310,35 @@
         "flagged": 7,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 13,
+        "false_positive": 3,
+        "debatable": 7,
+        "precision": 0.8125
+      }
+    },
+    {
+      "rule": "architecture.knowledge-concentration",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "debatable": 1,
+        "precision": null
+      }
     },
     {
       "rule": "architecture.oversized-module",
@@ -127,23 +354,35 @@
         "flagged": 0,
         "missed": 0
       },
-      "precision": null
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 0,
+        "precision": 0
+      }
     },
     {
       "rule": "architecture.unused-export",
       "true_positive": {
-        "flagged": 80,
+        "flagged": 85,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 7,
         "missed": 0
       },
       "debatable": {
-        "flagged": 0,
+        "flagged": 3,
         "missed": 0
       },
-      "precision": 1
+      "precision": 0.9239130434782609,
+      "when_labelled": {
+        "true_positive": 5,
+        "false_positive": 7,
+        "debatable": 3,
+        "precision": 0.4166666666666667
+      }
     },
     {
       "rule": "data.destructive-migration",
@@ -152,30 +391,42 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 1,
         "missed": 1
       },
       "debatable": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": null
+      "precision": 0,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 2,
+        "debatable": 0,
+        "precision": 0
+      }
     },
     {
       "rule": "dependency.unused-runtime-dependency",
       "true_positive": {
-        "flagged": 5,
+        "flagged": 9,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 1,
         "missed": 2
       },
       "debatable": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": 1
+      "precision": 0.9,
+      "when_labelled": {
+        "true_positive": 9,
+        "false_positive": 3,
+        "debatable": 0,
+        "precision": 0.75
+      }
     },
     {
       "rule": "dependency.version-drift",
@@ -191,7 +442,13 @@
         "flagged": 0,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 3,
+        "false_positive": 7,
+        "debatable": 0,
+        "precision": 0.3
+      }
     },
     {
       "rule": "devex.no-ci",
@@ -207,12 +464,18 @@
         "flagged": 0,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 1,
+        "false_positive": 0,
+        "debatable": 0,
+        "precision": 1
+      }
     },
     {
       "rule": "docs.missing-security-policy",
       "true_positive": {
-        "flagged": 1,
+        "flagged": 3,
         "missed": 0
       },
       "false_positive": {
@@ -220,58 +483,170 @@
         "missed": 1
       },
       "debatable": {
-        "flagged": 0,
+        "flagged": 1,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 3,
+        "false_positive": 1,
+        "debatable": 1,
+        "precision": 0.75
+      }
     },
     {
       "rule": "docs.undocumented-env-vars",
       "true_positive": {
-        "flagged": 1,
+        "flagged": 6,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 5,
         "missed": 0
       },
       "debatable": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": 1
+      "precision": 0.5454545454545454,
+      "when_labelled": {
+        "true_positive": 6,
+        "false_positive": 5,
+        "debatable": 0,
+        "precision": 0.5454545454545454
+      }
     },
     {
       "rule": "performance.sequential-await-in-loop",
       "true_positive": {
-        "flagged": 5,
+        "flagged": 6,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 2,
+        "flagged": 4,
         "missed": 3
       },
       "debatable": {
-        "flagged": 1,
+        "flagged": 2,
         "missed": 0
       },
-      "precision": 0.7142857142857143
+      "precision": 0.6,
+      "when_labelled": {
+        "true_positive": 6,
+        "false_positive": 7,
+        "debatable": 2,
+        "precision": 0.46153846153846156
+      }
     },
     {
-      "rule": "reliability.http-call-without-timeout",
+      "rule": "reliability.defect-prone-file",
       "true_positive": {
-        "flagged": 1,
+        "flagged": 4,
         "missed": 0
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 1
+        "missed": 0
       },
       "debatable": {
         "flagged": 3,
         "missed": 0
       },
-      "precision": 1
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 4,
+        "false_positive": 0,
+        "debatable": 3,
+        "precision": 1
+      }
+    },
+    {
+      "rule": "reliability.http-call-without-timeout",
+      "true_positive": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 2,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 9,
+        "missed": 0
+      },
+      "precision": 0.6,
+      "when_labelled": {
+        "true_positive": 3,
+        "false_positive": 3,
+        "debatable": 9,
+        "precision": 0.5
+      }
+    },
+    {
+      "rule": "reliability.swallowed-error",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "precision": 0,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 2,
+        "debatable": 2,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "security.container-runs-as-root",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 1,
+        "false_positive": 0,
+        "debatable": 1,
+        "precision": 1
+      }
+    },
+    {
+      "rule": "security.html-injection",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 3,
+        "missed": 0
+      },
+      "precision": 0,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 3,
+        "precision": 0
+      }
     },
     {
       "rule": "security.privileged-query-from-request",
@@ -287,26 +662,16 @@
         "flagged": 0,
         "missed": 0
       },
-      "precision": null
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 4,
+        "debatable": 0,
+        "precision": 0
+      }
     },
     {
       "rule": "security.unpinned-ci-actions",
-      "true_positive": {
-        "flagged": 1,
-        "missed": 0
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "debatable": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "precision": 1
-    },
-    {
-      "rule": "ux.click-handler-not-keyboard-accessible",
       "true_positive": {
         "flagged": 8,
         "missed": 0
@@ -316,10 +681,38 @@
         "missed": 0
       },
       "debatable": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 8,
+        "false_positive": 0,
+        "debatable": 5,
+        "precision": 1
+      }
+    },
+    {
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "true_positive": {
+        "flagged": 9,
+        "missed": 0
+      },
+      "false_positive": {
         "flagged": 0,
         "missed": 0
       },
-      "precision": 1
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1,
+      "when_labelled": {
+        "true_positive": 9,
+        "false_positive": 0,
+        "debatable": 0,
+        "precision": 1
+      }
     }
   ],
   "false_negatives": {
