@@ -5,7 +5,7 @@
 **What to fix first, with the evidence, and proof that the fix landed.** For
 TypeScript, JavaScript and Python teams, sharpest for teams shipping features
 that call language models and teams that work with coding agents. Apache-2.0,
-self-hosted, nothing held back for a paid plan.
+self-hosted, nothing held back for a paid plan. A product of DATA C.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
 49 evidence-based rules and turns what it finds into a short, ranked list of

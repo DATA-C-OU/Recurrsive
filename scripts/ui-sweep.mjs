@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+/**
+ * Every page of the dashboard, signed in, at each width, in a real browser:
+ * what a person sees and what an assistive technology reads.
+ *
+ *   SWEEP_URL=https://app.example.com SWEEP_USER=… SWEEP_PASSWORD=… node scripts/ui-sweep.mjs
+ *
+ * For each page and width it records the page's title and main heading, the
+ * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways,
+ * console errors, requests the page made that failed, and a screenshot; and
+ * it reports two pages that share a title (a tab, the history and a screen
+ * reader tell pages apart by it). The pages a person sees before signing in
+ * come first (sign-in, an invitation that is no longer valid); then
+ * workspace pages are visited for every role the account may see; project
+ * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
+ * with the first opportunity, finding and system-map entity each lists links to.
+ *
+ * A public site (the website) is swept the same way without an account:
+ * SWEEP_PAGES lists its paths (comma-separated) and nothing is signed in to.
+ *
+ * SWEEP_VIEWS: widths, default "1440,390". SWEEP_OUT: where the report and
+ * screenshots go (default a temporary directory). SWEEP_EXECUTABLE: a browser
+ * to launch instead of Playwright's own. The account is signed out at the end;
+ * credentials are read from the environment and never printed.
+ *
+ * Exit code: 0 when no page has a violation, sideways scroll, console error or
+ * failed request; 1 otherwise; 2 when the sweep itself could not run.
+ */
+
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const AXE = require.resolve('axe-core/axe.min.js');
+
+const BASE = (process.env.SWEEP_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+const USER = process.env.SWEEP_USER;
+const PASSWORD = process.env.SWEEP_PASSWORD;
+const VIEWS = (process.env.SWEEP_VIEWS ?? '1440,390').split(',').map((w) => Number(w.trim())).filter((w) => w > 0);
+const ONLY = process.env.SWEEP_PROJECTS?.split(',').map((s) => s.trim()).filter(Boolean);
+const OUT = process.env.SWEEP_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-sweep-'));
+
+const PUBLIC = process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
+if (!PUBLIC && (!USER || !PASSWORD)) {
+  console.error('SWEEP_USER and SWEEP_PASSWORD name the account the sweep signs in as (or SWEEP_PAGES lists the pages of a public site).');
+  process.exit(2);
+}
+mkdirSync(join(OUT, 'shots'), { recursive: true });
+
+/** Before signing in. An invitation link that is not valid shows what a person with an expired one sees. */
+const SIGNED_OUT = ['/login', '/invite/not-a-valid-invitation'];
+/** A failed request a page makes on purpose, and handles: the invitation it is shown is not valid. */
+const EXPECTED = [/^4\d\d (GET|POST) \/api\/(auth\/|v1\/)?invites?\/not-a-valid-invitation/];
+const WORKSPACE = ['/', '/projects', '/rules', '/settings', '/account', '/users', '/audit', '/notifications', '/webhooks', '/scheduling', '/sso', '/batch'];
+const PROJECT = ['', '/opportunities', '/findings', '/health', '/history', '/production', '/reports', '/settings', '/system-map'];
+/** The detail pages a project's lists link to: the first of each is visited. */
+const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map', /\/system-map\/[^/?#]+$/]];
+
+const shotName = (path, width) => `${(path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'home').slice(0, 80)}-${width}.png`;
+
+async function signIn(page) {
+  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
+  await page.fill('#login-username', USER);
+  await page.fill('#login-password', PASSWORD);
+  await page.click('button[type=submit]');
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 });
+}
+
+/** Links on the current page whose path matches, in the order they appear. */
+async function linksMatching(page, pattern) {
+  const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => new URL(a.getAttribute('href'), location.href).pathname));
+  return [...new Set(hrefs.filter((h) => pattern.test(h)))];
+}
+
+/** What one page says and how it behaves at one width. */
+async function visit(page, path, width, errors, failed) {
+  errors.length = 0;
+  failed.length = 0;
+  const response = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 60_000 });
+  // Pages that load in steps settle on their content, not on the first paint
+  await page.waitForTimeout(400);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const title = await page.title();
+  const h1 = (await page.locator('h1').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  await page.addScriptTag({ path: AXE });
+  const axe = await page.evaluate(async () => {
+    // eslint-disable-next-line no-undef
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
+    return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
+  });
+  const shot = shotName(path, width);
+  await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: true });
+  return {
+    path, width, status: response?.status() ?? null, title, h1, overflow, axe,
+    // A console error that only reports a refused request the page expects says nothing more than the request
+    consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
+    failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
+    screenshot: join('shots', shot),
+  };
+}
+
+const browser = await chromium.launch(process.env.SWEEP_EXECUTABLE ? { executablePath: process.env.SWEEP_EXECUTABLE, args: ['--no-sandbox'] } : {});
+const pages = [];
+let exit = 0;
+try {
+  for (const width of VIEWS) {
+    const context = await browser.newContext({ viewport: { width, height: width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const errors = [];
+    const failed = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
+    page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
+    page.on('requestfailed', (r) => failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${r.failure()?.errorText ?? ''}`));
+    if (PUBLIC) {
+      for (const path of PUBLIC) pages.push(await visit(page, path, width, errors, failed));
+      await context.close();
+      continue;
+    }
+    for (const path of SIGNED_OUT) pages.push(await visit(page, path, width, errors, failed));
+    await signIn(page);
+    for (const path of WORKSPACE) pages.push(await visit(page, path, width, errors, failed));
+    await page.goto(`${BASE}/projects`, { waitUntil: 'networkidle' });
+    const projects = (await linksMatching(page, /^\/projects\/[^/]+$/)).filter((p) => !ONLY || ONLY.includes(p.split('/')[2]));
+    for (const project of projects) {
+      for (const sub of PROJECT) pages.push(await visit(page, `${project}${sub}`, width, errors, failed));
+      for (const [list, pattern] of DETAILS) {
+        await page.goto(`${BASE}${project}${list}`, { waitUntil: 'networkidle' });
+        const [first] = await linksMatching(page, pattern);
+        if (first) pages.push(await visit(page, first, width, errors, failed));
+      }
+    }
+    // Leave no session behind: the dashboard's own sign-out revokes it on the server
+    await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
+    await context.close();
+  }
+} catch (err) {
+  console.error(`The sweep could not run: ${err instanceof Error ? err.message : String(err)}`);
+  exit = 2;
+} finally {
+  await browser.close();
+}
+
+// Two different pages with one title cannot be told apart in a tab, the history or a screen reader's list
+const byTitle = new Map();
+for (const p of pages) byTitle.set(`${p.width} ${p.title}`, [...(byTitle.get(`${p.width} ${p.title}`) ?? []), p.path]);
+for (const p of pages) {
+  const same = byTitle.get(`${p.width} ${p.title}`).filter((other) => other !== p.path);
+  p.sharesTitleWith = [...new Set(same)];
+}
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0);
+writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS, pages }, null, 1)}\n`);
+for (const p of problems) {
+  const said = [
+    ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
+    ...(p.overflow > 0 ? [`scrolls sideways by ${p.overflow}px`] : []),
+    ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),
+    ...p.consoleErrors.map((e) => `console: ${e}`),
+    ...p.failedRequests.map((r) => `request: ${r}`),
+  ];
+  console.log(`${p.path} @${p.width}\n  ${said.join('\n  ')}`);
+}
+console.log(`${pages.length} page views, ${problems.length} with a problem; report and screenshots in ${OUT}`);
+if (exit === 0 && problems.length > 0) exit = 1;
+process.exit(exit);

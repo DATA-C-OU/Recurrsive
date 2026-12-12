@@ -46,9 +46,10 @@ export function Code({ children, label }: { children: string; label?: string }) 
   );
 }
 
-export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label?: string }) {
   return (
-    <div style={{ overflowX: 'auto' }}>
+    // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds
+    <div role="region" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
         <thead>
           <tr>

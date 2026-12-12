@@ -1,9 +1,9 @@
 /**
  * @module LiveIndicator
  *
- * Says whether this tab hears the server's events, and what that means for
- * the person: "Live" pages update on their own; otherwise a reload shows
- * what changed elsewhere.
+ * Says when this tab stops hearing the server's events, and what that means
+ * for the person: a reload shows what changed elsewhere. While it hears them,
+ * which is the normal state, it takes no room and says nothing.
  */
 
 'use client';
@@ -30,7 +30,7 @@ const STATUS: Record<ConnectionStatus, { label: string; hint: string; tone: stri
     dot: 'bg-amber-300 motion-safe:animate-pulse',
   },
   disconnected: {
-    label: 'Offline',
+    label: 'Updates paused',
     hint: 'No connection for live updates. Reload a page to see what changed elsewhere.',
     tone: 'border-white/15 text-slate-300',
     dot: 'bg-slate-400',
@@ -38,6 +38,8 @@ const STATUS: Record<ConnectionStatus, { label: string; hint: string; tone: stri
 };
 
 export function LiveIndicator({ status }: { status: ConnectionStatus }) {
+  // Connected, and connecting at first load, is how it should be: nothing to say
+  if (status === 'connected' || status === 'connecting') return null;
   const { label, hint, tone, dot } = STATUS[status];
   return (
     <span role="status" title={hint} className={`inline-flex items-center gap-1.5 rounded-full border bg-black/20 px-2.5 py-1 text-[11px] font-medium ${tone}`}>

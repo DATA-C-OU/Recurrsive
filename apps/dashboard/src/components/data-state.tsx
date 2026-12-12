@@ -28,27 +28,50 @@ export function LoadingState({ label = 'Loading…', compact = false }: { label?
   );
 }
 
+/**
+ * What a failed request means to the person, by its status: whether trying
+ * again can help, and what to do instead when it cannot. The server's own
+ * message is kept under it; the status code is small print for whoever
+ * reports it.
+ */
+export function failureOf(error: unknown): { title: string; hint?: string; retry: boolean; signIn?: boolean } {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status === 401) return { title: 'Your session has ended', hint: 'Sign in again to continue.', retry: false, signIn: true };
+  if (status === 403) return { title: 'You do not have access to this', hint: 'Your role does not allow it. An admin of this workspace can change that.', retry: false };
+  if (status === 404) return { title: 'This no longer exists', hint: 'It may have been removed, or the address is out of date.', retry: false };
+  if (status === 429) return { title: 'Too many requests just now', hint: 'Wait a moment, then try again.', retry: true };
+  if (status >= 400 && status < 500) return { title: 'The server did not accept this', retry: false };
+  return { title: 'Could not load this data', hint: status === 0 ? 'The server could not be reached.' : undefined, retry: true };
+}
+
 export function ErrorState({
   error,
   onRetry,
-  title = 'Could not load this data',
+  title,
 }: {
   error: unknown;
   onRetry?: () => void;
   title?: string;
 }) {
-  const status = error instanceof ApiError && error.status > 0 ? ` (HTTP ${error.status})` : '';
+  const failure = failureOf(error);
+  const status = error instanceof ApiError && error.status > 0 ? error.status : undefined;
   return (
     <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/[0.08] px-4 py-3">
       <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-red-200">
-          {title}
-          {status}
+        <p className="text-sm font-semibold text-red-200">{title && failure.retry ? title : failure.title}</p>
+        {failure.hint && <p className="mt-0.5 text-sm text-red-200/90">{failure.hint}</p>}
+        <p className="mt-0.5 break-words text-sm text-red-200/80">
+          {errorMessage(error)}
+          {status !== undefined && <span className="ml-1.5 text-xs text-red-200/70">(HTTP {status})</span>}
         </p>
-        <p className="mt-0.5 break-words text-sm text-red-200/90">{errorMessage(error)}</p>
+        {failure.signIn && (
+          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-red-100 underline">
+            Sign in
+          </Link>
+        )}
       </div>
-      {onRetry && (
+      {onRetry && failure.retry && (
         <button
           type="button"
           onClick={onRetry}

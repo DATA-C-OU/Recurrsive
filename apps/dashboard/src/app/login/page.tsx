@@ -88,7 +88,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard subtitle="Engineering intelligence for your codebase">
+    <AuthCard title="Sign in" subtitle="Engineering intelligence for your codebase">
       <h2 className="mb-6 text-lg font-semibold text-text-primary">Sign in</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField

@@ -1,6 +1,7 @@
 # Recurrsive: strategy
 
-Decided on 2026-12-07 (the owner delegated positioning, the open-source boundary
+Recurrsive is a product of DATA C (the owner, 2026-12-12), as WeRhythm and
+Caime are. Decided on 2026-12-07 (the owner delegated positioning, the open-source boundary
 and pricing). Every statement about the product below is true today; what is
 not built yet says so and what it needs, and what has not been shown yet says
 that too ("What the value rests on"). What exists: `README.md`; the record

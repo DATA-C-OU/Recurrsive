@@ -3,6 +3,7 @@
   "version": "0.5.7",
   "description": "Recurrsive CLI: analyse a repository, rank what to fix, and check that it got fixed",
   "license": "Apache-2.0",
+  "author": "DATA C",
   "repository": {
     "type": "git",
     "url": "https://github.com/DATA-C-OU/Recurrsive.git",

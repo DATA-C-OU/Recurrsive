@@ -7,8 +7,13 @@
  */
 
 import { createContext, useContext, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Lock } from 'lucide-react';
 import clsx from 'clsx';
 import Header from './header';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole, requiredRole } from '@/lib/navigation';
 
 /**
  * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
@@ -34,6 +39,31 @@ export function Page({
   className?: string;
 }) {
   const embedded = useContext(EmbeddedContext);
+  const pathname = usePathname();
+  const { user } = useAuth();
+  // A page a role may not open says so, instead of loading and failing (a bookmark, a shared link)
+  const needed = requiredRole(pathname ?? '');
+  if (!embedded && user && needed && !hasRole(user.role, needed)) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        <Header title={title} subtitle={subtitle} />
+        <div className="flex-1 p-6">
+          <div className="glass-card mx-auto max-w-lg p-8 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-text-secondary">
+              <Lock className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <p className="text-base font-semibold text-text-primary">Only {needed === 'admin' ? 'an admin' : `an ${needed}`} can open this page</p>
+            <p className="mt-1.5 text-sm text-text-secondary">
+              You are signed in as {user.role === 'admin' ? 'an admin' : `a${user.role === 'analyst' ? 'n' : ''} ${user.role}`}. If you need it, ask an admin of this workspace.
+            </p>
+            <Link href="/" className={clsx(buttonClass('secondary'), 'mt-5')}>
+              Back to projects
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (embedded) {
     return (
       <div className={clsx('space-y-6', className)}>
@@ -99,7 +129,8 @@ const BUTTON_STYLES = {
 
 export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', size: 'sm' | 'md' = 'md'): string {
   return clsx(
-    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+    // Disabled looks disabled whatever its variant: a neutral fill, not a fainter primary that still reads as the action
+    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-text-muted',
     size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
     BUTTON_STYLES[variant],
   );

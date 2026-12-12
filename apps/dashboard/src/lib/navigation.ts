@@ -114,6 +114,16 @@ export function navFor(role: Role | undefined): NavSection[] {
   );
 }
 
+/** The role a workspace page asks for, by its address; undefined when every signed-in role may open it. */
+export function requiredRole(pathname: string): Role | undefined {
+  for (const section of WORKSPACE_NAV) {
+    for (const item of section.items) {
+      if (item.minRole && item.href !== '/' && isActive(item.href, pathname, item.also)) return item.minRole;
+    }
+  }
+  return undefined;
+}
+
 /** True when `href` is the active page for `pathname`. */
 /** Whether a nav item is the current page. A project's Overview (`/projects/<slug>`) matches itself only. */
 export function isActive(href: string, pathname: string, also: readonly string[] = []): boolean {

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Code, DocPage, Section } from '@/components/DocPage';
 
 export const metadata: Metadata = {
-  title: 'How it works: Recurrsive Docs',
+  title: 'How it works · Docs',
   description: 'The analysis pipeline: inventory, AST extraction, knowledge graph, rules with stated precision, ranked opportunities and outcome verification.',
 };
 

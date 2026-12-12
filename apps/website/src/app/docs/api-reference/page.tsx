@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 
 export const metadata: Metadata = {
-  title: 'API reference: Recurrsive Docs',
+  title: 'API reference · Docs',
   description: 'Authentication, roles, errors, the generated OpenAPI description, real-time events and signed webhooks.',
 };
 

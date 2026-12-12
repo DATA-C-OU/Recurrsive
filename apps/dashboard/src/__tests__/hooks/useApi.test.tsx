@@ -115,15 +115,35 @@ describe('DataView', () => {
     expect(await screen.findByText('Nothing yet')).toBeInTheDocument();
   });
 
-  it('renders the server message and a retry button on error, never the empty state', async () => {
-    const fn = vi.fn().mockRejectedValueOnce(new ApiError(403, 'Requires admin role', '/x')).mockResolvedValueOnce(['ok']);
+  it('renders the server message and a retry button on a failure retrying can cure, never the empty state', async () => {
+    const fn = vi.fn().mockRejectedValueOnce(new ApiError(502, 'The API server is not reachable.', '/x')).mockResolvedValueOnce(['ok']);
     render(<View fn={fn} />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Requires admin role');
-    expect(alert).toHaveTextContent('HTTP 403');
+    expect(alert).toHaveTextContent('The API server is not reachable.');
+    expect(alert).toHaveTextContent('HTTP 502');
     expect(screen.queryByText('Nothing yet')).not.toBeInTheDocument();
     act(() => screen.getByRole('button', { name: 'Retry' }).click());
     expect(await screen.findByText('ok')).toBeInTheDocument();
+  });
+
+  it('says what a refusal or a missing record means, and offers no retry that cannot help', async () => {
+    render(<View fn={() => Promise.reject(new ApiError(403, 'Requires admin role', '/x'))} />);
+    const refused = await screen.findByRole('alert');
+    expect(refused).toHaveTextContent('You do not have access to this');
+    expect(refused).toHaveTextContent('Requires admin role');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('says a record that is gone is gone', async () => {
+    render(<View fn={() => Promise.reject(new ApiError(404, 'Opportunity not found', '/x'))} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This no longer exists');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('sends a person whose session ended to sign in, not to retry', async () => {
+    render(<View fn={() => Promise.reject(new ApiError(401, 'Session expired', '/x'))} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
   });
 
   it('treats 404 NO_ANALYSIS as no analysis yet', async () => {

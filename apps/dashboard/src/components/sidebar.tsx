@@ -5,7 +5,8 @@ import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Zap, Menu, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Menu, X } from "lucide-react";
+import { LogoMark } from "./logo";
 import { useAuth } from "@/lib/auth-context";
 import { useLiveApi } from "@/hooks/useApi";
 import { getOpportunities } from "@/lib/api";
@@ -139,13 +140,11 @@ export default function Sidebar() {
         aria-label="Main navigation"
       >
         <div className="flex items-center gap-3 border-b border-border px-5 py-5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 to-pink-600">
-            <Zap className="h-[18px] w-[18px] text-white" aria-hidden="true" />
-          </div>
+          <LogoMark />
           {!collapsed && (
             <div className="overflow-hidden">
               <p className="gradient-text text-base font-bold leading-tight tracking-tight">Recurrsive</p>
-              <p className="text-[11px] leading-tight text-text-secondary">Engineering Intelligence</p>
+              <p className="text-[11px] leading-tight text-text-secondary">Engineering intelligence</p>
             </div>
           )}
         </div>

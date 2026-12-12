@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 
 export const metadata: Metadata = {
-  title: 'Deployment: Recurrsive Docs',
+  title: 'Deployment · Docs',
   description: 'Run the Recurrsive server, dashboard and website with Docker Compose or EasyPanel, securely.',
 };
 

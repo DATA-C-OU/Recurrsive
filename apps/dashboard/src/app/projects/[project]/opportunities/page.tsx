@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useQueryHref, useQueryState } from "@/lib/query-state";
 import clsx from "clsx";
 import { Search } from "lucide-react";
 import { Page } from "@/components/page";
@@ -18,12 +20,17 @@ const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: number }) {
   const searchParams = useSearchParams();
   const [overrides, setOverrides] = useState<Record<string, Opportunity>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
-  const [category, setCategory] = useState("");
-  const [severity, setSeverity] = useState("");
+  // What is shown is in the address: a link to this page opens it as it was, and Back returns to the one before
+  const queryHref = useQueryHref();
+  const router = useRouter();
+  // The one decided on stays open, even when it was only shown as the first of the list
+  const [pinned, setPinned] = useState<string | null>(null);
+  const selectedId = searchParams.get("selected") ?? pinned;
+  const [search, setSearch] = useQueryState("search");
+  const [category, setCategory] = useQueryState("category");
+  const [severity, setSeverity] = useQueryState("severity");
   // Open by default: validated, rejected and archived ones need no work, but stay one choice away
-  const [status, setStatus] = useState(() => searchParams.get("status") ?? "open");
+  const [status, setStatus] = useQueryState("status", "open");
 
   const all = useMemo(() => items.map((o) => overrides[o.id] ?? o), [items, overrides]);
   const categories = useMemo(() => [...new Set(all.map((o) => o.category))].sort(), [all]);
@@ -91,12 +98,12 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               const active = selected?.id === o.id;
               return (
                 <li key={o.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(o.id)}
+                  <Link
+                    href={queryHref({ selected: o.id })}
+                    scroll={false}
                     aria-current={active ? "true" : undefined}
                     className={clsx(
-                      "w-full rounded-xl border p-3.5 text-left transition-colors",
+                      "block w-full rounded-xl border p-3.5 text-left transition-colors",
                       active ? "border-accent-blue/50 bg-white/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
                     )}
                   >
@@ -123,7 +130,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                         <dd className="truncate">{impactLabel(o)}</dd>
                       </div>
                     </dl>
-                  </button>
+                  </Link>
                 </li>
               );
             })}
@@ -144,7 +151,8 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               opportunity={selected}
               onChanged={(updated) => {
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }));
-                setSelectedId(updated.id);
+                setPinned(updated.id);
+                router.replace(queryHref({ selected: updated.id }), { scroll: false });
               }}
             />
           </>
