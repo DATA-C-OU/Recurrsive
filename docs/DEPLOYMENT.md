@@ -51,6 +51,21 @@ Set them in the service environment:
 - a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/recurrsive.db`), or
   `DATABASE_URL` for PostgreSQL.
 
+## Deploying updates through EasyPanel
+
+The checked-in `easypanel.json` defines GitHub sources with `autoDeploy: false` for the server, dashboard and website. A push or merge to `main` therefore does not by itself deploy those services. Check the actual service settings in EasyPanel if they may have been changed since this template was applied.
+
+For each release:
+
+1. Open project `recurrsive` in EasyPanel, select the affected App service, and use **Deploy**. Do not use **Restart** as a substitute: Deploy builds or pulls the image and applies the saved configuration; Restart recreates the service from its current deployment.
+2. Inspect the deployment action output and the service logs. A failed build is not a successful release.
+3. Select only affected services. `scripts/deployed.mjs` is the source of truth for build inputs: changes under `packages/` affect the server; changes under `apps/website/` affect the website; dashboard changes are limited to its own build inputs and shared workspace files.
+4. After deployment, run the commit check below for all three public services. It reports when an earlier commit is still valid because none of that service's build inputs changed.
+
+For PR #128, deploy **server** and **website** from `main`; the dashboard's build inputs did not change. The expected merged main commit after the handoff update is `e0a7d76`. Do not mark the rule live until the commit check passes and a real production analysis confirms the expected rule is active.
+
+EasyPanel's current service lifecycle guidance: [App Service — Deploy, Restart and deployment output](https://easypanel.io/docs/services/app).
+
 ## Which commit is running
 
 Each of the three services says which commit it was built from: the server in
