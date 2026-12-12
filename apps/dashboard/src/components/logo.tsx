@@ -2,21 +2,14 @@
  * @module Logo
  *
  * The product's mark, one drawing for every place it appears (the sidebar,
- * the sign-in, setup and invitation pages).
+ * the sign-in, setup and invitation pages, the browser's tab): `app/icon.svg`,
+ * which the website serves too (a test holds the two files equal).
  */
 
-import { Zap } from 'lucide-react';
-import clsx from 'clsx';
+import Image from 'next/image';
 
 export function LogoMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
-  return (
-    <div
-      className={clsx(
-        'flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 to-pink-600',
-        size === 'lg' ? 'h-10 w-10' : 'h-9 w-9',
-      )}
-    >
-      <Zap className={size === 'lg' ? 'h-5 w-5 text-white' : 'h-[18px] w-[18px] text-white'} aria-hidden="true" />
-    </div>
-  );
+  const px = size === 'lg' ? 40 : 36;
+  // A drawing: nothing for the image optimizer to do
+  return <Image src="/icon.svg" alt="" width={px} height={px} unoptimized className="shrink-0" />;
 }

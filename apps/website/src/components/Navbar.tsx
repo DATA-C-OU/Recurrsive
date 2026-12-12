@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -99,20 +100,8 @@ export function Navbar() {
             letterSpacing: '-0.03em',
           }}
         >
-          <span
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              background: 'var(--gradient-brand)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.9rem',
-            }}
-          >
-            R
-          </span>
+          {/* The product's mark: app/icon.svg, the same drawing the dashboard shows */}
+          <Image src="/icon.svg" alt="" width={32} height={32} unoptimized />
           <span>Recurrsive</span>
         </Link>
 
