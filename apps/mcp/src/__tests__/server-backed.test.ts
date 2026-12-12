@@ -331,6 +331,42 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 
+  it('the server\'s opportunities: listed in rank order, read with their decision and issue, and decided as the key\'s owner', async () => {
+    const listed = await toolJson('list_server_opportunities', { status: 'open', limit: 5 });
+    const direct = await (await fetch(`${apiUrl}/api/v1/opportunities?status=open`, { headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };
+    expect(listed.total).toBe(direct.total);
+    expect(listed.opportunities.map((o: { id: string }) => o.id)).toEqual(direct.data.slice(0, 5).map((o) => o.id));
+    expect(listed.opportunities.map((o: { rank: number }) => o.rank)).toEqual(listed.opportunities.map((_: unknown, i: number) => i + 1));
+    expect(Object.keys(listed.opportunities[0]).sort()).toEqual(['category', 'first_place', 'id', 'places', 'rank', 'severity', 'status', 'title']);
+
+    // The fix the second analysis verified: closed, with no issue (the project is not tracked)
+    const verified = await toolJson('get_server_opportunity', { id: fixedId });
+    expect(verified).toMatchObject({ id: fixedId, status: 'validated', resolution: 'verified', issue: null });
+
+    const target = listed.opportunities[0];
+    const accepted = await toolJson('decide_opportunity', { id: target.id, status: 'accepted', reason: 'taken on by the agent' });
+    expect(accepted).toMatchObject({ id: target.id, status: 'accepted', decision_reason: 'taken on by the agent' });
+    // A rejection says whether the finding is wrong here; a move the server does not allow is its refusal
+    const unsaid = await callTool('decide_opportunity', { id: target.id, status: 'rejected' });
+    expect(unsaid.isError).toBe(true);
+    expect(unsaid.text).toContain('pass false_positive');
+    const refused = await callTool('decide_opportunity', { id: target.id, status: 'implemented' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/HTTP 409/);
+    expect(await callTool('decide_opportunity', { id: target.id, status: 'validated' })).toMatchObject({ isError: true });
+    const rejected = await toolJson('decide_opportunity', { id: target.id, status: 'rejected', false_positive: true, reason: 'generated code' });
+    expect(rejected).toMatchObject({ status: 'rejected', false_positive: true, decision_reason: 'generated code' });
+    // A viewer reads, and may not decide
+    await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewerToken }, async () => {
+      expect((await toolJson('get_server_opportunity', { id: target.id })).status).toBe('rejected');
+      const { text, isError } = await callTool('decide_opportunity', { id: target.id, status: 'proposed' });
+      expect(isError).toBe(true);
+      expect(text).toContain('HTTP 403');
+    });
+    // Back to where it was, for the tests after this one
+    await toolJson('decide_opportunity', { id: target.id, status: 'proposed' });
+  });
+
   it('compare_project_health ranks the projects with the average of the analyzed ones', async () => {
     const result = await toolJson('compare_project_health');
     expect(result).toMatchObject({ total: 1, analyzed: 1, average_health_of_analysed: health.overall });
