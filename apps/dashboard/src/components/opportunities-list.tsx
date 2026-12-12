@@ -27,7 +27,7 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
         <h3 id="top-opportunities-title" className="text-sm font-semibold text-text-primary">
           {title}
         </h3>
-        <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-blue-300 hover:underline">
+        <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-accent-purple hover:underline">
           All opportunities
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>
@@ -47,14 +47,14 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
             <li key={opp.id}>
               <Link
                 href={href(`/opportunities/${encodeURIComponent(opp.id)}`)}
-                className="block rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
+                className="block rounded-xl border border-border bg-card p-4 hover:bg-card-hover"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="line-clamp-2 text-sm font-medium leading-snug text-text-primary">{opp.title}</p>
                   <SeverityBadge severity={opp.severity} />
                 </div>
                 {blocking?.has(opp.id) && (
-                  <p className="mt-2 inline-flex rounded-full border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-200">
+                  <p className="mt-2 inline-flex rounded-full border border-state-danger/30 bg-state-danger/10 px-2 py-0.5 text-[11px] font-medium text-state-danger">
                     Fails the gate
                   </p>
                 )}
