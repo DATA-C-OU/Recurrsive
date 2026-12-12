@@ -52,6 +52,7 @@ describe('an opportunity\'s validation plan', () => {
   it('is the next analysis for a finding about the code, and what the rule says must change for one made from the history', () => {
     const [code] = buildOpportunities([finding(1), finding(2)], { project: 'sample', now: at });
     expect(code!.validation.steps[0]).toEqual({ description: 'Re-run the analysis; rule architecture.oversized-module reports 0 occurrences (currently 2).', type: 'automated_test' });
+    expect(code!.validation.verified_by).toBe('next_analysis');
     // A rule that reads the history says, for each finding, what in the history has to change: no one analysis after a fix shows it
     const fromHistory = (n: number): Finding => ({ ...finding(n), metadata: { ...finding(n).metadata, verification: `src/file-${n}.ts: its counted commits leave the window by 2027-07-0${n}.` } });
     const [history] = buildOpportunities([fromHistory(1), fromHistory(2)], { project: 'sample', now: at });
@@ -60,5 +61,6 @@ describe('an opportunity\'s validation plan', () => {
       { description: 'src/file-2.ts: its counted commits leave the window by 2027-07-02.', type: 'monitoring' },
     ]);
     expect(history!.validation.steps.some((s) => s.description.startsWith('Re-run the analysis'))).toBe(false);
+    expect(history!.validation.verified_by).toBe('history');
   });
 });
