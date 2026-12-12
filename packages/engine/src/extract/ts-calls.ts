@@ -13,7 +13,134 @@
 
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
-import type { CallFact, ImportFact, SymbolFact } from '@recurrsive/core';
+import type { CallFact, FactLocation, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+
+/** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
+const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
+
+/** Where the extractor stands when it meets a call: its scope's name and function, and the function the call graph counts its calls for. */
+export interface CallScope {
+  name: string;
+  graphNode: string;
+  node: ts.Node | undefined;
+  async: boolean;
+}
+
+/** What a file's calls are recorded into. */
+interface CallFacts {
+  calls: CallFact[];
+  performance: PerformanceFact[];
+  requestHooks: RequestHookFact[];
+  symbols: SymbolFact[];
+  imports: ImportFact[];
+}
+
+/**
+ * The call graph's part of a file's extraction: the calls each function
+ * makes, the functions routes and request hooks run, the names that hold what
+ * an import made, and the calls that hold the thread.
+ */
+export class CallRecorder {
+  /** Route and hook handlers written in place, by their node: each learns its qualified name when its function is entered. */
+  private readonly handlers = new Map<ts.Node, { handler?: string }>();
+  private readonly seen = new Set<string>();
+  /** Names that hold what an import made, by the import's binding. */
+  private readonly holders = new Map<string, Set<string>>();
+
+  constructor(
+    private readonly path: string,
+    private readonly out: CallFacts,
+    private readonly loc: (node: ts.Node) => FactLocation,
+    /** The module a name of the file is imported or loaded from. */
+    private readonly boundTo: (name: string) => string | undefined,
+  ) {}
+
+  /** The function that answers a route or a hook: written in place (named when it is entered), or the name the file calls it by. */
+  handler(entry: { handler?: string }, handler: ts.Node | undefined): void {
+    let h = handler;
+    // A handler wrapped by a helper (`asyncHandler(async (req, res) => …)`) is the function the helper is given
+    while (h && (ts.isParenthesizedExpression(h) || ts.isAsExpression(h) || ts.isCallExpression(h))) {
+      h = ts.isCallExpression(h) ? [...h.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a) || ts.isIdentifier(a)) : h.expression;
+    }
+    if (!h) return;
+    if (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) this.handlers.set(h, entry);
+    else if (ts.isIdentifier(h) || ts.isPropertyAccessExpression(h)) {
+      const ref = calleeRef(h);
+      if (ref) entry.handler = ref;
+    }
+  }
+
+  /**
+   * A function is entered under the qualified name `q`: the function the call
+   * graph counts its calls for. Its own when it has a name or answers a route,
+   * else the enclosing one's (a callback runs as part of, or after, what
+   * hands it over).
+   */
+  entered(node: ts.Node, q: string, named: boolean, enclosing: string): string {
+    const route = this.handlers.get(node);
+    if (route) route.handler = `${this.path}#${q}`;
+    return named || route ? q : enclosing;
+  }
+
+  /** A call or a `new`: the edges it makes, and whether it holds the thread. */
+  call(node: ts.CallExpression | ts.NewExpression, scope: CallScope): void {
+    this.edge(calleeRef(node.expression), ts.isNewExpression(node) ? 'new' : 'call', node, scope);
+    for (const passed of handedOver(node)) this.edge(passed.to, 'reference', passed.node, scope);
+    // At a module's top level, a call runs once, at load
+    if (!ts.isCallExpression(node) || scope.name === '<module>') return;
+    const api = blockingApi(node.expression, this.boundTo);
+    if (!api) return;
+    this.out.performance.push({
+      kind: 'blocking_call', detail: api, loc: this.loc(node), enclosingSymbol: scope.name, inAsync: scope.async, runsIn: scope.graphNode,
+      ...(runsOnce(node, scope.node) ? { once: true } : {}),
+    });
+  }
+
+  /** One edge per caller, callee and kind, where it is first written. Code at a module's top level runs once, at load, and is no caller. */
+  private edge(to: string | undefined, kind: CallFact['kind'], node: ts.Node, scope: CallScope): void {
+    const from = scope.graphNode;
+    if (to === undefined || from === '<module>') return;
+    const key = `${from}\0${to}\0${kind}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    this.out.calls.push({ from, to, kind, loc: this.loc(node) });
+  }
+
+  /** A declaration, a field, a parameter or an assignment: a holder, when what it keeps was made by, or is declared as, something imported. */
+  kept(node: ts.Node): void {
+    const kept = holdersOf(node);
+    if (!kept || this.boundTo(kept.from) === undefined) return;
+    const names = this.holders.get(kept.from) ?? new Set();
+    for (const name of kept.names) names.add(name);
+    this.holders.set(kept.from, names);
+  }
+
+  /**
+   * What a server runs on requests beside its routes, registered on `recv`:
+   * a not-found or error handler, a per-request hook, middleware (`use`, but
+   * not Fastify's, which registers plugins).
+   */
+  hook(call: ts.CallExpression, recv: string, method: string, framework: string): void {
+    const first = call.arguments[0] && ts.isStringLiteral(call.arguments[0]) ? call.arguments[0].text : undefined;
+    let hook: string | undefined;
+    if (method === 'setNotFoundHandler' || method === 'setErrorHandler') hook = `${recv}.${method}`;
+    else if (method === 'addHook' && first !== undefined && PER_REQUEST_HOOKS.has(first)) hook = `${recv}.addHook('${first}')`;
+    else if (method === 'use' && framework !== 'fastify') hook = `${recv}.use`;
+    if (!hook) return;
+    const fact: RequestHookFact = { hook, loc: this.loc(call) };
+    this.handler(fact, call.arguments[call.arguments.length - 1]);
+    if (fact.handler !== undefined || call.arguments.some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a))) this.out.requestHooks.push(fact);
+  }
+
+  /** The file is read: each import learns the names that hold what it made, and the calls are cut to those worth resolving. */
+  finish(): void {
+    for (const imp of this.out.imports) {
+      const held = Object.keys(imp.bindings ?? {}).filter((local) => this.holders.has(local));
+      if (held.length > 0) imp.holders = Object.fromEntries(held.map((local) => [local, [...this.holders.get(local)!].sort()]));
+    }
+    this.out.calls = callsWorthResolving(this.out.calls, this.out.symbols, this.out.imports);
+  }
+}
 
 /**
  * What a call or `new` names, as {@link CallFact.to} writes it: `name`,

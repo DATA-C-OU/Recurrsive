@@ -1,6 +1,7 @@
 /**
  * Loops that await: whether their iterations depend on one another, which
- * is what decides if awaiting them one at a time costs anything.
+ * is what decides if awaiting them one at a time costs anything. And loops
+ * that wait: whether one bounded by a count of tries says when it ran out.
  */
 
 import ts from 'typescript';
@@ -112,5 +113,68 @@ export function containsAwait(node: ts.Node): boolean {
     ts.forEachChild(n, v);
   };
   v(node);
+  return found;
+}
+
+/** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */
+export function countedBy(condition: ts.Expression): string | undefined {
+  let found: string | undefined;
+  const look = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.LessThanToken || n.operatorToken.kind === ts.SyntaxKind.LessThanEqualsToken) && ts.isIdentifier(n.left)) {
+      found = n.left.text;
+      return;
+    }
+    ts.forEachChild(n, look);
+  };
+  look(condition);
+  return found;
+}
+
+/** Up to `count` statements that follow `node` in its block. */
+export function statementsAfter(node: ts.Statement, count: number): ts.Statement[] {
+  const parent = node.parent;
+  if (!parent || !(ts.isBlock(parent) || ts.isSourceFile(parent) || ts.isModuleBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent))) return [];
+  const statements = parent.statements;
+  const i = statements.indexOf(node);
+  return i >= 0 ? statements.slice(i + 1, i + 1 + count) : [];
+}
+
+/**
+ * Whether a statement right after a wait says that it ran out: it throws;
+ * returns a status (a literal: `false`, `null`, `'lost'`) or what the loop's
+ * condition tested (`return told()` after `while (!told() && …)`), so the
+ * caller can tell; or checks (an assertion, a condition that throws or returns).
+ */
+export function saysItRanOut(statement: ts.Statement, tested: string): boolean {
+  if (ts.isThrowStatement(statement)) return true;
+  if (ts.isReturnStatement(statement)) {
+    const value = statement.expression;
+    if (!value) return false;
+    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value) || value.kind === ts.SyntaxKind.FalseKeyword || value.kind === ts.SyntaxKind.NullKeyword) return true;
+    return tested.includes(value.getText());
+  }
+  if (ts.isIfStatement(statement)) return /\b(throw|return)\b/.test(statement.thenStatement.getText());
+  if (ts.isExpressionStatement(statement)) return /^(await\s+)?(expect|assert|t\.(fail|ok|true|false)|fail)\b/.test(statement.expression.getText());
+  return false;
+}
+
+/** Whether a loop's body ends on a condition of its count (`if (attempt === max - 1) throw e`, `… || attempt === max) return result`): running out says so inside. */
+export function endsOnLastTry(body: ts.Statement, counter: string): boolean {
+  const mentions = new RegExp(`\\b${counter}\\b`);
+  let found = false;
+  const look = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isThrowStatement(n) || ts.isReturnStatement(n)) {
+      for (let p: ts.Node | undefined = n.parent; p && p !== body.parent; p = p.parent) {
+        if ((ts.isIfStatement(p) && mentions.test(p.expression.getText())) || (ts.isConditionalExpression(p) && mentions.test(p.condition.getText()))) {
+          found = true;
+          return;
+        }
+      }
+    }
+    ts.forEachChild(n, look);
+  };
+  look(body);
   return found;
 }

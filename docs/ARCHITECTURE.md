@@ -89,7 +89,8 @@ is `generated`, whatever its name.
   them: the names that hold what an import made or is declared as (`client:
   Anthropic`, `this.db = createClient()`), and the calls that hold the thread
   until they are done (a `Sync` API of the runtime or a package; the parse
-  and compile entry points of compilers and parsers), each with the function
+  and compile entry points of compilers and parsers), recorded by one
+  `CallRecorder` per file, each with the function
   it runs in and whether it runs once per process (`if (held) return held`,
   `x ??= …`, `if (!ready) { …; ready = true }`). The graph itself is built by the rules' index
   (`analyzers/src/rules/call-graph.ts`): each call resolved to the functions
@@ -103,7 +104,8 @@ is `generated`, whatever its name.
   of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
   files) 60% and 0.4 s. It says what is reached, never that something is not.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
-  another. `ts-syntax.ts`: the few readings of syntax these files share.
+  another, and whether a loop bounded by a count of tries says when it ran
+  out. `ts-syntax.ts`: the few readings of syntax these files share.
 - `named-paths.ts`: the files something names by their path other than by
   importing them, which is how a file is run or loaded when no import shows
   it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as

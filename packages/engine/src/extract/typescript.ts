@@ -33,9 +33,9 @@ import type {
   SymbolFact,
 } from '@recurrsive/core';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
-import { containsAwait, iterationsIndependent } from './ts-loops.js';
+import { containsAwait, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
-import { blockingApi, callsWorthResolving, calleeRef, handedOver, holdersOf, runsOnce } from './ts-calls.js';
+import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
@@ -118,9 +118,6 @@ const LLM_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
 const VERCEL_AI_FUNCS = new Set(['generateText', 'streamText', 'generateObject', 'streamObject']);
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
-/** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
-const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
-
 const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes|hono|v1|admin|publicRoutes|protectedRoutes|[a-z]+Router|[a-z]+Routes|[a-z]+App)$/i;
 const NEXT_ROUTE_FILE = /(^|\/)app\/(.+\/)?route\.[cm]?[jt]sx?$/;
 const NEXT_PAGES_API = /(^|\/)pages\/api\/(.+)\.[cm]?[jt]sx?$/;
@@ -829,46 +826,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The function a fact stands in, when it stands in one. */
   const enclosing = (): { enclosingSymbol?: string } => (scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {});
 
-  // ── Calls between functions ─────────────────────────────────────────────
-  /** Route and hook handlers written in place, by their node: each learns its qualified name when its function is entered. */
-  const routeHandlers = new Map<ts.Node, { handler?: string }>();
-  /** The function that answers a route or a hook: written in place (named when it is entered), or the name the file calls it by. */
-  const routeHandler = (endpoint: { handler?: string }, handler: ts.Node | undefined): void => {
-    let h = handler;
-    // A handler wrapped by a helper (`asyncHandler(async (req, res) => …)`) is the function the helper is given
-    while (h && (ts.isParenthesizedExpression(h) || ts.isAsExpression(h) || ts.isCallExpression(h))) {
-      h = ts.isCallExpression(h) ? [...h.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a) || ts.isIdentifier(a)) : h.expression;
-    }
-    if (!h) return;
-    if (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) routeHandlers.set(h, endpoint);
-    else if (ts.isIdentifier(h) || ts.isPropertyAccessExpression(h)) {
-      const ref = calleeRef(h);
-      if (ref) endpoint.handler = ref;
-    }
-  };
-  const callsSeen = new Set<string>();
-  /** One edge per caller, callee and kind, where it is first written. Code at a module's top level runs once, at load, and is no caller. */
-  const callEdge = (to: string | undefined, kind: CallFact['kind'], node: ts.Node): void => {
-    const from = scope().graphNode;
-    if (to === undefined || from === '<module>') return;
-    const key = `${from}\0${to}\0${kind}`;
-    if (callsSeen.has(key)) return;
-    callsSeen.add(key);
-    out.calls.push({ from, to, kind, loc: loc(node) });
-  };
-  /** Names that hold what an import made, by the import's binding: a call on one is a call on what the module makes. */
-  const holders = new Map<string, Set<string>>();
-  const holder = (node: ts.Node): void => {
-    const kept = holdersOf(node);
-    if (!kept || !(importedFrom.has(kept.from) || loadedFrom.has(kept.from))) return;
-    const names = holders.get(kept.from) ?? new Set();
-    for (const name of kept.names) names.add(name);
-    holders.set(kept.from, names);
-  };
-  const callEdges = (node: ts.CallExpression | ts.NewExpression): void => {
-    callEdge(calleeRef(node.expression), ts.isNewExpression(node) ? 'new' : 'call', node);
-    for (const passed of handedOver(node)) callEdge(passed.to, 'reference', passed.node);
-  };
+  // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
+  const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
 
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
@@ -927,9 +886,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       }
     }
     // The call graph counts a function written in place as part of what encloses it, unless it answers a route
-    const route = routeHandlers.get(node);
-    if (route) route.handler = `${path}#${q}`;
-    const graphNode = name || route ? q : scope().graphNode;
+    const graphNode = calls.entered(node, q, Boolean(name), scope().graphNode);
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
     scopes.push({ name: q, graphNode, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
@@ -1037,7 +994,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       hasValidation: routeValidates(options, middlewareNames, handlerNode),
       readsBody: readsBody(handlerNode, sf),
     };
-    routeHandler(endpoint, handlerNode);
+    calls.handler(endpoint, handlerNode);
     out.endpoints.push(endpoint);
   };
 
@@ -1056,7 +1013,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), sf),
       };
-      routeHandler(endpoint, p.get('handler'));
+      calls.handler(endpoint, p.get('handler'));
       out.endpoints.push(endpoint);
     }
   };
@@ -1132,31 +1089,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
   };
 
-  // Calls that hold the thread until they are done, in any function (at a module's top level they run once, at load)
-  const blockingCall = ({ call }: CallSite): void => {
-    if (scope().name === '<module>') return;
-    const api = blockingApi(call.expression, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
-    if (!api) return;
-    out.performance.push({
-      kind: 'blocking_call', detail: api, loc: loc(call), ...enclosing(), inAsync: scope().async, runsIn: scope().graphNode,
-      ...(runsOnce(call, scope().node) ? { once: true } : {}),
-    });
-  };
-
-  // What a server runs on requests beside its routes: a not-found or error handler, a per-request hook, middleware
+  // What a server runs on requests beside its routes
   const requestHook = ({ call, callee, last }: CallSite): void => {
-    if (!ts.isPropertyAccessExpression(callee) || !last || fw === 'unknown' || fw === 'nestjs') return;
-    const recv = rootIdentifier(callee);
-    if (!recv || !ROUTER_RECEIVER.test(recv)) return;
-    const first = stringValue(call.arguments[0]);
-    let hook: string | undefined;
-    if (last === 'setNotFoundHandler' || last === 'setErrorHandler') hook = `${recv}.${last}`;
-    else if (last === 'addHook' && first !== undefined && PER_REQUEST_HOOKS.has(first)) hook = `${recv}.addHook('${first}')`;
-    else if (last === 'use' && fw !== 'fastify') hook = `${recv}.use`;
-    if (!hook) return;
-    const fact: RequestHookFact = { hook, loc: loc(call) };
-    routeHandler(fact, call.arguments[call.arguments.length - 1]);
-    if (fact.handler !== undefined || call.arguments.some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a))) out.requestHooks.push(fact);
+    const recv = ts.isPropertyAccessExpression(callee) ? rootIdentifier(callee) : undefined;
+    if (recv && last && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv)) calls.hook(call, recv, last, fw);
   };
 
   // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
@@ -1195,9 +1131,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     outboundRequest(site);
     modelCall(site);
     dangerousCall(site);
-    blockingCall(site);
     requestHook(site);
-    callEdges(node);
+    calls.call(node, scope());
     emptyCatchHandler(site);
     denoEnvRead(site);
   };
@@ -1410,12 +1345,12 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (ts.isCallExpression(node)) call(node);
     if (ts.isNewExpression(node)) {
       construction(node);
-      callEdges(node);
+      calls.call(node, scope());
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
     unsafeWrite(node);
     if (ts.isVariableDeclaration(node) && node.initializer) declared(node, node.initializer);
-    if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) holder(node);
+    if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) calls.kept(node);
     if (ts.isBinaryExpression(node)) assigned(node);
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
@@ -1481,11 +1416,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // NestJS: @Controller('x') + @Get('y')
   if (fw === 'nestjs') extractNest(sf, path, loc, out);
 
-  for (const imp of out.imports) {
-    const held = Object.keys(imp.bindings ?? {}).filter((local) => holders.has(local));
-    if (held.length > 0) imp.holders = Object.fromEntries(held.map((local) => [local, [...holders.get(local)!].sort()]));
-  }
-  out.calls = callsWorthResolving(out.calls, out.symbols, out.imports);
+  calls.finish();
   out.secrets.push(...scanSecrets(path, content));
   out.exports.push(...exportsOf(sf, path));
   out.envVars.push(...environmentDefinitions(sf, path));
@@ -1525,67 +1456,4 @@ function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactL
       }
     }
   }
-}
-
-/** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */
-function countedBy(condition: ts.Expression): string | undefined {
-  let found: string | undefined;
-  const look = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.LessThanToken || n.operatorToken.kind === ts.SyntaxKind.LessThanEqualsToken) && ts.isIdentifier(n.left)) {
-      found = n.left.text;
-      return;
-    }
-    ts.forEachChild(n, look);
-  };
-  look(condition);
-  return found;
-}
-
-/** Up to `count` statements that follow `node` in its block. */
-function statementsAfter(node: ts.Statement, count: number): ts.Statement[] {
-  const parent = node.parent;
-  if (!parent || !(ts.isBlock(parent) || ts.isSourceFile(parent) || ts.isModuleBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent))) return [];
-  const statements = parent.statements;
-  const i = statements.indexOf(node);
-  return i >= 0 ? statements.slice(i + 1, i + 1 + count) : [];
-}
-
-/**
- * Whether a statement right after a wait says that it ran out: it throws;
- * returns a status (a literal: `false`, `null`, `'lost'`) or what the loop's
- * condition tested (`return told()` after `while (!told() && …)`), so the
- * caller can tell; or checks (an assertion, a condition that throws or returns).
- */
-function saysItRanOut(statement: ts.Statement, tested: string): boolean {
-  if (ts.isThrowStatement(statement)) return true;
-  if (ts.isReturnStatement(statement)) {
-    const value = statement.expression;
-    if (!value) return false;
-    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value) || value.kind === ts.SyntaxKind.FalseKeyword || value.kind === ts.SyntaxKind.NullKeyword) return true;
-    return tested.includes(value.getText());
-  }
-  if (ts.isIfStatement(statement)) return /\b(throw|return)\b/.test(statement.thenStatement.getText());
-  if (ts.isExpressionStatement(statement)) return /^(await\s+)?(expect|assert|t\.(fail|ok|true|false)|fail)\b/.test(statement.expression.getText());
-  return false;
-}
-
-/** Whether a loop's body ends on a condition of its count (`if (attempt === max - 1) throw e`, `… || attempt === max) return result`): running out says so inside. */
-function endsOnLastTry(body: ts.Statement, counter: string): boolean {
-  const mentions = new RegExp(`\\b${counter}\\b`);
-  let found = false;
-  const look = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isThrowStatement(n) || ts.isReturnStatement(n)) {
-      for (let p: ts.Node | undefined = n.parent; p && p !== body.parent; p = p.parent) {
-        if ((ts.isIfStatement(p) && mentions.test(p.expression.getText())) || (ts.isConditionalExpression(p) && mentions.test(p.condition.getText()))) {
-          found = true;
-          return;
-        }
-      }
-    }
-    ts.forEachChild(n, look);
-  };
-  look(body);
-  return found;
 }
