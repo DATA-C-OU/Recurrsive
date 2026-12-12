@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s | Recurrsive',
   },
   description:
-    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. A later analysis shows whether the rule still detects the pattern.',
+    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.',
   keywords: [
     'engineering intelligence',
     'software analysis',
