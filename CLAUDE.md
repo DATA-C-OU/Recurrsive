@@ -50,10 +50,12 @@ an existing mechanism is a sign the mechanism is the thing to fix. A guard
 ## Working with others
 
 Recurrsive is built by a lead, the Master, and collaborators (today one,
-Codio). A Claude session on this repository is the Master: it reviews every
-change, merges, deploys and verifies. AGENTS.md says how work is claimed, how
-a contribution is reviewed and how it lands. Before starting anything: fetch,
-and look at the branches that are not yet in `main`.
+Codio). The owner designates the Master: one lead agent/session, independent of model,
+vendor or coding environment. The Master reviews every change, merges,
+deploys and verifies. The role transfers only by explicit hand-off. AGENTS.md
+says how work is claimed, how a contribution is reviewed and how it lands.
+Before starting anything: fetch, and look at the branches that are not yet in
+`main`.
 
 ## Recurrsive improves Recurrsive
 
