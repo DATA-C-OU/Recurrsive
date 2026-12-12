@@ -73,7 +73,9 @@ describe('shared Recurrsive brand system', () => {
     }
   });
 
-  it('uses one identical app mark on the website and dashboard', () => {
-    expect(read('apps/dashboard/src/app/icon.svg')).toBe(read('apps/website/src/app/icon.svg'));
+  it('uses the canonical mark on the website and dashboard', () => {
+    const canonical = read('packages/brand/mark.svg');
+    expect(read('apps/dashboard/src/app/icon.svg')).toBe(canonical);
+    expect(read('apps/website/src/app/icon.svg')).toBe(canonical);
   });
 });
