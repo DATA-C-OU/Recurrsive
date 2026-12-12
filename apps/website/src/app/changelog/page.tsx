@@ -22,7 +22,7 @@ const releases = [
     date: 'November–December 2026',
     title: 'Rebuilt on evidence',
     icon: Shield,
-    color: 'var(--green)',
+    color: 'var(--rc-brand)',
     latest: false,
     changes: [
       'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
@@ -63,11 +63,6 @@ export default function ChangelogPage() {
         className="section"
         style={{ position: 'relative', overflow: 'hidden', textAlign: 'center' }}
       >
-        <div
-          className="glow-orb glow-purple"
-          style={{ width: 500, height: 500, top: -150, left: '50%', transform: 'translateX(-50%)', position: 'absolute' }}
-        />
-
         <div className="container" style={{ position: 'relative', zIndex: 1 }}>
           <span className="badge badge-accent animate-fade-in">
             <History size={14} /> Releases
@@ -108,7 +103,7 @@ export default function ChangelogPage() {
                 bottom: 0,
                 width: 2,
                 background:
-                  'linear-gradient(to bottom, var(--purple), var(--blue), var(--cyan), var(--green), var(--amber), var(--red), transparent)',
+                  'var(--rc-border-strong)',
                 borderRadius: 1,
               }}
             />
@@ -131,7 +126,6 @@ export default function ChangelogPage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         zIndex: 1,
-                        boxShadow: `0 0 20px ${release.color}30`,
                       }}
                     >
                       <Icon size={18} style={{ color: release.color }} />
