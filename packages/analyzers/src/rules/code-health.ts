@@ -457,6 +457,15 @@ export const architectureRules: Rule[] = [
     rationale: 'Code nothing uses is still read, tested, updated and kept working through every refactoring, and it tells the next reader that something depends on it. It is what changes made in a hurry leave behind, a coding agent\'s among them.',
     fix: 'Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    notAssessed: (facts, ix) => {
+      const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
+      const files = facts.files
+        .filter((f) => ix.isProduct(f.path) && /\.[cm]?[jt]sx?$/.test(f.path) && !/\.d\.[cm]?ts$/.test(f.path) && use.undecided(f.path))
+        .map((f) => f.path).sort();
+      return files.length > 0
+        ? { files, reason: 'nothing in their package is known to start (no entry a manifest exposes or runs, no file a script, container or CI command names, none a framework loads), so whether they are used is not known' }
+        : undefined;
+    },
     check: (facts, ix) => {
       const use = new ExportUse(facts, (file) => ix.role(file) === 'test');
       const tested = (tests: ReadonlySet<string>): string => (tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : '');

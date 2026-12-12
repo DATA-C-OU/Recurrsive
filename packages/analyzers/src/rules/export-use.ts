@@ -239,6 +239,17 @@ export class ExportUse {
       && this.rooted.has(this.packageDirOf.get(file) ?? '');
   }
 
+  /**
+   * Whether the rule cannot say whether the module is reached: nothing imports,
+   * exposes, names or loads it, and nothing in its package is known to start,
+   * so how its files are used is not known (where something is known to start,
+   * such a module is unreached).
+   */
+  undecided(file: string): boolean {
+    return !this.importedByProduct.has(file) && !this.entries.has(file) && !this.named.has(file) && !this.usedFromOutside(file)
+      && !this.rooted.has(this.packageDirOf.get(file) ?? '');
+  }
+
   /** The test files that import the module. */
   testsOf(file: string): Set<string> {
     return this.importedByTests.get(file) ?? new Set();

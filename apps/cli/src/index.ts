@@ -15,6 +15,7 @@
  * - `search` — Search the knowledge graph
  * - `snapshot` — Export and import knowledge graph snapshots
  * - `gate` — Whether the project passes its gate (exit code 2 when it does not)
+ * - `change` — What the working tree's change does against its base (exit code 2 when it does not pass)
  * - `webhooks` — Manage webhook integrations
  * - `notifications` — Manage notification channels
  * - `batch` — Run batch analysis on multiple projects
@@ -44,6 +45,7 @@ import {
   registerSearchCommand,
   registerSnapshotCommand,
   registerGateCommand,
+  registerChangeCommand,
   registerWebhooksCommand,
 } from './commands/index.js';
 import { registerNotificationsCommand } from './commands/notifications.js';
@@ -93,6 +95,7 @@ export function createProgram(): Command {
   registerSearchCommand(program);
   registerSnapshotCommand(program);
   registerGateCommand(program);
+  registerChangeCommand(program);
   registerWebhooksCommand(program);
   registerNotificationsCommand(program);
   registerBatchCommand(program);

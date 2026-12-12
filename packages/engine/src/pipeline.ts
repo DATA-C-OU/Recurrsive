@@ -25,7 +25,7 @@ import type {
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { asksForVulnerabilities, gateRulesOf } from './project-config.js';
@@ -251,13 +251,19 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     const partial = partialEvidence(rule, facts);
     return partial ? [{ ruleId: rule.id, needId: partial.needId, reason: partial.reason }] : [];
   });
+  // Ran, and could not judge some files: a finding that leaves them was not fixed
+  const ix = new FactIndex(facts);
+  const notAssessed = rulesChecked.flatMap((rule) => {
+    const unjudged = rule.notAssessed?.(facts, ix);
+    return unjudged && unjudged.files.length > 0 ? [{ ruleId: rule.id, files: unjudged.files, reason: unjudged.reason }] : [];
+  });
   return {
     facts, entities, relationships, findings, opportunities,
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
     coverage: coverageOf({
-      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial,
+      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
     }),
@@ -279,6 +285,7 @@ export function reconcileScopeOf(run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis'
     scope: {
       rulesRun: new Set(run.rulesRun),
       partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
+      notAssessed: new Map((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, new Set(n.files)])),
       ruleBasis: run.ruleBasis,
       suppressed: { ...(suppressedBefore ? { before: suppressedBefore } : {}), after: suppressedByRule },
     },

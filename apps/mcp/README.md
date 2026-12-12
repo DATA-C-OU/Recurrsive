@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 29 tools, 11 resources and 11 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 30 tools, 11 resources and 11 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -99,6 +99,7 @@ Local (run `analyze_project` first):
 | `explain_entity` | LLM explanation grounded in the entity's graph context |
 | `get_health_score` | Health score and per-dimension maturity of the local run |
 | `check_gate` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
+| `check_change` | What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the gate), fixes and suppresses, with a pass or fail verdict, as `recurrsive change` says it. For an agent between two edits; the base's analysis is kept for the session |
 | `export_snapshot` / `import_snapshot` | Export the graph as JSON; import a snapshot (validated against the schema) |
 
 Server-backed (role needed on the server):

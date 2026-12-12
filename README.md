@@ -147,6 +147,7 @@ pnpm install && pnpm build
 node apps/cli/dist/bin.js analyze /path/to/repo            # writes .recurrsive/ in the repo
 node apps/cli/dist/bin.js analyze . --format sarif --gate   # for CI and code scanning: exit code 2 when the gate fails
 node apps/cli/dist/bin.js gate                             # the verdict for the latest analysis, with the decisions recorded since
+node apps/cli/dist/bin.js change                           # what the working tree's change does against its base: exit code 2 when it does not pass
 node apps/cli/dist/bin.js opportunities                    # review and decide
 RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
 node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
@@ -225,7 +226,9 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 - uses: actions/checkout@v4
   with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: DATA-C-OU/Recurrsive@<commit or tag>
-  with: { gate: true }           # optional: fail the job when the repository's gate fails
+  with:
+    gate: true                   # optional: fail the job when the gate fails
+    base: ${{ github.event.pull_request.base.sha }}   # on a pull request: judge what the change does
                                  # vulnerabilities: true also asks osv.dev about what the lockfiles install
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
@@ -235,6 +238,24 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 With the default checkout (one commit) the analysis still runs; the rules that
 read history (hotspots, change coupling, files that keep needing fixes, code
 only one person changes) have nothing to read and say nothing.
+
+### What a change does
+
+`recurrsive change` (MCP: `check_change`; the Action: `base`) judges a change
+before it lands. The base (by default, where HEAD leaves the default branch)
+and the working tree are analyzed by the same rules, and the change is said as
+the findings it introduces, fixes and suppresses, each introduced one judged
+by the gate: exit code 2 when the change introduces a finding the gate fails
+on, so a team with older findings can gate pull requests on what each one
+adds. Findings are matched by rule and key, not line, so code that moved is
+not new. A suppression written in the change is a decision, not a fix; a
+finding that leaves files its rule could not judge (a module in a package
+where nothing is known to start) is said apart and counted neither way; the
+rules that read the git history are not judged on a change. The base's
+analysis is kept in `.recurrsive/commits/` by commit and rules, so asking
+again after an edit, as a coding agent does between two edits, analyzes only
+the working tree. On a pull request the Action writes the report to the job's
+summary.
 
 ### Server and dashboard
 

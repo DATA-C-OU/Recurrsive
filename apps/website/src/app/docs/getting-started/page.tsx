@@ -17,8 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }                    # the base and the history the analysis reads
       - uses: DATA-C-OU/Recurrsive@<commit or tag>   # builds the CLI, analyses, writes recurrsive.sarif
-        with: { gate: true }                        # optional: fail the job when the repository's gate fails
+        with:
+          gate: true                                # optional: fail the job when the gate fails
+          base: \${{ github.event.pull_request.base.sha }}   # judge what the change does
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with: { sarif_file: recurrsive.sarif }`;
@@ -92,6 +95,13 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           decision (<code>recurrsive opportunities --reject &lt;id&gt; --reason …</code>, or a <code>recurrsive-ignore</code> comment
           with its reason). <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
           the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate</code>) give the same one.
+        </p>
+        <p>
+          With <code>base</code>, the job judges what the pull request does rather than the repository as it stands: the base and the
+          head are analyzed by the same rules, the job&apos;s summary lists the findings the change introduces, fixes and suppresses,
+          and <code>gate: true</code> fails it only on a finding the change introduces at or above the failing threshold, so older
+          findings do not block it. The same answer comes from <code>recurrsive change</code> before a push and from MCP&apos;s{' '}
+          <code>check_change</code> for a coding agent between two edits.
         </p>
         <p>
           A repository states its own thresholds under <code>gate</code> in its configuration, committed with the code. The most

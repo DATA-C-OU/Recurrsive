@@ -1,5 +1,5 @@
 name: Recurrsive
-description: Analyze the repository with Recurrsive, write a SARIF report, and optionally fail the job when its gate fails.
+description: Analyze the repository with Recurrsive, write a SARIF report, say what a pull request's change does, and optionally fail the job when the gate fails.
 author: Recurrsive
 branding:
   icon: activity
@@ -11,9 +11,16 @@ inputs:
     default: '.'
   gate:
     description: >-
-      "true" fails the step when the repository's gate fails: an open opportunity at or above its failing threshold
-      (gate in .recurrsive/config.json; "high" by default), or an analyzer that failed.
+      "true" fails the step when the gate fails. Without base, the repository's gate: an open opportunity at or above its
+      failing threshold (gate in .recurrsive/config.json; "high" by default), or an analyzer that failed. With base, the
+      change's: a finding the change introduces at or above that threshold, so what was there before does not stop it.
     default: 'false'
+  base:
+    description: >-
+      A commit, branch or tag to judge the change against; on a pull request, github.event.pull_request.base.sha. Set, the
+      job's summary says what the change does (the findings it introduces, fixes and suppresses, each judged by the gate),
+      and gate judges the change. The checkout needs the base's history (actions/checkout with fetch-depth: 0).
+    default: ''
   fail-on:
     description: As gate, with this severity (critical, high, medium, low or info) as the failing threshold. Empty leaves the threshold to the repository.
     default: ''
@@ -60,11 +67,37 @@ runs:
         INPUT_SARIF: ${{ inputs.sarif }}
         INPUT_ANALYZERS: ${{ inputs.analyzers }}
         INPUT_VULNERABILITIES: ${{ inputs.vulnerabilities }}
+        INPUT_BASE: ${{ inputs.base }}
       run: |
         echo "sarif=$INPUT_SARIF" >> "$GITHUB_OUTPUT"
         args=(analyze "$INPUT_PATH" --format sarif --output "$INPUT_SARIF")
-        if [ "$INPUT_GATE" = "true" ]; then args+=(--gate); fi
-        if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
+        # With a base, the gate judges the change (the next step), not what the repository held before it
+        if [ -z "$INPUT_BASE" ]; then
+          if [ "$INPUT_GATE" = "true" ]; then args+=(--gate); fi
+          if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
+        fi
         if [ -n "$INPUT_ANALYZERS" ]; then args+=(--analyzers "$INPUT_ANALYZERS"); fi
         if [ "$INPUT_VULNERABILITIES" = "true" ]; then args+=(--vulnerabilities); fi
         node "$GITHUB_ACTION_PATH/apps/cli/dist/bin.js" "${args[@]}"
+
+    - name: What the change does
+      if: inputs.base != ''
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_GATE: ${{ inputs.gate }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ANALYZERS: ${{ inputs.analyzers }}
+      run: |
+        args=(change "$INPUT_PATH" --base "$INPUT_BASE" --markdown)
+        if [ -n "$INPUT_FAIL_ON" ]; then args+=(--fail-on "$INPUT_FAIL_ON"); fi
+        if [ -n "$INPUT_ANALYZERS" ]; then args+=(--analyzers "$INPUT_ANALYZERS"); fi
+        report="$RUNNER_TEMP/recurrsive-change.md"
+        status=0
+        node "$GITHUB_ACTION_PATH/apps/cli/dist/bin.js" "${args[@]}" > "$report" || status=$?
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        cat "$report"
+        # 1: the change could not be judged (a base the checkout does not have: fetch-depth 0); 2: it does not pass
+        if [ "$status" = 1 ]; then exit 1; fi
+        if [ "$status" = 2 ] && [ "$INPUT_GATE" = "true" ]; then exit 2; fi

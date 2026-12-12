@@ -84,6 +84,15 @@ describe('CoverageNotice', () => {
   });
 });
 
+describe('files a rule could not judge', () => {
+  it('says which rule, how many files and why, and that what it did not find there was not checked', () => {
+    render(<CoverageNotice coverage={{ ...base, not_assessed: [{ rule_id: 'architecture.unused-export', files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'], reason: 'nothing in their package is known to start' }] }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'architecture.unused-export could not judge 4 files: nothing in their package is known to start. What it did not find there was not checked (a.ts, b.ts, c.ts and 1 more).',
+    );
+  });
+});
+
 describe('DimensionScore', () => {
   it('leads a score below 100 to the findings it counts; 100 and not measured are text (never 100 for nothing run)', () => {
     goTo('/projects/werhythm-production');

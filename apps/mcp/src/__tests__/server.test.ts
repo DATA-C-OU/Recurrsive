@@ -22,7 +22,7 @@ import { createServer } from '../server.js';
 const LOCAL_TOOLS = [
   'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
   'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
-  'export_snapshot', 'import_snapshot', 'check_gate',
+  'export_snapshot', 'import_snapshot', 'check_gate', 'check_change',
 ];
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
@@ -132,7 +132,10 @@ describe('MCP server', () => {
       trace_dependency: { source_id: 'x' }, explain_entity: { entity_id: 'x' }, analyze_impact: { entity_id: 'x' },
       search_graph: { query: 'x' }, import_snapshot: { snapshot_path: '/nowhere/snapshot.json' },
     };
-    for (const name of LOCAL_TOOLS.filter((t) => t !== 'analyze_project')) {
+    // check_change judges a repository, not an analysis: before any, it asks for the repository's path
+    const change = await client.callTool({ name: 'check_change', arguments: {} });
+    expect((change.content as Array<{ text: string }>)[0]!.text).toBe('Give the path of the repository to judge (no project is analyzed in this session).');
+    for (const name of LOCAL_TOOLS.filter((t) => t !== 'analyze_project' && t !== 'check_change')) {
       const result = await client.callTool({ name, arguments: least[name] ?? {} });
       expect(result.isError, name).toBe(true);
       expect((result.content as Array<{ text: string }>)[0]!.text, name).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');

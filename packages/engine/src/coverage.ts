@@ -25,7 +25,7 @@
  */
 
 import { ANALYZER_DEFINITIONS, isOptIn, standingRules } from '@recurrsive/analyzers';
-import type { EvidenceState, MaturityDimension } from '@recurrsive/core';
+import { plural, type EvidenceState, type MaturityDimension } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
 
 export interface EvidenceCoverageSkip {
@@ -42,6 +42,13 @@ export interface EvidencePartial {
   reason: string;
 }
 
+/** Files one rule could not judge in an analysis, and why. */
+export interface RuleNotAssessed {
+  ruleId: string;
+  files: string[];
+  reason: string;
+}
+
 export interface AnalysisCoverage {
   /** Rules that ran, of the rules this analysis had: every rule, less those reading evidence it did not ask for. */
   rules: { run: number; total: number };
@@ -55,6 +62,8 @@ export interface AnalysisCoverage {
   evidenceSkipped: EvidenceCoverageSkip[];
   /** Rules that ran on evidence that shows what is there but not what is not: what they did not find was not checked. Absent in coverage recorded before it was. */
   evidencePartial?: EvidencePartial[];
+  /** Files a rule ran over but could not judge, and why: a finding that left them was not fixed. Absent when every rule judged every file it reads. */
+  notAssessed?: RuleNotAssessed[];
   /**
    * What the analysis asked outside the repository, each in a sentence (the
    * lookup of known vulnerabilities: which database, about how many package
@@ -75,8 +84,8 @@ const RULE_DIMENSION: ReadonlyMap<string, MaturityDimension> = new Map(
   })),
 );
 
-/** Coverage of a run, including rules skipped because their declared evidence was unavailable. */
-export function coverageOf(run: {
+/** What a run records of itself: what ran and failed, and what each rule could or could not read. */
+interface RunRecord {
   analyzers: { run: readonly string[]; failed: ReadonlyArray<{ id: string; error: string }> };
   rulesRun: readonly string[];
   evidenceSkipped?: readonly EvidenceCoverageSkip[];
@@ -87,44 +96,59 @@ export function coverageOf(run: {
   notAskedFor?: readonly string[];
   asked?: readonly string[];
   evidencePartial?: readonly EvidencePartial[];
-}): AnalysisCoverage {
+  notAssessed?: readonly RuleNotAssessed[];
+}
+
+type RuleDefinition = (typeof ANALYZER_DEFINITIONS)[number]['rules'][number];
+
+/** The rules of the run counted: how many ran of how many it had, by health dimension too, and those turned off. */
+function countRules(run: RunRecord, skippedRuleIds: ReadonlySet<string>): Pick<AnalysisCoverage, 'rules' | 'disabledRules' | 'dimensions'> {
   const ran = new Set(run.analyzers.run);
-  const failed = new Set(run.analyzers.failed.map((f) => f.id));
   const rulesRun = new Set(run.rulesRun);
-  const evidenceSkipped = [...(run.evidenceSkipped ?? [])];
-  const skippedRuleIds = new Set(evidenceSkipped.map((skip) => skip.ruleId));
   const dimensions = Object.fromEntries(HEALTH_DIMENSIONS.map((d) => [d, { run: 0, total: 0 }])) as Record<MaturityDimension, { run: number; total: number }>;
-  let total = 0;
-  let count = 0;
+  const counted = { run: 0, total: 0 };
   const disabledRules: string[] = [];
   const notAskedFor = run.notAskedFor ? new Set(run.notAskedFor) : undefined;
-  const outside = (rule: (typeof ANALYZER_DEFINITIONS)[number]['rules'][number]): boolean => notAskedFor
+  const outside = (rule: RuleDefinition): boolean => notAskedFor
     ? notAskedFor.has(rule.id)
     : isOptIn(rule) && !rulesRun.has(rule.id) && !skippedRuleIds.has(rule.id);
   for (const analyzer of ANALYZER_DEFINITIONS) {
-    for (const rule of analyzer.rules) {
-      if (outside(rule)) continue;
-      total++;
+    for (const rule of analyzer.rules.filter((r) => !outside(r))) {
       const dimension = RULE_DIMENSION.get(rule.id);
-      if (dimension) dimensions[dimension].total++;
+      const tally = dimension ? dimensions[dimension] : { run: 0, total: 0 };
+      counted.total++;
+      tally.total++;
       if (rulesRun.has(rule.id)) {
-        count++;
-        if (dimension) dimensions[dimension].run++;
+        counted.run++;
+        tally.run++;
       } else if (ran.has(analyzer.id) && !skippedRuleIds.has(rule.id)) {
         disabledRules.push(rule.id);
       }
     }
   }
+  return { rules: counted, disabledRules: disabledRules.sort(), dimensions };
+}
+
+const byRuleThenNeed = (a: { ruleId: string; needId: string }, b: { ruleId: string; needId: string }): number => a.ruleId.localeCompare(b.ruleId) || a.needId.localeCompare(b.needId);
+
+/** Coverage of a run, including rules skipped because their declared evidence was unavailable. */
+export function coverageOf(run: RunRecord): AnalysisCoverage {
+  const ran = new Set(run.analyzers.run);
+  const failed = new Set(run.analyzers.failed.map((f) => f.id));
+  const evidenceSkipped = [...(run.evidenceSkipped ?? [])];
+  const { rules, disabledRules, dimensions } = countRules(run, new Set(evidenceSkipped.map((skip) => skip.ruleId)));
+  const notAssessed = (run.notAssessed ?? []).map((n) => ({ ...n, files: [...n.files].sort() })).sort((a, b) => a.ruleId.localeCompare(b.ruleId));
   return {
-    rules: { run: count, total },
+    rules,
     failed: run.analyzers.failed.map((f) => ({ id: f.id, error: f.error })),
     notRun: ANALYZER_DEFINITIONS.map((a) => a.id).filter((id) => !ran.has(id) && !failed.has(id)),
-    disabledRules: disabledRules.sort(),
-    evidenceSkipped: evidenceSkipped.sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.needId.localeCompare(b.needId)),
-    evidencePartial: [...(run.evidencePartial ?? [])].sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.needId.localeCompare(b.needId)),
+    disabledRules,
+    evidenceSkipped: evidenceSkipped.sort(byRuleThenNeed),
+    evidencePartial: [...(run.evidencePartial ?? [])].sort(byRuleThenNeed),
     ...(run.asked && run.asked.length > 0 ? { asked: [...run.asked] } : {}),
+    ...(notAssessed.length > 0 ? { notAssessed } : {}),
     dimensions,
-    complete: count === total,
+    complete: rules.run === rules.total,
   };
 }
 
@@ -178,7 +202,8 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   // what was asked outside the repository is part of what the analysis checked, and is said with it
   const asked = (coverage.asked ?? []).map((sentence) => ` ${sentence}`).join('');
   const partial = partialGaps(coverage);
-  if (coverage.complete && partial.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
+  const unjudged = (coverage.notAssessed ?? []).map((n) => `${n.ruleId} could not judge ${plural(n.files.length, 'file')}: ${n.reason}`);
+  if (coverage.complete && partial.length === 0 && unjudged.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
   const parts = [coverage.complete ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
@@ -192,6 +217,8 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   }
   // ran, on less than they read: what they found is there, what they did not find was not checked
   for (const [reason, rules] of ranOnPart) parts.push(`${reason}: ${list(rules)} ran, but what ${they(rules)} did not find was not checked`);
+  // ran, and could not judge some files: what is not found there was not checked
+  parts.push(...unjudged);
   return `${parts.join('; ')}.${asked}`;
 }
 
@@ -228,6 +255,8 @@ export interface CoverageReport {
   evidence_partial: Array<{ rule_id: string; need_id: string; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence. */
   asked: string[];
+  /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
+  not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** All of it, in words. */
   summary: string;
 }
@@ -238,7 +267,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -251,6 +280,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     evidence_skipped: (coverage.evidenceSkipped ?? []).map((skip) => ({ rule_id: skip.ruleId, need_id: skip.needId, state: skip.state, reason: skip.reason })),
     evidence_partial: (coverage.evidencePartial ?? []).map((p) => ({ rule_id: p.ruleId, need_id: p.needId, reason: p.reason })),
     asked: coverage.asked ?? [],
+    not_assessed: (coverage.notAssessed ?? []).map((n) => ({ rule_id: n.ruleId, files: n.files, reason: n.reason })),
     summary: describeCoverage(coverage),
   };
 }
