@@ -58,6 +58,7 @@ function partialNote(data: HealthPoint[]): string {
 /** Health score recorded at each completed analysis. */
 export default function HealthChart({ data, title = "Health score per analysis" }: HealthChartProps) {
   const latest = data[data.length - 1];
+  const timed = data.map((p) => ({ ...p, t: new Date(p.timestamp).getTime() })).filter((p) => !Number.isNaN(p.t));
   const summary =
     data.length === 0
       ? "No analyses recorded yet."
@@ -79,7 +80,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
         // The caption says what the chart shows, so the chart is hidden from assistive technology: nothing in it may take focus
         <div className="h-[240px]" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+            <AreaChart data={timed} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="health-fill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.35} />
@@ -87,9 +88,13 @@ export default function HealthChart({ data, title = "Health score per analysis" 
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+              {/* Analyses sit at their time: five on one afternoon are close together, not five days apart */}
               <XAxis
-                dataKey="timestamp"
-                tickFormatter={tickFormatter(data)}
+                dataKey="t"
+                type="number"
+                scale="time"
+                domain={["dataMin", "dataMax"]}
+                tickFormatter={(t: number) => tickFormatter(data)(new Date(t).toISOString())}
                 tick={{ fill: "#a3b1c6", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}

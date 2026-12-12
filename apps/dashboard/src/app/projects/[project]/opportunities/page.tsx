@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQueryHref, useQueryState } from "@/lib/query-state";
+import { STACKED, useMediaQuery } from "@/lib/media";
+import { useProjectHref } from "@/lib/projects-context";
 import clsx from "clsx";
 import { Search } from "lucide-react";
 import { Page } from "@/components/page";
@@ -23,6 +25,9 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   // What is shown is in the address: a link to this page opens it as it was, and Back returns to the one before
   const queryHref = useQueryHref();
   const router = useRouter();
+  const href = useProjectHref();
+  // On a narrow screen the detail would open below the whole list, out of sight: an opportunity opens on its own page
+  const stacked = useMediaQuery(STACKED);
   // The one decided on stays open, even when it was only shown as the first of the list
   const [pinned, setPinned] = useState<string | null>(null);
   const selectedId = searchParams.get("selected") ?? pinned;
@@ -99,12 +104,12 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               return (
                 <li key={o.id}>
                   <Link
-                    href={queryHref({ selected: o.id })}
-                    scroll={false}
-                    aria-current={active ? "true" : undefined}
+                    href={stacked ? href(`/opportunities/${encodeURIComponent(o.id)}`) : queryHref({ selected: o.id })}
+                    scroll={stacked}
+                    aria-current={active && !stacked ? "true" : undefined}
                     className={clsx(
                       "block w-full rounded-xl border p-3.5 text-left transition-colors",
-                      active ? "border-accent-blue/50 bg-white/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
+                      active && !stacked ? "border-accent-blue/50 bg-white/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
                     )}
                   >
                     <p className="line-clamp-2 text-sm font-medium text-text-primary">{o.title}</p>
@@ -138,7 +143,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         )}
       </div>
 
-      <div className="glass-card min-w-0 p-5">
+      <div className={clsx("glass-card min-w-0 p-5", stacked && "hidden")}>
         {selected ? (
           <>
             {leftFilter && (

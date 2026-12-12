@@ -7,13 +7,16 @@
  * occurrences, the rule's effort estimate, locations and evidence.
  */
 
+import Link from "next/link";
 import { FileCode2 } from "lucide-react";
+import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
+import { useProjectHref } from "@/lib/projects-context";
 import { Inline } from './inline';
 import { Section } from "@/components/page";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { Finding } from "@/lib/api";
-import { formatDateTime, formatHours, formatPercent } from "@/lib/format";
+import { formatDateTime, formatHours, formatPercent, plural } from "@/lib/format";
 
 function locationLabel(l: Finding["locations"][number]): string {
   if (l.start_line === undefined) return l.file;
@@ -23,6 +26,9 @@ function locationLabel(l: Finding["locations"][number]): string {
 
 export default function FindingDetail({ finding: f }: { finding: Finding }) {
   const m = f.metadata ?? {};
+  const href = useProjectHref();
+  const byRule = useOpportunityByRule();
+  const opportunity = m.rule_id ? byRule?.get(m.rule_id) : undefined;
   const effort = m.effort;
   const occurrences = typeof m.occurrences === "number" ? m.occurrences : f.locations.length;
   const estimatedHours =
@@ -71,7 +77,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
           </p>
           {effort && estimatedHours !== undefined && (
             <p className="mt-1 text-sm text-text-secondary">
-              {formatHours(effort.baseHours)} + {formatHours(effort.perOccurrenceHours)} × {occurrences} occurrence(s); rule estimate, not measured.
+              {formatHours(effort.baseHours)} + {formatHours(effort.perOccurrenceHours)} × {plural(occurrences, "occurrence")}; rule estimate, not measured.
             </p>
           )}
         </Section>
@@ -101,7 +107,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
             {f.locations.map((l, i) => (
               <li key={`${l.file}-${l.start_line}-${i}`} className="flex items-center gap-2 text-sm">
                 <FileCode2 className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                <code className="break-all text-text-primary">{locationLabel(l)}</code>
+                <code className="text-text-primary [overflow-wrap:anywhere]">{locationLabel(l)}</code>
               </li>
             ))}
           </ul>
@@ -127,8 +133,18 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
         )}
       </Section>
 
-      <p className="text-xs text-text-secondary">
-        Findings are produced by the analysis; to act on one, record a decision on the matching opportunity.
+      <p className="text-sm text-text-secondary">
+        {opportunity ? (
+          <>
+            Decided on through its opportunity:{" "}
+            <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-blue-300 hover:underline">
+              {opportunity.title}
+            </Link>
+            .
+          </>
+        ) : (
+          "A finding is decided on through the opportunity of its rule, on the Opportunities page."
+        )}
       </p>
     </div>
   );

@@ -150,6 +150,8 @@ export interface SuccessfulRun extends AnalysisRun {
   dimensionCounts: Record<string, number>;
   /** Project analysed (its analysed path). */
   project: string;
+  /** The commit analysed, when the project is a git repository: which code the run speaks for. */
+  commit?: string;
   /** The production metrics read for this run, when the project has a source. */
   production?: ProductionRunSummary;
   /** What the explanation step did in this run. */
@@ -868,6 +870,7 @@ export class ServerState {
       healthScore: health.overall,
       dimensionCounts: health.counts,
       project: this.projectPath!,
+      ...(cache.commit ? { commit: cache.commit } : {}),
       ...(production ? { production } : {}),
       suppressed: run.suppressions.applied.length,
       coverage: run.coverage,

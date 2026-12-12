@@ -330,7 +330,9 @@ or `null` when the latest analysis has none. It is reused while its input is
 unchanged; without explanations asked for, the previous brief is kept only
 while it still describes the analysis.
 
-Each run in `/api/v1/analysis/history` records what the step did:
+Each successful run in `/api/v1/analysis/history` names the commit it
+analysed (`commit`, when the project is a git repository; runs recorded
+before 2026-12-12 have none), and records what the step did:
 `explanations: { requested, considered, explained, reused, failed,
 stale_dropped, model?, error?, failures?, usage?, brief? }`, where `considered`
 is the number of open opportunities, `failures` lists each opportunity left

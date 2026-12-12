@@ -225,6 +225,11 @@ export interface Opportunity {
   updated_at: string;
 }
 
+/** The rule an opportunity comes from: the one whose findings it groups. */
+export function ruleOf(o: Pick<Opportunity, 'reasoning'>): string {
+  return o.reasoning.proposer.replace(/^rule:/, '');
+}
+
 export interface OpportunitiesQuery {
   category?: string;
   severity?: string;

@@ -195,6 +195,27 @@ describe('local tools on a real analysis', () => {
     }
   });
 
+  it('explain_entity without a model gives the entity and its graph context, saying no model wrote it', async () => {
+    const graph = state.getGraph();
+    const rows = (await graph.query(`SELECT id, qualified_name, type FROM entities`, [])) as Array<{ id: string; type: string; qualified_name: string }>;
+    const db = rows.find((r) => r.type === 'file' && r.qualified_name.endsWith('src/db.ts'))!;
+    const key = process.env['RECURRSIVE_LLM_API_KEY'];
+    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    try {
+      const explained = await callTool('explain_entity', { entity_id: db.id });
+      expect(explained.isError, explained.text).toBe(false);
+      expect(explained.text).toMatch(/^# Entity Explanation: /);
+      expect(explained.text).toContain('LLM explanation unavailable');
+      expect(explained.text).toContain('## Graph Context');
+      // each relationship says its direction and names the entity at its other end
+      expect(explained.text).toMatch(/- \*\*incoming\*\* `imports` → \S*server/);
+      const missing = await callTool('explain_entity', { entity_id: 'no-such-entity' });
+      expect(missing).toEqual({ text: 'Entity not found: no-such-entity', isError: true });
+    } finally {
+      if (key !== undefined) process.env['RECURRSIVE_LLM_API_KEY'] = key;
+    }
+  });
+
   it('the local resources render the run, as parts of the one report', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
     const input = state.reportInput()!;

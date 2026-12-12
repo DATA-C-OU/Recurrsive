@@ -118,6 +118,8 @@ export interface AnalysisRun {
   findingCount: number;
   opportunityCount: number;
   includeReasoning: boolean;
+  /** The commit analysed (successful runs of a git repository, recorded since 2026-12-12). */
+  commit?: string;
   /** What the explanation step of the run did (successful runs). */
   explanations?: ExplanationOutcome;
   /** The production metrics read for the run, when the project has a source. */

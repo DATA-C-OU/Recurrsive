@@ -7,14 +7,14 @@
  */
 
 import Link from 'next/link';
-import { Bot, Rocket } from 'lucide-react';
+import { Bot, ChevronRight, Rocket } from 'lucide-react';
 import { Page, Section, Stat } from '@/components/page';
 import { Inline } from '@/components/inline';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
-import { DataView, EmptyState } from '@/components/data-state';
+import { DataView, EmptyState, ErrorState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
 import { CoverageNotice, dimensionScoreText } from '@/components/coverage-notice';
 import HealthChart from '@/components/health-chart';
@@ -30,10 +30,13 @@ import {
   getHealthScoreHistory,
   getOpportunities,
   getGate,
+  getOutcomes,
   getPerformanceMetrics,
   type BriefItem,
   type ExplanationOutcome,
+  type Gate,
   type GateHit,
+  type OutcomeKind,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
@@ -114,25 +117,24 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
         {i.title}
       </Link>
       <span className="ml-2 text-xs text-text-secondary">
-        {i.rank !== null ? `rank ${i.rank}` : `decided since: ${humanize(i.status)}`}
+        {i.rank !== null ? `#${i.rank} in the ranking` : `decided since: ${humanize(i.status)}`}
       </span>
       <span className="block text-text-secondary"><Inline text={i.why} /></span>
     </>
   );
   return (
-    <Section
-      title="Brief"
-      className="border border-purple-500/30 bg-purple-500/[0.06]"
-      description={
-        <span className="inline-flex flex-wrap items-center gap-1" data-testid="brief-label">
-          <Bot className="h-4 w-4" aria-hidden="true" />
-          Written by a language model ({b.model}) on {formatDateTime(b.generated_at)} from this analysis: the rule engine&apos;s numbers and the
-          explanations read together. It changes no number or rank.
-        </span>
-      }
-    >
-      <p className="text-sm text-text-primary"><Inline text={b.summary} /></p>
-      <h3 className="mt-4 text-sm font-semibold text-text-primary">Start with</h3>
+    <details className="glass-card group border border-purple-500/30 bg-purple-500/[0.06] p-5">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text-primary">
+        <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+        <Bot className="h-4 w-4" aria-hidden="true" />
+        The model&apos;s reading of this analysis
+      </summary>
+      <p className="mt-2 text-xs text-text-secondary" data-testid="brief-label">
+        Written by a language model ({b.model}) on {formatDateTime(b.generated_at)} from this analysis: the rule engine&apos;s numbers and the
+        explanations read together. It changes no number or rank; where its order differs from the ranking, it says why.
+      </p>
+      <p className="mt-3 text-sm text-text-primary"><Inline text={b.summary} /></p>
+      <h3 className="mt-4 text-sm font-semibold text-text-primary">Where it would start</h3>
       <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm" data-testid="brief-start">
         {b.start_with.map((i) => (
           <li key={i.opportunity_id}>{item(i)}</li>
@@ -150,26 +152,127 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
       )}
       <h3 className="mt-4 text-sm font-semibold text-text-primary">Health score</h3>
       <p className="mt-1 text-sm text-text-primary"><Inline text={b.health} /></p>
+    </details>
+  );
+}
+
+/** What each outcome of a re-analysis means, as a person says it; worst news first. */
+const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = [
+  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-red-200' },
+  { kind: 'validated', label: 'Fix verified', tone: 'text-emerald-200' },
+  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-blue-200' },
+  { kind: 'resolved_untracked', label: 'Gone without a decision recorded: not counted as a fix', tone: 'text-text-secondary' },
+  { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
+];
+
+/**
+ * Did what was done since the analysis before work: each opportunity the
+ * latest analysis verified as fixed, found back, found fewer of, or found gone
+ * without anyone having decided to fix it, linked to where it is decided.
+ */
+function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean }) {
+  const href = useProjectHref();
+  const outcomes = useLiveApi(() => getOutcomes(100), [lastRun.startedAt]);
+  const opportunities = useLiveApi(() => getOpportunities({ limit: 200 }), [lastRun.startedAt]);
+  const titles = new Map((opportunities.data?.data ?? []).map((o) => [o.id, o.title]));
+  const since = (outcomes.data ?? []).filter((o) => o.at >= lastRun.startedAt && o.kind !== 'new');
+  const untracked = since.some((o) => o.kind === 'resolved_untracked');
+  return (
+    <Section title="Since the analysis before" description="Whether what was done in between worked, as this analysis measured it.">
+      {first ? (
+        <p className="text-sm text-text-secondary">This is the project&apos;s first analysis: the next one says which fixes it verifies.</p>
+      ) : outcomes.error ? (
+        <ErrorState error={outcomes.error} onRetry={outcomes.reload} title="Could not load what changed" />
+      ) : outcomes.data === undefined ? (
+        <p className="text-sm text-text-secondary">Loading…</p>
+      ) : since.length === 0 ? (
+        <p className="text-sm text-text-secondary">Nothing that was open changed: no fix verified, none came back.</p>
+      ) : (
+        <ul className="space-y-2" aria-label="What changed since the analysis before">
+          {OUTCOME_SAID.flatMap(({ kind, label, tone }) =>
+            since.filter((o) => o.kind === kind).map((o, i) => (
+              <li key={`${o.opportunityId}-${kind}-${i}`} className="text-sm">
+                <span className={`font-medium ${tone}`}>{label}</span>
+                <span className="text-text-secondary"> · </span>
+                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-blue-300 hover:underline">
+                  {titles.get(o.opportunityId) ?? o.ruleId}
+                </Link>
+                <span className="block text-xs text-text-secondary">{o.counts}</span>
+              </li>
+            )),
+          )}
+        </ul>
+      )}
+      {untracked && (
+        <p className="mt-3 text-xs text-text-secondary">
+          Fixed on purpose? Accept an opportunity before fixing it, and the next analysis records the fix as verified.
+        </p>
+      )}
     </Section>
   );
 }
 
-function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; explanations?: ExplanationOutcome } }) {
+/** A link to a commit on the host that serves the repository, when it is one whose addresses are known. */
+function commitHref(repository: string, sha: string): string | undefined {
+  const m = /^https:\/\/(github\.com|gitlab\.com)\/([^/]+\/[^/]+?)(\.git)?\/?$/.exec(repository);
+  return m ? `https://${m[1]}/${m[2]}/${m[1] === 'gitlab.com' ? '-/' : ''}commit/${sha}` : undefined;
+}
+
+type Run = { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; commit?: string; explanations?: ExplanationOutcome };
+
+function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) {
+  const project = useCurrentProject();
   const health = useLiveApi(() => getHealthScore(), []);
   const summary = useLiveApi(() => getFindingsSummary(), []);
   const opportunities = useLiveApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
   const history = useLiveApi(() => getHealthScoreHistory(), []);
   const metrics = useLiveApi(() => getPerformanceMetrics(), []);
+  const gate = useLiveApi(() => getGate(), []);
+  const g = gate.data;
+  const blocking = new Set((g?.failing ?? []).map((h) => h.id));
+  const commitLink = lastRun.commit ? commitHref(project.repository, lastRun.commit) : undefined;
 
   return (
     <>
-      <p className="text-sm text-text-secondary">
-        Latest analysis {formatDateTime(lastRun.startedAt)} · took {formatDuration(lastRun.durationMs)} ·{' '}
-        {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}
-      </p>
+      {/* Which code this speaks for, what it found, and whether the project passes: before anything else */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text-secondary" data-testid="analysis-strip">
+        <span>
+          Analysed {formatDateTime(lastRun.startedAt)}
+          {lastRun.commit && (
+            <>
+              {' '}at{' '}
+              {commitLink ? (
+                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-blue-300 hover:underline">{lastRun.commit.slice(0, 7)}</a>
+              ) : (
+                <code>{lastRun.commit.slice(0, 7)}</code>
+              )}
+            </>
+          )}
+        </span>
+        <span>· {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}</span>
+        {g && (
+          <a
+            href="#gate"
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${g.verdict === 'pass' ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-red-400/40 bg-red-500/10 text-red-200'}`}
+          >
+            {g.verdict === 'pass' ? 'Gate passes' : `Gate fails on ${plural(g.failing.length, 'opportunity', 'opportunities')}`}
+          </a>
+        )}
+      </div>
       <CoverageNotice coverage={health.data?.coverage} />
-      <ExplanationsLine outcome={lastRun.explanations} />
-      <BriefSection outcome={lastRun.explanations} />
+
+      <div className="grid gap-6 xl:grid-cols-5">
+        <div className="xl:col-span-3">
+          <DataView state={opportunities} loadingLabel="Loading opportunities…">
+            {(page) => <OpportunitiesList opportunities={page.data} title="Do next" blocking={blocking} />}
+          </DataView>
+        </div>
+        <div className="xl:col-span-2">
+          <SinceLastAnalysis lastRun={lastRun} first={first} />
+        </div>
+      </div>
+
+      {g && <GateSection g={g} />}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <DataView state={health} loadingLabel="Loading health score…">
@@ -189,8 +292,7 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
             </Section>
           )}
         </DataView>
-
-        <div className="lg:col-span-2">
+        <div className="space-y-4 lg:col-span-2">
           <DataView state={summary} loadingLabel="Loading findings…">
             {(s) => (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
@@ -201,34 +303,36 @@ function AnalysisOverview({ lastRun }: { lastRun: { startedAt: string; durationM
               </div>
             )}
           </DataView>
-          <div className="mt-4">
-            <DataView state={metrics} loadingLabel="Loading analysis metrics…">
-              {(list) =>
-                list.length === 0 ? null : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    {list.map((m) => (
-                      <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />
-                    ))}
-                  </div>
-                )
-              }
-            </DataView>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-5">
-        <div className="xl:col-span-3">
           <DataView state={history} loadingLabel="Loading history…">
             {(points) => <HealthChart data={points} />}
           </DataView>
         </div>
-        <div className="xl:col-span-2">
-          <DataView state={opportunities} loadingLabel="Loading opportunities…">
-            {(page) => <OpportunitiesList opportunities={page.data} />}
+      </div>
+
+      <BriefSection outcome={lastRun.explanations} />
+
+      {/* How the analysis itself went: for whoever looks after it, not for deciding what to do */}
+      <details className="glass-card group p-5">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text-primary">
+          <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+          About this analysis
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-text-secondary">Took {formatDuration(lastRun.durationMs)}.</p>
+          <ExplanationsLine outcome={lastRun.explanations} />
+          <DataView state={metrics} loadingLabel="Loading analysis metrics…">
+            {(list) =>
+              list.length === 0 ? null : (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {list.map((m) => (
+                    <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />
+                  ))}
+                </div>
+              )
+            }
           </DataView>
         </div>
-      </div>
+      </details>
     </>
   );
 }
@@ -258,14 +362,11 @@ function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => stri
  * exits with and the API and MCP give. It reads the open opportunities, so a
  * decision recorded here changes it at once.
  */
-function GateSection() {
-  const gate = useLiveApi(() => getGate(), []);
+function GateSection({ g }: { g: Gate }) {
   const href = useProjectHref();
-  if (!gate.data) return null;
-  const g = gate.data;
   const passes = g.verdict === 'pass';
   return (
-    <Section title="Gate" description={g.rules_summary}>
+    <Section id="gate" title="Gate" description={g.rules_summary}>
       <p className="flex flex-wrap items-center gap-2 text-sm text-text-primary" role="status" data-testid="gate-verdict">
         <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${passes ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-red-400/40 bg-red-500/10 text-red-200'}`}>
           {passes ? 'Passes' : 'Fails'}
@@ -279,7 +380,7 @@ function GateSection() {
       )}
       {g.warnings.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm text-text-secondary">{plural(g.warnings.length, 'warning')}: below the failing threshold, said so they are not a surprise</summary>
+          <summary className="cursor-pointer text-sm text-text-secondary">{plural(g.warnings.length, 'more opportunity', 'more opportunities')} warn without failing the gate</summary>
           <ul className="mt-2 space-y-2" aria-label="Opportunities the gate warns about">
             {g.warnings.slice(0, WARNINGS_SHOWN).map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
           </ul>
@@ -350,8 +451,7 @@ export default function OverviewPage() {
               {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
               {lastSuccess ? (
                 <>
-                  <AnalysisOverview lastRun={lastSuccess} />
-                  <GateSection />
+                  <AnalysisOverview lastRun={lastSuccess} first={r.filter((x) => x.status === 'success').length < 2} />
                 </>
               ) : (
                 <EmptyState title="No successful analysis yet" description="Fix what the error above names, then analyze again." />

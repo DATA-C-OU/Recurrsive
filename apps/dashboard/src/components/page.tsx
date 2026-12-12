@@ -82,12 +82,15 @@ export function Page({
 
 /** A titled card section. */
 export function Section({
+  id,
   title,
   description,
   actions,
   children,
   className,
 }: {
+  /** An anchor other parts of the page link to (`#gate`). */
+  id?: string;
   title?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -95,7 +98,7 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section className={clsx('glass-card p-5', className)}>
+    <section id={id} className={clsx('glass-card scroll-mt-6 p-5', className)}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>

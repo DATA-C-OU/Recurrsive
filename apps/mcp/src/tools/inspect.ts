@@ -17,12 +17,14 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Finding, Entity, Relationship } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, SEVERITY_WEIGHTS } from '@recurrsive/core';
+import type { Finding, Relationship } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
 import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
+import { answeredFor, dependentsOf, impactReport } from './impact.js';
+import { entityContext, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -64,48 +66,6 @@ function formatFindingSummary(finding: Finding): string {
   return lines.join('\n');
 }
 
-/**
- * Format an entity into a detailed markdown block.
- *
- * @param entity - The entity to format.
- * @returns Multi-line markdown string.
- */
-function formatEntityDetail(entity: Entity): string {
-  const lines = [
-    `## ${entity.name}`,
-    '',
-    `- **ID:** ${entity.id}`,
-    `- **Type:** ${entity.type}`,
-    `- **Qualified Name:** ${entity.qualified_name}`,
-  ];
-
-  if (entity.description) {
-    lines.push(`- **Description:** ${entity.description}`);
-  }
-
-  if (entity.source_location?.file) {
-    const loc = entity.source_location;
-    const lineRange = loc.start_line
-      ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}`
-      : '';
-    lines.push(`- **Location:** \`${loc.file}${lineRange}\``);
-  }
-
-  lines.push(
-    `- **Source:** ${entity.source}`,
-    `- **Tags:** ${entity.tags.join(', ') || 'none'}`,
-  );
-
-  // Show entity properties
-  if (entity.properties && Object.keys(entity.properties).length > 0) {
-    lines.push('', '### Properties', '');
-    for (const [key, value] of Object.entries(entity.properties)) {
-      lines.push(`- **${key}:** ${JSON.stringify(value)}`);
-    }
-  }
-
-  return lines.join('\n');
-}
 
 /**
  * Format a relationship into a compact string.
@@ -155,19 +115,12 @@ export function registerInspectTools(server: McpServer): void {
           return noAnalysisResult();
         }
 
-        let findings = cache.findings;
+        // The order every surface lists findings in, on a copy: the cache keeps the engine's order
+        let findings = inListingOrder(cache.findings);
 
         // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
         if (severity !== undefined) findings = findings.filter((f) => f.severity === severity);
         if (category !== undefined) findings = findings.filter((f) => f.category === category);
-
-        // Sort by severity weight (descending) then confidence (descending)
-        findings.sort((a, b) => {
-          const wA = SEVERITY_WEIGHTS[a.severity] ?? 0;
-          const wB = SEVERITY_WEIGHTS[b.severity] ?? 0;
-          if (wB !== wA) return wB - wA;
-          return b.confidence - a.confidence;
-        });
 
         const maxResults = limit ?? 20;
         const limited = findings.slice(0, maxResults);
@@ -399,121 +352,14 @@ export function registerInspectTools(server: McpServer): void {
 
         const graph = state.getGraph();
         const entity = await graph.getEntity(entity_id);
-
         if (!entity) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Entity not found: ${entity_id}`,
-            }],
-            isError: true,
-          };
+          return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
         }
 
-        // Gather context from neighbors
-        const neighbors = await graph.getNeighbors(entity_id, 1);
-        const relatedEntities = neighbors.entities.filter((e) => e.id !== entity_id);
-
-        // Build context for LLM explanation
-        const contextLines = [
-          `Entity: ${entity.name}`,
-          `Type: ${entity.type}`,
-          `Qualified Name: ${entity.qualified_name}`,
-        ];
-
-        if (entity.description) {
-          contextLines.push(`Description: ${entity.description}`);
-        }
-
-        if (entity.source_location?.file) {
-          contextLines.push(`Location: ${entity.source_location.file}`);
-        }
-
-        if (entity.properties && Object.keys(entity.properties).length > 0) {
-          contextLines.push(`Properties: ${JSON.stringify(entity.properties)}`);
-        }
-
-        if (relatedEntities.length > 0) {
-          contextLines.push('', 'Related Entities:');
-          for (const related of relatedEntities) {
-            contextLines.push(`- ${related.name} (${related.type})`);
-          }
-        }
-
-        if (neighbors.relationships.length > 0) {
-          contextLines.push('', 'Relationships:');
-          for (const rel of neighbors.relationships) {
-            const direction = rel.source_id === entity_id ? 'outgoing' : 'incoming';
-            const otherId = rel.source_id === entity_id ? rel.target_id : rel.source_id;
-            const otherEntity = relatedEntities.find((e) => e.id === otherId);
-            const otherName = otherEntity?.name ?? otherId;
-            contextLines.push(`- [${direction}] ${rel.type} → ${otherName}`);
-          }
-        }
-
-        // Check for LLM API key
+        const context = entityContext(entity, await graph.getNeighbors(entity_id, 1));
         const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-        if (!apiKey) {
-          // Return a structured context summary instead of LLM explanation
-          const output = [
-            `# Entity Explanation: ${entity.name}`,
-            '',
-            '> **Note:** LLM explanation unavailable — RECURRSIVE_LLM_API_KEY ' +
-            'is not set. Providing structured context instead.',
-            '',
-            formatEntityDetail(entity),
-            '',
-          ];
-
-          if (relatedEntities.length > 0) {
-            output.push('## Graph Context', '');
-            output.push(`This ${entity.type} entity has ${relatedEntities.length} ` +
-              `direct connections in the knowledge graph:`, '');
-            for (const rel of neighbors.relationships) {
-              const direction = rel.source_id === entity_id ? 'outgoing' : 'incoming';
-              const otherId = rel.source_id === entity_id ? rel.target_id : rel.source_id;
-              const otherEntity2 = relatedEntities.find((e) => e.id === otherId);
-              const otherName = otherEntity2?.name ?? otherId;
-              output.push(`- **${direction}** \`${rel.type}\` → ${otherName}`);
-            }
-            output.push('');
-          }
-
-          return {
-            content: [{ type: 'text' as const, text: output.join('\n') }],
-          };
-        }
-
-        // LLM explanation, validated and grounded in the graph context
-        const { createLLMAdapter, defaultLLMModel, explainEntity } = await import('@recurrsive/reasoning');
-        const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-        const model = process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
-        const adapter = createLLMAdapter({
-          llm_provider: provider,
-          llm_model: model,
-          llm_api_key: apiKey,
-          ...(process.env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: process.env['RECURRSIVE_LLM_BASE_URL'] } : {}),
-          temperature: 0.2, // OpenAI-compatible providers only
-        });
-        const explanation = await explainEntity(contextLines.join('\n'), adapter, { model });
-
-        const output = [
-          `# Entity Explanation: ${entity.name}`,
-          '',
-          formatEntityDetail(entity),
-          '',
-          '## Explanation',
-          '',
-          explanation.summary,
-          '',
-          ...(explanation.responsibilities.length ? ['### Responsibilities', '', ...explanation.responsibilities.map((r) => `- ${r}`), ''] : []),
-          ...(explanation.risks.length ? ['### Risks', '', ...explanation.risks.map((r) => `- ${r}`), ''] : []),
-          `_Written by ${explanation.model} from the knowledge-graph context above; validated against it._`,
-        ];
-
-        return {
-          content: [{ type: 'text' as const, text: output.join('\n') }],
-        };
+        const text = apiKey ? await modelExplanation(entity, context, apiKey) : structuredExplanation(entity, context);
+        return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
@@ -547,84 +393,10 @@ export function registerInspectTools(server: McpServer): void {
         if (!asked) {
           return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
         }
-
-        // Dependents are reached through imports, package dependencies and model use. Symbols inside a file
-        // have only "contains" edges (calls are not extracted), so they are answered for their file.
-        const TRACKED = new Set(['file', 'module', 'dependency', 'model']);
-        let entity = asked;
-        const notes: string[] = [];
-        if (!TRACKED.has(asked.type)) {
-          const owners = await graph.query(
-            `SELECT e.* FROM relationships r JOIN entities e ON e.id = r.source_id WHERE r.target_id = ? AND r.type = 'contains' AND e.type = 'file' LIMIT 1`,
-            [entity_id],
-          );
-          const owner = owners[0] as Record<string, unknown> | undefined;
-          const file = owner?.['id'] ? await graph.getEntity(String(owner['id'])) : null;
-          if (!file) {
-            return {
-              content: [{
-                type: 'text' as const,
-                text: `${asked.name} is a ${asked.type}: what depends on it is not recorded in the graph (calls between functions are not extracted), and no file contains it.`,
-              }],
-            };
-          }
-          entity = file;
-          notes.push(`${asked.name} is a ${asked.type}; calls between functions are not extracted, so this lists what depends on its file, ${file.name}. Code that imports the file may not use this ${asked.type}.`);
-        }
-
-        const rows = await graph.query(`
-WITH RECURSIVE rev_tree(entity_id, depth, path) AS (
-  SELECT ?, 0, ?
-  UNION ALL
-  SELECT r.source_id, rt.depth + 1, rt.path || ',' || r.source_id
-  FROM rev_tree rt
-  JOIN relationships r ON r.target_id = rt.entity_id
-    AND r.type IN ('depends_on', 'imports', 'uses_model')
-  WHERE rt.depth < 20
-    AND INSTR(rt.path, r.source_id) = 0
-)
-SELECT e.id, e.name, e.type, MIN(rt.depth) AS depth
-FROM rev_tree rt
-JOIN entities e ON e.id = rt.entity_id
-WHERE e.id <> ?
-GROUP BY e.id
-ORDER BY depth, e.name;`.trim(), [entity.id, entity.id, entity.id]);
-
-        const dependents = rows.map((row) => {
-          const r = row as Record<string, unknown>;
-          return { id: String(r['id']), name: String(r['name']), type: String(r['type']), depth: Number(r['depth']) };
-        });
-        const direct = dependents.filter((d) => d.depth === 1).length;
-        const byType = new Map<string, number>();
-        for (const dep of dependents) byType.set(dep.type, (byType.get(dep.type) ?? 0) + 1);
-
-        const output = [
-          `# What depends on ${entity.name}`,
-          '',
-          `**Entity:** ${entity.name} (\`${entity.type}\`) · **ID:** ${entity.id}`,
-          ...notes.map((n) => `> ${n}`),
-          '',
-          `- **Direct dependents:** ${direct}`,
-          `- **All dependents (transitively):** ${dependents.length}`,
-          '',
-        ];
-        if (byType.size > 0) {
-          output.push('| Type | Count |', '| --- | --- |');
-          for (const [type, count] of [...byType.entries()].sort(([, a], [, b]) => b - a)) output.push(`| ${type} | ${count} |`);
-          output.push('');
-          const shown = dependents.slice(0, 30);
-          output.push(`## Dependents (${shown.length}${dependents.length > 30 ? ` of ${dependents.length}` : ''}, nearest first)`, '');
-          for (const dep of shown) output.push(`- **${dep.name}** (${dep.type}, ${dep.depth === 1 ? 'direct' : `${dep.depth} steps away`}) — \`${dep.id}\``);
-          if (dependents.length > 30) output.push('', `*… and ${dependents.length - 30} more*`);
-        } else {
-          output.push(
-            'Nothing in the analysed code imports or uses it. Entry points (servers, command-line tools, tests, scripts) ' +
-            'are imported by nothing, so this alone does not make it unused.',
-          );
-        }
-        output.push('', '_Dependents are followed through imports, package dependencies and model use as recorded at the last analysis._');
-
-        return { content: [{ type: 'text' as const, text: output.join('\n') }] };
+        const answer = await answeredFor(graph, asked);
+        if (typeof answer === 'string') return { content: [{ type: 'text' as const, text: answer }] };
+        const text = impactReport(answer.entity, answer.notes, await dependentsOf(graph, answer.entity));
+        return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {

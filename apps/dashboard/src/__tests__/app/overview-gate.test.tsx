@@ -80,7 +80,7 @@ describe('Overview: the gate', () => {
     serve(failing());
     renderProjectPage(<OverviewPage />);
     await screen.findByTestId('gate-verdict');
-    expect(screen.getByText(/^7 warnings: below the failing threshold/)).toBeInTheDocument();
+    expect(screen.getByText('7 more opportunities warn without failing the gate')).toBeInTheDocument();
     const warned = screen.getByRole('list', { name: 'Opportunities the gate warns about' });
     expect(within(warned).getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByText(/and 2 more, among the/)).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('Overview: the gate', () => {
   it('shows no gate where there is no analysis to judge', async () => {
     serve(null);
     renderProjectPage(<OverviewPage />);
-    await screen.findByText(/Latest analysis/);
+    await screen.findByTestId('analysis-strip');
     expect(screen.queryByTestId('gate-verdict')).toBeNull();
   });
 });

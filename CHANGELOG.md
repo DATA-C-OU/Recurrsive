@@ -96,6 +96,17 @@ they remain in the git history.
   logo; neutral loading, error and not-found screens.
 - `scripts/ui-sweep.mjs`: every page in a real browser at two widths, with
   accessibility, layout, console and request checks.
+- Dashboard, a project's overview in the order of the job: what was
+  analysed and at which commit, the gate, what to do next (the ones failing
+  the gate marked), what changed since the analysis before (fixes verified,
+  regressions, findings gone without a decision), then the health and the
+  details. An opportunity's decision is a bar at its top: one click to accept
+  or to move it on, a short form to reject (false positive, or not worth
+  doing), and the reason a fix made without accepting first is not counted.
+  Findings are listed the most severe first on every surface (API, MCP),
+  each with its file and line and a link to the opportunity it is decided
+  through. On a phone an opportunity opens on its own page. Successful runs
+  name the commit they analysed (`GET /api/v1/analysis/history`).
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

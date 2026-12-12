@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, inListingOrder } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
@@ -62,7 +62,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           return sendNoAnalysis(reply);
         }
 
-        let findings = [...cache.findings];
+        let findings = inListingOrder(cache.findings);
         const { severity, category, analyzer, limit, offset } = request.query;
 
         // Apply filters

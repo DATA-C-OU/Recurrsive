@@ -141,118 +141,160 @@ export function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
   );
 }
 
-/** What a person sees for each move. */
-const MOVE_LABEL: Record<OpportunityStatus, string> = {
-  proposed: 'Reopen (proposed)',
-  accepted: 'Accept',
-  rejected: 'Reject',
-  in_progress: 'Start work (in progress)',
-  implemented: 'Mark implemented',
-  validated: 'Validated',
-  archived: 'Archive',
-};
+/** What a person sees for each move, by where it starts: going back is said as going back. */
+function moveLabel(from: OpportunityStatus, to: OpportunityStatus): string {
+  if (to === 'proposed') return from === 'accepted' ? 'Back to proposed' : 'Reopen';
+  if (to === 'accepted') return from === 'proposed' ? 'Accept' : 'Back to accepted';
+  if (to === 'in_progress') return from === 'implemented' ? 'Back to in progress' : 'Start work';
+  if (to === 'implemented') return 'Mark fixed';
+  if (to === 'rejected') return 'Reject…';
+  if (to === 'archived') return 'Archive';
+  return humanize(to);
+}
 
-function StatusControl({ opportunity, onChanged }: { opportunity: Opportunity; onChanged: (o: Opportunity) => void }) {
+/** The move each status leads to: the one the button stands out for. */
+const NEXT_MOVE: Partial<Record<OpportunityStatus, OpportunityStatus>> = { proposed: 'accepted', in_progress: 'implemented' };
+
+/**
+ * What each status means for the next analysis. The server verifies a fix only for an opportunity someone
+ * decided to work on (accepted, in progress or marked fixed): what disappears without a decision may be code
+ * deleted or moved, so it is shown as no longer detected, not as a verified fix. Said where the decision is made.
+ */
+export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>): string {
+  switch (o.status) {
+    case 'proposed':
+      return 'Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.';
+    case 'accepted':
+      return 'Fix it and analyze again: the next analysis records the fix as verified when the rule no longer fires where it did.';
+    case 'in_progress':
+      return 'When the change is merged, mark it fixed or just analyze again: either way the next analysis checks it.';
+    case 'implemented':
+      return 'The next analysis verifies it when the rule no longer fires where it did; if it still fires, it stays open.';
+    case 'validated':
+      return 'Re-analysis found the rule no longer fires where it did. If it fires again, the next analysis reopens it as a regression.';
+    case 'rejected':
+      return o.false_positive
+        ? 'As a false positive: it counts against this rule\'s confidence in this project, and is no longer open.'
+        : 'As not worth doing: it is no longer open. Reopen it if that changes.';
+    case 'archived':
+      return 'It is no longer open. Reopen it if that changes.';
+    default:
+      return '';
+  }
+}
+
+/**
+ * The decision, at the top of the opportunity: one button for each move the server allows from its status,
+ * the expected one standing out, and what the status means for the next analysis. Rejecting asks why first.
+ */
+function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onChanged?: (o: Opportunity) => void }) {
+  const { user } = useAuth();
+  const canDecide = hasRole(user?.role, 'analyst') && onChanged !== undefined;
   const moves = STATUS_MOVES[opportunity.status];
-  const [status, setStatus] = useState<OpportunityStatus | ''>('');
+  const [rejecting, setRejecting] = useState(false);
   const [falsePositive, setFalsePositive] = useState<boolean | null>(null);
   const [reason, setReason] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<OpportunityStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (moves.length === 0) {
-    return (
-      <p className="text-sm text-text-secondary">
-        Validated by re-analysis: the rule no longer fires where it did. If it fires again, the next analysis reopens it as
-        a regression.
-      </p>
-    );
-  }
-
-  const rejecting = status === 'rejected';
-  const ready = status !== '' && (!rejecting || falsePositive !== null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!ready) return;
-    setSaving(true);
+  async function move(to: OpportunityStatus, why?: { falsePositive: boolean; reason: string }) {
+    if (!onChanged) return;
+    setSaving(to);
     setError(null);
     try {
-      onChanged(await updateOpportunityStatus(opportunity.id, status, reason.trim() || undefined, rejecting ? falsePositive ?? undefined : undefined));
+      onChanged(await updateOpportunityStatus(opportunity.id, to, why?.reason.trim() || undefined, why ? why.falsePositive : undefined));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
+  function submitRejection(e: FormEvent) {
+    e.preventDefault();
+    if (falsePositive === null) return;
+    void move('rejected', { falsePositive, reason });
+  }
+
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Move to</span>
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as OpportunityStatus | '');
-              setFalsePositive(null);
-            }}
-            className={clsx(inputClass, 'w-56')}
-          >
-            <option value="">Choose…</option>
-            {moves.map((s) => (
-              <option key={s} value={s}>
-                {MOVE_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="min-w-[200px] flex-1 text-xs text-text-secondary">
-          <span className="mb-1 block">Reason (optional)</span>
-          <input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            maxLength={2000}
-            placeholder={rejecting ? 'e.g. generated code; checked by hand' : 'e.g. planned for the next sprint'}
-            className={inputClass}
-          />
-        </label>
-        <button type="submit" disabled={saving || !ready} className={buttonClass('primary')}>
-          {saving ? 'Saving…' : 'Save decision'}
-        </button>
-      </div>
-      {rejecting && (
-        <fieldset className="space-y-1.5 text-sm">
-          <legend className="mb-1 text-xs text-text-secondary">Why reject it?</legend>
-          <label className="flex items-start gap-2 text-text-primary">
-            <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
-            <span>
-              The finding is wrong here (false positive)
-              <span className="block text-xs text-text-secondary">Lowers this rule&apos;s confidence for the project.</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-text-primary">
-            <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
-            <span>
-              It is real, but not worth doing
-              <span className="block text-xs text-text-secondary">The rule&apos;s confidence is unchanged.</span>
-            </span>
-          </label>
-        </fieldset>
-      )}
-      <p className="text-xs text-text-secondary">
-        Decisions carry over to the next analysis. &ldquo;Validated&rdquo; is never set by hand: mark the change implemented,
-        and the next analysis validates it when the rule no longer fires where it did. To accept one location on purpose,
-        put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line instead.
+    <section aria-label="Decision" className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] p-4">
+      <p className="text-sm text-text-primary" data-testid="status-guidance">
+        <span className="font-semibold">{STATUS_NAME[opportunity.status]}.</span> {statusGuidance(opportunity)}
       </p>
+      {canDecide && moves.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {moves.map((to) => (
+            <button
+              key={to}
+              type="button"
+              disabled={saving !== null}
+              aria-expanded={to === 'rejected' ? rejecting : undefined}
+              onClick={() => (to === 'rejected' ? setRejecting((v) => !v) : void move(to))}
+              className={buttonClass(NEXT_MOVE[opportunity.status] === to ? 'primary' : to === 'rejected' ? 'danger' : 'secondary', 'sm')}
+            >
+              {saving === to ? 'Saving…' : moveLabel(opportunity.status, to)}
+            </button>
+          ))}
+        </div>
+      )}
+      {canDecide && rejecting && (
+        <form onSubmit={submitRejection} className="mt-3 space-y-3 rounded-lg border border-white/10 bg-base/60 p-3">
+          <fieldset className="space-y-1.5 text-sm">
+            <legend className="mb-1 text-xs text-text-secondary">Why reject it?</legend>
+            <label className="flex items-start gap-2 text-text-primary">
+              <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
+              <span>
+                The finding is wrong here (false positive)
+                <span className="block text-xs text-text-secondary">Lowers this rule&apos;s confidence for the project.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-text-primary">
+              <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
+              <span>
+                It is real, but not worth doing
+                <span className="block text-xs text-text-secondary">The rule&apos;s confidence is unchanged.</span>
+              </span>
+            </label>
+          </fieldset>
+          <label className="block text-xs text-text-secondary">
+            <span className="mb-1 block">Reason (optional)</span>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={falsePositive === null || saving !== null} className={buttonClass('danger', 'sm')}>
+              {saving === 'rejected' ? 'Saving…' : 'Reject'}
+            </button>
+            <button type="button" onClick={() => setRejecting(false)} className={buttonClass('secondary', 'sm')}>
+              Cancel
+            </button>
+          </div>
+          <p className="text-xs text-text-secondary">
+            To accept one location on purpose instead, put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
+          </p>
+        </form>
+      )}
+      {!canDecide && moves.length > 0 && user && (
+        <p className="mt-2 text-xs text-text-secondary">Analysts and admins record decisions on opportunities.</p>
+      )}
       {error && (
-        <p role="alert" className="text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-red-200">
           {error}
         </p>
       )}
-    </form>
+    </section>
   );
 }
+
+/** A status as a person says it. */
+const STATUS_NAME: Record<OpportunityStatus, string> = {
+  proposed: 'Not decided yet',
+  accepted: 'Accepted',
+  in_progress: 'In progress',
+  implemented: 'Marked fixed',
+  validated: 'Fix verified',
+  rejected: 'Rejected',
+  archived: 'Archived',
+};
 
 const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = {
   verified: 'Verified by re-analysis after a tracked change',
@@ -390,7 +432,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
                 <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[f.verdict].className)}>
                   {VERDICT[f.verdict].label}
                 </span>
-                <code className="break-all text-text-primary">{f.location}</code>
+                <code className="text-text-primary [overflow-wrap:anywhere]">{f.location}</code>
                 <span className="block text-text-secondary sm:ml-2 sm:inline"><Inline text={f.reason} /></span>
                 {f.debate ? <DebateNote debate={f.debate} /> : null}
               </li>
@@ -494,7 +536,6 @@ export default function OpportunityDetail({
   const o = opportunity;
   const { effort, confidence, other } = splitAssumptions(o.assumptions);
   const confidenceBasis = confidence ?? (o.reasoning.reasoning_trace ? `Detection basis: ${o.reasoning.reasoning_trace}` : undefined);
-  const canDecide = hasRole(user?.role, 'analyst') && onChanged;
 
   return (
     <article className="space-y-4" aria-label={o.title}>
@@ -504,9 +545,6 @@ export default function OpportunityDetail({
             <SeverityBadge severity={o.severity} />
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.type)}</span>
-            <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-blue-100">
-              Status: {humanize(o.status)}
-            </span>
             {o.ranking.rank !== null && (
               <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
                 Rank {o.ranking.rank} of {o.ranking.of}
@@ -520,7 +558,9 @@ export default function OpportunityDetail({
         </header>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <DecisionBar key={`${o.id}-${o.status}`} opportunity={o} onChanged={onChanged} />
+
+      <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
         <Block title="Problem">
           <Statements text={o.problem} />
         </Block>
@@ -621,10 +661,13 @@ export default function OpportunityDetail({
               <li key={ev.id} className="flex items-start gap-2 text-sm">
                 <FileCode2 className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
                 <span className="min-w-0">
-                  <code className="break-all text-text-primary">{ev.description}</code>
-                  <span className="ml-2 text-xs text-text-secondary">
-                    {ev.source} · detection confidence {formatPercent(ev.confidence)}
-                  </span>
+                  <code className="text-text-primary [overflow-wrap:anywhere]">{ev.description}</code>
+                  {/* The rule's own evidence carries the opportunity's confidence, said once above; only what differs is said here */}
+                  {(ev.source !== o.reasoning.proposer || ev.confidence !== o.confidence) && (
+                    <span className="ml-2 text-xs text-text-secondary">
+                      {ev.source} · detection confidence {formatPercent(ev.confidence)}
+                    </span>
+                  )}
                   <EvidenceCommits evidence={ev} />
                 </span>
               </li>
@@ -635,11 +678,6 @@ export default function OpportunityDetail({
 
       <OutcomeBlock opportunity={o} />
 
-      {canDecide && (
-        <Block title="Decision">
-          <StatusControl key={`${o.id}-${o.status}`} opportunity={o} onChanged={onChanged} />
-        </Block>
-      )}
 
       <p className="text-xs text-text-secondary">
         ID <code>{o.id}</code>
