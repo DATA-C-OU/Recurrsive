@@ -114,6 +114,11 @@ they remain in the git history.
   person (`kind` on `GET /api/v1/audit`); every empty state says why and what
   to do; the header's bell, which showed the server's delivery log, is
   removed.
+- A rule that reads the git history and ran on one shorter than its window
+  (a shallow clone) is said to have run on part of it (`evidence_partial` in
+  coverage): what it found counts, what it did not find was not checked, the
+  gate notes it, and its opportunities are never closed as no longer
+  detected by its silence.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

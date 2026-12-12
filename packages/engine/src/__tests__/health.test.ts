@@ -118,13 +118,38 @@ describe('analysis coverage', () => {
     expect(coverageReport(coverage).evidence_skipped).toEqual([{ rule_id: ruleId, need_id: 'git.history', state: 'unavailable', reason: 'Git history was not collected.' }]);
   });
 
+  it('rules that ran on part of what they read are said, and make an absence inconclusive', () => {
+    const partial = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules,
+      evidencePartial: [
+        { ruleId: 'architecture.hotspot', needId: 'git.history', reason: 'the git history read is shorter than its window' },
+        { ruleId: 'architecture.change-coupling', needId: 'git.history', reason: 'the git history read is shorter than its window' },
+      ],
+    });
+    // every rule ran, and that is not all there is to say
+    expect(partial.complete).toBe(true);
+    expect(isConclusive(partial)).toBe(false);
+    expect(describeCoverage(partial)).toBe(`All ${allRules.length} rules ran; the git history read is shorter than its window: architecture.change-coupling, architecture.hotspot ran, but what they did not find was not checked.`);
+    // the same thing missing, stopping one rule and shortening others: said once
+    const both = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules.filter((id) => id !== 'architecture.knowledge-concentration'),
+      evidenceSkipped: [{ ruleId: 'architecture.knowledge-concentration', needId: 'git.history.complete-window', state: 'unavailable', reason: 'the git history read is shorter than its window' }],
+      evidencePartial: [{ ruleId: 'architecture.hotspot', needId: 'git.history', reason: 'the git history read is shorter than its window' }],
+    });
+    expect(describeCoverage(both)).toBe(`${allRules.length - 1} of ${allRules.length} rules ran; the git history read is shorter than its window: architecture.knowledge-concentration did not run, and architecture.hotspot ran but what it did not find was not checked.`);
+    expect(coverageReport(partial).evidence_partial.map((p) => p.rule_id)).toEqual(['architecture.change-coupling', 'architecture.hotspot']);
+    expect(coverageReport(partial).conclusive).toBe(false);
+  });
+
   it('an analysis stored before coverage was recorded is scored as then, and reported as not recorded', () => {
     expect(storedCoverage(undefined)).toEqual(fullCoverage());
     const partial = coverageOf({ analyzers: { run: ['security'], failed: [] }, rulesRun: [] });
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

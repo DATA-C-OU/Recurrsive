@@ -53,6 +53,6 @@ export function standingRules(): Rule[] {
   return allRules().filter((rule) => !isOptIn(rule));
 }
 
-export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor, precisionBasis } from './framework.js';
+export { RuleAnalyzer, FactIndex, hitToFinding, perFile, fileLoc, wholeFile, dependencyLoc, isOptIn, isAskedFor, partialEvidence, precisionBasis } from './framework.js';
 export type { Rule, RuleHit, EvidenceNeedId } from './framework.js';
 export { importCycles, cycleLocations } from './code-health.js';

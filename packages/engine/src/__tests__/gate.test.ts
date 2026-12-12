@@ -226,3 +226,16 @@ describe('the gate, with the project\'s own rules', () => {
     expect(verdict.notes[1]).toContain('The gate did not assess');
   });
 });
+
+describe('the gate over rules that ran on part of what they read', () => {
+  it('passes on what they found and says what they could not check', () => {
+    const coverage = coverageOf({
+      analyzers: { run: ANALYZER_DEFINITIONS.map((a) => a.id), failed: [] },
+      rulesRun: ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id)),
+      evidencePartial: [{ ruleId: 'architecture.hotspot', needId: 'git.history', reason: 'the git history read is shorter than its window' }],
+    });
+    const verdict = evaluateGate({ opportunities: [], coverage });
+    expect(verdict.verdict).toBe('pass');
+    expect(verdict.notes).toEqual(['The gate assessed architecture.hotspot, but the git history read is shorter than its window: an opportunity it did not find was not checked; see analysis coverage.']);
+  });
+});

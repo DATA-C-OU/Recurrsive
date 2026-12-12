@@ -370,6 +370,21 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
 /** What is said when no git history was read at all: the same words for every rule that reads it, so they are said once. */
 const NO_HISTORY = 'no git history was read';
 
+/** What is said when the history read is shorter than its window: its counts are lower bounds. */
+const HISTORY_SHORT = 'the git history read is shorter than its window (a shallow clone, or more commits than one analysis reads)';
+
+/**
+ * Evidence a rule ran on that can show what is there but not what is not: a
+ * git history shorter than its window holds fewer commits than the window
+ * had (its counts are lower bounds), so what a rule reading it finds is
+ * there, and its silence is not a clean result. Undefined when the rule's
+ * evidence is whole. A rule that needs the complete window does not run on
+ * such a history at all (`git.history.complete-window`).
+ */
+export function partialEvidence(rule: { needs?: EvidenceNeedId[] }, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
+  return (rule.needs ?? []).includes('git.history') && facts.history?.window.truncated ? { needId: 'git.history', reason: HISTORY_SHORT } : undefined;
+}
+
 /**
  * Whether the facts hold what a rule needs, and when they do not, why, in
  * words a sentence can carry ("…: rule, rule"): short, the same for every
@@ -385,7 +400,7 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequire
   }
   if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
   if (need === 'git.history.complete-window' && facts.history.window.truncated) {
-    return { id: need, state: 'unavailable', reason: 'the git history read is shorter than its window (a shallow clone)' };
+    return { id: need, state: 'unavailable', reason: HISTORY_SHORT };
   }
   return { id: need, state: 'available' };
 }

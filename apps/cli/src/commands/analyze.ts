@@ -35,7 +35,7 @@ import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
-  readProductionMetrics, scoreFindings, SEVERITY_HEALTH_POINTS, withFailOn,
+  readProductionMetrics, reconcileScopeOf, scoreFindings, suppressedCounts, SEVERITY_HEALTH_POINTS, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
@@ -185,13 +185,8 @@ async function analyse(request: Request, opts: AnalyzeFlags, previous: Previous,
     refuse(err instanceof Error ? err.message : String(err));
   }
   // Only rules that ran were checked, and a location suppressed in the repository is not a fix
-  const suppressedByRule: Record<string, number> = {};
-  for (const a of run.suppressions.applied) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
-  const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, {
-    rulesRun: new Set(run.rulesRun),
-    ruleBasis: run.ruleBasis,
-    suppressed: { before: previous.suppressedByRule, after: suppressedByRule },
-  });
+  const { scope } = reconcileScopeOf(run, previous.suppressedByRule);
+  const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, scope);
   const { stats } = run.facts;
   spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${formatDuration(run.durationMs)}`);
   return { run, ranked: rankOpportunities(reconciled.opportunities), outcomes: reconciled.outcomes };
@@ -476,8 +471,7 @@ async function readPrevious(outputDir: string): Promise<{ opportunities: Opportu
   const opportunities = await read('opportunities.json');
   if (Array.isArray(opportunities)) manager.import(opportunities);
   const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
-  const suppressedByRule: Record<string, number> = {};
-  for (const a of summary?.suppressions?.applied ?? []) suppressedByRule[a.rule_id] = (suppressedByRule[a.rule_id] ?? 0) + 1;
+  const suppressedByRule = suppressedCounts(summary?.suppressions?.applied ?? []);
   const findings = await read('findings.json');
   return { opportunities: manager.list(), findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null, suppressedByRule };
 }

@@ -18,7 +18,7 @@ import {
 } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { isClosed, ruleOf } from '@recurrsive/opportunities';
-import { evidenceGaps, type AnalysisCoverage } from './coverage.js';
+import { evidenceGaps, partialGaps, they, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
 const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
@@ -106,6 +106,10 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const unavailable = [...new Set(evidenceSkipped.filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
   if (unavailable.length > 0) {
     notes.push(`The gate did not assess ${unavailable.join(', ')} because required evidence was unavailable; see analysis coverage.`);
+  }
+  // Ran on less than they read: what they found counts, what they did not find was not checked
+  for (const [reason, rules] of partialGaps(input.coverage)) {
+    notes.push(`The gate assessed ${rules.join(', ')}, but ${reason}: an opportunity ${they(rules)} did not find was not checked; see analysis coverage.`);
   }
 
   return { verdict: reasons.length === 0 ? 'pass' : 'fail', failing, warnings, reasons, notes, open: open.length, in_force: inForce };

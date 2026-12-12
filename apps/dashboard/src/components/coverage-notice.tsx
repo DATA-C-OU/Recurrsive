@@ -6,13 +6,30 @@
  * predates the record (nothing is known to add), except what the analysis
  * asked outside the repository (the lookup of known vulnerabilities), which
  * is said whenever it asked. It distinguishes analyzer
- * failures, missing rule evidence, and analyzers or rules left out on purpose.
+ * failures, missing rule evidence, rules that ran on part of their evidence
+ * (a git history shorter than its window), and analyzers or rules left out on
+ * purpose.
  */
 
 import type { Coverage } from '@/lib/api';
+import { plural } from '@/lib/format';
 
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
   if (!coverage) return null;
+  const partial = coverage.evidence_partial ?? [];
+  if (coverage.complete !== false && partial.length > 0) {
+    return (
+      <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+        <p className="font-medium">
+          {partial.length === 1 ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {partial.length === 1 ? 'it reads' : 'they read'}: {partial[0]!.reason}.
+        </p>
+        <p className="mt-1">
+          What {partial.length === 1 ? 'it' : 'they'} found is there; what {partial.length === 1 ? 'it' : 'they'} did not find was not checked, so{' '}
+          {partial.length === 1 ? 'its' : 'their'} opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
+        </p>
+      </div>
+    );
+  }
   if (coverage.complete !== false) {
     // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository
     return coverage.asked.length > 0 ? <p role="status" className="text-xs text-text-secondary">{coverage.asked.join(' ')}</p> : null;

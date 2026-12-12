@@ -134,6 +134,21 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     expect(reconcileOpportunities(previous, [opp('c', 3)], T1, { rulesRun: new Set(['a', 'b', 'c']) }).outcomes.map((o) => o.kind).sort()).toEqual(['resolved_untracked', 'validated']);
   });
 
+  it('a rule that ran on part of what it reads (a shallow clone\'s history) proves what it finds, never an absence', () => {
+    const previous = [opp('a', 4, 'implemented'), opp('b', 2, 'proposed'), opp('c', 3, 'accepted')];
+    const partial = new Set(['a', 'b', 'c']);
+    // not found on the short history: left as they were, no outcome recorded
+    const quiet = reconcileOpportunities(previous, [], T1, { rulesRun: partial, partial });
+    expect(quiet.opportunities.map((o) => o.status)).toEqual(['implemented', 'proposed', 'accepted']);
+    expect(quiet.opportunities.every((o) => o.resolution === undefined)).toBe(true);
+    expect(quiet.outcomes).toEqual([]);
+    // found on it: what it finds counts (progress on the one being worked on)
+    const found = reconcileOpportunities(previous, [opp('c', 1)], T1, { rulesRun: partial, partial });
+    expect(found.outcomes.map((o) => o.kind)).toEqual(['progress']);
+    // the same absence on a whole history closes them
+    expect(reconcileOpportunities(previous, [], T1, { rulesRun: partial }).outcomes.map((o) => o.kind).sort()).toEqual(['resolved_untracked', 'validated', 'validated']);
+  });
+
   it('every location suppressed in the repository closes it as suppressed, never as a fix', () => {
     const r = reconcileOpportunities([opp('a', 2, 'implemented')], [], T1, { suppressed: { after: { a: 2 } } });
     expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'suppressed' });

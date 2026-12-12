@@ -20,7 +20,9 @@
  *   as resolved (e.g. fixed outside the tracked flow) and kept for history;
  * - an opportunity whose rule did not run (turned off, its analyzer not
  *   selected or failed, or required evidence unavailable) was not checked:
- *   it is carried over unchanged, never counted as fixed or gone;
+ *   it is carried over unchanged, never counted as fixed or gone; the same
+ *   for a rule that ran on evidence that shows only what is there (a git
+ *   history shorter than its window), when it did not find it;
  * - locations taken out by suppressions written in the repository are not a
  *   fix: they are counted apart from the locations that were fixed. Fixes
  *   next to a suppression are still fixes (progress, or a validation that
@@ -45,6 +47,12 @@ export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_unt
 export interface ReconcileScope {
   /** Rules that ran; an opportunity of any other rule was not checked and is carried over unchanged. Omitted: every rule ran. */
   rulesRun?: ReadonlySet<string>;
+  /**
+   * Rules that ran on evidence that shows what is there but not what is not (a git history shorter than
+   * its window): what they found counts, but their silence was not a check, so an opportunity of theirs
+   * that they did not find is carried over unchanged, never closed as no longer detected.
+   */
+  partial?: ReadonlySet<string>;
   /** What each rule detects, as it states it now: said for the rules that found nothing this time, whose opportunities do not carry it. Omitted: not known, and every rule is taken as unchanged. */
   ruleBasis?: Readonly<Record<string, string>>;
   /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
@@ -210,8 +218,9 @@ class Reconciliation {
   /** One the previous run had and that does not fire now. */
   noLongerFiring(old: Opportunity): Step {
     if (old.status === 'validated' || old.status === 'archived' || old.status === 'rejected') return { opportunity: old };
-    // Its rule did not run this time: nothing was checked, nothing changes
+    // Its rule did not run this time, or ran on less than it reads: its absence was not checked, nothing changes
     if (this.scope.rulesRun && !this.scope.rulesRun.has(ruleOf(old))) return { opportunity: old };
+    if (this.scope.partial?.has(ruleOf(old))) return { opportunity: old };
     const before = occurrences(old);
     // What left the count by a suppression is not a fix; what left beside it is
     const hidden = this.suppressedOf(ruleOf(old), before);

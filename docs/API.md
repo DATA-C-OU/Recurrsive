@@ -124,14 +124,20 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, evidence_skipped, asked, summary }`. A dimension none of whose rules ran
+disabled_rules, evidence_skipped, evidence_partial, asked, summary }`. A dimension none of whose rules ran
 scores `null`, "not measured", never 100. `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
 state, reason }` (`need_id` is `git.history`,
 `git.history.complete-window` or `vulnerabilities.lookup`; `state` is
 `unavailable` for what was never there and `failed` for what was asked for and
 did not arrive; `reason` is what was missing, such as "no git history was
-read"); its absence of findings is not evidence of a fix. `rules.total` is the
+read"); its absence of findings is not evidence of a fix. `evidence_partial`
+lists each rule that ran on part of what it reads, as `{ rule_id, need_id,
+reason }`: the rules that read the git history, when the history read is
+shorter than its window (a shallow clone, or more commits than one analysis
+reads). What they found is there; what they did not find was not checked, so
+`conclusive` is false and an opportunity of theirs that they did not find
+keeps its state (never "no longer detected"). `rules.total` is the
 number of rules the analysis had: a rule that reads evidence the analysis did
 not ask for (known vulnerabilities, below) is no part of it and is not
 counted. `asked` is what the analysis asked outside the repository, each in a
