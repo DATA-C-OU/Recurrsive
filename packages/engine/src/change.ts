@@ -63,7 +63,8 @@ export interface SideAnalysis {
 
 export interface ChangeReport {
   base: { ref: string; commit: string };
-  head: { commit: string | null; uncommitted: boolean };
+  /** The head: its commit, and the files the working tree changes on top of it (relative to the analyzed directory). */
+  head: { commit: string | null; uncommitted: string[] };
   introduced: FindingChange[];
   fixed: FindingChange[];
   /** Findings the change took out with a suppression written in it: a decision, not a fix. */
@@ -249,16 +250,33 @@ async function analyzeCommit(root: string, commit: string, options: ChangeOption
   }
 }
 
+/** The files the working tree at `root` changes on top of its commit: edited, added, deleted or new and not ignored. */
+async function uncommittedFiles(root: string, headCommit: string | null): Promise<string[]> {
+  const tracked = headCommit ? await git(root, ['diff', '--name-only', '-z', '--relative', 'HEAD', '--', '.']) : await git(root, ['ls-files', '-z', '--cached', '--', '.']);
+  const untracked = await git(root, ['ls-files', '-z', '--others', '--exclude-standard', '--', '.']);
+  return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))].sort();
+}
+
+/** Where the head was judged, in words: its commit, and what the working tree changes on top of it, named. */
+export function headDescription(head: ChangeReport['head'], shown = 3): string {
+  if (!head.commit) return 'the working tree';
+  const files = head.uncommitted;
+  if (files.length === 0) return head.commit.slice(0, 10);
+  const named = files.slice(0, shown).join(', ');
+  const more = files.length - Math.min(files.length, shown);
+  return `${head.commit.slice(0, 10)} with ${plural(files.length, 'uncommitted file')} (${named}${more > 0 ? ` and ${more} more` : ''})`;
+}
+
 /** What the working tree at `root` does against its base. */
 export async function analyzeChange(root: string, options: ChangeOptions = {}): Promise<ChangeReport> {
   const base = await changeBase(root, options.base);
   const headCommit = await git(root, ['rev-parse', 'HEAD']).catch(() => null);
-  const uncommitted = (await git(root, ['status', '--porcelain', '--untracked-files=normal', '--', '.'])) !== '';
+  const uncommitted = await uncommittedFiles(root, headCommit);
 
   options.onStage?.('head', 'Analyzing the working tree');
   const head = await analyzeSide(root, options.analyze);
   let baseSide: SideAnalysis;
-  if (headCommit === base.commit && !uncommitted) {
+  if (headCommit === base.commit && uncommitted.length === 0) {
     baseSide = head; // nothing changed: the base is the head
   } else {
     const key = cacheKey(base.commit, options.analyze);
@@ -290,7 +308,7 @@ export function changeLine(c: FindingChange): string {
 
 /** What a change does, in Markdown: for a pull request, a job summary or an agent, the same on every surface. */
 export function changeMarkdown(report: ChangeReport): string {
-  const head = report.head.commit ? `${report.head.commit.slice(0, 10)}${report.head.uncommitted ? ' with uncommitted changes' : ''}` : 'the working tree';
+  const head = headDescription(report.head);
   const lines = [
     '## What this change does',
     '',

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { analyzeChange, type SideAnalysis } from '../change.js';
+import { analyzeChange, changeMarkdown, type SideAnalysis } from '../change.js';
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
@@ -50,7 +50,8 @@ describe('what a change does', () => {
     const report = await analyzeChange(dir, { base: 'HEAD' });
 
     expect(report.base).toEqual({ ref: 'HEAD', commit: git('rev-parse', 'HEAD') });
-    expect(report.head.uncommitted).toBe(true);
+    expect(report.head.uncommitted).toEqual(['Dockerfile', 'src/config.ts', 'src/server-copy.ts']);
+    expect(changeMarkdown(report)).toContain(`at ${report.head.commit!.slice(0, 10)} with 3 uncommitted files (Dockerfile, src/config.ts, src/server-copy.ts)`);
     expect(report.fixed.map((c) => c.rule).sort()).toEqual(['security.container-runs-as-root', 'security.unpinned-base-image']);
     expect(report.fixed.every((c) => c.after === 0 && c.before === 1)).toBe(true);
     expect(report.noLongerAssessed.map((c) => c.locations[0]!.file).sort()).toEqual(['src/App.tsx', 'src/config.ts', 'src/llm.ts']);
@@ -104,7 +105,7 @@ describe('what a change does', () => {
     };
     const first = await analyzeChange(dir, { cache });
     expect(first.base).toEqual({ ref: 'where HEAD leaves main', commit: git('rev-parse', 'main') });
-    expect(first.head.uncommitted).toBe(false);
+    expect(first.head.uncommitted).toEqual([]);
     expect(first.fixed.map((c) => c.rule).sort()).toEqual(['security.container-runs-as-root', 'security.unpinned-base-image']);
     expect(first.noLongerAssessed).toHaveLength(3);
     await analyzeChange(dir, { cache });

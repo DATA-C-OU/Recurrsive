@@ -27,7 +27,7 @@ export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './c
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, withFailOn } from './gate.js';
-export { analyzeChange, changeLine, changeMarkdown } from './change.js';
+export { analyzeChange, changeLine, changeMarkdown, headDescription } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
 export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
