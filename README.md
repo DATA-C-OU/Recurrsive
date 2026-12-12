@@ -8,7 +8,7 @@ that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan. A product of DATA C.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-50 evidence-based rules and turns what it finds into a short, ranked list of
+51 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -61,10 +61,10 @@ Shown, by something that ran:
   of them this repository) it was 39 of 66 when first reviewed; the rules
   were then corrected on those very findings, and of what they still flag
   there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. For 25 of the 50 rules the precision a finding shows is
+  to expect on new code. For 25 of the 51 rules the precision a finding shows is
   its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 25 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 8 known misses in the first
+  other 26 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 8 known misses in the first
   corpus, 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first
@@ -93,7 +93,7 @@ Not shown, and so not promised:
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 50 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -101,8 +101,9 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 50 rules 
    generated, vendored, config, docs, script…). TypeScript, JavaScript and TSX
    are parsed with the TypeScript compiler, and Python with tree-sitter. Extraction
    yields typed facts: symbols, imports, HTTP endpoints, outbound calls, LLM clients
-   and calls, environment variables, secrets (redacted), dangerous sinks, error
-   handling, performance patterns, accessibility issues, packages, docs, CI,
+   and calls, environment variables, secrets (redacted), dangerous sinks, data-loss
+   evidence from typed object reconstructions, error handling, performance
+   patterns, accessibility issues, packages, docs, CI,
    containers, migrations and OpenAPI specs.
 2. **Graph.** The facts become entities and relationships with deterministic IDs,
    synced into a SQLite graph (upserts and prunes, transactional).
@@ -128,7 +129,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 50 rules 
 | Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
-| Data | 1 | destructive migrations |
+| Data | 2 | destructive migrations; object copies that omit fields from their source |
 | Accessibility | 3 | images without alt, mouse-only click handlers, links without href |
 | API contracts | 3 | write endpoints without validation, duplicate routes, OpenAPI drift |
 
@@ -292,7 +293,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 50 rules |
+| `packages/analyzers` | The rule framework and the 51 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

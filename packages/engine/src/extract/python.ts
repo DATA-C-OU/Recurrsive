@@ -244,7 +244,7 @@ const TYPED_BODY = /:\s*[A-Z][A-Za-z0-9_]*(Model|Request|Body|Schema|In|Create|U
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();

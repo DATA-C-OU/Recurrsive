@@ -40,6 +40,45 @@ function ctx(f: ProjectFacts): AnalysisContext {
   };
 }
 
+describe('data object reconstruction rule', () => {
+  const rule = allRules().find((item) => item.id === 'data.object-reconstruction-drops-fields')!;
+
+  it('reports a same-type copy that omits fields from a source record', () => {
+    const f = facts({
+      files: [file('src/project-records.ts')],
+      objectReconstructions: [{
+        typeName: 'ProjectRecord',
+        source: 'base',
+        copiedFields: ['createdAt', 'description', 'id', 'name', 'repository', 'slug'],
+        omittedFields: ['lookupVulnerabilities'],
+        loc: { file: 'src/project-records.ts', line: 80, column: 36, endLine: 95 },
+      }],
+    });
+    expect(rule.check(f, new FactIndex(f))).toMatchObject([{
+      key: 'src/project-records.ts:80:ProjectRecord:base',
+      message: expect.stringContaining('lookupVulnerabilities'),
+      locations: [{ file: 'src/project-records.ts', line: 80, column: 36 }],
+      data: { type: 'ProjectRecord', source: 'base', omitted_fields: ['lookupVulnerabilities'] },
+    }]);
+  });
+
+  it('does not report a reconstruction in test code or when evidence is absent', () => {
+    const evidence = {
+      typeName: 'ProjectRecord',
+      source: 'base',
+      copiedFields: ['id', 'name', 'slug'],
+      omittedFields: ['lookupVulnerabilities'],
+      loc: { file: 'tests/project-records.test.ts', line: 10, column: 1 },
+    };
+    const testOnly = facts({
+      files: [file('tests/project-records.test.ts', 'test')],
+      objectReconstructions: [evidence],
+    });
+    expect(rule.check(testOnly, new FactIndex(testOnly))).toEqual([]);
+    expect(rule.check(facts(), new FactIndex(facts()))).toEqual([]);
+  });
+});
+
 describe('a rule that reads evidence gathered only when asked for', () => {
   const rule = allRules().find((r) => r.id === 'dependency.known-vulnerability')!;
   const lookup = (advisories: NonNullable<ProjectFacts['vulnerabilities']>['advisories'], failed?: string) =>

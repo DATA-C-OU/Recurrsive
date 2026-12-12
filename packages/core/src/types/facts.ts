@@ -667,6 +667,19 @@ export interface HistoryFact {
   coupling: ChangeCoupling[];
 }
 
+/** A same-type record reconstructed from most of another record's named fields. */
+export interface ObjectReconstructionFact {
+  /** The local interface or type alias named on the reconstructed object. */
+  typeName: string;
+  /** The source binding whose properties were copied. */
+  source: string;
+  /** Fields copied from the source under their original names. */
+  copiedFields: string[];
+  /** Named fields in the same type that the object literal omitted. */
+  omittedFields: string[];
+  loc: FactLocation;
+}
+
 /** All facts extracted from one project snapshot. */
 export interface ProjectFacts {
   root: string;
@@ -689,6 +702,8 @@ export interface ProjectFacts {
   dangerous: DangerousCallFact[];
   errorHandling: ErrorHandlingFact[];
   performance: PerformanceFact[];
+  /** Local same-type object reconstructions that omit fields from their source value. */
+  objectReconstructions?: ObjectReconstructionFact[];
   /** Calls between functions as each file writes them (TypeScript and JavaScript); resolved into a graph by the rules' index. */
   calls: CallFact[];
   accessibility: AccessibilityFact[];

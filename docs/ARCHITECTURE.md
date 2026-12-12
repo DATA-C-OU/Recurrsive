@@ -111,6 +111,7 @@ is `generated`, whatever its name.
   first from every route's handler and request hook. On this repository 66%
   of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
   files) 60% and 0.4 s. It says what is reached, never that something is not.
+- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
   another, and whether a loop bounded by a count of tries says when it ran
   out. `ts-syntax.ts`: the few readings of syntax these files share.
@@ -274,7 +275,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 50 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 51 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known

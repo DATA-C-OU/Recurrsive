@@ -25,6 +25,7 @@ import type {
   LlmCallFact,
   LlmClientFact,
   LlmProvider,
+  ObjectReconstructionFact,
   OutboundCallFact,
   PerformanceFact,
   Presence,
@@ -40,6 +41,7 @@ import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
+import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
 import { frameworkOfPackage } from './frameworks.js';
 
@@ -59,6 +61,7 @@ export interface TsFileFacts {
   requestHooks: RequestHookFact[];
   calls: CallFact[];
   accessibility: AccessibilityFact[];
+  objectReconstructions: ObjectReconstructionFact[];
   frameworks: Set<string>;
 }
 
@@ -554,7 +557,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -1388,6 +1391,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   };
 
   visit(sf, '');
+  out.objectReconstructions.push(...extractObjectReconstructions(sf, loc));
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
   // Next.js route handlers and API routes (file-based routing): what the file's code does is what each route does
