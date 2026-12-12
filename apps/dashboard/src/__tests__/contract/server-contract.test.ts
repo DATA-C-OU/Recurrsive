@@ -28,6 +28,7 @@ import { createUser as createAccount } from '@recurrsive/server/dist/middleware/
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
 import { dashboardProgram, mismatches, resolvedTypes, type Mismatch } from './shape';
+import type ts from 'typescript';
 
 const ROOT = resolve(__dirname, '../../..');
 const ENTRY = join(ROOT, 'src/lib/api/index.ts');
@@ -57,6 +58,9 @@ let receiver: HttpServer;
 let receiverUrl: string;
 const answers: Called = {};
 const realFetch = globalThis.fetch;
+let compiled: ts.Program | null = null;
+/** The dashboard's sources, compiled once for the file: building a program is the slow part. */
+const program = (): ts.Program => (compiled ??= dashboardProgram(ROOT, ENTRY));
 
 /** Call a client function and keep what it resolved to, under its name. */
 async function call<K extends keyof Api>(name: K, ...args: Api[K] extends (...a: infer A) => unknown ? A : never): Promise<Awaited<Api[K] extends (...a: never[]) => infer R ? R : never>> {
@@ -294,9 +298,8 @@ describe('the dashboard\'s API client against the real server', () => {
   }, 300_000);
 
   it('every answer is what the function says it returns', () => {
-    const program = dashboardProgram(ROOT, ENTRY);
-    const checker = program.getTypeChecker();
-    const types = resolvedTypes(program, ENTRY);
+    const checker = program().getTypeChecker();
+    const types = resolvedTypes(program(), ENTRY);
     const found: Array<Mismatch & { fn: string }> = [];
     for (const [name, value] of Object.entries(answers)) {
       const type = types.get(name);
@@ -307,13 +310,12 @@ describe('the dashboard\'s API client against the real server', () => {
   }, 60_000);
 
   it('every function of the client is called above, or says why it is not', () => {
-    const program = dashboardProgram(ROOT, ENTRY);
-    const names = [...resolvedTypes(program, ENTRY).keys()];
+    const names = [...resolvedTypes(program(), ENTRY).keys()];
     const unaccounted = names.filter((n) => !(n in answers) && !(n in NOT_CALLED));
     expect(unaccounted).toEqual([]);
     // A function listed as not called that is called after all, or no longer exists, is a stale reason
     expect(Object.keys(NOT_CALLED).filter((n) => n in answers || !names.includes(n))).toEqual([]);
-  });
+  }, 60_000);
 
   it('the lists the checks rest on are not empty: an empty list checks nothing in it', () => {
     const empty = Object.entries(answers).filter(([name, value]) => {

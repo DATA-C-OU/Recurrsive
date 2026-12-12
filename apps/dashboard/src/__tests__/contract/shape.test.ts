@@ -17,24 +17,23 @@ const SOURCE = `
   export type Answer = Page | null;
 `;
 
-function typeOf(name: string): { checker: ts.TypeChecker; type: ts.Type } {
+/** The probe types, compiled once for the file: building a program is the slow part. */
+const probe = (() => {
   const file = 'probe.ts';
   const host = ts.createCompilerHost({ strict: true });
   const read = host.getSourceFile;
   host.getSourceFile = (f, v) => (f === file ? ts.createSourceFile(file, SOURCE, v, true) : read(f, v));
   const program = ts.createProgram([file], { strict: true, noEmit: true }, host);
   const checker = program.getTypeChecker();
-  const source = program.getSourceFile(file)!;
-  const symbol = checker.getExportsOfModule(checker.getSymbolAtLocation(source)!).find((s) => s.getName() === name)!;
-  return { checker, type: checker.getDeclaredTypeOfSymbol(symbol) };
-}
+  const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(file)!)!);
+  return { checker, typeOf: (name: string) => checker.getDeclaredTypeOfSymbol(exports.find((s) => s.getName() === name)!) };
+})();
 
 const item = { id: 'a', count: 1, status: 'open', owner: null, flags: true };
 const page = { data: [item], total: 1, byKind: { bug: 2 }, anything: { x: 1 } };
 
 function found(name: string, value: unknown): string[] {
-  const { checker, type } = typeOf(name);
-  return mismatches(checker, type, value).map((m) => `${m.path}: ${m.actual}`);
+  return mismatches(probe.checker, probe.typeOf(name), value).map((m) => `${m.path}: ${m.actual}`);
 }
 
 describe('the shape check', () => {
