@@ -123,6 +123,7 @@ function validationPlanOf(ruleId: string, group: readonly Finding[], occurrences
       { description: 'Review the change against the rule rationale.', type: 'review' },
     ],
     success_criteria: [`${ruleId}: 0 occurrences`, 'Existing test suite passes'],
+    verified_by: fromHistory.length > 0 ? 'history' : 'next_analysis',
   };
   if (quantification.status === 'quantified') {
     validation.steps.push({ description: `Compare ${quantification.metric} before and after for at least one full ${quantification.period ?? 'week'}.`, type: 'monitoring', duration: quantification.period ?? '1 week' });

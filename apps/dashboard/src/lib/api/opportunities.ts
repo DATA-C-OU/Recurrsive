@@ -58,6 +58,8 @@ export interface ValidationPlan {
   steps: Array<{ description: string; type: string; duration?: string }>;
   success_criteria: string[];
   monitoring_duration?: string;
+  /** What verifies a fix: the next analysis, or the git history for a rule that reads it (the steps say what must change, and when). */
+  verified_by?: 'next_analysis' | 'history';
 }
 
 /** LLM-written narrative; never carries scores or figures. */

@@ -249,6 +249,12 @@ export const ValidationPlanSchema = z.object({
   success_criteria: z.array(z.string()),
   /** How long to monitor after deployment. */
   monitoring_duration: z.string().optional(),
+  /**
+   * What verifies a fix: the next analysis, once the rule no longer finds it
+   * in the code, or the history, for a rule that reads the git history (its
+   * steps say what in the history has to change, and when that can be).
+   */
+  verified_by: z.enum(['next_analysis', 'history']).optional(),
 });
 
 /** Inferred TypeScript type for {@link ValidationPlanSchema}. */

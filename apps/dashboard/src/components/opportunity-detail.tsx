@@ -159,8 +159,24 @@ const NEXT_MOVE: Partial<Record<OpportunityStatus, OpportunityStatus>> = { propo
  * What each status means for the next analysis. The server verifies a fix only for an opportunity someone
  * decided to work on (accepted, in progress or marked fixed): what disappears without a decision may be code
  * deleted or moved, so it is shown as no longer detected, not as a verified fix. Said where the decision is made.
+ * An opportunity made from the git history is verified by the history, not by the next analysis: its validation
+ * plan says what has to change, and when, and this says so instead of promising the next analysis.
  */
-export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>): string {
+export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'> & { validation?: Pick<Opportunity['validation'], 'verified_by'> }): string {
+  if (o.validation?.verified_by === 'history') {
+    const later = 'its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be';
+    switch (o.status) {
+      case 'proposed':
+        return `Accept it before you fix it: ${later}. Fixed without a decision, it is shown as no longer detected, not as a verified fix.`;
+      case 'accepted':
+      case 'in_progress':
+        return `Fix the cause the plan names, and mark it fixed when the change is merged: ${later}.`;
+      case 'implemented':
+        return `${later[0]!.toUpperCase()}${later.slice(1)}. Until then each analysis finds it again, which is not a regression.`;
+      default:
+        break;
+    }
+  }
   switch (o.status) {
     case 'proposed':
       return 'Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.';

@@ -306,6 +306,18 @@ describe('OpportunityDetail', () => {
     expect(screen.queryByTestId('issue-link')).toBeNull();
   });
 
+  it('says the history verifies an opportunity made from it, never that the next analysis will', () => {
+    const fromHistory = (status: OpportunityStatus) => makeOpportunity({ status, validation: { steps: [], success_criteria: [], verified_by: 'history' } });
+    const { unmount } = render(<OpportunityDetail opportunity={fromHistory('implemented')} onChanged={vi.fn()} />);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(
+      'Marked fixed. Its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be. Until then each analysis finds it again, which is not a regression.',
+    );
+    expect(screen.getByTestId('status-guidance')).not.toHaveTextContent('The next analysis verifies it');
+    unmount();
+    render(<OpportunityDetail opportunity={fromHistory('accepted')} onChanged={vi.fn()} />);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Fix the cause the plan names, and mark it fixed when the change is merged: its rule reads the git history');
+  });
+
   it('accepts in one click', async () => {
     const onChanged = vi.fn();
     answerDecision(jsonResponse({ data: makeOpportunity({ status: 'accepted' }) }));
