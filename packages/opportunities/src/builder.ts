@@ -103,6 +103,34 @@ function rationaleOf(text: string): string {
   return i >= 0 ? text.slice(i + 'Why it matters: '.length) : '';
 }
 
+/**
+ * How a fix is verified: the next analysis no longer finds it, or, for a
+ * finding made from the history, what in the history has to change (the rule
+ * says it, finding by finding: no one analysis after the fix shows it); then
+ * tests and a review, and the measured metric when the impact was quantified.
+ */
+function validationPlanOf(ruleId: string, group: readonly Finding[], occurrences: number, quantification: ImpactQuantification): ValidationPlan {
+  const fromHistory = group.flatMap((f) => {
+    const v = (f.metadata as { verification?: unknown } | undefined)?.verification;
+    return typeof v === 'string' ? [v] : [];
+  });
+  const validation: ValidationPlan = {
+    steps: [
+      ...(fromHistory.length > 0
+        ? fromHistory.slice(0, 10).map((description) => ({ description, type: 'monitoring' as const }))
+        : [{ description: `Re-run the analysis; rule ${ruleId} reports 0 occurrences (currently ${occurrences}).`, type: 'automated_test' as const }]),
+      { description: 'Add or update tests that cover the changed code paths.', type: 'automated_test' },
+      { description: 'Review the change against the rule rationale.', type: 'review' },
+    ],
+    success_criteria: [`${ruleId}: 0 occurrences`, 'Existing test suite passes'],
+  };
+  if (quantification.status === 'quantified') {
+    validation.steps.push({ description: `Compare ${quantification.metric} before and after for at least one full ${quantification.period ?? 'week'}.`, type: 'monitoring', duration: quantification.period ?? '1 week' });
+    validation.success_criteria.push(`${quantification.metric} moves within the estimated range (${quantification.low}–${quantification.high} ${quantification.unit})`);
+  }
+  return validation;
+}
+
 /** Group findings by rule and turn each group into a fully specified opportunity. */
 export function buildOpportunities(findings: Finding[], options: BuildOptions): Opportunity[] {
   const now = options.now ?? nowISO();
@@ -136,18 +164,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       .find((q): q is ImpactQuantification => q !== undefined)
       ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? ['No runtime data source measures this effect'] };
 
-    const validation: ValidationPlan = {
-      steps: [
-        { description: `Re-run the analysis; rule ${ruleId} reports 0 occurrences (currently ${occurrences}).`, type: 'automated_test' },
-        { description: 'Add or update tests that cover the changed code paths.', type: 'automated_test' },
-        { description: 'Review the change against the rule rationale.', type: 'review' },
-      ],
-      success_criteria: [`${ruleId}: 0 occurrences`, 'Existing test suite passes'],
-    };
-    if (quantification.status === 'quantified') {
-      validation.steps.push({ description: `Compare ${quantification.metric} before and after for at least one full ${quantification.period ?? 'week'}.`, type: 'monitoring', duration: quantification.period ?? '1 week' });
-      validation.success_criteria.push(`${quantification.metric} moves within the estimated range (${quantification.low}–${quantification.high} ${quantification.unit})`);
-    }
+    const validation = validationPlanOf(ruleId, group, occurrences, quantification);
 
     const services = [...new Set(locations.map((l) => l.file.split('/').slice(0, 2).join('/')))].slice(0, 20);
     const rationale = rationaleOf(lead.description);
