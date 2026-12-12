@@ -14,20 +14,6 @@ export default function NotFound() {
         overflow: 'hidden',
       }}
     >
-      {/* ── Glow orbs ─────────────────────────────────────────────────────── */}
-      <div
-        className="glow-orb glow-purple"
-        style={{ width: 500, height: 500, top: '-10%', left: '-5%' }}
-      />
-      <div
-        className="glow-orb glow-blue"
-        style={{ width: 400, height: 400, bottom: '-10%', right: '-5%' }}
-      />
-      <div
-        className="glow-orb glow-cyan"
-        style={{ width: 300, height: 300, top: '40%', right: '20%' }}
-      />
-
       {/* ── Content ───────────────────────────────────────────────────────── */}
       <div
         className="container animate-fade-in"
