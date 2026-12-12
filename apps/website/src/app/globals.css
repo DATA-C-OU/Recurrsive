@@ -1,3 +1,5 @@
+@import "../../../../packages/brand/tokens.css";
+
 /* ─────────────────────────────────────────────────────────────────────────────
  * Recurrsive Marketing Website — Global Design System
  * ─────────────────────────────────────────────────────────────────────────── */
@@ -6,38 +8,38 @@
 
 :root {
   /* Colors — Dark Theme */
-  --bg-primary: #0a0a0f;
-  --bg-secondary: #111118;
-  --bg-tertiary: #16161f;
-  --bg-card: rgba(255, 255, 255, 0.03);
-  --bg-card-hover: rgba(255, 255, 255, 0.06);
-  --bg-glass: rgba(255, 255, 255, 0.05);
-  --bg-glass-strong: rgba(255, 255, 255, 0.08);
+  --bg-primary: var(--rc-bg-canvas);
+  --bg-secondary: var(--rc-bg-sidebar);
+  --bg-tertiary: var(--rc-bg-surface);
+  --bg-card: var(--rc-bg-surface);
+  --bg-card-hover: var(--rc-bg-raised);
+  --bg-glass: var(--rc-bg-surface);
+  --bg-glass-strong: var(--rc-bg-raised);
 
   /* Borders */
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-medium: rgba(255, 255, 255, 0.1);
-  --border-accent: rgba(124, 58, 237, 0.3);
+  --border-subtle: var(--rc-border-subtle);
+  --border-medium: var(--rc-border);
+  --border-accent: var(--rc-brand-border);
 
   /* Text */
-  --text-primary: #f0f0f5;
-  --text-secondary: #a0a0b0;
-  --text-tertiary: #80809b;
-  --text-accent: #a78bfa;
+  --text-primary: var(--rc-text-primary);
+  --text-secondary: var(--rc-text-secondary);
+  --text-tertiary: var(--rc-text-tertiary);
+  --text-accent: var(--rc-brand);
 
   /* Brand Gradient */
-  --gradient-brand: linear-gradient(135deg, #7c3aed, #3b82f6, #06b6d4);
-  --gradient-brand-hover: linear-gradient(135deg, #8b5cf6, #60a5fa, #22d3ee);
-  --gradient-text: linear-gradient(135deg, #c084fc, #60a5fa, #22d3ee);
-  --gradient-subtle: linear-gradient(135deg, rgba(124, 58, 237, 0.1), rgba(59, 130, 246, 0.1), rgba(6, 182, 212, 0.1));
+  --gradient-brand: var(--rc-brand);
+  --gradient-brand-hover: var(--rc-brand-hover);
+  --gradient-text: var(--rc-brand);
+  --gradient-subtle: var(--rc-brand-soft);
 
   /* Accent Colors */
-  --purple: #7c3aed;
-  --blue: #3b82f6;
-  --cyan: #06b6d4;
-  --green: #22c55e;
-  --amber: #f59e0b;
-  --red: #ef4444;
+  --purple: var(--rc-brand);
+  --blue: var(--rc-info);
+  --cyan: var(--rc-brand-secondary);
+  --green: var(--rc-success);
+  --amber: var(--rc-warning);
+  --red: var(--rc-danger);
 
   /* Spacing */
   --space-xs: 4px;
@@ -58,8 +60,8 @@
 
   /* Typography */
   /* The fonts are served by this site (next/font in app/layout.tsx): no visitor's browser asks another company for them */
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --font-sans: var(--rc-font-sans);
+  --font-mono: var(--rc-font-mono);
 
   /* Shadows */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -125,10 +127,9 @@ h3 { font-size: clamp(1.3rem, 2.5vw, 1.8rem); }
 h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 
 .text-gradient {
-  background: var(--gradient-text);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--rc-brand);
+  background: none;
+  -webkit-text-fill-color: currentColor;
 }
 
 .text-secondary {
@@ -167,19 +168,17 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 
 .glass-card {
   background: var(--bg-glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: var(--space-xl);
-  transition: all var(--transition-base);
+  box-shadow: var(--rc-shadow-sm);
+  transition: background-color var(--rc-duration-normal) var(--rc-ease-standard),
+    border-color var(--rc-duration-normal) var(--rc-ease-standard);
 }
 
 .glass-card:hover {
   background: var(--bg-glass-strong);
   border-color: var(--border-medium);
-  box-shadow: var(--shadow-glow);
-  transform: translateY(-2px);
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
@@ -204,13 +203,13 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .btn-primary {
   background: var(--gradient-brand);
   color: white;
-  box-shadow: 0 4px 15px rgba(124, 58, 237, 0.3);
+  box-shadow: var(--rc-shadow-sm);
 }
 
 .btn-primary:hover {
   background: var(--gradient-brand-hover);
-  box-shadow: 0 6px 25px rgba(124, 58, 237, 0.4);
-  transform: translateY(-1px);
+  box-shadow: var(--rc-shadow-md);
+  transform: none;
 }
 
 .btn-secondary {
