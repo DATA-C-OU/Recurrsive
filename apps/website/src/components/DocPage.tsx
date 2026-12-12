@@ -6,7 +6,6 @@ export function DocPage({ badge, title, intro, children }: { badge: string; titl
   return (
     <div style={{ paddingTop: 'var(--nav-height)' }}>
       <section className="section" style={{ position: 'relative', overflow: 'hidden', paddingBottom: 'var(--space-2xl)' }}>
-        <div className="glow-orb glow-blue" style={{ width: 500, height: 500, top: -200, right: '10%' }} />
         <div className="container" style={{ position: 'relative', zIndex: 1, maxWidth: 860 }}>
           <p style={{ marginBottom: 'var(--space-md)' }}>
             <Link href="/docs" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Docs</Link>
