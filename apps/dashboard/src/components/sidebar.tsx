@@ -134,8 +134,8 @@ export default function Sidebar() {
         id="main-navigation"
         className={clsx(
           "fixed left-0 top-0 z-50 flex h-full flex-col border-r border-border bg-surface transition-all duration-300",
-          collapsed ? "lg:w-[68px]" : "lg:w-[260px]",
-          mobileOpen ? "max-lg:w-[260px] max-lg:translate-x-0" : "max-lg:-translate-x-full",
+          collapsed ? "lg:w-[var(--rc-sidebar-collapsed-width)]" : "lg:w-[var(--rc-sidebar-width)]",
+          mobileOpen ? "max-lg:w-[var(--rc-sidebar-width)] max-lg:translate-x-0" : "max-lg:-translate-x-full",
         )}
         aria-label="Main navigation"
       >
@@ -259,7 +259,7 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      <div className={clsx("hidden shrink-0 transition-all duration-300 lg:block", collapsed ? "w-[68px]" : "w-[260px]")} />
+      <div className={clsx("hidden shrink-0 transition-all duration-300 lg:block", collapsed ? "w-[var(--rc-sidebar-collapsed-width)]" : "w-[var(--rc-sidebar-width)]")} />
     </>
   );
 }
