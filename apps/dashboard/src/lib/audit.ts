@@ -19,6 +19,7 @@ type Says = string | ((id: string, names: Names) => string);
 const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['POST', '/api/v1/setup', 'set up the server'],
   ['POST', '/api/v1/auth/login', 'signed in'],
+  ['POST', '/api/v1/hooks/github', 'sent a push'],
   ['POST', '/api/v1/auth/logout', 'signed out'],
   ['POST', '/api/v1/auth/refresh', 'renewed their session'],
   ['PUT', '/api/v1/auth/change-password', 'changed their password'],
@@ -91,6 +92,22 @@ export function auditSentence(e: Pick<AuditEvent, 'method' | 'url'>, names: Name
     return typeof says === 'string' ? says : says(id ?? '', names);
   }
   return `${VERB[method] ?? method.toLowerCase()} ${path}`;
+}
+
+/** Who made the request: the account, or what the route says sends it when nobody was signed in. */
+export function auditWho(e: Pick<AuditEvent, 'method' | 'url' | 'username'>): string {
+  if (e.username) return e.username;
+  const path = e.url.split('?')[0] ?? e.url;
+  if (path === '/api/v1/hooks/github') return 'GitHub';
+  if (path.startsWith('/api/v1/sso/callback/')) return 'The identity provider';
+  return path === '/api/v1/auth/login' ? 'Someone' : 'Someone not signed in';
+}
+
+/** The whole line: who did what, and how it ended when it did not succeed. */
+export function auditLine(e: Pick<AuditEvent, 'method' | 'url' | 'username' | 'statusCode'>, names?: Names): { who: string; what: string; outcome: string | null } {
+  const path = e.url.split('?')[0] ?? e.url;
+  const failedSignIn = path === '/api/v1/auth/login' && e.statusCode >= 400;
+  return { who: auditWho(e), what: failedSignIn ? 'tried to sign in' : auditSentence(e, names), outcome: auditOutcome(e.statusCode) };
 }
 
 /** How the request ended, when it did not succeed. */

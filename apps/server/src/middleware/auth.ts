@@ -352,5 +352,9 @@ export async function issueSessionToken(
 ): Promise<{ token: string; session: Session }> {
   const session = await startSession(user, request, method, provider);
   const token = createToken(user.id, user.role, undefined, user.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+  // The request that opened the session is that account's from here on: the audit trail names who signed in
+  if (request) {
+    (request as FastifyRequest & { user?: AuthUser }).user = { id: user.id, role: user.role, authMethod: 'jwt', ...(user.username ? { username: user.username } : {}), sessionId: session.id };
+  }
   return { token, session };
 }
