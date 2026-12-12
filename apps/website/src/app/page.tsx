@@ -20,11 +20,11 @@ import {
 
 const DESCRIPTION =
   'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, ' +
-  'and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. ' +
-  'Re-analysis checks the fix: the rule that found it no longer does.';
+  'and turns what it finds into a ranked list of opportunities, each with evidence, confidence and effort. ' +
+  'A later analysis shows whether the same rule still detects the pattern.';
 
 export const metadata: Metadata = {
-  title: 'Recurrsive: know what to fix next, and check that it got fixed',
+  title: 'Recurrsive: know what to fix next, and check what a later analysis detects',
   description: DESCRIPTION,
   openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: SITE_URL },
   twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
@@ -137,8 +137,6 @@ export default function HomePage() {
     <>
       {/* ──────────── HERO ──────────── */}
       <section style={{ position: 'relative', overflow: 'hidden', paddingTop: '120px', paddingBottom: '80px' }}>
-        <div className="glow-orb glow-purple" style={{ width: 600, height: 600, top: '-10%', left: '-8%' }} />
-        <div className="glow-orb glow-blue" style={{ width: 500, height: 500, top: '20%', right: '-10%' }} />
         <div className="container" style={{ position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 820, margin: '0 auto' }}>
             <span className="badge badge-accent animate-fade-in" style={{ marginBottom: 'var(--space-lg)' }}>
