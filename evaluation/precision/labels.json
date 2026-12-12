@@ -1281,6 +1281,880 @@
           "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
         }
       ]
+    },
+    {
+      "url": "https://github.com/vercel/ai-chatbot",
+      "commit": "a8989b522fa3672a2ae52f053105e40993b36ca1",
+      "audit": "2026-12-12",
+      "drawn": "the first 5 locations of each rule, in file and line order, of 212 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "ai.llm-call-unhandled": 1,
+        "ai.llm-call-without-output-cap": 9,
+        "ai.no-llm-observability": 9,
+        "architecture.complex-function": 1,
+        "architecture.import-cycle": 12,
+        "architecture.unused-export": 118,
+        "docs.missing-security-policy": 1,
+        "docs.undocumented-env-vars": 35,
+        "reliability.defect-prone-file": 2,
+        "reliability.http-call-without-timeout": 18,
+        "security.html-injection": 4,
+        "security.unpinned-ci-actions": 2
+      },
+      "labels": [
+        {
+          "rule": "ai.llm-call-unhandled",
+          "file": "lib/ai/generate-title.ts",
+          "line": 16,
+          "label": "debatable",
+          "reason": "generateText has no try/catch here, but its only caller (app/(chat)/api/chat/route.ts:338-345) awaits the promise inside a try/catch marked non-fatal, leaving only the window before that await uncovered."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "app/(chat)/api/chat/route.ts",
+          "line": 269,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set on the main chat streamText call, but the route is bounded by maxDuration = 60, isStepCount(5) and a 10-messages-per-hour limit, so whether an explicit token cap is needed is a judgment call."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "artifacts/code/server.ts",
+          "line": 18,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set on this streamText call, but it runs inside the chat route bounded by maxDuration = 60 and a 10-messages-per-hour limit, so whether an explicit token cap is needed is a judgment call."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "artifacts/code/server.ts",
+          "line": 40,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set on this streamText call, but it runs inside the chat route bounded by maxDuration = 60 and a 10-messages-per-hour limit, so whether an explicit token cap is needed is a judgment call."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "artifacts/sheet/server.ts",
+          "line": 11,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set on this streamText call, but it runs inside the chat route bounded by maxDuration = 60 and a 10-messages-per-hour limit, so whether an explicit token cap is needed is a judgment call."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "artifacts/sheet/server.ts",
+          "line": 33,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set on this streamText call, but it runs inside the chat route bounded by maxDuration = 60 and a 10-messages-per-hour limit, so whether an explicit token cap is needed is a judgment call."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "app/(chat)/api/chat/route.ts",
+          "line": 269,
+          "label": "false_positive",
+          "reason": "This streamText call sets `telemetry: { functionId: \"stream-text\", isEnabled: isProductionEnvironment }` and instrumentation.ts registers OpenTelemetry through @ai-sdk/otel and @vercel/otel, both in package.json."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "artifacts/code/server.ts",
+          "line": 18,
+          "label": "false_positive",
+          "reason": "package.json depends on @ai-sdk/otel and @vercel/otel and instrumentation.ts calls registerOTel and registerTelemetry(new OpenTelemetry()), so the repository does have a tracing dependency and setup."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "artifacts/code/server.ts",
+          "line": 40,
+          "label": "false_positive",
+          "reason": "package.json depends on @ai-sdk/otel and @vercel/otel and instrumentation.ts calls registerOTel and registerTelemetry(new OpenTelemetry()), so the repository does have a tracing dependency and setup."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "artifacts/sheet/server.ts",
+          "line": 11,
+          "label": "false_positive",
+          "reason": "package.json depends on @ai-sdk/otel and @vercel/otel and instrumentation.ts calls registerOTel and registerTelemetry(new OpenTelemetry()), so the repository does have a tracing dependency and setup."
+        },
+        {
+          "rule": "ai.no-llm-observability",
+          "file": "artifacts/sheet/server.ts",
+          "line": 33,
+          "label": "false_positive",
+          "reason": "package.json depends on @ai-sdk/otel and @vercel/otel and instrumentation.ts calls registerOTel and registerTelemetry(new OpenTelemetry()), so the repository does have a tracing dependency and setup."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "components/chat/message.tsx",
+          "line": 158,
+          "label": "debatable",
+          "reason": "The parts.map callback really is 185 lines of branching per part type, but it is a flat dispatch of early-return ifs and biome.jsonc turns noExcessiveCognitiveComplexity off, so the maintainers chose not to hold code to this measure."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "artifacts/code/server.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "This file imports createDocumentHandler from lib/artifacts/server.ts, which imports this file's handler back as a runtime value and builds documentHandlersByArtifactKind from it at module load."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "artifacts/sheet/server.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "This file imports createDocumentHandler from lib/artifacts/server.ts, which imports this file's handler back as a runtime value and builds documentHandlersByArtifactKind from it at module load."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "artifacts/text/server.ts",
+          "line": 4,
+          "label": "true_positive",
+          "reason": "This file imports createDocumentHandler from lib/artifacts/server.ts, which imports this file's handler back as a runtime value and builds documentHandlersByArtifactKind from it at module load."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "components/chat/artifact-actions.tsx",
+          "line": 5,
+          "label": "true_positive",
+          "reason": "Line 5 imports the runtime value artifactDefinitions from ./artifact, and artifact.tsx line 25 imports ArtifactActions from this file, so the two modules import each other."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "components/chat/artifact.tsx",
+          "line": 25,
+          "label": "true_positive",
+          "reason": "Line 25 imports ArtifactActions from ./artifact-actions, which imports artifactDefinitions from this file (as toolbar.tsx also does), so the cycle exists as described."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "app/(chat)/actions.ts",
+          "line": 13,
+          "label": "true_positive",
+          "reason": "saveChatModelAsCookie is named nowhere else in the repository; the chat-model cookie is written client-side in components/chat/multimodal-input.tsx instead."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ai-elements/code-block.tsx",
+          "line": 330,
+          "label": "false_positive",
+          "reason": "The export is unused in the repository, but the file is a copied AI Elements registry component (oxlint/eslint/biome ignore comments from upstream, excluded from linting in biome.jsonc) whose sub-components are its standard surface."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ai-elements/code-block.tsx",
+          "line": 346,
+          "label": "false_positive",
+          "reason": "The export is unused in the repository, but the file is a copied AI Elements registry component (oxlint/eslint/biome ignore comments from upstream, excluded from linting in biome.jsonc) whose sub-components are its standard surface."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ai-elements/code-block.tsx",
+          "line": 356,
+          "label": "false_positive",
+          "reason": "The export is unused in the repository, but the file is a copied AI Elements registry component (oxlint/eslint/biome ignore comments from upstream, excluded from linting in biome.jsonc) whose sub-components are its standard surface."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "components/ai-elements/code-block.tsx",
+          "line": 366,
+          "label": "false_positive",
+          "reason": "The export is unused in the repository, but the file is a copied AI Elements registry component (oxlint/eslint/biome ignore comments from upstream, excluded from linting in biome.jsonc) whose sub-components are its standard surface."
+        },
+        {
+          "rule": "docs.missing-security-policy",
+          "file": "SECURITY.md",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "The repository tracks no SECURITY.md at the root, in .github/ or in docs/, and README.md has no security or reporting section, while the app handles authentication and user data."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "app/(auth)/api/auth/guest/route.ts",
+          "line": 21,
+          "label": "false_positive",
+          "reason": "The variable read here is NEXT_PUBLIC_BASE_PATH, which next.config.ts sets itself through its `env` block from IS_DEMO, so it is not something a developer puts in an env file."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "app/layout.tsx",
+          "line": 78,
+          "label": "false_positive",
+          "reason": "The variable read here is NEXT_PUBLIC_BASE_PATH, which next.config.ts sets itself through its `env` block from IS_DEMO, so it is not something a developer puts in an env file."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "components/chat/app-sidebar.tsx",
+          "line": 77,
+          "label": "false_positive",
+          "reason": "The variable read here is NEXT_PUBLIC_BASE_PATH, which next.config.ts sets itself through its `env` block from IS_DEMO, so it is not something a developer puts in an env file."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "components/chat/artifact.tsx",
+          "line": 98,
+          "label": "false_positive",
+          "reason": "The variable read here is NEXT_PUBLIC_BASE_PATH, which next.config.ts sets itself through its `env` block from IS_DEMO, so it is not something a developer puts in an env file."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "components/chat/artifact.tsx",
+          "line": 157,
+          "label": "false_positive",
+          "reason": "The variable read here is NEXT_PUBLIC_BASE_PATH, which next.config.ts sets itself through its `env` block from IS_DEMO, so it is not something a developer puts in an env file."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "app/(chat)/api/chat/route.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "git log shows 22 commits to this file in the year before HEAD, 8 of them fix-titled commits of 2 to 7 files (bot check handling, rate limiting, model validation, gateway errors, title generation), on the central chat route."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "instrumentation-client.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The count holds (5 fix-titled commits of 6), but in an 11-line BotID init file three of them create, empty and restore it within three days and the other two apply the same base-path change twice."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/ai-elements/prompt-input.tsx",
+          "line": 83,
+          "label": "false_positive",
+          "reason": "The fetch in convertBlobUrlToDataUrl is only called for URLs starting with \"blob:\" (line 744), which reads an in-memory object URL and never reaches the network."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/chat/app-sidebar.tsx",
+          "line": 77,
+          "label": "false_positive",
+          "reason": "The DELETE fetch has no timeout, but its promise is dropped and the success toast is shown immediately, so nothing in the page waits on it and a timeout would change nothing."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/chat/artifact.tsx",
+          "line": 175,
+          "label": "debatable",
+          "reason": "The awaited POST to the app's own /api/document has no timeout or abort signal, so a hang leaves isContentDirty set, but it is a same-origin browser call ended by the platform's function limit."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/chat/message-actions.tsx",
+          "line": 47,
+          "label": "debatable",
+          "reason": "The PATCH to the app's own /api/vote has no timeout, so a hang leaves the toast.promise loading toast up, but it is a non-blocking same-origin browser call."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "components/chat/message-actions.tsx",
+          "line": 92,
+          "label": "debatable",
+          "reason": "The PATCH to the app's own /api/vote has no timeout, so a hang leaves the toast.promise loading toast up, but it is a non-blocking same-origin browser call."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "app/layout.tsx",
+          "line": 63,
+          "label": "false_positive",
+          "reason": "The value is THEME_COLOR_SCRIPT, a module-level template literal built only from two constant colour strings, so no data reaches the inline script."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "components/chat/diffview.tsx",
+          "line": 70,
+          "label": "debatable",
+          "reason": "innerHTML receives the output of renderToString(<MessageResponse>) over document markdown, so safety rests on Streamdown's default sanitising, which the repository does not contain."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "components/chat/diffview.tsx",
+          "line": 73,
+          "label": "debatable",
+          "reason": "innerHTML receives the output of renderToString(<MessageResponse>) over document markdown, so safety rests on Streamdown's default sanitising, which the repository does not contain."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "lib/editor/functions.tsx",
+          "line": 19,
+          "label": "debatable",
+          "reason": "innerHTML receives the output of renderToString(<MessageResponse>) over document markdown, so safety rests on Streamdown's default sanitising, which the repository does not contain."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/lint.yml",
+          "line": 14,
+          "label": "true_positive",
+          "reason": "Line 14 is `uses: pnpm/setup@v3`, a third-party action referenced by a movable tag in a workflow that runs on every push with the repository token."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/playwright.yml",
+          "line": 24,
+          "label": "true_positive",
+          "reason": "Line 24 is `uses: pnpm/setup@v3`, a third-party action referenced by a movable tag in a job whose env holds AUTH_SECRET, POSTGRES_URL, BLOB_READ_WRITE_TOKEN and REDIS_URL."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/fastapi/full-stack-fastapi-template",
+      "commit": "a79cf1cd4c4b3884b24a9361844726736ae423fb",
+      "audit": "2026-12-12",
+      "drawn": "the first 5 locations of each rule, in file and line order, of 67 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "architecture.unused-export": 35,
+        "dependency.unused-runtime-dependency": 6,
+        "docs.missing-security-policy": 1,
+        "security.container-runs-as-root": 2,
+        "security.unpinned-ci-actions": 23
+      },
+      "labels": [
+        {
+          "rule": "architecture.unused-export",
+          "file": "frontend/src/components/Sidebar/AppSidebar.tsx",
+          "line": 20,
+          "label": "false_positive",
+          "reason": "The same function is also the file's default export (line 43), which frontend/src/routes/_layout.tsx imports and renders as <AppSidebar />, so the code is used and only the extra named export specifier has no importer."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "frontend/src/components/ui/alert.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "No file imports this module (and none ever has in the git history), but it is a shadcn/ui component generated by the shadcn CLI (frontend/components.json; the directory is excluded from Biome in frontend/biome.json) kept in a starter template, so whether an unused kit component is a problem is a matter of taste."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "frontend/src/components/ui/avatar.tsx",
+          "line": 22,
+          "label": "false_positive",
+          "reason": "AvatarImage has no importer, but it is one part of the stock avatar file generated by the shadcn CLI (frontend/components.json; excluded from Biome next to the generated client), a module that is in use (Avatar and AvatarFallback in components/Sidebar/User.tsx), so it is generated code kept whole rather than code left behind."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "frontend/src/components/ui/button-group.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "No file imports this module (and none ever has in the git history), but it is a shadcn/ui component generated by the shadcn CLI (frontend/components.json; the directory is excluded from Biome in frontend/biome.json) kept in a starter template, so whether an unused kit component is a problem is a matter of taste."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "frontend/src/components/ui/card.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "No file imports this module (and none ever has in the git history), but it is a shadcn/ui component generated by the shadcn CLI (frontend/components.json; the directory is excluded from Biome in frontend/biome.json) kept in a starter template, so whether an unused kit component is a problem is a matter of taste."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "frontend/package.json",
+          "line": 22,
+          "label": "true_positive",
+          "reason": "`@radix-ui/react-radio-group` appears only in frontend/package.json and bun.lock: no source, config or script imports it, no radio-group component exists under src/components/ui, and no installed package lists it as a peer."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "frontend/package.json",
+          "line": 23,
+          "label": "true_positive",
+          "reason": "`@radix-ui/react-scroll-area` appears only in frontend/package.json and bun.lock: no source, config or script imports it, no scroll-area component exists under src/components/ui, and no installed package lists it as a peer."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "frontend/package.json",
+          "line": 38,
+          "label": "true_positive",
+          "reason": "Nothing in frontend imports `form-data` (the generated client in src/client uses the browser's global FormData), and bun.lock shows it only as a regular dependency of axios, not a peer, so the direct declaration is a leftover from the earlier generated client."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "frontend/package.json",
+          "line": 42,
+          "label": "true_positive",
+          "reason": "No file imports `react-error-boundary` or uses an ErrorBoundary from it (the root route uses TanStack Router's errorComponent in src/routes/__root.tsx), and nothing lists it as a peer."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "packages/react-email/package.json",
+          "line": 13,
+          "label": "false_positive",
+          "reason": "Every file in the package is JSX compiled with `\"jsx\": \"react-jsx\"` (tsconfig.json), which loads `react/jsx-runtime`, and bun.lock lists `react` as a peer dependency of `@react-email/components`, which every file imports (the other package named, `react-email`, supplies the `email` binary the scripts run)."
+        },
+        {
+          "rule": "docs.missing-security-policy",
+          "file": "SECURITY.md",
+          "line": 1,
+          "label": "debatable",
+          "reason": "No SECURITY.md exists at the root, in .github/ or docs/ and the README has no security section, but commit b6b79b4 deleted the root SECURITY.md (which pointed to GitHub private vulnerability reporting) as \"config files now in central GitHub repo\", an organisation-level policy the checkout cannot confirm."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "backend/Dockerfile",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "The final stage (`FROM python:3.14`, line 19) has no USER instruction before `CMD [\"fastapi\", \"run\", \"--workers\", \"4\"]`, and no compose file sets `user:` for the backend service, so the production server process runs as root."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "frontend/Dockerfile.playwright",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The single stage (`FROM mcr.microsoft.com/playwright:v1.65.1-noble`) sets no USER and installs bun under /root, but the image is only the end-to-end test runner started from compose.override.yml and the Playwright CI workflow against the project's own backend, never a deployed service."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/bump-pre-commit-hooks.yml",
+          "line": 31,
+          "label": "debatable",
+          "reason": "The line is `uses: astral-sh/setup-uv@v10.4.0`, a tag, but .github/workflows/actions.lock (generated by `gh actions-lock`, added in commit b849d42 which replaced the previous full-SHA pins) records commit 1db35dd8eee11c5894872e0b383ae6c406cf738d for that reference, and the repository alone does not show whether the runner enforces the lockfile."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/bump-pre-commit-hooks.yml",
+          "line": 41,
+          "label": "debatable",
+          "reason": "The line is `uses: tiangolo/pr-submit@0.0.1`, a tag, but .github/workflows/actions.lock (generated by `gh actions-lock`) records commit d802fdf59bde80bc3eb8bd3259f4cbeec63de4aa for that reference, the same SHA the line carried before commit b849d42, and the repository alone does not show whether the runner enforces the lockfile."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/coverage-status.yml",
+          "line": 22,
+          "label": "debatable",
+          "reason": "The line is `uses: tiangolo/artifact-viewer@0.0.1`, a tag, but .github/workflows/actions.lock (generated by `gh actions-lock`) records commit 12a42514ef1e5b20269f8e2ccd1dff0861987746 for that reference, and the repository alone does not show whether the runner enforces the lockfile."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/create-draft-release.yml",
+          "line": 32,
+          "label": "debatable",
+          "reason": "The line is `uses: astral-sh/setup-uv@v10.4.0`, a tag, but .github/workflows/actions.lock (generated by `gh actions-lock`, added in commit b849d42 which replaced the previous full-SHA pins) records commit 1db35dd8eee11c5894872e0b383ae6c406cf738d for that reference, and the repository alone does not show whether the runner enforces the lockfile."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/deploy.yml",
+          "line": 27,
+          "label": "debatable",
+          "reason": "The line is `uses: oven-sh/setup-bun@v2.2.0`, a tag, but .github/workflows/actions.lock (generated by `gh actions-lock`) records commit 0c5077e51419868618aeaa5fe8019c62421857d6 for that reference, the same SHA the line carried before commit b849d42, and the repository alone does not show whether the runner enforces the lockfile."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/umami-software/umami",
+      "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "audit": "2026-12-12",
+      "drawn": "the first 5 locations of each rule, in file and line order, of 518 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "architecture.change-coupling": 104,
+        "architecture.complex-function": 20,
+        "architecture.hotspot": 9,
+        "architecture.import-cycle": 104,
+        "architecture.knowledge-concentration": 1,
+        "architecture.unused-export": 54,
+        "data.destructive-migration": 1,
+        "docs.missing-security-policy": 1,
+        "docs.undocumented-env-vars": 169,
+        "performance.sequential-await-in-loop": 4,
+        "reliability.defect-prone-file": 32,
+        "reliability.http-call-without-timeout": 6,
+        "reliability.swallowed-error": 4,
+        "security.unpinned-ci-actions": 8,
+        "ux.click-handler-not-keyboard-accessible": 1
+      },
+      "labels": [
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/app/(compat)/compat/api/reports/attribution/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The two near-identical sibling POST handlers did change in the same commits, but those are one helper-signature refactor, its same-day fix and its revert (recorded as two commits) plus a 100%-similarity move into (compat), all sweeping edits over the whole report-route family, and neither route needs the other (attribution and breakdown both just call parseRequest, canViewWebsiteSection, setWebsiteDate and getQueryFilters)."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/app/(compat)/compat/api/reports/attribution/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The two near-identical sibling POST handlers did change in the same commits, but those are one helper-signature refactor, its same-day fix and its revert (recorded as two commits) plus a 100%-similarity move into (compat), all sweeping edits over the whole report-route family, and neither route needs the other (attribution and funnel share only the same imported helpers)."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/app/(compat)/compat/api/reports/attribution/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The two near-identical sibling POST handlers did change in the same commits, but those are one helper-signature refactor, its same-day fix and its revert (recorded as two commits) plus a 100%-similarity move into (compat), all sweeping edits over the whole report-route family, and neither route needs the other (attribution and retention share only the same imported helpers)."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/app/(compat)/compat/api/reports/attribution/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The two near-identical sibling POST handlers did change in the same commits, but those are one helper-signature refactor, its same-day fix and its revert (recorded as two commits) plus a 100%-similarity move into (compat), all sweeping edits over the whole report-route family, and neither route needs the other (attribution and utm share only the same imported helpers)."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/app/(compat)/compat/api/reports/attribution/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The two near-identical sibling POST handlers did change in the same commits, but those are one helper-signature refactor, its same-day fix and its revert (recorded as two commits) plus a 100%-similarity move into (compat), all sweeping edits over the whole report-route family, and neither route needs the other (attribution and goal share only the same imported helpers)."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "src/app/(main)/App.tsx",
+          "line": 22,
+          "label": "debatable",
+          "reason": "App is 129 lines of derived boolean flags, three small effects, five flat early returns and JSX `&&` blocks with almost no nesting, so the score comes from operators and conditional rendering and whether that is hard to change is a matter of taste."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "src/app/(main)/boards/[boardId]/BoardComponentSelect.tsx",
+          "line": 36,
+          "label": "true_positive",
+          "reason": "BoardComponentSelect is one 538-line function holding eight pieces of state, an effect, two queries, validation, the save logic and JSX that switches over six field types with nested ternaries."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/heatmaps/Heatmap.tsx",
+          "line": 636,
+          "label": "debatable",
+          "reason": "ClickHeatmapView is 169 lines whose score sits one point over the threshold and comes from `??`/`||` fallback chains and three-level JSX ternaries in an otherwise linear render function."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/heatmaps/Heatmap.tsx",
+          "line": 806,
+          "label": "true_positive",
+          "reason": "ScrollHeatmapView is 190 lines mixing some twenty interdependent size fallbacks (`viewport?.width ?? snapshot?.viewportW ?? viewportW ?? baseWidth`), an imperative band-building loop and three-level conditional rendering down to a mapped overlay."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "src/app/api/record/route.ts",
+          "line": 107,
+          "label": "true_positive",
+          "reason": "POST is a 161-line handler that chains size, token, website, recorder, billing, bot and IP guards and then handles both the replay and the heatmap payload, with a nested try and nested ternaries, inside one outer try."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "src/app/(main)/App.tsx",
+          "line": 22,
+          "label": "debatable",
+          "reason": "Git shows 13 commits in the year (the file-level 90th percentile is 8) and no test imports it, but the four authors are three people (one commits under two emails) and the function's complexity is flat guards and JSX conditionals rather than tangled logic."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "src/app/(main)/boards/[boardId]/BoardComponentSelect.tsx",
+          "line": 36,
+          "label": "true_positive",
+          "reason": "Git shows 30 commits to the file in the year and the 538-line BoardComponentSelect function is reached by no test (only BoardEditColumn imports it), though the four authors are three people under four emails."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/heatmaps/Heatmap.tsx",
+          "line": 806,
+          "label": "true_positive",
+          "reason": "Git shows 34 commits in the year, 13 with fix subjects that repair sizing and overlay bugs in exactly these view functions, and no test imports Heatmap.tsx (only HeatmapsPage does)."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "src/app/api/record/route.ts",
+          "line": 107,
+          "label": "true_positive",
+          "reason": "Git shows 21 commits to the route in the year and its POST handler is the 161-line guard chain with two payload modes, though the three authors are two people (one under two emails)."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "src/app/api/send/route.ts",
+          "line": 23,
+          "label": "true_positive",
+          "reason": "Git shows 30 commits in the year, 13 of them fixes, and POST is one 307-line function covering cache-token parsing, session creation, event URL and referrer parsing, identify and performance branches."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "src/app/(main)/boards/boardComponentRegistry.tsx",
+          "line": 3,
+          "label": "true_positive",
+          "reason": "Line 3 imports LinkMetricsBar, which imports the hooks barrel, whose `export * from './context/useBoard'` imports BoardContext from BoardProvider, which imports getComponentDefinition from this registry: a run-time cycle."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "src/app/(main)/boards/BoardProvider.tsx",
+          "line": 5,
+          "label": "true_positive",
+          "reason": "Line 5 imports values from `@/components/hooks`, whose index re-exports context/useBoard.ts, which imports the BoardContext value from BoardProvider.tsx: the named three-module cycle exists at run time."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "src/app/(main)/links/[linkId]/LinkMetricsBar.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Line 1 imports LoadingPanel, which reaches the hooks barrel through Empty, and the barrel leads back through useBoard, BoardProvider and boardComponentRegistry to LinkMetricsBar, all value imports."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "src/app/(main)/pixels/[pixelId]/PixelMetricsBar.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Line 1 imports LoadingPanel, which reaches the hooks barrel through Empty, and the barrel leads back through useBoard, BoardProvider and boardComponentRegistry (line 4) to PixelMetricsBar, all value imports."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/funnels/BoardFunnel.tsx",
+          "line": 3,
+          "label": "true_positive",
+          "reason": "Line 3 imports LoadingPanel, which reaches the hooks barrel through Empty, and the barrel leads back through useBoard, BoardProvider and boardComponentRegistry (line 5) to BoardFunnel, all value imports."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "src/app/api/websites/[websiteId]/event-data/values/route.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "Ten of the eleven commits are by one author, but two of those are the same revert recorded twice, most are sweeping edits over 26 to 69 route files, and the file is a 43-line handler that mirrors its siblings, which the other maintainer also edits."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": ".eloqnt/config.ts",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "The file is the configuration of the @eloqnt/cli tool that the `lint:i18n` script (`eloqnt lint`) loads from `.eloqnt/config.ts` by convention, so its default export is consumed without an import."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/mcp/src/lib/dates.ts",
+          "line": 71,
+          "label": "true_positive",
+          "reason": "`toReportDates` appears only at its definition: no tool in packages/mcp imports it and the package entry (src/index.ts) does not re-export lib/dates."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "src/app/(main)/admin/users/UserDeleteButton.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "`UserDeleteButton` is named nowhere else in the repository; UsersTable imports UserDeleteForm directly and src/index.ts does not export this file."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "src/app/(main)/admin/websites/[websiteId]/AdminWebsitePage.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "`AdminWebsitePage` is named nowhere else; the sibling page.tsx renders WebsiteSettingsPage from settings/websites instead."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "src/app/(main)/boards/[boardId]/BoardShareButton.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "`BoardShareButton` is named nowhere else; BoardEditPage imports BoardShareDialog directly."
+        },
+        {
+          "rule": "data.destructive-migration",
+          "file": "db/clickhouse/migrations/17_drop_revenue_view.sql",
+          "line": 3,
+          "label": "false_positive",
+          "reason": "The dropped object was created as `CREATE MATERIALIZED VIEW umami.website_revenue_mv TO umami.website_revenue`, so it holds no rows, the table and its data stay, nothing queries the view, and the drop is the commented switch to saveRevenue writing the table directly."
+        },
+        {
+          "rule": "docs.missing-security-policy",
+          "file": "SECURITY.md",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "There is no SECURITY.md at the root or under .github (only ISSUE_TEMPLATE and workflows), no docs directory, and README.md and CONTRIBUTING.md have no security or vulnerability-reporting section."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "docker/proxy.ts",
+          "line": 13,
+          "label": "true_positive",
+          "reason": "`process.env.BASE_PATH` is read at run time by the proxy that the Dockerfile copies into src, and no in-repo document explains it: README lists only DATABASE_URL and APP_SECRET, and podman/env.sample (the one env example in the repo) only names it in a comment."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "docker/proxy.ts",
+          "line": 19,
+          "label": "true_positive",
+          "reason": "`process.env.CORS_MAX_AGE` is read at run time by the Docker proxy and by next.config.ts and appears in no README, env sample (podman/env.sample exists but omits it) or other document in the repository."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "docker/proxy.ts",
+          "line": 32,
+          "label": "true_positive",
+          "reason": "`process.env.COLLECT_API_ENDPOINT` is read at run time by the Docker proxy, next.config.ts and the tracker build and appears in no README, env sample (podman/env.sample omits it) or other document in the repository."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "docker/proxy.ts",
+          "line": 45,
+          "label": "true_positive",
+          "reason": "`process.env.TRACKER_SCRIPT_NAME` is read at run time by the Docker proxy and next.config.ts and appears in no README, env sample (podman/env.sample omits it) or other document in the repository."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "docker/proxy.ts",
+          "line": 59,
+          "label": "true_positive",
+          "reason": "`process.env.TRACKER_SCRIPT_URL` is read at run time by the Docker proxy and next.config.ts and appears in no README, env sample (podman/env.sample omits it) or other document in the repository."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "src/openapi/contracts.ts",
+          "line": 16,
+          "label": "false_positive",
+          "reason": "The awaited call is `import()` of local contract modules in a loader used only by the generate-openapi and check-openapi scripts, with a fail-fast throw per file, so no request or network latency is involved."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "src/openapi/discover.ts",
+          "line": 111,
+          "label": "false_positive",
+          "reason": "The only await is a `readFile` in the `??` fallback for a route file missing from the TypeScript program, inside synchronous compiler analysis that only the openapi scripts run."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "src/queries/prisma/team.ts",
+          "line": 189,
+          "label": "debatable",
+          "reason": "deleteTeam does await deleteWebsite once per website, but each call is its own interactive transaction with a 30 s timeout deleting all of a website's data, on a rare admin action, so running them one at a time may be the intended load control."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "src/queries/sql/sessions/saveSessionData.ts",
+          "line": 51,
+          "label": "true_positive",
+          "reason": "On the PostgreSQL path every identify call from /api/send runs one awaited `insert ... on conflict` round trip per flattened session-data key, where the keys are independent and the ClickHouse path sends them as one batch."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "src/app/(main)/boards/[boardId]/BoardViewColumn.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "Five commits with fix subjects did repair this 63-line component (scroll layout, badge overlap twice, a missing entityType prop, a deleted entity), but four landed within a month of the file's creation during the boards build-out."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "src/app/(main)/SideNav.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Six commits repaired real sidebar defects here (collapsed scrollbar, user-menu width, missing admin nav, missing back button, scrollbar flash, hidden button text) and no test imports SideNav; the seventh counted, 'Keep sidenav menu scrollable with fixed user footer', is a layout change."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/heatmaps/Heatmap.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Thirteen of the 34 commits carry fix subjects and their diffs repair viewport stretching, iframe sizing, overlay and Safari compositing bugs in this 1080-line file, which no test imports."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "src/app/(main)/websites/[websiteId]/replays/[replayId]/ReplayPlayback.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Five of the ten commits repair defects in this file itself: stale navigation state, visitId versus id resolution, two mobile layout fixes and a loading-height fix, spread from March to September."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "src/app/(main)/websites/[websiteId]/WebsiteChart.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The five fix-labelled commits are a cross-file TypeScript annotation and its revert, the revert of a timezone feature move, one feature commit that mentions a compare fix and a single clear defect fix (annotation timezone), so the history shows little repeated repair of this file."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "src/lib/fetch.ts",
+          "line": 24,
+          "label": "true_positive",
+          "reason": "`request()` is the wrapper every dashboard API call goes through (useApi and the query hooks) and its fetch takes no AbortSignal or timeout, so a hung request leaves the calling query pending."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "src/recorder/index.js",
+          "line": 132,
+          "label": "debatable",
+          "reason": "The fetch in sendPayload has no signal or timeout, but it is a fire-and-forget keepalive beacon whose promise no caller awaits, so nothing in the page waits on it."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "src/recorder/index.js",
+          "line": 694,
+          "label": "debatable",
+          "reason": "The bootstrap config fetch has no signal or timeout, but only the recorder's own start-up waits on it and a hang has the same outcome a timeout would (no recording), with the host page unaffected."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "src/store/version.ts",
+          "line": 20,
+          "label": "debatable",
+          "reason": "The update-check fetch to UPDATES_URL has no signal or timeout, but UpdateNotice calls checkVersion() from an effect without awaiting it, so a hang only means no update notice."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "src/tracker/errors.ts",
+          "line": 62,
+          "label": "true_positive",
+          "reason": "The fetch has no signal or timeout and is awaited inside a flush loop guarded by the `sending` flag, so one hung request stops every later error report from that page."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "src/app/(main)/websites/[websiteId]/search-console/SearchConsoleTable.tsx",
+          "line": 85,
+          "label": "false_positive",
+          "reason": "The empty catch guards `new URL(value)` after `path` was already set to `value`, so a value that is not a URL falls back to being shown as is: an expected parse failure with a fallback, not a lost error."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "src/components/modals/TwoFactorDisableModal.tsx",
+          "line": 30,
+          "label": "false_positive",
+          "reason": "The `.catch(() => {})` only stops the mutateAsync rejection from going unhandled; the failure stays in the mutation's `error` state, which the form shows through `error={getErrorMessage(error)}`."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "src/recorder/index.js",
+          "line": 132,
+          "label": "debatable",
+          "reason": "The `.catch(() => {})` does drop a failed recorder send with no retry or comment, but this is a script embedded in customers' pages, where the sibling tracker/errors.ts states that collection failures must never become application errors."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "src/tracker/index.ts",
+          "line": 529,
+          "label": "debatable",
+          "reason": "The empty `catch {}` does drop a failed event send and its JSON parse silently, but it is the embedded tracker, where surfacing errors on the host page is unwanted and the sibling errors.ts documents that stance."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/cd-cloud.yml",
+          "line": 21,
+          "label": "true_positive",
+          "reason": "`mr-smithers-excellent/docker-build-push@v6` is an individual's action pinned to a movable tag in a job that hands it DOCKER_USERNAME and DOCKER_PASSWORD."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/cd.yml",
+          "line": 31,
+          "label": "true_positive",
+          "reason": "`docker/setup-qemu-action@v3` is a non-GitHub action pinned to a movable major tag in the release job that has `packages: write` and later publishes the official images."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/cd.yml",
+          "line": 34,
+          "label": "true_positive",
+          "reason": "`docker/setup-buildx-action@v3` is a non-GitHub action pinned to a movable major tag and sets up the builder that produces the published images in a job with `packages: write`."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/cd.yml",
+          "line": 37,
+          "label": "true_positive",
+          "reason": "`docker/login-action@v3` is a non-GitHub action pinned to a movable major tag and is passed GITHUB_TOKEN to log in to GHCR."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/cd.yml",
+          "line": 45,
+          "label": "true_positive",
+          "reason": "`docker/login-action@v3` is a non-GitHub action pinned to a movable major tag and is passed the DOCKER_USERNAME and DOCKER_PASSWORD secrets."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "src/app/(main)/websites/[websiteId]/(reports)/journeys/Journey.tsx",
+          "line": 217,
+          "label": "true_positive",
+          "reason": "The node `<div>` selects a journey node through onClick alone, with no role, tabIndex or key handler; the only focusable child is the tooltip trigger, which does not select."
+        }
+      ]
     }
   ],
   "false_negatives": [

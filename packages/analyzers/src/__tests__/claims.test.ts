@@ -76,15 +76,26 @@ describe('how many rules the product says it has', () => {
  * evaluation/precision/results.json: a page that quotes them quotes that run.
  */
 describe('what the product says was measured', () => {
+  interface Judged { true_positive: number; false_positive: number; debatable: number }
   const results = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')) as {
-    overall: { true_positive: number; false_positive: number; debatable: number; rules_measured: number };
+    overall: Judged & { rules_measured: number };
+    audits: {
+      labelled_at: string;
+      commits: (Judged & { url: string })[];
+      when_labelled: Judged & { weighted_by_what_each_rule_reported?: { precision: number } };
+      now: Judged;
+    }[];
     false_negatives: { total: number; caught: number; each: { file: string; line: number; expects: string[]; caught_by: string[] }[] };
   };
   const labels = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.json'), 'utf8')) as {
+    labelled_at: string;
+    repositories: { url: string; audit?: string; drawn?: string; reported?: Record<string, number>; labels: { rule: string; label: string; by?: string }[] }[];
     false_negatives: { file: string; line: number; what: string; expects?: string[] }[];
   };
-  const { true_positive: right, false_positive: wrong, debatable, rules_measured: measured } = results.overall;
-  const judged = right + wrong;
+  const measured = results.overall.rules_measured;
+  // the first audit's corpus has since been used to correct the rules; the last one is of code they had never run on
+  const first = results.audits[0]!;
+  const unseen = results.audits.at(-1)!;
   const said = [
     // the home page's figure sits beside its label: read as the sentence a visitor reads
     ['apps/website/src/app/page.tsx', readFileSync(join(ROOT, 'apps/website/src/app/page.tsx'), 'utf8').replace(/', label: '/g, ' ')],
@@ -93,9 +104,26 @@ describe('what the product says was measured', () => {
   ] as const;
 
   it('the results are of every label, and of a run that judged something', () => {
-    expect(judged).toBeGreaterThan(0);
+    expect(results.audits.length).toBeGreaterThan(1);
+    expect(unseen.when_labelled.true_positive + unseen.when_labelled.false_positive).toBeGreaterThan(0);
     expect(measured).toBeGreaterThan(0);
     expect(measured).toBeLessThanOrEqual(RULES);
+  });
+
+  it('the figure of code the rules had never run on is of the labels as they were given', () => {
+    // nothing corrected since may move it: what the audit judged is every label it gave, whether or not a rule still reports it
+    const given = labels.repositories.filter((r) => (r.audit ?? labels.labelled_at) === unseen.labelled_at).flatMap((r) => r.labels.filter((l) => !l.by));
+    for (const kind of ['true_positive', 'false_positive', 'debatable'] as const) {
+      expect(unseen.when_labelled[kind], kind).toBe(given.filter((l) => l.label === kind).length);
+    }
+    // and a draw is recorded whole: as many labels as the draw says, for each rule
+    for (const repo of labels.repositories.filter((r) => r.reported)) {
+      const perRule = Number(/the first (\d+) locations of each rule/.exec(repo.drawn ?? '')?.[1]);
+      expect(perRule, repo.url).toBeGreaterThan(0);
+      for (const [rule, reported] of Object.entries(repo.reported!)) {
+        expect(repo.labels.filter((l) => l.rule === rule).length, `${repo.url}: ${rule}`).toBe(Math.min(perRule, reported));
+      }
+    }
   });
 
   it('a known miss counts as caught only when a rule about that problem reports it', () => {
@@ -115,15 +143,44 @@ describe('what the product says was measured', () => {
     expect(results.false_negatives.caught).toBe(results.false_negatives.each.filter((c) => c.caught_by.length > 0).length);
   });
 
-  it.each(said)('%s quotes the precision that was measured, with how little of the product it covers', (_doc, text) => {
-    // every "N of M" about findings found true is the run's
-    const quoted = [...text.matchAll(/\b(\d+) of (\d+)(?= were true| flagged findings)/g)].map((m) => `${m[1]} of ${m[2]}`);
-    expect(quoted.length).toBeGreaterThan(0);
-    for (const q of quoted) expect(q).toBe(`${right} of ${judged}`);
-    // said with its reach: for how many of the rules, how many were debatable, how many known misses remain
+  it.each(said)('%s quotes the precision that was measured, and says which figure is which', (doc, text) => {
+    const w = unseen.when_labelled;
+    const f = first.when_labelled;
+    const n = first.now;
+    // on code the rules had never run on: every label, and how many could be judged
+    expect(text).toContain(`${w.true_positive} were true, ${w.false_positive} false and ${w.debatable} debatable`);
+    expect(text).toContain(`${w.true_positive} of the ${w.true_positive + w.false_positive} it could judge`);
+    expect(text).toContain(`a sample of ${w.true_positive + w.false_positive + w.debatable} findings`);
+    // who judged: a reader must not take it for a person's audit
+    expect(text).toContain('AI reviewer (not a person');
+    // on the corpus the rules were corrected on: as first reviewed, and as it stands, each called what it is
+    expect(text).toContain(`${f.true_positive} of ${f.true_positive + f.false_positive} when first reviewed`);
+    expect(text).toContain(`${n.true_positive} of ${n.true_positive + n.false_positive} are true`);
+    // no other "N of M" may pass for a share of true findings
+    const quoted = [...text.matchAll(/\b(\d+) of (?:the )?(\d+)(?= (?:were|are) true| it could judge| sampled findings| flagged findings| when first reviewed)/g)].map((m) => `${m[1]} of ${m[2]}`);
+    const allowed = new Set([
+      `${w.true_positive} of ${w.true_positive + w.false_positive}`,
+      `${f.true_positive} of ${f.true_positive + f.false_positive}`,
+      `${n.true_positive} of ${n.true_positive + n.false_positive}`,
+    ]);
+    for (const q of quoted) expect(allowed.has(q), `${doc}: ${q}`).toBe(true);
+    // said with its reach: for how many of the rules, and how many known misses remain
     expect(text).toContain(`${measured} of the ${RULES} rules`);
-    expect(text).toContain(`${debatable} more were debatable`);
-    expect(text).toContain(`of ${results.false_negatives.total} known misses in that corpus, ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
     expect(text).toContain(`the other ${RULES - measured} `);
+    expect(text).toContain(`of ${results.false_negatives.total} known misses in the first corpus, ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
+  });
+
+  it('the home page leads with the figure of code the rules had never run on', () => {
+    const w = unseen.when_labelled;
+    const home = said[0][1];
+    expect(home).toContain(`${w.true_positive} of ${w.true_positive + w.false_positive} sampled findings an AI reviewer judged true`);
+    expect(home).toContain(`${w.debatable} more were debatable`);
+  });
+
+  it('the README and the strategy give the figure weighted by what each rule reported, and the README each project\'s', () => {
+    const weighted = `${Math.round(unseen.when_labelled.weighted_by_what_each_rule_reported!.precision * 100)}%`;
+    for (const [doc, text] of said.slice(1)) expect(text, doc).toContain(`each rule reported, ${weighted}`);
+    const byProject = unseen.commits.map((c) => `${c.true_positive} of ${c.true_positive + c.false_positive}`);
+    expect(said[2][1]).toContain(`${byProject.slice(0, -1).join(', ')} and ${byProject.at(-1)} by project`);
   });
 });

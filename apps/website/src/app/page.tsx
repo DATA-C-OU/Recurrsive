@@ -35,7 +35,7 @@ const STATS = [
   { value: '49', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
   { value: '0.8 to 10 s', label: 'to analyse 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
-  { value: '39 of 41', label: 'flagged findings an independent audit found true, for 13 of the 49 rules; the others are not measured yet', icon: BadgeCheck },
+  { value: '49 of 75', label: 'sampled findings an AI reviewer judged true on three public projects the rules had never run on; 41 more were debatable', icon: BadgeCheck },
 ];
 
 const STEPS = [
@@ -116,7 +116,7 @@ const COST = [
 
 const NOT_YET = [
   'Use by a team other than its makers. It has been run on four repositories, by the people who built it; no outside team has used it yet. Nothing here says what it does for a team\'s delivery, defects or incidents, because that has not been observed.',
-  'Measured precision for every rule. An independent audit labelled findings on three public projects at pinned commits, one of them Recurrsive\'s own repository: of the findings still flagged that it could judge, 39 of 41 were true, for 13 of the 49 rules, and 22 more were debatable. For the other 36 the precision shown is the rule author\'s estimate. What it misses is not measured: of 8 known misses in that corpus, 3 are still missed.',
+  'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. 21 of the 49 rules have a judged finding they still flag; for the other 28 the precision shown is the rule author\'s estimate, and where both exist the estimates have run above what was judged. What it misses is not measured: of 8 known misses in the first corpus, 3 are still missed.',
   'Effort hours checked against real work. They come from each rule\'s author, and have not been compared with the time fixes took.',
   'Languages beyond TypeScript, JavaScript and Python (other files are inventoried, not parsed).',
   'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',

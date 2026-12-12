@@ -9,8 +9,19 @@
  *
  * For each rule: how many labelled true and false positives it still flags,
  * and its precision on them (debatable ones are counted apart, never as
- * either). The overall figure is of the audit's labels; a label that names
- * who added it (`by`) counts for its rule and is totalled apart. For each
+ * either). The overall figure is of the audits' labels; a label that names
+ * who added it (`by`) counts for its rule and is totalled apart.
+ *
+ * Each audit (the repositories labelled on one date: `audit` on a repository,
+ * else the file's `labelled_at`) is reported twice. "When labelled": every
+ * label was a finding the rules reported that day, so the labels alone say
+ * how right the rules were on code they had not been corrected against, and
+ * no later change to a rule moves that figure. "Now": what the rules as they
+ * are still report of them, which corrections made on those very labels
+ * improve. A repository whose labels are a draw (scripts/precision-sample.mjs
+ * records how many locations each rule reported) also gets the figure
+ * weighted by what each rule reported, since a draw of the same size from
+ * every rule under-counts the rules that report most. For each
  * labelled false negative (a problem the audit found that no rule reported):
  * whether a rule that names that problem now has a finding there (same file,
  * within three lines). The label says which rules those are (`expects`, empty
@@ -48,10 +59,23 @@ const tally = (rule) => {
   if (!rules.has(rule)) rules.set(rule, empty());
   return rules.get(rule);
 };
-// A label that names who added it (`by`) was not part of the audit: counted for its rule, and apart in the totals
+// A label that names who added it (`by`) was not part of an audit: counted for its rule, and apart in the totals
 const audited = empty();
 const added = empty();
 const measured = new Set();
+// The repositories labelled on one date, with what the rules still report of them
+const audits = new Map();
+// Per rule, what the audits judged when they labelled: every such label was a finding the rule reported that day
+const whenLabelled = new Map();
+const firstJudged = (rule) => {
+  if (!whenLabelled.has(rule)) whenLabelled.set(rule, { true_positive: 0, false_positive: 0, debatable: 0 });
+  return whenLabelled.get(rule);
+};
+const auditOf = (repo) => {
+  const date = repo.audit ?? corpus.labelled_at;
+  if (!audits.has(date)) audits.set(date, { labelled_at: date, commits: [], now: empty(), drawn: [], rules: new Set() });
+  return audits.get(date);
+};
 const runs = new Map();
 const analysed = async (url, commit) => {
   const key = `${url}@${commit}`;
@@ -61,12 +85,31 @@ const analysed = async (url, commit) => {
 
 for (const repo of corpus.repositories) {
   const run = await analysed(repo.url, repo.commit);
+  const audit = auditOf(repo);
+  const commit = { url: repo.url, commit: repo.commit, true_positive: 0, false_positive: 0, debatable: 0 };
+  audit.commits.push(commit);
+  // per rule, as labelled: what the weighted figure of a draw is made of
+  const asLabelled = new Map();
   for (const label of repo.labels) {
     const flagged = run.findings.some((f) => (f.metadata?.rule_id ?? f.analyzer_id) === label.rule && f.locations.some((l) => covers(l, label.file, label.line)));
     tally(label.rule)[label.label][flagged ? 'flagged' : 'missed']++;
     (label.by ? added : audited)[label.label][flagged ? 'flagged' : 'missed']++;
-    // a rule has a measured precision when the audit could judge at least one finding it still flags
-    if (!label.by && flagged && label.label !== 'debatable') measured.add(label.rule);
+    if (label.by) continue;
+    audit.now[label.label][flagged ? 'flagged' : 'missed']++;
+    commit[label.label]++;
+    if (label.label !== 'debatable') audit.rules.add(label.rule);
+    firstJudged(label.rule)[label.label]++;
+    const counts = asLabelled.get(label.rule) ?? { true_positive: 0, false_positive: 0, debatable: 0 };
+    counts[label.label]++;
+    asLabelled.set(label.rule, counts);
+    // a rule has a measured precision when an audit could judge at least one finding it still flags
+    if (flagged && label.label !== 'debatable') measured.add(label.rule);
+  }
+  if (repo.reported) {
+    for (const rule of asLabelled.keys()) {
+      if (!Number.isInteger(repo.reported[rule])) throw new Error(`${repo.url}: labels of ${rule}, but no count of what it reported (reported).`);
+    }
+    audit.drawn.push({ reported: repo.reported, asLabelled });
   }
 }
 
@@ -84,8 +127,49 @@ for (const fn of corpus.false_negatives ?? []) {
   caught.push({ file: fn.file, line: fn.line, kind: fn.kind, expects: fn.expects, caught_by: [...new Set(by)] });
 }
 
+const share = (right, wrong) => (right + wrong === 0 ? null : right / (right + wrong));
 const precision = (t) => (t.true_positive.flagged + t.false_positive.flagged === 0 ? null : t.true_positive.flagged / (t.true_positive.flagged + t.false_positive.flagged));
-const table = [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rule, t]) => ({ rule, ...t, precision: precision(t) }));
+/**
+ * A draw takes the same number of locations from every rule, so a rule that reported 5 weighs as much as one that
+ * reported 150. Weighted: each rule's share of true findings among those judged, times the locations it reported.
+ */
+const weighted = (drawn) => {
+  let right = 0;
+  let judgedLocations = 0;
+  let reported = 0;
+  for (const repo of drawn) {
+    reported += Object.values(repo.reported).reduce((n, x) => n + x, 0);
+    for (const [rule, c] of repo.asLabelled) {
+      if (c.true_positive + c.false_positive === 0) continue;
+      right += (c.true_positive / (c.true_positive + c.false_positive)) * repo.reported[rule];
+      judgedLocations += repo.reported[rule];
+    }
+  }
+  return judgedLocations === 0 ? null : { precision: right / judgedLocations, locations_reported: reported, locations_of_judged_rules: judgedLocations };
+};
+const byAudit = [...audits.values()].sort((a, b) => a.labelled_at.localeCompare(b.labelled_at)).map((a) => {
+  const all = (k) => a.now[k].flagged + a.now[k].missed;
+  const drawn = weighted(a.drawn);
+  return {
+    labelled_at: a.labelled_at,
+    commits: a.commits.map((c) => ({ ...c, precision: share(c.true_positive, c.false_positive) })),
+    rules_judged: a.rules.size,
+    when_labelled: {
+      true_positive: all('true_positive'), false_positive: all('false_positive'), debatable: all('debatable'),
+      precision: share(all('true_positive'), all('false_positive')),
+      ...(drawn ? { weighted_by_what_each_rule_reported: drawn } : {}),
+    },
+    now: {
+      true_positive: a.now.true_positive.flagged, false_positive: a.now.false_positive.flagged, debatable: a.now.debatable.flagged,
+      precision: share(a.now.true_positive.flagged, a.now.false_positive.flagged),
+      true_positives_missed: a.now.true_positive.missed, false_positives_removed: a.now.false_positive.missed,
+    },
+  };
+});
+const table = [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rule, t]) => ({
+  rule, ...t, precision: precision(t),
+  ...(whenLabelled.has(rule) ? { when_labelled: { ...whenLabelled.get(rule), precision: share(whenLabelled.get(rule).true_positive, whenLabelled.get(rule).false_positive) } } : {}),
+}));
 // The headline is the audit's labels alone; what a rule's author labelled is reported beside it, never mixed in
 const sum = (k, s) => audited[k][s];
 const overall = { true_positive: sum('true_positive', 'flagged'), false_positive: sum('false_positive', 'flagged'), debatable: sum('debatable', 'flagged') };
@@ -94,6 +178,7 @@ const result = {
   measured_at: new Date().toISOString().slice(0, 10),
   recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
   overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), rules_measured: measured.size, true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
+  audits: byAudit,
   labelled_by_others_than_the_audit: addedLater,
   rules: table,
   false_negatives: { total: caught.length, caught: caught.filter((c) => c.caught_by.length > 0).length, each: caught },
@@ -103,6 +188,14 @@ const pct = (x) => (x === null ? '  —  ' : `${Math.round(x * 100)}%`.padStart(
 console.log('rule'.padEnd(46), 'TP flagged/missed', 'FP flagged/removed', 'debatable', 'precision');
 for (const r of table) {
   console.log(r.rule.padEnd(46), `${r.true_positive.flagged}/${r.true_positive.missed}`.padStart(17), `${r.false_positive.flagged}/${r.false_positive.missed}`.padStart(18), `${r.debatable.flagged}`.padStart(9), pct(r.precision).padStart(9));
+}
+for (const a of byAudit) {
+  const w = a.when_labelled;
+  const n = a.now;
+  console.log(`\naudit of ${a.labelled_at} (${a.commits.length} ${a.commits.length === 1 ? 'commit' : 'commits'}, ${a.rules_judged} rules with a judged finding):`);
+  for (const c of a.commits) console.log(`  ${c.url.split('/').slice(-2).join('/')} @ ${c.commit.slice(0, 7)}: ${c.true_positive} true, ${c.false_positive} false, ${c.debatable} debatable`);
+  console.log(`  when labelled: ${w.true_positive} of ${w.true_positive + w.false_positive} judged were true (${pct(w.precision).trim()}), ${w.debatable} debatable${w.weighted_by_what_each_rule_reported ? `; weighted by what each rule reported: ${pct(w.weighted_by_what_each_rule_reported.precision).trim()} (${w.weighted_by_what_each_rule_reported.locations_of_judged_rules} of ${w.weighted_by_what_each_rule_reported.locations_reported} reported locations are of rules with a judged finding)` : ''}`);
+  console.log(`  now:           ${n.true_positive} of ${n.true_positive + n.false_positive} still flagged are true (${pct(n.precision).trim()}), ${n.debatable} debatable; ${n.true_positives_missed} true no longer flagged, ${n.false_positives_removed} false removed`);
 }
 console.log(`\noverall: ${overall.true_positive} true and ${overall.false_positive} false positives flagged (${pct(result.overall.precision).trim()} precision), ${overall.debatable} debatable; ${result.overall.true_positives_missed} true positives no longer flagged, ${result.overall.false_positives_removed} false positives removed`);
 if (addedLater.true_positive + addedLater.false_positive + addedLater.debatable + addedLater.true_positives_missed > 0) {
