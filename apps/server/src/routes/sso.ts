@@ -66,6 +66,9 @@ export type SsoFailure = 'rejected' | 'no_email' | 'no_account' | 'disabled' | '
 /** What the identity provider gets back as RelayState: the dashboard's own token for the browser that started. */
 const RELAY_STATE = /^[A-Za-z0-9_-]{16,128}$/;
 
+/** A provider's id: part of the addresses entered at the identity provider. */
+const PROVIDER_ID = '^[a-z0-9][a-z0-9-]{0,62}$';
+
 /** The addresses an admin enters at the identity provider; null without PUBLIC_URL (SSO cannot run then). */
 function serviceProviderAddresses(provider: string): { acsUrl: string; entityId: string; metadataUrl: string } | null {
   try {
@@ -119,6 +122,15 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ data: providers, total: providers.length, problem: configurationProblem() });
   });
 
+  // What an admin enters at the identity provider for a provider id, before the provider is saved: the
+  // identity provider is set up with these first, and gives back what the form asks for (admin)
+  app.get<{ Params: { id: string } }>('/api/v1/sso/service-provider/:id', {
+    preHandler: [authMiddleware],
+    schema: { params: { type: 'object', properties: { id: { type: 'string', pattern: PROVIDER_ID } }, required: ['id'] } },
+  }, async (request, reply) => {
+    return reply.send({ data: serviceProviderAddresses(request.params.id), problem: configurationProblem() });
+  });
+
   // Get SSO config details
   app.get<{ Params: { id: string } }>('/api/v1/sso/providers/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     const config = await store.get<SSOConfig>('sso_configs', request.params.id);
@@ -130,7 +142,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
   app.put<{ Params: { id: string } }>('/api/v1/sso/providers/:id', {
     preHandler: [authMiddleware],
     schema: {
-      params: { type: 'object', properties: { id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,62}$' } } },
+      params: { type: 'object', properties: { id: { type: 'string', pattern: PROVIDER_ID } } },
       body: {
         type: 'object',
         additionalProperties: false,

@@ -60,6 +60,15 @@ export async function getSsoSetup(): Promise<{ providers: SsoProvider[]; problem
   return { providers: page.data, problem: typeof page.problem === 'string' ? page.problem : null };
 }
 
+/** The addresses entered at the identity provider for a provider; null when the server cannot run single sign-on (`problem` says why). */
+export type ServiceProviderAddresses = { acsUrl: string; entityId: string; metadataUrl: string };
+
+/** `GET /api/v1/sso/service-provider/:id` (admin): what to enter at the identity provider for a provider id, before it is saved. */
+export async function getSsoAddresses(id: string): Promise<{ addresses: ServiceProviderAddresses | null; problem: string | null }> {
+  const body: { data: ServiceProviderAddresses | null; problem?: unknown } = await apiFetchBody(`/api/v1/sso/service-provider/${seg(id)}`);
+  return { addresses: body.data, problem: typeof body.problem === 'string' ? body.problem : null };
+}
+
 /** `GET /api/v1/sso/public` (public): the providers the login page offers. */
 export async function getSsoSignInProviders(): Promise<SsoSignInProvider[]> {
   return (await apiFetchPage<SsoSignInProvider>('/api/v1/sso/public')).data;

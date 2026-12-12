@@ -208,14 +208,15 @@ sign-in started at the identity provider's own portal is refused.
    `DASHBOARD_URL`, or a `CORS_ORIGIN` that lists exactly one origin. Until
    both are there, the SSO page says what is missing and the login page offers
    no provider.
-2. In the dashboard, SSO → Add provider: an id (part of the addresses below),
-   the identity provider's entity ID, its sign-on URL (https) and its signing
-   certificate.
-3. At the identity provider, create a SAML application with the two addresses
-   the SSO page shows for the provider: the **reply (ACS) URL**
-   (`<PUBLIC_URL>/api/v1/sso/callback/<id>`) and the **entity ID / audience**
-   (`<PUBLIC_URL>/api/v1/sso/metadata/<id>`, which also serves the metadata).
-   The assertion must be signed.
+2. In the dashboard, SSO → Add provider, and type the provider's id: the form
+   shows at once the two addresses to enter at the identity provider (from
+   `GET /api/v1/sso/service-provider/<id>`, before anything is saved).
+3. At the identity provider, create a SAML application with those addresses:
+   the **reply (ACS) URL** (`<PUBLIC_URL>/api/v1/sso/callback/<id>`) and the
+   **entity ID / audience** (`<PUBLIC_URL>/api/v1/sso/metadata/<id>`, which
+   also serves the metadata). The assertion must be signed. The identity
+   provider then gives its entity ID, its sign-on URL (https) and its signing
+   certificate: enter them in the same form and save it.
 4. The person's email must arrive as the NameID or as an attribute. The names
    identity providers use by default are read without configuration (`email`,
    `mail`, the `…/claims/emailaddress` URI of Entra ID, the LDAP OID); given

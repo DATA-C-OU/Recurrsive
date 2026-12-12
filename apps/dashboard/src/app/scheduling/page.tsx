@@ -1,5 +1,6 @@
 "use client";
 
+import { SCHEDULE_PRESETS, describeSchedule } from "@/lib/schedule";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -27,7 +28,9 @@ import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
 
 function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
-  const [cron, setCron] = useState("0 6 * * 1");
+  const [cron, setCron] = useState(SCHEDULE_PRESETS[0]!.cron);
+  // A preset, or the expression typed when none fits
+  const [custom, setCustom] = useState(false);
   const [format, setFormat] = useState<string>("html");
   const { projects, error: projectsError, reload: reloadProjects } = useProjects();
   // A project's settings link here with ?project=<slug>; a workspace of one project needs no choosing
@@ -78,12 +81,35 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Cron expression (UTC)</span>
-          <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby="cron-help" />
-          <span id="cron-help" className="mt-1 block text-[11px]">
-            minute hour day month weekday; at most every 15 minutes. &ldquo;0 6 * * 1&rdquo; is Mondays at 06:00.
-          </span>
+          <span className="mb-1 block">When</span>
+          <select
+            value={custom ? "custom" : cron}
+            onChange={(e) => {
+              if (e.target.value === "custom") setCustom(true);
+              else {
+                setCustom(false);
+                setCron(e.target.value);
+              }
+            }}
+            className={inputClass}
+          >
+            {SCHEDULE_PRESETS.map((p) => (
+              <option key={p.cron} value={p.cron}>
+                {p.label}
+              </option>
+            ))}
+            <option value="custom">Another time (cron expression)</option>
+          </select>
         </label>
+        {custom && (
+          <label className="text-xs text-text-secondary">
+            <span className="mb-1 block">Cron expression (UTC)</span>
+            <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby="cron-help" />
+            <span id="cron-help" className="mt-1 block text-[11px]">
+              minute hour day month weekday; at most every 15 minutes. &ldquo;30 7 * * 1-5&rdquo; is weekdays at 07:30.
+            </span>
+          </label>
+        )}
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Format</span>
           <select value={format} onChange={(e) => setFormat(e.target.value)} className={inputClass}>
@@ -156,7 +182,7 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
           </p>
           <p className="text-xs text-text-secondary">
             {project ? <Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-blue-200 underline underline-offset-2">{project.name}</Link> : "…"}
-            {s.reanalyze ? ", re-analyzed first" : ""} · <code>{s.schedule}</code> ({s.timezone}) · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
+            {s.reanalyze ? ", re-analyzed first" : ""} · {describeSchedule(s.schedule, s.timezone)} · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
           </p>
         </div>
         {canEdit && (
