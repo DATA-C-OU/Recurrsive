@@ -38,6 +38,11 @@ const source = [
   '  };',
   '  return record;',
   '}',
+  'async function elsewhere(store: { all<T>(name: string): Promise<T[]> }) {',
+  "  const projects = await store.all<ProjectRecord>('elsewhere');",
+  '  const existing = projects.find((candidate) => candidate.id.length > 0);',
+  '  return existing;',
+  '}',
 ].join('\n');
 
 describe('object reconstruction extraction', () => {
