@@ -110,7 +110,11 @@ Ordered by how soon a real team would hit them, judged as the product and not on
 
 ## Known gaps (not yet built)
 
-- None recorded. What is not built yet is in the build order above ("Engineering intelligence: where it stands") and in the open rows.
+What is not built yet is otherwise in the build order above ("Engineering intelligence: where it stands") and in the open rows. Below: defects found in Recurrsive's own code (2026-12-12) by checking it in production, which none of its rules names. Each is a finding against the product (CLAUDE.md, "Recurrsive improves Recurrsive"); each was fixed in the code, none yet in the rules.
+
+- **CPU work on the thread that answers requests.** A Caime analysis held the server's only thread for 50 s and the server was replaced mid-run (fixed by #116). `performance.blocking-io-in-async` sees a synchronous file or process call inside an async function of a package that serves requests; it cannot see CPU-bound work (the TypeScript compiler, a synchronous key derivation or compression) reached from a request handler through another package. What a rule needs: reachability through the call graph from a route handler to known CPU-bound synchronous work (Node's own list in "Don't block the event loop": `crypto.pbkdf2Sync`, `scryptSync`, `randomFillSync`, `zlib.*Sync`; and compilers and parsers) that is not on a worker, with a precision judged before it is stated.
+- **A record rebuilt from a fixed list of its fields.** When an analysis finished it rebuilt the project's record from the fields it named, so a field a person set was dropped (fixed by #115). What a rule needs: a write of an object literal built from another object of the same type field by field, where the type has fields the literal does not name. Not yet judged for precision.
+- **A wait that ends silently.** About thirty waits in the server's own tests polled a fixed number of times and, in the one-line ones, carried on as if what they waited for had happened (fixed by #116, with a guard over the server's tests). What a rule needs: a loop that sleeps, bounded by a count, after which nothing fails; in tests and in product code alike (a retry that gives up without saying so).
 
 ## Decisions (2026-12-07)
 
