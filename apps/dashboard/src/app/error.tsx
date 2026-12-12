@@ -1,49 +1,45 @@
 'use client';
 
 /**
- * Global error boundary for the dashboard.
- *
- * Catches unhandled errors in client components and provides a retry button.
- * Uses the design system's CSS variables for consistent theming.
+ * What a page shows when it failed while being drawn. The error itself goes to
+ * the browser's console for whoever investigates; the person is told what
+ * they can do, and given the reference the server logged it under.
  */
 
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { buttonClass } from '@/components/page';
 
-export default function Error({ error, reset }: { error: Error; reset: () => void }) {
-  const router = useRouter();
-
+export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    // Log error to console for debugging (production would use an error reporter)
     console.error('[Dashboard Error Boundary]', error);
   }, [error]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-      <div className="glass-card p-8 max-w-lg w-full text-center">
-        <div
-          className="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4"
-          style={{ background: 'rgba(251, 146, 60, 0.1)' }}
-        >
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6">
+      <div className="glass-card w-full max-w-lg p-8 text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-orange-400/10">
           <AlertTriangle className="h-8 w-8 text-orange-300" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-text-primary mb-2">Something went wrong</h2>
-        <p className="text-text-secondary mb-6 text-sm leading-relaxed">{error.message}</p>
-        <div className="flex gap-3 justify-center">
-          <button
-            onClick={reset}
-            className="px-5 py-2.5 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
-          >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            Try Again
+        <h1 className="mb-2 text-xl font-semibold text-text-primary">This page could not be shown</h1>
+        <p className="mb-6 text-sm leading-relaxed text-text-secondary">
+          Something failed while drawing it. Trying again usually works; if it keeps failing, tell your administrator
+          {error.digest ? (
+            <>
+              {' '}and give them this reference: <code className="text-text-primary">{error.digest}</code>
+            </>
+          ) : null}
+          .
+        </p>
+        <div className="flex justify-center gap-3">
+          <button type="button" onClick={reset} className={buttonClass('primary')}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Try again
           </button>
-          <button
-            onClick={() => router.push('/')}
-            className="px-5 py-2.5 rounded-lg text-sm font-medium text-text-secondary bg-white/5 border border-white/10 hover:bg-white/8 transition-all"
-          >
-            Go Home
-          </button>
+          <Link href="/" className={buttonClass('secondary')}>
+            Back to projects
+          </Link>
         </div>
       </div>
     </div>

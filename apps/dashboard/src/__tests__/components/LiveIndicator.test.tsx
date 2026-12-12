@@ -1,6 +1,7 @@
 /**
- * The header's indicator says whether the tab hears the server's events and
- * what that means for the person reading the page.
+ * The header's indicator speaks only when the tab stops hearing the server's
+ * events, and then says what that means for the person reading the page.
+ * Connected is the normal state: it takes no room and says nothing.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -8,23 +9,20 @@ import { render, screen } from '@testing-library/react';
 import { LiveIndicator } from '../../components/LiveIndicator';
 
 describe('LiveIndicator', () => {
-  it('says "Live" and what that means while connected', () => {
-    render(<LiveIndicator status="connected" />);
-    const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Live. Pages update on their own when an analysis runs or a decision is made.');
-    expect(status).toHaveAttribute('title', 'Pages update on their own when an analysis runs or a decision is made.');
+  it.each(['connected', 'connecting'] as const)('says nothing while %s', (status) => {
+    const { container } = render(<LiveIndicator status={status} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('says "Offline" and what to do instead', () => {
+  it('says updates are paused, and what to do instead, when there is no connection', () => {
     render(<LiveIndicator status="disconnected" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Offline. No connection for live updates. Reload a page to see what changed elsewhere.');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Updates paused. No connection for live updates. Reload a page to see what changed elsewhere.');
+    expect(status).toHaveAttribute('title', 'No connection for live updates. Reload a page to see what changed elsewhere.');
   });
 
-  it.each([
-    ['connecting', 'Connecting'],
-    ['reconnecting', 'Reconnecting'],
-  ] as const)('says "%s" while the connection is being opened', (status, label) => {
-    render(<LiveIndicator status={status} />);
-    expect(screen.getByRole('status')).toHaveTextContent(new RegExp(`^${label}\\.`));
+  it('says it is reconnecting while a dropped connection is opened again', () => {
+    render(<LiveIndicator status="reconnecting" />);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Reconnecting\./);
   });
 });

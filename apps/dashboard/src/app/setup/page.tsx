@@ -184,7 +184,7 @@ export default function SetupPage() {
   }, [done, router]);
 
   return (
-    <AuthCard subtitle="First-run setup">
+    <AuthCard title="Set up" subtitle="First-run setup">
       <DataView state={status} loadingLabel="Checking setup status…" errorTitle="Could not check setup status">
         {(s) => (s.setupRequired ? <SetupForm tokenRequired={s.tokenRequired} /> : <p className="text-sm text-text-secondary">Setup is complete. Redirecting to sign in…</p>)}
       </DataView>

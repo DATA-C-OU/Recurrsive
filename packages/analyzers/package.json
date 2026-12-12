@@ -3,6 +3,7 @@
   "version": "0.5.7",
   "description": "The rule framework and the rules of Recurrsive",
   "license": "Apache-2.0",
+  "author": "DATA C",
   "repository": {
     "type": "git",
     "url": "https://github.com/DATA-C-OU/Recurrsive.git",

@@ -63,7 +63,8 @@ describe('a new batch', () => {
   it('says so when the projects could not be loaded, and still takes repositories', async () => {
     serve((u) => (/^\/api\/v1\/projects/.test(u) ? jsonResponse({ error: 'Bad Gateway', message: 'The API server is not reachable.' }, 502) : null));
     render(<BatchPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText('Could not load the projects (HTTP 502)')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the projects')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 502');
     expect(screen.getByText('The API server is not reachable.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox')).toBeInTheDocument();
@@ -156,7 +157,8 @@ describe('a project page when the projects could not be loaded', () => {
         </ProjectLayout>
       </ProjectsProvider>,
     );
-    expect(await screen.findByText('Could not load the projects (HTTP 502)')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the projects')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 502');
     expect(screen.queryByText(/No project/)).not.toBeInTheDocument();
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

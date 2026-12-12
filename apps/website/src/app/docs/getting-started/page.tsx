@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
 
 export const metadata: Metadata = {
-  title: 'Getting started: Recurrsive Docs',
+  title: 'Getting started · Docs',
   description: 'Analyse a repository with the CLI, gate pull requests in CI, run the server and dashboard, and connect an AI assistant over MCP.',
 };
 

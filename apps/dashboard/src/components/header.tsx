@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, LogOut, UserRound, ChevronRight } from "lucide-react";
@@ -56,10 +56,27 @@ function ProjectBreadcrumb() {
           ))}
         </select>
       </label>
-      <span className="truncate">
+      {/* On a phone the project's name has the room: when it was analysed is on its Overview */}
+      <span className="truncate max-sm:hidden">
         {current.lastAnalysis ? `analysed ${timeAgo(current.lastAnalysis)}` : "not analysed yet"}
       </span>
     </nav>
+  );
+}
+
+/** What the browser's tab, its history and a screen reader call a page: the page, its project, the product. */
+export function documentTitle(title: string, project?: string): string {
+  return [title, project, "Recurrsive"].filter(Boolean).join(" · ");
+}
+
+const noSubscription = () => () => {};
+
+/** The key that opens the "Go to" palette with K, as the person's own keyboard labels it (Ctrl until the browser says). */
+function useShortcutKey(): string {
+  return useSyncExternalStore(
+    noSubscription,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl"),
+    () => "Ctrl",
   );
 }
 
@@ -81,6 +98,12 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const { user, logout } = useAuth();
   const { current } = useProjects();
   const inProject = Boolean(current);
+  const shortcut = useShortcutKey();
+
+  // Every page names its tab: two tabs, or a page in the history, are told apart by what they are
+  useEffect(() => {
+    document.title = documentTitle(title, current?.name);
+  }, [title, current?.name]);
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -154,7 +177,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
           <div className="min-w-0 flex-1">
             <ProjectBreadcrumb />
             <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:hidden">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:line-clamp-2 max-sm:text-xs">{subtitle}</p>}
           </div>
 
           <div className="flex items-center gap-3">
@@ -174,10 +197,11 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
               <button
                 type="button"
                 onClick={() => setShowCommandPalette(true)}
-                className="hidden items-center rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-text-secondary hover:bg-white/10 lg:inline-flex"
-                aria-label="Go to page (Ctrl+K)"
+                className="hidden items-center gap-1.5 rounded bg-white/5 px-1.5 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-white/10 lg:inline-flex"
+                aria-keyshortcuts="Control+K Meta+K"
               >
-                ⌘K
+                Go to
+                <kbd className="font-sans text-text-muted">{shortcut} K</kbd>
               </button>
             </div>
 
@@ -191,7 +215,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 type="button"
                 onClick={() => setShowUserMenu((v) => !v)}
                 className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/5"
-                aria-label={`Account menu for ${name || "current user"}`}
+                // The name it is called by starts with what it shows: the person's name and role, then what it opens
+                aria-label={user ? `${name} ${user.role} account menu` : "Account menu"}
                 aria-expanded={showUserMenu}
                 aria-haspopup="menu"
               >

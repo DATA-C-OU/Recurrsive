@@ -161,7 +161,7 @@ export function Footer() {
           }}
         >
           <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
-            © {new Date().getFullYear()} Talomia. All rights reserved.
+            © {new Date().getFullYear()} DATA C. Recurrsive is open source under the Apache License 2.0.
           </p>
           <p
             style={{

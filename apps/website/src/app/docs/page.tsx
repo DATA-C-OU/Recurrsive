@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BookOpen, Code2, Network, Server, Terminal } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Documentation: Recurrsive',
+  title: 'Documentation',
   description: 'Get started with Recurrsive, the CLI and API references, self-hosting, and how the analysis works.',
 };
 

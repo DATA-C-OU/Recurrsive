@@ -82,6 +82,23 @@ again until they are up to date or the seconds are up: a process that has
 restarted is not yet the build that was asked for, and the three services
 build separately.
 
+Then, what a person sees, in a real browser, page by page:
+
+```bash
+SWEEP_URL=https://app.example.com SWEEP_USER=… SWEEP_PASSWORD=… node scripts/ui-sweep.mjs
+SWEEP_URL=https://example.com SWEEP_PAGES=/,/product,/docs node scripts/ui-sweep.mjs
+```
+
+The first signs in and visits every page of the dashboard (the sign-in and
+invitation pages first, then each workspace page, then each project's pages
+and the first opportunity, finding and system-map entity they link to); the
+second visits a public site's pages. At 1440 and 390 pixels wide it records,
+for each page, the WCAG 2.1 A and AA violations axe finds, whether the page
+scrolls sideways, console errors, requests that failed, and two pages that
+share a title; screenshots and a report go to `SWEEP_OUT`. It exits with 1
+when a page has any of these. The account it signs in as is signed out at the
+end; credentials are read from the environment and never printed.
+
 ## Behind a CDN (Cloudflare)
 
 A CDN in front of the reverse proxy is a second proxy, and two things follow

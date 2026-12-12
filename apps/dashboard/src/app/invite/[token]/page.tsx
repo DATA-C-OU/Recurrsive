@@ -94,7 +94,7 @@ export default function AcceptInvitePage() {
   }
 
   return (
-    <AuthCard subtitle="You have been invited to join Recurrsive">
+    <AuthCard title="Accept your invitation" subtitle="You have been invited to join Recurrsive">
       <DataView state={invite} loadingLabel="Checking your invite…" errorTitle="This invite link cannot be used">
         {(info) =>
           user && !accepted ? (

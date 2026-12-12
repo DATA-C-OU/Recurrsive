@@ -38,6 +38,8 @@ describe('Header', () => {
   it('renders title and subtitle', () => {
     render(<Header title="Analytics" subtitle="Analysis runs" />, { wrapper: ProjectsProvider });
     expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeInTheDocument();
+    // the tab is named for the page: tabs and the history tell pages apart by it
+    expect(document.title).toMatch(/^Analytics · .*Recurrsive$/);
     expect(screen.getByText('Analysis runs')).toBeInTheDocument();
   });
 
@@ -84,7 +86,7 @@ describe('Header', () => {
 
   it('opens the account menu and moves focus into it', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     const items = screen.getAllByRole('menuitem');
     expect(items).toHaveLength(2);
     expect(document.activeElement).toBe(items[0]);
@@ -94,7 +96,7 @@ describe('Header', () => {
   it('signs out through the server and returns to /login', async () => {
     logout.mockResolvedValueOnce({ revoked: true, message: null });
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login'));
     expect(logout).toHaveBeenCalledTimes(1);
@@ -103,7 +105,7 @@ describe('Header', () => {
   it('tells the login page when the server could not confirm the sign-out', async () => {
     logout.mockResolvedValueOnce({ revoked: false, message: 'store unavailable' });
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
   });
@@ -131,8 +133,9 @@ describe('Header', () => {
     expect(nav.push).toHaveBeenCalledWith('/rules');
   });
 
-  it('says whether the page is live (here: no connection, so "Offline" and what to do)', () => {
+  it('says when updates are paused (here: no connection) and what to do', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    expect(screen.getByText('Offline')).toHaveAttribute('title', 'No connection for live updates. Reload a page to see what changed elsewhere.');
+    expect(screen.getByRole('status')).toHaveAttribute('title', 'No connection for live updates. Reload a page to see what changed elsewhere.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Updates paused/);
   });
 });

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Engineering intelligence for your codebase: know what to fix next, and check that it got fixed",
   "license": "Apache-2.0",
+  "author": "DATA C",
   "repository": {
     "type": "git",
     "url": "https://github.com/DATA-C-OU/Recurrsive.git"
@@ -28,6 +29,7 @@
     "@types/node": "^22.20.7",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
+    "axe-core": "^4.14.1",
     "eslint": "^10.16.0",
     "turbo": "^2.11.14",
     "vite": "^8.4.2",

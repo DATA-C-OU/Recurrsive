@@ -87,6 +87,15 @@ they remain in the git history.
   (`jsxImportSource`), `react` by default. A variable a Dockerfile's shipped
   image or a Compose file sets is not reported as undocumented; container
   and Compose files named for tests count as tests.
+- Recurrsive is a product of DATA C: the website's footer, `LICENSE` and the
+  packages say so.
+- Dashboard: each page names its browser tab; an opportunity opened beside
+  the list is in the address and can be linked or reopened with Back; a page
+  your role cannot open says who can; failed requests say what they mean and
+  offer Retry only when it can help; disabled buttons look disabled; one
+  logo; neutral loading, error and not-found screens.
+- `scripts/ui-sweep.mjs`: every page in a real browser at two widths, with
+  accessibility, layout, console and request checks.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

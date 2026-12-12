@@ -78,7 +78,7 @@ describe('Footer', () => {
   it('renders copyright text with current year', () => {
     const { container } = render(<Footer />);
     const year = new Date().getFullYear();
-    expect(container.textContent).toContain(`© ${year} Talomia`);
+    expect(container.textContent).toContain(`© ${year} DATA C. Recurrsive is open source under the Apache License 2.0.`);
   });
 
   it('renders the tagline about engineering teams', () => {

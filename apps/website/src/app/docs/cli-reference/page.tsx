@@ -3,7 +3,7 @@ import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import reference from './commands.json';
 
 export const metadata: Metadata = {
-  title: 'CLI reference: Recurrsive Docs',
+  title: 'CLI reference · Docs',
   description: 'Every recurrsive command, option and subcommand, generated from the CLI itself.',
 };
 

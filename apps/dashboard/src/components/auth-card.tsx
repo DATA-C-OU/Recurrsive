@@ -1,25 +1,28 @@
+'use client';
+
 /**
  * @module Auth card
  *
  * Shared layout for the public pages (login, first-run setup, invite).
  */
 
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react';
+import { LogoMark } from './logo';
 
 export const authButtonClass =
-  'w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-text-muted';
 
-export function AuthCard({ subtitle, children }: { subtitle: string; children: ReactNode }) {
+export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  // The tab says which public page this is, as every signed-in page does (components/header.tsx)
+  useEffect(() => {
+    document.title = `${title} · Recurrsive`;
+  }, [title]);
   return (
     <div className="flex min-h-screen items-center justify-center bg-base p-6">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 to-cyan-700">
-              <span className="text-xl text-white" aria-hidden="true">
-                ⟁
-              </span>
-            </div>
+            <LogoMark size="lg" />
             <h1 className="text-2xl font-bold text-text-primary">Recurrsive</h1>
           </div>
           <p className="text-sm text-text-secondary">{subtitle}</p>

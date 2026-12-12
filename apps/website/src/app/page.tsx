@@ -168,6 +168,7 @@ export default function HomePage() {
             <pre
               className="animate-fade-in stagger-4"
               aria-label="Example command"
+              tabIndex={0}
               style={{ marginTop: 'var(--space-2xl)', textAlign: 'left', padding: 'var(--space-md) var(--space-lg)', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border)', fontSize: '0.9rem', overflowX: 'auto', maxWidth: '100%' }}
             >
               <code>recurrsive analyze . --format sarif --gate</code>
