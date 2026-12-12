@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { HISTORY_DEFAULTS, plural, repairsItsFiles } from '@recurrsive/core';
+import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES } from '@recurrsive/core';
 import type { FactLocation, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -233,26 +233,6 @@ function stronglyConnected(graph: ReadonlyMap<string, ReadonlySet<string>>): str
   return out;
 }
 
-/**
- * Cognitive complexity from which a function is too complex to change safely.
- * SonarSource suggests refactoring from 15; this rule claims more (a change
- * there is a risk), so it starts at 25: on the repositories measured, 15
- * flagged one function in twenty of a large codebase, 25 one in fifty, and
- * every function labelled a true positive scored 32 or more.
- */
-const COMPLEX = 25;
-/** A function this long no longer fits on a screen, and is no longer read whole. */
-const SCREEN_LINES = 40;
-/** Complexity past which even a short function is too nested to follow. */
-const COMPLEX_AT_ANY_LENGTH = 50;
-
-/** The function the complex-function rule flags: hard to follow and too long to read whole, or too nested at any length. */
-export function isComplexFunction(s: ProjectFacts['symbols'][number]): boolean {
-  return (s.kind === 'function' || s.kind === 'method')
-    // A function that fits on a screen is read whole: a flat list of tests there is easy, however long the list
-    && ((s.complexity >= COMPLEX && s.lineCount > SCREEN_LINES) || s.complexity >= COMPLEX_AT_ANY_LENGTH);
-}
-
 /** A hotspot changes at least this often in the window, and more often than nine in ten of the source files that changed (the top tenth). */
 const HOTSPOT_MIN_COMMITS = HISTORY_DEFAULTS.minRevisions;
 /** Coupling strong enough to call out: half of the two files' changes or more (the fact keeps weaker pairs). */
@@ -349,7 +329,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'medium',
     precision: 0.9,
-    basis: `Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ ${COMPLEX} in a function longer than a screen (${plural(SCREEN_LINES, 'line')}), or ≥ ${COMPLEX_AT_ANY_LENGTH} at any length; computed from the AST`,
+    basis: `Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ ${COMPLEX} in a function longer than a screen (${plural(SCREEN_LINES, 'line')}), or ≥ ${COMPLEX_AT_ANY_LENGTH} at any length; computed from the AST, for every function, named or not (an inline route or tool handler is named for what it is handed to)`,
     rationale: 'Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.',
     fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
     effort: { baseHours: 1, perOccurrenceHours: 3 },

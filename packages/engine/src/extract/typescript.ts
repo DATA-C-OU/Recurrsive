@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
-import { stableId } from '@recurrsive/core';
+import { isComplexFunction, stableId } from '@recurrsive/core';
 import type {
   AccessibilityFact,
   DangerousCallFact,
@@ -616,7 +616,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The code of the function being read. */
   const functionCode = (): string => codeOf(scope().node);
 
-  const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number): void => {
+  const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
     const l = loc(node);
     out.symbols.push({
       id: stableId('symbol', path, qualified),
@@ -627,9 +627,55 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       exported: isExported(node),
       async: isAsyncFn(node),
       lineCount: (l.endLine ?? l.line) - l.line + 1,
-      complexity: kind === 'function' || kind === 'method' ? complexityOf(node) : 0,
+      complexity,
       parameterCount: params,
     });
+  };
+
+  /** A callee in a few words: `app.post`, `defineTool`, and for a long chain its two ends (`program.….action`). */
+  const shortCallee = (callee: ts.Expression): string => {
+    const text = callee.getText(sf).replace(/\s+/g, '');
+    if (text.length <= 40 && !text.includes('(')) return text;
+    let root: ts.Expression = callee;
+    while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
+    const first = ts.isIdentifier(root) ? root.text : root.kind === ts.SyntaxKind.ThisKeyword ? 'this' : '';
+    const last = ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+    return first && last ? `${first}.….${last}` : first || last || 'a call';
+  };
+  const labelOf = (call: ts.CallExpression): string | undefined => {
+    const label = call.arguments.find((a): a is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a));
+    return label && label.text.length > 0 && label.text.length <= 60 ? label.text : undefined;
+  };
+
+  /**
+   * What a function without a name is, in words a finding can carry: what it
+   * is handed to, with the name that call was given (`callback of
+   * app.post('/orders')`, `callback of defineTool('analyze_project')`, and
+   * for a chain the link that names it: `action callback of
+   * program.command('analyze')`), the handler of an attribute (`onClick
+   * handler`), or simply what it is.
+   */
+  const describeAnonymous = (node: ts.ArrowFunction | ts.FunctionExpression): string => {
+    let p: ts.Node = node.parent;
+    while (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isAwaitExpression(p)) p = p.parent;
+    if (ts.isCallExpression(p) && p.arguments.some((a) => a === node)) {
+      const own = labelOf(p);
+      if (own !== undefined) return `callback of ${shortCallee(p.expression)}('${own}')`;
+      // a chain: its first link that was given a name says which chain this is (`program.command('analyze')`, whatever options follow)
+      let first: { call: ts.CallExpression; name: string } | undefined;
+      for (let link: ts.Expression = p.expression; ts.isPropertyAccessExpression(link) || ts.isCallExpression(link); link = link.expression) {
+        const named = ts.isCallExpression(link) ? labelOf(link) : undefined;
+        if (ts.isCallExpression(link) && named !== undefined) first = { call: link, name: named };
+      }
+      if (first) {
+        const method = ts.isPropertyAccessExpression(p.expression) ? `${p.expression.name.text} ` : '';
+        return `${method}callback of ${shortCallee(first.call.expression)}('${first.name}')`;
+      }
+      return `callback of ${shortCallee(p.expression)}()`;
+    }
+    if (ts.isJsxExpression(p) && ts.isJsxAttribute(p.parent)) return `${p.parent.name.getText(sf)} handler`;
+    if (ts.isReturnStatement(p)) return `function returned by ${scope().name.replace(/^<module>\.?/, '') || 'the module'}`;
+    return 'anonymous function';
   };
 
   const handledByCatch = (call: ts.CallExpression): boolean => {
@@ -809,14 +855,30 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const p = node.parent;
     if (ts.isVariableDeclaration(p) || ts.isPropertyAssignment(p)) return { name: propName(p.name), kind: 'function' };
     if (ts.isPropertyDeclaration(p)) return { name: propName(p.name), kind: 'method' };
+    // handed to a call under its own name: `memo(function Row() { … })`
+    if (ts.isFunctionExpression(node) && node.name) return { name: node.name.text, kind: 'function' };
     return { name: undefined, kind: 'function' };
   };
 
-  /** A function is a symbol when it has a name, and opens its scope either way. */
+  /**
+   * A function is a symbol when it has a name, and opens its scope either
+   * way. One without a name is measured all the same, and is a symbol when
+   * it is complex: an inline route or tool handler is where complexity
+   * gathers, and a function nobody named is still one somebody has to change.
+   * (Every function without a name as a symbol would be most of the symbols
+   * of a repository, nearly all of them one-line callbacks nothing reads.)
+   */
   const enterFunction = (node: ts.SignatureDeclaration, qualifier: string): void => {
     const { name, kind } = functionName(node);
     const q = name ? (qualifier ? `${qualifier}.${name}` : name) : `${scope().name}.<anonymous@${loc(node).line}>`;
     if (name) pushSymbol(node, kind, name, q, node.parameters.length);
+    else if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      const l = loc(node);
+      const complexity = complexityOf(node);
+      if (isComplexFunction({ kind: 'function', complexity, lineCount: (l.endLine ?? l.line) - l.line + 1 })) {
+        pushSymbol(node, 'function', `${describeAnonymous(node)} at line ${l.line}`, q, node.parameters.length, complexity);
+      }
+    }
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
     scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
