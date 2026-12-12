@@ -84,52 +84,65 @@ function region(loc: SourceLocation): SarifRegion | undefined {
   return r;
 }
 
+/** A rule's description, from the first opportunity of it: its title without the count, its fix and why. */
+function sarifRule(o: Opportunity, id: string): SarifRule {
+  const title = o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
+  const security = o.category === 'security';
+  return {
+    id,
+    name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
+    shortDescription: { text: title },
+    fullDescription: { text: o.expected_impact.summary || title },
+    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}` },
+    defaultConfiguration: { level: LEVEL[o.severity] },
+    properties: {
+      tags: [...new Set([o.category, ...(security ? ['security'] : [])])],
+      precision: o.confidence >= 0.85 ? 'high' : o.confidence >= 0.65 ? 'medium' : 'low',
+      ...(security ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
+    },
+  };
+}
+
+/** One result per location of an opportunity; one without a location for a project-level opportunity. */
+function sarifResults(o: Opportunity, id: string, index: number): SarifResult[] {
+  const quant = o.expected_impact.quantification;
+  const locations: Array<SourceLocation | undefined> = o.locations.length > 0 ? o.locations : [undefined];
+  return locations.map((loc) => {
+    const r = loc ? region(loc) : undefined;
+    return {
+      ruleId: id,
+      ruleIndex: index,
+      level: LEVEL[o.severity],
+      message: { text: `${o.title}: ${o.recommendation}` },
+      locations: loc ? [{ physicalLocation: { artifactLocation: { uri: toSarifUri(loc.file), uriBaseId: '%SRCROOT%' }, ...(r ? { region: r } : {}) } }] : [],
+      partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
+      properties: {
+        opportunityId: o.id,
+        confidence: o.confidence,
+        effortHours: o.effort.estimated_hours,
+        impact: quant?.status === 'quantified' ? `${quant.low}–${quant.high} ${quant.unit}` : 'not quantified',
+        ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
+      },
+    };
+  });
+}
+
+/** Opportunities that need no more work are not reported. */
+const CLOSED_FOR_SARIF = new Set(['rejected', 'archived', 'validated']);
+
+/** The open opportunities as a SARIF 2.1.0 log: one rule per Recurrsive rule, one result per location. */
 export function exportToSarif(opportunities: readonly Opportunity[]): string {
   const rules: SarifRule[] = [];
   const ruleIndex = new Map<string, number>();
   const results: SarifResult[] = [];
-
   for (const o of opportunities) {
-    if (o.status === 'rejected' || o.status === 'archived' || o.status === 'validated') continue;
+    if (CLOSED_FOR_SARIF.has(o.status)) continue;
     const id = ruleIdOf(o);
     if (!ruleIndex.has(id)) {
       ruleIndex.set(id, rules.length);
-      const title = o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
-      rules.push({
-        id,
-        name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
-        shortDescription: { text: title },
-        fullDescription: { text: o.expected_impact.summary || title },
-        help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}` },
-        defaultConfiguration: { level: LEVEL[o.severity] },
-        properties: {
-          tags: [...new Set([o.category, ...(o.category === 'security' ? ['security'] : [])])],
-          precision: o.confidence >= 0.85 ? 'high' : o.confidence >= 0.65 ? 'medium' : 'low',
-          ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
-        },
-      });
+      rules.push(sarifRule(o, id));
     }
-    const quant = o.expected_impact.quantification;
-    // Project-level opportunities without a location still produce one result.
-    const locations: Array<SourceLocation | undefined> = o.locations.length > 0 ? o.locations : [undefined];
-    for (const loc of locations) {
-      const r = loc ? region(loc) : undefined;
-      results.push({
-        ruleId: id,
-        ruleIndex: ruleIndex.get(id)!,
-        level: LEVEL[o.severity],
-        message: { text: `${o.title}: ${o.recommendation}` },
-        locations: loc ? [{ physicalLocation: { artifactLocation: { uri: toSarifUri(loc.file), uriBaseId: '%SRCROOT%' }, ...(r ? { region: r } : {}) } }] : [],
-        partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
-        properties: {
-          opportunityId: o.id,
-          confidence: o.confidence,
-          effortHours: o.effort.estimated_hours,
-          impact: quant?.status === 'quantified' ? `${quant.low}–${quant.high} ${quant.unit}` : 'not quantified',
-          ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
-        },
-      });
-    }
+    results.push(...sarifResults(o, id, ruleIndex.get(id)!));
   }
 
   const log: SarifLog = {

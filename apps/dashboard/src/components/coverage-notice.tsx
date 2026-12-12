@@ -14,60 +14,78 @@
 import type { Coverage } from '@/lib/api';
 import { plural } from '@/lib/format';
 
+const NOTE = 'rounded-lg border px-3 py-2 text-sm';
+const AMBER = `${NOTE} border-amber-500/30 bg-amber-500/10 text-amber-100`;
+
+/** Whether a count is of one thing (its words are singular). */
+const one = (n: number) => n === 1;
+
+/** Rules that ran on part of what they read (a history shorter than its window). */
+function PartialNotice({ coverage, partial }: { coverage: Coverage; partial: NonNullable<Coverage['evidence_partial']> }) {
+  const single = one(partial.length);
+  return (
+    <div role="status" className={AMBER}>
+      <p className="font-medium">
+        {single ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {single ? 'it reads' : 'they read'}: {partial[0]!.reason}.
+      </p>
+      <p className="mt-1">
+        What {single ? 'it' : 'they'} found is there; what {single ? 'it' : 'they'} did not find was not checked, so {single ? 'its' : 'their'}{' '}
+        opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
+      </p>
+    </div>
+  );
+}
+
+/** Analyzers that could not finish: what they would have found is unknown. */
+function FailedNotice({ coverage }: { coverage: Coverage }) {
+  const single = one(coverage.failed.length);
+  return (
+    <div role="alert" className={`${NOTE} border-red-500/30 bg-red-500/10 text-red-100`}>
+      <p className="font-medium">This analysis is incomplete: {single ? 'an analyzer' : `${coverage.failed.length} analyzers`} failed.</p>
+      <ul className="mt-1 list-disc pl-5">
+        {coverage.failed.map((f) => (
+          <li key={f.id}>
+            <code>{f.id}</code>: {f.error}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">
+        What {single ? 'it' : 'they'} would have found is unknown, so the numbers here leave {single ? 'it' : 'them'} out. {coverage.summary}
+      </p>
+    </div>
+  );
+}
+
+/** Rules that could not run for want of evidence: their silence is not a fix. */
+function SkippedNotice({ coverage }: { coverage: Coverage }) {
+  return (
+    <div role="status" className={AMBER}>
+      <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>
+      <ul className="mt-1 list-disc pl-5">
+        {coverage.evidence_skipped.map((skip) => (
+          <li key={`${skip.rule_id}:${skip.need_id}`}>
+            <code>{skip.rule_id}</code>: {skip.reason}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">The absence of findings from these rules does not show that their issues were fixed. {coverage.summary}</p>
+    </div>
+  );
+}
+
+/** What an analysis checked, said in the one notice that fits it (the gravest first). */
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
   if (!coverage) return null;
   const partial = coverage.evidence_partial ?? [];
-  if (coverage.complete !== false && partial.length > 0) {
-    return (
-      <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-        <p className="font-medium">
-          {partial.length === 1 ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {partial.length === 1 ? 'it reads' : 'they read'}: {partial[0]!.reason}.
-        </p>
-        <p className="mt-1">
-          What {partial.length === 1 ? 'it' : 'they'} found is there; what {partial.length === 1 ? 'it' : 'they'} did not find was not checked, so{' '}
-          {partial.length === 1 ? 'its' : 'their'} opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
-        </p>
-      </div>
-    );
-  }
   if (coverage.complete !== false) {
+    if (partial.length > 0) return <PartialNotice coverage={coverage} partial={partial} />;
     // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository
     return coverage.asked.length > 0 ? <p role="status" className="text-xs text-text-secondary">{coverage.asked.join(' ')}</p> : null;
   }
-  if (coverage.failed.length > 0) {
-    return (
-      <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
-        <p className="font-medium">This analysis is incomplete: {coverage.failed.length === 1 ? 'an analyzer' : `${coverage.failed.length} analyzers`} failed.</p>
-        <ul className="mt-1 list-disc pl-5">
-          {coverage.failed.map((f) => (
-            <li key={f.id}>
-              <code>{f.id}</code>: {f.error}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1">
-          What {coverage.failed.length === 1 ? 'it' : 'they'} would have found is unknown, so the numbers here leave {coverage.failed.length === 1 ? 'it' : 'them'} out. {coverage.summary}
-        </p>
-      </div>
-    );
-  }
-  if (coverage.evidence_skipped.length > 0) {
-    return (
-      <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-        <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>
-        <ul className="mt-1 list-disc pl-5">
-          {coverage.evidence_skipped.map((skip) => (
-            <li key={`${skip.rule_id}:${skip.need_id}`}>
-              <code>{skip.rule_id}</code>: {skip.reason}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1">The absence of findings from these rules does not show that their issues were fixed. {coverage.summary}</p>
-      </div>
-    );
-  }
+  if (coverage.failed.length > 0) return <FailedNotice coverage={coverage} />;
+  if (coverage.evidence_skipped.length > 0) return <SkippedNotice coverage={coverage} />;
   return (
-    <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+    <p role="status" className={AMBER}>
       The numbers here are from the rules that ran. {coverage.summary}
     </p>
   );

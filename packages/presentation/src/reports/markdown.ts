@@ -76,8 +76,42 @@ function brief(report: AnalysisReport): string[] {
   return lines;
 }
 
+/** A heading over its lines, with a blank line after; nothing when there are none. */
+function block(heading: string, items: readonly string[]): string[] {
+  return items.length > 0 ? [heading, '', ...items, ''] : [];
+}
+
+/** Where it is: the first locations, and how many more. */
+function whereLines(o: ReportOpportunity): string[] {
+  const more = o.locations.length - LOCATIONS_SHOWN;
+  return block(`**Where** (${plural(o.locations.length, 'location')}):`, [
+    ...o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `- \`${locationText(l)}\``),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+  ]);
+}
+
+/** The model's reading of it, when one was written: what it checked, the priority and effort here, the steps and caveats. */
+function explanationLines(o: ReportOpportunity): string[] {
+  const e = o.explanation;
+  if (!e) return [];
+  return [
+    `**Explanation** _(${EXPLANATION_ATTRIBUTION} Model: ${e.model}.)_`, '', `> ${e.summary}`, '',
+    ...block(
+      `Findings checked (${e.findings.length} of ${plural(o.locations.length, 'location')}, those whose code the model read):`,
+      e.findings.map((f) => {
+        const debate = debateLine(f);
+        return `- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`;
+      }),
+    ),
+    `Priority here: ${e.priority}`, '', `Effort here: ${e.effort}`, '',
+    ...(e.steps.length > 0 ? [...e.steps.map((step, i) => `${i + 1}. ${step}`), ''] : []),
+    ...block('Caveats:', e.caveats.map((c) => `- ${c}`)),
+  ];
+}
+
 function opportunity(o: ReportOpportunity): string[] {
-  const lines = [
+  const [summary, ...detail] = impactLines(o);
+  return [
     `### ${o.ranking.rank}. ${o.title}`,
     '',
     `\`${o.severity}\` · ${o.type} · ${o.category} · confidence ${Math.round(o.confidence * 100)}% · ${o.status.replace(/_/g, ' ')} · \`${o.id}\``,
@@ -88,49 +122,13 @@ function opportunity(o: ReportOpportunity): string[] {
     '',
     `**Recommendation:** ${o.recommendation}`,
     '',
+    ...whereLines(o),
+    `**Impact:** ${summary}`, ...detail, '',
+    `**Effort:** ${effortLine(o)}`, '',
+    ...block('**Evidence:**', o.evidence.flatMap((e) => [`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``)])),
+    ...block('**Done when:**', o.validation.map((c) => `- [ ] ${c}`)),
+    ...explanationLines(o),
   ];
-  if (o.locations.length > 0) {
-    lines.push(`**Where** (${plural(o.locations.length, 'location')}):`, '');
-    for (const l of o.locations.slice(0, LOCATIONS_SHOWN)) lines.push(`- \`${locationText(l)}\``);
-    if (o.locations.length > LOCATIONS_SHOWN) lines.push(`- and ${o.locations.length - LOCATIONS_SHOWN} more`);
-    lines.push('');
-  }
-  const [summary, ...detail] = impactLines(o);
-  lines.push(`**Impact:** ${summary}`, ...detail.map((d) => `${d}`), '');
-  lines.push(`**Effort:** ${effortLine(o)}`, '');
-  if (o.evidence.length > 0) {
-    lines.push('**Evidence:**', '');
-    for (const e of o.evidence) lines.push(`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``));
-    lines.push('');
-  }
-  if (o.validation.length > 0) {
-    lines.push('**Done when:**', '');
-    for (const c of o.validation) lines.push(`- [ ] ${c}`);
-    lines.push('');
-  }
-  const e = o.explanation;
-  if (e) {
-    lines.push(`**Explanation** _(${EXPLANATION_ATTRIBUTION} Model: ${e.model}.)_`, '', `> ${e.summary}`, '');
-    if (e.findings.length > 0) {
-      lines.push(`Findings checked (${e.findings.length} of ${plural(o.locations.length, 'location')}, those whose code the model read):`, '');
-      for (const f of e.findings) {
-        const debate = debateLine(f);
-        lines.push(`- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`);
-      }
-      lines.push('');
-    }
-    lines.push(`Priority here: ${e.priority}`, '', `Effort here: ${e.effort}`, '');
-    if (e.steps.length > 0) {
-      e.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
-      lines.push('');
-    }
-    if (e.caveats.length > 0) {
-      lines.push('Caveats:', '');
-      for (const c of e.caveats) lines.push(`- ${c}`);
-      lines.push('');
-    }
-  }
-  return lines;
 }
 
 function opportunities(report: AnalysisReport, limit?: number): string[] {
