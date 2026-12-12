@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import HealthChart, { type HealthPoint } from '../../components/health-chart';
+import HealthChart, { dayTicks, type HealthPoint } from '../../components/health-chart';
 
 const WIDTH = 600;
 const HEIGHT = 240;
@@ -49,7 +49,7 @@ describe('HealthChart', () => {
     expect(line!.getAttribute('d')!.match(/[MC]/g)).toHaveLength(POINTS.length);
   });
 
-  it('summarises the data in text for screen readers', () => {
+  it('summarizes the data in text for screen readers', () => {
     render(<HealthChart data={POINTS} />);
     expect(screen.getByText(/3 analyses from .* latest score 92\./)).toBeInTheDocument();
   });
@@ -87,5 +87,20 @@ describe('HealthChart', () => {
     const { container } = render(<HealthChart data={[]} />);
     expect(container.querySelector('.recharts-surface')).toBeNull();
     expect(screen.getAllByText('No analyses recorded yet.').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the time axis', () => {
+  it('ticks once per day at most, never writing a date twice', () => {
+    const at = (s: string) => new Date(s).getTime();
+    const ticks = dayTicks([at('2026-12-08T10:00:00'), at('2026-12-09T09:00:00'), at('2026-12-09T15:00:00'), at('2026-12-12T05:29:00')])!;
+    const days = ticks.map((t) => new Date(t).toDateString());
+    expect(new Set(days).size).toBe(days.length);
+    expect(ticks.every((t) => new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0)).toBe(true);
+    expect(days).toEqual(['Wed Dec 09 2026', 'Thu Dec 10 2026', 'Fri Dec 11 2026', 'Sat Dec 12 2026']);
+    // a long range is thinned to at most six
+    expect(dayTicks([at('2026-01-01T00:00:00'), at('2026-12-01T00:00:00')])!.length).toBeLessThanOrEqual(6);
+    // under two days, the chart's own ticks (by the hour)
+    expect(dayTicks([at('2026-12-12T01:00:00'), at('2026-12-12T09:00:00')])).toBeUndefined();
   });
 });

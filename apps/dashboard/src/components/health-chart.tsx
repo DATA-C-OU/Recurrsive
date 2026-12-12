@@ -23,6 +23,27 @@ function tickFormatter(data: HealthPoint[]): (value: string) => string {
     : (v) => formatDate(v);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Over two days or more, one tick at the start of a day, at most `most` of
+ * them, so no date is written twice; under two days, undefined (the chart's
+ * own ticks, labelled by the time of day).
+ */
+export function dayTicks(times: readonly number[], most = 6): number[] | undefined {
+  if (times.length === 0) return undefined;
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  if (max - min < TWO_DAYS_MS) return undefined;
+  const first = new Date(min);
+  first.setHours(24, 0, 0, 0); // the first midnight after the first analysis
+  const days = Math.floor((max - first.getTime()) / DAY_MS) + 1;
+  const step = Math.max(1, Math.ceil(days / most));
+  const ticks: number[] = [];
+  for (const day = new Date(first); day.getTime() <= max; day.setDate(day.getDate() + step)) ticks.push(day.getTime());
+  return ticks;
+}
+
 export interface HealthPoint {
   timestamp: string;
   score: number;
@@ -94,6 +115,7 @@ export default function HealthChart({ data, title = "Health score per analysis" 
                 type="number"
                 scale="time"
                 domain={["dataMin", "dataMax"]}
+                ticks={dayTicks(timed.map((p) => p.t))}
                 tickFormatter={(t: number) => tickFormatter(data)(new Date(t).toISOString())}
                 tick={{ fill: "#a3b1c6", fontSize: 11 }}
                 axisLine={false}
