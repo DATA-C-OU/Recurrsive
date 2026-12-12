@@ -15,18 +15,18 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Recurrsive: engineering intelligence for your codebase",
   description:
-    "Evidence-backed engineering intelligence. Understand your system, make better decisions.",
+    "Know what to fix next in your repository, with the evidence, and check what a later analysis detects.",
   openGraph: {
     title: "Recurrsive Dashboard",
     description:
-      "Engineering intelligence — evidence-backed recommendations for your entire system.",
+      "Ranked opportunities, source evidence and tracked outcomes for your codebase.",
     type: "website",
     siteName: "Recurrsive",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0f1a",
+  themeColor: "#0b0f15",
   width: "device-width",
   initialScale: 1,
 };
