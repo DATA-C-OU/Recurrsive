@@ -90,6 +90,23 @@ describe('errors', () => {
     expect(describeApiError(err)).toBe('Permission denied (HTTP 403): This action requires the admin role.');
   });
 
+  it('keeps what a server that does not answer JSON said (a proxy\'s page), and the status text as the error', async () => {
+    api.on('GET /api/v1/projects', { status: 502, body: 'upstream connect error', contentType: 'text/html' });
+    const err = await apiGet('/api/v1/projects').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(502);
+    expect((err as ApiError).serverMessage).toBe('upstream connect error');
+    expect((err as ApiError).serverError).toBe('Bad Gateway');
+  });
+
+  it('reads the code a refusal carries, and ignores fields that are not text', async () => {
+    api.on('GET /api/v1/projects', { status: 400, body: { error: 'Bad Request', message: 42, code: 'PROJECT_REQUIRED' } });
+    const err = await apiGet('/api/v1/projects').catch((e: unknown) => e);
+    expect((err as ApiError).serverCode).toBe('PROJECT_REQUIRED');
+    expect((err as ApiError).serverMessage).toBe('');
+    expect((err as ApiError).serverError).toBe('Bad Request');
+  });
+
   it('explains 401 with how to authenticate', async () => {
     api.on('GET /api/v1/projects', { status: 401, body: { error: 'Unauthorized', message: 'Valid authentication required' } });
     const msg = describeApiError(await apiGet('/api/v1/projects').catch((e: unknown) => e));

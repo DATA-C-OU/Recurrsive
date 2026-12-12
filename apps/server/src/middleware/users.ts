@@ -275,62 +275,66 @@ export async function listUsers(): Promise<PublicUser[]> {
 export async function updateUser(id: string, updates: Partial<UpdateUserInput>): Promise<PublicUser | null> {
   const user = await findUserById(id);
   if (!user) return null;
-
-  const now = nowISO();
   const oldUsername = user.username;
   const oldEmail = user.email;
 
   // Refusals first, so a refused update changes nothing
-  if (updates.password && user.authMethod === 'sso') {
-    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
-  }
-  const stopsBeingAdmin = (updates.role !== undefined && updates.role !== 'admin') || (updates.status !== undefined && updates.status !== 'active');
-  if (stopsBeingAdmin) await assertAnotherAdmin(user, updates.role !== undefined && updates.role !== 'admin' ? 'change this role' : 'disable this account');
+  await refuseUpdate(user, updates);
+  const usernameChanged = await claimUsername(user, id, updates.username);
+  const emailKeyChanged = await claimEmail(user, id, updates.email, usernameChanged ? updates.username : undefined);
 
-  // Check username uniqueness if changing
-  if (updates.username !== undefined && updates.username !== oldUsername) {
-    if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, updates.username, id))) {
-      throw new AccountConflictError(`Username '${updates.username}' is already taken`, 'USERNAME_TAKEN');
-    }
-    user.username = updates.username;
-  }
-
-  // Check email uniqueness if changing (a change of case alone keeps the same key)
-  const emailKeyChanged = updates.email !== undefined && emailKey(updates.email) !== emailKey(oldEmail);
-  if (updates.email !== undefined && emailKeyChanged) {
-    if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, emailKey(updates.email), id))) {
-      if (user.username !== oldUsername) await store.delete(USERNAME_INDEX_TABLE, user.username);
-      throw new AccountConflictError(`Email '${updates.email}' is already registered`, 'EMAIL_TAKEN');
-    }
-  }
+  if (usernameChanged) user.username = updates.username ?? user.username;
   if (updates.email !== undefined) user.email = updates.email;
-
   if (updates.role !== undefined) user.role = updates.role;
   if (updates.displayName !== undefined) user.displayName = updates.displayName;
   if (updates.status !== undefined) user.status = updates.status;
-
   if (updates.password) {
     const { hash, salt } = await hashPassword(updates.password);
     user.passwordHash = hash;
     user.passwordSalt = salt;
   }
-
-  user.updatedAt = now;
-
+  user.updatedAt = nowISO();
   await store.set<User>(USERS_TABLE, id, user);
 
   // Role, status or password changes take effect now: end existing sessions.
-  if (updates.role !== undefined || updates.status !== undefined || updates.password) {
-    await revokeUserSessions(id);
-  }
+  if (updates.role !== undefined || updates.status !== undefined || updates.password) await revokeUserSessions(id);
 
-  // Update secondary indexes if username/email changed
-  if (updates.username !== undefined && updates.username !== oldUsername) {
-    await store.delete(USERNAME_INDEX_TABLE, oldUsername);
-  }
+  // The names it had are free once the account holds the new ones
+  if (usernameChanged) await store.delete(USERNAME_INDEX_TABLE, oldUsername);
   if (emailKeyChanged && oldEmail) await store.delete(EMAIL_INDEX_TABLE, emailKey(oldEmail));
-
   return toPublicUser(user);
+}
+
+/** What an update may not do: give an SSO account a password, or leave no admin who can act. */
+async function refuseUpdate(user: User, updates: Partial<UpdateUserInput>): Promise<void> {
+  if (updates.password && user.authMethod === 'sso') {
+    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
+  }
+  const leavesAdmin = updates.role !== undefined && updates.role !== 'admin';
+  const stopsActing = updates.status !== undefined && updates.status !== 'active';
+  if (leavesAdmin || stopsActing) await assertAnotherAdmin(user, leavesAdmin ? 'change this role' : 'disable this account');
+}
+
+/** Take a new username for the account, refused when another account has it. Whether it changes. */
+async function claimUsername(user: User, id: string, username: string | undefined): Promise<boolean> {
+  if (username === undefined || username === user.username) return false;
+  if (!(await store.insertIfAbsent<string>(USERNAME_INDEX_TABLE, username, id))) {
+    throw new AccountConflictError(`Username '${username}' is already taken`, 'USERNAME_TAKEN');
+  }
+  return true;
+}
+
+/**
+ * Take a new email for the account, refused when another account has it (a change of case alone
+ * keeps the same key). A refusal frees the username this update had just claimed. Whether the key changes.
+ */
+async function claimEmail(user: User, id: string, email: string | undefined, claimedUsername: string | undefined): Promise<boolean> {
+  if (email === undefined || emailKey(email) === emailKey(user.email)) return false;
+  if (!(await store.insertIfAbsent<string>(EMAIL_INDEX_TABLE, emailKey(email), id))) {
+    if (claimedUsername !== undefined) await store.delete(USERNAME_INDEX_TABLE, claimedUsername);
+    throw new AccountConflictError(`Email '${email}' is already registered`, 'EMAIL_TAKEN');
+  }
+  return true;
 }
 
 /**

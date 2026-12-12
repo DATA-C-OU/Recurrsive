@@ -1,474 +1,113 @@
 /**
- * Unit tests for the `recurrsive init` command.
- *
- * Tests cover:
- * - Creating `.recurrsive/` directory and subdirectories
- * - Writing `config.json` with valid schema
- * - Detecting project type from package.json
- * - Handling already-initialized projects (shows warning)
- * - Working with a custom path argument
- * - Detecting frameworks and AI providers from dependencies
- * - Force-reinitializing when --force is used
+ * `recurrsive init` on real directories: what it says it will check is what
+ * the analysis's own inventory holds, and the files it writes are the ones
+ * the loader reads.
  */
 
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-
-// ---------------------------------------------------------------------------
-// Mock all external dependencies BEFORE importing the module under test
-// ---------------------------------------------------------------------------
-
-// Mock node:fs
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(),
-}));
-
-// Mock node:fs/promises
-vi.mock('node:fs/promises', () => ({
-  mkdir: vi.fn().mockResolvedValue(undefined),
-  writeFile: vi.fn().mockResolvedValue(undefined),
-  readFile: vi.fn().mockResolvedValue('{}'),
-}));
-
-// Mock @recurrsive/core
-vi.mock('@recurrsive/core', () => ({
-  RecurrsiveConfigSchema: {
-    parse: vi.fn((input: unknown) => input),
-  },
-}));
-
-// Mock terminal output helpers (all functions are no-ops/identity)
-vi.mock('../../output/terminal.js', () => ({
-  banner: vi.fn(),
-  success: vi.fn(),
-  info: vi.fn(),
-  warning: vi.fn(),
-  bold: vi.fn((t: string) => t),
-  cyan: vi.fn((t: string) => t),
-  green: vi.fn((t: string) => t),
-  dim: vi.fn((t: string) => t),
-  magenta: vi.fn((t: string) => t),
-  header: vi.fn(),
-}));
-
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { registerInitCommand } from '../../commands/init.js';
-import { warning, info, banner, success } from '../../output/terminal.js';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { runCli as run } from '../helpers/run-cli.js';
+import { surveyProject } from '../../commands/init.js';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+let dir: string;
 
-/**
- * Create a fake Commander program that captures the registered action.
- * Returns the action handler so tests can invoke it directly.
- */
-function createFakeProgram() {
-  let actionHandler: ((pathArg: string, opts: { force?: boolean }) => Promise<void>) | null = null;
-
-  const commandChain = {
-    description: vi.fn().mockReturnThis(),
-    argument: vi.fn().mockReturnThis(),
-    option: vi.fn().mockReturnThis(),
-    action: vi.fn((fn: typeof actionHandler) => {
-      actionHandler = fn;
-      return commandChain;
-    }),
-  };
-
-  const program = {
-    command: vi.fn().mockReturnValue(commandChain),
-  };
-
-  registerInitCommand(program as any);
-
-  return {
-    program,
-    commandChain,
-    runAction: (pathArg = '.', opts: { force?: boolean } = {}) => {
-      if (!actionHandler) throw new Error('action not registered');
-      return actionHandler(pathArg, opts);
-    },
-  };
+async function put(path: string, content: string): Promise<void> {
+  await mkdir(join(dir, path, '..'), { recursive: true });
+  await writeFile(join(dir, path), content, 'utf-8');
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-init-'));
+});
 
-describe('registerInitCommand', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    // Default: no files exist
-    (existsSync as Mock).mockReturnValue(false);
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('recurrsive init', () => {
+  it('writes the config the loader reads, the reports directory and a .gitignore that keeps the config', async () => {
+    await put('package.json', JSON.stringify({ name: 'shop-api', dependencies: { 'next-auth': '4.0.0' } }));
+    await put('src/index.ts', 'export const answer = 42;\n');
+
+    const { output, exitCode } = await run(dir, 'init', dir);
+    expect(exitCode).toBe(0);
+
+    const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));
+    expect(config.project).toEqual({ name: 'shop-api' });
+    expect(config.analyzers).toEqual({ enabled: ['*'], disabled: [] });
+    expect(existsSync(join(dir, '.recurrsive', 'reports'))).toBe(true);
+    expect(existsSync(join(dir, '.recurrsive', 'snapshots'))).toBe(false);
+    const ignore = await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8');
+    expect(ignore.split('\n')).toEqual(expect.arrayContaining(['*', '!.gitignore', '!config.json']));
+
+    // What it reports is what an analysis reads, not a guess from dependency names
+    expect(output).toContain('shop-api');
+    expect(output).toMatch(/Code:\s+TypeScript 1/);
+    expect(output).not.toMatch(/next\.js|Frameworks|AI Providers/i);
+
+    // The loader reads what init wrote: `config` shows the same name
+    expect((await run(dir, 'config', 'get', 'project.name')).output).toContain('shop-api');
   });
 
-  // ── Command Registration ───────────────────────────────────────────────
+  it('counts only the code the rules check, per language, and not dependencies or build output', async () => {
+    await put('package.json', JSON.stringify({ name: 'mixed' }));
+    await put('src/a.ts', 'export const a = 1;\n');
+    await put('src/b.tsx', 'export const b = 2;\n');
+    await put('scripts/c.mjs', 'export const c = 3;\n');
+    await put('worker/app.py', 'def handler():\n    return 1\n');
+    await put('src/generated/client.generated.ts', 'export const g = 1;\n');
+    await put('node_modules/dep/index.js', 'module.exports = 1;\n');
+    await put('dist/index.js', 'export const built = 1;\n');
 
-  describe('command registration', () => {
-    it('registers the "init" command on the program', () => {
-      const { program } = createFakeProgram();
-      expect(program.command).toHaveBeenCalledWith('init');
-    });
-
-    it('sets description, argument and options', () => {
-      const { commandChain } = createFakeProgram();
-      expect(commandChain.description).toHaveBeenCalledWith(
-        'Initialize Recurrsive in a project',
-      );
-      expect(commandChain.argument).toHaveBeenCalledWith(
-        '[path]',
-        'Path to the project root',
-        '.',
-      );
-      expect(commandChain.option).toHaveBeenCalledWith(
-        '-f, --force',
-        'Overwrite existing configuration',
-      );
-    });
+    const survey = await surveyProject(dir);
+    expect(survey.name).toBe('mixed');
+    expect(survey.checked).toEqual([['typescript', 2], ['javascript', 1], ['python', 1]]);
+    expect(survey.goFiles).toBe(0);
   });
 
-  // ── Directory & Config Creation ────────────────────────────────────────
+  it('says when there is no code it can check, and that Go code is not parsed', async () => {
+    await put('go.mod', 'module example.com/svc\n\ngo 1.22\n');
+    await put('main.go', 'package main\n\nfunc main() {}\n');
 
-  describe('directory and config creation', () => {
-    it('creates .recurrsive/ directory', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const projectDir = resolve('.');
-      const recurrsiveDir = join(projectDir, '.recurrsive');
-
-      expect(mkdir).toHaveBeenCalledWith(recurrsiveDir, { recursive: true });
-      consoleSpy.mockRestore();
-    });
-
-    it('creates the reports/ subdirectory, and no directory nothing writes to', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const projectDir = resolve('.');
-      const recurrsiveDir = join(projectDir, '.recurrsive');
-
-      expect(mkdir).not.toHaveBeenCalledWith(join(recurrsiveDir, 'snapshots'), expect.anything());
-      expect(mkdir).toHaveBeenCalledWith(
-        join(recurrsiveDir, 'reports'),
-        { recursive: true },
-      );
-      consoleSpy.mockRestore();
-    });
-
-    it('writes config.json with JSON content', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const projectDir = resolve('.');
-      const configPath = join(projectDir, '.recurrsive', 'config.json');
-
-      expect(writeFile).toHaveBeenCalledWith(
-        configPath,
-        expect.stringContaining('{'),
-        'utf-8',
-      );
-      consoleSpy.mockRestore();
-    });
-
-    it('writes a .gitignore inside .recurrsive/', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const projectDir = resolve('.');
-      const gitignorePath = join(projectDir, '.recurrsive', '.gitignore');
-
-      expect(writeFile).toHaveBeenCalledWith(
-        gitignorePath,
-        expect.stringContaining('*\n!.gitignore\n!config.json\n'),
-        'utf-8',
-      );
-      consoleSpy.mockRestore();
-    });
-
-    it('does not overwrite existing .gitignore', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        // Only the .gitignore exists, not config.json
-        return path.endsWith('.gitignore');
-      });
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      // writeFile should be called for config.json but NOT for .gitignore
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const gitignoreWrites = writeFileCalls.filter((call: unknown[]) =>
-        (call[0] as string).endsWith('.gitignore'),
-      );
-      expect(gitignoreWrites).toHaveLength(0);
-      consoleSpy.mockRestore();
-    });
-
-    it('calls banner() at the start', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      expect(banner).toHaveBeenCalled();
-      consoleSpy.mockRestore();
-    });
-
-    it('calls success() after creating config', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      expect(success).toHaveBeenCalled();
-      consoleSpy.mockRestore();
-    });
+    const { output, exitCode } = await run(dir, 'init', dir);
+    expect(exitCode).toBe(0);
+    expect(output).toContain('No TypeScript, JavaScript, Python code found here');
+    expect(output).toContain('1 Go file: Go code is not parsed');
+    expect(output).not.toMatch(/Code:/);
+    // No package.json: the directory names the project
+    const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));
+    expect(config.project.name).toBe(basename(dir));
   });
 
-  // ── Project Type Detection ─────────────────────────────────────────────
+  it('leaves an existing config alone unless --force, and keeps an existing .gitignore', async () => {
+    await put('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'kept' } }));
+    await put('.recurrsive/.gitignore', '# mine\n');
 
-  describe('project type detection', () => {
-    it('detects node project type from package.json', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('package.json');
-      });
+    const first = await run(dir, 'init', dir);
+    expect(first.exitCode).toBe(0);
+    expect(first.output).toContain('already initialized');
+    expect(first.output).toContain('--force');
+    expect(JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8')).project.name).toBe('kept');
 
-      (readFile as Mock).mockResolvedValue(
-        JSON.stringify({
-          name: 'my-app',
-          dependencies: { typescript: '^5.0.0' },
-        }),
-      );
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      // The config should use the detected project name
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
-      expect(configCall).toBeDefined();
-      const writtenConfig = JSON.parse(
-        (configCall![1] as string).trim(),
-      );
-      expect(writtenConfig.project.name).toBe('my-app');
-      consoleSpy.mockRestore();
-    });
-
-    it('detects frameworks from package.json dependencies', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('package.json');
-      });
-
-      (readFile as Mock).mockResolvedValue(
-        JSON.stringify({
-          name: 'nextjs-app',
-          dependencies: { next: '^14.0.0', react: '^18.0.0' },
-        }),
-      );
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      // The console.log should have been called with framework info
-      const logCalls = consoleSpy.mock.calls;
-      const frameworkLine = logCalls.find(
-        (call) => typeof call[0] === 'string' && call[0].includes('Frameworks'),
-      );
-      expect(frameworkLine).toBeDefined();
-      consoleSpy.mockRestore();
-    });
-
-    it('detects AI providers from package.json', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('package.json');
-      });
-
-      (readFile as Mock).mockResolvedValue(
-        JSON.stringify({
-          name: 'ai-app',
-          dependencies: { openai: '^4.0.0' },
-        }),
-      );
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      // info() should mention AI providers
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('AI providers detected'),
-      );
-      consoleSpy.mockRestore();
-    });
-
-    it('uses basename as project name when no package.json', async () => {
-      // No files exist at all
-      (existsSync as Mock).mockReturnValue(false);
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction('/tmp/my-cool-project');
-
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
-      expect(configCall).toBeDefined();
-      const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      expect(writtenConfig.project.name).toBe('my-cool-project');
-      consoleSpy.mockRestore();
-    });
-
-    it('detects python project from pyproject.toml', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('pyproject.toml');
-      });
-
-      (readFile as Mock).mockResolvedValue(
-        '[tool.poetry]\nname = "my-py-app"\n\n[tool.poetry.dependencies]\nfastapi = "^0.100.0"\n',
-      );
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      // Should detect frameworks via pyproject.toml content
-      const logCalls = consoleSpy.mock.calls;
-      const frameworkLine = logCalls.find(
-        (call) => typeof call[0] === 'string' && call[0].includes('Frameworks'),
-      );
-      expect(frameworkLine).toBeDefined();
-      consoleSpy.mockRestore();
-    });
+    await run(dir, 'init', dir, '--force');
+    expect(JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8')).project.name).toBe(basename(dir));
+    expect(await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8')).toBe('# mine\n');
   });
 
-  // ── Already Initialized ────────────────────────────────────────────────
+  it('refuses a path that is not a directory, and creates nothing', async () => {
+    const missing = join(dir, 'nowhere');
+    const gone = await run(dir, 'init', missing);
+    expect(gone.exitCode).toBe(1);
+    expect(gone.output).toContain(`Path does not exist: ${missing}`);
+    expect(existsSync(missing)).toBe(false);
 
-  describe('already initialized project', () => {
-    it('shows a warning when config.json already exists', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('config.json');
-      });
-
-      const { runAction } = createFakeProgram();
-      await runAction();
-
-      expect(warning).toHaveBeenCalledWith(
-        expect.stringContaining('already initialized'),
-      );
-    });
-
-    it('suggests using --force to reinitialize', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('config.json');
-      });
-
-      const { runAction } = createFakeProgram();
-      await runAction();
-
-      expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('--force'),
-      );
-    });
-
-    it('does NOT create directories when already initialized', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        return path.endsWith('config.json');
-      });
-
-      const { runAction } = createFakeProgram();
-      await runAction();
-
-      expect(mkdir).not.toHaveBeenCalled();
-      expect(writeFile).not.toHaveBeenCalled();
-    });
-
-    it('reinitializes when --force is passed', async () => {
-      (existsSync as Mock).mockImplementation((path: string) => {
-        // config.json exists, but force flag overrides
-        return path.endsWith('config.json');
-      });
-
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction('.', { force: true });
-
-      // Should create directories despite existing config
-      expect(mkdir).toHaveBeenCalled();
-      expect(writeFile).toHaveBeenCalled();
-      consoleSpy.mockRestore();
-    });
-  });
-
-  // ── Custom Path ────────────────────────────────────────────────────────
-
-  describe('custom path argument', () => {
-    it('resolves custom path and creates .recurrsive/ inside it', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction('/tmp/custom-project');
-
-      const expectedDir = join(resolve('/tmp/custom-project'), '.recurrsive');
-      expect(mkdir).toHaveBeenCalledWith(expectedDir, { recursive: true });
-      consoleSpy.mockRestore();
-    });
-
-    it('writes config.json to the custom path', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction('/tmp/custom-project');
-
-      const expectedConfig = join(
-        resolve('/tmp/custom-project'),
-        '.recurrsive',
-        'config.json',
-      );
-      expect(writeFile).toHaveBeenCalledWith(
-        expectedConfig,
-        expect.any(String),
-        'utf-8',
-      );
-      consoleSpy.mockRestore();
-    });
-  });
-
-  // ── Config Content ─────────────────────────────────────────────────────
-
-  describe('generated config content', () => {
-    it('includes version "1"', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const writeFileCalls = (writeFile as Mock).mock.calls;
-      const configCall = writeFileCalls.find((call: unknown[]) =>
-        (call[0] as string).endsWith('config.json'),
-      );
-      const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      expect(writtenConfig.version).toBe('1');
-      consoleSpy.mockRestore();
-    });
-
-    it('writes only what analyze reads: the project name, the analyzers and the output', async () => {
-      const { runAction } = createFakeProgram();
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await runAction();
-
-      const configCall = (writeFile as Mock).mock.calls.find((call: unknown[]) => (call[0] as string).endsWith('config.json'));
-      const writtenConfig = JSON.parse((configCall![1] as string).trim());
-      expect(Object.keys(writtenConfig).sort()).toEqual(['analyzers', 'output', 'project', 'version']);
-      expect(writtenConfig.analyzers).toEqual({ enabled: ['*'], disabled: [] });
-      expect(writtenConfig.output).toEqual({ format: 'markdown', directory: '.recurrsive' });
-      consoleSpy.mockRestore();
-    });
+    await put('notes.txt', 'not a project\n');
+    const file = await run(dir, 'init', join(dir, 'notes.txt'));
+    expect(file.exitCode).toBe(1);
+    expect(file.output).toContain('Not a directory');
+    expect((await run(dir, 'analyze', join(dir, 'notes.txt'))).output).toContain('Not a directory');
   });
 });

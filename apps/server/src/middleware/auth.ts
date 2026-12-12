@@ -228,56 +228,55 @@ export function verifyToken(token: string): TokenPayload | null {
  * @returns An {@link AuthUser} or `null` if no valid credentials found.
  */
 async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | null> {
-  // 1. Try Bearer token
+  // A bearer token is the credential when one is sent: an invalid one is refused, not passed over for a key
   const authHeader = request.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7);
-    const payload = verifyToken(token);
-    if (payload) {
-      // Session-backed tokens die with their session (logout, revocation, expiry), and act for the account
-      // as it is now: not at all once it may not act, never in a role it no longer has
-      let role = payload.role;
-      if (payload.sid) {
-        if (!(await activeSession(payload.sid))) return null;
-        const account = await findUserById(payload.sub);
-        if (!account || !accountMayAct(account)) return null;
-        role = account.role;
-      }
-      const user: AuthUser = {
-        id: payload.sub,
-        role,
-        authMethod: 'jwt',
-      };
-      if (payload.username) {
-        user.username = payload.username;
-      }
-      if (payload.sid) user.sessionId = payload.sid;
-      return user;
-    }
-    // Invalid token — fall through (don't try API key if Bearer was provided)
-    return null;
-  }
-
-  // 2. Try API key
+  if (authHeader?.startsWith('Bearer ')) return userOfToken(authHeader.slice(7));
   const apiKey = request.headers['x-api-key'];
-  if (typeof apiKey === 'string' && apiKey.length > 0) {
-    const keyInfo = await validateApiKey(apiKey);
-    if (!keyInfo) return null;
-    // A key acts for its owner, as the owner is now: not at all once the owner is
-    // deleted or disabled, and never above the owner's current role.
-    const owner = await findUserById(keyInfo.userId);
-    if (!owner || !accountMayAct(owner)) return null;
-    const ownerRole = owner.role as Role;
-    return {
-      id: keyInfo.userId,
-      role: hasMinRole(ownerRole, keyInfo.role) ? keyInfo.role : ownerRole,
-      ...(owner.username ? { username: owner.username } : {}),
-      authMethod: 'api-key',
-      apiKeyId: keyInfo.id,
-    };
-  }
-
+  if (typeof apiKey === 'string' && apiKey.length > 0) return userOfApiKey(apiKey);
   return null;
+}
+
+/**
+ * Who a bearer token acts for. A session-backed token dies with its session (logout, revocation,
+ * expiry) and acts for the account as it is now: not at all once it may not act, never in a role it
+ * no longer has.
+ */
+async function userOfToken(token: string): Promise<AuthUser | null> {
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  let role = payload.role;
+  if (payload.sid) {
+    if (!(await activeSession(payload.sid))) return null;
+    const account = await findUserById(payload.sub);
+    if (!account || !accountMayAct(account)) return null;
+    role = account.role;
+  }
+  return {
+    id: payload.sub,
+    role,
+    authMethod: 'jwt',
+    ...(payload.username ? { username: payload.username } : {}),
+    ...(payload.sid ? { sessionId: payload.sid } : {}),
+  };
+}
+
+/**
+ * Who an API key acts for: its owner, as the owner is now. Not at all once the owner is deleted
+ * or disabled, and never above the owner's current role.
+ */
+async function userOfApiKey(apiKey: string): Promise<AuthUser | null> {
+  const keyInfo = await validateApiKey(apiKey);
+  if (!keyInfo) return null;
+  const owner = await findUserById(keyInfo.userId);
+  if (!owner || !accountMayAct(owner)) return null;
+  const ownerRole = owner.role as Role;
+  return {
+    id: keyInfo.userId,
+    role: hasMinRole(ownerRole, keyInfo.role) ? keyInfo.role : ownerRole,
+    ...(owner.username ? { username: owner.username } : {}),
+    authMethod: 'api-key',
+    apiKeyId: keyInfo.id,
+  };
 }
 
 // ---------------------------------------------------------------------------

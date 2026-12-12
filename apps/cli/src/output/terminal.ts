@@ -277,6 +277,16 @@ export class Spinner {
 
 // ─── Table Formatting ────────────────────────────────────────────────────────
 
+/** Text without its terminal colors and styles. */
+function stripStyles(s: string): string {
+  return s.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+/** How many columns text takes on a terminal, its colors and styles not counted. */
+function visibleLength(s: string): number {
+  return [...stripStyles(s)].length;
+}
+
 /**
  * Render a simple ASCII table from rows of strings.
  *
@@ -285,16 +295,15 @@ export class Spinner {
  * @returns Formatted table string.
  */
 export function table(headers: string[], rows: string[][]): string {
-  const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
   // Calculate column widths
   const widths = headers.map((h, i) => {
-    const cellWidths = rows.map((r) => strip(r[i] ?? '').length);
-    return Math.max(strip(h).length, ...cellWidths);
+    const cellWidths = rows.map((r) => visibleLength(r[i] ?? ''));
+    return Math.max(visibleLength(h), ...cellWidths);
   });
 
   const pad = (s: string, width: number): string => {
-    const visible = strip(s).length;
+    const visible = visibleLength(s);
     return s + ' '.repeat(Math.max(0, width - visible));
   };
 
@@ -337,13 +346,15 @@ export function progressBar(value: number, max: number, width = 30): string {
  * Print the Recurrsive banner.
  */
 export function banner(): void {
+  // The box is measured from what it holds, so its right edge lines up whatever the words
+  const lines = [`${magenta('◈')}  ${bold('RECURRSIVE')}`, dim('What to fix first, with the evidence,'), dim('and proof that the fix landed.')];
+  const width = Math.max(...lines.map((l) => visibleLength(l))) + 4;
+  const row = (content = ''): string => cyan('  │') + '  ' + content + ' '.repeat(width - 2 - visibleLength(content)) + cyan('│');
   console.log('');
-  console.log(bold(cyan('  ╭─────────────────────────────────────╮')));
-  console.log(bold(cyan('  │                                     │')));
-  console.log(bold(cyan('  │  ') + magenta('◈') + cyan('  RECURRSIVE') + cyan('                    │')));
-  console.log(bold(cyan('  │  ') + dim('   Engineering Intelligence') + cyan('      │')));
-  console.log(bold(cyan('  │  ') + dim('   Platform') + cyan('                        │')));
-  console.log(bold(cyan('  │                                     │')));
-  console.log(bold(cyan('  ╰─────────────────────────────────────╯')));
+  console.log(cyan(`  ╭${'─'.repeat(width)}╮`));
+  console.log(row());
+  for (const l of lines) console.log(row(l));
+  console.log(row());
+  console.log(cyan(`  ╰${'─'.repeat(width)}╯`));
   console.log('');
 }

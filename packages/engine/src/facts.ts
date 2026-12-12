@@ -13,7 +13,7 @@ import type {
   ProjectFacts,
 } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
-import { gitHead, inventory, LOCKFILE } from './inventory.js';
+import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript } from './extract/typescript.js';
@@ -67,11 +67,14 @@ function resolveRelative(imp: ImportFact, files: Set<string>, language: Language
   return undefined;
 }
 
+/** Whether a file is code the rules check: in a parsed language, read, and the project's own (not vendored or generated). */
+export function isCheckedCode(e: InventoryEntry): boolean {
+  return PARSED_LANGUAGES.has(e.language) && e.role !== 'vendored' && e.role !== 'generated' && e.content !== undefined;
+}
+
 /** Whether a file is code whose facts are extracted. */
 function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
-  return (e.language === 'typescript' || e.language === 'javascript' || e.language === 'python')
-    && e.role !== 'vendored' && e.role !== 'generated' && e.content !== undefined
-    && (!only || only.has(e.path));
+  return isCheckedCode(e) && (!only || only.has(e.path));
 }
 
 /**
@@ -80,7 +83,7 @@ function isCode(e: InventoryEntry, only: Set<string> | undefined): boolean {
  * unused, nor is the package only a generated client imports. (Minified bundles are not read.)
  */
 function isBuiltWithNotOwned(e: InventoryEntry, only: Set<string> | undefined): boolean {
-  return (e.language === 'typescript' || e.language === 'javascript' || e.language === 'python')
+  return PARSED_LANGUAGES.has(e.language)
     && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path)
     && (!only || only.has(e.path));
 }

@@ -107,67 +107,107 @@ export interface ReasoningResult {
   record: ReasoningRecord;
 }
 
+/** What every run does before the model is asked, and whether it is asked at all. */
+interface Prepared {
+  excerpt: (file: string, line: number, endLine?: number) => ReturnType<typeof readSourceExcerpt>;
+  context: ReturnType<typeof codeContext>;
+  /** The opportunities with stale explanations and debates dropped. */
+  debates: ReturnType<typeof withoutStaleDebates>;
+  base: ReasoningRecord;
+  /** The spending limit the adapter carries, if any. */
+  budget: TokenBudgetAdapter | null;
+}
+
+type Explained = Awaited<ReturnType<typeof explainOpportunities>>;
+type Briefed = Awaited<ReturnType<typeof briefProject>>;
+
+const open = (o: Opportunity): boolean => !isClosed(o);
+
 /** Explain, debate, brief: the model's part of an analysis, with what stands kept and what changed dropped. */
 export async function reasonOverAnalysis(input: ReasoningInput, options: ReasoningOptions): Promise<ReasoningResult> {
   const { root } = input;
   const excerpt = (file: string, line: number, endLine?: number) => readSourceExcerpt(root, file, line, endLine);
-  const context = codeContext(root, input.facts);
   const explanations = withoutStaleExplanations(input.opportunities, excerpt);
-  const debates = withoutStaleDebates(explanations.opportunities, context);
-  const base: ReasoningRecord = { requested: options.requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: explanations.dropped };
-  const kept = (opportunities: Opportunity[]): ProjectBrief | undefined => {
-    const previous = input.previousBrief;
-    return previous && briefStillStands(previous, { ...input.brief, opportunities }) ? previous : undefined;
+  const context = codeContext(root, input.facts);
+  const prep: Prepared = {
+    excerpt,
+    context,
+    debates: withoutStaleDebates(explanations.opportunities, context),
+    base: { requested: options.requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: explanations.dropped },
+    budget: options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null,
   };
-  const debateRecord = (opportunities: readonly Opportunity[], r?: { debated: number; reused: number; error?: string }) => ({
-    debated: 0, reused: 0, ...r, ...standing(opportunities), stale_dropped: debates.dropped,
-  });
-
   // A spending limit already reached: the model is not asked at all
-  const budget = options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null;
-  const unavailable = !options.llm ? 'RECURRSIVE_LLM_API_KEY is not set' : budget?.spent ? budget.reason : null;
-  if (!options.requested || !options.llm || unavailable) {
-    const record: ReasoningRecord = {
-      ...base,
-      ...(options.requested && unavailable ? { error: unavailable } : {}),
-      ...(debates.dropped > 0 || debatesIn(debates.opportunities) > 0 ? { debate: debateRecord(debates.opportunities) } : {}),
-    };
-    if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : 'The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
-    return { opportunities: debates.opportunities, ...withBrief(kept(debates.opportunities)), record };
-  }
+  const unavailable = !options.llm ? 'RECURRSIVE_LLM_API_KEY is not set' : prep.budget?.spent ? prep.budget.reason : null;
+  if (!options.requested || !options.llm || unavailable) return notAsked(input, options, prep, unavailable);
 
   const { adapter, model } = options.llm;
-  const open = (o: Opportunity) => !isClosed(o);
-  const explained = await explainOpportunities(debates.opportunities, adapter, {
+  const explained = await explainOpportunities(prep.debates.opportunities, adapter, {
     select: open, model, excerpt, onProgress: (done, total) => options.onProgress?.('explaining', done, total),
   });
   for (const f of explained.failed) options.log?.warn(`Explanation failed for ${f.opportunityId}: ${f.error}`);
-
-  // Once the budget is spent the debate is not held: each of its calls would be refused
-  const debateSkipped = budget !== null && (budget.spent || budget.refused > 0);
-  const debated: DebateResult = debateSkipped
-    ? { opportunities: explained.opportunities, debated: 0, reused: 0, outcomes: { upheld: 0, changed: 0, disputed: 0, unresolved: 0 }, nothing_to_add: 0, failed: [], usage: { prompt_tokens: 0, completion_tokens: 0 } }
-    : await debateVerdicts(explained.opportunities, adapter, {
-      context, select: open, model, onProgress: (done, total) => options.onProgress?.('debating', done, total),
-    });
-  for (const f of debated.failed) options.log?.warn(`Debate unresolved for ${f.opportunityId}: ${f.error}`);
-
+  const debated = await debateUnlessSpent(explained, adapter, model, prep, options);
   options.onProgress?.('briefing', 0, 1);
   const briefed = await briefProject({ ...input.brief, opportunities: debated.opportunities }, adapter, {
     model, ...(input.previousBrief ? { previous: input.previousBrief } : {}),
   });
+  return { opportunities: debated.opportunities, ...withBrief(briefed.brief ?? undefined), record: ranRecord(prep, explained, debated, briefed, options) };
+}
+
+/** How the debate stands across the opportunities, with what this run did to it. */
+function debateRecordOf(prep: Prepared, opportunities: readonly Opportunity[], r?: { debated: number; reused: number; error?: string }) {
+  return { debated: 0, reused: 0, ...r, ...standing(opportunities), stale_dropped: prep.debates.dropped };
+}
+
+/** The model was not asked (not requested, no key, or the spending limit reached): what still stands is kept, and the record says why. */
+function notAsked(input: ReasoningInput, options: ReasoningOptions, prep: Prepared, unavailable: string | null): ReasoningResult {
+  const { opportunities, dropped } = prep.debates;
+  const record: ReasoningRecord = {
+    ...prep.base,
+    ...(options.requested && unavailable ? { error: unavailable } : {}),
+    ...(dropped > 0 || debatesIn(opportunities) > 0 ? { debate: debateRecordOf(prep, opportunities) } : {}),
+  };
+  if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : 'The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
+  const previous = input.previousBrief;
+  const kept = previous && briefStillStands(previous, { ...input.brief, opportunities }) ? previous : undefined;
+  return { opportunities, ...withBrief(kept), record };
+}
+
+/** The debate, unless the budget is spent: then it is not held, since each of its calls would be refused. */
+async function debateUnlessSpent(explained: Explained, adapter: LLMAdapter, model: string, prep: Prepared, options: ReasoningOptions): Promise<DebateResult & { skipped: boolean }> {
+  const { budget } = prep;
+  if (budget !== null && (budget.spent || budget.refused > 0)) {
+    return {
+      opportunities: explained.opportunities, debated: 0, reused: 0, outcomes: { upheld: 0, changed: 0, disputed: 0, unresolved: 0 },
+      nothing_to_add: 0, failed: [], usage: { prompt_tokens: 0, completion_tokens: 0 }, skipped: true,
+    };
+  }
+  const debated = await debateVerdicts(explained.opportunities, adapter, {
+    context: prep.context, select: open, model, onProgress: (done, total) => options.onProgress?.('debating', done, total),
+  });
+  for (const f of debated.failed) options.log?.warn(`Debate unresolved for ${f.opportunityId}: ${f.error}`);
+  return { ...debated, skipped: false };
+}
+
+/** The record of a run that asked the model, logged as one line. */
+function ranRecord(prep: Prepared, explained: Explained, debated: DebateResult & { skipped: boolean }, briefed: Briefed, options: ReasoningOptions): ReasoningRecord {
   const briefStatus = briefed.brief ? (briefed.reused ? 'reused' : 'written') : briefed.error === 'no open opportunity to brief' ? 'none' : 'failed';
   if (briefStatus === 'failed') options.log?.warn(`Brief failed: ${briefed.error}`);
-
   // The budget stopped the step: the record says so before any other failure, which it caused
-  const stoppedBy = budget !== null && (debateSkipped || budget.refused > 0) ? budget.reason : null;
+  const { budget } = prep;
+  const stoppedBy = budget !== null && (debated.skipped || budget.refused > 0) ? budget.reason : null;
   if (stoppedBy) options.log?.warn(`Reasoning stopped: ${stoppedBy}`);
   const input_tokens = explained.usage.prompt_tokens + debated.usage.prompt_tokens + briefed.usage.prompt_tokens;
   const output_tokens = explained.usage.completion_tokens + debated.usage.completion_tokens + briefed.usage.completion_tokens;
   const answeredBy = debated.model ?? explained.model;
-  const record: ReasoningRecord = {
-    ...base,
-    considered: debates.opportunities.filter(open).length,
+  const debateError = debated.skipped && budget ? budget.reason : debated.failed[0]?.error;
+  options.log?.info(
+    `Reasoning: ${explained.explained} explained, ${explained.reused} reused, ${explained.failed.length} failed, ${prep.base.stale_dropped} stale dropped; `
+    + `debate: ${debated.debated} debated (${debated.outcomes.upheld} upheld, ${debated.outcomes.changed} changed, ${debated.outcomes.disputed} disputed, ${debated.outcomes.unresolved} unresolved), ${debated.reused} kept; `
+    + `brief ${briefStatus} (${input_tokens} input and ${output_tokens} output tokens)`,
+  );
+  return {
+    ...prep.base,
+    considered: prep.debates.opportunities.filter(open).length,
     explained: explained.explained,
     reused: explained.reused,
     failed: explained.failed.length,
@@ -175,19 +215,11 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     ...(stoppedBy ? { error: stoppedBy } : explained.failed[0] ? { error: explained.failed[0].error } : {}),
     ...(explained.failed.length > 0 ? { failures: explained.failed.map((f) => ({ opportunity_id: f.opportunityId, error: f.error })) } : {}),
     ...(input_tokens + output_tokens > 0 ? { usage: { input_tokens, output_tokens } } : {}),
-    debate: debateRecord(debated.opportunities, {
-      debated: debated.debated,
-      reused: debated.reused,
-      ...(debateSkipped ? { error: budget!.reason } : debated.failed[0] ? { error: debated.failed[0].error } : {}),
+    debate: debateRecordOf(prep, debated.opportunities, {
+      debated: debated.debated, reused: debated.reused, ...(debateError ? { error: debateError } : {}),
     }),
     brief: { status: briefStatus, ...(briefStatus === 'failed' && briefed.error ? { error: briefed.error } : {}) },
   };
-  options.log?.info(
-    `Reasoning: ${explained.explained} explained, ${explained.reused} reused, ${explained.failed.length} failed, ${explanations.dropped} stale dropped; `
-    + `debate: ${debated.debated} debated (${debated.outcomes.upheld} upheld, ${debated.outcomes.changed} changed, ${debated.outcomes.disputed} disputed, ${debated.outcomes.unresolved} unresolved), ${debated.reused} kept; `
-    + `brief ${briefStatus} (${input_tokens} input and ${output_tokens} output tokens)`,
-  );
-  return { opportunities: debated.opportunities, ...withBrief(briefed.brief ?? undefined), record };
 }
 
 /** How the debated verdicts of the open opportunities stand. */

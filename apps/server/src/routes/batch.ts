@@ -76,6 +76,45 @@ function generateBatchId(): string {
 const batchLogger = createLogger({ context: { component: 'server:routes:batch' } });
 
 
+/** Change one entry of a stored batch, read fresh (the batch is written as its entries progress). False when the batch is gone. */
+async function updateEntry(batchId: string, index: number, change: (entry: BatchProject) => void): Promise<boolean> {
+  const batch = await store.get<BatchRun>('batches', batchId);
+  if (!batch) return false;
+  const entry = batch.projects[index];
+  if (entry) {
+    change(entry);
+    await store.set<BatchRun>('batches', batchId, batch);
+  }
+  return true;
+}
+
+/**
+ * Analyze one entry: a project's ID or slug is analyzed from its repository and branch; anything else is
+ * a git URL or a server directory. Then the same path as every analysis: allowed roots checked, one
+ * analysis at a time (it waits its turn). What it found, or it throws why it did not run or failed.
+ */
+async function analyzeEntry(batchId: string, index: number, target: string): Promise<Pick<BatchProject, 'findings_count' | 'opportunities_count'>> {
+  const record = await findProject(target);
+  const repository = record?.repository ?? target;
+  const started = await projects.start({
+    ...(isGitUrl(repository) ? { gitUrl: repository, branch: record?.branch ?? null } : { path: repository }),
+    trigger: 'batch',
+  });
+  const { id, slug, name } = started.project;
+  await updateEntry(batchId, index, (entry) => { entry.project = { id, slug, name }; });
+  await started.done;
+  const status = started.state.getAnalysisStatus();
+  if (status.phase === 'error') throw new Error(status.error ?? 'Analysis failed');
+  const cache = started.state.getAnalysisCache();
+  return cache ? { findings_count: cache.findings.length, opportunities_count: cache.opportunities.length } : {};
+}
+
+/** Why an entry did not complete; a full queue's refusal is said as a refusal, never a silent drop. */
+function failureOf(err: unknown): string {
+  if (err instanceof HttpError && err.code === 'QUEUE_FULL') return `Refused: ${err.message}`;
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Analyze each entry of a batch in turn, recording its status as it goes,
  * then set the batch's final status. An entry the analysis queue has no room
@@ -84,79 +123,32 @@ const batchLogger = createLogger({ context: { component: 'server:routes:batch' }
 export async function runBatchAnalysis(batchId: string): Promise<void> {
   const batch = await store.get<BatchRun>('batches', batchId);
   if (!batch) return;
-
   batch.status = 'running';
   await store.set<BatchRun>('batches', batchId, batch);
 
-  for (let i = 0; i < batch.projects.length; i++) {
-    const currentBatch = await store.get<BatchRun>('batches', batchId);
-    if (!currentBatch) return;
-
-    const project = currentBatch.projects[i];
-    if (!project) continue;
-
-    project.status = 'running';
-    project.started_at = new Date().toISOString();
-    await store.set<BatchRun>('batches', batchId, currentBatch);
-
+  for (const [index, { target }] of batch.projects.entries()) {
+    const now = (): string => new Date().toISOString();
+    if (!(await updateEntry(batchId, index, (entry) => { entry.status = 'running'; entry.started_at = now(); }))) return;
+    let outcome: (entry: BatchProject) => void;
     try {
-      // A project here is analyzed from its repository and branch; anything else is a git URL or a server directory.
-      // Then the same path as every analysis: allowed roots checked, one analysis at a time (waits its turn)
-      const record = await findProject(project.target);
-      const repository = record?.repository ?? project.target;
-      const started = await projects.start({
-        ...(isGitUrl(repository) ? { gitUrl: repository, branch: record?.branch ?? null } : { path: repository }),
-        trigger: 'batch',
-      });
-      project.project = { id: started.project.id, slug: started.project.slug, name: started.project.name };
-      await store.set<BatchRun>('batches', batchId, currentBatch);
-      await started.done;
-      const status = started.state.getAnalysisStatus();
-      if (status.phase === 'error') throw new Error(status.error ?? 'Analysis failed');
-
-      // Mark success, with what the analysis found
-      const cache = started.state.getAnalysisCache();
-      const afterBatch = await store.get<BatchRun>('batches', batchId);
-      if (!afterBatch) return;
-      const afterProject = afterBatch.projects[i];
-      if (afterProject) {
-        afterProject.status = 'completed';
-        afterProject.completed_at = new Date().toISOString();
-        if (cache) {
-          afterProject.findings_count = cache.findings.length;
-          afterProject.opportunities_count = cache.opportunities.length;
-        }
-        await store.set<BatchRun>('batches', batchId, afterBatch);
-      }
-
-      batchLogger.info(`Batch ${batchId}: "${project.target}" completed`);
+      const found = await analyzeEntry(batchId, index, target);
+      outcome = (entry) => { Object.assign(entry, found, { status: 'completed', completed_at: now() }); };
+      batchLogger.info(`Batch ${batchId}: "${target}" completed`);
     } catch (err) {
-      // A full queue refused it: said as a refusal, never a silent drop
-      const message = err instanceof HttpError && err.code === 'QUEUE_FULL' ? `Refused: ${err.message}` : err instanceof Error ? err.message : String(err);
-      batchLogger.error(`Batch ${batchId}: "${project.target}" failed: ${message}`);
-
-      const afterBatch = await store.get<BatchRun>('batches', batchId);
-      if (!afterBatch) return;
-      const afterProject = afterBatch.projects[i];
-      if (afterProject) {
-        afterProject.status = 'failed';
-        afterProject.completed_at = new Date().toISOString();
-        afterProject.error = message;
-        await store.set<BatchRun>('batches', batchId, afterBatch);
-      }
+      const message = failureOf(err);
+      outcome = (entry) => { Object.assign(entry, { status: 'failed', completed_at: now(), error: message }); };
+      batchLogger.error(`Batch ${batchId}: "${target}" failed: ${message}`);
     }
+    if (!(await updateEntry(batchId, index, outcome))) return;
   }
 
-  // Determine final batch status
   const finalBatch = await store.get<BatchRun>('batches', batchId);
-  if (finalBatch) {
-    const allCompleted = finalBatch.projects.every((p) => p.status === 'completed');
-    const allFailed = finalBatch.projects.every((p) => p.status === 'failed');
-    finalBatch.status = allCompleted ? 'completed' : allFailed ? 'failed' : 'partial';
-    finalBatch.completed_at = new Date().toISOString();
-    await store.set<BatchRun>('batches', batchId, finalBatch);
-    batchLogger.info(`Batch ${batchId}: ${finalBatch.status} (${finalBatch.projects.length} projects)`);
-  }
+  if (!finalBatch) return;
+  const statuses = finalBatch.projects.map((p) => p.status);
+  finalBatch.status = statuses.every((s) => s === 'completed') ? 'completed' : statuses.every((s) => s === 'failed') ? 'failed' : 'partial';
+  finalBatch.completed_at = new Date().toISOString();
+  await store.set<BatchRun>('batches', batchId, finalBatch);
+  batchLogger.info(`Batch ${batchId}: ${finalBatch.status} (${finalBatch.projects.length} projects)`);
 }
 
 // ---------------------------------------------------------------------------

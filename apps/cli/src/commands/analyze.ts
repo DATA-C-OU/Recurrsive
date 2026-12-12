@@ -27,7 +27,7 @@
  * impact a measured series bounds is quantified.
  */
 
-import { existsSync } from 'node:fs';
+import { projectDirProblem } from '../local/project-dir.js';
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
@@ -137,7 +137,8 @@ function refuse(message: string): never {
 async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> {
   const projectPath = resolve(pathArg);
   banner();
-  if (!existsSync(projectPath)) refuse(`Path does not exist: ${projectPath}`);
+  const pathProblem = projectDirProblem(projectPath);
+  if (pathProblem) refuse(pathProblem);
   const loaded = await loadConfig({ cwd: projectPath });
   const { config, projectRoot } = loaded;
   const requested = opts.format ?? config.output.format;

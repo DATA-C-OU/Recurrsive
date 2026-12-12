@@ -36,46 +36,63 @@ function isValueReference(id: ts.Identifier): boolean {
  * JavaScript keeps every import.
  */
 export function erasedImports(sf: ts.SourceFile, path: string): Set<ts.ImportDeclaration> {
-  const erased = new Set<ts.ImportDeclaration>();
-  if (!/\.[cm]?tsx?$/.test(path)) return erased;
+  if (!/\.[cm]?tsx?$/.test(path)) return new Set();
+  const { erasable, bindings } = erasableImports(sf);
+  if (bindings.size === 0) return erasable;
+  const visit = (node: ts.Node): void => {
+    for (const decl of importsKeptBy(node, bindings)) erasable.delete(decl);
+    ts.forEachChild(node, visit);
+  };
+  for (const st of sf.statements) if (!ts.isImportDeclaration(st)) visit(st);
+  return erasable;
+}
+
+/**
+ * The imports that may be erased, and the value bindings each brings in by local name. A side-effect
+ * import and `import {} from` are kept as written; `import type` (and a type-only element) brings in
+ * no value.
+ */
+function erasableImports(sf: ts.SourceFile): { erasable: Set<ts.ImportDeclaration>; bindings: Map<string, ts.ImportDeclaration> } {
+  const erasable = new Set<ts.ImportDeclaration>();
   const bindings = new Map<string, ts.ImportDeclaration>();
   for (const st of sf.statements) {
     if (!ts.isImportDeclaration(st)) continue;
     const clause = st.importClause;
-    if (!clause || clause.isTypeOnly) continue; // a side-effect import is kept; `import type` is already marked
-    const names: string[] = [];
-    if (clause.name) names.push(clause.name.text);
+    if (!clause || clause.isTypeOnly) continue;
     const nb = clause.namedBindings;
-    if (nb && ts.isNamespaceImport(nb)) names.push(nb.name.text);
-    if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) if (!el.isTypeOnly) names.push(el.name.text);
-    if (names.length === 0 && !(nb && ts.isNamedImports(nb) && nb.elements.length > 0)) continue; // `import {} from`: kept
-    erased.add(st);
+    const named = nb && ts.isNamedImports(nb) ? nb.elements : undefined;
+    const names = [
+      ...(clause.name ? [clause.name.text] : []),
+      ...(nb && ts.isNamespaceImport(nb) ? [nb.name.text] : []),
+      ...(named ?? []).filter((el) => !el.isTypeOnly).map((el) => el.name.text),
+    ];
+    if (names.length === 0 && !named?.length) continue;
+    erasable.add(st);
     for (const name of names) bindings.set(name, st);
   }
-  if (bindings.size === 0) return erased;
-  const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
-      // JSX compiles to calls on the factory (React.createElement, h) and keeps its import
-      for (const factory of ['React', 'h']) {
-        const decl = bindings.get(factory);
-        if (decl) erased.delete(decl);
-      }
-    }
-    if (ts.isIdentifier(node)) {
-      const decl = bindings.get(node.text);
-      if (decl && erased.has(decl) && isValueReference(node)) erased.delete(decl);
-    } else if (ts.isShorthandPropertyAssignment(node) || ts.isExportSpecifier(node)) {
-      const id = ts.isExportSpecifier(node) ? (node.propertyName ?? node.name) : node.name;
-      const decl = ts.isIdentifier(id) ? bindings.get(id.text) : undefined;
-      // `export { A }` of an imported binding re-exports it (TypeScript cannot tell here whether A is a type);
-      // `export { A } from './x'` names another module's A, not this one's
-      const local = !ts.isExportSpecifier(node) || (!node.isTypeOnly && !node.parent.parent.isTypeOnly && !node.parent.parent.moduleSpecifier);
-      if (decl && local) erased.delete(decl);
-    }
-    ts.forEachChild(node, visit);
+  return { erasable, bindings };
+}
+
+/**
+ * The imports a node keeps at run time: JSX compiles to calls on its factory (React.createElement,
+ * h) and keeps that import; a value reference keeps its binding's; `export { A }` of an imported
+ * binding re-exports it (TypeScript cannot tell here whether A is a type), while `export { A } from
+ * './x'` names another module's A, not this one's.
+ */
+function importsKeptBy(node: ts.Node, bindings: ReadonlyMap<string, ts.ImportDeclaration>): ts.ImportDeclaration[] {
+  const of = (name: string): ts.ImportDeclaration[] => {
+    const decl = bindings.get(name);
+    return decl ? [decl] : [];
   };
-  for (const st of sf.statements) if (!ts.isImportDeclaration(st)) visit(st);
-  return erased;
+  if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) return [...of('React'), ...of('h')];
+  if (ts.isIdentifier(node)) return isValueReference(node) ? of(node.text) : [];
+  if (ts.isShorthandPropertyAssignment(node)) return of(node.name.text);
+  if (ts.isExportSpecifier(node)) {
+    const id = node.propertyName ?? node.name;
+    const local = !node.isTypeOnly && !node.parent.parent.isTypeOnly && !node.parent.parent.moduleSpecifier;
+    return local && ts.isIdentifier(id) ? of(id.text) : [];
+  }
+  return [];
 }
 
 /** The names an import takes from its module, as the module exports them: `default`, each named import's own name, `*` for the whole module. None for an import made for its effect. */

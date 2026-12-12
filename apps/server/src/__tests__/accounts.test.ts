@@ -83,6 +83,14 @@ describe('one email, one account', () => {
     expect(email.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
     expect(await findUserById(grace.id)).toMatchObject({ username: 'grace', email: 'grace@example.com' });
 
+    // A new username with a taken email: refused whole, and the username it would have taken stays free
+    const both = await put(grace.id, { username: 'grace-hopper', email: 'ada.lovelace@example.com' });
+    expect(both.statusCode, both.body).toBe(409);
+    expect(both.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
+    expect(await findUserById(grace.id)).toMatchObject({ username: 'grace', email: 'grace@example.com' });
+    const other = await createUser({ username: 'grace-hopper', email: 'hopper@example.com', password: PASSWORD, role: 'viewer' });
+    expect(other.username).toBe('grace-hopper');
+
     // An account may change the case of its own email
     const recase = await put(grace.id, { email: 'Grace@Example.com' });
     expect(recase.statusCode, recase.body).toBe(200);

@@ -20,10 +20,12 @@ import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
 import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, healthIndex, HEALTH_INDEX_EXPLANATION, storedCoverage } from '@recurrsive/engine';
+import type { AnalysisCoverage, HealthIndex } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
   outputDirOf,
   readAnalysisSummary,
+  type AnalysisSummaryFile,
   readFindings,
   loadOpportunityManager,
   countBySeverity,
@@ -59,6 +61,120 @@ function impactLabel(o: Opportunity): string {
   return q?.status === 'quantified' ? `${q.low}–${q.high} ${q.unit}` : 'impact not quantified';
 }
 
+/** What `health` shows, computed once from the stored analysis; both the JSON and the text read it. */
+interface HealthView {
+  summary: AnalysisSummaryFile;
+  findings: Finding[];
+  opportunities: Opportunity[];
+  /** Open (not validated, rejected or archived, as the server counts), highest priority first. */
+  open: Opportunity[];
+  bySeverity: Record<Severity, number>;
+  byCategory: Array<[string, Record<Severity, number>, number]>;
+  byType: Record<string, number>;
+  coverage: AnalysisCoverage;
+  index: HealthIndex;
+}
+
+function healthView(summary: AnalysisSummaryFile, findings: Finding[], opportunities: Opportunity[]): HealthView {
+  const open = opportunities
+    .filter((o) => !CLOSED_STATUSES.has(o.status))
+    .sort((a, b) => computeScore(b) - computeScore(a));
+  const byType: Record<string, number> = { risk: 0, debt: 0, opportunity: 0 };
+  for (const o of open) byType[o.type] = (byType[o.type] ?? 0) + 1;
+  // A summary written before coverage was recorded is scored as it was then; its report says so
+  const coverage = storedCoverage(summary.coverage);
+  return {
+    summary, findings, opportunities, open, byType, coverage,
+    bySeverity: countBySeverity(findings),
+    byCategory: countByCategory(findings),
+    index: healthIndex(findings, coverage),
+  };
+}
+
+function healthJson(v: HealthView): object {
+  const { summary, findings, opportunities, open, index } = v;
+  return {
+    project: summary.project,
+    commit: summary.commit ?? null,
+    analyzed_at: summary.analyzed_at,
+    files: summary.stats.files,
+    parse_errors: summary.stats.parseErrors.length,
+    analyzers: summary.analyzers,
+    coverage: coverageReport(summary.coverage),
+    health_index: { overall: index.overall, complete: index.complete, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
+    findings: { total: findings.length, by_severity: v.bySeverity, by_category: Object.fromEntries(v.byCategory.map(([c, , n]) => [c, n])) },
+    opportunities: { total: opportunities.length, open: open.length, open_by_type: v.byType },
+    top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
+  };
+}
+
+/** The run: which project and commit, what was read, which analyzers and rules ran, and the index. */
+function printRun({ summary, coverage, index }: HealthView): void {
+  const { stats, analyzers } = summary;
+  const parseErrors = stats.parseErrors.length;
+  const failed = analyzers.failed;
+  console.log(`  ${bold('Project:')}    ${cyan(summary.project)}${summary.commit ? dim(` @ ${summary.commit.slice(0, 10)}`) : ''}`);
+  console.log(`  ${bold('Analyzed:')}   ${summary.analyzed_at}`);
+  console.log(`  ${bold('Coverage:')}   ${plural(stats.files, 'file')} (${stats.sourceFiles} source, ${stats.testFiles} test)` +
+    (parseErrors ? red(` · ${parseErrors} could not be parsed`) : ''));
+  console.log(`  ${bold('Analyzers:')}  ${analyzers.run.length} run` +
+    (failed.length ? red(` · ${failed.length} failed (${failed.map((f) => f.id).join(', ')})`) : ''));
+  if (!summary.coverage) console.log(`  ${bold('Rules:')}      ${dim(COVERAGE_NOT_RECORDED)}`);
+  else if (!coverage.complete) console.log(`  ${bold('Rules:')}      ${coverage.failed.length ? red(describeCoverage(coverage)) : describeCoverage(coverage)}`);
+  console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}${index.complete ? '' : dim(' (from the rules that ran)')}`);
+  console.log('');
+}
+
+function printDimensions({ index }: HealthView): void {
+  header('Health by Dimension');
+  console.log(table(
+    ['Dimension', 'Score', 'Findings', 'Rules run'],
+    index.dimensions.map((d) => {
+      const measured = d.score !== null;
+      return [
+        d.dimension.replace(/_/g, ' '),
+        measured ? String(d.score) : dim('not measured'),
+        measured ? String(d.findings) : dim('—'),
+        `${d.rules.run} of ${d.rules.total}`,
+      ];
+    }),
+  ));
+  console.log('');
+}
+
+function printFindingCounts({ bySeverity, byCategory, index }: HealthView): void {
+  header('Findings by Severity');
+  const sevRows = SEVERITY_ORDER.filter((s) => bySeverity[s] > 0).map((s) => [severityColor(s), String(bySeverity[s])]);
+  if (sevRows.length === 0) {
+    info(index.complete ? 'No findings: every rule ran and none matched.' : 'No findings from the rules that ran.');
+  } else {
+    console.log(table(['Severity', 'Findings'], sevRows));
+    console.log('');
+    header('Findings by Category');
+    console.log(table(
+      ['Category', 'Total', 'Critical', 'High', 'Medium', 'Low'],
+      byCategory.map(([cat, c, n]) => [cat, String(n), String(c.critical), String(c.high), String(c.medium), String(c.low)]),
+    ));
+  }
+  console.log('');
+}
+
+function printOpenItems({ open, opportunities, byType }: HealthView): void {
+  console.log(
+    `  ${bold('Open items:')} ${open.length} of ${opportunities.length}  │  ` +
+    `${red('risks:')} ${byType['risk'] ?? 0}  │  ${yellow('debt:')} ${byType['debt'] ?? 0}  │  ${magenta('opportunities:')} ${byType['opportunity'] ?? 0}`,
+  );
+  console.log('');
+  if (open.length === 0) return;
+  header('Highest Priority Open Items');
+  for (const o of open.slice(0, 5)) {
+    console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
+    console.log(dim(`     ${o.type} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
+      `~${o.effort.estimated_hours ?? '?'}h (${o.effort.t_shirt}) · ${impactLabel(o)}`));
+  }
+  console.log('');
+}
+
 /** Register the `health` command on the Commander program. */
 export function registerHealthCommand(program: Command): void {
   program
@@ -78,90 +194,18 @@ export function registerHealthCommand(program: Command): void {
         return;
       }
 
-      const opportunities = manager.list();
-      const open = opportunities
-        .filter((o) => !CLOSED_STATUSES.has(o.status)) // open: not validated, rejected or archived (as the server counts)
-        .sort((a, b) => computeScore(b) - computeScore(a));
-      const bySeverity = countBySeverity(findings);
-      const byCategory = countByCategory(findings);
-      const byType = { risk: 0, debt: 0, opportunity: 0 } as Record<string, number>;
-      // A summary written before coverage was recorded is scored as it was then; its report says so
-      const coverage = storedCoverage(summary.coverage);
-      const index = healthIndex(findings, coverage);
-      for (const o of open) byType[o.type] = (byType[o.type] ?? 0) + 1;
-
+      const view = healthView(summary, findings, manager.list());
       if (opts.json) {
-        console.log(JSON.stringify({
-          project: summary.project,
-          commit: summary.commit ?? null,
-          analyzed_at: summary.analyzed_at,
-          files: summary.stats.files,
-          parse_errors: summary.stats.parseErrors.length,
-          analyzers: summary.analyzers,
-          coverage: coverageReport(summary.coverage),
-          health_index: { overall: index.overall, complete: index.complete, dimensions: index.dimensions, formula: HEALTH_INDEX_EXPLANATION },
-          findings: { total: findings.length, by_severity: bySeverity, by_category: Object.fromEntries(byCategory.map(([c, , n]) => [c, n])) },
-          opportunities: { total: opportunities.length, open: open.length, open_by_type: byType },
-          top_open: open.slice(0, 10).map((o) => ({ id: o.id, title: o.title, type: o.type, severity: o.severity, priority: Number(computeScore(o).toFixed(3)) })),
-        }, null, 2));
+        console.log(JSON.stringify(healthJson(view), null, 2));
         return;
       }
 
       banner();
       header('Latest Analysis');
-      console.log(`  ${bold('Project:')}    ${cyan(summary.project)}${summary.commit ? dim(` @ ${summary.commit.slice(0, 10)}`) : ''}`);
-      console.log(`  ${bold('Analyzed:')}   ${summary.analyzed_at}`);
-      console.log(`  ${bold('Coverage:')}   ${plural(summary.stats.files, 'file')} (${summary.stats.sourceFiles} source, ${summary.stats.testFiles} test)` +
-        (summary.stats.parseErrors.length ? red(` · ${summary.stats.parseErrors.length} could not be parsed`) : ''));
-      console.log(`  ${bold('Analyzers:')}  ${summary.analyzers.run.length} run` +
-        (summary.analyzers.failed.length ? red(` · ${summary.analyzers.failed.length} failed (${summary.analyzers.failed.map((f) => f.id).join(', ')})`) : ''));
-      if (!summary.coverage) console.log(`  ${bold('Rules:')}      ${dim(COVERAGE_NOT_RECORDED)}`);
-      else if (!coverage.complete) console.log(`  ${bold('Rules:')}      ${coverage.failed.length ? red(describeCoverage(coverage)) : describeCoverage(coverage)}`);
-      console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}${index.complete ? '' : dim(' (from the rules that ran)')}`);
-      console.log('');
-
-      header('Health by Dimension');
-      console.log(table(
-        ['Dimension', 'Score', 'Findings', 'Rules run'],
-        index.dimensions.map((d) => [
-          d.dimension.replace(/_/g, ' '),
-          d.score === null ? dim('not measured') : String(d.score),
-          d.score === null ? dim('—') : String(d.findings),
-          `${d.rules.run} of ${d.rules.total}`,
-        ]),
-      ));
-      console.log('');
-
-      header('Findings by Severity');
-      const sevRows = SEVERITY_ORDER.filter((s) => bySeverity[s] > 0).map((s) => [severityColor(s), String(bySeverity[s])]);
-      if (sevRows.length === 0) {
-        info(index.complete ? 'No findings: every rule ran and none matched.' : 'No findings from the rules that ran.');
-      } else {
-        console.log(table(['Severity', 'Findings'], sevRows));
-        console.log('');
-        header('Findings by Category');
-        console.log(table(
-          ['Category', 'Total', 'Critical', 'High', 'Medium', 'Low'],
-          byCategory.map(([cat, c, n]) => [cat, String(n), String(c.critical), String(c.high), String(c.medium), String(c.low)]),
-        ));
-      }
-      console.log('');
-
-      console.log(
-        `  ${bold('Open items:')} ${open.length} of ${opportunities.length}  │  ` +
-        `${red('risks:')} ${byType['risk'] ?? 0}  │  ${yellow('debt:')} ${byType['debt'] ?? 0}  │  ${magenta('opportunities:')} ${byType['opportunity'] ?? 0}`,
-      );
-      console.log('');
-
-      if (open.length > 0) {
-        header('Highest Priority Open Items');
-        for (const o of open.slice(0, 5)) {
-          console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
-          console.log(dim(`     ${o.type} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
-            `~${o.effort.estimated_hours ?? '?'}h (${o.effort.t_shirt}) · ${impactLabel(o)}`));
-        }
-        console.log('');
-      }
+      printRun(view);
+      printDimensions(view);
+      printFindingCounts(view);
+      printOpenItems(view);
       console.log(dim(`  ${HEALTH_INDEX_EXPLANATION}`));
       console.log(dim(`  Details: ${cyan('recurrsive opportunities')} · history: ${cyan('recurrsive timeline')}`));
       console.log('');

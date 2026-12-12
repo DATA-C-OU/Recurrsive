@@ -388,45 +388,53 @@ export function codeContext(root: string, facts: Pick<ProjectFacts, 'files' | 's
     return pieces;
   };
 
+  // Names the construct uses that resolve, from the line, to a few definitions not shown: the evidence line's
+  // first. A member (`x.get`) resolves through a value's type, which the analysis does not know, and a key or a
+  // parameter (`name: …`) is not a use: a debater may still ask for them.
+  const definitionLookups = (file: string, line: number, excerpt: Excerpt, shown: ShownLines): Lookup[] => {
+    if (!CODE_FILE.test(file)) return [];
+    const out: Lookup[] = [];
+    const ordered = [...excerpt.lines].sort((a, b) => Number(b.n === line) - Number(a.n === line) || a.n - b.n);
+    const seen = new Set<string>();
+    for (const l of ordered) {
+      const code = l.text.replace(/(["'`])(?:(?!\1)[^\\]|\\.)*\1/g, '""').replace(/\/\/.*$/, '');
+      for (const m of code.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*(?![\w$]|\s*\??:(?!:))/g)) {
+        const name = m[0];
+        if (out.length >= FIRST_DEFINITIONS) return out;
+        if (seen.has(name) || name.length < MIN_LOOKUP_CHARS || KEYWORDS.has(name)) continue;
+        seen.add(name);
+        const sites = resolve(name, { file, line });
+        if (sites.length <= MAX_DISTINCTIVE && sites.some((d) => !shown.has(d.file, d.line))) out.push({ kind: 'definition', term: name });
+      }
+    }
+    return out;
+  };
+
+  // What the evidence line names (a package, a route, a key, a distinctive message): where else it appears, when
+  // that is not everywhere. Nowhere is an answer too: a name no other line holds is evidence of what is not there
+  const mentionLookups = (text: string, shown: ShownLines): Lookup[] => {
+    const literals = [...text.matchAll(/(["'`])((?:(?!\1)[^\\$]|\\.){3,120})\1/g)].map((m) => m[2]!.trim());
+    const distinctive = (t: string): boolean => /[A-Za-z]/.test(t) && !t.startsWith('.')
+      && (/\s/.test(t) ? t.length >= 16 : t.length >= MIN_LOOKUP_CHARS && t.length <= 80);
+    const out: Lookup[] = [];
+    for (const t of [...new Set(literals)].filter(distinctive)) {
+      if (out.length >= FIRST_MENTIONS) break;
+      const n = hitsOf(t, shown).reduce((sum, h) => sum + h.lines.length, 0);
+      if (n <= MAX_FIRST_MENTIONS) out.push({ kind: 'mentions', term: t });
+    }
+    return out;
+  };
+
   const firstLookups = (file: string, line: number, endLine?: number): Lookup[] => {
     const lines = read(file);
     const excerpt = lines ? excerptOf(lines, line, endLine) : null;
     if (!lines || !excerpt) return [];
     const shown = new ShownLines();
     shown.add(file, excerpt);
-    const out: Lookup[] = [];
-    // Names the construct uses that resolve, from the line, to a few definitions not shown: the evidence line's
-    // first. A member (`x.get`) resolves through a value's type, which the analysis does not know, and a key or a
-    // parameter (`name: …`) is not a use: a debater may still ask for them.
-    if (CODE_FILE.test(file)) {
-      const ordered = [...excerpt.lines].sort((a, b) => Number(b.n === line) - Number(a.n === line) || a.n - b.n);
-      const seen = new Set<string>();
-      for (const l of ordered) {
-        const code = l.text.replace(/(["'`])(?:(?!\1)[^\\]|\\.)*\1/g, '""').replace(/\/\/.*$/, '');
-        for (const m of code.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*(?![\w$]|\s*\??:(?!:))/g)) {
-          const name = m[0];
-          if (out.length >= FIRST_DEFINITIONS) break;
-          if (seen.has(name) || name.length < MIN_LOOKUP_CHARS || KEYWORDS.has(name)) continue;
-          seen.add(name);
-          const sites = resolve(name, { file, line });
-          if (sites.length <= MAX_DISTINCTIVE && sites.some((d) => !shown.has(d.file, d.line))) out.push({ kind: 'definition', term: name });
-        }
-      }
-    }
-    // What the evidence line names (a package, a route, a key, a distinctive message): where else it appears, when
-    // that is not everywhere. Nowhere is an answer too: a name no other line holds is evidence of what is not there
-    const literals = [...(lines[line - 1] ?? '').matchAll(/(["'`])((?:(?!\1)[^\\$]|\\.){3,120})\1/g)].map((m) => m[2]!.trim());
-    const texts = [...new Set(literals)].filter((t) => /[A-Za-z]/.test(t) && !t.startsWith('.') && (/\s/.test(t) ? t.length >= 16 : t.length >= MIN_LOOKUP_CHARS && t.length <= 80));
-    for (const t of texts) {
-      if (out.filter((k) => k.kind === 'mentions').length >= FIRST_MENTIONS) break;
-      const n = hitsOf(t, shown).reduce((sum, h) => sum + h.lines.length, 0);
-      if (n <= MAX_FIRST_MENTIONS) out.push({ kind: 'mentions', term: t });
-    }
+    const out = [...definitionLookups(file, line, excerpt, shown), ...mentionLookups(lines[line - 1] ?? '', shown)];
     // A finding at the top of a file is usually about the file: where it is named (a script that writes it, an import of it)
-    if (line === 1) {
-      const stem = file.replace(/\.[^./]+$/, '');
-      if (stem.length >= MIN_LOOKUP_CHARS && hitsOf(stem, shown).length > 0) out.push({ kind: 'mentions', term: stem });
-    }
+    const stem = file.replace(/\.[^./]+$/, '');
+    if (line === 1 && stem.length >= MIN_LOOKUP_CHARS && hitsOf(stem, shown).length > 0) out.push({ kind: 'mentions', term: stem });
     return out;
   };
 

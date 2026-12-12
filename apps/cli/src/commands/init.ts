@@ -3,20 +3,25 @@
  *
  * `recurrsive init` — Initialize Recurrsive in a project directory.
  *
- * Detects the project type by scanning for marker files, creates the
- * `.recurrsive/` data directory and `config.json`, and prints a
- * welcome message with next steps.
+ * Reads the directory with the same inventory an analysis takes and says
+ * what it will check (the code per language, and when there is none),
+ * creates the `.recurrsive/` data directory and `config.json`, and prints
+ * the next steps.
  *
  * @packageDocumentation
  */
 
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile, readFile } from 'node:fs/promises';
-import { join, resolve, basename } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { RecurrsiveConfigSchema, type RecurrsiveConfig } from '@recurrsive/core';
+import { plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig } from '@recurrsive/core';
+import { inventory, isCheckedCode, PARSED_LANGUAGES } from '@recurrsive/engine';
+import { projectNameAt } from '../config/loader.js';
+import { projectDirProblem } from '../local/project-dir.js';
 import {
   banner,
+  error,
   success,
   info,
   warning,
@@ -24,170 +29,64 @@ import {
   cyan,
   green,
   dim,
-  magenta,
   header,
 } from '../output/terminal.js';
 
 // ---------------------------------------------------------------------------
-// Project Type Detection
+// What an analysis will read here
 // ---------------------------------------------------------------------------
 
-/** Marker files that indicate a specific project type. */
-const PROJECT_MARKERS: Array<{ file: string; type: string; language: string; frameworks?: string[] }> = [
-  { file: 'package.json', type: 'node', language: 'typescript' },
-  { file: 'tsconfig.json', type: 'node', language: 'typescript' },
-  { file: 'pyproject.toml', type: 'python', language: 'python' },
-  { file: 'setup.py', type: 'python', language: 'python' },
-  { file: 'requirements.txt', type: 'python', language: 'python' },
-  { file: 'go.mod', type: 'go', language: 'go' },
-  { file: 'Cargo.toml', type: 'rust', language: 'rust' },
-  { file: 'pom.xml', type: 'java', language: 'java' },
-  { file: 'build.gradle', type: 'java', language: 'java' },
-  { file: 'Gemfile', type: 'ruby', language: 'ruby' },
-  { file: 'mix.exs', type: 'elixir', language: 'elixir' },
-  { file: 'pubspec.yaml', type: 'dart', language: 'dart' },
-  { file: 'Package.swift', type: 'swift', language: 'swift' },
-  { file: 'composer.json', type: 'php', language: 'php' },
-];
+const LANGUAGE_NAMES: Partial<Record<Language, string>> = { typescript: 'TypeScript', javascript: 'JavaScript', python: 'Python', go: 'Go' };
+const PARSED_NAMES = [...PARSED_LANGUAGES].map((l) => LANGUAGE_NAMES[l] ?? l);
 
-/** Framework-detection heuristics within package.json. */
-const FRAMEWORK_KEYWORDS: Array<{ keyword: string; framework: string }> = [
-  { keyword: 'next', framework: 'next.js' },
-  { keyword: 'react', framework: 'react' },
-  { keyword: 'vue', framework: 'vue' },
-  { keyword: 'angular', framework: 'angular' },
-  { keyword: 'express', framework: 'express' },
-  { keyword: 'fastify', framework: 'fastify' },
-  { keyword: 'nest', framework: 'nestjs' },
-  { keyword: 'svelte', framework: 'svelte' },
-  { keyword: 'nuxt', framework: 'nuxt' },
-  { keyword: 'remix', framework: 'remix' },
-  { keyword: 'astro', framework: 'astro' },
-];
-
-/** AI provider detection keywords in package.json. */
-const AI_PROVIDER_KEYWORDS: Array<{ keyword: string; provider: string }> = [
-  { keyword: 'openai', provider: 'openai' },
-  { keyword: 'anthropic', provider: 'anthropic' },
-  { keyword: 'langchain', provider: 'langchain' },
-  { keyword: 'cohere', provider: 'cohere' },
-  { keyword: '@google/generative-ai', provider: 'google' },
-  { keyword: '@ai-sdk', provider: 'vercel-ai' },
-  { keyword: 'ollama', provider: 'ollama' },
-  { keyword: 'huggingface', provider: 'huggingface' },
-];
-
-interface DetectedProject {
-  type: string;
-  languages: string[];
-  frameworks: string[];
-  aiProviders: string[];
+/** What `recurrsive analyze` will read in a directory, from the same inventory the analysis takes. */
+export interface ProjectSurvey {
   name: string;
+  files: number;
+  /** Files of code the rules check, per parsed language, most first. */
+  checked: Array<[Language, number]>;
+  /** Go files: inventoried, their code not parsed. */
+  goFiles: number;
 }
 
-/**
- * Detect project characteristics by scanning the directory for marker files.
- *
- * @param dir - The project root directory.
- * @returns Detected project information.
- */
-async function detectProject(dir: string): Promise<DetectedProject> {
-  const languages = new Set<string>();
-  const frameworks = new Set<string>();
-  const aiProviders = new Set<string>();
-  let type = 'unknown';
-  let name = basename(dir);
-
-  // Scan for marker files
-  for (const marker of PROJECT_MARKERS) {
-    if (existsSync(join(dir, marker.file))) {
-      type = marker.type;
-      languages.add(marker.language);
-    }
-  }
-
-  // Deep-scan package.json for frameworks and AI providers
-  const pkgPath = join(dir, 'package.json');
-  if (existsSync(pkgPath)) {
-    try {
-      const raw = await readFile(pkgPath, 'utf-8');
-      const pkg = JSON.parse(raw) as Record<string, unknown>;
-
-      if (typeof pkg['name'] === 'string') {
-        name = pkg['name'];
-      }
-
-      const allDeps = {
-        ...(pkg['dependencies'] as Record<string, string> | undefined),
-        ...(pkg['devDependencies'] as Record<string, string> | undefined),
-      };
-
-      const depKeys = Object.keys(allDeps);
-      for (const { keyword, framework } of FRAMEWORK_KEYWORDS) {
-        if (depKeys.some((k) => k.includes(keyword))) {
-          frameworks.add(framework);
-        }
-      }
-      for (const { keyword, provider } of AI_PROVIDER_KEYWORDS) {
-        if (depKeys.some((k) => k.includes(keyword))) {
-          aiProviders.add(provider);
-        }
-      }
-
-      // Detect TypeScript vs JavaScript
-      if (depKeys.includes('typescript') || existsSync(join(dir, 'tsconfig.json'))) {
-        languages.add('typescript');
-      } else {
-        languages.add('javascript');
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }
-
-  // Python framework detection
-  const pyprojectPath = join(dir, 'pyproject.toml');
-  if (existsSync(pyprojectPath)) {
-    try {
-      const content = await readFile(pyprojectPath, 'utf-8');
-      if (content.includes('fastapi')) frameworks.add('fastapi');
-      if (content.includes('django')) frameworks.add('django');
-      if (content.includes('flask')) frameworks.add('flask');
-      if (content.includes('openai')) aiProviders.add('openai');
-      if (content.includes('anthropic')) aiProviders.add('anthropic');
-      if (content.includes('langchain')) aiProviders.add('langchain');
-    } catch {
-      // Ignore
-    }
-  }
-
-  if (languages.size === 0) {
-    languages.add('unknown');
-  }
-
+export async function surveyProject(dir: string): Promise<ProjectSurvey> {
+  const entries = await inventory(dir);
+  const checked = new Map<Language, number>();
+  for (const e of entries) if (isCheckedCode(e)) checked.set(e.language, (checked.get(e.language) ?? 0) + 1);
   return {
-    type,
-    languages: [...languages],
-    frameworks: [...frameworks],
-    aiProviders: [...aiProviders],
-    name,
+    name: projectNameAt(dir),
+    files: entries.length,
+    checked: [...checked.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    goFiles: entries.filter((e) => e.language === 'go').length,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Config Generation
-// ---------------------------------------------------------------------------
+function printSurvey(survey: ProjectSurvey): void {
+  console.log('');
+  console.log(`  ${bold('Project:')}  ${cyan(survey.name)}`);
+  console.log(`  ${bold('Files:')}    ${plural(survey.files, 'file')} (git-ignored files, node_modules and build output are not read)`);
+  if (survey.checked.length > 0) {
+    const parts = survey.checked.map(([language, n]) => `${LANGUAGE_NAMES[language] ?? language} ${n}`);
+    console.log(`  ${bold('Code:')}     ${parts.join(', ')} ${dim('(files the code rules check; vendored and generated ones are not)')}`);
+  }
+  console.log('');
+  if (survey.checked.length === 0) {
+    warning(`No ${PARSED_NAMES.join(', ')} code found here: the code rules will have nothing to check. ` +
+      'Manifests, lockfiles, CI, containers and docs are still read.');
+  }
+  if (survey.goFiles > 0) {
+    info(`${plural(survey.goFiles, 'Go file')}: Go code is not parsed (Recurrsive parses ${PARSED_NAMES.join(', ')}); go.mod dependencies are read.`);
+  }
+}
 
 /**
- * Create a default configuration for the detected project.
- *
- * @param project - Detected project information.
- * @returns A valid {@link RecurrsiveConfig}.
+ * The configuration `init` writes: the project's name and every analyzer
+ * enabled; everything else is the defaults the loader fills in.
  */
-function buildConfig(project: DetectedProject): RecurrsiveConfig {
+function buildConfig(name: string): RecurrsiveConfig {
   return RecurrsiveConfigSchema.parse({
     version: '1',
-    project: { name: project.name },
+    project: { name },
     analyzers: { enabled: ['*'], disabled: [] },
     output: { format: 'markdown', directory: '.recurrsive' },
   });
@@ -214,6 +113,12 @@ export function registerInitCommand(program: Command): void {
       const configPath = join(recurrsiveDir, 'config.json');
 
       banner();
+      const pathProblem = projectDirProblem(projectDir);
+      if (pathProblem) {
+        error(pathProblem);
+        process.exitCode = 1;
+        return;
+      }
 
       // Check for existing config
       if (existsSync(configPath) && !opts.force) {
@@ -224,28 +129,16 @@ export function registerInitCommand(program: Command): void {
         return;
       }
 
-      // Detect project type
-      info(`Scanning ${cyan(projectDir)} for project markers...`);
-      const project = await detectProject(projectDir);
-
-      console.log('');
-      console.log(`  ${bold('Project:')}     ${cyan(project.name)}`);
-      console.log(`  ${bold('Type:')}        ${project.type}`);
-      console.log(`  ${bold('Languages:')}   ${project.languages.join(', ')}`);
-      if (project.frameworks.length > 0) {
-        console.log(`  ${bold('Frameworks:')}  ${project.frameworks.join(', ')}`);
-      }
-      if (project.aiProviders.length > 0) {
-        console.log(`  ${bold('AI Providers:')} ${magenta(project.aiProviders.join(', '))}`);
-      }
-      console.log('');
+      info(`Reading ${cyan(projectDir)} as an analysis will...`);
+      const survey = await surveyProject(projectDir);
+      printSurvey(survey);
 
       // Create .recurrsive directory
       await mkdir(recurrsiveDir, { recursive: true });
       await mkdir(join(recurrsiveDir, 'reports'), { recursive: true });
 
       // Generate and write config
-      const config = buildConfig(project);
+      const config = buildConfig(survey.name);
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
       success(`Created ${dim(configPath)}`);
 
@@ -287,13 +180,6 @@ export function registerInitCommand(program: Command): void {
           dim('Commit it: the project\'s gate is read from the repository wherever it is analyzed.'),
       );
       console.log('');
-
-      if (project.aiProviders.length > 0) {
-        info(
-          `AI providers detected (${project.aiProviders.join(', ')}): ` +
-            `the ${bold('ai')} analyzer checks their model call sites.`,
-        );
-      }
 
       success('Recurrsive initialized successfully! 🚀');
     });

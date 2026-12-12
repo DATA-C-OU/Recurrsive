@@ -51,6 +51,13 @@ const BINARY_EXT = new Set([
 
 const CODE_LANGS = new Set<Language>(['typescript', 'javascript', 'python', 'go']);
 
+/**
+ * The languages whose code is parsed and checked by the code rules. A file in
+ * another language is inventoried (counted, its manifests, CI, containers and
+ * docs read as project facts) but its code is not read.
+ */
+export const PARSED_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['typescript', 'javascript', 'python']);
+
 export interface InventoryEntry extends FileFact {
   /** Absolute path on disk. */
   absPath: string;
