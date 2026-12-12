@@ -26,9 +26,25 @@ describe('CategoryBadge', () => {
     expect(container.querySelectorAll('span').length).toBe(categories.length);
   });
 
-  it('renders unknown categories with default styling', () => {
+  it('keeps category styling neutral so category never implies severity or priority', () => {
+    const { unmount } = render(
+      <div>
+        <CategoryBadge category="Security" />
+        <CategoryBadge category="Performance" />
+      </div>,
+    );
+    const security = screen.getByText('Security');
+    const performance = screen.getByText('Performance');
+    expect(security.className).toContain('bg-card');
+    expect(security.className).toContain('text-text-secondary');
+    expect(security.className).toContain('border-border');
+    expect(security.className).toBe(performance.className);
+    unmount();
+  });
+
+  it('renders an unknown category with the same neutral treatment', () => {
     render(<CategoryBadge category="Unknown" />);
-    expect(screen.getByText('Unknown')).toBeInTheDocument();
+    expect(screen.getByText('Unknown').className).toContain('bg-card');
   });
 
   it('supports md size', () => {
@@ -50,16 +66,20 @@ describe('SeverityBadge', () => {
     expect(screen.getByText('critical')).toBeInTheDocument();
   });
 
-  it('renders all known severities', () => {
-    const severities = ['critical', 'high', 'medium', 'low'];
-    severities.forEach(s => {
-      const { unmount } = render(<SeverityBadge severity={s} />);
-      expect(screen.getByText(s)).toBeInTheDocument();
+  it('maps every engine severity to its semantic token, including informational', () => {
+    const severities = ['critical', 'high', 'medium', 'low', 'info'];
+    severities.forEach((severity) => {
+      const { unmount } = render(<SeverityBadge severity={severity} />);
+      const badge = screen.getByText(severity);
+      expect(badge).toBeInTheDocument();
+      expect(badge.className).toContain(`text-severity-${severity}`);
+      expect(badge.className).toContain(`bg-severity-${severity}/10`);
+      expect(badge.querySelector('span')?.className).toContain(`bg-severity-${severity}`);
       unmount();
     });
   });
 
-  it('renders unknown severities with medium style', () => {
+  it('renders unknown severities with informational style', () => {
     render(<SeverityBadge severity="info" />);
     expect(screen.getByText('info')).toBeInTheDocument();
   });
