@@ -52,12 +52,12 @@ const STEPS = [
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 13 of the 51 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 25 of the 51 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
     title: 'Rank what is worth doing',
-    text: 'One opportunity per rule, ranked by severity, confidence, spread and effort, with the formula shown. The ranking reads the code and its history, not your roadmap: it is where to look first, not a decision made for you. Impact is quantified only when evidence exists; otherwise it says what data is missing.',
+    text: 'One opportunity per rule, ranked from the severity at each location, confidence and effort, with the formula shown. The ranking reads the code and its history, not your roadmap: it is where to look first, not a decision made for you. Impact is quantified only when evidence exists; otherwise it says what data is missing.',
   },
   {
     icon: CheckCircle2,
@@ -110,7 +110,7 @@ const AUDIENCE =
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
   ['Free, every feature', 'The engine, the 51 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
-  ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, debated 23 verdicts and wrote the brief; $0.06 for the next one, which reused every reading and debated the one verdict left over the limit of 24 an analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
+  ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, reviewed 23 verdicts against additional repository evidence and wrote the brief; $0.06 for the next one, which reused every reading and reviewed the one verdict left under the limit of 24 per analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
 
