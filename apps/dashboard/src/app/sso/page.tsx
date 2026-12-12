@@ -7,11 +7,47 @@ import { Page, Section, buttonClass, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
-import { deleteSsoProvider, getSsoSessions, getSsoSetup, revokeSsoSession, saveSsoProvider } from "@/lib/api";
+import { deleteSsoProvider, getSsoAddresses, getSsoSessions, getSsoSetup, revokeSsoSession, saveSsoProvider, type ServiceProviderAddresses } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import type { Role } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
 import { PROVIDER_ID_HTML_PATTERN, parseGroupRoles } from "@/lib/sso";
+
+/** The addresses to enter at the identity provider, one per line; the same list for a saved provider. */
+function AddressList({ addresses, testId }: { addresses: ServiceProviderAddresses; testId?: string }) {
+  return (
+    <dl className="grid gap-x-3 gap-y-0.5 text-xs text-text-secondary sm:grid-cols-[auto,1fr]" data-testid={testId}>
+      <dt>Reply (ACS) URL</dt>
+      <dd><code className="wrap-anywhere text-text-primary">{addresses.acsUrl}</code></dd>
+      <dt>Entity ID (audience)</dt>
+      <dd><code className="wrap-anywhere text-text-primary">{addresses.entityId}</code></dd>
+      <dt>Metadata</dt>
+      <dd><code className="wrap-anywhere text-text-primary">{addresses.metadataUrl}</code></dd>
+    </dl>
+  );
+}
+
+/** What to enter at the identity provider for the id being typed, as the server will answer once the provider is saved. */
+function AddressesFor({ id }: { id: string }) {
+  const valid = new RegExp(`^(?:${PROVIDER_ID_HTML_PATTERN})$`, "v").test(id);
+  const state = useApi(() => getSsoAddresses(id), [id], { enabled: valid });
+  return (
+    <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 md:col-span-2" aria-live="polite">
+      <p className="mb-1.5 text-xs font-medium text-text-primary">Enter at the identity provider</p>
+      {!valid ? (
+        <p className="text-xs text-text-secondary">Type the provider id above: the addresses are made from it.</p>
+      ) : state.data?.addresses ? (
+        <AddressList addresses={state.data.addresses} />
+      ) : state.data ? (
+        <p className="text-xs text-amber-100">Single sign-on cannot run on this server yet: {state.data.problem}</p>
+      ) : state.error ? (
+        <p className="text-xs text-red-200">The addresses could not be read: {errorMessage(state.error)}</p>
+      ) : (
+        <p className="text-xs text-text-secondary">Reading the addresses…</p>
+      )}
+    </div>
+  );
+}
 
 function ProviderForm({ onDone }: { onDone: () => void }) {
   const [id, setId] = useState("");
@@ -53,7 +89,10 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Section title="Add SAML provider" description="The id is part of the addresses you enter at the identity provider; they are shown once the provider is saved.">
+    <Section
+      title="Add SAML provider"
+      description="First name the provider and enter the addresses below at your identity provider; it then gives you its entity id, sign-in URL and certificate for the rest of this form."
+    >
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">Provider id</span>
@@ -63,6 +102,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <span className="mb-1 block">Display name</span>
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
         </label>
+        <AddressesFor id={id} />
         <label className="text-xs text-text-secondary">
           <span className="mb-1 block">IdP entity id</span>
           <input required value={entityId} onChange={(e) => setEntityId(e.target.value)} className={inputClass} />
@@ -179,16 +219,10 @@ export default function SsoPage() {
                       ` · roles by group: ${Object.entries(p.groupRoleMapping).map(([g, r]) => `${g} → ${r}`).join(", ")}`}
                   </p>
                   {p.serviceProvider ? (
-                    <dl className="mt-2 grid gap-x-3 gap-y-0.5 text-xs text-text-secondary sm:grid-cols-[auto,1fr]" data-testid={`sso-addresses-${p.id}`}>
-                      <dt>Enter at the identity provider</dt>
-                      <dd />
-                      <dt className="pl-3">Reply (ACS) URL</dt>
-                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.acsUrl}</code></dd>
-                      <dt className="pl-3">Entity ID (audience)</dt>
-                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.entityId}</code></dd>
-                      <dt className="pl-3">Metadata</dt>
-                      <dd><code className="wrap-anywhere text-text-primary">{p.serviceProvider.metadataUrl}</code></dd>
-                    </dl>
+                    <div className="mt-2">
+                      <p className="text-xs text-text-secondary">Entered at the identity provider:</p>
+                      <AddressList addresses={p.serviceProvider} testId={`sso-addresses-${p.id}`} />
+                    </div>
                   ) : (
                     <p className="mt-2 text-xs text-amber-100">The addresses to enter at the identity provider are known once the server has PUBLIC_URL.</p>
                   )}

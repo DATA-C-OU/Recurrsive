@@ -175,3 +175,14 @@ describe('login timing', () => {
     expect(median(unknown)).toBeGreaterThan(median(known) * 0.5);
   });
 });
+
+describe('the audit trail of a sign-in', () => {
+  it('names the account that signed in, and nobody for a sign-in that failed', async () => {
+    const { getAuditEvents } = await import('../middleware/audit.js');
+    expect((await login(USERNAME, PASSWORD, '198.51.100.20')).statusCode).toBe(200);
+    expect((await login(USERNAME, 'wrong-password', '198.51.100.21')).statusCode).toBe(401);
+    const signIns = (await getAuditEvents({ kind: 'changes', limit: 1000 })).events.filter((e) => e.url === '/api/v1/auth/login');
+    expect(signIns.find((e) => e.statusCode === 200)).toMatchObject({ userId, username: USERNAME, role: 'viewer' });
+    expect(signIns.find((e) => e.statusCode === 401)).not.toHaveProperty('username');
+  });
+});

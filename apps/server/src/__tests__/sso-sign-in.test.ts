@@ -100,6 +100,21 @@ describe('signing in through SSO', () => {
     expect(unread.statusCode).toBe(400);
   });
 
+  it('an admin is told what to enter at the identity provider before the provider exists, as it will be once saved', async () => {
+    const before = await app.inject({ method: 'GET', url: '/api/v1/sso/service-provider/entra-id', headers: admin });
+    expect(before.statusCode).toBe(200);
+    expect(before.json()).toEqual({
+      data: { acsUrl: `${SERVER}/api/v1/sso/callback/entra-id`, entityId: `${SERVER}/api/v1/sso/metadata/entra-id`, metadataUrl: `${SERVER}/api/v1/sso/metadata/entra-id` },
+      problem: null,
+    });
+    const saved = await addProvider('entra-id');
+    expect(saved.serviceProvider).toEqual(before.json().data);
+    // an id the provider could not have is refused, and only an admin asks
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sso/service-provider/Bad_Id', headers: admin })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sso/service-provider/okta' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/entra-id', headers: admin })).statusCode).toBeLessThan(300);
+  });
+
   it('a verified assertion sends the browser to the dashboard with a code that gives the session once', async () => {
     const res = await signIn('okta', { email: 'Ada@Example.test' });
     expect(res.statusCode, res.body).toBe(303);

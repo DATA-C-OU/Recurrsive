@@ -91,10 +91,26 @@ export const PROJECT_NAV: readonly NavItem[] = [
   { href: '/settings', label: 'Project settings', icon: Settings, keywords: ['repository', 'branch', 'delete'] },
 ];
 
-/** The project's pages as one section, with their addresses. */
+/**
+ * A project's pages in the order of the job: what to do (the overview, the
+ * opportunities to decide on, the findings behind them), what helps to
+ * understand it (health, history, the system map, production), and what is
+ * shared or set up (reports, settings).
+ */
+const PROJECT_GROUPS: ReadonlyArray<{ key: string; label: string | null; hrefs: readonly string[] }> = [
+  { key: 'project', label: null, hrefs: ['', '/opportunities', '/findings'] },
+  { key: 'project-understand', label: 'Understand', hrefs: ['/health', '/history', '/system-map', '/production'] },
+  { key: 'project-share', label: 'Share and set up', hrefs: ['/reports', '/settings'] },
+];
+
+/** The project's pages in their groups, with their addresses; the first group is named for the project. */
 export function projectNavFor(ref: string, name?: string): NavSection[] {
   const base = `/projects/${encodeURIComponent(ref)}`;
-  return [{ key: 'project', label: name ?? 'Project', items: PROJECT_NAV.map((i) => ({ ...i, href: `${base}${i.href}` })) }];
+  return PROJECT_GROUPS.map((g) => ({
+    key: g.key,
+    label: g.label === null ? (name ?? 'Project') : name ? `${name}: ${g.label}` : g.label,
+    items: g.hrefs.map((href) => PROJECT_NAV.find((i) => i.href === href)!).map((i) => ({ ...i, href: `${base}${i.href}` })),
+  }));
 }
 
 const RANK: Record<Role, number> = { viewer: 0, analyst: 1, admin: 2 };

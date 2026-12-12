@@ -118,7 +118,8 @@ function ProjectRow({
           {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      {/* On a phone the actions take their own line under the project, which keeps the width for its name and address */}
+      <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-9">
         {canEdit && (
           <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
         )}

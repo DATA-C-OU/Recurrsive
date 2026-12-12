@@ -122,6 +122,10 @@ they remain in the git history.
 - One spelling, US English, as the commands and the API already are:
   "analyzed", "organization", "catalog". A push delivery's result is
   `analyzed`. A test keeps it so.
+- Dashboard: the single sign-on form shows the addresses to enter at the
+  identity provider as the provider id is typed
+  (`GET /api/v1/sso/service-provider/:id`); schedules offer the usual times
+  by name; a project's pages are grouped by what they are for.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

@@ -13,7 +13,7 @@ import { Page, inputClass } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { getAuditLog, getUsers } from "@/lib/api";
-import { auditOutcome, auditSentence } from "@/lib/audit";
+import { auditLine } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format";
 import { useProjects } from "@/lib/projects-context";
 
@@ -94,7 +94,7 @@ export default function AuditPage() {
           <div className="glass-card p-0">
             <ol className="divide-y divide-white/5" aria-label="Audit events, newest first">
               {page.data.map((e) => {
-                const outcome = auditOutcome(e.statusCode);
+                const { who, what, outcome } = auditLine(e, names);
                 return (
                   <li key={e.id} className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
                     <time dateTime={e.timestamp} className="text-xs tabular-nums text-text-secondary">
@@ -102,7 +102,7 @@ export default function AuditPage() {
                     </time>
                     <div className="min-w-0">
                       <p className="text-sm text-text-primary">
-                        <span className="font-medium">{e.username ?? "Someone not signed in"}</span> {auditSentence(e, names)}
+                        <span className="font-medium">{who}</span> {what}
                         {outcome && <span className={e.statusCode >= 500 ? "text-red-200" : "text-amber-200"}>: {outcome}</span>}
                       </p>
                       <p className="mt-0.5 text-[11px] text-text-secondary wrap-anywhere">

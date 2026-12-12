@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { auditOutcome, auditSentence } from '@/lib/audit';
+import { auditLine, auditOutcome, auditSentence } from '@/lib/audit';
 
 describe('audit sentences', () => {
   it('says what a known request did', () => {
@@ -32,5 +32,12 @@ describe('audit sentences', () => {
     expect(auditOutcome(403)).toBe('refused (403)');
     expect(auditOutcome(409)).toBe('not done (409)');
     expect(auditOutcome(502)).toBe('failed (502)');
+  });
+
+  it('names who did it: the account, or what sends the request when nobody was signed in', () => {
+    expect(auditLine({ method: 'POST', url: '/api/v1/auth/login', username: 'ada', statusCode: 200 })).toEqual({ who: 'ada', what: 'signed in', outcome: null });
+    expect(auditLine({ method: 'POST', url: '/api/v1/auth/login', statusCode: 401 })).toEqual({ who: 'Someone', what: 'tried to sign in', outcome: 'refused (401)' });
+    expect(auditLine({ method: 'POST', url: '/api/v1/hooks/github', statusCode: 202 })).toEqual({ who: 'GitHub', what: 'sent a push', outcome: null });
+    expect(auditLine({ method: 'GET', url: '/api/v1/projects', statusCode: 401 }).who).toBe('Someone not signed in');
   });
 });
