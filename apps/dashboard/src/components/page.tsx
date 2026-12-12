@@ -75,7 +75,7 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('flex-1 space-y-6 p-6', className)}>{children}</div>
+      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>{children}</div>
     </div>
   );
 }
