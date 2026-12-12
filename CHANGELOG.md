@@ -43,6 +43,12 @@ they remain in the git history.
   says what they do not check. 11 prompts.
 - Recurrsive calls itself "engineering intelligence for your codebase", not
   an "Engineering Intelligence Platform".
+- A function without a name is measured for complexity too: an inline route
+  handler, a command's action or a tool's callback is reported by what it is
+  handed to ("callback of app.post('/orders') at line 12"). They were
+  measured nowhere before. Recurrsive's own largest functions were of this
+  kind and are split along their parts (the `analyze` and `graph` commands,
+  MCP tool handlers, two server routes), with behaviour unchanged.
 - Opportunities with effort formulas; impact quantified only from evidence,
   "not quantified" otherwise.
 - The outcome loop: decisions carry over between analyses; a tracked fix is

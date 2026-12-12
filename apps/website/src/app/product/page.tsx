@@ -53,7 +53,7 @@ export default function ProductPage() {
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '1.15rem', lineHeight: 1.7 }}>
             Recurrsive turns a repository&apos;s findings into one ranked opportunity per rule instead of a list of warnings: on the four
-            repositories it has been run on, 20 to 496 findings became 3 to 20 opportunities. It closes the loop by checking, on the next
+            repositories it has been run on, 23 to 539 findings became 3 to 20 opportunities. It closes the loop by checking, on the next
             analysis, whether the rule that found each one still does.
           </p>
         </div>

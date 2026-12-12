@@ -1,6 +1,6 @@
 {
-  "measured_at": "2026-12-11",
-  "recurrsive_commit": "6e065ddc544af1ce40cdf2174acfa565902ad6bd",
+  "measured_at": "2026-12-12",
+  "recurrsive_commit": "14be796e0c1710914ba8d57ff7ea048668f432da",
   "overall": {
     "true_positive": 39,
     "false_positive": 2,
@@ -324,7 +324,7 @@
   ],
   "false_negatives": {
     "total": 8,
-    "caught": 4,
+    "caught": 5,
     "each": [
       {
         "file": "app/api/chat/openai/route.ts",
@@ -383,7 +383,10 @@
         "file": "apps/mcp/src/tools/analyze.ts",
         "line": 378,
         "kind": "maintainability",
-        "caught_by": []
+        "caught_by": [
+          "architecture.complex-function",
+          "architecture.hotspot"
+        ]
       }
     ]
   }

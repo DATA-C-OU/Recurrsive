@@ -34,12 +34,12 @@ other 12 false alarms too.
 
 | Repository | Files | Time | Findings → opportunities |
 | --- | --- | --- | --- |
-| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.8 s | 135 findings → 20 opportunities |
-| Recurrsive itself | 686 (349 source) | 1.8 s | 20 findings → 3 opportunities |
-| A private product | 1,324 (421 source) | 11.1 s | 153 findings → 13 opportunities |
-| A larger private product | 3,436 (1,688 source) | 13.7 s | 496 findings → 15 opportunities |
+| chatbot-ui, a public project at a pinned commit | 320 (254 source) | 0.7 s | 135 findings → 20 opportunities |
+| Recurrsive itself | 692 (350 source) | 3.3 s | 23 findings → 3 opportunities |
+| A private product | 1,324 (421 source) | 5.7 s | 168 findings → 13 opportunities |
+| A larger private product | 3,436 (1,688 source) | 9.6 s | 539 findings → 15 opportunities |
 
-All four on 11 December 2026, one machine, rules only (no model, no lookup),
+All four on 12 December 2026, one machine, rules only (no model, no lookup),
 reading a year of git history where the checkout has it.
 
 Run on one machine with `recurrsive analyze`. Re-running produces identical IDs,
@@ -55,7 +55,7 @@ Shown, by something that ran:
   this repository): of those still flagged that it could judge, 39 of 41 were true,
   for 13 of the 49 rules, and 22 more were debatable. For the other 36 the
   precision a finding shows is the rule author's estimate. What it misses is
-  not measured: of 8 known misses in that corpus, 4 are still missed.
+  not measured: of 8 known misses in that corpus, 3 are still missed.
   (`node scripts/precision.mjs`, kept as `evaluation/precision/results.json`.)
 - The same commit gives the same findings, ranks and IDs, in the times above.
 - The loop closes on its makers' code: opportunities accepted on this
