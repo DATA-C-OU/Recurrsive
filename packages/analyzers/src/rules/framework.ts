@@ -26,6 +26,8 @@ import type {
 } from '@recurrsive/core';
 import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
+import { CallGraph } from './call-graph.js';
+import { ExportUse } from './export-use.js';
 
 export interface RuleHit {
   /** Stable key that identifies this occurrence group across runs (e.g. a file path). */
@@ -250,6 +252,22 @@ export class FactIndex {
     }
     this.tested = reached;
     return reached;
+  }
+
+  private exports?: ExportUse;
+
+  /** Who uses what each module exports, followed through re-exports and workspace packages (one reading for every rule). */
+  get exportUse(): ExportUse {
+    this.exports ??= new ExportUse(this.facts, (file) => this.role(file) === 'test');
+    return this.exports;
+  }
+
+  private graph?: CallGraph;
+
+  /** The project's call graph: the calls each file writes, resolved to the functions they reach. */
+  get callGraph(): CallGraph {
+    this.graph ??= new CallGraph(this.facts, this.exportUse, (file) => this.isProduct(file));
+    return this.graph;
   }
 
   private endpointDirs?: Set<string>;

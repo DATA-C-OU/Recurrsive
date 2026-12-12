@@ -5,7 +5,7 @@
  * to the source file its manifest exposes.
  */
 
-import type { ExportFact, ImportFact, PackageFact, ProjectFacts } from '@recurrsive/core';
+import type { ExportFact, ExportKind, ImportFact, PackageFact, ProjectFacts } from '@recurrsive/core';
 
 /** Who an export is used by. */
 export interface ExportUsers {
@@ -82,6 +82,8 @@ export class ExportUse {
   private readonly routeDirectories: string[] = [];
   /** The files that are one module on different platforms, by the module's key (only modules that have variants). */
   private readonly variants = new Map<string, string[]>();
+  /** The repository's modules each import names (several when the module has platform variants). */
+  private readonly targets = new Map<ImportFact, string[]>();
 
   constructor(facts: ProjectFacts, private readonly isTest: (file: string) => boolean) {
     this.packages = new Map(facts.packages.filter((p) => p.ecosystem === 'npm' && p.name).map((p) => [p.name!, p]));
@@ -113,6 +115,7 @@ export class ExportUse {
       if (!named) continue;
       // The module's other platforms are imported, and passed on, with it
       const targets = [named, ...(this.variants.get(moduleKey(named)) ?? []).filter((variant) => variant !== named)];
+      this.targets.set(imp, targets);
       for (const target of targets) followed.push({ imp, target });
       if (!imp.reexport) continue;
       this.passesOn.add(imp.file);
@@ -213,6 +216,30 @@ export class ExportUse {
       else users.tests.add(byTest);
       this.users.set(key, users);
     }
+  }
+
+  /** The repository's modules an import names: none when it names a package or a module that is not the repository's. */
+  targetsOf(imp: ImportFact): readonly string[] {
+    return this.targets.get(imp) ?? [];
+  }
+
+  /**
+   * Where what `file` exports as `name` is declared: the modules whose own
+   * code declares it, through every `export … from`, each with the name its
+   * own code gives it.
+   */
+  declarationsOf(file: string, name: string, seen = new Set<string>()): Array<{ file: string; local: string; kind: ExportKind }> {
+    const key = `${file}\0${name}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const declared = this.own.get(file)?.get(name);
+    if (declared) return [{ file, local: declared.local ?? declared.name, kind: declared.kind }];
+    const found: Array<{ file: string; local: string; kind: ExportKind }> = [];
+    for (const p of this.passed.get(file) ?? []) {
+      if (p.as === name) found.push(...this.declarationsOf(p.from, p.name, seen));
+      else if (p.as === '*') found.push(...this.declarationsOf(p.from, name, seen));
+    }
+    return found;
   }
 
   /** Who uses an export. */

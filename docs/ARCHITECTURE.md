@@ -77,8 +77,35 @@ is `generated`, whatever its name.
   listed with what they are and whether the module itself uses them (about
   3% of extraction time). The imports a compiler drops (used only as types)
   are told here too.
+- `ts-calls.ts`: the calls each function writes, as written (`load`,
+  `this.read`, `templates.load`, `.name` when what it is called on is not a
+  chain of names), kept when they could lead into the repository: a name
+  the file declares or imports, `this`, a member of anything but a module of
+  the runtime, a method name that is not one every program calls on its
+  values (`COMMON_METHODS` in core: `push`, `then`, `send`, …). A function
+  written in place counts as part of the one around it, unless it answers a
+  route or a request hook (a not-found or error handler, a per-request
+  hook, middleware), whose qualified name the route then carries. Beside
+  them: the names that hold what an import made or is declared as (`client:
+  Anthropic`, `this.db = createClient()`), and the calls that hold the thread
+  until they are done (a `Sync` API of the runtime or a package; the parse
+  and compile entry points of compilers and parsers), recorded by one
+  `CallRecorder` per file, each with the function
+  it runs in and whether it runs once per process (`if (held) return held`,
+  `x ??= …`, `if (!ready) { …; ready = true }`). The graph itself is built by the rules' index
+  (`analyzers/src/rules/call-graph.ts`): each call resolved to the functions
+  it can reach (a declaration of the file, an import through re-exports and
+  workspace packages, the caller's class, a class whose instance the file
+  holds, else the method's name alone, field-based as in Feldthaus et al.,
+  ICSE 2013, among the caller's package and the workspace packages it
+  depends on, at most three functions under that name; never a member of
+  what a package from outside the repository made), and searched breadth
+  first from every route's handler and request hook. On this repository 66%
+  of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
+  files) 60% and 0.4 s. It says what is reached, never that something is not.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
-  another. `ts-syntax.ts`: the few readings of syntax these files share.
+  another, and whether a loop bounded by a count of tries says when it ran
+  out. `ts-syntax.ts`: the few readings of syntax these files share.
 - `named-paths.ts`: the files something names by their path other than by
   importing them, which is how a file is run or loaded when no import shows
   it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as

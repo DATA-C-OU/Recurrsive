@@ -48,7 +48,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
   };
 }
 
@@ -272,6 +272,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     dangerous: all.dangerous,
     errorHandling: all.errorHandling,
     performance: all.performance,
+    requestHooks: all.requestHooks,
+    calls: all.calls,
     accessibility: all.accessibility,
     packages,
     lockedPackages,

@@ -13,6 +13,7 @@ import { posix } from 'node:path';
 import { isComplexFunction, stableId } from '@recurrsive/core';
 import type {
   AccessibilityFact,
+  CallFact,
   DangerousCallFact,
   EndpointFact,
   EnvVarFact,
@@ -27,12 +28,14 @@ import type {
   OutboundCallFact,
   PerformanceFact,
   Presence,
+  RequestHookFact,
   SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
-import { containsAwait, iterationsIndependent } from './ts-loops.js';
-import { erasedImports, exportsOf, importedNames, reexportedNames, takenFrom } from './ts-module.js';
+import { containsAwait, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
+import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
+import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
 import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
@@ -53,6 +56,8 @@ export interface TsFileFacts {
   dangerous: DangerousCallFact[];
   errorHandling: ErrorHandlingFact[];
   performance: PerformanceFact[];
+  requestHooks: RequestHookFact[];
+  calls: CallFact[];
   accessibility: AccessibilityFact[];
   frameworks: Set<string>;
 }
@@ -117,16 +122,18 @@ const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes
 const NEXT_ROUTE_FILE = /(^|\/)app\/(.+\/)?route\.[cm]?[jt]sx?$/;
 const NEXT_PAGES_API = /(^|\/)pages\/api\/(.+)\.[cm]?[jt]sx?$/;
 
-const SYNC_IO = new Set([
-  'readFileSync', 'writeFileSync', 'appendFileSync', 'readdirSync', 'statSync', 'lstatSync', 'existsSync',
-  'mkdirSync', 'rmSync', 'unlinkSync', 'copyFileSync', 'renameSync', 'execSync', 'execFileSync', 'spawnSync',
-]);
-
 const TOKENISH_NAME = /(token|secret|password|passwd|nonce|salt|otp|apikey|api_key|sessionid|session_id)/i;
 const NON_INTERACTIVE = new Set(['div', 'span', 'li', 'p', 'td', 'tr', 'section', 'article', 'img', 'label', 'ul', 'h1', 'h2', 'h3', 'h4']);
 
 interface Scope {
   name: string;
+  /**
+   * The function the call graph counts this code's calls for: the scope's
+   * own when it has a name or answers a route, the enclosing one's for a
+   * function written in place (a callback runs as part of, or after, what
+   * hands it over).
+   */
+  graphNode: string;
   /** try-block nesting depth inside this function. */
   tryDepth: number;
   loopDepth: number;
@@ -547,7 +554,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -583,7 +590,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // LLM client bindings created in this file: variable/property name → client fact.
   const clientBindings = new Map<string, LlmClientFact>();
 
-  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean, names: string[] = ['*'], reexport?: Record<string, string>): void => {
+  /** Names this file keeps a module under through `require` or an awaited `import()`, with the module they come from. */
+  const loadedFrom = new Map<string, string>();
+  const addImport = (spec: string, node: ts.Node, typeOnly: boolean, dynamic: boolean, names: string[] = ['*'], reexport?: Record<string, string>, bindings?: Record<string, string>): void => {
     let kind: ImportFact['kind'];
     let resolved: string | undefined;
     if (spec.startsWith('.') || spec.startsWith('/')) {
@@ -597,12 +606,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     out.imports.push({
       file: path, specifier: spec, kind, typeOnly, dynamic, names, loc: loc(node),
       ...(reexport ? { reexport } : {}),
+      ...(bindings && Object.keys(bindings).length > 0 ? { bindings } : {}),
       ...(kind === 'package' ? { packageName: packageNameOf(spec) } : {}),
       ...(resolved ? { resolved } : {}),
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
@@ -816,10 +826,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The function a fact stands in, when it stands in one. */
   const enclosing = (): { enclosingSymbol?: string } => (scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {});
 
+  // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
+  const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
+
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node));
+      addImport(node.moduleSpecifier.text, node, !!node.importClause?.isTypeOnly || erased.has(node), false, importedNames(node), undefined, importBindings(node));
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const passed = reexportedNames(node);
       addImport(node.moduleSpecifier.text, node, node.isTypeOnly, false, [...new Set(Object.values(passed))], passed);
@@ -872,8 +885,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         pushSymbol(node, 'function', `${describeAnonymous(node)} at line ${l.line}`, q, node.parameters.length, complexity);
       }
     }
+    // The call graph counts a function written in place as part of what encloses it, unless it answers a route
+    const graphNode = calls.entered(node, q, Boolean(name), scope().graphNode);
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-    scopes.push({ name: q, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
+    scopes.push({ name: q, graphNode, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
 
   // ── Control flow ────────────────────────────────────────────────────────
@@ -948,7 +963,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const required = ts.isIdentifier(callee) && callee.text === 'require' && call.arguments.length === 1;
     if (!required && !dynamic) return;
     const spec = stringValue(call.arguments[0]);
-    if (spec) addImport(spec, call, false, dynamic, takenFrom(call));
+    if (!spec) return;
+    const bindings = loadBindings(call);
+    for (const name of Object.keys(bindings)) loadedFrom.set(name, spec);
+    addImport(spec, call, false, dynamic, takenFrom(call), undefined, bindings);
   };
 
   /** Whether a route's options, its middleware or its handler check what the request sends. */
@@ -967,7 +985,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
     const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
     const handlerNode = call.arguments[call.arguments.length - 1]!;
-    out.endpoints.push({
+    const endpoint: EndpointFact = {
       id: stableId('endpoint', path, last.toUpperCase(), route, call.getStart(sf)),
       method: last.toUpperCase(),
       path: route,
@@ -975,7 +993,9 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       loc: loc(call),
       hasValidation: routeValidates(options, middlewareNames, handlerNode),
       readsBody: readsBody(handlerNode, sf),
-    });
+    };
+    calls.handler(endpoint, handlerNode);
+    out.endpoints.push(endpoint);
   };
 
   // fastify.route({ method, url, schema })
@@ -988,11 +1008,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const m = p.get('method');
     const methods = m && ts.isArrayLiteralExpression(m) ? m.elements.map((e) => stringValue(e) ?? '?') : [stringValue(m) ?? 'ALL'];
     for (const method of methods) {
-      out.endpoints.push({
+      const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
         method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), sf),
-      });
+      };
+      calls.handler(endpoint, p.get('handler'));
+      out.endpoints.push(endpoint);
     }
   };
 
@@ -1067,10 +1089,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
   };
 
-  // Sync I/O inside async functions
-  const syncIo = ({ call, last }: CallSite): void => {
-    if (!last || !SYNC_IO.has(last) || !scope().async || scope().name === '<module>') return;
-    out.performance.push({ kind: 'sync_io_in_async', detail: last, loc: loc(call), ...enclosing() });
+  // What a server runs on requests beside its routes
+  const requestHook = ({ call, callee, last }: CallSite): void => {
+    const recv = ts.isPropertyAccessExpression(callee) ? rootIdentifier(callee) : undefined;
+    if (recv && last && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv)) calls.hook(call, recv, last, fw);
   };
 
   // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
@@ -1109,7 +1131,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     outboundRequest(site);
     modelCall(site);
     dangerousCall(site);
-    syncIo(site);
+    requestHook(site);
+    calls.call(node, scope());
     emptyCatchHandler(site);
     denoEnvRead(site);
   };
@@ -1320,10 +1343,14 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isForInStatement(node)) awaitInLoop(node);
     if (ts.isForStatement(node) || ts.isWhileStatement(node) || ts.isDoStatement(node)) silentWait(node);
     if (ts.isCallExpression(node)) call(node);
-    if (ts.isNewExpression(node)) construction(node);
+    if (ts.isNewExpression(node)) {
+      construction(node);
+      calls.call(node, scope());
+    }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
     unsafeWrite(node);
     if (ts.isVariableDeclaration(node) && node.initializer) declared(node, node.initializer);
+    if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) calls.kept(node);
     if (ts.isBinaryExpression(node)) assigned(node);
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
@@ -1389,6 +1416,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   // NestJS: @Controller('x') + @Get('y')
   if (fw === 'nestjs') extractNest(sf, path, loc, out);
 
+  calls.finish();
   out.secrets.push(...scanSecrets(path, content));
   out.exports.push(...exportsOf(sf, path));
   out.envVars.push(...environmentDefinitions(sf, path));
@@ -1428,67 +1456,4 @@ function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactL
       }
     }
   }
-}
-
-/** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */
-function countedBy(condition: ts.Expression): string | undefined {
-  let found: string | undefined;
-  const look = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.LessThanToken || n.operatorToken.kind === ts.SyntaxKind.LessThanEqualsToken) && ts.isIdentifier(n.left)) {
-      found = n.left.text;
-      return;
-    }
-    ts.forEachChild(n, look);
-  };
-  look(condition);
-  return found;
-}
-
-/** Up to `count` statements that follow `node` in its block. */
-function statementsAfter(node: ts.Statement, count: number): ts.Statement[] {
-  const parent = node.parent;
-  if (!parent || !(ts.isBlock(parent) || ts.isSourceFile(parent) || ts.isModuleBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent))) return [];
-  const statements = parent.statements;
-  const i = statements.indexOf(node);
-  return i >= 0 ? statements.slice(i + 1, i + 1 + count) : [];
-}
-
-/**
- * Whether a statement right after a wait says that it ran out: it throws;
- * returns a status (a literal: `false`, `null`, `'lost'`) or what the loop's
- * condition tested (`return told()` after `while (!told() && …)`), so the
- * caller can tell; or checks (an assertion, a condition that throws or returns).
- */
-function saysItRanOut(statement: ts.Statement, tested: string): boolean {
-  if (ts.isThrowStatement(statement)) return true;
-  if (ts.isReturnStatement(statement)) {
-    const value = statement.expression;
-    if (!value) return false;
-    if (ts.isStringLiteral(value) || ts.isNumericLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value) || value.kind === ts.SyntaxKind.FalseKeyword || value.kind === ts.SyntaxKind.NullKeyword) return true;
-    return tested.includes(value.getText());
-  }
-  if (ts.isIfStatement(statement)) return /\b(throw|return)\b/.test(statement.thenStatement.getText());
-  if (ts.isExpressionStatement(statement)) return /^(await\s+)?(expect|assert|t\.(fail|ok|true|false)|fail)\b/.test(statement.expression.getText());
-  return false;
-}
-
-/** Whether a loop's body ends on a condition of its count (`if (attempt === max - 1) throw e`, `… || attempt === max) return result`): running out says so inside. */
-function endsOnLastTry(body: ts.Statement, counter: string): boolean {
-  const mentions = new RegExp(`\\b${counter}\\b`);
-  let found = false;
-  const look = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isThrowStatement(n) || ts.isReturnStatement(n)) {
-      for (let p: ts.Node | undefined = n.parent; p && p !== body.parent; p = p.parent) {
-        if ((ts.isIfStatement(p) && mentions.test(p.expression.getText())) || (ts.isConditionalExpression(p) && mentions.test(p.condition.getText()))) {
-          found = true;
-          return;
-        }
-      }
-    }
-    ts.forEachChild(n, look);
-  };
-  look(body);
-  return found;
 }

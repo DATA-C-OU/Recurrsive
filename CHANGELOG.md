@@ -22,6 +22,17 @@ they remain in the git history.
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product
   code and in tests. It is what Recurrsive missed in its own tests.
+- A call graph of each project's TypeScript and JavaScript: the calls each
+  function writes, resolved through imports, re-exports, workspace
+  packages, classes and what a file holds, and searched from every route and
+  request hook. Its first use is `performance.blocking-work` ("Work that
+  holds the server's thread", in place of `performance.blocking-io-in-async`):
+  synchronous I/O, compilers and parsers, key derivation or compression that
+  a request reaches, shown with the calls that lead there. On Recurrsive
+  before its analysis moved to a worker, it reports the analysis that held
+  the server.
+- Each file's facts are kept between analyses and read again only when the
+  file changes (a push to a large repository reads the files it changed).
 - Known vulnerabilities of what the lockfiles install, when an analysis asks
   (`--vulnerabilities`, `vulnerabilities.lookup` in the project's
   configuration, an admin's setting on a server, `lookup_vulnerabilities` on

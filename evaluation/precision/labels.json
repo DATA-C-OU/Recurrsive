@@ -2207,10 +2207,10 @@
       "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
       "file": "lib/view.js",
       "line": 201,
-      "what": "fs.statSync runs on the view lookup path at render time (per request when view cache is off); the blocking-I/O rule only inspects async functions.",
+      "what": "fs.statSync runs on the view lookup path at render time (per request when view cache is off); no route of the repository reaches it, since a library's code runs on its users' requests.",
       "kind": "performance",
       "expects": [
-        "performance.blocking-io-in-async"
+        "performance.blocking-work"
       ]
     },
     {

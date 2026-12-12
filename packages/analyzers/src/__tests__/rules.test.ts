@@ -19,7 +19,7 @@ import type { RuleAnalyzer } from '../index.js';
 function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
   return {
     root: '/repo', name: 'repo', files: [], symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
-    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
+    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
     containers: [], migrations: [], apiSpecs: [], pathAliases: [], languages: {}, frameworks: [], aiProviders: [],
     stats: { files: 0, sourceFiles: 0, testFiles: 0, sourceLines: 0, parseErrors: [], durationMs: 0 },
     ...overrides,
@@ -236,21 +236,37 @@ describe('FactIndex', () => {
     expect(retired.sort()).toEqual([1, 2, 3]); // not claude-opus-5-5, and not Haiku 3.5 (no retirement listed)
   });
 
-  it('flags blocking I/O only in packages that serve requests', async () => {
+  it('flags a blocking call where a route reaches it, and in Python only inside async code of a package that serves requests', async () => {
     const pkg = (dir: string, dependencies: Record<string, string>) => ({
       manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, name: dir, private: true,
       dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
     });
-    const sync = (f: string) => ({ kind: 'sync_io_in_async' as const, detail: 'readFileSync', loc: { file: f, line: 3 } });
+    const blocking = (f: string, runsIn: string | undefined, extra: Partial<ProjectFacts['performance'][number]> = {}) => ({
+      kind: 'blocking_call' as const, detail: 'readFileSync', loc: { file: f, line: 3 }, inAsync: true, ...(runsIn ? { runsIn } : {}), ...extra,
+    });
+    const symbol = (f: string, name: string) => ({
+      id: name, kind: 'function' as const, name, qualifiedName: `${f}#${name}`, loc: { file: f, line: 1 }, exported: false, async: true, lineCount: 5, complexity: 0, parameterCount: 0,
+    });
     const f = facts({
-      files: [file('apps/api/src/h.ts', 'source', 'apps/api'), file('apps/cli/src/c.ts', 'source', 'apps/cli'), file('apps/svc/src/s.ts', 'source', 'apps/svc')],
-      packages: [pkg('apps/api', { fastify: '^5' }), pkg('apps/cli', { commander: '^12' }), pkg('apps/svc', {})],
-      endpoints: [{ id: 'e', method: 'GET', path: '/x', framework: 'node-http' as never, loc: { file: 'apps/svc/src/s.ts', line: 1 }, hasValidation: false, readsBody: 'absent' as never }],
-      performance: [sync('apps/api/src/h.ts'), sync('apps/cli/src/c.ts'), sync('apps/svc/src/s.ts')],
+      files: [file('apps/api/src/h.ts', 'source', 'apps/api'), file('apps/api/src/boot.ts', 'source', 'apps/api'), file('apps/api/src/once.ts', 'source', 'apps/api'), file('apps/py/app.py', 'source', 'apps/py')],
+      packages: [pkg('apps/api', { fastify: '^5' }), pkg('apps/py', { fastapi: '*' })],
+      symbols: [symbol('apps/api/src/h.ts', 'load'), symbol('apps/api/src/boot.ts', 'start'), symbol('apps/api/src/once.ts', 'cached')],
+      endpoints: [{ id: 'e', method: 'GET', path: '/x', framework: 'fastify', loc: { file: 'apps/api/src/h.ts', line: 1 }, hasValidation: false, readsBody: 'absent', handler: 'apps/api/src/h.ts#<module>.<anonymous@1>' }],
+      calls: [
+        { from: '<module>.<anonymous@1>', to: 'load', kind: 'call', loc: { file: 'apps/api/src/h.ts', line: 2 } },
+        { from: '<module>.<anonymous@1>', to: 'cached', kind: 'call', loc: { file: 'apps/api/src/h.ts', line: 2 } },
+      ],
+      performance: [
+        blocking('apps/api/src/h.ts', 'load'),
+        blocking('apps/api/src/boot.ts', 'start'),
+        blocking('apps/api/src/once.ts', 'cached', { once: true }),
+        { kind: 'blocking_call' as const, detail: 'open', loc: { file: 'apps/py/app.py', line: 3 }, inAsync: true },
+      ],
     });
     const analyzer = createDefaultAnalyzers().find((a) => a.id === 'performance') as RuleAnalyzer;
-    const findings = (await analyzer.analyze(ctx(f))).filter((x) => x.metadata?.['rule_id'] === 'performance.blocking-io-in-async');
-    expect(findings.map((x) => x.locations[0]!.file).sort()).toEqual(['apps/api/src/h.ts', 'apps/svc/src/s.ts']);
+    const findings = (await analyzer.analyze(ctx(f))).filter((x) => x.metadata?.['rule_id'] === 'performance.blocking-work');
+    expect(findings.map((x) => x.locations[0]!.file).sort()).toEqual(['apps/api/src/h.ts', 'apps/py/app.py']);
+    expect(findings.find((x) => x.locations[0]!.file === 'apps/api/src/h.ts')!.description).toContain('GET /x reaches it: GET /x → load → readFileSync.');
   });
 
   it('exempts published libraries from the lockfile rule but not applications', async () => {

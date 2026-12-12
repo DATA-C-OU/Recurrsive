@@ -95,3 +95,33 @@ export const HISTORY_DEFAULTS = {
   /** An author with at least this many commits in the window works on the repository regularly (a drive-by contributor does not). */
   regularAuthorCommits: 10,
 } as const;
+
+/**
+ * Method names called on values of the language and of common libraries
+ * (arrays, maps, strings, promises, loggers, HTTP replies, emitters, query
+ * builders). The call graph does not follow a call of one by its name alone
+ * when what it is called on is not known: a project's own method of the same
+ * name would be taken for every `push`, `then` or `send` in the code. One
+ * list, read by the extractor that keeps calls and the graph that resolves
+ * them.
+ */
+export const COMMON_METHODS: ReadonlySet<string> = new Set([
+  // Arrays, maps, sets, strings, numbers, dates
+  'push', 'pop', 'shift', 'unshift', 'splice', 'slice', 'concat', 'join', 'map', 'filter', 'reduce', 'reduceRight', 'forEach',
+  'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'includes', 'indexOf', 'lastIndexOf', 'flat', 'flatMap',
+  'sort', 'reverse', 'fill', 'keys', 'values', 'entries', 'at', 'get', 'set', 'has', 'delete', 'add', 'clear',
+  'toString', 'toFixed', 'toISOString', 'toJSON', 'valueOf', 'trim', 'trimStart', 'trimEnd', 'split', 'replace', 'replaceAll',
+  'match', 'matchAll', 'search', 'startsWith', 'endsWith', 'padStart', 'padEnd', 'toLowerCase', 'toUpperCase', 'localeCompare',
+  'charAt', 'charCodeAt', 'codePointAt', 'normalize', 'repeat', 'substring', 'substr', 'test', 'exec', 'getTime', 'toLocaleString',
+  'toLocaleDateString', 'toLocaleTimeString', 'now',
+  // Promises and functions
+  'then', 'catch', 'finally', 'resolve', 'reject', 'all', 'allSettled', 'race', 'any', 'apply', 'call', 'bind',
+  // Logging and JSON
+  'log', 'info', 'warn', 'error', 'debug', 'trace', 'fatal', 'parse', 'stringify',
+  // HTTP servers and their replies, streams and emitters
+  'send', 'status', 'code', 'header', 'headers', 'type', 'redirect', 'json', 'end', 'write', 'writeHead', 'setHeader', 'getHeader',
+  'removeHeader', 'render', 'cookie', 'clearCookie', 'on', 'once', 'off', 'emit', 'addListener', 'removeListener',
+  'removeAllListeners', 'listen', 'close', 'destroy', 'pipe', 'unpipe', 'resume', 'pause', 'use', 'register', 'route', 'next', 'abort',
+  // Databases and query builders
+  'query', 'execute', 'prepare', 'run', 'transaction', 'begin', 'commit', 'rollback', 'release',
+]);

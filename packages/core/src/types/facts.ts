@@ -116,6 +116,20 @@ export interface ImportFact {
    * `{ '*': '*' }`; `export * as ns` is `{ ns: '*' }`).
    */
   reexport?: Record<string, string>;
+  /**
+   * The names this file gives what it takes, as its own name → the name the
+   * module exports it under (`import { a as b }` is `{ b: 'a' }`, a default
+   * import `{ x: 'default' }`, a namespace import or a module kept whole by
+   * `require` `{ ns: '*' }`). What the call graph follows a call through.
+   */
+  bindings?: Record<string, string>;
+  /**
+   * Names in this file that hold what it made from the import: `client` for
+   * `const client = new Anthropic()`, `this.db` for `this.db = createClient()`
+   * or a class field `db = createClient()`, keyed by the binding they were
+   * made from. A call on one is a call on what the module makes.
+   */
+  holders?: Record<string, string[]>;
   loc: FactLocation;
 }
 
@@ -150,12 +164,31 @@ export interface EndpointFact {
   path: string;
   framework: HttpFramework;
   loc: FactLocation;
-  /** Name of the enclosing or referenced handler symbol, if known. */
+  /**
+   * The function that answers the route, as the file refers to it: the
+   * qualified name of a function written in place or declared in the file
+   * (`path#name`, `path#register.<anonymous@12>`), or the name the file
+   * calls it by (`listUsers`, `handlers.list`), which the call graph
+   * resolves like a call. Absent when the route names none.
+   */
   handler?: string;
   /** A request-schema or validator was attached to the route definition. */
   hasValidation: boolean;
   /** The handler consumes a request body (unknown when the handler is defined elsewhere). */
   readsBody: Presence;
+}
+
+/**
+ * A function a server runs on requests beside its routes: a not-found or
+ * error handler, a per-request hook (`addHook('onRequest', …)`), middleware
+ * (`app.use(fn)`). Where the call graph starts, with the routes' handlers.
+ */
+export interface RequestHookFact {
+  /** The registration as written, in a few words (`app.setNotFoundHandler`, `app.addHook('onRequest')`, `app.use`). */
+  hook: string;
+  /** The function it runs, as {@link EndpointFact.handler} names one. */
+  handler?: string;
+  loc: FactLocation;
 }
 
 /** Whether a protective setting is present at a call site or on its client. */
@@ -317,11 +350,47 @@ export interface ErrorHandlingFact {
 }
 
 export interface PerformanceFact {
-  kind: 'await_in_loop' | 'sync_io_in_async';
-  /** For sync I/O: the API called, e.g. `readFileSync`. */
+  /**
+   * `await_in_loop`: an await inside a loop. `blocking_call`: a call that
+   * holds the thread until it is done (synchronous file or process I/O, a
+   * compiler, a key derivation, compression), in any function.
+   */
+  kind: 'await_in_loop' | 'blocking_call';
+  /** For a blocking call: the API called, e.g. `readFileSync`. */
   detail: string;
   loc: FactLocation;
   enclosingSymbol?: string;
+  /** For a blocking call: the function it is in is async (it runs after the program started, whoever calls it). */
+  inAsync?: boolean;
+  /** For a blocking call: the function of the call graph it runs in, as its file's calls name their caller ({@link CallFact.from}). */
+  runsIn?: string;
+  /**
+   * For a blocking call: it runs once per process, at first use, whoever
+   * calls it (the function returns what it keeps before it, `if (held)
+   * return held`, or it makes the value of `x ??= …`).
+   */
+  once?: boolean;
+}
+
+/**
+ * A call from one function to another, as the calling file writes it: an
+ * edge of the call graph before it is resolved. One per function, callee and
+ * kind (the first place it is written).
+ */
+export interface CallFact {
+  /** The calling function's qualified name within its file (`Class.method`, `outer.<anonymous@12>`): the file is `loc.file`. */
+  from: string;
+  /**
+   * What is called, as the file names it: `name` (a function of the file or
+   * one it imports), `this.name`, `a.name` or `a.b.name` (a member: through
+   * an import bound to `a`, else by its name alone), or a qualified name
+   * (`path#outer.<anonymous@12>`) for a function written inside the caller,
+   * which runs when it does or later.
+   */
+  to: string;
+  /** A call, a `new`, or a function handed over to be called (`app.get('/x', handler)`, `items.map(format)`) or written inside the caller. */
+  kind: 'call' | 'new' | 'reference';
+  loc: FactLocation;
 }
 
 export interface AccessibilityFact {
@@ -610,6 +679,8 @@ export interface ProjectFacts {
   /** Names exported from each TypeScript or JavaScript module's own code. */
   exports: ExportFact[];
   endpoints: EndpointFact[];
+  /** Functions a server runs on requests beside its routes (TypeScript and JavaScript). */
+  requestHooks: RequestHookFact[];
   outbound: OutboundCallFact[];
   llmClients: LlmClientFact[];
   llmCalls: LlmCallFact[];
@@ -618,6 +689,8 @@ export interface ProjectFacts {
   dangerous: DangerousCallFact[];
   errorHandling: ErrorHandlingFact[];
   performance: PerformanceFact[];
+  /** Calls between functions as each file writes them (TypeScript and JavaScript); resolved into a graph by the rules' index. */
+  calls: CallFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */

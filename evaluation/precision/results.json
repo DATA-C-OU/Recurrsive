@@ -891,7 +891,7 @@
         "line": 201,
         "kind": "performance",
         "expects": [
-          "performance.blocking-io-in-async"
+          "performance.blocking-work"
         ],
         "caught_by": []
       },
