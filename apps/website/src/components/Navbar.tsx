@@ -190,8 +190,8 @@ export function Navbar() {
                               gap: '12px',
                               padding: '12px',
                               borderRadius: 'var(--radius-md)',
-                              background: subActive ? 'rgba(124, 58, 237, 0.08)' : 'transparent',
-                              border: subActive ? '1px solid rgba(124, 58, 237, 0.15)' : '1px solid transparent',
+                              background: subActive ? 'var(--rc-brand-soft)' : 'transparent',
+                              border: subActive ? '1px solid var(--rc-brand-border)' : '1px solid transparent',
                               transition: 'background var(--transition-fast)',
                             }}
                             onMouseEnter={(e) => {
