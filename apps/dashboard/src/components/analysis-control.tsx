@@ -73,7 +73,7 @@ export function useAnalysisQueue() {
 export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }) {
   if (!queue?.running) return null;
   return (
-    <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+    <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
       Analyzing {queue.running.name}{queue.queued > 0 ? ` (${queue.queued} more queued)` : ''}. One analysis runs at a time.
     </p>
@@ -85,7 +85,7 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
   const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
   if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
     return (
-      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-text-secondary">
+      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-text-secondary">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         Analyzing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
       </p>
@@ -94,14 +94,14 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
   if (status.phase === 'idle') return null;
   if (status.phase === 'error') {
     return (
-      <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+      <p role="alert" className="rounded-lg border border-state-danger/30 bg-state-danger/10 px-3 py-2 text-sm text-state-danger">
         Last analysis failed: {status.error ?? status.message}
       </p>
     );
   }
   if (status.phase === 'complete') return null;
   return (
-    <div role="status" aria-live="polite" className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+    <div role="status" aria-live="polite" className="rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
       <div className="flex items-center gap-2">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         <span>
@@ -116,7 +116,7 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
         aria-valuemax={100}
         aria-valuenow={status.progress}
       >
-        <div className="h-full bg-blue-400" style={{ width: `${status.progress}%` }} />
+        <div className="h-full bg-state-info" style={{ width: `${status.progress}%` }} />
       </div>
     </div>
   );
