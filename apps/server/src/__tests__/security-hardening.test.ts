@@ -16,12 +16,12 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { findOrCreateSSOUser, updateUser } from '../middleware/users.js';
 import { store } from '../store.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
-const admin = { authorization: `Bearer ${createToken('hard-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'hard-admin')).token}` };
 
 beforeAll(async () => {
   app = await createServer({ logger: false, rateLimitMax: 0 });

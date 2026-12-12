@@ -23,7 +23,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
 import { createServer as createApiServer } from '@recurrsive/server';
-import { createToken } from '@recurrsive/server/dist/middleware/auth.js';
+import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
 import { createUser } from '@recurrsive/server/dist/middleware/users.js';
 import { createServer as createMcpServer } from '../server.js';
 import { WEBHOOK_EVENTS } from '../server-types.js';
@@ -38,6 +38,7 @@ let app: ApiServer;
 let apiUrl: string;
 let apiKey: string;
 let adminAuth: Record<string, string>;
+let viewerToken: string;
 let client: Client;
 let dir: string;
 let receiver: HttpServer;
@@ -156,7 +157,10 @@ beforeAll(async () => {
   apiUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   // An API key acts for a real, active user (a key whose owner is gone stops working)
   const owner = await createUser({ username: 'mcp-e2e-admin', email: 'mcp-e2e-admin@example.com', password: 'A-long-enough-passw0rd!', role: 'admin' });
-  adminAuth = { authorization: `Bearer ${createToken(owner.id, 'admin', undefined, 'mcp-e2e-admin')}` };
+  adminAuth = { authorization: `Bearer ${(await issueSessionToken({ id: owner.id, role: 'admin', username: owner.username }, undefined, 'password')).token}` };
+  // A viewer, signed in as a person is: a token acts only through a live session of an account
+  const viewerAccount = await createUser({ username: 'mcp-e2e-viewer', email: 'mcp-e2e-viewer@example.com', password: 'A-long-enough-passw0rd!', role: 'viewer' });
+  viewerToken = (await issueSessionToken({ id: viewerAccount.id, role: 'viewer', username: viewerAccount.username }, undefined, 'password')).token;
 
   const created = await api('POST', '/api/v1/api-keys', { name: 'MCP end-to-end test' });
   apiKey = created.data.key;
@@ -258,13 +262,13 @@ describe('configuration and credential errors', () => {
   });
 
   it('an API key wins over a session token, and a trailing slash in the URL is ignored', async () => {
-    const viewer = createToken('mcp-e2e-viewer', 'viewer');
+    const viewer = viewerToken;
     const result = await withEnv({ RECURRSIVE_API_TOKEN: viewer, RECURRSIVE_API_URL: `${apiUrl}/` }, () => callTool('get_audit_events', { limit: 1 }));
     expect(result.isError, result.text).toBe(false);
   });
 
   it('a session token is sent as a bearer token; a role too low gets HTTP 403 with the server\'s reason', async () => {
-    const viewer = createToken('mcp-e2e-viewer', 'viewer');
+    const viewer = viewerToken;
     await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewer }, async () => {
       expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
       const { text, isError } = await callTool('get_audit_events');

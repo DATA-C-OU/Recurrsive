@@ -15,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 // the rules of an analysis that asks for nothing beyond the repository
@@ -24,7 +24,7 @@ const SECURITY_RULES = ANALYZER_DEFINITIONS.find((a) => a.id === 'security')!.ru
 
 let app: FastifyInstance;
 let dir = '';
-const auth = { authorization: `Bearer ${createToken('coverage-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'coverage-admin')).token}` };
 
 async function analyze(payload: Record<string, unknown>): Promise<void> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir, ...payload } });

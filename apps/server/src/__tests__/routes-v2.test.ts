@@ -114,7 +114,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 }));
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 // ---------------------------------------------------------------------------
 // Test setup
@@ -123,7 +123,7 @@ import { createToken } from '../middleware/auth.js';
 let app: FastifyInstance;
 
 // Shared auth token for tests — routes now require auth middleware
-const adminToken = createToken('test-admin', 'admin');
+const adminToken = (await signIn('admin', 'test-admin')).token;
 const authHeaders = { authorization: `Bearer ${adminToken}` };
 
 beforeAll(async () => {

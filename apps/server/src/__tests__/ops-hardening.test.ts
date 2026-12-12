@@ -22,18 +22,18 @@ const cloneDir = vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { cloneRepository } from '../state.js';
 import { analysedPathOf } from '../project-records.js';
 import { recoverAfterRestart, INTERRUPTED } from '../boot-recovery.js';
 import { MAX_SCHEDULES } from '../routes/scheduling.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let git: GitServer;
-const admin = { authorization: `Bearer ${createToken('ops-admin', 'admin')}` };
-const analyst = { authorization: `Bearer ${createToken('ops-analyst', 'analyst')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'ops-admin')).token}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'ops-analyst')).token}` };
 const exists = (p: string) => access(p).then(() => true, () => false);
 
 beforeAll(async () => {

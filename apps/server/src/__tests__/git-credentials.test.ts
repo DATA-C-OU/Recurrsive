@@ -12,15 +12,15 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 const TOKEN = 'ghp_test_token_0123456789';
 let gitServer: GitServer;
 let host = '';
 let app: FastifyInstance;
-const auth = { authorization: `Bearer ${createToken('git-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'git-admin')).token}` };
 
 async function analyze(gitUrl: string): Promise<{ status: number; message?: string }> {
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { gitUrl } });
@@ -98,7 +98,7 @@ describe('private repositories', () => {
   it('validates hosts and tokens, and only admins may manage them', async () => {
     expect((await app.inject({ method: 'PUT', url: '/api/v1/git-credentials/not%20a%20host', headers: auth, payload: { token: TOKEN } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/v1/git-credentials/github.com', headers: auth, payload: { token: 'short' } })).statusCode).toBe(400);
-    const viewer = { authorization: `Bearer ${createToken('git-viewer', 'viewer')}` };
+    const viewer = { authorization: `Bearer ${(await signIn('viewer', 'git-viewer')).token}` };
     expect((await app.inject({ method: 'GET', url: '/api/v1/git-credentials', headers: viewer })).statusCode).toBe(403);
   });
 });

@@ -25,13 +25,13 @@ vi.mock('../security/outbound.js', async (importOriginal) => ({
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { dropRetiredScheduleFields, runDueSchedules } from '../routes/scheduling.js';
 import { store } from '../store.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let dir = '';
-const auth = { authorization: `Bearer ${createToken('sched-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'sched-admin')).token}` };
 
 async function analyze(): Promise<void> {
   expect((await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir } })).statusCode).toBe(202);

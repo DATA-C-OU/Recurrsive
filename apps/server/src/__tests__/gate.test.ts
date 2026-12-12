@@ -18,16 +18,16 @@ import type { GateVerdict, Opportunity } from '@recurrsive/core';
 import { DEFAULT_GATE_RULES } from '@recurrsive/core';
 import { evaluateGate, fullCoverage } from '@recurrsive/engine';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 let app: FastifyInstance;
 let dir = '';
 let projectId = '';
-const admin = { authorization: `Bearer ${createToken('gate-admin', 'admin')}` };
-const viewer = { authorization: `Bearer ${createToken('gate-viewer', 'viewer')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'gate-admin')).token}` };
+const viewer = { authorization: `Bearer ${(await signIn('viewer', 'gate-viewer')).token}` };
 
 type Gate = GateVerdict & { summary: string; rules_summary: string; analyzed_at: string };
 

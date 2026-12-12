@@ -12,13 +12,13 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 let app: FastifyInstance;
 let dir = '';
-const auth = { authorization: `Bearer ${createToken('reports-admin', 'admin')}` };
+const auth = { authorization: `Bearer ${(await signIn('admin', 'reports-admin')).token}` };
 
 async function get(url: string) {
   return app.inject({ method: 'GET', url, headers: auth });

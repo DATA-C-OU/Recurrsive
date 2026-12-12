@@ -52,9 +52,9 @@ import {
 } from '../middleware/audit.js';
 import type { AuditEvent, AuditAction } from '../middleware/audit.js';
 import { registerAuditRoutes } from '../routes/audit.js';
-import { createToken } from '../middleware/auth.js';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 // ---------------------------------------------------------------------------
 // Unit tests — classifyAction
@@ -657,7 +657,7 @@ describe('Audit routes — /api/v1/audit', () => {
   });
 
   it ('GET /api/v1/audit rejects viewer role', async () => {
-    const token = createToken('user-viewer', 'viewer');
+    const token = (await signIn('viewer', 'user-viewer')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit',
@@ -671,7 +671,7 @@ describe('Audit routes — /api/v1/audit', () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
     await app.inject({ method: 'POST', url: '/api/v1/analyze' });
 
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit',
@@ -689,7 +689,7 @@ describe('Audit routes — /api/v1/audit', () => {
   it ('GET /api/v1/audit returns events for admin', async () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
 
-    const token = createToken('user-admin', 'admin');
+    const token = (await signIn('admin', 'user-admin')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit',
@@ -705,7 +705,7 @@ describe('Audit routes — /api/v1/audit', () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
     await app.inject({ method: 'POST', url: '/api/v1/analyze' });
 
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit?action=read',
@@ -721,7 +721,7 @@ describe('Audit routes — /api/v1/audit', () => {
   });
 
   it ('GET /api/v1/audit rejects invalid action filter', async () => {
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit?action=invalid',
@@ -740,7 +740,7 @@ describe('Audit routes — /api/v1/audit', () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
 
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit?limit=2',
@@ -757,7 +757,7 @@ describe('Audit routes — /api/v1/audit', () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
     await app.inject({ method: 'POST', url: '/api/v1/analyze' });
 
-    const token = createToken('user-admin', 'admin');
+    const token = (await signIn('admin', 'user-admin')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit/stats',
@@ -777,7 +777,7 @@ describe('Audit routes — /api/v1/audit', () => {
   it ('GET /api/v1/audit includes pagination metadata', async () => {
     await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
 
-    const token = createToken('user-analyst', 'analyst');
+    const token = (await signIn('analyst', 'user-analyst')).token;
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/audit?limit=50&offset=0',

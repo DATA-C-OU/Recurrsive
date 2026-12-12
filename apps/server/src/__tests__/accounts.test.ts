@@ -10,17 +10,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
-import { AccountConflictError, createUser, findOrCreateSSOUser, findUserByEmail, findUserById, listUsers } from '../middleware/users.js';
+import { AccountConflictError, createUser, deleteUser, findOrCreateSSOUser, findUserByEmail, findUserById, findUserByUsername, listUsers, updateUser } from '../middleware/users.js';
 import { clearLoginThrottle } from '../middleware/login-throttle.js';
 import { activeSession, startSession } from '../middleware/sessions.js';
+import { issueSessionToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import type { SSOConfig } from '../sso/saml.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 const PASSWORD = 'A-long-enough-passw0rd!';
-/** An operator's token that is no account in the store: it can act on every account. */
-const operator = { authorization: `Bearer ${createToken('accounts-operator', 'admin')}` };
+/** The admin who administers the accounts in these tests, signed in (signed in again when a change ends its sessions). */
+let operator = (await signIn('admin', 'accounts-operator')).headers;
 const as = (token: string) => ({ authorization: `Bearer ${token}` });
 
 async function login(username: string, password = PASSWORD) {
@@ -100,22 +101,28 @@ describe('one email, one account', () => {
 
 describe('somebody can always administer the server', () => {
   it('refuses to demote, disable or delete the only active admin', async () => {
+    // The rule is the accounts', for every caller (the API, an SSO sign-in that maps roles): with the operator
+    // disabled, root is the only active admin
     const root = await createUser({ username: 'root', email: 'root@example.com', password: PASSWORD, role: 'admin' });
-    expect((await listUsers()).filter((u) => u.role === 'admin' && u.status === 'active')).toHaveLength(1);
+    const operatorId = (await findUserByUsername('accounts-operator'))!.id;
+    await updateUser(operatorId, { status: 'disabled' });
+    expect((await listUsers()).filter((u) => u.role === 'admin' && u.status === 'active').map((u) => u.username)).toEqual(['root']);
 
-    for (const res of [await put(root.id, { role: 'analyst' }), await put(root.id, { status: 'disabled' }), await del(root.id)]) {
-      expect(res.statusCode, res.body).toBe(409);
-      expect(res.json()).toMatchObject({ code: 'LAST_ADMIN' });
-      expect(res.json().message).toContain('root is the only active admin');
+    for (const attempt of [() => updateUser(root.id, { role: 'analyst' }), () => updateUser(root.id, { status: 'disabled' }), () => deleteUser(root.id)]) {
+      await expect(attempt()).rejects.toMatchObject({ code: 'LAST_ADMIN', message: expect.stringContaining('root is the only active admin') });
     }
     expect(await findUserById(root.id)).toMatchObject({ role: 'admin', status: 'active' });
+    // Signed in, root reaches the rule about its own account first
+    const mine = as(await tokenOf('root'));
+    expect((await put(root.id, { role: 'analyst' }, mine)).json()).toMatchObject({ code: 'OWN_ACCOUNT' });
 
-    // With a second admin, the first can step down
+    // With a second admin, the first can step down, and then the second is the only one
     const second = await createUser({ username: 'root2', email: 'root2@example.com', password: PASSWORD, role: 'admin' });
-    expect((await put(root.id, { role: 'analyst' })).statusCode).toBe(200);
-    // ...and now the second is the only one
-    expect((await put(second.id, { status: 'disabled' })).json()).toMatchObject({ code: 'LAST_ADMIN' });
-    expect((await put(root.id, { role: 'admin' })).statusCode).toBe(200);
+    expect((await put(root.id, { role: 'analyst' }, as(await tokenOf('root2')))).statusCode).toBe(200);
+    await expect(updateUser(second.id, { status: 'disabled' })).rejects.toMatchObject({ code: 'LAST_ADMIN' });
+    await updateUser(root.id, { role: 'admin' });
+    await updateUser(operatorId, { status: 'active' });
+    operator = (await signIn('admin', 'accounts-operator')).headers;
   });
 
   it('refuses an admin lowering, disabling or deleting their own account; another admin can', async () => {
@@ -203,22 +210,24 @@ describe('accounts that sign in through SSO', () => {
     } satisfies SSOConfig;
     await store.set('sso_configs', 'okta', config);
 
-    // Make the SSO account the only active admin
+    // An admin who signs in through Okta administers the server, and makes every password admin an analyst
     const sam = (await findUserByEmail('sam@example.com'))!;
     await findOrCreateSSOUser('okta', 'sam@example.com', 'Sam', 'L', 'admin', true);
+    const asSam = as((await issueSessionToken({ id: sam.id, role: 'admin', username: sam.username }, undefined, 'sso', 'okta')).token);
     const passwordAdmins = (await listUsers()).filter((u) => u.role === 'admin' && u.status === 'active' && u.authMethod === 'local');
-    for (const u of passwordAdmins) expect((await put(u.id, { role: 'analyst' })).statusCode).toBe(200);
+    for (const u of passwordAdmins) expect((await put(u.id, { role: 'analyst' }, asSam)).statusCode).toBe(200);
 
-    const refused = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: operator });
+    // Deleting the provider would leave nobody who can administer the server
+    const refused = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: asSam });
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'LAST_ADMIN' });
     expect(await store.has('sso_configs', 'okta')).toBe(true);
 
-    // With an admin who signs in with a password, it goes, and its sessions end
-    expect((await put(passwordAdmins[0]!.id, { role: 'admin' })).statusCode).toBe(200);
+    // With an admin who signs in with a password, it goes, and the provider's sessions end
+    expect((await put(passwordAdmins[0]!.id, { role: 'admin' }, asSam)).statusCode).toBe(200);
     const session = await startSession({ id: sam.id, role: 'admin', username: sam.username }, undefined, 'sso', 'okta');
     expect(await activeSession(session.id)).not.toBeNull();
-    const gone = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: operator });
+    const gone = await app.inject({ method: 'DELETE', url: '/api/v1/sso/providers/okta', headers: asSam });
     expect(gone.statusCode, gone.body).toBe(204);
     expect(await activeSession(session.id)).toBeNull();
   });

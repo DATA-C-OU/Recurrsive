@@ -51,7 +51,8 @@ the typed name resolves to, so its username and its email share one count;
 `PUT /api/v1/auth/change-password` counts wrong current passwords on the same
 counters. Only an active account acts: a `disabled` or `pending` one cannot
 sign in, and its sessions, refreshes, API keys and event stream stop working.
-A session token acts with the account's role as it is now, and
+A session token acts only while its session is active (sign-out, a password
+or role change and disabling the account end it), with the account's role as it is now, and
 `POST /api/v1/auth/refresh` signs that role, never the old token's. An
 unexpected failure answers `500` with a generic `message` naming what failed
 and the `requestId` to quote; the detail is in the server log. Accounts (admin):

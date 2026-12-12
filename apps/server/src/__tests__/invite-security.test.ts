@@ -8,13 +8,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { redactRequestUrl } from '../middleware/audit.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
-const admin = { authorization: `Bearer ${createToken('inv-admin', 'admin')}` };
-const viewer = { authorization: `Bearer ${createToken('inv-viewer', 'viewer')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'inv-admin')).token}` };
+const viewer = { authorization: `Bearer ${(await signIn('viewer', 'inv-viewer')).token}` };
 
 beforeAll(async () => {
   app = await createServer({ logger: false, rateLimitMax: 0 });

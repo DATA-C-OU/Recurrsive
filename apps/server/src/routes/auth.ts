@@ -157,7 +157,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(401).send({ error: 'Unauthorized', message: 'This account can no longer sign in' });
     }
     const role: Role = account.role;
-    const token = createToken(account.id, role, undefined, account.username, { sid: session.id, notAfterMs: Date.parse(session.expiresAt) });
+    const token = createToken(account.id, role, account.username, session);
 
     return reply.status(200).send({
       data: {

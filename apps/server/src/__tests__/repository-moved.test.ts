@@ -15,14 +15,14 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 let app: FastifyInstance;
 let root = '';
-const admin = { authorization: `Bearer ${createToken('moved-admin', 'admin')}` };
-const analyst = { authorization: `Bearer ${createToken('moved-analyst', 'analyst')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'moved-admin')).token}` };
+const analyst = { authorization: `Bearer ${(await signIn('analyst', 'moved-analyst')).token}` };
 
 const git = (directory: string, ...args: string[]): string => execFileSync('git', ['-C', directory, '-c', 'commit.gpgsign=false', ...args], {
   env: { ...process.env, GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.com', GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.com' },

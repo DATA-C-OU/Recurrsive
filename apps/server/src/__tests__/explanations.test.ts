@@ -18,9 +18,9 @@ vi.hoisted(() => {
 
 import type { FindingReading } from '@recurrsive/core';
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
+import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -33,7 +33,7 @@ const briefCalls: ModelRequest[] = [];
 /** Debate requests: a challenge for each opportunity whose verdicts were debated in a round. */
 let debateCalls: ModelRequest[] = [];
 let modelStatus = 200;
-const admin = { authorization: `Bearer ${createToken('reason-admin', 'admin')}` };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'reason-admin')).token}` };
 
 /**
  * An explanation that reads each location whose code it was shown, as the

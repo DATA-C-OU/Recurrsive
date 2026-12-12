@@ -128,7 +128,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 }));
 
 import { createServer } from '../index.js';
-import { createToken } from '../middleware/auth.js';
+import { signIn } from './helpers/sign-in.js';
 
 // ---------------------------------------------------------------------------
 // Test setup
@@ -137,7 +137,7 @@ import { createToken } from '../middleware/auth.js';
 let app: FastifyInstance;
 
 // Shared auth token for tests — routes now require auth middleware
-const adminToken = createToken('test-admin', 'admin');
+const adminToken = (await signIn('admin', 'test-admin')).token;
 const authHeaders = { authorization: `Bearer ${adminToken}` };
 
 beforeAll (async () => {
@@ -464,8 +464,7 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
   });
 
   it('27. GET /api/v1/audit returns auto-captured events with auth', async () => {
-    const { createToken } = await import('../middleware/auth.js');
-    const token = createToken('integ-admin', 'admin');
+    const token = (await signIn('admin', 'integ-admin')).token;
 
     const res = await app.inject({
       method: 'GET',
@@ -480,8 +479,7 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
   });
 
   it('28. GET /api/v1/audit/stats returns aggregated statistics', async () => {
-    const { createToken } = await import('../middleware/auth.js');
-    const token = createToken('integ-admin', 'admin');
+    const token = (await signIn('admin', 'integ-admin')).token;
 
     const res = await app.inject({
       method: 'GET',
