@@ -16,7 +16,7 @@ import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState, ErrorState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
-import { CoverageNotice, dimensionScoreText } from '@/components/coverage-notice';
+import { CoverageNotice, DimensionScore } from '@/components/coverage-notice';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
 import { SeverityBadge } from '@/components/category-badge';
@@ -285,7 +285,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
                   {Object.entries(h.dimensions).map(([dim, score]) => (
                     <div key={dim} className="flex justify-between gap-2">
                       <dt className="text-text-secondary">{humanize(dim)}</dt>
-                      <dd className={score === null ? "text-text-secondary" : "font-medium tabular-nums text-text-primary"}>{dimensionScoreText(score)}</dd>
+                      <dd><DimensionScore dimension={dim} score={score} /></dd>
                     </div>
                   ))}
                 </dl>

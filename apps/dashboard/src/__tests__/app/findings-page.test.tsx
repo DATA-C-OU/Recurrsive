@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import FindingsPage from '../../app/projects/[project]/findings/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import type { Finding } from '../../lib/api';
@@ -75,4 +75,18 @@ describe('Findings page', () => {
     expect(screen.getByLabelText('Severity')).toHaveValue('high');
     expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => u.startsWith('/api/v1/findings?') && u.includes('severity=high'))).toBe(true);
   });
+
+  it('shows the findings a health dimension counts when a score links here, and lets the dimension go', async () => {
+    serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
+    renderProjectPage(<FindingsPage />, '/findings?dimension=security');
+    await screen.findByRole('list', { name: 'Findings' });
+    const asked = () => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/findings?'));
+    expect(asked().some((u) => u.includes('dimension=security'))).toBe(true);
+    expect(screen.getByText(/Scored in the/)).toHaveTextContent('Scored in the Security health dimension');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show every dimension' }));
+    expect(screen.queryByText(/Scored in the/)).not.toBeInTheDocument();
+    await waitFor(() => expect(asked().at(-1)).not.toContain('dimension='));
+  });
 });
+

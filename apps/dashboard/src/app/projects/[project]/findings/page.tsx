@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Page, Stat } from "@/components/page";
+import { Page, Stat, buttonClass } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
@@ -21,11 +21,13 @@ export default function FindingsPage() {
   // The filters are in the address: a count elsewhere links to them, and Back returns to them
   const [severity, setSeverity] = useQueryState("severity");
   const [category, setCategory] = useQueryState("category");
+  // A health dimension's score links here: the findings in the categories it scores
+  const [dimension, setDimension] = useQueryState("dimension");
   const [offset, setOffset] = useState(0);
   const summary = useLiveApi(() => getFindingsSummary(), []);
   const findings = useLiveApi(
-    () => getFindings({ severity: severity || undefined, category: category || undefined, limit: PAGE_SIZE, offset }),
-    [severity, category, offset],
+    () => getFindings({ severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, limit: PAGE_SIZE, offset }),
+    [severity, category, dimension, offset],
   );
   const categories = Object.keys(summary.data?.by_category ?? {}).sort();
   const opportunityOf = useOpportunityByRule();
@@ -83,6 +85,23 @@ export default function FindingsPage() {
             ))}
           </select>
         </label>
+        {dimension && (
+          <p className="flex items-center gap-2 text-sm text-text-secondary">
+            <span>
+              Scored in the <span className="font-medium text-text-primary">{humanize(dimension)}</span> health dimension
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setDimension("");
+                setOffset(0);
+              }}
+              className={buttonClass("secondary", "sm")}
+            >
+              Show every dimension
+            </button>
+          </p>
+        )}
         {findings.loading && findings.data && <span className="text-xs text-text-secondary">Updating…</span>}
       </div>
 
@@ -90,7 +109,7 @@ export default function FindingsPage() {
         state={findings}
         loadingLabel="Loading findings…"
         isEmpty={(p) => p.data.length === 0}
-        empty={<EmptyState title="No findings" description={severity || category ? "No findings match these filters." : "The latest analysis reported no findings."} />}
+        empty={<EmptyState title="No findings" description={severity || category || dimension ? "No findings match these filters." : "The latest analysis reported no findings."} />}
       >
         {(page) => (
           <div className="space-y-3">

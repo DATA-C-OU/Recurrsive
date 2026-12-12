@@ -5,7 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CoverageNotice, dimensionScoreText } from '../../components/coverage-notice';
+import { CoverageNotice, DimensionScore } from '../../components/coverage-notice';
+import { goTo } from '../navigation';
 import type { Coverage } from '@/lib/api';
 
 const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: 'All 40 rules ran.' };
@@ -83,10 +84,20 @@ describe('CoverageNotice', () => {
   });
 });
 
-describe('dimensionScoreText', () => {
-  it('shows a number, or that the dimension was not measured (never 100 for nothing run)', () => {
-    expect(dimensionScoreText(87)).toBe('87');
-    expect(dimensionScoreText(0)).toBe('0');
-    expect(dimensionScoreText(null)).toBe('Not measured');
+describe('DimensionScore', () => {
+  it('leads a score below 100 to the findings it counts; 100 and not measured are text (never 100 for nothing run)', () => {
+    goTo('/projects/werhythm-production');
+    const { rerender } = render(<DimensionScore dimension="developer_experience" score={74} />);
+    const link = screen.getByRole('link', { name: 'Developer experience 74: its findings' });
+    expect(link).toHaveAttribute('href', '/projects/werhythm-production/findings?dimension=developer_experience');
+    expect(link).toHaveTextContent('74');
+
+    rerender(<DimensionScore dimension="security" score={100} />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText('100')).toBeInTheDocument();
+
+    rerender(<DimensionScore dimension="security" score={null} />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText('Not measured')).toBeInTheDocument();
   });
 });

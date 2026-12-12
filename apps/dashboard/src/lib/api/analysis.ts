@@ -248,6 +248,8 @@ export function triggerAnalysis(target: { path: string } | { gitUrl: string; bra
 export interface FindingsQuery {
   severity?: string;
   category?: string;
+  /** A health dimension: the findings in the categories it scores. */
+  dimension?: string;
   analyzer?: string;
   limit?: number;
   offset?: number;

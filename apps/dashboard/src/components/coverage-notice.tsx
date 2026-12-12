@@ -11,8 +11,10 @@
  * purpose.
  */
 
+import Link from 'next/link';
 import type { Coverage } from '@/lib/api';
-import { plural } from '@/lib/format';
+import { humanize, plural } from '@/lib/format';
+import { useProjectHref } from '@/lib/projects-context';
 
 const NOTE = 'rounded-lg border px-3 py-2 text-sm';
 const AMBER = `${NOTE} border-amber-500/30 bg-amber-500/10 text-amber-100`;
@@ -92,6 +94,26 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
 }
 
 /** A dimension's score as shown: the number, or that it was not measured. */
-export function dimensionScoreText(score: number | null): string {
+function dimensionScoreText(score: number | null): string {
   return score === null ? 'Not measured' : String(score);
+}
+
+/**
+ * A dimension's score, leading to the findings it is computed from when it
+ * counts any (a score below 100). Not measured, or nothing found: its text.
+ */
+export function DimensionScore({ dimension, score }: { dimension: string; score: number | null }) {
+  const href = useProjectHref();
+  const text = dimensionScoreText(score);
+  if (score === null) return <span className="text-text-secondary">{text}</span>;
+  if (score >= 100) return <span className="font-medium tabular-nums text-text-primary">{text}</span>;
+  return (
+    <Link
+      href={href(`/findings?dimension=${encodeURIComponent(dimension)}`)}
+      className="font-medium tabular-nums text-text-primary underline decoration-white/30 underline-offset-2 hover:decoration-current"
+      aria-label={`${humanize(dimension)} ${text}: its findings`}
+    >
+      {text}
+    </Link>
+  );
 }

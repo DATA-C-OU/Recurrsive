@@ -19,6 +19,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Finding, Relationship } from '@recurrsive/core';
 import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
+import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
@@ -98,13 +99,14 @@ export function registerInspectTools(server: McpServer): void {
     'list_findings',
     'List analysis findings from the most recent analysis run. ' +
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
-    'deterministically, into one opportunity. Supports severity and category filters.',
+    'deterministically, into one opportunity. Supports severity, category and health-dimension filters.',
     {
       severity: SeveritySchema.optional().describe('Only findings of this severity'),
       category: OpportunityCategorySchema.optional().describe('Only findings of this category'),
+      dimension: z.enum(HEALTH_DIMENSIONS).optional().describe('Only the findings a health dimension\'s score is computed from (those in the categories it covers)'),
       limit: z.number().int().min(1).optional().describe('Maximum number of findings to return (default: 20)'),
     },
-    async ({ severity, category, limit }) => {
+    async ({ severity, category, dimension, limit }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
@@ -121,6 +123,7 @@ export function registerInspectTools(server: McpServer): void {
         // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
         if (severity !== undefined) findings = findings.filter((f) => f.severity === severity);
         if (category !== undefined) findings = findings.filter((f) => f.category === category);
+        if (dimension !== undefined) findings = findings.filter((f) => CATEGORY_DIMENSION[f.category] === dimension);
 
         const maxResults = limit ?? 20;
         const limited = findings.slice(0, maxResults);

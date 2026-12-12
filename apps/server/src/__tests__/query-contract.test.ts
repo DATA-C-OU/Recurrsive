@@ -104,6 +104,7 @@ describe('a list', () => {
 
   it('refuses a value outside the vocabulary with the vocabulary, instead of answering "none"', async () => {
     expect(await refusal('/api/v1/findings?severity=hihg')).toBe('Query parameter "severity" must be one of: critical, high, medium, low, info.');
+    expect(await refusal('/api/v1/findings?dimension=speed')).toMatch(/^Query parameter "dimension" must be one of: [a-z_]+(, [a-z_]+)+\.$/);
     expect(await refusal('/api/v1/opportunities?status=done')).toBe(
       'Query parameter "status" must be one of: proposed, accepted, rejected, in_progress, implemented, validated, archived, open, closed.',
     );

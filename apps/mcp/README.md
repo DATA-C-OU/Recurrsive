@@ -90,7 +90,7 @@ Local (run `analyze_project` first):
 | `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
-| `list_findings` | Findings, filtered by severity or category |
+| `list_findings` | Findings, filtered by severity, category or health dimension |
 | `query_graph` | Knowledge-graph entities by type or name |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first |
 | `get_entity` | One entity with its relationships |
