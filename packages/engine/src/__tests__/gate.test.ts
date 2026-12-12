@@ -236,6 +236,6 @@ describe('the gate over rules that ran on part of what they read', () => {
     });
     const verdict = evaluateGate({ opportunities: [], coverage });
     expect(verdict.verdict).toBe('pass');
-    expect(verdict.notes).toEqual(['The gate assessed architecture.hotspot, but the git history read is shorter than its window: an opportunity they did not find was not checked; see analysis coverage.']);
+    expect(verdict.notes).toEqual(['The gate assessed architecture.hotspot, but the git history read is shorter than its window: an opportunity it did not find was not checked; see analysis coverage.']);
   });
 });

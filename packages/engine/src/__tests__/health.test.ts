@@ -130,7 +130,15 @@ describe('analysis coverage', () => {
     // every rule ran, and that is not all there is to say
     expect(partial.complete).toBe(true);
     expect(isConclusive(partial)).toBe(false);
-    expect(describeCoverage(partial)).toBe(`All ${allRules.length} rules ran; architecture.change-coupling, architecture.hotspot ran, but the git history read is shorter than its window, so what they did not find was not checked.`);
+    expect(describeCoverage(partial)).toBe(`All ${allRules.length} rules ran; the git history read is shorter than its window: architecture.change-coupling, architecture.hotspot ran, but what they did not find was not checked.`);
+    // the same thing missing, stopping one rule and shortening others: said once
+    const both = coverageOf({
+      analyzers: { run: allIds, failed: [] },
+      rulesRun: allRules.filter((id) => id !== 'architecture.knowledge-concentration'),
+      evidenceSkipped: [{ ruleId: 'architecture.knowledge-concentration', needId: 'git.history.complete-window', state: 'unavailable', reason: 'the git history read is shorter than its window' }],
+      evidencePartial: [{ ruleId: 'architecture.hotspot', needId: 'git.history', reason: 'the git history read is shorter than its window' }],
+    });
+    expect(describeCoverage(both)).toBe(`${allRules.length - 1} of ${allRules.length} rules ran; the git history read is shorter than its window: architecture.knowledge-concentration did not run, and architecture.hotspot ran but what it did not find was not checked.`);
     expect(coverageReport(partial).evidence_partial.map((p) => p.rule_id)).toEqual(['architecture.change-coupling', 'architecture.hotspot']);
     expect(coverageReport(partial).conclusive).toBe(false);
   });

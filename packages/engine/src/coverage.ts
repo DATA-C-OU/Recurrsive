@@ -148,6 +148,9 @@ export function storedCoverage(coverage: AnalysisCoverage | undefined | null): A
 const list = (items: readonly string[]): string => items.join(', ');
 
 /** The rules that lacked evidence, by what was missing: each reason once, with the rules it stopped. */
+/** The pronoun for a list of rules. */
+export const they = (rules: readonly string[]): string => (rules.length === 1 ? 'it' : 'they');
+
 export function evidenceGaps(coverage: Pick<AnalysisCoverage, 'evidenceSkipped'>): Array<[reason: string, rules: string[]]> {
   return byReason(coverage.evidenceSkipped ?? []);
 }
@@ -180,10 +183,15 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
   if (coverage.disabledRules.length > 0) parts.push(`turned off: ${list(coverage.disabledRules)}`);
-  // one part for each thing that was missing, with the rules that read it: said once, not once per rule
-  for (const [reason, rules] of evidenceGaps(coverage)) parts.push(`${reason}: ${list(rules)}`);
+  // one part for each thing that was missing, with the rules it stopped and those that ran on less of it: said once, not once per rule
+  const ranOnPart = new Map(partial);
+  for (const [reason, rules] of evidenceGaps(coverage)) {
+    const ran = ranOnPart.get(reason);
+    ranOnPart.delete(reason);
+    parts.push(ran ? `${reason}: ${list(rules)} did not run, and ${list(ran)} ran but what ${they(ran)} did not find was not checked` : `${reason}: ${list(rules)}`);
+  }
   // ran, on less than they read: what they found is there, what they did not find was not checked
-  for (const [reason, rules] of partial) parts.push(`${list(rules)} ran, but ${reason}, so what they did not find was not checked`);
+  for (const [reason, rules] of ranOnPart) parts.push(`${reason}: ${list(rules)} ran, but what ${they(rules)} did not find was not checked`);
   return `${parts.join('; ')}.${asked}`;
 }
 
