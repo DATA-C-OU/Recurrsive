@@ -117,7 +117,6 @@ describe('every count a person reads', () => {
     { file: 'apps/server/src/routes/scheduling.ts', text: 'every ${MIN_INTERVAL_MINUTES} minutes', why: 'a constant, 15' },
     { file: 'apps/server/src/routes/scheduling.ts', text: 'This server has ${MAX_SCHEDULES} schedules', why: 'a constant, 50' },
     { file: 'apps/dashboard/src/app/batch/page.tsx', text: 'up to ${MAX_PROJECTS} projects', why: 'a constant, 10' },
-    { file: 'apps/dashboard/src/components/coverage-notice.tsx', text: "=== 1 ? 'an analyzer' : `${coverage.failed.length} analyzers`", why: 'the plural branch of a test for one' },
     { file: 'packages/engine/src/coverage.ts', text: 'of ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
     { file: 'packages/engine/src/coverage.ts', text: 'All ${coverage.rules.total} rules', why: 'every rule the product has, 41' },
     { file: 'packages/analyzers/src/rules/code-health.ts', text: 'has ${f.lines.toLocaleString', why: 'reported only for files over the size threshold' },

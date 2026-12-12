@@ -41,7 +41,7 @@ function FailedNotice({ coverage }: { coverage: Coverage }) {
   const single = one(coverage.failed.length);
   return (
     <div role="alert" className={`${NOTE} border-red-500/30 bg-red-500/10 text-red-100`}>
-      <p className="font-medium">This analysis is incomplete: {single ? 'an analyzer' : `${coverage.failed.length} analyzers`} failed.</p>
+      <p className="font-medium">This analysis is incomplete: {single ? 'an analyzer' : plural(coverage.failed.length, 'analyzer')} failed.</p>
       <ul className="mt-1 list-disc pl-5">
         {coverage.failed.map((f) => (
           <li key={f.id}>
