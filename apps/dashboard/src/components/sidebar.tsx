@@ -155,7 +155,7 @@ export default function Sidebar() {
               href="/"
               onClick={() => setMobileOpen(false)}
               title={collapsed ? "All projects" : undefined}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-white/5 hover:text-text-primary"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-card-hover hover:text-text-primary"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {collapsed ? <span className="sr-only">All projects</span> : "All projects"}
@@ -180,7 +180,7 @@ export default function Sidebar() {
                   <button
                     type="button"
                     onClick={() => toggleSection(section.key)}
-                    className="group flex w-full items-center gap-1.5 rounded-lg px-3 pb-1.5 pt-3 hover:bg-white/5"
+                    className="group flex w-full items-center gap-1.5 rounded-lg px-3 pb-1.5 pt-3 hover:bg-card-hover"
                     aria-expanded={isExpanded}
                     aria-controls={listId}
                   >
@@ -212,7 +212,7 @@ export default function Sidebar() {
                             "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                             active
                               ? "border border-accent-purple/30 bg-accent-purple/10 text-text-primary"
-                              : "text-text-secondary hover:bg-white/5 hover:text-text-primary",
+                              : "text-text-secondary hover:bg-card-hover hover:text-text-primary",
                           )}
                           aria-current={active ? "page" : undefined}
                         >
@@ -244,7 +244,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="hidden w-full items-center justify-center gap-2 rounded-xl bg-white/5 py-2 text-xs text-text-secondary hover:bg-white/10 hover:text-text-primary lg:flex"
+            className="hidden w-full items-center justify-center gap-2 rounded-xl bg-white/5 py-2 text-xs text-text-secondary hover:bg-card-hover hover:text-text-primary lg:flex"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? (
