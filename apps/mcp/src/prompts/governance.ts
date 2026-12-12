@@ -12,6 +12,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
 // Prompt Registration
@@ -66,6 +67,54 @@ export function registerGovernancePrompts(server: McpServer): void {
               ``,
               `## 5. The order to work in`,
               `A short, numbered list: what to do first to make the gate pass.`,
+            ].join('\n'),
+          },
+        },
+      ],
+    }),
+  );
+
+  // ── fix_opportunity ───────────────────────────────────────────────────
+
+  server.prompt(
+    'fix_opportunity',
+    'Work one opportunity of the analyzed project to a verified fix: read it, change the code, and check after every edit ' +
+    'what the change does (check_change) until its findings are fixed and nothing the gate fails on is introduced.',
+    { opportunity_id: z.string().optional().describe('The opportunity to work (default: the highest-ranked open one)') },
+    async ({ opportunity_id }) => ({
+      messages: [
+        {
+          role: 'user' as const,
+          content: {
+            type: 'text' as const,
+            text: [
+              opportunity_id
+                ? `Please fix the opportunity ${opportunity_id} of the analyzed project, and verify the fix before you stop.`
+                : `Please fix the highest-ranked open opportunity of the analyzed project (the first that \`get_opportunities\` lists), and verify the fix before you stop.`,
+              ``,
+              `## 1. Understand it`,
+              `Use \`get_opportunity_detail\`: the problem, each place it is (files and lines), why it matters and the`,
+              `recommended fix. Read the code at those places before you change anything. If you find the finding is wrong`,
+              `here, stop and say why: it is decided as a false positive, with that reason, not suppressed to pass.`,
+              ``,
+              `## 2. Change the code`,
+              `Make the smallest change that removes the problem where it is, in the project's own style. Do not add a`,
+              `\`recurrsive-ignore\` comment to make a finding go away: a suppression is a decision, and the change report`,
+              `counts it as one, never as a fix.`,
+              ``,
+              `## 3. Check what the change does, after every edit`,
+              `Use \`check_change\` with the project's path. Keep editing until:`,
+              `- the opportunity's findings are in \`fixed\` (fewer occurrences count as progress, not as done);`,
+              `- nothing in \`introduced\` fails the gate, and what warns is justified or fixed too;`,
+              `- the verdict is \`pass\`.`,
+              `A finding in \`noLongerAssessed\` was not fixed: its rule can no longer see it. Do not report it as fixed.`,
+              ``,
+              `## 4. Run the project's tests`,
+              `Run the tests the project has. A fix that breaks them is not done.`,
+              ``,
+              `## 5. Report`,
+              `What you changed and why, the \`check_change\` summary as it stands, and the tests you ran. Say that the next`,
+              `analysis verifies the fix: the opportunity is closed as verified only when its rule no longer finds it there.`,
             ].join('\n'),
           },
         },

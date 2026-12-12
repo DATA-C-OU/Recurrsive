@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { SeveritySchema, type Severity } from '@recurrsive/core';
-import { analyzeChange, changeLine, changeMarkdown, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, changeLine, changeMarkdown, headDescription, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -68,7 +68,7 @@ function printList(title: string, list: readonly FindingChange[], mark: (c: Find
 }
 
 function printReport(report: ChangeReport): void {
-  const at = report.head.commit ? `${report.head.commit.slice(0, 10)}${report.head.uncommitted ? ' with uncommitted changes' : ''}` : 'the working tree';
+  const at = headDescription(report.head);
   info(dim(`Judged against ${report.base.ref} (${report.base.commit.slice(0, 10)}), at ${at}.`));
   info(dim(report.rules));
   console.log('');
