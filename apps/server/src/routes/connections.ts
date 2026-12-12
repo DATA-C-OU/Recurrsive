@@ -33,7 +33,8 @@ async function opportunitiesOf(record: ProjectRecord) {
 
 function refused(reply: FastifyReply, err: unknown): FastifyReply {
   if (err instanceof IssueTrackingError) {
-    return reply.status(err.statusCode).send({ error: err.statusCode === 400 ? 'Bad Request' : err.statusCode === 409 ? 'Conflict' : 'Bad Gateway', message: err.message });
+    const error = { 400: 'Bad Request', 409: 'Conflict', 422: 'Unprocessable Entity' }[err.statusCode];
+    return reply.status(err.statusCode).send({ error, message: err.message, code: err.code });
   }
   throw err;
 }

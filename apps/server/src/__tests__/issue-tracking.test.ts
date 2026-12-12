@@ -129,6 +129,7 @@ describe('opportunities tracked as issues', () => {
     // Without a token for its host, tracking cannot start, and says what to do
     const noToken = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: true } });
     expect(noToken.statusCode).toBe(409);
+    expect(noToken.json().code).toBe('NO_TOKEN');
     expect(noToken.json().message).toBe(`No token for ${git.host}: an admin saves one in the dashboard under Integrations, Issue tracking.`);
 
     const saved = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/hosts/${git.host}`, headers: admin, payload: { token: TOKEN, api_url: api.url } });
@@ -137,8 +138,18 @@ describe('opportunities tracked as issues', () => {
     // A token the tracker refuses: tracking does not start, and the reason is the tracker's
     api.refuse.status = 404;
     const refused = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: true } });
-    expect(refused.statusCode).toBe(502);
+    // What the tracker refused is a 422 like a failed clone: a proxy in front of the server answers a 502 with its own page
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toMatchObject({ code: 'TRACKER_REFUSED' });
     expect(refused.json().message).toContain("the token cannot reach org/app's issues (it needs Issues: read and write on that repository)");
+    // A tracker that cannot be reached says so, with where it was asked
+    const closed = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/hosts/${git.host}`, headers: admin, payload: { token: TOKEN, api_url: 'http://127.0.0.1:9' } });
+    expect(closed.statusCode).toBe(200);
+    const unreachable = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: true } });
+    expect(unreachable.statusCode).toBe(422);
+    expect(unreachable.json()).toMatchObject({ code: 'TRACKER_UNREACHABLE' });
+    expect(unreachable.json().message).toMatch(/^127\.0\.0\.1:\d+'s API \(http:\/\/127\.0\.0\.1:9\) could not be reached: /);
+    await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/hosts/${git.host}`, headers: admin, payload: { token: TOKEN, api_url: api.url } });
     api.refuse.status = null;
 
     const listed = await app.inject({ method: 'GET', url: '/api/v1/connections/issues', headers: admin });
@@ -251,7 +262,7 @@ describe('opportunities tracked as issues', () => {
 
     // The tracker cannot be reached: tracking does not start
     api.refuse.status = 500;
-    expect((await track(projectId, true)).statusCode).toBe(502);
+    expect((await track(projectId, true)).statusCode).toBe(422);
     api.refuse.status = null;
     expect(await row()).toMatchObject({ tracked: false, withheld: 1 });
 
