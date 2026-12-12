@@ -51,6 +51,13 @@ export interface RuleHit {
    * whoever reads it sees what the rule counted.
    */
   history?: HitHistory[];
+  /**
+   * How a fix of this hit is verified, when it is not that the code changes
+   * and the next analysis no longer finds it: a hit made from the history
+   * says what in the history has to change, and when that can be. It
+   * becomes the first step of the opportunity's validation plan.
+   */
+  verification?: string;
 }
 
 /** The commits a hit counted for one file, with the sentence that says what they are. */
@@ -369,6 +376,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       effort: rule.effort,
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
       ...(hit.data ? { data: hit.data } : {}),
+      ...(hit.verification ? { verification: hit.verification } : {}),
     },
     created_at: collectedAt,
   };

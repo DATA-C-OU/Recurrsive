@@ -136,9 +136,16 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       .find((q): q is ImpactQuantification => q !== undefined)
       ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? ['No runtime data source measures this effect'] };
 
+    // A finding made from the history says what in the history has to change, which no one analysis after the fix shows
+    const fromHistory = group.flatMap((f) => {
+      const v = (f.metadata as { verification?: unknown } | undefined)?.verification;
+      return typeof v === 'string' ? [v] : [];
+    });
     const validation: ValidationPlan = {
       steps: [
-        { description: `Re-run the analysis; rule ${ruleId} reports 0 occurrences (currently ${occurrences}).`, type: 'automated_test' },
+        ...(fromHistory.length > 0
+          ? fromHistory.slice(0, 10).map((description) => ({ description, type: 'monitoring' as const }))
+          : [{ description: `Re-run the analysis; rule ${ruleId} reports 0 occurrences (currently ${occurrences}).`, type: 'automated_test' as const }]),
         { description: 'Add or update tests that cover the changed code paths.', type: 'automated_test' },
         { description: 'Review the change against the rule rationale.', type: 'review' },
       ],

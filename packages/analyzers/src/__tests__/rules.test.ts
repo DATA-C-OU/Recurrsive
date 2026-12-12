@@ -608,6 +608,7 @@ describe('rules that read git history', () => {
     expect(coupled).toHaveLength(1);
     expect(coupled[0]!.description).toContain('lib/limits.ts and types/models.ts changed together in 17 commits in the year before the analyzed commit, 85% of their changes, and neither imports the other directly.');
     expect(coupled[0]!.metadata?.['problems']).toBe(1);
+    expect(coupled[0]!.metadata?.['verification']).toBe('lib/limits.ts and types/models.ts: the rule reads the commits of the 365 days before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than 50% of their changes in that window change both (85% now), or one imports the other.');
     expect(historical(coupled[0]!)).toMatchObject([{ file: 'lib/limits.ts', total: 17, description: 'lib/limits.ts and types/models.ts: the latest 12 of the 17 commits that changed both in the year before the analyzed commit' }]);
   });
 
@@ -704,6 +705,11 @@ describe('what history says about defects, tests and people', () => {
     expect(fixes).toMatchObject({ file: 'src/router.ts', total: 9, description: 'src/router.ts: the 9 commits the rule read as fixes in the year before the analyzed commit' });
     expect(fixes!.commits).toHaveLength(9);
     expect(fixes!.commits.every((c) => c.fix && c.subject.startsWith('fix: src/router.ts'))).toBe(true);
+    // Fix commits leave only with time: the plan says when, not "re-run the analysis"
+    const leaves = new Date(Date.parse(fixes!.commits[0]!.at) + 365 * 86_400_000).toISOString().slice(0, 10);
+    expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.metadata?.['verification']).toBe(
+      `src/router.ts: the rule counts the fix commits of the 365 days before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once enough of the 9 fix commits counted now have left that window without new ones taking their place, and every one of them has by ${leaves}.`,
+    );
     expect(historical(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!)[0]).toMatchObject({ total: 15, description: 'src/reply.ts: the latest 12 of the 15 commits the rule read as fixes in the year before the analyzed commit' });
   });
 
@@ -767,6 +773,7 @@ describe('what history says about defects, tests and people', () => {
     expect(team.map((f) => [f.locations[0]?.file, f.severity]).sort()).toEqual([['src/billing.ts', 'medium'], ['src/search.ts', 'low']]);
     expect(team.find((f) => f.severity === 'medium')!.description).toContain('src/billing.ts: one author made 95% of its 20 changes in the year before the analyzed commit, and last committed to the repository on 2025-08-01.');
     expect(team.find((f) => f.severity === 'low')!.description).toContain('src/search.ts: one author made 100% of its 22 changes in the year before the analyzed commit.');
+    expect(team.find((f) => f.severity === 'medium')!.metadata?.['verification']).toBe('src/billing.ts: the rule reads the commits of the 365 days before each analysis, so a fix shows as other people\'s changes to it: it stops reporting the file once one author has made less than 90% of its changes in that window (95% now).');
     // One maintainer with drive-by contributors is not a team: concentration is its normal state
     expect((await run(facts({ files, symbols, history: history(1) })))('architecture.knowledge-concentration')).toEqual([]);
     // A history cut short cannot say who made a file's changes

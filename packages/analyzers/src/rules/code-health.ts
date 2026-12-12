@@ -58,13 +58,19 @@ export const reliabilityRules: Rule[] = [
       if (!history) return [];
       const fixed = Object.entries(history.files).filter(([path, f]) => ix.isProduct(path) && f.fixes > 0);
       const threshold = Math.max(HISTORY_DEFAULTS.minRevisions, quantile(fixed.map(([, f]) => f.fixes), 0.9) + 1);
-      return fixed.filter(([, f]) => f.fixes >= threshold).map(([path, f]) => ({
-        key: path,
-        message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
-        locations: [wholeFile(path, ix.files.get(path)?.lines)],
-        data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.reachedByTests(path), window: history.window },
-        history: [commitEvidence(history, path, f.changes.filter((i) => { const c = history.commits[i]; return c !== undefined && repairsItsFiles(c); }), (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
-      }));
+      return fixed.filter(([, f]) => f.fixes >= threshold).map(([path, f]) => {
+        const fixes = f.changes.filter((i) => { const c = history.commits[i]; return c !== undefined && repairsItsFiles(c); });
+        const newest = fixes.map((i) => history.commits[i]!.at).reduce((a, b) => (b > a ? b : a), '');
+        return {
+          key: path,
+          message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
+          locations: [wholeFile(path, ix.files.get(path)?.lines)],
+          data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.reachedByTests(path), window: history.window },
+          history: [commitEvidence(history, path, fixes, (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
+          // Fix commits leave only with time: no change to the code makes the next analysis stop counting them
+          verification: `${path}: the rule counts the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once enough of the ${plural(fixes.length, 'fix commit')} counted now have left that window without new ones taking their place${newest ? `, and every one of them has by ${dayAfter(newest, windowDays(history))}` : ''}.`,
+        };
+      });
     },
   },
 ];
@@ -262,6 +268,16 @@ const AUTHOR_GONE_DAYS = 90;
  * that what was written about it (the model's reading) is not thrown away
  * by a commit elsewhere in the repository.
  */
+/** The span of history a rule reads, in days. */
+function windowDays(history: NonNullable<ProjectFacts['history']>): number {
+  return Math.round((Date.parse(history.window.until) - Date.parse(history.window.since)) / 86_400_000);
+}
+
+/** The day `days` after `iso`. */
+function dayAfter(iso: string, days: number): string {
+  return day(new Date(Date.parse(iso) + days * 86_400_000).toISOString());
+}
+
 function sinceText(history: NonNullable<ProjectFacts['history']>): string {
   if (history.window.truncated) return `since ${day(history.window.first)} (the oldest commit the clone holds)`;
   const days = Math.round((Date.parse(history.window.until) - Date.parse(history.window.since)) / 86_400_000);
@@ -398,6 +414,7 @@ export const architectureRules: Rule[] = [
           problems: 1, // one dependency to make explicit
           data: { files: [c.a, c.b], together: c.together, degree: c.degree },
           history: [commitEvidence(history, c.a, c.shared, (e) => `${c.a} and ${c.b}: ${listedCommits(e)} that changed both ${sinceText(history)}`)],
+          verification: `${c.a} and ${c.b}: the rule reads the commits of the ${plural(windowDays(history), 'day')} before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than ${Math.round(STRONG_COUPLING * 100)}% of their changes in that window change both (${Math.round(c.degree * 100)}% now), or one imports the other.`,
         }));
     },
   },
@@ -428,6 +445,7 @@ export const architectureRules: Rule[] = [
           locations: [wholeFile(path, ix.files.get(path)?.lines)],
           ...(gone ? { severity: 'medium' as const } : {}),
           data: { commits: file.commits, authors: file.authors, main_author_share: file.mainAuthorShare, main_author_last_active: file.mainAuthorLastActive },
+          verification: `${path}: the rule reads the commits of the ${plural(windowDays(history), 'day')} before each analysis, so a fix shows as other people's changes to it: it stops reporting the file once one author has made less than ${Math.round(KNOWLEDGE_SHARE * 100)}% of its changes in that window (${Math.round(file.mainAuthorShare * 100)}% now).`,
         });
       }
       return hits;
