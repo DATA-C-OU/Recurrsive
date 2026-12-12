@@ -34,6 +34,14 @@ describe('OpportunitiesList', () => {
     expect(item).not.toHaveTextContent(/score|ROI/i);
   });
 
+  it('shows decision state independently from severity and rank', () => {
+    render(<OpportunitiesList opportunities={[makeOpportunity({ status: 'implemented', severity: 'critical' })]} />);
+    const item = screen.getByRole('listitem');
+    expect(within(item).getByText('critical')).toBeInTheDocument();
+    expect(within(item).getByText('Marked fixed')).toHaveAttribute('data-status', 'implemented');
+    expect(within(item).queryByText('Fix verified')).not.toBeInTheDocument();
+  });
+
   it('says which of them fail the gate', () => {
     render(<OpportunitiesList opportunities={LIST.slice(0, 2)} blocking={new Set([LIST[1]!.id])} />);
     const [first, second] = screen.getAllByRole('listitem');
