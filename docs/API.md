@@ -163,7 +163,7 @@ runs without it. `conclusive` is false when an analyzer failed or required evide
 unavailable. An analysis stored before coverage was recorded says
 `recorded: false` with `complete`, `conclusive` and `rules` `null`, and is
 scored as it was then. Each point of `/api/v1/health-score/history` and of the
-timeline's trends carries `complete` and `same_scale`; each timeline snapshot its `coverage`,
+timeline's trends carries `complete` and `same_scale`; each timeline snapshot its `coverage` and `same_scale`,
 and a dimension's trend has no point for a run that did not measure it.
 
 Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the

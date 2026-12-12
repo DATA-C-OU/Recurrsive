@@ -60,6 +60,8 @@ export interface TimelineSnapshot {
   /** A score of null: none of the dimension's rules ran in that run (not measured). */
   maturity_scores: Array<{ dimension: string; score: number | null; findings: number }>;
   coverage: CoverageReport;
+  /** Its health is on the latest analysis's scale (false: scored before the size of the code was counted). */
+  same_scale: boolean;
   changes: RunChanges;
 }
 

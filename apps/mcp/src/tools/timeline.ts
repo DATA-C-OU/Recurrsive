@@ -26,6 +26,8 @@ function runSummary(snapshot: TimelineSnapshot, run: number) {
     id: snapshot.id,
     completed_at: snapshot.timestamp,
     overall_health: snapshot.overall_health,
+    // Whether that health can be compared with the latest analysis's (false: scored before the size of the code was counted)
+    health_on_latest_scale: snapshot.same_scale,
     finding_count: snapshot.finding_count,
     opportunity_count: snapshot.opportunity_count,
   };
