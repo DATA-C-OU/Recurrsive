@@ -84,17 +84,17 @@ const SURFACES = [
   {
     icon: Terminal,
     title: 'CLI and CI',
-    text: 'recurrsive analyze runs locally in seconds (measured above). --gate fails a pull request while an open opportunity is at high or above; SARIF 2.1.0 output, validated against the OASIS schema, feeds GitHub code scanning.',
+    text: 'recurrsive analyze runs locally in seconds (measured above). recurrsive change says what a pull request introduces, fixes and suppresses against its base, and the gate can judge only that; SARIF 2.1.0 output, validated against the OASIS schema, feeds GitHub code scanning.',
   },
   {
     icon: Layers,
     title: 'Dashboard',
-    text: 'Opportunities with their evidence, decisions that carry over between runs, the rule catalog, outcomes, scheduled reports and webhooks.',
+    text: 'Opportunities with their evidence, decisions that carry over between runs, the rule catalog, outcomes, scheduled reports, webhooks, and, once a project is tracked, each accepted opportunity worked as an issue in its repository on GitHub.',
   },
   {
     icon: Workflow,
     title: 'MCP server',
-    text: 'Gives AI assistants such as Claude Code the same analysis, graph and opportunities, so suggestions start from evidence.',
+    text: 'Gives AI assistants such as Claude Code the same analysis, graph and opportunities, so suggestions start from evidence, and checks what each edit does before it lands.',
   },
   {
     icon: Server,
