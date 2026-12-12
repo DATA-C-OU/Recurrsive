@@ -90,6 +90,7 @@
 
   /* Shared layout boundaries. */
   --rc-sidebar-width: 264px;
+  --rc-nav-height: 64px;
   --rc-sidebar-collapsed-width: 72px;
   --rc-content-max: 1440px;
   --rc-reading-max: 760px;
