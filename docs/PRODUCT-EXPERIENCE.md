@@ -29,8 +29,8 @@ The experience succeeds when these answers are easy to find, internally consiste
 
 - **Evidence before persuasion.** Evidence, location, rule, commit and provenance are first-class. Decoration never competes with them.
 - **Deterministic core, optional interpretation.** Findings, rankings, scores and effort come from deterministic logic. A configured model may interpret the provided evidence, but cannot change product numbers or create unsupported facts.
-- **Uncertainty is a valid result.** Show unknown, unavailable, not measured and inconclusive distinctly. Never replace them with zero, a reassuring colour or a fabricated trend.
-- **Human decisions remain human.** A ranking helps decide where to look; it does not override context, ownership or judgement.
+- **Uncertainty is a valid result.** Show unknown, unavailable, not measured and inconclusive distinctly. Never replace them with zero, a reassuring color or a fabricated trend.
+- **Human decisions remain human.** A ranking helps decide where to look; it does not override context, ownership or judgment.
 - **One system across every surface.** The same concept has the same name, lifecycle, meaning and identity in the dashboard, CLI, API, MCP, reports, website and docs.
 - **Progressive disclosure.** The overview is concise; details reveal the evidence, method, caveats and source. Do not make the main screen a wall of raw diagnostic output.
 - **Safe by default.** Repository contents, credentials and private evidence stay within the documented trust boundary. Every external read and model-provider transfer is visible and explained.
@@ -52,7 +52,7 @@ Keep the name **Recurrsive** and the existing violet/cyan identity. Refine its a
 - **Primary brand accent:** violet. Use it for primary actions, active navigation and focus.
 - **Supporting accent:** cyan. Use sparingly for relationships, graph links and secondary highlights.
 - **Neutral foundation:** graphite canvas, distinct sidebar and surface layers, readable text and quiet borders.
-- **Semantic states:** success, warning, danger and information each have a distinct token. State is always conveyed with words or icons as well as colour.
+- **Semantic states:** success, warning, danger and information each have a distinct token. State is always conveyed with words or icons as well as color.
 - **Severity:** critical, high, medium, low and informational levels have their own semantic mapping. Do not conflate severity with confidence, priority, health or outcome.
 - **Typography:** Inter for interface and prose; a legible system monospace (JetBrains Mono where self-hosted) for code, IDs, commits and machine-readable values.
 - **Geometry:** compact controls, modest radii and consistent spacing. Use elevation to express hierarchy, not as a hover effect on every object.
@@ -68,7 +68,7 @@ The identity should signal a continuous inspect → decide → change → re-ana
 Build and maintain primitives that solve whole classes of interface problems. Do not add a one-off widget for the first screen that needs it.
 
 ### Visual primitives
-- Semantic colour, typography, spacing, radius, elevation, focus and motion tokens.
+- Semantic color, typography, spacing, radius, elevation, focus and motion tokens.
 - Page shell, responsive content grid, sidebar, top bar, breadcrumb and workspace/project scope indicator.
 - Surface, panel, divider, tooltip, popover, modal and confirmation dialog.
 - Button variants with explicit hierarchy, disabled, loading and destructive states.
@@ -79,7 +79,7 @@ Build and maintain primitives that solve whole classes of interface problems. Do
 - Evidence item, evidence group, metric, chart with caption and explicit data window.
 - Toast/notice, inline feedback, skeleton, empty state, error state and retry control.
 
-### Behavioural primitives
+### Behavioral primitives
 - Consistent server-data lifecycle and cache invalidation.
 - Scope-aware navigation and deep links.
 - Search and command palette with keyboard contracts.
@@ -97,7 +97,7 @@ Build and maintain primitives that solve whole classes of interface problems. Do
 - One privacy and external-transfer explanation.
 - One capability registry/source of truth for what exists and where it is supported.
 
-The primitive catalogue is a design and engineering obligation; it does not authorize fictitious settings or controls. A primitive only ships when a real workflow uses it and tests cover its behaviour.
+The primitive catalog is a design and engineering obligation; it does not authorize fictitious settings or controls. A primitive only ships when a real workflow uses it and tests cover its behavior.
 
 ## 5. Information architecture
 
@@ -105,9 +105,9 @@ Preserve the proven two-level structure: **workspace** and **project**. Scope is
 
 ### Workspace
 
-- **Projects:** repositories and branches being analysed; first-run entry point.
+- **Projects:** repositories and branches being analyzed; first-run entry point.
 - **Schedules:** recurring analyses and reports.
-- **Rules:** analyzers, rule catalogue, detection basis and configuration.
+- **Rules:** analyzers, rule catalog, detection basis and configuration.
 - **Settings:** workspace-level analysis and repository configuration.
 - **Integrations:** issue tracking, webhooks and notifications.
 - **People:** users, roles, invitations, SSO and audit trail.
@@ -115,12 +115,12 @@ Preserve the proven two-level structure: **workspace** and **project**. Scope is
 ### Project
 
 - **Overview:** current analysis, ranked opportunities, analysis brief and next meaningful action.
-- **Opportunities:** prioritised work items, decisions, effort, confidence, ranking basis and progress.
+- **Opportunities:** prioritized work items, decisions, effort, confidence, ranking basis and progress.
 - **Findings:** individual locations and supporting evidence.
 - **Understand:** health index, history, system map and production metrics.
 - **Share and configure:** reports and project settings.
 
-Do not duplicate a workspace concept inside every project, or vice versa. A project route must always retain its project scope; workspace routes must never silently show whichever project happened to be analysed most recently. Switching projects should preserve the equivalent page when that page exists in the destination project.
+Do not duplicate a workspace concept inside every project, or vice versa. A project route must always retain its project scope; workspace routes must never silently show whichever project happened to be analyzed most recently. Switching projects should preserve the equivalent page when that page exists in the destination project.
 
 The navigation model already in the code is the starting structure. Change it only when user research or verified workflow evidence shows that it is not serving the job.
 
@@ -153,16 +153,16 @@ Avoid synonyms for core data objects unless the user is outside the product and 
 A lifecycle state is a primitive. A route must not invent its own labels for the same server state.
 
 ### Analysis lifecycle
-- **Not analysed:** no completed analysis exists.
+- **Not analyzed:** no completed analysis exists.
 - **Queued:** accepted by the server and waiting; show queue position only when returned by the server.
 - **Running:** show only phases and progress the server actually reports.
 - **Complete:** all required analysis steps completed.
 - **Partial:** identify which analyzer or optional evidence step did not complete; do not imply full coverage.
 - **Failed:** show what failed, whether retry is possible and the run/commit it applies to.
 - **Interrupted:** the process ended before completion; preserve the reason if recorded.
-- **Stale:** the repository state has moved beyond the last analysed commit; say which commit was analysed and offer a new analysis when the capability permits.
+- **Stale:** the repository state has moved beyond the last analyzed commit; say which commit was analyzed and offer a new analysis when the capability permits.
 
-A zero finding count is not the same as “not analysed”, “partial”, failed, or unavailable. Every state must use the real API result; no client-side guess may change its meaning.
+A zero finding count is not the same as “not analyzed”, “partial”, failed, or unavailable. Every state must use the real API result; no client-side guess may change its meaning.
 
 ### Opportunity lifecycle
 Use only server-supported transitions and values. The interface should show the current decision, actor, time, reason, available next actions and what changes when the action is taken. Rejected as a false positive is a distinct calibration input; a normal rejection is not.
@@ -215,7 +215,7 @@ These journeys form the end-to-end product. Every one must be checked from the a
 2. **Install:** a developer can choose CLI, CI, self-hosted dashboard or MCP using current instructions and pinned releases when available.
 3. **Set up:** the first administrator sees the real setup requirements, creates an account and understands the difference between workspace and project.
 4. **Connect:** a person registers a public/private repository using the real access path, understands which credentials are stored and how they are protected.
-5. **Analyse:** the user sees accepted, queued, running, partial, failed and complete states; progress is truthful and cancellable only if the server actually supports it.
+5. **Analyze:** the user sees accepted, queued, running, partial, failed and complete states; progress is truthful and cancellable only if the server actually supports it.
 6. **Understand:** the overview explains the analysis and provides a clear route to ranked opportunities and their evidence.
 7. **Decide:** a person can accept, reject, reject as a false positive, begin work or move to another valid state; permissions and consequences are explicit.
 8. **Act:** a human or connected coding agent works from the opportunity and checks each proposed change against the same analysis contract.
@@ -233,7 +233,7 @@ No single happy path is sufficient. Test valid and invalid permissions, no-analy
 | Website | Explain why it exists, what it actually does, who it serves, evidence for claims and how to start | strategy, release state, trust boundary |
 | Dashboard | Help a team understand, decide, act and review outcomes | API object meanings, states, scopes, roles |
 | CLI | Make the same core workflow efficient for developers and automation | same engine, same project scope, same gate and outcome semantics |
-| GitHub Action | Report what a change introduces, fixes and suppresses against its base | CLI change/gate behaviour |
+| GitHub Action | Report what a change introduces, fixes and suppresses against its base | CLI change/gate behavior |
 | API | Provide stable, explicit and scope-safe machine-readable contracts | canonical object and lifecycle grammar |
 | MCP | Let coding agents access the same evidence and workflows without expanding their authority | API policy, user permissions, evidence provenance |
 | Reports | Preserve the same findings, ranks, estimates, limitations and evidence for sharing/archiving | dashboard and engine data |
@@ -277,12 +277,12 @@ Automated accessibility checks cannot prove full accessibility. Include manual k
 Write in plain, direct language. Put the result first, then the evidence and qualification. Use active voice and concrete verbs.
 
 Prefer:
-- “Analysed commit abc1234” over “Your codebase is fully understood”.
+- “Analyzed commit abc1234” over “Your codebase is fully understood”.
 - “12 findings across 4 files” over vague “multiple issues”.
 - “Not quantified — runtime evidence is not connected” over a blank metric or zero.
 - “The rule no longer detects this pattern” over “Fixed”.
 - “Model explanation” over “AI insight”.
-- “Detection basis: author estimate” or “reviewed against labelled findings” over a bare confidence percentage.
+- “Detection basis: author estimate” or “reviewed against labeled findings” over a bare confidence percentage.
 
 Do not claim savings, ROI, quality guarantees, improved delivery, fewer incidents or a complete system map until that outcome is measured with appropriate evidence and an agreed methodology.
 
@@ -294,7 +294,7 @@ The repository's code, API schemas, tests, roadmap and this design document must
 - A setting exists only when a server or client consumer reads and applies it.
 - A metric exists only when its numerator, denominator, source, time window and limitations are defined.
 - A website statistic must cite an internally reproducible measurement and its date.
-- A documented workflow must be tested against the current CLI/API/UI behaviour.
+- A documented workflow must be tested against the current CLI/API/UI behavior.
 - A feature marked not built or not offered stays out of primary navigation, onboarding and paid-plan promises.
 - Model output is never treated as deterministic product evidence.
 - Security/privacy claims identify the actual data boundary and exceptional transfers.
@@ -305,12 +305,12 @@ A cross-surface capability inventory should be maintained from the actual implem
 
 The complete experience is delivered in verified layers, without calling any one layer the finished product.
 
-1. **Brand and visual foundation:** shared tokens, icon/wordmark rules, surface and type system, focus/motion defaults and semantic status colours.
+1. **Brand and visual foundation:** shared tokens, icon/wordmark rules, surface and type system, focus/motion defaults and semantic status colors.
 2. **Core dashboard grammar:** canonical data states, scope, navigation, evidence/provenance, opportunity list/detail, decisions and verification outcomes.
 3. **First-run and team operations:** setup, connect, first analysis, empty/partial/error/retry, role-aware administration, schedules and notifications.
 4. **Public website and documentation:** positioning, proof, limitations, installation paths, trust/privacy and current release status.
 5. **Developer surfaces:** CLI/Action, reports, API and MCP terminology, error semantics, examples and capability coverage.
-6. **End-to-end verification:** journeys by role and repository state, mobile, keyboard, accessibility, security/privacy and production behaviour.
+6. **End-to-end verification:** journeys by role and repository state, mobile, keyboard, accessibility, security/privacy and production behavior.
 
 ### Acceptance for each layer
 
@@ -325,4 +325,4 @@ The complete experience is delivered in verified layers, without calling any one
 
 ## 16. Current boundary
 
-This foundation establishes a shared brand token source and the product-wide experience contract. It does not by itself redesign every dashboard page, prove WCAG conformance, change API behaviour, create new features, or verify a production deployment. Subsequent work must implement the relevant primitives in real journeys, test them and deploy them before describing them as complete.
+This foundation establishes a shared brand token source and the product-wide experience contract. It does not by itself redesign every dashboard page, prove WCAG conformance, change API behavior, create new features, or verify a production deployment. Subsequent work must implement the relevant primitives in real journeys, test them and deploy them before describing them as complete.
