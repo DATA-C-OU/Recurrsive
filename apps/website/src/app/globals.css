@@ -216,7 +216,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   background: var(--bg-glass);
   color: var(--text-primary);
   border: 1px solid var(--border-medium);
-  backdrop-filter: blur(10px);
 }
 
 .btn-secondary:hover {
