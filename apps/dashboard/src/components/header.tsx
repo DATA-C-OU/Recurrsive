@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import CommandPalette from "./command-palette";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
+import { repositoryContext } from "@/lib/repository-context";
 
 interface HeaderProps {
   title: string;
@@ -34,32 +35,48 @@ function ProjectBreadcrumb() {
   const pathname = usePathname();
   const { projects, current, currentRef } = useProjects();
   if (!currentRef || !current) return null;
+
+  const repository = repositoryContext(current.repository, current.branch);
   return (
-    <nav aria-label="Breadcrumb" className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-text-secondary">
-      <Link href="/" className="shrink-0 hover:text-text-primary hover:underline">
-        Projects
-      </Link>
-      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <label className="min-w-0">
-        <span className="sr-only">Project (switch to another project)</span>
-        <select
-          value={current.slug}
-          onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
-          // Never wider than the room the header leaves it: on a phone it shortens instead of running under the buttons
-          className="min-h-11 max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
-        >
-          {(projects ?? [current]).map((p) => (
-            <option key={p.id} value={p.slug}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {/* On a phone the project's name has the room: when it was analyzed is on its Overview */}
-      <span className="truncate max-sm:hidden">
-        {current.lastAnalysis ? `analyzed ${timeAgo(current.lastAnalysis)}` : "not analyzed yet"}
-      </span>
-    </nav>
+    <div className="mb-1 min-w-0">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-text-secondary">
+        <Link href="/" className="shrink-0 hover:text-text-primary hover:underline">
+          Projects
+        </Link>
+        <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <label className="min-w-0">
+          <span className="sr-only">Project (switch to another project)</span>
+          <select
+            value={current.slug}
+            onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
+            aria-label="Current project"
+            className="min-h-11 max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
+          >
+            {(projects ?? [current]).map((p) => (
+              <option key={p.id} value={p.slug}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </nav>
+      <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-secondary">
+        <span className="max-w-full truncate" title={repository.label}>
+          {repository.label}
+        </span>
+        {repository.branchLabel && (
+          <span className="shrink-0" aria-label={`Branch: ${repository.branchLabel}`}>
+            <span aria-hidden="true">·</span> {repository.branchLabel}
+          </span>
+        )}
+        {current.lastAnalysis && (
+          <time className="shrink-0" dateTime={current.lastAnalysis}>
+            <span aria-hidden="true">·</span> Analyzed {timeAgo(current.lastAnalysis)}
+          </time>
+        )}
+        {!current.lastAnalysis && <span className="shrink-0">· Not analyzed yet</span>}
+      </p>
+    </div>
   );
 }
 
