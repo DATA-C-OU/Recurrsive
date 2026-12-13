@@ -73,6 +73,25 @@ describe('Header', () => {
     expect(nav.push).toHaveBeenCalledWith('/projects/website/opportunities');
   });
 
+  it('keeps repository and analyzed branch visible on every project page', async () => {
+    goTo(`/projects/${PROJECT.slug}/findings`);
+    render(<Header title="Findings" />, { wrapper: ProjectsProvider });
+
+    await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(screen.getByText('github.com/org/werhythm')).toBeInTheDocument();
+    expect(screen.getByText(/production/)).toBeInTheDocument();
+    expect(screen.getByText(/Analyzed/)).toBeInTheDocument();
+  });
+
+  it('identifies the remote default branch without guessing its name', async () => {
+    goTo('/projects/website/opportunities');
+    render(<Header title="Opportunities" />, { wrapper: ProjectsProvider });
+
+    await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(screen.getByText('github.com/org/werhythm')).toBeInTheDocument();
+    expect(screen.getByText('Default branch')).toBeInTheDocument();
+  });
+
   it('shows no breadcrumb on workspace pages', () => {
     render(<Header title="Rules" />, { wrapper: ProjectsProvider });
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
