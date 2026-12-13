@@ -66,34 +66,34 @@ describe('Navbar', () => {
 
   it('renders mobile menu toggle button', () => {
     render(<Navbar />);
-    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Open navigation menu')).toBeInTheDocument();
   });
 
   it('opens mobile menu when toggle is clicked', () => {
     render(<Navbar />);
-    const toggle = screen.getByRole('button', { name: 'Open navigation menu' });
+    const toggle = screen.getByLabelText('Open navigation menu');
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Close navigation menu')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
   });
 
   it('closes the mobile menu when Escape is pressed', () => {
     render(<Navbar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    fireEvent.click(screen.getByLabelText('Open navigation menu'));
     expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
 
     expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByLabelText('Open navigation menu')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('closes mobile menu when a link is clicked', () => {
     render(<Navbar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    fireEvent.click(screen.getByLabelText('Open navigation menu'));
     const mobileNavigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
     fireEvent.click(within(mobileNavigation).getByRole('link', { name: 'Product' }));
     expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByLabelText('Open navigation menu')).toHaveAttribute('aria-expanded', 'false');
   });
 });
