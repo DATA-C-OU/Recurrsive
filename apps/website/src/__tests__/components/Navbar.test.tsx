@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 // Ensure cleanup between tests
 afterEach(() => {
@@ -66,8 +66,7 @@ describe('Navbar', () => {
 
   it('renders mobile menu toggle button', () => {
     render(<Navbar />);
-    const toggleButtons = [screen.getByRole('button', { name: 'Open navigation menu' })];
-    expect(toggleButtons.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toBeInTheDocument();
   });
 
   it('opens mobile menu when toggle is clicked', () => {
@@ -76,6 +75,17 @@ describe('Navbar', () => {
     fireEvent.click(toggle);
     expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+  });
+
+  it('closes the mobile menu when Escape is pressed', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('closes mobile menu when a link is clicked', () => {
