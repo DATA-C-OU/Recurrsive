@@ -49,7 +49,6 @@ function ProjectBreadcrumb() {
           <select
             value={current.slug}
             onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
-            aria-label="Current project"
             className="min-h-11 max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
           >
             {(projects ?? [current]).map((p) => (
