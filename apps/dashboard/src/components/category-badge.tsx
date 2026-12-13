@@ -1,21 +1,8 @@
 import clsx from "clsx";
 import { humanize } from "@/lib/format";
 
-/** Category colors keyed by the server's lowercase category ids. Text shades meet 4.5:1 on the tinted pill. */
-const CATEGORY_STYLES: Record<string, string> = {
-  security: "bg-red-500/10 text-red-200 border-red-500/30",
-  performance: "bg-blue-500/10 text-blue-200 border-blue-500/30",
-  cost: "bg-amber-500/10 text-amber-200 border-amber-500/30",
-  architecture: "bg-cyan-500/10 text-cyan-200 border-cyan-500/30",
-  reliability: "bg-orange-500/10 text-orange-200 border-orange-500/30",
-  documentation: "bg-emerald-500/10 text-emerald-200 border-emerald-500/30",
-  developer_experience: "bg-purple-500/10 text-purple-200 border-purple-500/30",
-  testing: "bg-green-500/10 text-green-200 border-green-500/30",
-  data: "bg-teal-500/10 text-teal-200 border-teal-500/30",
-  ai: "bg-pink-500/10 text-pink-200 border-pink-500/30",
-};
-
-const DEFAULT_STYLE = "bg-slate-500/15 text-slate-200 border-slate-500/30";
+/** Categories identify the kind of work; they do not imply severity, rank, or impact. */
+const CATEGORY_STYLE = "bg-card text-text-secondary border-border";
 
 interface CategoryBadgeProps {
   category: string;
@@ -23,7 +10,7 @@ interface CategoryBadgeProps {
 }
 
 export default function CategoryBadge({ category, size = "sm" }: CategoryBadgeProps) {
-  const style = CATEGORY_STYLES[category.toLowerCase()] ?? DEFAULT_STYLE;
+  const style = CATEGORY_STYLE;
   return (
     <span
       className={clsx(
@@ -37,14 +24,14 @@ export default function CategoryBadge({ category, size = "sm" }: CategoryBadgePr
   );
 }
 
-// ── Severity badge ───────────────────────────────────────
+// ── Severity badge: one of the five engine-defined severity levels ──
 
 const SEVERITY_STYLES: Record<string, { pill: string; dot: string }> = {
-  critical: { pill: "bg-red-500/15 text-red-200", dot: "bg-red-400" },
-  high: { pill: "bg-orange-500/15 text-orange-200", dot: "bg-orange-400" },
-  medium: { pill: "bg-amber-500/15 text-amber-200", dot: "bg-amber-400" },
-  low: { pill: "bg-green-500/15 text-green-200", dot: "bg-green-400" },
-  info: { pill: "bg-slate-500/20 text-slate-200", dot: "bg-slate-300" },
+  critical: { pill: "bg-severity-critical/10 text-severity-critical", dot: "bg-severity-critical" },
+  high: { pill: "bg-severity-high/10 text-severity-high", dot: "bg-severity-high" },
+  medium: { pill: "bg-severity-medium/10 text-severity-medium", dot: "bg-severity-medium" },
+  low: { pill: "bg-severity-low/10 text-severity-low", dot: "bg-severity-low" },
+  info: { pill: "bg-severity-info/10 text-severity-info", dot: "bg-severity-info" },
 };
 
 interface SeverityBadgeProps {

@@ -1,7 +1,7 @@
 {
   "name": "@recurrsive/website",
   "version": "0.5.7",
-  "description": "Recurrsive marketing website — 23 pages with SEO, glassmorphism design, and documentation",
+  "description": "Recurrsive public website and product documentation",
   "license": "Apache-2.0",
   "private": true,
   "repository": {

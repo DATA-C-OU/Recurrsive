@@ -108,15 +108,15 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const groups = [...new Set(items.map((i) => i.group))];
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 px-4 pt-[15vh] backdrop-blur-sm">
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 px-4 pt-[15vh]">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Go to page"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
       >
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
           <input
             ref={inputRef}

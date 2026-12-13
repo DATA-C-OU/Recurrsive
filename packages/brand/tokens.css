@@ -1,0 +1,137 @@
+/*
+ * Recurrsive brand and interface tokens.
+ * Single source of truth for brand color, typography, spacing, shape,
+ * motion and elevation across the public website and authenticated product.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Quiet graphite surfaces, not decorative gradients. */
+  --rc-bg-canvas: #0b0f15;
+  --rc-bg-sidebar: #0e141d;
+  --rc-bg-surface: #131b26;
+  --rc-bg-raised: #192433;
+  --rc-bg-overlay: #202d3d;
+  --rc-bg-input: #0e1621;
+
+  /* Structure. */
+  --rc-border-subtle: rgba(190, 205, 224, 0.08);
+  --rc-border: rgba(190, 205, 224, 0.14);
+  --rc-border-strong: rgba(190, 205, 224, 0.24);
+  --rc-divider: rgba(190, 205, 224, 0.10);
+
+  /* Text hierarchy. */
+  --rc-text-primary: #f2f5f9;
+  --rc-text-secondary: #b0bdcc;
+  --rc-text-tertiary: #8797aa;
+  --rc-text-disabled: #8190a4;
+  --rc-text-inverse: #101720;
+
+  /* Identity: violet primary action; cyan supporting signal. */
+  --rc-brand: #a99bff;
+  --rc-brand-hover: #bdb2ff;
+  --rc-brand-pressed: #8e7df0;
+  --rc-brand-soft: rgba(169, 155, 255, 0.12);
+  --rc-brand-border: rgba(169, 155, 255, 0.30);
+  --rc-brand-secondary: #70d4da;
+  --rc-brand-secondary-soft: rgba(112, 212, 218, 0.12);
+
+  /* Semantic state. Always pair color with text or an icon. */
+  --rc-success: #79d2a5;
+  --rc-success-soft: rgba(121, 210, 165, 0.12);
+  --rc-warning: #efc274;
+  --rc-warning-soft: rgba(239, 194, 116, 0.12);
+  --rc-danger: #f18a8a;
+  --rc-danger-soft: rgba(241, 138, 138, 0.12);
+  --rc-info: #8db8f4;
+  --rc-info-soft: rgba(141, 184, 244, 0.12);
+
+  /* Finding severity is not confidence, rank, health or outcome. */
+  --rc-severity-critical: #ff777e;
+  --rc-severity-high: #f19a78;
+  --rc-severity-medium: #efc274;
+  --rc-severity-low: #8db8f4;
+  --rc-severity-info: #9aaabd;
+
+  /* Fonts are self-hosted by each Next.js app. */
+  --rc-font-sans: var(--font-inter, Inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rc-font-mono: var(--font-jetbrains-mono, "SFMono-Regular"), ui-monospace, Menlo, Consolas, monospace;
+
+  /* Compact rhythm for a dense engineering product. */
+  --rc-space-1: 4px;
+  --rc-space-2: 8px;
+  --rc-space-3: 12px;
+  --rc-space-4: 16px;
+  --rc-space-5: 20px;
+  --rc-space-6: 24px;
+  --rc-space-8: 32px;
+  --rc-space-10: 40px;
+  --rc-space-12: 48px;
+  --rc-space-16: 64px;
+
+  /* Purposeful, modest geometry. */
+  --rc-radius-xs: 4px;
+  --rc-radius-sm: 6px;
+  --rc-radius-md: 9px;
+  --rc-radius-lg: 12px;
+  --rc-radius-xl: 16px;
+  --rc-radius-pill: 999px;
+
+  /* Restrained elevation and motion. */
+  --rc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --rc-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --rc-shadow-overlay: 0 20px 56px rgba(0, 0, 0, 0.38);
+  --rc-focus-ring: 0 0 0 3px rgba(169, 155, 255, 0.24);
+  --rc-duration-fast: 120ms;
+  --rc-duration-normal: 180ms;
+  --rc-duration-slow: 260ms;
+  --rc-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Shared layout boundaries. */
+  --rc-sidebar-width: 264px;
+  --rc-nav-height: 72px;
+  --rc-page-width: 1200px;
+  --rc-sidebar-collapsed-width: 72px;
+  --rc-content-max: 1440px;
+  --rc-reading-max: 760px;
+  --rc-control-height: 40px;
+  --rc-control-height-compact: 32px;
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--rc-font-sans);
+  background: var(--rc-bg-canvas);
+  color: var(--rc-text-primary);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--rc-font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--rc-brand);
+  outline-offset: 2px;
+  box-shadow: var(--rc-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

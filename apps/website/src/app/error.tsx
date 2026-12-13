@@ -27,16 +27,6 @@ export default function Error({
         overflow: 'hidden',
       }}
     >
-      {/* ── Glow orbs ─────────────────────────────────────────────────────── */}
-      <div
-        className="glow-orb glow-purple"
-        style={{ width: 400, height: 400, top: '5%', left: '10%' }}
-      />
-      <div
-        className="glow-orb glow-blue"
-        style={{ width: 350, height: 350, bottom: '10%', right: '5%' }}
-      />
-
       {/* ── Content ───────────────────────────────────────────────────────── */}
       <div
         className="container animate-fade-in"

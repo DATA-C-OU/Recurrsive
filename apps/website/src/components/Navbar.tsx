@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -50,6 +50,15 @@ export function Navbar() {
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const pathname = usePathname();
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
+
   const isItemActive = (item: typeof NAV_ITEMS[number]) => {
     if (!pathname) return false;
     if (pathname === item.href) return true;
@@ -72,9 +81,7 @@ export function Navbar() {
         right: 0,
         height: 'var(--nav-height)',
         zIndex: 100,
-        background: 'rgba(10, 10, 15, 0.8)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
+        background: 'var(--bg-secondary)',
         borderBottom: '1px solid var(--border-subtle)',
       }}
     >
@@ -95,6 +102,7 @@ export function Navbar() {
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
+            minHeight: 44,
             fontWeight: 800,
             fontSize: '1.25rem',
             letterSpacing: '-0.03em',
@@ -131,7 +139,8 @@ export function Navbar() {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '4px',
-                    padding: '8px 14px',
+                    minHeight: 44,
+                    padding: '10px 14px',
                     borderRadius: 'var(--radius-sm)',
                     color: active ? 'var(--text-accent)' : 'var(--text-secondary)',
                     fontSize: '0.9rem',
@@ -192,8 +201,8 @@ export function Navbar() {
                               gap: '12px',
                               padding: '12px',
                               borderRadius: 'var(--radius-md)',
-                              background: subActive ? 'rgba(124, 58, 237, 0.08)' : 'transparent',
-                              border: subActive ? '1px solid rgba(124, 58, 237, 0.15)' : '1px solid transparent',
+                              background: subActive ? 'var(--rc-brand-soft)' : 'transparent',
+                              border: subActive ? '1px solid var(--rc-brand-border)' : '1px solid transparent',
                               transition: 'background var(--transition-fast)',
                             }}
                             onMouseEnter={(e) => {
@@ -250,11 +259,12 @@ export function Navbar() {
           <Link
             href="https://github.com/DATA-C-OU/Recurrsive"
             className="btn btn-secondary btn-sm"
+            style={{ minHeight: 44 }}
             target="_blank"
           >
             GitHub
           </Link>
-          <Link href="/docs/getting-started" className="btn btn-primary btn-sm">
+          <Link href="/docs/getting-started" className="btn btn-primary btn-sm" style={{ minHeight: 44 }}>
             Get Started
           </Link>
         </div>
@@ -270,8 +280,11 @@ export function Navbar() {
             color: 'var(--text-primary)',
             cursor: 'pointer',
             padding: 8,
+            minHeight: 44,
+            minWidth: 44,
           }}
-          aria-label="Toggle menu"
+          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-controls="mobile-navigation"
           aria-expanded={mobileOpen}
         >
           {mobileOpen ? <X size={24} /> : <Menu size={24} />}
@@ -280,7 +293,9 @@ export function Navbar() {
 
       {/* Mobile Menu */}
       {mobileOpen && (
-        <div
+        <nav
+          id="mobile-navigation"
+          aria-label="Mobile navigation"
           style={{
             position: 'fixed',
             top: 'var(--nav-height)',
@@ -301,7 +316,9 @@ export function Navbar() {
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
                   style={{
-                    display: 'block',
+                    display: 'flex',
+                    alignItems: 'center',
+                    minHeight: 44,
                     padding: '12px 0',
                     fontSize: '1.1rem',
                     fontWeight: 600,
@@ -319,7 +336,9 @@ export function Navbar() {
                       href={sub.href}
                       onClick={() => setMobileOpen(false)}
                       style={{
-                        display: 'block',
+                        display: 'flex',
+                        alignItems: 'center',
+                        minHeight: 44,
                         padding: '10px 0 10px 20px',
                         fontSize: '0.95rem',
                         color: subActive ? 'var(--text-accent)' : 'var(--text-secondary)',
@@ -340,7 +359,7 @@ export function Navbar() {
               Get Started
             </Link>
           </div>
-        </div>
+        </nav>
       )}
 
       <style>{`

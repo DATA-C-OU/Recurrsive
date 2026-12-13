@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s | Recurrsive',
   },
   description:
-    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns what it finds into a short, ranked list of improvements, each with its evidence, confidence and effort. Re-analysis checks the fix: the rule that found it no longer does.',
+    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.',
   keywords: [
     'engineering intelligence',
     'software analysis',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Recurrsive: engineering intelligence for your codebase',
     description:
-      'Know what to fix next in a TypeScript, JavaScript or Python repository, with the evidence, and check that it got fixed.',
+      'Know what to fix next in a TypeScript, JavaScript or Python repository, with the evidence, and check what a later analysis detects.',
     type: 'website',
     locale: 'en_US',
     siteName: 'Recurrsive',

@@ -1,3 +1,5 @@
+@import "../../../../packages/brand/tokens.css";
+
 /* ─────────────────────────────────────────────────────────────────────────────
  * Recurrsive Marketing Website — Global Design System
  * ─────────────────────────────────────────────────────────────────────────── */
@@ -6,77 +8,77 @@
 
 :root {
   /* Colors — Dark Theme */
-  --bg-primary: #0a0a0f;
-  --bg-secondary: #111118;
-  --bg-tertiary: #16161f;
-  --bg-card: rgba(255, 255, 255, 0.03);
-  --bg-card-hover: rgba(255, 255, 255, 0.06);
-  --bg-glass: rgba(255, 255, 255, 0.05);
-  --bg-glass-strong: rgba(255, 255, 255, 0.08);
+  --bg-primary: var(--rc-bg-canvas);
+  --bg-secondary: var(--rc-bg-sidebar);
+  --bg-tertiary: var(--rc-bg-surface);
+  --bg-card: var(--rc-bg-surface);
+  --bg-card-hover: var(--rc-bg-raised);
+  --bg-glass: var(--rc-bg-surface);
+  --bg-glass-strong: var(--rc-bg-raised);
 
   /* Borders */
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-medium: rgba(255, 255, 255, 0.1);
-  --border-accent: rgba(124, 58, 237, 0.3);
+  --border-subtle: var(--rc-border-subtle);
+  --border-medium: var(--rc-border);
+  --border-accent: var(--rc-brand-border);
 
   /* Text */
-  --text-primary: #f0f0f5;
-  --text-secondary: #a0a0b0;
-  --text-tertiary: #80809b;
-  --text-accent: #a78bfa;
+  --text-primary: var(--rc-text-primary);
+  --text-secondary: var(--rc-text-secondary);
+  --text-tertiary: var(--rc-text-tertiary);
+  --text-accent: var(--rc-brand);
 
   /* Brand Gradient */
-  --gradient-brand: linear-gradient(135deg, #7c3aed, #3b82f6, #06b6d4);
-  --gradient-brand-hover: linear-gradient(135deg, #8b5cf6, #60a5fa, #22d3ee);
-  --gradient-text: linear-gradient(135deg, #c084fc, #60a5fa, #22d3ee);
-  --gradient-subtle: linear-gradient(135deg, rgba(124, 58, 237, 0.1), rgba(59, 130, 246, 0.1), rgba(6, 182, 212, 0.1));
+  --gradient-brand: var(--rc-brand);
+  --gradient-brand-hover: var(--rc-brand-hover);
+  --gradient-text: var(--rc-brand);
+  --gradient-subtle: var(--rc-brand-soft);
 
   /* Accent Colors */
-  --purple: #7c3aed;
-  --blue: #3b82f6;
-  --cyan: #06b6d4;
-  --green: #22c55e;
-  --amber: #f59e0b;
-  --red: #ef4444;
+  --purple: var(--rc-brand);
+  --blue: var(--rc-info);
+  --cyan: var(--rc-brand-secondary);
+  --green: var(--rc-success);
+  --amber: var(--rc-warning);
+  --red: var(--rc-danger);
 
   /* Spacing */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
-  --space-2xl: 48px;
-  --space-3xl: 64px;
-  --space-4xl: 96px;
+  --space-xs: var(--rc-space-1);
+  --space-sm: var(--rc-space-2);
+  --space-md: var(--rc-space-4);
+  --space-lg: var(--rc-space-6);
+  --space-xl: var(--rc-space-8);
+  --space-2xl: var(--rc-space-12);
+  --space-3xl: var(--rc-space-16);
+  --space-4xl: calc(var(--rc-space-16) + var(--rc-space-8));
 
   /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
-  --radius-full: 9999px;
+  --radius-sm: var(--rc-radius-sm);
+  --radius-md: var(--rc-radius-md);
+  --radius-lg: var(--rc-radius-xl);
+  --radius-xl: var(--rc-radius-xl);
+  --radius-full: var(--rc-radius-pill);
 
   /* Typography */
   /* The fonts are served by this site (next/font in app/layout.tsx): no visitor's browser asks another company for them */
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --font-sans: var(--rc-font-sans);
+  --font-mono: var(--rc-font-mono);
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 40px rgba(124, 58, 237, 0.15);
-  --shadow-glow-strong: 0 0 60px rgba(124, 58, 237, 0.25);
+  --shadow-sm: var(--rc-shadow-sm);
+  --shadow-md: var(--rc-shadow-md);
+  --shadow-lg: var(--rc-shadow-overlay);
+  --shadow-glow: var(--rc-shadow-sm);
+  --shadow-glow-strong: var(--rc-shadow-md);
 
   /* Transitions */
-  --transition-fast: 150ms ease;
-  --transition-base: 250ms ease;
-  --transition-slow: 400ms ease;
+  --transition-fast: var(--rc-duration-fast) var(--rc-ease-standard);
+  --transition-base: var(--rc-duration-normal) var(--rc-ease-standard);
+  --transition-slow: var(--rc-duration-slow) var(--rc-ease-standard);
 
   /* Layout */
-  --nav-height: 72px;
-  --max-width: 1200px;
-  --max-width-wide: 1400px;
+  --nav-height: var(--rc-nav-height);
+  --max-width: var(--rc-page-width);
+  --max-width-wide: var(--rc-content-max);
 }
 
 /* ── Reset & Base ─────────────────────────────────────────────────────────── */
@@ -125,10 +127,9 @@ h3 { font-size: clamp(1.3rem, 2.5vw, 1.8rem); }
 h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 
 .text-gradient {
-  background: var(--gradient-text);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--rc-brand);
+  background: none;
+  -webkit-text-fill-color: currentColor;
 }
 
 .text-secondary {
@@ -167,19 +168,17 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 
 .glass-card {
   background: var(--bg-glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: var(--space-xl);
-  transition: all var(--transition-base);
+  box-shadow: var(--rc-shadow-sm);
+  transition: background-color var(--rc-duration-normal) var(--rc-ease-standard),
+    border-color var(--rc-duration-normal) var(--rc-ease-standard);
 }
 
 .glass-card:hover {
   background: var(--bg-glass-strong);
   border-color: var(--border-medium);
-  box-shadow: var(--shadow-glow);
-  transform: translateY(-2px);
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
@@ -204,20 +203,19 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .btn-primary {
   background: var(--gradient-brand);
   color: white;
-  box-shadow: 0 4px 15px rgba(124, 58, 237, 0.3);
+  box-shadow: var(--rc-shadow-sm);
 }
 
 .btn-primary:hover {
   background: var(--gradient-brand-hover);
-  box-shadow: 0 6px 25px rgba(124, 58, 237, 0.4);
-  transform: translateY(-1px);
+  box-shadow: var(--rc-shadow-md);
+  transform: none;
 }
 
 .btn-secondary {
   background: var(--bg-glass);
   color: var(--text-primary);
   border: 1px solid var(--border-medium);
-  backdrop-filter: blur(10px);
 }
 
 .btn-secondary:hover {
@@ -250,15 +248,15 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 }
 
 .badge-accent {
-  background: rgba(124, 58, 237, 0.15);
-  color: var(--text-accent);
-  border: 1px solid rgba(124, 58, 237, 0.2);
+  background: var(--rc-brand-soft);
+  color: var(--rc-brand);
+  border: 1px solid var(--rc-brand-border);
 }
 
 .badge-green {
-  background: rgba(34, 197, 94, 0.15);
-  color: #4ade80;
-  border: 1px solid rgba(34, 197, 94, 0.2);
+  background: var(--rc-success-soft);
+  color: var(--rc-success);
+  border: 1px solid rgba(121, 210, 165, 0.24);
 }
 
 /* ── Grid ─────────────────────────────────────────────────────────────────── */
@@ -345,28 +343,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .stagger-5 { animation-delay: 0.5s; opacity: 0; }
 .stagger-6 { animation-delay: 0.6s; opacity: 0; }
 
-/* ── Decorative ───────────────────────────────────────────────────────────── */
-
-.glow-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.glow-purple {
-  background: radial-gradient(circle, rgba(124, 58, 237, 0.4), transparent 70%);
-}
-
-.glow-blue {
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.3), transparent 70%);
-}
-
-.glow-cyan {
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.3), transparent 70%);
-}
-
 /* ── Dividers ─────────────────────────────────────────────────────────────── */
 
 .divider {
@@ -379,7 +355,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 .divider-gradient {
   width: 100%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border-medium), transparent);
+  background: var(--rc-divider);
 }
 
 /* ── Code Block ───────────────────────────────────────────────────────────── */
@@ -430,9 +406,9 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 }
 
 :focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--rc-brand);
   outline-offset: 3px;
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.25);
+  box-shadow: var(--rc-focus-ring);
 }
 
 button:focus-visible,
@@ -440,9 +416,9 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--purple) !important;
+  outline: 2px solid var(--rc-brand) !important;
   outline-offset: 3px !important;
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.25) !important;
+  box-shadow: var(--rc-focus-ring) !important;
 }
 
 

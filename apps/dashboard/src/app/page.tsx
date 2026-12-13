@@ -105,7 +105,7 @@ function ProjectRow({
   const href = `/projects/${encodeURIComponent(project.slug)}`;
   return (
     <li className="glass-card flex flex-wrap items-center gap-4 p-4">
-      <FolderGit2 className="h-5 w-5 shrink-0 text-purple-300" aria-hidden="true" />
+      <FolderGit2 className="h-5 w-5 shrink-0 text-accent-purple" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <Link href={href} className="text-sm font-semibold text-text-primary hover:underline">
           {project.name}

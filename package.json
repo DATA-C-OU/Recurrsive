@@ -2,7 +2,7 @@
   "name": "recurrsive",
   "version": "0.5.7",
   "private": true,
-  "description": "Engineering intelligence for your codebase: know what to fix next, and check that it got fixed",
+  "description": "Engineering intelligence for your codebase: rank what to fix and track what later analyses detect",
   "license": "Apache-2.0",
   "author": "DATA C",
   "repository": {

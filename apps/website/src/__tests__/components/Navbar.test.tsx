@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 // Ensure cleanup between tests
 afterEach(() => {
@@ -66,30 +66,34 @@ describe('Navbar', () => {
 
   it('renders mobile menu toggle button', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
-    expect(toggleButtons.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByLabelText('Open navigation menu')).toBeInTheDocument();
   });
 
   it('opens mobile menu when toggle is clicked', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
-    fireEvent.click(toggleButtons[0]);
-    // After click, mobile menu items should be duplicated (desktop + mobile)
-    const productLinks = screen.getAllByText('Product');
-    expect(productLinks.length).toBeGreaterThanOrEqual(2);
+    const toggle = screen.getByLabelText('Open navigation menu');
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Close navigation menu')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+  });
+
+  it('closes the mobile menu when Escape is pressed', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByLabelText('Open navigation menu'));
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Open navigation menu')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('closes mobile menu when a link is clicked', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
-    fireEvent.click(toggleButtons[0]);
-    // Count before close
-    const beforeCount = screen.getAllByText('Product').length;
-    // Click a mobile nav link (the last Product link is in the mobile menu)
-    const productLinks = screen.getAllByText('Product');
-    fireEvent.click(productLinks[productLinks.length - 1]);
-    // After clicking mobile link, menu should close — fewer instances
-    const afterCount = screen.getAllByText('Product').length;
-    expect(afterCount).toBeLessThanOrEqual(beforeCount);
+    fireEvent.click(screen.getByLabelText('Open navigation menu'));
+    const mobileNavigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    fireEvent.click(within(mobileNavigation).getByRole('link', { name: 'Product' }));
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Open navigation menu')).toHaveAttribute('aria-expanded', 'false');
   });
 });

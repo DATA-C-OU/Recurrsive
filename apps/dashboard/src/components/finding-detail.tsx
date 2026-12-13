@@ -43,7 +43,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
           <SeverityBadge severity={f.severity} />
           <CategoryBadge category={f.category} />
           {m.rule_id && (
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-text-secondary">
+            <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] text-text-secondary">
               Rule <code>{m.rule_id}</code>
             </span>
           )}
@@ -137,7 +137,7 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
         {opportunity ? (
           <>
             Decided on through its opportunity:{" "}
-            <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-blue-300 hover:underline">
+            <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-accent-purple hover:underline">
               {opportunity.title}
             </Link>
             .

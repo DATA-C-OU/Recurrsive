@@ -106,7 +106,7 @@ export default function Sidebar() {
     <>
       <button
         type="button"
-        className="fixed left-4 top-4 z-[60] flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface lg:hidden"
+        className="fixed left-4 top-4 z-[60] flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface lg:hidden"
         onClick={() => setMobileOpen((o) => !o)}
         aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
         aria-expanded={mobileOpen}
@@ -125,7 +125,7 @@ export default function Sidebar() {
           type="button"
           tabIndex={-1}
           aria-label="Close navigation"
-          className="fixed inset-0 z-40 cursor-default bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 cursor-default bg-black/60 lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -134,8 +134,8 @@ export default function Sidebar() {
         id="main-navigation"
         className={clsx(
           "fixed left-0 top-0 z-50 flex h-full flex-col border-r border-border bg-surface transition-all duration-300",
-          collapsed ? "lg:w-[68px]" : "lg:w-[260px]",
-          mobileOpen ? "max-lg:w-[260px] max-lg:translate-x-0" : "max-lg:-translate-x-full",
+          collapsed ? "lg:w-[var(--rc-sidebar-collapsed-width)]" : "lg:w-[var(--rc-sidebar-width)]",
+          mobileOpen ? "max-lg:w-[var(--rc-sidebar-width)] max-lg:translate-x-0" : "max-lg:-translate-x-full",
         )}
         aria-label="Main navigation"
       >
@@ -144,7 +144,7 @@ export default function Sidebar() {
           {!collapsed && (
             <div className="overflow-hidden">
               <p className="gradient-text text-base font-bold leading-tight tracking-tight">Recurrsive</p>
-              <p className="text-[11px] leading-tight text-text-secondary">Engineering intelligence</p>
+              <p className="text-[11px] leading-tight text-text-secondary">Evidence-led engineering</p>
             </div>
           )}
         </div>
@@ -155,7 +155,7 @@ export default function Sidebar() {
               href="/"
               onClick={() => setMobileOpen(false)}
               title={collapsed ? "All projects" : undefined}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-white/5 hover:text-text-primary"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-card-hover hover:text-text-primary"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {collapsed ? <span className="sr-only">All projects</span> : "All projects"}
@@ -180,7 +180,7 @@ export default function Sidebar() {
                   <button
                     type="button"
                     onClick={() => toggleSection(section.key)}
-                    className="group flex w-full items-center gap-1.5 rounded-lg px-3 pb-1.5 pt-3 hover:bg-white/5"
+                    className="group flex min-h-11 w-full items-center gap-1.5 rounded-lg px-3 pb-1.5 pt-3 hover:bg-card-hover"
                     aria-expanded={isExpanded}
                     aria-controls={listId}
                   >
@@ -192,7 +192,7 @@ export default function Sidebar() {
                       {section.label}
                     </span>
                     {!isExpanded && hasActiveItem && (
-                      <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" aria-hidden="true" />
+                      <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-accent-purple" aria-hidden="true" />
                     )}
                   </button>
                 ) : (
@@ -209,22 +209,22 @@ export default function Sidebar() {
                           onClick={() => setMobileOpen(false)}
                           title={collapsed ? label : undefined}
                           className={clsx(
-                            "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                            "group relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                             active
-                              ? "border border-white/10 bg-white/[0.07] text-text-primary"
-                              : "text-text-secondary hover:bg-white/5 hover:text-text-primary",
+                              ? "border border-accent-purple/30 bg-accent-purple/10 text-text-primary"
+                              : "text-text-secondary hover:bg-card-hover hover:text-text-primary",
                           )}
                           aria-current={active ? "page" : undefined}
                         >
                           {active && <span className="nav-active-indicator" aria-hidden="true" />}
                           <Icon
-                            className={clsx("h-[18px] w-[18px] shrink-0", active ? "text-purple-300" : "text-text-secondary")}
+                            className={clsx("h-[18px] w-[18px] shrink-0", active ? "text-accent-purple" : "text-text-secondary")}
                             aria-hidden="true"
                           />
                           {collapsed ? <span className="sr-only">{label}</span> : <span>{label}</span>}
                           {!collapsed && href === opportunitiesHref && total !== undefined && (
                             <span
-                              className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500/20 px-1.5 text-[11px] font-semibold text-purple-100"
+                              className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full border border-accent-purple/30 bg-accent-purple/10 px-1.5 text-[11px] font-semibold text-accent-purple"
                               aria-label={plural(total, 'open opportunity', 'open opportunities')}
                             >
                               {total}
@@ -244,7 +244,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="hidden w-full items-center justify-center gap-2 rounded-xl bg-white/5 py-2 text-xs text-text-secondary hover:bg-white/10 hover:text-text-primary lg:flex"
+            className="hidden min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-card py-2 text-xs text-text-secondary hover:bg-card-hover hover:text-text-primary lg:flex"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? (
@@ -259,7 +259,7 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      <div className={clsx("hidden shrink-0 transition-all duration-300 lg:block", collapsed ? "w-[68px]" : "w-[260px]")} />
+      <div className={clsx("hidden shrink-0 transition-all duration-300 lg:block", collapsed ? "w-[var(--rc-sidebar-collapsed-width)]" : "w-[var(--rc-sidebar-width)]")} />
     </>
   );
 }

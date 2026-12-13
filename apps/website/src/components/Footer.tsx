@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { Github, Heart } from 'lucide-react';
 
 const FOOTER_LINKS = {
@@ -56,20 +57,7 @@ export function Footer() {
                 marginBottom: 'var(--space-md)',
               }}
             >
-              <span
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 7,
-                  background: 'var(--gradient-brand)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.8rem',
-                }}
-              >
-                R
-              </span>
+              <Image src="/icon.svg" alt="" width={28} height={28} unoptimized />
               Recurrsive
             </Link>
             <p
@@ -80,7 +68,7 @@ export function Footer() {
                 maxWidth: '240px',
               }}
             >
-              Engineering intelligence for your codebase. Know what to fix next, and check that it got fixed.
+              Know what to fix next, and check what a later analysis detects.
             </p>
             {/* Social */}
             <div style={{ display: 'flex', gap: '12px', marginTop: 'var(--space-lg)' }}>
@@ -92,8 +80,8 @@ export function Footer() {
                   rel="noopener noreferrer"
                   aria-label={s.label}
                   style={{
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     borderRadius: 'var(--radius-sm)',
                     background: 'var(--bg-glass)',
                     border: '1px solid var(--border-subtle)',
@@ -134,6 +122,9 @@ export function Footer() {
                         ? { target: '_blank', rel: 'noopener noreferrer' }
                         : {})}
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        minHeight: 44,
                         fontSize: '0.88rem',
                         color: 'var(--text-secondary)',
                         transition: 'color var(--transition-fast)',
@@ -172,7 +163,7 @@ export function Footer() {
               gap: '4px',
             }}
           >
-            Made with <Heart size={12} style={{ color: 'var(--red)' }} /> for engineering teams
+            Made with <Heart size={12} style={{ color: 'var(--text-tertiary)' }} /> for engineering teams
           </p>
         </div>
       </div>

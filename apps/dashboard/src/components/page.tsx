@@ -75,7 +75,7 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('flex-1 space-y-6 p-6', className)}>{children}</div>
+      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>{children}</div>
     </div>
   );
 }
@@ -122,7 +122,7 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
     <nav aria-label="On this page" className="glass-card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
       <span className="text-xs text-text-secondary">On this page</span>
       {items.map((i) => (
-        <a key={i.id} href={`#${i.id}`} className="text-blue-300 hover:underline">
+        <a key={i.id} href={`#${i.id}`} className="text-accent-purple hover:underline">
           {i.label}
         </a>
       ))}
@@ -141,7 +141,7 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
   );
   // A number that counts things a page lists leads to that list
   return href ? (
-    <Link href={href} className="glass-card block p-4 hover:bg-white/[0.06]">
+    <Link href={href} className="glass-card block p-4 hover:bg-card-hover">
       {body}
     </Link>
   ) : (
@@ -150,19 +150,19 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
 }
 
 const BUTTON_STYLES = {
-  primary: 'bg-blue-600 text-white hover:bg-blue-700 border border-blue-500', // white text ≥ 5.2:1 in both states
-  secondary: 'bg-white/5 text-text-primary hover:bg-white/10 border border-white/10',
-  danger: 'bg-red-500/10 text-red-200 hover:bg-red-500/20 border border-red-500/30',
+  primary: 'bg-accent-purple text-text-inverse hover:bg-accent-purple-hover border border-accent-purple',
+  secondary: 'bg-card text-text-primary hover:bg-card-hover border border-border',
+  danger: 'bg-state-danger/10 text-state-danger hover:bg-state-danger/15 border border-state-danger/30',
 } as const;
 
 export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', size: 'sm' | 'md' = 'md'): string {
   return clsx(
     // Disabled looks disabled whatever its variant: a neutral fill, not a fainter primary that still reads as the action
-    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-text-muted',
+    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-card disabled:text-text-muted',
     size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
     BUTTON_STYLES[variant],
   );
 }
 
 export const inputClass =
-  'w-full rounded-lg border border-white/10 bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-blue/60 focus:outline-none';
+  'w-full rounded-lg border border-border bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none';

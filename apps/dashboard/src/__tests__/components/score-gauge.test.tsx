@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import ScoreGauge from '../../components/score-gauge';
+import ScoreGauge, { healthScoreColor } from '../../components/score-gauge';
 
 describe('ScoreGauge', () => {
   it('renders the score value', () => {
@@ -36,6 +36,19 @@ describe('ScoreGauge', () => {
     // Medium score (>= 75) — blue
     render(<ScoreGauge value={80} />);
     expect(screen.getByText('80')).toBeInTheDocument();
+  });
+
+  it.each([
+    [100, 'var(--rc-success)'],
+    [90, 'var(--rc-success)'],
+    [89, 'var(--rc-info)'],
+    [75, 'var(--rc-info)'],
+    [74, 'var(--rc-warning)'],
+    [40, 'var(--rc-warning)'],
+    [39, 'var(--rc-danger)'],
+    [0, 'var(--rc-danger)'],
+  ])('maps health score %i to semantic token %s', (score, token) => {
+    expect(healthScoreColor(score)).toBe(token);
   });
 
   it('renders with custom size', () => {

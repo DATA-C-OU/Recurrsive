@@ -54,7 +54,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
   ].filter(Boolean);
   const failing = outcome.failed > 0 || notRun;
   return (
-    <p className={`text-sm ${failing ? 'text-amber-200' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
+    <p className={`text-sm ${failing ? 'text-state-warning' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
       {notRun ? (
         <>Explanations were not written: {outcome.error}.</>
       ) : (
@@ -108,12 +108,12 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   const b = brief.data;
   if (!b) {
     return outcome?.brief?.status === 'failed' ? (
-      <p className="text-sm text-amber-200" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
+      <p className="text-sm text-state-warning" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
     ) : null;
   }
   const item = (i: BriefItem) => (
     <>
-      <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-blue-300 hover:underline">
+      <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-accent-purple hover:underline">
         {i.title}
       </Link>
       <span className="ml-2 text-xs text-text-secondary">
@@ -123,7 +123,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
     </>
   );
   return (
-    <details className="glass-card group border border-purple-500/30 bg-purple-500/[0.06] p-5">
+    <details className="glass-card group border border-accent-purple/30 bg-accent-purple/10 p-5">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text-primary">
         <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
         <Bot className="h-4 w-4" aria-hidden="true" />
@@ -158,9 +158,9 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
 
 /** What each outcome of a re-analysis means, as a person says it; worst news first. */
 const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = [
-  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-red-200' },
-  { kind: 'validated', label: 'Fix verified', tone: 'text-emerald-200' },
-  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-blue-200' },
+  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-state-danger' },
+  { kind: 'validated', label: 'Fix verified', tone: 'text-state-success' },
+  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-state-info' },
   { kind: 'resolved_untracked', label: 'Gone without a decision recorded: not counted as a fix', tone: 'text-text-secondary' },
   { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
 ];
@@ -194,7 +194,7 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
               <li key={`${o.opportunityId}-${kind}-${i}`} className="text-sm">
                 <span className={`font-medium ${tone}`}>{label}</span>
                 <span className="text-text-secondary"> · </span>
-                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-blue-300 hover:underline">
+                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-accent-purple hover:underline">
                   {titles.get(o.opportunityId) ?? o.ruleId}
                 </Link>
                 <span className="block text-xs text-text-secondary">{o.counts}</span>
@@ -243,7 +243,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
             <>
               {' '}at{' '}
               {commitLink ? (
-                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-blue-300 hover:underline">{lastRun.commit.slice(0, 7)}</a>
+                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-accent-purple hover:underline">{lastRun.commit.slice(0, 7)}</a>
               ) : (
                 <code>{lastRun.commit.slice(0, 7)}</code>
               )}
@@ -254,7 +254,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
         {g && (
           <a
             href="#gate"
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${g.verdict === 'pass' ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-red-400/40 bg-red-500/10 text-red-200'}`}
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${g.verdict === 'pass' ? 'border-emerald-400/40 bg-emerald-500/10 text-state-success' : 'border-red-400/40 bg-red-500/10 text-state-danger'}`}
           >
             {g.verdict === 'pass' ? 'Gate passes' : `Gate fails on ${plural(g.failing.length, 'opportunity', 'opportunities')}`}
           </a>
@@ -351,7 +351,7 @@ function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => stri
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
       <SeverityBadge severity={hit.severity} />
-      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-blue-300 hover:underline">
+      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-accent-purple hover:underline">
         {hit.title}
       </Link>
       {hit.stated_by !== 'project' && (
@@ -374,7 +374,7 @@ function GateSection({ g }: { g: Gate }) {
   return (
     <Section id="gate" title="Gate" description={g.rules_summary}>
       <p className="flex flex-wrap items-center gap-2 text-sm text-text-primary" role="status" data-testid="gate-verdict">
-        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${passes ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-red-400/40 bg-red-500/10 text-red-200'}`}>
+        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${passes ? 'border-emerald-400/40 bg-emerald-500/10 text-state-success' : 'border-red-400/40 bg-red-500/10 text-state-danger'}`}>
           {passes ? 'Passes' : 'Fails'}
         </span>
         {g.summary}
@@ -392,12 +392,12 @@ function GateSection({ g }: { g: Gate }) {
           </ul>
           {g.warnings.length > WARNINGS_SHOWN && (
             <p className="mt-2 text-xs text-text-secondary">
-              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-blue-300 hover:underline">open opportunities</Link>.
+              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-accent-purple hover:underline">open opportunities</Link>.
             </p>
           )}
         </details>
       )}
-      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-amber-200">{note}</p>)}
+      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-state-warning">{note}</p>)}
       <p className="mt-3 text-xs text-text-secondary">
         {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
         {g.in_force.source === 'repository'
