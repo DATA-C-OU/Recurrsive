@@ -26,7 +26,7 @@ function cleanSegment(value: string): string {
 function remoteLabel(value: string): string | null {
   // SCP-style SSH clone URL: git@github.com:owner/repository.git
   const scp = /^(?:[^@\s/:]+@)?([^\s/:]+):([^\s]+)$/.exec(value);
-  if (scp && !/^[a-z]:[\\/]/i.test(value)) {
+  if (scp && (value.includes('@') || scp[1].includes('.')) && !/^[a-z]:[\\/]/i.test(value)) {
     const host = cleanSegment(scp[1]).toLowerCase();
     const path = scp[2].split('/').map(cleanSegment).filter(Boolean).join('/');
     return host && path ? `${host}/${path}` : null;
