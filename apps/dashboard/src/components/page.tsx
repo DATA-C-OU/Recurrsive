@@ -166,3 +166,46 @@ export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', s
 
 export const inputClass =
   'w-full rounded-lg border border-border bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none';
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * A labeled select control shared by project filters and settings forms.
+ * Keep "All" as the empty value so URL state remains portable.
+ */
+export function SelectField({
+  label,
+  value,
+  onChange,
+  options,
+  allLabel = 'All',
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: readonly SelectOption[];
+  allLabel?: string;
+  className?: string;
+}) {
+  return (
+    <label className={clsx('block min-w-0 text-xs text-text-secondary', className)}>
+      <span className="mb-1 block">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={clsx(inputClass, 'min-h-11 py-2 text-xs')}
+      >
+        <option value="">{allLabel}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
