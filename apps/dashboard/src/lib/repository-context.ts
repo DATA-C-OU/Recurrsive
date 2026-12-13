@@ -51,7 +51,7 @@ function remoteLabel(value: string): string | null {
 }
 
 function localLabel(value: string): string | null {
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value) && !/^file:\/\//i.test(value)) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^[a-z]:[\\/]/i.test(value) && !/^file:\/\//i.test(value)) {
     return null;
   }
   const normalized = value.replace(/\\/g, '/').replace(/\/+$/, '');
