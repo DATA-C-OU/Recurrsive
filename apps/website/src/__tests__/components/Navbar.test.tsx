@@ -66,30 +66,24 @@ describe('Navbar', () => {
 
   it('renders mobile menu toggle button', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
+    const toggleButtons = [screen.getByRole('button', { name: 'Open navigation menu' })];
     expect(toggleButtons.length).toBeGreaterThanOrEqual(1);
   });
 
   it('opens mobile menu when toggle is clicked', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
-    fireEvent.click(toggleButtons[0]);
-    // After click, mobile menu items should be duplicated (desktop + mobile)
-    const productLinks = screen.getAllByText('Product');
-    expect(productLinks.length).toBeGreaterThanOrEqual(2);
+    const toggle = screen.getByRole('button', { name: 'Open navigation menu' });
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
   });
 
   it('closes mobile menu when a link is clicked', () => {
     render(<Navbar />);
-    const toggleButtons = screen.getAllByLabelText('Toggle menu');
-    fireEvent.click(toggleButtons[0]);
-    // Count before close
-    const beforeCount = screen.getAllByText('Product').length;
-    // Click a mobile nav link (the last Product link is in the mobile menu)
-    const productLinks = screen.getAllByText('Product');
-    fireEvent.click(productLinks[productLinks.length - 1]);
-    // After clicking mobile link, menu should close — fewer instances
-    const afterCount = screen.getAllByText('Product').length;
-    expect(afterCount).toBeLessThanOrEqual(beforeCount);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const mobileNavigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    fireEvent.click(within(mobileNavigation).getByRole('link', { name: 'Product' }));
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute('aria-expanded', 'false');
   });
 });
