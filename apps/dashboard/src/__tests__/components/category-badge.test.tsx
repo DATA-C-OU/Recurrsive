@@ -79,9 +79,11 @@ describe('SeverityBadge', () => {
     });
   });
 
-  it('renders unknown severities with informational style', () => {
-    render(<SeverityBadge severity="info" />);
-    expect(screen.getByText('info')).toBeInTheDocument();
+  it('renders an unknown severity with the informational fallback style', () => {
+    render(<SeverityBadge severity="unrecognized" />);
+    const badge = screen.getByText('unrecognized');
+    expect(badge.className).toContain('text-severity-info');
+    expect(badge.className).toContain('bg-severity-info/10');
   });
 
   it('includes a dot indicator', () => {
