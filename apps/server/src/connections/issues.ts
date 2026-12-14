@@ -5,7 +5,7 @@
  *
  *   accepted or put in progress → the issue is opened (once)
  *   progress on the next analysis → a comment with the counts
- *   rule-level validation by the next analysis → a comment with what the original rule stopped reporting, then closed as completed
+ *   rule-level validation by the next analysis → a comment with what the original rule stopped reporting, why this is not functional verification, then closed as completed
  *   regressed                    → reopened, with the counts
  *   rejected or archived         → closed as not planned, with the decision's reason
  *
@@ -478,7 +478,7 @@ async function outcomeNow(project: ProjectRecord, outcome: { opportunityId: stri
     if (outcome.kind === 'progress') {
       await comment(repo, link.number, `Progress${at}: ${counts}.`);
     } else if (outcome.kind === 'validated' && link.state === 'open') {
-      await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.`);
+      await comment(repo, link.number, `Rule-level validation${at}: ${counts}. The original rule no longer reports the tracked issue. This is not proof of functional correctness; tests and human review still matter.`);
       await saveLink(project, outcome.opportunityId, await setState(repo, link, 'closed', 'completed'));
     } else if (outcome.kind === 'regressed') {
       await comment(repo, link.number, `Regressed${at}: ${counts}. The rule finds it again.`);
