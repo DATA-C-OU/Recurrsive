@@ -13,7 +13,7 @@ The suite consists of four independent products:
 
 1. **Recurrsive Connectors** — connect applications and agents to outside systems with controlled access and accountable effects.
 2. **Recurrsive Brains** — provide reusable intelligence, context, memory and reasoning.
-3. **Recurrsive Analyzers** — inspect a defined subject, evaluate evidence and identify or verify improvement.
+3. **Recurrsive Analyzers** — inspect a defined subject, evaluate evidence and track whether a change altered the assessment.
 4. **Recurrsive Rhythms** — coordinate processes, transitions and recurring operations over time.
 
 The working descriptor (not yet approved as public marketing copy) is **Connect. Understand. Improve.**
@@ -60,6 +60,8 @@ A small declarative desired-state layer may keep a state true only where the sta
 
 **Source-derived design direction:** The December 13 Girih proposal describes a separate product with its own repository, 21 primitives, kits, conformance and outcome evidence. Its key principle is that a new system or adopting product is data in a manifest, not a special branch in code. It explicitly rejects one lossy connector interface for every adopter and a workflow engine inside the gateway.
 
+**Commercial hypothesis (not validated):** The Girih design proposes an open-source runtime, SDK, kits and conformance tools, with paid hosted service and certification/evidence capabilities. No price, willingness to pay or external market demand is established. Outside design partners must validate the hosted proposition before it is priced or opened broadly.
+
 **Naming:** The product family is Connectors. The underlying runtime should use neutral technical names such as `integration-kernel` or `effect-gateway`. Girih is a proposal in the supplied design document, not an approved product name.
 
 ### 3.2 Brains
@@ -94,7 +96,7 @@ A Brain may interpret evidence and recommend an action. It must preserve provena
 - Typed facts, relationships and analysis models.
 - Deterministic evaluation, findings, confidence/basis, prioritization and explicit unknowns.
 - Explanation of why a result exists and what evidence supports it.
-- Outcome tracking that distinguishes a change from a verified improvement, including regressions and cases that remain unknown.
+- Outcome tracking that distinguishes a code change from a finding no longer detected, including regressions and unknowns. A finding disappearing is not, by itself, proof that the underlying problem is solved or that the change was beneficial.
 
 **Does not own:**
 - General-purpose agent behavior or a model that invents findings, scores or measurements.
@@ -114,7 +116,7 @@ The suite decision does not expand that product's current language support, data
 
 **Owns:**
 - Process definitions, lifecycle states, transitions, triggers, schedules, orchestration and process-level human approvals.
-- Operational ownership, approvals, hand-offs, time-based behavior and exception handling.
+- Operational ownership, hand-offs, time-based behavior and exception handling.
 - Process-level retries, reconciliation and desired-state behavior, including explicit handling of manual overrides and drift.
 - Process history, operational visibility and evidence that the intended process state was reached.
 
@@ -144,8 +146,8 @@ Not every use case needs all four. A customer may use Connectors alone to integr
 The proof boundary differs by product:
 
 - **Connectors proves an external effect:** the outside system's own record or an authorized read-back supports the receipt. A lost or unreadable answer remains unknown or unverifiable; a workflow step or model response cannot confirm it.
-- **Rhythms proves a process state:** the process reached the intended state, handled its transitions and exceptions, and—where required—kept or reconciled that state over time. A sequence of accepted API calls alone is not proof that the business process succeeded.
-- **Analyzers proves a declared assessment:** its evidence and evaluation support the finding, and a later analysis says whether that finding remains detected, changes or regresses. It does not certify an unrelated external effect or business outcome.
+- **Rhythms records process-state evidence:** the process checks whether the intended state was reached, its transitions and exceptions were handled, and—where required—the state was kept or reconciled over time. A sequence of accepted API calls alone is not proof that the business process succeeded.
+- **Analyzers reports a declared assessment:** its evidence and evaluation support the finding, and a later analysis reports whether that finding remains detected, changes or regresses. The absence of a finding is not, by itself, proof that the underlying problem is solved or the change is good. It does not certify an unrelated external effect or business outcome.
 - **Brains explains and reasons:** it identifies its sources, assumptions and uncertainty and is evaluated for quality. Its output is not, by itself, an observation, permission, measurement or proof.
 
 A product must never assume that another product's output is authoritative merely because it came from the suite. Contracts must distinguish an observation, an inference, a decision, an authorized effect, an attempted effect and a confirmed outcome.
