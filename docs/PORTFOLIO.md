@@ -177,6 +177,44 @@ Each product owns its domain model, application behavior, data access decisions,
 
 Dependencies should be acyclic. Connectors must not import business workflows; Brains must not control external authority; Analyzers must not rely on model judgments for deterministic verdicts; Rhythms must not duplicate connector custody or become a second intelligence engine.
 
+
+### Competitive position across the four product families
+
+**Decision:** Do not position Recurrsive as a suite that is better than every alternative at every capability. The four families sit in different markets with different buying criteria. A single competitor ranking or one suite-wide benchmark would be misleading. Compete product by product for a declared customer job, and test whether optional cross-product use creates additional value without weakening standalone independence.
+
+The landscape below is based on official vendor product pages and documentation reviewed on 14 December 2026. These sources establish the capabilities vendors document; they do not establish comparative performance or customer outcomes.
+
+| Product family | Relevant alternatives and documented strengths | Recurrsive's differentiation hypothesis — not yet proven |
+|---|---|---|
+| **Connectors** | [Nango](https://nango.dev/platform/auth) documents managed authentication across 1,800+ APIs, token refresh and secure credential handling; its [MCP/tools offering](https://nango.dev/platform/mcp/) documents a large ready-made tool catalog. [Pipedream Connect](https://pipedream.com/connect) documents managed auth, prebuilt tools/triggers and a managed runtime. [Merge Unified](https://docs.merge.dev/merge-unified/overview) offers hundreds of normalized customer-facing integrations across product categories. | Compete on the trustworthiness of an external effect—not the size of the integration catalog: exact authority and purpose, capability-specific contracts, idempotency, explicit unknown states, provider read-back and evidence-backed receipts. This only matters if customers demonstrably need stronger effect assurance than their current platform gives them. The standalone Recurrsive Connectors runtime is not yet evidenced as built or deployed. |
+| **Brains** | [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) provides durable execution and stateful agent orchestration; [Letta](https://docs.letta.com/) focuses on stateful agents and persistent, editable memory; [Zep/Graphiti](https://help.getzep.com/v4/overview) offers temporal context graphs, governed enterprise context, source traceability and hybrid retrieval. | Compete on an inspectable contract for source permissions, claim-level provenance, memory ownership/lifecycle, bounded tasks and task-specific evaluations—not on having “memory” or “RAG” alone. These capabilities already exist in parts of the market. Brains must prove that its combined permission, correction/deletion, provenance and evaluation behavior is materially better for a specific customer job. Brains is specified, not implemented or externally validated. |
+| **Analyzers** | [SonarQube](https://www.sonarsource.com/products/sonarqube/) documents broad code-quality/security coverage, pull-request and coding-agent workflows, AI-assisted fixes and more than 45 supported languages/technologies. [CodeScene](https://codescene.com/product) emphasizes behavioral analysis, hotspots, Code Health and developer workflow. [CAST Imaging](https://www.castsoftware.com/imaging/capabilities) maps application structure, data access, call paths and inter-application dependencies; its [MCP server](https://doc.castsoftware.com/imaging/mcp-server/imaging/) exposes architecture and impact information to AI clients. [Semgrep](https://semgrep.dev/products/semgrep-code/) and [GitHub CodeQL/AI Scan](https://docs.github.com/en/code-security/concepts/code-scanning/ai-scan) address specialist security analysis. | The current Recurrsive Analyzer's hypothesis is to make repository evidence, explainable work prioritization, human decisions and re-analysis outcomes one coherent loop. This is not proof it is more accurate, useful or economical. It does not currently match the breadth of these platforms, and dedicated AI review products may be stronger for pull-request review and remediation. Its advantage must be shown against the best realistic tool stack for the exact job. |
+| **Rhythms** | [Temporal](https://docs.temporal.io/durable-execution) documents durable workflow state, replay and retry behavior across failures. [Camunda](https://docs.camunda.io/docs/components/concepts/processes/) documents BPMN process orchestration across people, systems, microservices and AI agents, including long-running processes, human tasks and recovery. | Compete on business-outcome control: reconcile intended business state against authoritative systems, preserve evidence for each transition and effect, surface drift/unknown/conflict and govern recovery—not merely report that a workflow step or worker returned success. Temporal and Camunda are mature alternatives for durable execution and process orchestration; this distinction must be proven in customer workflows. WeRhythm's mapping to the Rhythms family still requires its designated Master to ratify against the live repository and customer usage. |
+
+#### The portfolio-level thesis
+
+The potential suite advantage is not “four products in one dashboard.” It is a coherent, optional chain in which:
+1. Analyzers produce a reproducible assessment with evidence and limitations.
+2. Brains can interpret that evidence under explicit source permissions and uncertainty.
+3. Rhythms can coordinate an approved process with durable ownership, transitions and reconciliation.
+4. Connectors can execute authorized external effects and return evidence from the provider.
+
+A customer may use any one product alone, combine two, use all four, or replace one with a third-party alternative. No product may degrade its standalone behavior when a sister product is absent. The shared contracts—identity references, purpose, permissions, provenance, evidence standing, uncertainty, effect receipts and versioning—must make combination easier without erasing each product's domain meaning.
+
+This is a **portfolio hypothesis**, not a current competitive moat. Similar workflows can be assembled from established alternatives, and the suite has not yet demonstrated that its integrated path reduces engineering effort, improves operational outcomes or costs less than a realistic stack. Shared architecture is not customer value by itself.
+
+#### How to prove it
+
+- Define one primary customer job for each product family and identify the strongest alternative or realistic combination that customers actually use for that job.
+- Build a separate benchmark and customer-outcome scorecard for each family. Do not combine API counts, rules, model scores, workflow steps or feature totals into a single “Recurrsive score.”
+- Use identical, pinned inputs and fair configuration; independently label correctness and usefulness; disclose unsupported scope, unavailable evidence, setup work, latency, cost and human review burden.
+- Pre-register the customer-valued outcome and acceptable trade-offs before each comparison. Choose thresholds from the consequence of error and the smallest commercially meaningful improvement, not from round numbers selected for a roadmap.
+- Test suite interoperability separately from standalone product performance. Measure whether customers can connect products without duplicate setup, loss of permissions, contradictory state, additional operational burden or dependence on one central runtime.
+- Validate with independent design partners and repeated use in real operating environments. Internal dogfooding, working code, passing CI, signed contracts and a live endpoint are not substitutes for observed external outcomes.
+
+Until this evidence exists, the correct statement is that Recurrsive has a coherent four-product strategy and differentiated hypotheses worth testing—not that the suite or any family outperforms all alternatives.
+
+
 ## 6. Product independence acceptance
 
 A product is not considered standalone because it has a separate name or repository. Before it is marketed as independently deployable and useful, it must demonstrate:
