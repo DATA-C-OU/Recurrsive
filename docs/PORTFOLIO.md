@@ -16,7 +16,7 @@ The suite consists of four independent products:
 3. **Recurrsive Analyzers** — inspect a defined subject, evaluate evidence and identify or verify improvement.
 4. **Recurrsive Rhythms** — coordinate processes, transitions and recurring operations over time.
 
-The intended suite line is **Connect. Understand. Improve.**
+The working descriptor (not yet approved as public marketing copy) is **Connect. Understand. Improve.**
 
 This is a portfolio decision, not a claim that all four products are built, launched, validated or legally cleared. Each product has to earn its own customer value and readiness. The name Recurrsive is selected strategically; no public launch, trademark filing, large-scale rename or new product mark is authorized by this document.
 
