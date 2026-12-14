@@ -175,7 +175,7 @@ export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>
       case 'implemented':
         return `${later[0]!.toUpperCase()}${later.slice(1)}. Until then each analysis may still find it; that is not a regression.`;
       case 'validated':
-        return 'Validated. The latest analysis no longer reports this history-based finding. Its validation plan names the Git-history condition to check; this status records the rule result, not a complete test or human-review result. Tests and human review still matter.';
+        return 'The latest analysis no longer reports this history-based finding. Its validation plan names the Git-history condition to check; this status records the rule result, not a complete test or human-review result. Tests and human review still matter.';
       default:
         break;
     }
