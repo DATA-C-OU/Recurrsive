@@ -7,7 +7,7 @@ import { OpportunityCategorySchema, SeveritySchema, type OpportunityCategory, ty
  * API, MCP, the project's Overview): an open opportunity at or above a
  * severity fails the gate, one at or above a lower severity warns. Because
  * it reads open opportunities, a recorded decision (rejected, with its
- * reason) or a verified fix clears it.
+ * reason) or a tracked opportunity validated because its original rule no longer reports the issue clears it.
  *
  * A project keeps its own rules in its repository, under `gate` in its
  * Recurrsive configuration; without them the defaults apply.
