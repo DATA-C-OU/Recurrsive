@@ -284,13 +284,13 @@ describe('OpportunityDetail', () => {
     expect(buttons('rejected')).toEqual(['Reopen']);
     expect(buttons('validated')).toEqual([]);
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Fix verified\. Re-analysis found the rule no longer fires where it did/);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Validated\. The later analysis no longer reports this rule's tracked issue/);
   });
 
-  it('says, where the decision is made, that a fix is verified only for an opportunity someone decided to work on', () => {
+  it('says, where the decision is made, that a rule-level validation requires a tracked change', () => {
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'proposed' })} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent(
-      'Not decided yet. Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.',
+      'Not decided yet. Accept it before you start work. After a tracked change, a later analysis checks whether this rule still reports the issue. If it no longer does, Recurrsive records rule-level validation; that does not prove functional correctness. Without a prior decision, disappearance is shown as no longer detected, not as validated.',
     );
   });
 
@@ -299,23 +299,23 @@ describe('OpportunityDetail', () => {
       <OpportunityDetail opportunity={makeOpportunity({ status: 'accepted', issue: { number: 12, url: 'https://github.com/org/app/issues/12', state: 'open', updated_at: '2026-12-12T10:00:00Z' } })} onChanged={vi.fn()} />,
     );
     const line = screen.getByTestId('issue-link');
-    expect(line).toHaveTextContent("Tracked as issue #12 (open) in the repository's tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.");
+    expect(line).toHaveTextContent("Tracked as issue #12 (open) in the repository's tracker. Recurrsive keeps it to the decision and to what the next analysis records.");
     expect(within(line).getByRole('link', { name: 'issue #12' })).toHaveAttribute('href', 'https://github.com/org/app/issues/12');
     unmount();
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'accepted' })} onChanged={vi.fn()} />);
     expect(screen.queryByTestId('issue-link')).toBeNull();
   });
 
-  it('says the history verifies an opportunity made from it, never that the next analysis will', () => {
+  it('says the history condition can validate a history-based opportunity, without promising the next analysis alone will', () => {
     const fromHistory = (status: OpportunityStatus) => makeOpportunity({ status, validation: { steps: [], success_criteria: [], verified_by: 'history' } });
     const { unmount } = render(<OpportunityDetail opportunity={fromHistory('implemented')} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent(
-      'Marked fixed. Its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be. Until then each analysis finds it again, which is not a regression.',
+      'Marked fixed. Its rule reads the git history, so it is validated only once the history it counted has changed: the validation plan below says what has to change, and when that can be. Until then each analysis may still find it; that is not a regression.',
     );
     expect(screen.getByTestId('status-guidance')).not.toHaveTextContent('The next analysis verifies it');
     unmount();
     render(<OpportunityDetail opportunity={fromHistory('accepted')} onChanged={vi.fn()} />);
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Fix the cause the plan names, and mark it fixed when the change is merged: its rule reads the git history');
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Complete the change and mark it fixed when merged: its rule reads the git history');
   });
 
   it('accepts in one click', async () => {
