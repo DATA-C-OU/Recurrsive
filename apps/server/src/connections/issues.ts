@@ -462,7 +462,7 @@ export function onStatusChange(project: ProjectRecord, current: () => Opportunit
   });
 }
 
-/** What an analysis recorded of a tracked opportunity: progress commented, a verified fix closed, a regression reopened. */
+/** What an analysis recorded of a tracked opportunity: progress commented, rule-level validation closed it, or a regression reopened it. */
 export function onOutcome(project: ProjectRecord, outcome: { opportunityId: string; kind: string; before: number; after: number; suppressed?: number }, commit: string | undefined): Promise<void> {
   return inTurn(project.id, () => outcomeNow(project, outcome, commit));
 }
