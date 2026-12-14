@@ -174,6 +174,8 @@ export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>
         return `Complete the change and mark it fixed when merged: ${later}.`;
       case 'implemented':
         return `${later[0]!.toUpperCase()}${later.slice(1)}. Until then each analysis may still find it; that is not a regression.`;
+      case 'validated':
+        return 'Validated. The history condition in this opportunity\'s validation plan was met. This records that condition, not overall functional correctness; tests and human review still matter.';
       default:
         break;
     }
