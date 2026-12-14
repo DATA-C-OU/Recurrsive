@@ -107,7 +107,7 @@ describe('analytics', () => {
     const { output } = await run('analytics', 'summary');
     expect(output).toContain('Analysis runs:            2 (2 successful)');
     expect(output).toContain('Findings (latest run):    31');
-    expect(output).toContain('Validated by re-analysis: 1');
+    expect(output).toContain('Rule-level validations: 1');
     expect(output).toContain('Health score:             66/100');
   });
 
