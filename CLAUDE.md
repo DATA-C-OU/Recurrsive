@@ -61,7 +61,7 @@ Before starting anything: fetch, and look at the branches that are not yet in
 
 Once the product is production-ready, it is used on itself, recursively:
 analyse this repository with it (the CLI here, and the production server),
-act on what it finds, analyse again and see the fix verified. What it misses
+act on what it finds, analyse again and see what the same rule reports after the change. Rule-level validation is evidence about that rule, not proof of functional correctness; tests and review still matter. What it misses
 or gets wrong about its own code is a finding against the product, to be
 fixed in the rules or the reasoning, not worked around.
 
