@@ -314,6 +314,9 @@ describe('OpportunityDetail', () => {
     );
     expect(screen.getByTestId('status-guidance')).not.toHaveTextContent('The next analysis verifies it');
     unmount();
+    render(<OpportunityDetail opportunity={fromHistory('validated')} onChanged={vi.fn()} />);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Validated. The history condition in this opportunity\'s validation plan was met. This records that condition, not overall functional correctness; tests and human review still matter.');
+    unmount();
     render(<OpportunityDetail opportunity={fromHistory('accepted')} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent('Complete the change and mark it fixed when merged: its rule reads the git history');
   });
