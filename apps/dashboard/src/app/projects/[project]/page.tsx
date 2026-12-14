@@ -156,19 +156,19 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   );
 }
 
-/** What each outcome of a re-analysis means, as a person says it; worst news first. */
+/** What each outcome means, keeping rule-level evidence distinct from functional correctness. */
 const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = [
-  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-state-danger' },
-  { kind: 'validated', label: 'Fix verified', tone: 'text-state-success' },
-  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-state-info' },
-  { kind: 'resolved_untracked', label: 'Gone without a decision recorded: not counted as a fix', tone: 'text-text-secondary' },
-  { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
+  { kind: 'regressed', label: 'Rule reported the issue again after validation', tone: 'text-state-danger' },
+  { kind: 'validated', label: 'Tracked issue no longer reported by rule', tone: 'text-state-success' },
+  { kind: 'progress', label: 'Rule reports fewer occurrences', tone: 'text-state-info' },
+  { kind: 'resolved_untracked', label: 'No longer detected without a tracked decision', tone: 'text-text-secondary' },
+  { kind: 'suppressed', label: 'Suppressed in the repository (not validated)', tone: 'text-text-secondary' },
 ];
 
 /**
  * Did what was done since the analysis before work: each opportunity the
- * latest analysis verified as fixed, found back, found fewer of, or found gone
- * without anyone having decided to fix it, linked to where it is decided.
+ * latest analysis records as a rule-level validation, regression, progress, or
+ * disappearance without a tracked decision, linked to where it is decided.
  */
 function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean }) {
   const href = useProjectHref();
@@ -178,15 +178,15 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
   const since = (outcomes.data ?? []).filter((o) => o.at >= lastRun.startedAt && o.kind !== 'new');
   const untracked = since.some((o) => o.kind === 'resolved_untracked');
   return (
-    <Section title="Since the analysis before" description="Whether what was done in between worked, as this analysis measured it.">
+    <Section title="Since the analysis before" description="What the same rules reported after the previous analysis, in light of the decisions recorded in between.">
       {first ? (
-        <p className="text-sm text-text-secondary">This is the project&apos;s first analysis: the next one says which fixes it verifies.</p>
+        <p className="text-sm text-text-secondary">This is the project&apos;s first analysis: a later run can show which tracked issues the same rules no longer report.</p>
       ) : outcomes.error ? (
         <ErrorState error={outcomes.error} onRetry={outcomes.reload} title="Could not load what changed" />
       ) : outcomes.data === undefined ? (
         <p className="text-sm text-text-secondary">Loading…</p>
       ) : since.length === 0 ? (
-        <p className="text-sm text-text-secondary">Nothing that was open changed: no fix verified, none came back.</p>
+        <p className="text-sm text-text-secondary">No tracked issue stopped being reported or came back since the previous analysis.</p>
       ) : (
         <ul className="space-y-2" aria-label="What changed since the analysis before">
           {OUTCOME_SAID.flatMap(({ kind, label, tone }) =>
@@ -205,7 +205,7 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
       )}
       {untracked && (
         <p className="mt-3 text-xs text-text-secondary">
-          Fixed on purpose? Accept an opportunity before fixing it, and the next analysis records the fix as verified.
+          To record a rule-level validation, accept the opportunity before changing it. A later analysis can then compare the same rule; this still does not establish functional correctness.
         </p>
       )}
     </Section>
@@ -399,7 +399,7 @@ function GateSection({ g }: { g: Gate }) {
       )}
       {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-state-warning">{note}</p>)}
       <p className="mt-3 text-xs text-text-secondary">
-        {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
+        {g.failing.length > 0 ? 'Rule-level validation (the original rule no longer reports the tracked issue) or a recorded decision clears it; this is not proof of functional correctness. ' : ''}
         {g.in_force.source === 'repository'
           ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
           : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}

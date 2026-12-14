@@ -98,7 +98,7 @@ describe('outcome verification loop', () => {
     expect(first!.maturity_scores).toHaveLength(9);
     expect(timeline.trends.find((t) => t.dimension === 'overall_health')?.data_points).toHaveLength(2);
     expect(timeline.events.filter((e) => e.type === 'analysis')).toHaveLength(2);
-    expect(timeline.events.filter((e) => e.type === 'fix_verified')).toEqual([expect.objectContaining({ title: expect.stringMatching(/^Fix verified: /) })]);
+    expect(timeline.events.filter((e) => e.type === 'fix_verified')).toEqual([expect.objectContaining({ title: expect.stringMatching(/^Rule-level validation: /) })]);
 
     // The health score reported for the latest run is the one on the timeline
     const health = (await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).json().data;

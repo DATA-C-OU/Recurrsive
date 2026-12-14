@@ -11,10 +11,10 @@ import { formatDateTime, humanize } from "@/lib/format";
 const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
   analysis: { label: "Analysis", dot: "bg-blue-400" },
   analysis_failed: { label: "Analysis failed", dot: "bg-red-400" },
-  fix_verified: { label: "Fix verified", dot: "bg-emerald-400" },
-  progress: { label: "Progress", dot: "bg-teal-300" },
-  regression: { label: "Regression", dot: "bg-orange-400" },
-  no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-slate-400" },
+  fix_verified: { label: "Rule-level validation", dot: "bg-emerald-400" },
+  progress: { label: "Rule reports fewer occurrences", dot: "bg-teal-300" },
+  regression: { label: "Rule reported the issue again", dot: "bg-orange-400" },
+  no_longer_detected: { label: "No longer detected without a tracked change", dot: "bg-slate-400" },
 };
 
 export default function TimelinePage() {
@@ -22,7 +22,7 @@ export default function TimelinePage() {
   const trends = useLiveApi(() => getTimelineTrends(), []);
 
   return (
-    <Page title="Timeline" subtitle="Every analysis of this project, the scores it recorded and the outcomes it verified">
+    <Page title="Timeline" subtitle="Every analysis of this project, the scores it recorded and the outcomes it recorded">
       <Section title="Scores across analyses" description="Health and each dimension, as recorded when each analysis completed.">
       <DataView
         state={trends}
@@ -44,12 +44,12 @@ export default function TimelinePage() {
       </DataView>
       </Section>
 
-      <Section title="Events" description="Newest first. A fix is verified when a tracked opportunity's findings are gone on re-analysis.">
+      <Section title="Events" description="Newest first. A tracked opportunity is validated when its rule no longer reports the issue after a tracked change. This is rule-level evidence, not proof of functional correctness.">
         <DataView
           state={events}
           loadingLabel="Loading events…"
           isEmpty={isEmptyList}
-          empty={<EmptyState title="No events recorded" description="Analyses, fixes verified and regressions appear here as they happen." />}
+          empty={<EmptyState title="No events recorded" description="Analyses, rule-level validations, progress and regressions appear here as they happen." />}
         >
           {(list) => (
             <ol className="relative space-y-4 border-l border-white/10 pl-6">

@@ -2,7 +2,7 @@
  * @module @recurrsive/server/routes/timeline
  *
  * The project's timeline: one snapshot per completed analysis, trend series
- * of the recorded scores, and events (analyses, fixes verified, progress,
+ * of the recorded scores, and events (analyses, rule-level validations, progress,
  * regressions, findings no longer detected). Built from the analysis history
  * and the outcomes ledger only (see ../timeline.ts).
  *

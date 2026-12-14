@@ -111,7 +111,7 @@ export function registerProjectTools(server: McpServer): void {
     'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
     'the project\'s own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ' +
-    'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',
+    'Gives the verdict, what fails it and what warns, and why. A tracked change after which the original rule no longer reports the issue (rule-level validation), or a recorded decision, clears it. This does not establish functional correctness.',
     {},
     async () => {
       try {

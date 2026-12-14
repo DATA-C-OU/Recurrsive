@@ -456,12 +456,12 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const timeline = await readResource('recurrsive://projects/timeline');
     expect(timeline).toContain('**Completed analyses:** 2');
     expect(timeline).toMatch(new RegExp(`\\| 2 \\| [^|]+ \\| ${health.overall}/100 \\|`));
-    expect(timeline).toContain('**Fix verified: ');
+    expect(timeline).toContain('**Rule-level validation: ');
 
     const analytics = await readResource('recurrsive://analytics/summary');
     const gained = health.overall - health.previous_score!;
     expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
-    expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
+    expect(analytics).toContain('**Rule-level validations by re-analysis:** 1');
     expect(analytics).toContain('**Analysis runs:** 2 (2 completed)');
 
     const status = await readResource('recurrsive://platform/status');

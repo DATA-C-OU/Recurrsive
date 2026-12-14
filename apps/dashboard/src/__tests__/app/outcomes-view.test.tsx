@@ -41,8 +41,8 @@ describe('a project\'s outcomes', () => {
     renderProjectPage(<OutcomesView />, '/history');
     const rows = within(await screen.findByRole('list')).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent('performance.sequential-await-in-loop · Fixed and confirmed by re-analysis · 11 → 0 occurrences (10 fixed, 1 suppressed in the repository)');
-    expect(rows[1]).toHaveTextContent('security.unpinned-ci-actions · Fixed and confirmed by re-analysis · 1 → 0 occurrences');
-    expect(rows[2]).toHaveTextContent('ai.llm-call-without-timeout · Fewer occurrences, not yet fixed · 4 → 1 occurrence');
+    expect(rows[0]).toHaveTextContent('performance.sequential-await-in-loop · Tracked change; rule no longer reports the issue · 11 → 0 occurrences (10 fixed, 1 suppressed in the repository)');
+    expect(rows[1]).toHaveTextContent('security.unpinned-ci-actions · Tracked change; rule no longer reports the issue · 1 → 0 occurrences');
+    expect(rows[2]).toHaveTextContent('ai.llm-call-without-timeout · Rule reports fewer occurrences · 4 → 1 occurrence');
   });
 });

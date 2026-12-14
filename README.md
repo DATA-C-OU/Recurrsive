@@ -2,7 +2,7 @@
 
 [recurrsive.com](https://recurrsive.com)
 
-**What to fix first, with the evidence, and proof that the fix landed.** For
+**Prioritize improvement work. Inspect the evidence. Track what changes.** For
 TypeScript, JavaScript and Python teams, sharpest for teams shipping features
 that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan. A product of DATA C.
@@ -12,8 +12,10 @@ Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
-and re-analyze, Recurrsive verifies the outcome: fixed, partly fixed or
-regressed.
+and re-analyze, Recurrsive records what the same rule detects next: the
+issue is still reported, fewer occurrences are reported, the tracked issue is
+no longer reported, or the rule reports it again. This is a rule-level result,
+not proof that the change is functionally correct; tests and review still matter.
 
 Findings, ranking, scores, effort and impact are deterministic and never
 depend on a language model. A model, if you configure one, reads them: it
@@ -42,9 +44,10 @@ other 12 false alarms too.
 All four on 12 December 2026, one machine, rules only (no model, no lookup),
 reading a year of git history where the checkout has it.
 
-Run on one machine with `recurrsive analyze`. Re-running produces identical IDs,
-so decisions carry over between runs and each run verifies the last one's
-(on the server and with the CLI alike).
+Run on one machine with `recurrsive analyze`. Re-running the same commit
+produces identical findings, ranks and IDs. Decisions carry over, and each
+later run compares its observations with the previous run (on the server and
+with the CLI alike).
 
 ## What has been shown, and what has not
 
@@ -73,8 +76,10 @@ Shown, by something that ran:
   `scripts/precision-sample.mjs` draws a sample, `precision-record.mjs`
   records its labels).
 - The same commit gives the same findings, ranks and IDs, in the times above.
-- The loop closes on its makers' code: opportunities accepted on this
-  repository were fixed and then validated by the next analysis.
+- The rule-level outcome loop ran on its makers' code: tracked opportunities
+  on this repository were accepted, changed, and later no longer reported by
+  their original rules. That validates the rule-level result, not functional
+  correctness; tests and review remain necessary.
 
 Not shown, and so not promised:
 
@@ -94,7 +99,7 @@ Not shown, and so not promised:
 
 ```
 git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules ─► findings ─► opportunities ─► outcomes
-               (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
+               (AST)     (SQLite)                                      (ranked)      (compared across analyses)
 ```
 
 1. **Facts.** Every git-tracked file is classified by role (source, test, fixture,
@@ -114,8 +119,10 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules 
    of work (Weighted Shortest Job First):
    `Σ weight(severity of each location) × confidence ÷ max(1, effort hours)`.
 5. **Outcomes.** Decisions (accepted, in progress, implemented, rejected) persist.
-   The next analysis marks each opportunity validated, progress, regressed, or
-   resolved without being tracked.
+   The next analysis records each tracked opportunity as validated, progress,
+   or regressed, and records a disappearance without a tracked change separately.
+   Validated means its original rule no longer reports the tracked issue after a
+   tracked change; it does not establish functional correctness.
 
 ## What it checks
 
@@ -198,7 +205,8 @@ It reads the **open** opportunities: one at `high` or above fails it, one at
 `medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
 required evidence is unavailable is not treated as clean: it is left unassessed
 and named in the gate's notes. So only two things clear an open opportunity:
-a fix the next analysis verifies, or a recorded decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
+a tracked change after which the original rule no longer reports the issue,
+or a recorded decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
 or a `recurrsive-ignore` comment). A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema
@@ -263,9 +271,9 @@ summary.
 A Fastify API (REST and WebSocket) with a Next.js dashboard. It analyses local
 paths or git URLs, keeps decisions and outcomes, and sends webhooks and Slack
 notifications. A project can be worked in its repository's own GitHub issues:
-an accepted opportunity opens an issue, the analysis that verifies the fix
-closes it with the evidence, a regression reopens it, and a rejection closes it
-as not planned. Access is deny-by-default with roles (admin, analyst, viewer),
+an accepted opportunity opens an issue, a later analysis closes it when the
+tracked rule no longer reports the issue and records the rule-level result, a
+regression reopens it, and a rejection closes it as not planned. Access is deny-by-default with roles (admin, analyst, viewer),
 sessions you can revoke, API keys, SAML SSO and an audit log. The OpenAPI
 description is generated from the registered routes at `/api/v1/openapi.json`.
 

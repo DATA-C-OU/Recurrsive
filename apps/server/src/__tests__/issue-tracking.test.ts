@@ -159,7 +159,7 @@ describe('opportunities tracked as issues', () => {
     expect(api.received.every((r) => r.authorization === `Bearer ${TOKEN}`)).toBe(true);
   }, 60_000);
 
-  it('opens an issue when an opportunity is taken on, closes it with the evidence when the next analysis verifies the fix, and reopens it on a regression', async () => {
+  it('opens an issue when an opportunity is taken on, closes it after rule-level validation, and reopens it when the original rule reports the tracked issue again', async () => {
     const projectId = await analyze();
     const on = await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: true } });
     expect(on.statusCode, on.body).toBe(200);
@@ -179,19 +179,19 @@ describe('opportunities tracked as issues', () => {
     expect(created?.body?.['title']).toMatch(/random/i);
     expect(String(created?.body?.['body'])).toContain(`](https://${git.host}/org/app/blob/`);
     expect(String(created?.body?.['body'])).toContain('src/index.ts:1');
-    expect(String(created?.body?.['body'])).toContain('It is closed when an analysis verifies the fix');
+    expect(String(created?.body?.['body'])).toContain('It closes when the opportunity reaches rule-level validation under its verification condition');
     expect((await detail(projectId, opportunity.id)).issue).toMatchObject({ number: 1, state: 'open', url: 'https://tracker.example.test/org/app/issues/1' });
     // Worked on: still one issue
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${opportunity.id}?project=${projectId}`, headers: admin, payload: { status: 'in_progress' } });
     await flushEventDispatch();
     expect(api.received.filter((r) => r.method === 'POST' && r.path === '/repos/org/app/issues')).toHaveLength(1);
 
-    // The fix lands, and the next analysis verifies it: the issue says so and is closed as completed
+    // The tracked change is no longer reported by the original rule: the issue records the rule-level result and closes as completed
     await git.commit({ 'src/index.ts': "import { randomBytes } from 'node:crypto';\nexport const token = randomBytes(16).toString('hex');\n" }, 'use a secure random token');
     api.received.length = 0;
     await analyze();
     const verified = api.received.find((r) => r.method === 'POST' && r.path === '/repos/org/app/issues/1/comments');
-    expect(String(verified?.body?.['body'])).toMatch(/^Verified \(analysis of [0-9a-f]{10}\): 1 → 0 occurrences\. The rule no longer finds it\.$/);
+    expect(String(verified?.body?.['body'])).toMatch(/^Rule-level validation \\(analysis of [0-9a-f]{10}\\): 1 → 0 occurrences\\. The original rule no longer reports the tracked issue\\. This is not proof of functional correctness; tests and human review still matter\\.$/);
     expect(api.received.find((r) => r.method === 'PATCH')?.body).toEqual({ state: 'closed', state_reason: 'completed' });
     expect((await detail(projectId, opportunity.id))).toMatchObject({ status: 'validated', issue: { state: 'closed' } });
 

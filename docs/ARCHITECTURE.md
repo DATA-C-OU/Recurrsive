@@ -393,8 +393,9 @@ One primitive answers "may this project be said to pass?" on every surface:
 
 - It reads the **open** opportunities: one at or above the failing threshold
   fails the gate, one at or above the warning threshold warns. A recorded
-  decision (rejected, with its reason) or a verified fix closes an
-  opportunity and so clears it; nothing else does. It replaced two things
+  decision (rejected, with its reason) or a tracked change after which the
+  original rule no longer reports the issue closes an opportunity and clears
+  it. This is rule-level validation, not proof of functional correctness. It replaced two things
   that did the same job apart: `--fail-on`, which looked at findings and so
   could not be cleared by a decision, and "policies", five built-in rule sets
   whose verdicts prevented nothing.

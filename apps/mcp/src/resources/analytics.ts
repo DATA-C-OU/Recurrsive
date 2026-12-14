@@ -32,7 +32,7 @@ export function registerAnalyticsResources(server: McpServer): void {
     'recurrsive://analytics/summary',
     {
       description: 'Analytics of the project RECURRSIVE_PROJECT names (or the Recurrsive server\'s only project): analysis runs, the health ' +
-        'score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the ' +
+        'score with its change and per-dimension scores, open opportunities, rule-level validations, regressions, and the ' +
         'health and counts recorded by each run.',
       mimeType: 'text/markdown',
     },
@@ -57,7 +57,7 @@ export function registerAnalyticsResources(server: McpServer): void {
         `**Analysis runs:** ${summary.analysis_runs} (${summary.successful_runs} completed)`,
         `**Findings:** ${summary.total_findings}`,
         `**Open opportunities:** ${summary.open_opportunities}`,
-        `**Fixes verified by re-analysis:** ${summary.opportunities_validated}`,
+        `**Rule-level validations by re-analysis:** ${summary.opportunities_validated}`,
         `**No longer detected (not counted as fixes):** ${summary.no_longer_detected}`,
         `**Regressions:** ${summary.regressions}`,
         '',

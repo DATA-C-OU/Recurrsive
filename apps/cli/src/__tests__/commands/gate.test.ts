@@ -65,7 +65,7 @@ describe('the gate, from the command line', () => {
     expect(exitCode).toBe(2);
     const expected = evaluateGate({ opportunities: await stored(), coverage: fullCoverage() });
     for (const hit of expected.failing) expect(output).toContain(`${hit.id.slice(0, 8)}  ${hit.title}`);
-    expect(output).toContain('A verified fix or a recorded decision clears it: recurrsive opportunities --reject <id> --reason "<why>".');
+    expect(output).toContain('A tracked change after which the rule no longer reports the issue, or a recorded decision, clears it: recurrsive opportunities --reject <id> --reason "<why>".');
   });
 
   it('--fail-on is the gate with that threshold for one run', async () => {

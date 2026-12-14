@@ -91,7 +91,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         <p>
           <code>gate: true</code> fails the job when the repository&apos;s gate fails (the CLI&apos;s <code>analyze --gate</code>, exit
           code 2). The gate reads the open opportunities: one at <code>high</code> or above fails it, one at <code>medium</code> warns,
-          and an analysis in which an analyzer failed cannot pass. A fix the next analysis verifies clears it, and so does a recorded
+          and an analysis in which an analyzer failed cannot pass. A tracked change after which the original rule no longer reports the issue clears it; this is rule-level evidence, not proof of functional correctness. A recorded
           decision (<code>recurrsive opportunities --reject &lt;id&gt; --reason …</code>, or a <code>recurrsive-ignore</code> comment
           with its reason). <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
           the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate</code>) give the same one.

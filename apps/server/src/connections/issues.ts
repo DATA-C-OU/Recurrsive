@@ -5,7 +5,7 @@
  *
  *   accepted or put in progress → the issue is opened (once)
  *   progress on the next analysis → a comment with the counts
- *   verified by the next analysis → a comment with the evidence, then closed as completed
+ *   rule-level validation by the next analysis → a comment with what the original rule stopped reporting, why this is not functional verification, then closed as completed
  *   regressed                    → reopened, with the counts
  *   rejected or archived         → closed as not planned, with the decision's reason
  *
@@ -291,7 +291,7 @@ export function issueBody(project: ProjectRecord, repo: IssueRepository, opportu
     `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in Recurrsive](${link}).` : ''}`,
     '',
     '---',
-    '_Opened by Recurrsive because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity._',
+    '_Opened by Recurrsive because the opportunity was taken on. It closes when the opportunity reaches rule-level validation under its verification condition. This is not proof of functional correctness. It reopens if the rule reports the tracked issue again. Closing it by hand does not change the opportunity._',
   ].join('\n');
 }
 
@@ -462,7 +462,7 @@ export function onStatusChange(project: ProjectRecord, current: () => Opportunit
   });
 }
 
-/** What an analysis recorded of a tracked opportunity: progress commented, a verified fix closed, a regression reopened. */
+/** What an analysis recorded of a tracked opportunity: progress commented, rule-level validation closed it, or a regression reopened it. */
 export function onOutcome(project: ProjectRecord, outcome: { opportunityId: string; kind: string; before: number; after: number; suppressed?: number }, commit: string | undefined): Promise<void> {
   return inTurn(project.id, () => outcomeNow(project, outcome, commit));
 }
@@ -478,7 +478,7 @@ async function outcomeNow(project: ProjectRecord, outcome: { opportunityId: stri
     if (outcome.kind === 'progress') {
       await comment(repo, link.number, `Progress${at}: ${counts}.`);
     } else if (outcome.kind === 'validated' && link.state === 'open') {
-      await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.`);
+      await comment(repo, link.number, `Rule-level validation${at}: ${counts}. The original rule no longer reports the tracked issue. This is not proof of functional correctness; tests and human review still matter.`);
       await saveLink(project, outcome.opportunityId, await setState(repo, link, 'closed', 'completed'));
     } else if (outcome.kind === 'regressed') {
       await comment(repo, link.number, `Regressed${at}: ${counts}. The rule finds it again.`);

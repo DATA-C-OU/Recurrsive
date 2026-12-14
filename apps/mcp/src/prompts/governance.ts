@@ -61,7 +61,7 @@ export function registerGovernancePrompts(server: McpServer): void {
               `List the opportunities the gate warns about, briefly: they do not fail it today.`,
               ``,
               `## 4. What clears it`,
-              `Only two things clear the gate: a fix the next analysis verifies, or a recorded decision with its reason`,
+              `Only two things clear the gate: a tracked change after which the original rule no longer reports the issue (rule-level validation), or a recorded decision with its reason`,
               `(the finding is accepted, or is wrong here). For each failing opportunity say which of the two fits, and why.`,
               `Do not propose loosening the thresholds unless you are asked to.`,
               ``,
@@ -78,8 +78,9 @@ export function registerGovernancePrompts(server: McpServer): void {
 
   server.prompt(
     'fix_opportunity',
-    'Work one opportunity of the analyzed project to a verified fix: read it, change the code, and check after every edit ' +
-    'what the change does (check_change) until its findings are fixed and nothing the gate fails on is introduced.',
+    'Work one opportunity of the analyzed project through a reviewed change: read it, change the code, and check after every edit ' +
+    'what the change does (check_change). Then mark it implemented and analyze again: the same rule’s later result is rule-level evidence, ' +
+    'not proof of functional correctness. Keep tests and human review in the loop; do not introduce anything the gate fails on.',
     { opportunity_id: z.string().optional().describe('The opportunity to work (default: the highest-ranked open one)') },
     async ({ opportunity_id }) => ({
       messages: [
@@ -89,8 +90,8 @@ export function registerGovernancePrompts(server: McpServer): void {
             type: 'text' as const,
             text: [
               opportunity_id
-                ? `Please fix the opportunity ${opportunity_id} of the analyzed project, and verify the fix before you stop.`
-                : `Please fix the highest-ranked open opportunity of the analyzed project (the first that \`get_opportunities\` lists), and verify the fix before you stop.`,
+                ? `Please address the opportunity ${opportunity_id} of the analyzed project, run its tests, and report the evidence and limits before you stop.`
+                : `Please address the highest-ranked open opportunity of the analyzed project (the first that \`get_opportunities\` lists), run its tests, and report the evidence and limits before you stop.`,
               ``,
               `## 1. Understand it`,
               `Use \`get_opportunity_detail\`: the problem, each place it is (files and lines), why it matters and the`,
@@ -99,7 +100,7 @@ export function registerGovernancePrompts(server: McpServer): void {
               ``,
               `When the team keeps this project on a Recurrsive server (\`list_server_opportunities\` answers), the opportunity`,
               `has the same id there, and the decision belongs there: take it on with \`decide_opportunity\` (\`accepted\`, with`,
-              `why) before you change the code, so the next analysis verifies the fix and a tracked project opens its issue. A`,
+              `why) before you change the code, so a later analysis can record its rule-level outcome and a tracked project opens its issue. A`,
               `finding that is wrong here is recorded there as \`rejected\` with \`false_positive: true\` and the reason, and`,
               `the code is left alone.`,
               ``,
@@ -120,7 +121,7 @@ export function registerGovernancePrompts(server: McpServer): void {
               ``,
               `## 5. Report`,
               `What you changed and why, the \`check_change\` summary as it stands, and the tests you ran. Say that the next`,
-              `analysis verifies the fix: the opportunity is closed as verified only when its rule no longer finds it there.`,
+              `analysis records rule-level validation only when the opportunity's original rule meets its verification condition. For history-based rules, follow the validation plan rather than assuming the next analysis is sufficient. This is not proof of functional correctness; tests and review still matter.`,
               `On a server, mark it \`implemented\` with \`decide_opportunity\` once the change is pushed.`,
             ].join('\n'),
           },

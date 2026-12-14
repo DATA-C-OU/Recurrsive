@@ -295,8 +295,10 @@ then brings the tracker to the record and answers how many issues it
 issue to its opportunity: accepted or in progress, the issue is opened (once)
 or reopened; rejected or archived, it is closed as not planned with the
 decision's reason; an analysis that records progress comments with the counts,
-one that verifies the fix comments with the evidence and closes it as
-completed, a regression comments and reopens it. A security or privacy
+one whose original rule's verification condition is met comments with the
+rule-level result and closes it as completed. This records what the rule
+observed; it does not establish functional correctness. A regression comments
+and reopens it. A security or privacy
 opportunity is never opened as an issue on a public repository, where anyone
 could read it before the fix: the visibility is read again at the moment such
 an issue would be opened, and the opportunity is counted as `withheld`. A call

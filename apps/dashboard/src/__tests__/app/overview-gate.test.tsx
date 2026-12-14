@@ -72,7 +72,7 @@ describe('Overview: the gate', () => {
     // What judged a hit is said only when it was not the project's threshold
     expect(items[0]).not.toHaveTextContent('judged at');
     expect(items[1]).toHaveTextContent('judged at "medium", the threshold of accessibility');
-    expect(screen.getByText(/A verified fix or a recorded decision clears it\./)).toBeInTheDocument();
+    expect(screen.getByText(/Rule-level validation .* or a recorded decision clears it; this is not proof of functional correctness\./)).toBeInTheDocument();
     expect(screen.getByText(/These are the default rules/)).toHaveTextContent('recurrsive analyze --gate exits with the same verdict.');
   });
 

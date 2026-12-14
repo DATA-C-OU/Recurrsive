@@ -590,7 +590,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         { event: 'analysis.failed', description: 'An analysis run failed (error message)' },
         { event: 'opportunity.created', description: 'An analysis found opportunities that were not there before (one event per run, listing them)' },
         { event: 'opportunity.updated', description: 'Someone changed an opportunity\'s status (from, to, reason)' },
-        { event: 'outcome.validated', description: 'Re-analysis confirmed an opportunity is fixed' },
+        { event: 'outcome.validated', description: 'The original rule no longer reports the tracked issue after its verification condition is met; this is rule-level evidence, not proof of functional correctness' },
         { event: 'outcome.regressed', description: 'A validated opportunity came back' },
         { event: 'report.generated', description: 'A scheduled report run produced its files (download URLs)' },
       ],

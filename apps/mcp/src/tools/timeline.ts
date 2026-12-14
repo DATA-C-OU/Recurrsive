@@ -72,7 +72,7 @@ export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun:
     dimensions,
     outcomes_recorded_after_baseline: outcomes,
     note: 'Changes are net differences between the totals the two runs recorded (null where a run predates the stored ' +
-      'score, and for health where the two scores are on different scales: one run was scored before the size of the code was counted). Outcomes are what the runs after the baseline recorded: fixes verified, progress, regressions and ' +
+      'score, and for health where the two scores are on different scales: one run was scored before the size of the code was counted). Outcomes are what the runs after the baseline recorded: rule-level validations, progress, regressions and ' +
       'findings no longer detected that are not counted as fixes (nobody was working on them, or their rule changed).',
   };
 }
@@ -88,7 +88,7 @@ export function registerTimelineTools(server: McpServer): void {
     'get_timeline',
     'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
     'analysis (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
-    'recorded) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer ' +
+    'recorded) and the newest events (analyses, failures, rule-level validations, progress, regressions, findings no longer ' +
     'detected). Everything comes from what the runs recorded; nothing is estimated.',
     {
       last_runs: z.number().int().min(1).max(200).optional().describe('How many of the most recent runs to return (default 20)'),

@@ -60,13 +60,13 @@ describe('Overview: since the analysis before', () => {
     const list = await screen.findByRole('list', { name: 'What changed since the analysis before' });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
-      'Came back after a verified fix · SQL built from request input0 → 2 occurrences',
-      'Fix verified · Outbound calls without a timeout3 → 0 occurrences',
-      'Gone without a decision recorded: not counted as a fix · rule.x1 → 0 occurrences',
+      'Rule reported the issue again after validation · SQL built from request input0 → 2 occurrences',
+      'Tracked issue no longer reported by rule · Outbound calls without a timeout3 → 0 occurrences',
+      'No longer detected without a tracked decision · rule.x1 → 0 occurrences',
     ]);
     expect(within(items[1]!).getByRole('link')).toHaveAttribute('href', `/projects/${PROJECT.slug}/opportunities/11111111-1111-5111-8111-111111111111`);
-    // a fix nobody decided on is not verified: the page says how to have it verified next time
-    expect(screen.getByText('Fixed on purpose? Accept an opportunity before fixing it, and the next analysis records the fix as verified.')).toBeInTheDocument();
+    // disappearance without a tracked decision is not a validation; the page explains the distinction
+    expect(screen.getByText('To record a rule-level validation, accept the opportunity before changing it. A later analysis can then compare the same rule; this still does not establish functional correctness.')).toBeInTheDocument();
     // and which code all this speaks for
     expect(screen.getByTestId('analysis-strip')).toHaveTextContent(/at a1b2c3d/);
     expect(screen.getByRole('link', { name: 'Gate passes' })).toHaveAttribute('href', '#gate');
@@ -75,10 +75,10 @@ describe('Overview: since the analysis before', () => {
   it('says when nothing changed, and on a first analysis that there is nothing to compare yet', async () => {
     serve({ runs: [run('r2', '2026-12-12T09:00:00.000Z'), run('r1', '2026-12-11T09:00:00.000Z')], outcomes: [] });
     const { unmount } = renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText('Nothing that was open changed: no fix verified, none came back.')).toBeInTheDocument();
+    expect(await screen.findByText('No tracked issue stopped being reported or came back since the previous analysis.')).toBeInTheDocument();
     unmount();
     serve({ runs: [run('r1', '2026-12-11T09:00:00.000Z')], outcomes: [] });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText("This is the project's first analysis: the next one says which fixes it verifies.")).toBeInTheDocument();
+    expect(await screen.findByText("This is the project's first analysis: a later run can show which tracked issues the same rules no longer report.")).toBeInTheDocument();
   });
 });

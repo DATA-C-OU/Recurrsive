@@ -347,7 +347,7 @@ export function progressBar(value: number, max: number, width = 30): string {
  */
 export function banner(): void {
   // The box is measured from what it holds, so its right edge lines up whatever the words
-  const lines = [`${magenta('◈')}  ${bold('RECURRSIVE')}`, dim('What to fix first, with the evidence,'), dim('and proof that the fix landed.')];
+  const lines = [`${magenta('◈')}  ${bold('RECURRSIVE')}`, dim('Prioritize improvement work.'), dim('See the evidence. Track what changes.')];
   const width = Math.max(...lines.map((l) => visibleLength(l))) + 4;
   const row = (content = ''): string => cyan('  │') + '  ' + content + ' '.repeat(width - 2 - visibleLength(content)) + cyan('│');
   console.log('');

@@ -44,7 +44,7 @@ describe('buildTimeline', () => {
     expect(t.snapshots.map((s) => s.id)).toEqual(['a', 'b']);
     expect(t.snapshots[1]!.changes).toEqual({ validated: 1, progress: 0, regressed: 0, no_longer_detected: 1 });
     expect(t.events.map((e) => e.type)).toEqual(['analysis_failed', 'analysis', 'fix_verified', 'no_longer_detected', 'analysis']);
-    expect(t.events.find((e) => e.type === 'fix_verified')!.title).toBe('Fix verified: Insecure tokens');
+    expect(t.events.find((e) => e.type === 'fix_verified')!.title).toBe('Rule-level validation: Insecure tokens');
     expect(t.events.find((e) => e.type === 'no_longer_detected')!.title).toBe('No longer detected: ai.y');
     expect(t.events[0]!.description).toBe('Could not clone');
   });

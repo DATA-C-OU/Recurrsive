@@ -28,7 +28,7 @@ export function gateFailureLines(verdict: GateVerdict): string[] {
   for (const hit of verdict.failing.slice(0, HITS_SHOWN)) lines.push(`  ${gateHitLine(hit)}`);
   if (verdict.failing.length > HITS_SHOWN) lines.push(`  and ${verdict.failing.length - HITS_SHOWN} more: recurrsive gate`);
   if (verdict.failing.length > 0) {
-    lines.push('A verified fix or a recorded decision clears it: recurrsive opportunities --reject <id> --reason "<why>".');
+    lines.push('A tracked change after which the rule no longer reports the issue, or a recorded decision, clears it: recurrsive opportunities --reject <id> --reason "<why>".');
   }
   return lines;
 }

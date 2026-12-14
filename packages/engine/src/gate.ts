@@ -4,8 +4,9 @@
  * One answer on every surface (the CLI's exit code, the API, MCP, the
  * project's Overview). It reads the project's open opportunities: one at or
  * above a severity fails it, one at or above a lower severity warns. So a
- * recorded decision (rejected, with its reason) or a verified fix clears it,
- * and nothing else does. Two more things fail it, and each is said apart: an
+ * recorded decision (rejected, with its reason) or a tracked opportunity
+ * validated because its original rule no longer reports the issue clears it;
+ * this rule-level result does not establish functional correctness. Two more things fail it, and each is said apart: an
  * analysis that did not finish (an analyzer that failed found nothing because
  * it did not run to the end, so its silence cannot pass anything), and rules
  * of the project's own that could not be read (the defaults would then pass
