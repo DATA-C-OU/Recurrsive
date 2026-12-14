@@ -8,7 +8,7 @@ App Router, statically rendered.
 | Path | What |
 |---|---|
 | `/` | What it does, how it works, what it does not do yet |
-| `/product` | The surfaces (CLI, server, dashboard, MCP) and the loop from finding to verified fix |
+| `/product` | The surfaces (CLI, server, dashboard, MCP) and the loop from finding to rule-level outcome |
 | `/docs` | Getting started, CLI reference (generated from the CLI), API reference, deployment, how it works |
 | `/changelog` | What changed |
 | `/contact` | Issues, questions, security reports and contributions on GitHub |
