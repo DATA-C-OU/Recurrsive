@@ -156,9 +156,10 @@ Shown, by something that ran:
   for 320 to 3,436 files, on four repositories (12 December 2026).
 - **It condenses.** On those four, 23 to 539 findings became 3 to 20
   opportunities.
-- **The loop closes, on its makers' code.** Opportunities accepted on this
-  repository were fixed and validated by the next analysis, in production;
-  what it found on its own changes was acted on (docs/ROADMAP.md).
+- **The rule-level outcome loop ran on its makers' code.** Opportunities accepted
+  on this repository were changed and later no longer reported by their original
+  rules in production. This is rule-level validation, not proof of functional
+  correctness; tests and review remain necessary (docs/ROADMAP.md).
 - **The model's cost.** Measured in production (below).
 
 Not shown, and so not promised anywhere:
