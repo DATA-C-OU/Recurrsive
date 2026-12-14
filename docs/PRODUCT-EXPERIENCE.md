@@ -1,9 +1,9 @@
 # Recurrsive — Product experience, interface and brand system
 
-**Status:** governing product design direction, 13 December 2026  
-**Scope:** the complete product: positioning, brand, website, dashboard, CLI, GitHub Action, API, MCP, reports, documentation and operational touchpoints.
+**Status:** governing design direction for the existing Recurrsive software-analyzer product, 13 December 2026  
+**Scope:** this product's positioning, brand, website, dashboard, CLI, GitHub Action, API, MCP, reports, documentation and operational touchpoints.
 
-This is the product contract for experience work. It is not a promise that every item below is already implemented. The current implementation remains the source of truth for what Recurrsive can do today; roadmap items and design decisions must never be described as shipped capabilities.
+This is the experience contract for the existing Recurrsive software analyzer, not a design specification for every product in the Recurrsive suite. The current implementation remains the source of truth for what this product can do today; roadmap items and design decisions must never be described as shipped capabilities. Suite boundaries and the separate product experiences are defined in [docs/PORTFOLIO.md](PORTFOLIO.md).
 
 ## 1. Product definition
 

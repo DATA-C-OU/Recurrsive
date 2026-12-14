@@ -1,11 +1,16 @@
 # Recurrsive: strategy
 
-Recurrsive is a product of DATA C (the owner, 2026-12-12), as WeRhythm and
-Caime are. Decided on 2026-12-07 (the owner delegated positioning, the open-source boundary
-and pricing). Every statement about the product below is true today; what is
-not built yet says so and what it needs, and what has not been shown yet says
-that too ("What the value rests on"). What exists: `README.md`; the record
-of what was verified: `docs/ROADMAP.md`.
+The existing Recurrsive software analyzer is the first product in DATA C's
+Recurrsive suite, alongside standalone Connectors, Brains and Rhythms. The
+suite architecture and current product boundaries are recorded in
+[`docs/PORTFOLIO.md`](PORTFOLIO.md). The strategic suite-name choice is not
+trademark clearance; public rollout remains blocked on counsel's review.
+
+This document remains the strategy for the existing Analyzers product. The
+suite decision does not expand its current capabilities or promises. Every
+statement below describes what this product can do today; what is not built
+and what has not been shown remain explicit ("What the value rests on").
+What exists: `README.md`; what has been verified: `docs/ROADMAP.md`.
 
 ## Positioning
 
