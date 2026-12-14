@@ -76,8 +76,10 @@ Shown, by something that ran:
   `scripts/precision-sample.mjs` draws a sample, `precision-record.mjs`
   records its labels).
 - The same commit gives the same findings, ranks and IDs, in the times above.
-- The loop closes on its makers' code: opportunities accepted on this
-  repository were fixed and then validated by the next analysis.
+- The rule-level outcome loop ran on its makers' code: tracked opportunities
+  on this repository were accepted, changed, and later no longer reported by
+  their original rules. That validates the rule-level result, not functional
+  correctness; tests and review remain necessary.
 
 Not shown, and so not promised:
 
