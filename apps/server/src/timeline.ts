@@ -1,7 +1,7 @@
 /**
  * The project's timeline, built only from what was recorded: the analysis
  * history (each run's health score and findings per dimension, stored when
- * the run completed) and the outcomes ledger (fixes verified, progress,
+ * the run completed) and the outcomes ledger (rule-level validations, progress,
  * regressions and findings no longer detected, appended during the run that
  * observed them). Nothing is estimated.
  */
@@ -14,13 +14,13 @@ import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
 export type StoredOutcome = Outcome & { project?: string };
 
 export interface RunChanges {
-  /** Tracked opportunities whose findings are gone: fixes verified by this run. */
+  /** Tracked opportunities whose original rule no longer reports the issue. */
   validated: number;
   /** Tracked opportunities with fewer findings than before. */
   progress: number;
-  /** Verified fixes whose findings came back. */
+  /** Previously validated opportunities whose rule reported the issue again. */
   regressed: number;
-  /** Untracked opportunities whose findings are gone (not counted as fixes). */
+  /** Opportunities whose findings disappeared without a tracked decision. */
   no_longer_detected: number;
 }
 
@@ -71,7 +71,7 @@ export interface Timeline {
 }
 
 const OUTCOME_EVENT: Record<Exclude<StoredOutcome['kind'], 'new'>, { type: TimelineEventType; title: string; change: keyof RunChanges }> = {
-  validated: { type: 'fix_verified', title: 'Fix verified', change: 'validated' },
+  validated: { type: 'fix_verified', title: 'Rule-level validation', change: 'validated' },
   progress: { type: 'progress', title: 'Progress', change: 'progress' },
   regressed: { type: 'regression', title: 'Regression', change: 'regressed' },
   resolved_untracked: { type: 'no_longer_detected', title: 'No longer detected', change: 'no_longer_detected' },
