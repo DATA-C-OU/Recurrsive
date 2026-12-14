@@ -1,9 +1,9 @@
 # Recurrsive brand identity guidelines
 
 **Version:** 1.0 foundation  
-**Applies to:** the current Recurrsive Analyzers product UI, website, documentation, CLI, API references, MCP, reports, release notes and repository assets.
+**Applies to:** the existing Recurrsive software-analyzer product UI, website, documentation, CLI, API references, MCP, reports, release notes and repository assets.
 
-This document defines how the existing Recurrsive Analyzers product looks, sounds and identifies itself. The shared design tokens in packages/brand/tokens.css are the implementation source of truth for that product's interface values.
+This document defines how the existing Recurrsive software-analyzer product looks, sounds and identifies itself. The shared design tokens in packages/brand/tokens.css are the implementation source of truth for that product's interface values.
 
 **Portfolio scope (2026-12-14):** Recurrsive is selected as the strategic suite name for four standalone product families. This guide remains the brand contract for the existing Analyzers product; it is not yet the complete visual identity system for Connectors, Brains and Rhythms. Product-specific experience and brand expressions must preserve the suite's shared standards without cloning this product's screens or assuming its capabilities. See [docs/PORTFOLIO.md](PORTFOLIO.md). Public suite-brand rollout is pending trademark clearance.
 
