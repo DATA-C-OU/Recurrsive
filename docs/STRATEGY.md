@@ -129,7 +129,7 @@ These are evidence requirements, not current results. A passing benchmark on the
 
 ## What the value rests on
 
-The promise is that a team knows what to fix first and sees the fix checked.
+The intended value is that a team knows where to look first, makes a better-supported improvement decision, and can inspect what the same rules report after a tracked change. The last step is rule-level evidence, not proof that the change is functionally correct.
 What of that has been shown, and what has not (decided 2026-12-11, after the
 owner asked that everything Recurrsive promises be realistic, not only
 attractive):
