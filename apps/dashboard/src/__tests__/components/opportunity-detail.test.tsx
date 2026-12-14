@@ -284,7 +284,7 @@ describe('OpportunityDetail', () => {
     expect(buttons('rejected')).toEqual(['Reopen']);
     expect(buttons('validated')).toEqual([]);
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Validated\. The later analysis no longer reports this rule's tracked issue/);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Validated by re-analysis\. The later analysis no longer reports this rule's tracked issue/);
   });
 
   it('says, where the decision is made, that a rule-level validation requires a tracked change', () => {
@@ -314,9 +314,9 @@ describe('OpportunityDetail', () => {
     );
     expect(screen.getByTestId('status-guidance')).not.toHaveTextContent('The next analysis verifies it');
     unmount();
-    render(<OpportunityDetail opportunity={fromHistory('validated')} onChanged={vi.fn()} />);
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Validated. The latest analysis no longer reports this history-based finding. Its validation plan names the Git-history condition to check; this status records the rule result, not a complete test or human-review result. Tests and human review still matter.');
-    unmount();
+    const validated = render(<OpportunityDetail opportunity={fromHistory('validated')} onChanged={vi.fn()} />);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent('Validated by re-analysis. The latest analysis no longer reports this history-based finding. Its validation plan names the Git-history condition to check; this status records the rule result, not a complete test or human-review result. Tests and human review still matter.');
+    validated.unmount();
     render(<OpportunityDetail opportunity={fromHistory('accepted')} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent('Complete the change and mark it fixed when merged: its rule reads the git history');
   });
@@ -349,7 +349,7 @@ describe('OpportunityDetail', () => {
       />,
     );
     const outcome = screen.getByTestId('outcome');
-    expect(outcome).toHaveTextContent('Verified by re-analysis after a tracked change');
+    expect(outcome).toHaveTextContent('Rule no longer reports the tracked issue after a tracked change');
     expect(outcome).toHaveTextContent('4 → 0 occurrence(s)');
   });
 
