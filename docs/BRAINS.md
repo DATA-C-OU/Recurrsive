@@ -34,7 +34,7 @@ It is not:
 - a vector database or a thin retrieval-augmented-generation wrapper;
 - a general-purpose autonomous agent framework;
 - a workflow engine, process control system or action executor;
-- an integration catalogue or credential vault;
+- an integration catalog or credential vault;
 - a business system of record;
 - a deterministic analyzer or decision authority;
 - a consumer chat application that happens to call a model.
