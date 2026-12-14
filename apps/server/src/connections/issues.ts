@@ -291,7 +291,7 @@ export function issueBody(project: ProjectRecord, repo: IssueRepository, opportu
     `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in Recurrsive](${link}).` : ''}`,
     '',
     '---',
-    '_Opened by Recurrsive because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity._',
+    '_Opened by Recurrsive because the opportunity was taken on. It closes when the opportunity reaches rule-level validation under its verification condition. This is not proof of functional correctness. It reopens if the rule reports the tracked issue again. Closing it by hand does not change the opportunity._',
   ].join('\n');
 }
 
