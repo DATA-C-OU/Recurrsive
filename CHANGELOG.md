@@ -172,7 +172,7 @@ they remain in the git history.
 - One gate on every surface: whether a project may be said to pass, read from
   its open opportunities. One at or above the failing threshold fails it
   (`high` by default), one at or above the warning threshold warns (`medium`),
-  and a verified fix or a recorded decision clears it. `analyze --gate` and
+  and a tracked change after which the original rule no longer reports the issue (rule-level validation), or a recorded decision, clears it. Rule-level validation does not establish functional correctness. `analyze --gate` and
   `recurrsive gate` exit with it (code 2), `GET /api/v1/gate`, MCP
   (`check_gate`, `get_gate`), the project's Overview and every report say the
   same. A repository keeps its own thresholds under `gate` in its
