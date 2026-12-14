@@ -79,7 +79,7 @@ export function registerAnalyticsCommand(program: Command): void {
       info(`${bold('Analysis runs:')}            ${cyan(String(summary.analysis_runs))} (${summary.successful_runs} successful)`);
       info(`${bold('Findings (latest run):')}    ${cyan(String(summary.total_findings))}`);
       info(`${bold('Open opportunities:')}       ${cyan(String(summary.open_opportunities))}`);
-      info(`${bold('Validated by re-analysis:')} ${cyan(String(summary.opportunities_validated))}`);
+      info(`${bold('Rule-level validations:')} ${cyan(String(summary.opportunities_validated))}`);
       info(`${bold('No longer detected:')}       ${cyan(String(summary.no_longer_detected ?? 0))} ${dim('(not counted as fixes)')}`);
       info(`${bold('Regressions:')}              ${cyan(String(summary.regressions))}`);
       info(`${bold('Health score:')}             ${cyan(summary.health_score === null ? 'n/a' : `${summary.health_score}/100`)}`);
