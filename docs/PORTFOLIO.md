@@ -85,7 +85,7 @@ A Brain may interpret evidence and recommend an action. It must preserve provena
 
 **Standalone test:** A customer can use the intelligence capability with its own sources and supported interfaces, without adopting the other Recurrsive products. It must have a defined memory model, an intelligible answer/provenance model, measurable quality and a usable way to control data and cost.
 
-**Current status:** The supplied portfolio and architecture documents do not yet establish a complete Brains product specification, implementation, external customer validation or pricing. This charter sets the product boundary; it does not claim that a Brains product exists today. A full product definition and evidence-led validation are required before committing to implementation or public promises.
+**Current status:** A full product specification now exists in [`docs/BRAINS.md`](BRAINS.md). It is a product definition, not an implementation, deployment, external customer validation or pricing evidence. Its initial developer-facing customer segment is a hypothesis to test; no willingness to pay or market demand is established. Brains is not yet a standalone product in market.
 
 ### 3.3 Analyzers
 
@@ -199,7 +199,7 @@ The following is the honest position from the supplied documents and the Recurrs
 | Product | What is evidenced | What is not yet established |
 |---|---|---|
 | Connectors | A detailed independent product design exists; shared plumbing has been implemented separately in the Caime, WeRhythm and Recurrsive codebases. The Girih proposal defines a general product and primitives. | No dedicated product repository or completed standalone runtime is evidenced by the supplied design; no outside design partner or willingness to pay has been demonstrated. |
-| Brains | The portfolio category and intended intelligence boundary are set by this charter. | A complete product specification, implementation, external users, value validation and pricing are not evidenced. |
+| Brains | The product boundary and full specification are recorded in [`docs/BRAINS.md`](BRAINS.md). Existing Caime, WeRhythm and Recurrsive intelligence remains product-specific. | No standalone Brain implementation, deployment, external users, value validation or pricing are evidenced. The target customer and commercial case remain hypotheses. |
 | Analyzers | The Recurrsive analyzer has a working repository, CLI, server, dashboard and website, with evidence-led rules and a defined product strategy. | Its strategy states that no team outside its makers has used it. The December 13 product-experience foundation was merged but its production rollout still required deployment and verification in the December 14 repository hand-off. Broader Analyzer promises are not established by the current product. |
 | Rhythms | WeRhythm has an existing product and codebase. The December 2 design describes operational control, transitions, reconciliation, approvals and related work. | The exact boundary between the current WeRhythm product and the new Rhythms family has not yet been audited and ratified against its current repository, UX, commercial commitments and real user activity. The December 2 design reports a signed organization whose people had not yet started; this dated statement must be rechecked before public claims. |
 
@@ -243,8 +243,8 @@ Until that clearance is complete:
 
 **Next, in order**
 1. Obtain formal trademark clearance for Recurrsive and the proposed family lockups before public brand changes.
-2. Audit current WeRhythm, Caime and Recurrsive implementations against the four product boundaries. Record what should be kept, extracted, replaced or left independent; do not move working code solely to make the architecture diagram tidy.
-3. Write the full Brains product specification and validate its first customer problem before implementation.
+2. Review [`docs/PRODUCT-REALITY-AUDIT.md`](PRODUCT-REALITY-AUDIT.md) and validate its reuse recommendations with the designated Masters of Caime and WeRhythm before changing either repository.
+3. Validate [`docs/BRAINS.md`](BRAINS.md) with external developers and knowledge/security owners; test the first useful journey and evaluation contract before committing to implementation, pricing or public promises.
 4. Complete independent product charters and acceptance tests for Connectors and Rhythms, including the standalone path and the provider/effect and process-level responsibilities.
 5. Define versioned cross-product contracts and conformance tests only for concepts that genuinely need shared meaning.
 6. Design the full suite brand architecture and each product's UX separately, reusing accessibility and design-system principles without cloning one application's navigation or screens across all products.
@@ -252,10 +252,12 @@ Until that clearance is complete:
 
 ## 10. Source basis
 
-Internal source documents reviewed for this charter:
+Internal source documents reviewed for this charter and its current evidence audit:
 - `The effect gateway`, dated 2026-12-10: effect lifecycle, authority, credential custody, attempts, read-back, evidence and receipts.
 - `Girih: the shared foundation as a product`, dated 2026-12-13: standalone Connectors foundation, primitives, independent adoption, certification, risks and the proposed Girih name.
 - `WeRhythm Connect: the outcome kernel`, originally dated 2026-12-02 and revised in its "From scratch" review dated 2026-12-09: separation of connection kernel and operational control, with the latter's rhythms, transitions and reconciliation.
+- `docs/PRODUCT-REALITY-AUDIT.md` (2026-12-14): read-only audit of the current Caime, WeRhythm and Recurrsive repositories, their product/domain boundaries, reusable primitive candidates, authority constraints and evidence gaps.
+- `docs/BRAINS.md` (2026-12-14): full standalone product specification for a governed intelligence and knowledge runtime, with source-scoped context, controlled memory, bounded reasoning, evaluation, governance and interoperability boundaries.
 - This repository's `docs/STRATEGY.md`, `docs/PRODUCT-EXPERIENCE.md`, `docs/BRAND.md`, `docs/UX-ARCHITECTURE.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 
 Source claims retain their source dates. Where a statement describes a proposal, a hypothesis or an unverified production state, this charter does not upgrade it into a shipped capability or customer proof.
