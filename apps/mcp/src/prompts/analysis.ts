@@ -165,7 +165,7 @@ export function registerAnalysisPrompts(server: McpServer): void {
     'compare_snapshots',
     'Compare the analysis snapshots a Recurrsive server recorded over a timeframe to ' +
     'identify drift: health score, findings, open opportunities, dimension ' +
-    'scores and the fixes verified or regressed in between.',
+    'scores and the tracked issues whose original rules stopped reporting or reported again.',
     {
       timeframe: z
         .enum(['week', 'month', 'quarter'])
@@ -202,10 +202,10 @@ export function registerAnalysisPrompts(server: McpServer): void {
                 `From \`compare_analysis_runs\`:`,
                 `- Health score change, overall and per dimension`,
                 `- Net change in findings and open opportunities`,
-                `- Fixes verified, progress, regressions and findings no longer detected in between`,
+                `- Rule-level validations, progress, regressions and findings no longer detected without a tracked decision`,
                 ``,
                 `## 3. Events`,
-                `From the timeline's events: failed analyses, regressions and verified fixes in the period, with their dates.`,
+                `From the timeline's events: failed analyses, rule-level validations and regressions in the period, with their dates.`,
                 ``,
                 `## 4. Assessment`,
                 `- Is the project trending toward or away from better health?`,
