@@ -1,6 +1,6 @@
 # Recurrsive — Product experience, interface and brand system
 
-**Status:** governing design direction for the existing Analyzers product, 13 December 2026  
+**Status:** governing design direction for the existing Recurrsive software-analyzer product, 13 December 2026  
 **Scope:** this product's positioning, brand, website, dashboard, CLI, GitHub Action, API, MCP, reports, documentation and operational touchpoints.
 
 This is the experience contract for the existing Recurrsive software analyzer, not a design specification for every product in the Recurrsive suite. The current implementation remains the source of truth for what this product can do today; roadmap items and design decisions must never be described as shipped capabilities. Suite boundaries and the separate product experiences are defined in [docs/PORTFOLIO.md](PORTFOLIO.md).
