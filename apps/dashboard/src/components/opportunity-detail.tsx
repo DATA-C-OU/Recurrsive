@@ -157,38 +157,38 @@ function moveLabel(from: OpportunityStatus, to: OpportunityStatus): string {
 const NEXT_MOVE: Partial<Record<OpportunityStatus, OpportunityStatus>> = { proposed: 'accepted', in_progress: 'implemented' };
 
 /**
- * What each status means for the next analysis. The server verifies a fix only for an opportunity someone
- * decided to work on (accepted, in progress or marked fixed): what disappears without a decision may be code
- * deleted or moved, so it is shown as no longer detected, not as a verified fix. Said where the decision is made.
- * An opportunity made from the git history is verified by the history, not by the next analysis: its validation
- * plan says what has to change, and when, and this says so instead of promising the next analysis.
+ * What each status means for later evidence. A validated opportunity means its original rule no longer
+ * reports the tracked issue after a tracked change; this is rule-level evidence, not proof of functional
+ * correctness. A disappearance without a tracked decision is shown separately as no longer detected.
+ * An opportunity made from git history is validated by the history condition in its plan, not by the next
+ * analysis alone.
  */
 export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'> & { validation?: Pick<Opportunity['validation'], 'verified_by'> }): string {
   if (o.validation?.verified_by === 'history') {
-    const later = 'its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be';
+    const later = 'its rule reads the git history, so it is validated only once the history it counted has changed: the validation plan below says what has to change, and when that can be';
     switch (o.status) {
       case 'proposed':
-        return `Accept it before you fix it: ${later}. Fixed without a decision, it is shown as no longer detected, not as a verified fix.`;
+        return `Accept it before you start work: ${later}. Without a prior decision, disappearance is shown as no longer detected, not as validated.`;
       case 'accepted':
       case 'in_progress':
-        return `Fix the cause the plan names, and mark it fixed when the change is merged: ${later}.`;
+        return `Complete the change and mark it fixed when merged: ${later}.`;
       case 'implemented':
-        return `${later[0]!.toUpperCase()}${later.slice(1)}. Until then each analysis finds it again, which is not a regression.`;
+        return `${later[0]!.toUpperCase()}${later.slice(1)}. Until then each analysis may still find it; that is not a regression.`;
       default:
         break;
     }
   }
   switch (o.status) {
     case 'proposed':
-      return 'Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.';
+      return 'Accept it before you start work. After a tracked change, a later analysis checks whether this rule still reports the issue. If it no longer does, Recurrsive records rule-level validation; that does not prove functional correctness. Without a prior decision, disappearance is shown as no longer detected, not as validated.';
     case 'accepted':
-      return 'Fix it and analyze again: the next analysis records the fix as verified when the rule no longer fires where it did.';
+      return 'After a tracked change, analyze again. If this rule no longer reports the issue at its previous locations, Recurrsive records rule-level validation. That is not proof of functional correctness; tests and review still matter.';
     case 'in_progress':
-      return 'When the change is merged, mark it fixed or just analyze again: either way the next analysis checks it.';
+      return 'When the change is merged, mark it fixed or analyze again. The next analysis records whether this rule still reports the issue; it does not establish functional correctness.';
     case 'implemented':
-      return 'The next analysis verifies it when the rule no longer fires where it did; if it still fires, it stays open.';
+      return 'The next analysis validates the tracked opportunity when the original rule no longer reports the issue at its prior locations. This is rule-level evidence, not proof of functional correctness; tests and review still matter. If the rule still reports it, the opportunity stays open.';
     case 'validated':
-      return 'Re-analysis found the rule no longer fires where it did. If it fires again, the next analysis reopens it as a regression.';
+      return 'The later analysis no longer reports this rule\'s tracked issue. This confirms only the rule-level result, not functional correctness; tests and review still matter. If the rule reports it again, a later analysis records a regression.';
     case 'rejected':
       return o.false_positive
         ? 'As a false positive: it counts against this rule\'s confidence in this project, and is no longer open.'
@@ -245,7 +245,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
           <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-accent-purple hover:underline">
             issue #{opportunity.issue.number}
           </a>{' '}
-          ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
+          ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis records.
         </p>
       )}
       {canDecide && moves.length > 0 && (
@@ -318,13 +318,13 @@ const STATUS_NAME: Record<OpportunityStatus, string> = {
   accepted: 'Accepted',
   in_progress: 'In progress',
   implemented: 'Marked fixed',
-  validated: 'Fix verified',
+  validated: 'Validated by re-analysis',
   rejected: 'Rejected',
   archived: 'Archived',
 };
 
 const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = {
-  verified: 'Verified by re-analysis after a tracked change',
+  verified: 'Rule no longer reports the tracked issue after a tracked change',
   no_longer_detected: 'No longer detected (not counted as a fix)',
   suppressed: 'Suppressed in the repository (accepted on purpose, not counted as a fix)',
 };
