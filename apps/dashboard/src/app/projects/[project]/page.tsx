@@ -399,7 +399,7 @@ function GateSection({ g }: { g: Gate }) {
       )}
       {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-state-warning">{note}</p>)}
       <p className="mt-3 text-xs text-text-secondary">
-        {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
+        {g.failing.length > 0 ? 'Rule-level validation (the original rule no longer reports the tracked issue) or a recorded decision clears it; this is not proof of functional correctness. ' : ''}
         {g.in_force.source === 'repository'
           ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
           : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}
