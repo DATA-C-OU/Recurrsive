@@ -14,8 +14,7 @@ What exists: `README.md`; what has been verified: `docs/ROADMAP.md`.
 
 ## Positioning
 
-**Recurrsive tells a software team what to fix first, shows the evidence, and
-checks on the next analysis that the fix landed.**
+**Recurrsive helps a software team decide what to improve first, inspect the evidence, record the decision, and see exactly what a later analysis observed after the change.**
 
 For engineering leads and staff engineers of teams building TypeScript,
 JavaScript or Python products. Sharpest for teams shipping features that call
@@ -26,7 +25,7 @@ What makes it different, each part true today:
 | | What it means | Where it is |
 |---|---|---|
 | Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
-| Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
+| Tracked re-analysis outcomes | The next analysis records whether the original rule still detects the issue, detects part of it, detects a regression, or no longer detects it after a tracked change. This is rule-level evidence, not proof that the change is functionally correct. | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
@@ -37,17 +36,79 @@ models (timeouts, output limits, unvalidated structured output, retired and
 hard-coded models, observability, unhandled failures), and the AI spend a
 deployment reports is read from its metrics.
 
-### Where it fits next to other tools
+### Competitive landscape and the job we choose to win
 
-Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
-issues across many languages. Recurrsive has 51 rules for three languages; it
-ranks what it finds, explains it, and verifies the fix, and it reads production
-metrics. It complements a linter or SAST tool, it does not replace one.
-Behavioural analysis from git history is CodeScene's field. Recurrsive reads a
-year of history for four rules (hotspots, files that change together, code
-only one person changes, files that keep needing fixes); it does not follow
-those over time, measure teams or delivery, or go as deep, and does not claim
-to.
+The alternatives are strong, but they solve different parts of the software-improvement problem. A buyer may choose one product, or combine several. Their documented capabilities below are based on vendor documentation reviewed on 14 December 2026; vendor descriptions are not independent proof of effectiveness.
+
+| Alternative | Documented strength | What Recurrsive must not pretend |
+|---|---|---|
+| [SonarQube](https://www.sonarsource.com/products/sonarqube/) | Broad code quality, security and maintainability checks; quality gates and audit evidence; architecture intent and drift; IDE, pull-request, CI and coding-agent workflows; AI-assisted fixes and remediation. Sonar documents support for 45+ languages and technologies. | We do not match its language, security, governance, compliance or enterprise integration breadth today. We are not a replacement for its SAST, SCA, secrets or quality-gate coverage. |
+| [CodeScene](https://codescene.com/product) | Code Health based on 25+ factors, behavioral analysis, change hotspots, code review, IDE quality gates and technical-debt prioritization informed by how teams work in the code. | We do not yet match its depth of behavioral/team analysis or its research-backed Code Health methodology. Four Git-history rules are not equivalent to its behavioral analysis. |
+| [CAST Imaging](https://www.castsoftware.com/imaging/capabilities) | Deep semantic application mapping: architecture, objects, data structures, database access, call paths, APIs and inter-application dependencies. Its documentation describes more than 150 technologies and an MCP server for architecture and impact queries. | Our TypeScript, JavaScript and Python facts/graph are not a complete enterprise application knowledge graph. We do not claim CAST-level technology breadth, data lineage or modernization analysis. |
+| [Semgrep](https://semgrep.dev/products/semgrep-code/) and [GitHub CodeQL](https://github.com/features/security/code-scanning) | Specialized application-security analysis: deterministic SAST, semantic/taint analysis, security rules and developer workflow integration; Semgrep also documents AI-assisted analysis and triage. | We do not replace specialist AppSec tools or claim equivalent vulnerability coverage and depth. |
+| [CodeRabbit](https://www.coderabbit.ai/review), [Greptile](https://www.greptile.com/agent) and [Qodo](https://www.qodo.ai/company-information/) | AI-assisted pull-request and agent-change review, repository context/graphs, multi-agent analysis, team standards, testing or sandbox evidence, cross-repository context and remediation hand-off. | We are not currently a full AI PR reviewer, a code-writing agent or an autonomous remediation platform. MCP access does not make us equivalent to these review systems. |
+
+The strategic choice is therefore not to win a feature-count contest or to reproduce every specialist tool. Recurrsive chooses to win the connected job between *understanding a repository* and *knowing whether an improvement was worth doing*:
+
+1. Build one reproducible, typed model of the repository and the evidence actually available.
+2. Turn findings into a small set of explainable improvement opportunities, with uncertainty and ranking inputs visible.
+3. Help a team make and record a human decision, including rejecting a false positive.
+4. Connect a tracked change to the next analysis, distinguish persistence, partial change, regression and non-detection, and preserve the evidence.
+5. Make that same contract available through the CLI, CI, API, dashboard and coding-agent interfaces.
+
+This is the position we intend to make meaningfully better than assembling a scanner, a technical-debt dashboard, a PR reviewer and a spreadsheet. It is not yet proven to be better. In particular, the current ranking formula has not been validated against a team's real roadmap or priorities; a rule no longer firing is not proof that a change is correct; effort estimates have not been calibrated against actual work; and no outside team has used Recurrsive in its real operating environment.
+
+### What Recurrsive must outperform on
+
+The competitive advantage must show up in the user's work, not only in the product's output.
+
+| Dimension | Required product behavior | Evidence required |
+|---|---|---|
+| Detection signal | A high-priority finding is specific, reproducible, correctly located and supported by evidence; known misses and unavailable evidence are visible. | Human-adjudicated precision and recall by rule, language and evidence type, with sample sizes and confidence intervals. |
+| Decision quality | The top opportunities help a team choose work it considers consequential, rather than merely ranking the easiest or most numerous findings. | Blind comparison of the Recurrsive ranking with independent senior-engineer and customer-team priorities; NDCG@5 and top-five precision. |
+| Explanation quality | Every material statement can be traced to the repository, commit, rule, data source or model inference that supports it. Unknown remains unknown. | Claim-level evidence audits and separate evaluation of deterministic facts versus model-authored interpretation. |
+| Outcome integrity | A later analysis reports what the original rule observed. It never upgrades disappearance into functional correctness or business impact. | Independent review of tracked outcomes, false validation rate, regressions and the relationship between code changes, tests and the re-analysis. |
+| Effort calibration | Estimates become more useful as teams record real effort; uncalibrated estimates are labelled as such. | Predicted versus actual effort on completed, independently sampled work; median absolute percentage error and calibration by work type. |
+| Workflow utility | A team can reach a useful decision and carry it into the tools it already uses without copying findings between systems. | Time to first useful result, time from result to decision, task success, repeated use and integration friction. |
+| Trust and operating cost | The customer can understand what ran, what left its environment, what it cost and what evidence was unavailable. | Reproducibility, privacy/security review, scan latency and resource use at stated repository sizes, and model cost per useful decision. |
+
+We should outperform on **decision usefulness and outcome integrity** first. We should be competitive on setup, speed, evidence quality and operating cost. Broader language coverage, deep security analysis, enterprise architecture mapping and automated code review are not goals to imitate blindly; adopt or integrate them only when customer evidence shows they strengthen the chosen job.
+
+### Comparative proof protocol
+
+A fair comparison must be repeatable and must not collapse different jobs into one unexplained score.
+
+- **Freeze the corpus before measuring.** Use at least 15 pinned repositories, with at least five in each currently supported language (TypeScript, JavaScript and Python), selected before seeing results. Include different project sizes, frameworks, ages and maintenance conditions. Keep a sealed repository-level holdout that is never used to tune rules.
+- **Label independently.** At least two experienced reviewers inspect sampled findings against the source at the pinned commit. Preserve three outcomes—true, false and debatable—rather than forcing uncertain cases into true or false. Adjudicate disagreements and record why.
+- **Measure both what is found and what is missed.** Report precision, recall, top-five precision, known-miss coverage, rule/evidence availability, and the sample size for each result. A clean-looking report with low coverage is not a win.
+- **Compare actual alternatives for the same job.** Pin product edition, version, configuration, rules and model settings. Run on the same repository state and comparable hardware. Compare quality scanners with quality scanners, AppSec tools with security tasks, architecture tools with architecture tasks, and PR reviewers with change-review tasks. Where customers normally combine products, compare against that realistic stack too.
+- **Use human decisions as the reference for prioritization.** Ask reviewers and the pilot team to rank the same opportunities without seeing the vendor's rank. Measure agreement and the reasons for disagreement; do not treat Recurrsive's own formula as ground truth.
+- **Publish the full trade-off.** Include runtime, setup effort, false-positive burden, coverage gaps, cost, language support and what each tool could not evaluate. Do not hide a weak dimension inside an aggregate score.
+- **Keep tuning and evaluation separate.** A rule changed after a benchmark finding is seen must be measured again on a fresh holdout. The same corpus cannot be both the development feedback loop and proof of superiority.
+
+The vendor pages linked above establish what each alternative documents, not how it performs on our corpus. No comparative execution has yet been conducted, so this document makes no claim that Recurrsive currently beats any of them.
+
+### Proposed superiority gates — targets, not current results
+
+A future public claim that Recurrsive is better for its chosen job requires all of the following:
+
+1. **Detection:** at least 90% precision in the top five actionable opportunities and at least 85% recall on the independently labelled, supported-scope benchmark. Each rule must show its label count and confidence interval. A rule without enough independent evidence is marked uncalibrated; a rule that fails the minimum quality bar is disabled by default or clearly identified as experimental.
+2. **Prioritization:** NDCG@5 of at least 0.80 against the blinded consensus ranking of experienced reviewers and the participating team. Report disagreements; do not claim the highest-ranked item is always the most valuable.
+3. **Outcome integrity:** at least 95% agreement with independent reviewers on whether each tracked re-analysis state is correctly attributed and described. Keep “no longer detected” distinct from “functionally correct” or “business outcome achieved.”
+4. **Effort:** after a sufficient sample of completed opportunities has actual effort recorded, achieve a median absolute percentage error of 30% or less on the estimates shown as calibrated. Until then, keep estimates visibly labelled as uncalibrated.
+5. **External usefulness:** run a minimum 90-day pilot with at least five independent engineering teams across at least three organizations. At least three teams must return to use the product repeatedly and demonstrate a concrete improvement in decision time, accepted work, reduced recurrence or another outcome they chose before the pilot.
+6. **Head-to-head advantage:** for the declared target job, beat the strongest alternative or realistic tool combination on at least one pre-registered primary outcome—decision quality or time to a verified, human-accepted improvement—without materially degrading detection precision, coverage, privacy or operating cost.
+
+These are launch gates for making a defensible superiority claim, not a promise that every competitor will be beaten on every feature. If the evidence shows that another product is better for a task, say so and integrate with it where useful. The goal is to be the best choice for the job Recurrsive chooses to own.
+
+### Immediate competitive work
+
+1. Keep the current 51-rule and three-language scope stable while improving the quality and coverage evidence for each rule.
+2. Close the known misses and reduce the current false-positive/debatable burden on a new, sealed corpus; do not tune only against findings already reviewed.
+3. Validate the ranking with external teams before adding more ranking inputs or presenting it as business priority.
+4. Record actual effort and outcome evidence for accepted work; separate rule-level non-detection from a confirmed good change.
+5. Run the comparative protocol against the selected tools before updating public positioning, pricing or a “best” claim.
+6. Use the first external teams to decide which additional language, runtime source, integration or automation creates measured value. Do not add breadth merely to match a competitor's feature list.
 
 ### What it is not
 
