@@ -22,7 +22,7 @@ const STATUS_PRESENTATION: Record<OpportunityStatus, { label: string; className:
     className: 'border-state-warning/30 bg-state-warning/10 text-state-warning',
   },
   validated: {
-    label: 'Fix verified',
+    label: 'Validated',
     className: 'border-state-success/30 bg-state-success/10 text-state-success',
   },
   rejected: {
@@ -37,8 +37,8 @@ const STATUS_PRESENTATION: Record<OpportunityStatus, { label: string; className:
 
 /**
  * An opportunity decision shown as a state, not as a severity or priority.
- * "Marked fixed" remains distinct from "Fix verified": only a later analysis
- * can move an implemented opportunity to validated.
+ * "Marked fixed" remains distinct from "Validated": only a later analysis
+ * can move an implemented opportunity to the rule-level validated state.
  */
 export function OpportunityStatusBadge({ status }: OpportunityStatusBadgeProps) {
   const presentation = STATUS_PRESENTATION[status];
