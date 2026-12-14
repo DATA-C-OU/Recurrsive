@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * What re-analysis confirmed for one project: each opportunity validated,
- * progressing, regressed, no longer detected, or suppressed, with
- * its occurrences before and after.
+ * What a later analysis recorded for one project: each tracked opportunity
+ * validated by its rule, progressing, regressed, or no longer detected
+ * without a tracked change, with occurrences before and after.
  */
 
 import { Page } from "@/components/page";
@@ -13,11 +13,11 @@ import { getOutcomes } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 
 const OUTCOME_LABELS: Record<string, string> = {
-  validated: "Fixed and confirmed by re-analysis",
-  progress: "Fewer occurrences, not yet fixed",
-  regressed: "Came back after being validated",
-  resolved_untracked: "No longer detected (not counted as a fix)",
-  suppressed: "Every location suppressed in the repository (not counted as a fix)",
+  validated: "Tracked change; rule no longer reports the issue",
+  progress: "Rule reports fewer occurrences",
+  regressed: "Rule reported the tracked issue again",
+  resolved_untracked: "No longer detected without a tracked change (not validated)",
+  suppressed: "Every location suppressed in the repository (not validated)",
 };
 
 export default function OutcomesView() {
