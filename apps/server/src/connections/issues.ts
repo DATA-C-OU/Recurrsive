@@ -5,7 +5,7 @@
  *
  *   accepted or put in progress → the issue is opened (once)
  *   progress on the next analysis → a comment with the counts
- *   verified by the next analysis → a comment with the evidence, then closed as completed
+ *   rule-level validation by the next analysis → a comment with what the original rule stopped reporting, then closed as completed
  *   regressed                    → reopened, with the counts
  *   rejected or archived         → closed as not planned, with the decision's reason
  *
