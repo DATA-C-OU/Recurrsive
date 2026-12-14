@@ -42,14 +42,14 @@ The following boundaries are the portfolio contract. They define what each produ
 
 **Owns:**
 - System and provider descriptions, capabilities, typed input/output contracts, adapter kits and their declared/tested/certified status.
-- Credential custody, grants, actor identity at the integration boundary, mandates, scope checks, budgets and approvals for external effects.
+- Credential custody, grants, actor identity at the integration boundary, mandates, scope checks, budgets and approval of one exact external effect when required.
 - Guarded egress, inbound signals/webhooks, safe retries, rate limits, circuit breaking and provider health.
 - Durable recording of a change before it is sent; idempotency where the provider supports it; treatment of a lost answer as unknown; read-back after the provider's settle window; and evidence-backed receipts.
 - A conformance suite and reference runtime so providers are described and tested through data and reusable primitives rather than product-specific branches.
 
 **Does not own:**
 - The business reason an application wants a change.
-- Multi-step business workflows, process lifecycle or general orchestration.
+- Multi-step business workflows, process lifecycle, or orchestrating a process's human approval chain. Its approval is for one exact external effect, not a multi-step business decision.
 - An agent's memory, reasoning or product decisions.
 - A data warehouse, general analytics store or a universal business ontology.
 - A promise that every provider is equally tested. Availability and trust level must be visible per operation and kit.
@@ -113,13 +113,13 @@ The suite decision does not expand that product's current language support, data
 **Promise:** Turn intentions, events and schedules into controlled processes whose transitions and resulting states remain visible over time.
 
 **Owns:**
-- Process definitions, lifecycle states, transitions, triggers, schedules and orchestration.
+- Process definitions, lifecycle states, transitions, triggers, schedules, orchestration and process-level human approvals.
 - Operational ownership, approvals, hand-offs, time-based behavior and exception handling.
 - Process-level retries, reconciliation and desired-state behavior, including explicit handling of manual overrides and drift.
 - Process history, operational visibility and evidence that the intended process state was reached.
 
 **Does not own:**
-- Provider credential custody, low-level connector transport, provider-specific idempotency or the proof of an individual external effect. Those belong to Connectors.
+- Provider credential custody, low-level connector transport, provider-specific idempotency or the proof of an individual external effect. Those belong to Connectors. A process approval is not a substitute for a Connector mandate or an approval bound to one exact effect.
 - General intelligence, long-term knowledge or model reasoning. Those belong to Brains.
 - General system inspection, independent assessments or deterministic diagnostic findings. Those belong to Analyzers.
 - A claim that a task was completed merely because a workflow step or agent returned success.
@@ -140,6 +140,13 @@ The products can form a useful sequence without becoming one product:
 4. Connectors can perform and verify the external effects required by that process.
 
 Not every use case needs all four. A customer may use Connectors alone to integrate systems, Brains alone to reason over its own information, Analyzers alone to assess a codebase, or Rhythms alone to manage a process.
+
+The proof boundary differs by product:
+
+- **Connectors proves an external effect:** the outside system's own record or an authorized read-back supports the receipt. A lost or unreadable answer remains unknown or unverifiable; a workflow step or model response cannot confirm it.
+- **Rhythms proves a process state:** the process reached the intended state, handled its transitions and exceptions, and—where required—kept or reconciled that state over time. A sequence of accepted API calls alone is not proof that the business process succeeded.
+- **Analyzers proves a declared assessment:** its evidence and evaluation support the finding, and a later analysis says whether that finding remains detected, changes or regresses. It does not certify an unrelated external effect or business outcome.
+- **Brains explains and reasons:** it identifies its sources, assumptions and uncertainty and is evaluated for quality. Its output is not, by itself, an observation, permission, measurement or proof.
 
 A product must never assume that another product's output is authoritative merely because it came from the suite. Contracts must distinguish an observation, an inference, a decision, an authorized effect, an attempted effect and a confirmed outcome.
 
