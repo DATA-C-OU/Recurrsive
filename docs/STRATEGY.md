@@ -58,7 +58,7 @@ The strategic choice is therefore not to win a feature-count contest or to repro
 
 This is the position we intend to make meaningfully better than assembling a scanner, a technical-debt dashboard, a PR reviewer and a spreadsheet. It is not yet proven to be better. In particular, the current ranking formula has not been validated against a team's real roadmap or priorities; a rule no longer firing is not proof that a change is correct; effort estimates have not been calibrated against actual work; and no outside team has used Recurrsive in its real operating environment.
 
-### What Recurrsive must outperform on
+### What the Analyzers product must outperform on
 
 The competitive advantage must show up in the user's work, not only in the product's output.
 
@@ -72,34 +72,36 @@ The competitive advantage must show up in the user's work, not only in the produ
 | Workflow utility | A team can reach a useful decision and carry it into the tools it already uses without copying findings between systems. | Time to first useful result, time from result to decision, task success, repeated use and integration friction. |
 | Trust and operating cost | The customer can understand what ran, what left its environment, what it cost and what evidence was unavailable. | Reproducibility, privacy/security review, scan latency and resource use at stated repository sizes, and model cost per useful decision. |
 
-We should outperform on **decision usefulness and outcome integrity** first. We should be competitive on setup, speed, evidence quality and operating cost. Broader language coverage, deep security analysis, enterprise architecture mapping and automated code review are not goals to imitate blindly; adopt or integrate them only when customer evidence shows they strengthen the chosen job.
+We should aim to outperform on **decision usefulness and outcome integrity** for the Analyzers product. Setup, speed, evidence quality and operating cost are necessary comparison dimensions, not assumed advantages. Broader language coverage, deep security analysis, enterprise architecture mapping and automated code review are not goals to imitate blindly; adopt or integrate them only when customer evidence shows they strengthen the chosen job. This is an Analyzer-product strategy, not a competitive assessment of the entire four-product Recurrsive suite.
 
 ### Comparative proof protocol
 
 A fair comparison must be repeatable and must not collapse different jobs into one unexplained score.
 
-- **Freeze the corpus before measuring.** Use at least 15 pinned repositories, with at least five in each currently supported language (TypeScript, JavaScript and Python), selected before seeing results. Include different project sizes, frameworks, ages and maintenance conditions. Keep a sealed repository-level holdout that is never used to tune rules.
-- **Label independently.** At least two experienced reviewers inspect sampled findings against the source at the pinned commit. Preserve three outcomes—true, false and debatable—rather than forcing uncertain cases into true or false. Adjudicate disagreements and record why.
-- **Measure both what is found and what is missed.** Report precision, recall, top-five precision, known-miss coverage, rule/evidence availability, and the sample size for each result. A clean-looking report with low coverage is not a win.
-- **Compare actual alternatives for the same job.** Pin product edition, version, configuration, rules and model settings. Run on the same repository state and comparable hardware. Compare quality scanners with quality scanners, AppSec tools with security tasks, architecture tools with architecture tasks, and PR reviewers with change-review tasks. Where customers normally combine products, compare against that realistic stack too.
+- **Freeze the corpus before measuring.** Define the supported-scope population and draw a stratified, pinned corpus across TypeScript, JavaScript and Python, project sizes, frameworks, maturity and maintenance conditions. Determine sample size from the precision of the estimates and the smallest commercially meaningful difference the comparison is meant to detect; do not choose a round repository count for appearance. Keep a sealed repository-level holdout that is never used to tune rules.
+- **Label independently.** Qualified reviewers inspect sampled findings against the source at the pinned commit. Use independent labels, an explicit adjudication method and recorded reviewer qualifications. Preserve three outcomes—true, false and debatable—rather than forcing uncertain cases into true or false. Report inter-rater agreement and disagreements.
+- **Measure both what is found and what is missed.** Report precision and recall with confidence intervals, top-k quality where users actually make top-k decisions, known-miss coverage, rule/evidence availability, language coverage and sample size. A clean-looking report with low coverage is not a win.
+- **Compare actual alternatives for the same job.** Pin product edition, version, configuration, rules and model settings. Run on the same repository state and comparable hardware. Compare quality analyzers with quality analyzers, AppSec tools with security tasks, architecture tools with architecture tasks, and PR reviewers with change-review tasks. Where customers normally combine products, compare against that realistic stack too. Do not present a competitor's capability in one category as if it were a head-to-head result in another.
 - **Use human decisions as the reference for prioritization.** Ask reviewers and the pilot team to rank the same opportunities without seeing the vendor's rank. Measure agreement and the reasons for disagreement; do not treat Recurrsive's own formula as ground truth.
 - **Publish the full trade-off.** Include runtime, setup effort, false-positive burden, coverage gaps, cost, language support and what each tool could not evaluate. Do not hide a weak dimension inside an aggregate score.
 - **Keep tuning and evaluation separate.** A rule changed after a benchmark finding is seen must be measured again on a fresh holdout. The same corpus cannot be both the development feedback loop and proof of superiority.
 
 The vendor pages linked above establish what each alternative documents, not how it performs on our corpus. No comparative execution has yet been conducted, so this document makes no claim that Recurrsive currently beats any of them.
 
-### Proposed superiority gates — targets, not current results
+### Evidence gates for any superiority claim
 
-A future public claim that Recurrsive is better for its chosen job requires all of the following:
+A numeric superiority threshold must not be selected because it looks ambitious. Before a comparative run, record the target customer, the exact job, the strongest realistic alternative or tool combination, the primary outcome, the acceptable trade-offs, the smallest meaningful difference, the sample-size method, the evaluation set and the analysis method. Freeze these before opening the holdout or viewing comparative results.
 
-1. **Detection:** at least 90% precision in the top five actionable opportunities and at least 85% recall on the independently labelled, supported-scope benchmark. Each rule must show its label count and confidence interval. A rule without enough independent evidence is marked uncalibrated; a rule that fails the minimum quality bar is disabled by default or clearly identified as experimental.
-2. **Prioritization:** NDCG@5 of at least 0.80 against the blinded consensus ranking of experienced reviewers and the participating team. Report disagreements; do not claim the highest-ranked item is always the most valuable.
-3. **Outcome integrity:** at least 95% agreement with independent reviewers on whether each tracked re-analysis state is correctly attributed and described. Keep “no longer detected” distinct from “functionally correct” or “business outcome achieved.”
-4. **Effort:** after a sufficient sample of completed opportunities has actual effort recorded, achieve a median absolute percentage error of 30% or less on the estimates shown as calibrated. Until then, keep estimates visibly labelled as uncalibrated.
-5. **External usefulness:** run a minimum 90-day pilot with at least five independent engineering teams across at least three organizations. At least three teams must return to use the product repeatedly and demonstrate a concrete improvement in decision time, accepted work, reduced recurrence or another outcome they chose before the pilot.
-6. **Head-to-head advantage:** for the declared target job, beat the strongest alternative or realistic tool combination on at least one pre-registered primary outcome—decision quality or time to a verified, human-accepted improvement—without materially degrading detection precision, coverage, privacy or operating cost.
+The evidence must then show:
 
-These are launch gates for making a defensible superiority claim, not a promise that every competitor will be beaten on every feature. If the evidence shows that another product is better for a task, say so and integrate with it where useful. The goal is to be the best choice for the job Recurrsive chooses to own.
+1. **Detection quality:** precision and recall on independently labelled, held-out repositories within the declared supported scope, with sample sizes, confidence intervals, reviewer agreement, rule-level results and known misses. Uncalibrated rules stay identified as such; rules below the customer-agreed minimum quality bar are not silently included as reliable findings.
+2. **Prioritization quality:** independent reviewers and participating teams judge the same opportunities without seeing Recurrsive's rank. Report rank agreement, top-k relevance and reasons for disagreement. Do not use Recurrsive's own formula as the ground truth, and do not select NDCG or another ranking metric after seeing which one flatters the result.
+3. **Outcome integrity:** an independent review confirms that each tracked state is attributed correctly. Keep rule-level non-detection distinct from a tested functional correction, a safe deployment and a customer/business outcome.
+4. **Effort calibration:** compare estimates with recorded actual effort on completed work. Show the error distribution and coverage by work type; label an estimate calibrated only when the relevant sample supports that conclusion.
+5. **External usefulness:** use a pilot long enough to cover the customer's normal engineering and release cycles. Require repeated use by independent teams, a customer-defined outcome recorded before the pilot and evidence that the product contributed to it. Set sample size and duration from the decision being tested, not a predetermined marketing-friendly count.
+6. **Head-to-head advantage:** demonstrate a practically meaningful advantage over the strongest alternative or realistic tool stack on a pre-registered primary outcome, without unacceptable losses in precision, coverage, security, privacy, latency or cost. Publish the results and limitations, including where the alternative is better.
+
+These are evidence requirements, not current results. A passing benchmark on the Analyzers product does not prove that Connectors, Brains or Rhythms outperform their alternatives, and success in one category cannot be aggregated into a suite-wide superiority claim. If an alternative is better for a task, say so and integrate with it where useful.
 
 ### Immediate competitive work
 
