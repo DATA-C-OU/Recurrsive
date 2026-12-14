@@ -216,7 +216,7 @@ These are recurring design primitives, not independent page decorations.
 | `NoAnalysisState` | Distinct from a completed analysis with zero findings |
 | `CategoryBadge` | Neutral classification; never severity or priority |
 | `SeverityBadge` | Only the engine-defined severity levels |
-| `OpportunityStatusBadge` | Only the server decision state; "Marked fixed" differs from "Fix verified" |
+| `OpportunityStatusBadge` | Only the server decision state; "Marked fixed" differs from "Validated" (the original rule no longer reports the tracked issue) |
 | `CoverageNotice` | Explains what did not run or was not assessed wherever results could be misread |
 | `Evidence` | Rule, analysis, commit, path/line, source and interpretation boundary |
 | `HealthChart` | Comparable points only, actual dates and coverage caveats |
