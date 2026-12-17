@@ -9,7 +9,7 @@
 
 Names must help a person predict what a thing is responsible for. They should not require the reader to know a product's internal history or brand metaphor.
 
-The current family labels mix different abstraction levels: a connector is an adapter; a brain is a metaphor; an analyzer is a tool; a rhythm is a domain construct. The recommended target family vocabulary is parallel and job-oriented:
+The current family labels mix different abstraction levels, but that does not by itself prove the customer-facing names are wrong. A portfolio taxonomy, product brand and product-domain term serve different jobs. The proposed words below are a **capability-domain vocabulary for architecture**, not replacement product-family names and not a decision that each domain should have a separate product:
 
 | Current family label | Recommended capability-domain label | Keep as a precise term for |
 |---|---|---|
@@ -18,7 +18,7 @@ The current family labels mix different abstraction levels: a connector is an ad
 | Analyzers | **Assessment** | Analyzer = assessment engine/method or the existing Recurrsive product identity |
 | Rhythms | **Orchestration** | Rhythm = a WeRhythm process-definition concept where that word is already meaningful |
 
-These are proposed architectural/family descriptors, not a public rebrand announcement. Current suite labels and individual product names remain unchanged until the portfolio owner approves a naming decision and the legal/public-brand gate is complete.
+These are proposed architecture descriptors only. They are not a public rebrand announcement, an approved set of customer-facing family names or evidence that four separate products should exist. Current suite labels and individual product names remain unchanged pending a portfolio decision, audience testing and the legal/public-brand gate.
 
 
 ### 1.1 Alternatives considered
@@ -40,7 +40,7 @@ These are proposed architectural/family descriptors, not a public rebrand announ
 | Orchestration | Automation | Too broad and may imply unattended execution; hides the human governance and business process lifecycle. |
 | Orchestration | Orchestration | Recommended. Expresses coordinating independent actors, operations and time without assuming a particular workflow engine. |
 
-The recommended terms are semantically clearer as **capability-domain descriptors**. They are not proven to be more memorable, more commercially attractive or legally safer as public marks. Test comprehension with target users and obtain counsel's review before any public family-name decision.
+The terms are useful as **internal capability-domain descriptors** because they name jobs rather than product metaphors. They are not proven to be more memorable, more commercially attractive or legally safer as public marks. The Haiky review also shows that one product may span several domains; do not turn this taxonomy into a one-family/one-product portfolio without separate evidence.
 
 ## 2. Recommended hierarchy and visible naming
 
@@ -59,10 +59,11 @@ Do not assume every screen, package or runtime service should be prefixed Neursi
 |---|---|---|
 | Suite | Neursive (working strategic identity) | Retain, subject to legal and domain gates |
 | Software Analyzer | Recurrsive | Keep product name, domain, repository and all technical identifiers unchanged |
-| Operational-control product | WeRhythm | Keep product identity and its own Rhythm/Transition language pending its product Master's review |
+| Operational-control product lineage | WeRhythm | Keep the existing repository and all identifiers unchanged; the open Haiky proposal treats it as source lineage only |
 | Relationship-aware communications | Caime | Remains a separate DATA C product; not automatically a Neursive product |
 | Intelligence product | Brains specification | Treat as a specification and target domain, not as a launched standalone product |
 | Integration product | Connectors/Girih design direction | Treat as a proposal until a standalone product boundary, implementation and external value are demonstrated |
+| Operational intelligence / external-system product | Haiky | Owner-directed evolution of the WeRhythm direction; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. Its PR #1 remains open; runtime, owner acceptance of ADRs and Gate 1 closure are not established. Neursive suite membership and product-family placement require explicit portfolio review. |
 
 A suite name does not override a product's own naming authority. Do not rename products, repositories, domains, packages, APIs, tables, configuration keys or deployment services through a global string replacement.
 
@@ -77,7 +78,7 @@ A suite name does not override a product's own naming authority. Do not rename p
 | Provider | External system/service | Connector package |
 | Connector | Adapter implementation for a provider/protocol | Authorized account/link |
 | Provider Connection | Configured relationship to a provider/account/environment | Adapter itself or a person-to-person relationship |
-| Capability | Declared operation/read supported by a connector | Business workflow |
+| Provider Capability | Declared operation/read supported by a connector version | Generic product capability or user permission |
 | Grant | Credential/delegated authorization with defined scope and lifecycle | Process approval |
 | Command | Request to perform one operation | Completed effect |
 | Attempt | One execution attempt | Logical command across retries |
@@ -134,6 +135,25 @@ Use exact names for product-specific scores and formulas. Never use risk, health
 | Recovery | Auditable action to address an exception | Hidden retry |
 
 Keep Rhythm as a local term where WeRhythm's domain has explicitly defined it. Do not rename all workflows, schedules or recurring tasks to Rhythms.
+
+
+### 3.5 Haiky operation terms (proposed, not accepted)
+
+Haiky's current open Master/ADR proposal uses terms that need precise names because they carry authorization and execution semantics:
+
+| Preferred term | Definition | Avoid using it to mean |
+|---|---|---|
+| Provider Capability | Versioned, typed read/event/effect declaration from an admitted connector | Generic feature capability or a permission grant |
+| Provider Grant | Scoped provider authorization/credential | Process approval or user consent for an unrelated purpose |
+| Operation Intent | Durable request for one exact external operation, before dispatch | Model tool call or completed effect |
+| Approval Binding | Versioned immutable operation representation to which approval applies | Approval of a similar request with altered target/parameters |
+| Execution Attempt | One dispatch attempt | Logical operation across retries |
+| Operation Outcome | Result such as pending, succeeded, failed, partially_succeeded, denied, cancelled or unknown, under the proposed contract | Process Outcome or assessment follow-up |
+| Evidence Assurance | Basis such as provider acknowledgement/event/read-back, human attestation, internal inference or unverified | Operation outcome or a generic confidence score |
+| Provider Receipt | A provider response/acknowledgement or event | Proof that the final state predicate is true |
+| Provider Observation | Scoped provider read/report with source and time | Inference or human attestation |
+
+These are candidate Haiky domain terms. Do not introduce them as shared schemas or enums until the Haiky product owner accepts the contract, and do not copy them into Caime or Recurrsive as their own domain types.
 
 ## 4. Cross-domain naming rules
 
@@ -226,15 +246,11 @@ For cross-product references, carry owner product/context, resource type, opaque
 
 Do not standardize UUID version, ULID, Snowflake or URI format across all existing products without a real interoperability need. Standardize semantics and uniqueness first; choose storage representation per product.
 
-## 7. Public product and brand language
+## 7. Architecture descriptors versus public product names
 
-Recommended future portfolio labels:
-- Neursive Integration
-- Neursive Intelligence
-- Neursive Assessment
-- Neursive Orchestration
+Use Integration, Intelligence, Assessment and Orchestration as internal architecture descriptors where they improve precision. Do not automatically display them as Neursive product families.
 
-These are proposed descriptors, not approved public marks. Use short family descriptions in the suite experience; do not force each product to display the family name in every heading. A standalone product is introduced by its product name and plain-language promise.
+The customer-facing product catalogue must be decided from complete standalone propositions, not from a capability taxonomy. Haiky may span Integration and Orchestration. Brains may provide a standalone Intelligence proposition. Recurrsive is the current software Analyzer. Those mappings are hypotheses and product-owner decisions, not a one-to-one suite structure. Preserve the existing Neursive portfolio labels until an explicit portfolio review determines whether to retain, consolidate, rename or retire any family.
 
 Avoid:
 - Neursive OS, unless a real and separately validated operating-system product is defined;
@@ -263,7 +279,7 @@ For every candidate family, product, feature, domain object, API field or event:
 
 Until the owner and the designated Master approve the proposal:
 - do not rename DATA-C-OU/Recurrsive, @recurrsive/*, the recurrsive CLI, RECURRSIVE_*, .recurrsive/, api.recurrsive.com, app.recurrsive.com or current production project/service names;
-- do not rename WeRhythm, Caime or their repositories, APIs, schemas, databases or deployment names;
+- do not rename WeRhythm, Haiky, Caime or their repositories, APIs, schemas, databases or deployment names;
 - do not replace existing Brain, Analyzer, Rhythm, Transition, Opportunity, Connection, Entity or Fact types in product code;
 - do not create a universal brand/runtime abstraction merely to centralize labels;
 - do not claim family products are launched, independent or externally validated because their names are present in this document.
@@ -272,8 +288,8 @@ Until the owner and the designated Master approve the proposal:
 
 A naming system is successful when:
 - every name signals one responsibility at its level;
-- family labels are parallel in abstraction and understandable without internal history;
-- the same term means the same thing inside its bounded context;
+- architecture descriptors are precise, while customer-facing product names are understandable to their intended users;
+- the same term means the same thing inside its bounded context, and cross-product mappings state non-equivalence;
 - mappings across contexts preserve non-equivalence explicitly;
 - display names can change without changing IDs or API contracts;
 - event, schema, API and version naming is testable;
