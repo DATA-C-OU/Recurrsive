@@ -58,7 +58,7 @@ A product may use its own names for people, organizations, relationships, tenant
 | Receipt | Acknowledgement or response from a worker/provider | Verification of desired state |
 | Effect | Change that actually occurred in a target system or resource | Command, attempt or successful HTTP response |
 | Observation | Reading or report from an identifiable source at a stated time | Inference or source-independent truth |
-| Outcome | Predicate or condition that is expected and has a declared verification method | Task's completion flag |
+| Outcome | Product-local result/condition concept; its exact meaning and verification method are defined by its bounded context | A universal suite-wide success type |
 | Reconciliation | Comparison of expected state with observed state under an explicit rule | Generic success status |
 | Recovery | Authorized, auditable action that addresses a failed/unknown/blocked process | Erasing or rewriting prior attempts |
 
@@ -276,6 +276,21 @@ WeRhythm already uses a deeper model for these terms. Preserve its accepted defi
 | Unknown vs Failed | Not enough evidence to determine result vs known execution failure |
 
 A mapping between two products must state whether the terms are equivalent, narrower, broader or non-equivalent. Same spelling is not proof of same semantics.
+
+### 7.1 Known semantic collisions in the current products
+
+These are not hypothetical naming edge cases. The product models already use overlapping words for different things:
+
+| Word | Caime meaning | WeRhythm meaning | Recurrsive Analyzer meaning | Rule for interoperability |
+|---|---|---|---|---|
+| Connection | A relationship between two people; central to Caime's product model | A configured link to an external provider/system | A technical/database connection or external access path where used | Never exchange an unqualified `Connection` reference across products. Say `PersonRelationshipRef` for Caime's domain concept and `ProviderConnectionRef` for an integration link; keep existing local identifiers unchanged. |
+| Action | A person-centred action/request/commitment/meeting or activity | A process-owned operation to satisfy an Outcome; it may cause an external effect | A user/team action on an Opportunity or a proposed remediation | Carry a typed command/operation reference at boundaries; do not assume a generic Action payload or lifecycle. |
+| Outcome | A person-relevant result or commitment context where the product uses that language | A required business-state predicate of a Transition, with verification and possible waiver | A follow-up observation on whether a Finding/Opportunity remains detected, changed or regressed | Use `ProcessOutcomeRef` for WeRhythm; keep Analyzer follow-up status/product terms local. Never map a disappeared finding to a verified business outcome. |
+| Decision | A decision identified or discussed in communication, with its relationship/context | An authorized process decision/approval with actor, authority and audit | A user's recorded disposition of an Opportunity | Distinguish `CommunicationDecisionRef`, `ProcessDecisionRef` and `AssessmentDispositionRef`; they are not interchangeable authorities. |
+| Memory | User-controlled personal/conversation memory with Caime's own privacy and access rules | Operational history/evidence and assistant conversation state within WeRhythm's own boundary | Cached extraction facts, graph snapshots and model explanations with Analyzer-specific lifecycle | Never share or sync memory by suite membership. A portable memory claim requires its owner, scope, purpose, provenance, retention and explicit authorization. |
+| Fact | Relationship/message-derived or user-confirmed information inside Caime's domain | A domain assertion on an Entity, grounded in observation or decision, with its own validity/supersession rules | A typed extracted software/code fact used by deterministic rules | `Fact` remains context-owned. Exchange a Claim/Evidence reference or a documented projection, not another product's Fact row/type. |
+
+The example reference names above describe contract semantics only. They are not approved code symbols, schema names or rename instructions. When the exact mapping is unknown, mark it non-equivalent or unmapped rather than guessing.
 
 ## 8. Cross-product reference and mapping
 
