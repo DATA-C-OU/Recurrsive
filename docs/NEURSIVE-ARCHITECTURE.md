@@ -346,7 +346,7 @@ Required behavior:
 - Model compensation as a new, auditable action, not as erasing history.
 - Define deadlines, expiry, cancellation, partial completion and terminal states for each lifecycle.
 
-For externally distributed events, evaluate CloudEvents 1.0.2 as the envelope, and describe message contracts with AsyncAPI. CloudEvents defines context fields such as id, source, type, subject and time; its privacy guidance cautions against placing sensitive data in context attributes. These standards describe message interoperability; they do not require a particular broker or topology ([CloudEvents](https://github.com/cloudevents/spec), [AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0)).
+For externally distributed events, evaluate CloudEvents 1.0.2 as the envelope, and describe message contracts with AsyncAPI. CloudEvents defines context fields such as id, source, type, subject and time; its privacy guidance cautions against placing sensitive data in context attributes. These standards describe message interoperability; they do not require a particular broker or topology ([CloudEvents](https://github.com/cloudevents/spec), [AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.1.0)).
 
 ## 10. Intelligence and automation guardrails
 
@@ -374,9 +374,9 @@ A suite shell must not hide which product is responsible for an operation or whi
 | Area | Recommended reference | How to use it |
 |---|---|---|
 | Provenance | [W3C PROV-O](https://www.w3.org/TR/prov-o/) | Borrow Entity–Activity–Agent provenance relationships as a mental model and mapping vocabulary. Do not require RDF/OWL or make PROV-O classes the suite's universal database schema. |
-| Event envelope | [CloudEvents 1.0](https://github.com/cloudevents/spec) | Use for cross-product event envelopes where event interoperability is needed. Keep payload schemas product-owned and keep sensitive data out of context attributes. |
-| Async contracts | [AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0) | Describe public/event-driven contracts and operations. It does not mandate Kafka, RabbitMQ or a particular topology. |
-| HTTP contracts | [OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.1.2) | Use for machine-readable HTTP API descriptions. OAS 3.1 aligns its Schema Object with JSON Schema 2020-12; define the dialect and test compatibility. |
+| Event envelope | [CloudEvents 1.0.2](https://github.com/cloudevents/spec) | Use for cross-product event envelopes where event interoperability is needed. Keep payload schemas product-owned and keep sensitive data out of context attributes. |
+| Async contracts | [AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.1.0) | Describe public/event-driven contracts and operations. It does not mandate Kafka, RabbitMQ or a particular topology. |
+| HTTP contracts | [OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.2.1) | Use for machine-readable HTTP API descriptions. OAS 3.2.1 aligns its Schema Object with JSON Schema 2020-12; define the dialect and test compatibility. |
 | Authorization | [IETF RFC 9700](https://datatracker.ietf.org/doc/html/rfc9700) | Use as the current OAuth 2.0 security best-current-practice reference where OAuth is used. |
 | Trace context | [W3C Trace Context](https://www.w3.org/TR/trace-context/) | Propagate correlation across services without putting user secrets or personal data in trace baggage. |
 
