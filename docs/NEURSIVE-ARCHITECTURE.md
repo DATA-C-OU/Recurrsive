@@ -91,7 +91,7 @@ Does not own:
 Canonical component terms:
 - **Provider:** external system or service.
 - **Connector:** adapter implementation for a provider or protocol.
-- **Connection:** configured relationship to a provider, with its own authority and health.
+- **Provider Connection:** configured relationship to a provider, with its own authority and health. Prefer the qualified term in cross-product contracts because Caime uses Connection for a person-to-person relationship; existing WeRhythm/API identifiers stay unchanged.
 - **Capability:** an operation or read the connector declares and tests.
 - **Grant:** a credential or delegated authorization, stored and used under a declared scope.
 - **Command:** request to perform one operation.
