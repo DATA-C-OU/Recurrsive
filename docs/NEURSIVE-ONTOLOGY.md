@@ -319,9 +319,9 @@ For externally consumed events:
 - publish only the fields an authorized subscriber needs;
 - define duplicate, ordering, replay, expiry and deletion expectations.
 
-CloudEvents is a candidate common envelope. Its standard context attributes include specversion, id, source, type, subject and time; its security guidance warns that context attributes may be inspected/logged and should not contain sensitive information ([CloudEvents specification](https://github.com/cloudevents/spec)). AsyncAPI can describe the message-driven operations and channels without dictating a runtime topology ([AsyncAPI 3.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0)).
+CloudEvents 1.0.2 is a candidate common envelope. Its standard context attributes include specversion, id, source, type, subject and time; its security guidance warns that context attributes may be inspected/logged and should not contain sensitive information ([CloudEvents specification](https://github.com/cloudevents/spec)). AsyncAPI can describe the message-driven operations and channels without dictating a runtime topology ([AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0)).
 
-For HTTP, publish product-owned OpenAPI descriptions. OpenAPI 3.1 uses JSON Schema 2020-12 semantics for Schema Objects; shared schema definitions should be versioned and tested rather than copied informally ([OpenAPI 3.1.2](https://spec.openapis.org/oas/v3.1.2)).
+For HTTP, publish product-owned OpenAPI descriptions. OpenAPI 3.2.1 uses JSON Schema 2020-12 semantics for Schema Objects; shared schema definitions should be versioned and tested rather than copied informally ([OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.1.2)).
 
 ## 10. Ontology governance
 
