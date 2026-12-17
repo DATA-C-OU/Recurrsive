@@ -20,7 +20,7 @@ The current four labels are not parallel architectural concepts:
 
 They describe useful areas, but mix different levels of abstraction. For architecture and future portfolio communication, use four parallel capability-domain labels:
 
-1. **Integrations** — connect to external systems and perform permissioned, accountable operations.
+1. **Integration** — connect to external systems and perform permissioned, accountable operations.
 2. **Intelligence** — assemble authorized context, knowledge and memory; perform bounded reasoning and evaluation.
 3. **Assessment** — inspect a defined subject and produce evidence-backed evaluations, findings and tracked assessment outcomes.
 4. **Orchestration** — coordinate governed processes, decisions, transitions, external work and reconciliation over time.
@@ -31,7 +31,7 @@ Keep current product names and machine contracts stable while this proposal is r
 - The existing **Recurrsive** software analyzer remains its current product, repository and technical identity.
 - **WeRhythm** remains the current operational-control product; do not mechanically rename its domain object Rhythm.
 - **Caime** remains a separate relationship-aware communication product, not a Neursive product merely because it can consume shared capabilities.
-- The proposed standalone Integrations and Intelligence products must not be represented as implemented or commercially validated solely because specifications or embedded capabilities exist.
+- The proposed standalone Integration and Intelligence products must not be represented as implemented or commercially validated solely because specifications or embedded capabilities exist.
 
 ## 2. What Neursive is — and is not
 
@@ -55,7 +55,7 @@ Use these levels consistently:
 | Level | Meaning | Example |
 |---|---|---|
 | Suite / portfolio | Owner-controlled collection and shared public identity | Neursive |
-| Capability domain | Category of product responsibility, not a deployment layer | Integrations |
+| Capability domain | Category of product responsibility, not a deployment layer | Integration |
 | Product | Complete customer proposition with its own value, UX, data, lifecycle and support | Recurrsive (current Analyzer product) |
 | Bounded context | Domain boundary with its own precise language and rules | Assessment / Opportunity lifecycle |
 | Capability | Function a product or module offers under an explicit contract | Read source records; evaluate a repository |
@@ -67,7 +67,7 @@ Do not treat family labels as a code package taxonomy. A capability domain can c
 
 ## 3. Capability domains and responsibility boundaries
 
-### 3.1 Integrations
+### 3.1 Integration
 
 **Purpose:** make external systems safely reachable and make external effects accountable.
 
@@ -184,7 +184,7 @@ One must never substitute for the other.
 
 This is a set of optional interactions, not an architecture dependency:
 
-- Integrations connects to external systems and carries out accountable effects.
+- Integration connects to external systems and carries out accountable effects.
 - Intelligence can interpret authorized information.
 - Assessment can evaluate a defined subject.
 - Orchestration can coordinate a governed process.
@@ -197,15 +197,15 @@ It must not read another product's database directly, assume another product's a
 
 The current repositories were inspected read-only for this design. This mapping describes available evidence and target fit; it does not authorize changes to those repositories.
 
-| Current product | Integrations | Intelligence | Assessment | Orchestration | Recommended treatment |
+| Current product | Integration | Intelligence | Assessment | Orchestration | Recommended treatment |
 |---|---|---|---|---|---|
 | Caime | Product-specific person-authorized and organization integrations exist | Substantial relationship-aware message intelligence, Cai, read-only reasoning, suggestions and explicit memory exist | Message heuristics are Caime's communication logic, not a general Assessment product | Personal actions, waiting, requests, reminders and automations exist | Keep Caime independent. Reuse generic, proven mechanics only behind Caime-owned policies and semantics. Do not transfer its relationship model, personal memory or consent model into Neursive. |
-| WeRhythm | Extensive provider connectors are embedded in the product | Bounded domain-specific AI assistance exists | Reconciliation/readiness rules are part of its operational control model, not a separate general Assessment product | This is its central product proposition: business processes, transitions, policy, outcomes, evidence, breaks and recovery | WeRhythm is the strongest current implementation of the Orchestration domain. Keep its domain intact. Its connector code is not automatically a standalone Integrations product. |
+| WeRhythm | Extensive provider connectors are embedded in the product | Bounded domain-specific AI assistance exists | Reconciliation/readiness rules are part of its operational control model, not a separate general Assessment product | This is its central product proposition: business processes, transitions, policy, outcomes, evidence, breaks and recovery | WeRhythm is the strongest current implementation of the Orchestration domain. Keep its domain intact. Its connector code is not automatically a standalone Integration product. |
 | Recurrsive | Product-specific repository access, metrics reads and webhooks exist; the old unused generic collector package was removed | Narrow evidence-constrained explanation of deterministic results exists | This is the existing product's core: repository analysis, typed facts, graph, rules, findings, opportunities and tracked outcomes | No business-process lifecycle product exists here | Preserve the current Analyzer. Its Assessment boundary is narrow and evidence-led; do not turn it into a broad observability or orchestration platform. |
-| Brains specification | Direct upload/SDK paths are described; Integrations remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
-| Connectors proposal | A standalone Integrations product is described | None required | Conformance and provider verification belong to its own capability trust model | No business process engine | Validate standalone customer need and independent runtime before treating it as a product. |
+| Brains specification | Direct upload/SDK paths are described; Integration remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
+| Connectors proposal | A standalone Integration product is described | None required | Conformance and provider verification belong to its own capability trust model | No business process engine | Validate standalone customer need and independent runtime before treating it as a product. |
 
-**Important distinction:** a product can contain capabilities from multiple domains without being a suite product in each domain. Caime's message intelligence does not make Caime a Brain product; WeRhythm's connector package does not prove a standalone Integrations product; Recurrsive's model explanations do not make it an Intelligence product.
+**Important distinction:** a product can contain capabilities from multiple domains without being a suite product in each domain. Caime's message intelligence does not make Caime a Brain product; WeRhythm's connector package does not prove a standalone Integration product; Recurrsive's model explanations do not make it an Intelligence product.
 
 Caime remains outside the Neursive portfolio in the current portfolio decision. It may be a first-party consumer of compatible capabilities, but common ownership does not imply common product membership, shared data or authority to migrate its internals.
 
@@ -217,7 +217,7 @@ Allowed relationships:
 - Product to its own component: in-process call or local contract; product owns behavior and release.
 - Product to sister product: HTTP API, message/event contract or portable artifact; explicit version, authority, purpose, timeout and failure behavior required.
 - Product to shared library: independently versioned dependency; no private product domain leakage; optional adoption.
-- Product to external provider: connector/adapter owned by the consuming product or an adopted Integrations capability; scope, credential custody, egress guard, audit and verification required.
+- Product to external provider: connector/adapter owned by the consuming product or an adopted Integration capability; scope, credential custody, egress guard, audit and verification required.
 - Product to shared infrastructure: standard protocols and optional managed service; product can operate without a mandatory suite-wide control plane.
 
 Forbidden relationships:
@@ -227,7 +227,7 @@ Forbidden relationships:
 - One product's status enum reused for another domain without explicit mapping.
 - Direct model access to provider credentials or unrestricted network tools.
 - A shared memory store whose content is visible merely because two products share a suite brand.
-- An Integrations connector that makes a business process decision.
+- An Integration connector that makes a business process decision.
 - An Orchestration workflow that treats a provider acknowledgement as verified business completion.
 - An Assessment that uses a Brain's answer as authoritative evidence without an explicit source/standing contract.
 
@@ -358,12 +358,12 @@ Do not adopt an ontology language, broker, service mesh, event store, workflow e
 
 | Question | Recommended direction | Rejected alternative | Reason |
 |---|---|---|---|
-| Four families | Four parallel capability domains: Integrations, Intelligence, Assessment, Orchestration | Four sequential platform layers | Products are independent and do not need a fixed pipeline. |
+| Four families | Four parallel capability domains: Integration, Intelligence, Assessment, Orchestration | Four sequential platform layers | Products are independent and do not need a fixed pipeline. |
 | Shared model | Small semantic contract plus local bounded contexts | One universal domain ontology | The same word has different authority and meaning in Caime, WeRhythm and the Analyzer. |
 | Deployment | Product-owned modular architecture; split on measured need | Mandatory microservice per domain | Avoid distributed complexity without an operational reason. |
 | Data | Product-owned stores and APIs/events | Shared suite database/data lake | Preserve independent security, lifecycle and failure boundaries. |
 | AI | Bounded intelligence service/capability | Model as workflow owner or system of record | Models can infer but cannot confer authority or prove effects. |
-| Workflow | Orchestration owns process lifecycle | Workflow engine hidden in Integrations or Intelligence | Keeps process meaning and external-effect execution separate. |
+| Workflow | Orchestration owns process lifecycle | Workflow engine hidden in Integration or Intelligence | Keeps process meaning and external-effect execution separate. |
 | Reuse | Extract proven semantic primitives | Copy or generalize entire product modules | Avoid erasing local domain meaning and accidental coupling. |
 | Product readiness | Prove standalone value independently | Treat specifications or embedded code as product readiness | Architecture cannot manufacture customer evidence. |
 
