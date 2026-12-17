@@ -25,7 +25,7 @@ They describe useful areas, but mix different levels of abstraction. For archite
 3. **Assessment** — inspect a defined subject and produce evidence-backed evaluations, findings and follow-up assessment results.
 4. **Orchestration** — coordinate governed processes, decisions, transitions, external work and reconciliation over time.
 
-These are **peer domains**, not layers and not a mandatory execution sequence. A product may use none, one or several. The labels are the recommended target vocabulary; public family rebranding remains subject to owner approval, audience testing and legal clearance.
+These are **peer capability domains**, not layers and not a mandatory execution sequence. A product may contain capabilities from several domains, as Haiky's current proposed design demonstrates. These labels are internal architecture descriptors only—not a decision to replace the current family names or to create four separate products. Product-family names and the standalone product portfolio require a separate evidence-led decision.
 
 Keep current product names and machine contracts stable while this proposal is reviewed:
 - The existing **Recurrsive** software analyzer remains its current product, repository and technical identity.
@@ -223,12 +223,12 @@ It must not read another product's database directly, assume another product's a
 
 ## 5. Product-to-domain mapping from current evidence
 
-The current repositories were inspected read-only for this design. This mapping describes available evidence and target fit; it does not authorize changes to those repositories.
+The current product repositories and Haiky's open documentation PR were inspected read-only for this design. This mapping distinguishes owner-directed product intent from implemented code; it does not authorize changes to those repositories.
 
 | Current product | Integration | Intelligence | Assessment | Orchestration | Recommended treatment |
 |---|---|---|---|---|---|
 | Caime | Product-specific person-authorized and organization integrations exist | Substantial relationship-aware message intelligence, Cai, read-only reasoning, suggestions and explicit memory exist | Message heuristics are Caime's communication logic, not a general Assessment product | Personal actions, waiting, requests, reminders and automations exist | Keep Caime independent. Reuse generic, proven mechanics only behind Caime-owned policies and semantics. Do not transfer its relationship model, personal memory or consent model into Neursive. |
-| WeRhythm | Extensive provider connectors are embedded in the product | Bounded domain-specific AI assistance exists | Reconciliation/readiness rules are part of its operational control model, not a separate general Assessment product | This is its central product proposition: business processes, transitions, policy, outcomes, evidence, breaks and recovery | WeRhythm is the strongest current implementation of the Orchestration domain. Keep its domain intact. Its connector code is not automatically a standalone Integration product. |
+| WeRhythm / Haiky lineage | WeRhythm contains a substantial connector implementation; Haiky's proposed standalone boundary takes ownership of provider connection/authorization, connector admission and external operation lifecycle | Haiky proposes operational intelligence over source-backed changes, without becoming a general Brain or replacing consumer product reasoning | Haiky proposes bounded impact/operation assessment; it does not own Recurrsive's software-analysis findings or Caime's relationship interpretation | Haiky deliberately combines external operations, approvals, coordination, reconciliation, evidence and recovery in one standalone proposition | Treat Haiky as one product spanning Integration and Orchestration capabilities. Do not create separate Connectors and Rhythms products by default or duplicate its connector/action engines. The Haiky design is still unapproved and unimplemented. |
 | Recurrsive | Product-specific repository access, metrics reads and webhooks exist; the old unused generic collector package was removed | Narrow evidence-constrained explanation of deterministic results exists | This is the existing product's core: repository analysis, typed facts, graph, rules, findings, opportunities and tracked outcomes | No business-process lifecycle product exists here | Preserve the current Analyzer. Its Assessment boundary is narrow and evidence-led; do not turn it into a broad observability or orchestration platform. |
 | Brains specification | Direct upload/SDK paths are described; Integration remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
 | Connectors proposal | A standalone Integration product is described | None required | Conformance and provider verification belong to its own capability trust model | No business process engine | Validate standalone customer need and independent runtime before treating it as a product. |
@@ -236,6 +236,32 @@ The current repositories were inspected read-only for this design. This mapping 
 **Important distinction:** a product can contain capabilities from multiple domains without being a suite product in each domain. Caime's message intelligence does not make Caime a Brain product; WeRhythm's connector package does not prove a standalone Integration product; Recurrsive's model explanations do not make it an Intelligence product.
 
 Caime remains outside the Neursive portfolio in the current portfolio decision. It may be a first-party consumer of compatible capabilities, but common ownership does not imply common product membership, shared data or authority to migrate its internals.
+
+
+### 5.1 Haiky is the decisive product-boundary stress test
+
+The owner-directed Haiky work changes how the portfolio must be interpreted. The open Haiky PR #1 proposes Haiky as the standalone operational-intelligence and external-system-connectivity product evolving from the WeRhythm direction. Its proposed responsibilities deliberately cross more than one capability domain:
+
+- **Integration:** provider connections and authorization, grants, connector admission and versioning, manifests, capability catalogue, typed reads/events/effects, safe execution, controlled egress and credential brokering.
+- **Orchestration:** durable operation intents, policy and approvals, dispatch, attempts, dependencies, deadlines, partial completion, recovery and cross-system coordination.
+- **Assessment-like work:** determine what changed, what systems/people/processes are affected, whether expected external state has been reached, and what evidence supports that conclusion. This is Haiky's operational assessment, not the Recurrsive software-assessment product.
+- **Intelligence-like work:** explain source-reported changes, inferences and uncertainty within Haiky's operational scope. This does not make Haiky a general knowledge/memory Brain.
+
+Haiky's proposed architecture has eight logical planes: Experience; Identity and Policy; Integration Control Plane; Execution; Observation and Events; Operations and Process; Evidence; Platform Operations. These planes are internal responsibility boundaries, **not eight product families and not a mandated microservice topology**. They may be deployed together or separately when evidence supports it.
+
+The product also proposes a brand-neutral External System Integration Contract (ESIC). ESIC is not a Neursive family or a Haiky-branded protocol. It is a portable contract candidate through which independently useful products may request authorized integration capabilities without adopting Haiky's UI, database, memory, account model or business-domain language.
+
+**Current evidence and maturity are limited:** Haiky's main repository remains at the bootstrap scaffold. PR #1 is open and proposes Master v0.5, ADR-0001 through ADR-0007, governance and Gate 1 security design. Those decisions remain proposed, not owner-accepted; ESIC 0.2.0-draft.2 is recorded as a separately delivered candidate, not an accepted source-controlled production interface. Gate 1 remains open; no Haiky runtime, provider mutation runtime, customer credentials or production validation is established. This is important product intent, not implementation proof.
+
+The architecture consequence is significant:
+
+1. **Do not assume one capability domain equals one product.** Haiky is one intended product spanning Integration and Orchestration and containing bounded operational assessment/intelligence.
+2. **Do not build a separate Connectors product and a separate Rhythms product by default.** The Haiky direction may already be the right standalone proposition for both. A separate product would require a distinct customer job, value, ownership boundary and evidence that it does not duplicate Haiky.
+3. **Keep ESIC separate from Haiky branding.** The contract should be adopted only after security review, owner acceptance and conformance; the current draft is not authority to integrate or execute real provider effects.
+4. **Keep consumers independent.** Caime keeps its people, relationships, conversations, personal context, AI identity, memory and relationship-derived permissions. Recurrsive keeps software analysis, extraction, graph, deterministic findings, ranking and verdicts. Both must remain useful when Haiky is absent.
+5. **Keep the WeRhythm repository unchanged.** Haiky's stated lineage does not rename or authorize modifications to WeRhythm.
+
+This does not settle the final product catalogue. It does invalidate a simplistic one-family/one-product interpretation of the four capability domains.
 
 ## 6. Context map and dependency rules
 
