@@ -180,7 +180,7 @@ The following terms are canonical within their named contexts, not universal typ
 |---|---|
 | Provider | External system, service or protocol endpoint |
 | Connector | Provider/protocol adapter implementation |
-| Connection | Configured link to one provider/account/environment |
+| Provider Connection | Configured link to one provider/account/environment |
 | Grant | Scoped credential/delegated authorization held for a connection |
 | Capability | Declared and tested read, list, check or act operation |
 | Command | Request to invoke a capability with exact target and parameters |
@@ -254,7 +254,8 @@ WeRhythm already uses a deeper model for these terms. Preserve its accepted defi
 |---|---|
 | Principal vs Actor | Who authenticated vs who is acting in this context |
 | Organization vs Tenant | Real-world organization vs technical isolation boundary |
-| Connection vs Connector | Configured provider relationship vs adapter implementation |
+| Provider Connection vs Connector | Configured provider relationship vs adapter implementation |
+| Caime Connection vs Provider Connection | Person-to-person relationship vs external provider/account link |
 | Integration vs Connection | Capability/product domain vs one provider link |
 | Event vs Command | Report of occurrence vs request for work |
 | Command vs Attempt | Logical intent vs one execution attempt |
@@ -266,10 +267,11 @@ WeRhythm already uses a deeper model for these terms. Preserve its accepted defi
 | Assessment vs Finding | Whole scoped evaluation vs one result within it |
 | Finding vs Issue/Ticket | Product diagnosis vs tracked work item in another system |
 | Recommendation vs Decision | Proposed option vs authorized choice |
+| Process Outcome vs Assessment Follow-up | Required business-state predicate vs later assessment observation about a prior Finding/Opportunity |
 | Process Approval vs Connector Grant | Business authorization vs provider access/execution authorization |
-| Effect vs Outcome | External change vs required business condition |
-| Receipt vs Verified Outcome | Provider acknowledgement vs business state meeting its verification rule |
-| Process completion vs Outcome verification | Workflow lifecycle vs proof of a required condition |
+| External Effect vs Process Outcome | External change vs required business condition |
+| Provider Receipt vs Process Outcome | Provider acknowledgement vs business state meeting its verification rule |
+| Process completion vs Process Outcome verification | Workflow lifecycle vs proof of a required condition |
 | Task vs Run | Reusable job contract vs one execution |
 | Run vs Attempt | Logical execution vs retry/sub-operation |
 | Health vs Correctness | Service availability vs validity of result |
@@ -317,7 +319,7 @@ When two product contexts exchange information, the contract should carry the mi
 | Evidence Reference | Evidence owner, source/version/span or artifact locator, method, integrity metadata and access/retention rules | Local evidence tables, file storage and UI presentation |
 | Command Contract | Command identity, target resource, operation, typed parameters, caller/authority reference, idempotency and expiry | Provider-specific request format and business process step |
 | Event Contract | Immutable event identity, source/context, type, subject, occurred time, schema reference and correlation/causation | Product-owned event payload and broker/delivery implementation |
-| Outcome Reference | Owning context, expected condition identifier, verification method/version, current result and evidence reference | Product-specific outcome lifecycle and reconciliation rules |
+| Domain Result Reference | Owning context, product-specific result type and identifier, verification/evaluation method version, current standing and evidence reference | Product-specific result lifecycle and reconciliation rules; a process Outcome and an assessment follow-up are not one shared type |
 
 The exchange must not assume that the receiver can dereference every reference. Access is resolved by an authorized operation at the owning product; an identifier is never a bearer permission. If a payload includes a value rather than a reference, it must state why copying is allowed, which purpose permits it, who may see it, how long it may be retained, and how correction/deletion is propagated.
 
