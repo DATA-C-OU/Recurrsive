@@ -20,6 +20,28 @@ The current family labels mix different abstraction levels: a connector is an ad
 
 These are proposed architectural/family descriptors, not a public rebrand announcement. Current suite labels and individual product names remain unchanged until the portfolio owner approves a naming decision and the legal/public-brand gate is complete.
 
+
+### 1.1 Alternatives considered
+
+| Domain | Candidate | Assessment |
+|---|---|---|
+| Integrations | Connectors | Retain as the name of an adapter component, not the whole capability domain. It underspecifies credential governance, inbound events, external effects, verification and receipts. |
+| Integrations | Connectivity | Too narrow: it suggests establishing a connection, not safely acting, reading back and proving an effect. |
+| Integrations | Integration | Recommended. Names the job of making external systems work together while leaving Connector as one implementation concept. |
+| Intelligence | Brains | Memorable metaphor, but can imply an anthropomorphic being, agent or universal mind. It is ambiguous in both product and code. |
+| Intelligence | Cognitive / Cognition | Sounds scientific and can imply validated cognitive capabilities that have not been established. |
+| Intelligence | Intelligence | Recommended. Broad enough for retrieval, memory, reasoning and evaluation, while still requiring an explicit task and authority boundary. |
+| Assessment | Analyzers | Names the instrument/actor rather than the customer outcome; pluralization also differs from the other abstraction levels. |
+| Assessment | Analysis | Clear but can mean any inspection or computation; does not naturally signal a scoped method, evidence, limitations and formal result. |
+| Assessment | Assurance | Rejected as the family label because it can over-promise confidence or guarantee. Assurance may be an outcome only where a method truly establishes it. |
+| Assessment | Assessment | Recommended. Describes a bounded evaluation and makes room for methods, findings and explicit limitations without promising a guarantee. |
+| Orchestration | Rhythms | Distinctive product/domain metaphor, but not self-explanatory as a general capability family; it is already a specific term in WeRhythm. |
+| Orchestration | Workflow | Too narrow and can imply linear task sequences; the current process model includes decisions, reconciliation, drift, recovery and human authority. |
+| Orchestration | Automation | Too broad and may imply unattended execution; hides the human governance and business process lifecycle. |
+| Orchestration | Orchestration | Recommended. Expresses coordinating independent actors, operations and time without assuming a particular workflow engine. |
+
+The recommended terms are semantically clearer as **capability-domain descriptors**. They are not proven to be more memorable, more commercially attractive or legally safer as public marks. Test comprehension with target users and obtain counsel's review before any public family-name decision.
+
 ## 2. Recommended hierarchy and visible naming
 
 Use:
