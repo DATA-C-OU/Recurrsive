@@ -62,7 +62,7 @@ Do not assume every screen, package or runtime service should be prefixed Neursi
 | Operational-control product lineage | WeRhythm | Keep the existing repository and all identifiers unchanged; the open Haiky proposal treats it as source lineage only |
 | Relationship-aware communications | Caime | Remains a separate DATA C product; not automatically a Neursive product |
 | Intelligence product | Brains specification | Treat as a specification and target domain, not as a launched standalone product |
-| Integration product | Connectors/Girih design direction | Treat as a proposal until a standalone product boundary, implementation and external value are demonstrated |
+| Earlier standalone Integration product proposal | Connectors/Girih design direction | Reassess against Haiky's proposed integration-and-orchestration product before creating a separate product; retain Connector as a precise adapter term |
 | Operational intelligence / external-system product | Haiky | Owner-directed evolution of the WeRhythm direction in a separate repository; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. PR #1 remains open; ADRs and Gate 1 are proposals, no runtime is implemented, and suite membership/family placement require explicit portfolio review. |
 
 A suite name does not override a product's own naming authority. Do not rename products, repositories, domains, packages, APIs, tables, configuration keys or deployment services through a global string replacement.
