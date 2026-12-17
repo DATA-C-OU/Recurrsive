@@ -138,7 +138,7 @@ Owns:
 - versioned evaluation methods, rules and thresholds;
 - findings, severity, confidence/basis, limitations and unknowns;
 - assessment history and comparison over time;
-- outcome tracking for the assessment's own claims.
+- follow-up tracking of prior findings: still detected, changed, no longer detected, regressed or inconclusive.
 
 Does not own:
 - general-purpose autonomous reasoning;
