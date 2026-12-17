@@ -14,7 +14,7 @@ The current family labels mix different abstraction levels, but that does not by
 | Current family label | Recommended capability-domain label | Keep as a precise term for |
 |---|---|---|
 | Connectors | **Integration** | Connector = provider adapter; Connection = configured provider link |
-| Brains | **Intelligence** | Brain = legacy/product name or a precisely defined profile only if retained; prefer Intelligence Profile |
+| Brains | **Intelligence** | Brain = Brains product/family term and the defined policy-bound configuration in its specification; never a person, model or unrestricted agent |
 | Analyzers | **Assessment** | Analyzer = assessment engine/method or the existing Recurrsive product identity |
 | Rhythms | **Orchestration** | Rhythm = a WeRhythm process-definition concept where that word is already meaningful |
 
@@ -28,7 +28,7 @@ These are proposed architecture descriptors only. They are not a public rebrand 
 | Integrations | Connectors | Retain as the name of an adapter component, not the whole capability domain. It underspecifies credential governance, inbound events, external effects, verification and receipts. |
 | Integrations | Connectivity | Too narrow: it suggests establishing a connection, not safely acting, reading back and proving an effect. |
 | Integrations | Integration | Recommended. Names the job of making external systems work together while leaving Connector as one implementation concept. |
-| Intelligence | Brains | Memorable metaphor, but can imply an anthropomorphic being, agent or universal mind. It is ambiguous in both product and code. |
+| Intelligence | Brains | A potentially memorable product/family metaphor with an existing specification meaning. Keep it if target users understand it, but do not use Brain as a synonym for a person, model, persona or autonomous employee. |
 | Intelligence | Cognitive / Cognition | Sounds scientific and can imply validated cognitive capabilities that have not been established. |
 | Intelligence | Intelligence | Recommended. Broad enough for retrieval, memory, reasoning and evaluation, while still requiring an explicit task and authority boundary. |
 | Assessment | Analyzers | Names the instrument/actor rather than the customer outcome; pluralization also differs from the other abstraction levels. |
@@ -63,7 +63,7 @@ Do not assume every screen, package or runtime service should be prefixed Neursi
 | Relationship-aware communications | Caime | Remains a separate DATA C product; not automatically a Neursive product |
 | Intelligence product | Brains specification | Treat as a specification and target domain, not as a launched standalone product |
 | Integration product | Connectors/Girih design direction | Treat as a proposal until a standalone product boundary, implementation and external value are demonstrated |
-| Operational intelligence / external-system product | Haiky | Owner-directed evolution of the WeRhythm direction; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. Its PR #1 remains open; runtime, owner acceptance of ADRs and Gate 1 closure are not established. Neursive suite membership and product-family placement require explicit portfolio review. |
+| Operational intelligence / external-system product | Haiky | Owner-directed evolution of the WeRhythm direction in a separate repository; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. PR #1 remains open; ADRs and Gate 1 are proposals, no runtime is implemented, and suite membership/family placement require explicit portfolio review. |
 
 A suite name does not override a product's own naming authority. Do not rename products, repositories, domains, packages, APIs, tables, configuration keys or deployment services through a global string replacement.
 
@@ -154,6 +154,17 @@ Haiky's current open Master/ADR proposal uses terms that need precise names beca
 | Provider Observation | Scoped provider read/report with source and time | Inference or human attestation |
 
 These are candidate Haiky domain terms. Do not introduce them as shared schemas or enums until the Haiky product owner accepts the contract, and do not copy them into Caime or Recurrsive as their own domain types.
+
+
+### 3.6 ESIC — neutral protocol name, not a product brand
+
+**External System Integration Contract (ESIC)** is the proposed brand-neutral contract candidate associated with Haiky. It is not a product, product family or Neursive shared runtime.
+
+Naming rules for this boundary:
+- The protocol, schemas, operation-binding envelope, event types, connector identifiers and consumer SDK primitives must not contain Haiky or Neursive branding.
+- Haiky may implement and expose the contract; other products may consume it without adopting Haiky's UI, memory, user database, organization model, account structure or workflow semantics.
+- The protocol name and version do not imply acceptance. ESIC 0.1.0 is the original draft baseline and ESIC 0.2.0-draft.2 is a separately delivered candidate; neither is an owner-approved production interface in the reviewed Haiky PR.
+- Do not copy ESIC's proposed types into Caime or Recurrsive domain models. Consumer adapters map the neutral contract into their own bounded contexts.
 
 ## 4. Cross-domain naming rules
 
