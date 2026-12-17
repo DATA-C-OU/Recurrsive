@@ -180,6 +180,34 @@ A process-level approval and a connector-level authorization are different:
 
 One must never substitute for the other.
 
+
+### 3.5 Why these four domains—and why not more
+
+The four domains are a useful portfolio partition because they answer four different questions:
+
+| Domain | Core question | Primary thing it is accountable for |
+|---|---|---|
+| Integration | Can this product safely reach and act on an external system? | Connection authority and external-effect evidence |
+| Intelligence | Can authorized information be interpreted usefully and responsibly? | Bounded inference, memory and measured task quality |
+| Assessment | What does a declared method conclude about this subject from this evidence? | Reproducible evaluation and bounded findings |
+| Orchestration | How do people and systems coordinate a governed change over time? | Process lifecycle and verified business outcomes |
+
+This is a working partition, not a claim that every possible software capability belongs to exactly one of these domains. In particular, do not promote every shared concern to a fifth product family:
+
+| Candidate | Why it is not a default top-level domain | Where it belongs initially |
+|---|---|---|
+| Identity | Every product has principals and resources, but their account and relationship models differ | Product-owned identity boundary; portable identity references only |
+| Trust / Governance | Consent, authority, policy, audit and risk are pervasive responsibilities, not one product's monopoly | Each product's own security/governance model; shared minimum standards and conformance |
+| Knowledge / Memory | Important to Intelligence, but also exists as domain-specific records inside Caime, WeRhythm and Assessment | Intelligence owns reusable governed knowledge/memory capabilities; other products retain their own domain records |
+| Evaluation / Quality | Evaluating an Intelligence task is not the same as assessing a repository or reconciling a business outcome | Owned by the product whose promise is being evaluated; optional independent Assessment tooling |
+| Automation / Agents | An agent is an execution pattern, not a reliable boundary for customer authority or business meaning | Intelligence may propose; Orchestration governs processes; Integration executes allowed effects |
+| Data / Graph | A storage or representation technology does not constitute an independently valuable product domain | Product-owned persistence and projections; no mandatory shared graph |
+| Observability | Useful across all products, but telemetry does not own product semantics or outcomes | Product-owned operational instrumentation; interoperable trace conventions |
+| Experience / Design System | Interaction quality is shared, but primary user jobs and information architecture differ | Shared accessibility and interaction standards; product-owned UX |
+| Collaboration / Communication | Could be a full product in its own right, but it is not the same job as process orchestration | Keep Caime separate; consider suite membership only through a separate portfolio decision |
+
+A future domain may be added only when it has a distinct recurring customer job, a standalone product proposition, a clear owner, a non-overlapping responsibility boundary and evidence that the product is better separated. Do not add a family because a technical capability appears in multiple repositories.
+
 ## 4. The products are not a pipeline
 
 This is a set of optional interactions, not an architecture dependency:
