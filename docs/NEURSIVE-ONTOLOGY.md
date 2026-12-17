@@ -319,9 +319,9 @@ For externally consumed events:
 - publish only the fields an authorized subscriber needs;
 - define duplicate, ordering, replay, expiry and deletion expectations.
 
-CloudEvents 1.0.2 is a candidate common envelope. Its standard context attributes include specversion, id, source, type, subject and time; its security guidance warns that context attributes may be inspected/logged and should not contain sensitive information ([CloudEvents specification](https://github.com/cloudevents/spec)). AsyncAPI can describe the message-driven operations and channels without dictating a runtime topology ([AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.1.0)).
+CloudEvents 1.0.2 is a candidate common envelope. Its standard context attributes include specversion, id, source, type, subject and time ([CloudEvents specification](https://github.com/cloudevents/spec)). Neursive should keep sensitive data out of event context/routing attributes; use an authorized, scoped retrieval path when a subscriber needs protected content. AsyncAPI can describe the message-driven operations and channels without dictating a runtime topology ([AsyncAPI 3.1.0](https://www.asyncapi.com/docs/reference/specification/v3.1.0)).
 
-For HTTP, publish product-owned OpenAPI descriptions. OpenAPI 3.2.1 uses JSON Schema 2020-12 semantics for Schema Objects; shared schema definitions should be versioned and tested rather than copied informally ([OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.2.1)).
+For HTTP, publish product-owned OpenAPI descriptions. OpenAPI 3.2.1 defines its Schema Object as a superset of JSON Schema Draft 2020-12 with an OAS-specific dialect. Declare the dialect and test the actual toolchain; keep 3.1.2 where an existing generator or validator requires it until compatibility is demonstrated. Shared schema definitions should be versioned and tested rather than copied informally ([OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.2.1)).
 
 ## 10. Ontology governance
 
