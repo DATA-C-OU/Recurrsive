@@ -31,7 +31,7 @@ Keep current product names and machine contracts stable while this proposal is r
 - The existing **Recurrsive** software analyzer remains its current product, repository and technical identity.
 - **WeRhythm** remains the current operational-control product; do not mechanically rename its domain object Rhythm.
 - **Caime** remains a separate relationship-aware communication product, not a Neursive product merely because it can consume shared capabilities.
-- The proposed standalone Integration and Intelligence products must not be represented as implemented or commercially validated solely because specifications or embedded capabilities exist.
+- The proposed Brains/Intelligence product remains a specification, not an implemented or commercially validated standalone product. The earlier standalone Connectors/Integration product proposal must be reconciled with Haiky's owner-directed standalone integration-and-orchestration proposition before a separate product is created; embedded connector code is not proof of a standalone product.
 
 ## 2. What Neursive is — and is not
 
@@ -183,7 +183,7 @@ One must never substitute for the other.
 
 ### 3.5 Why these four domains—and why not more
 
-The four domains are a useful portfolio partition because they answer four different questions:
+The four domains are a useful **capability map** because they answer four different architectural questions. They are not a complete partition of the product portfolio, and they do not determine the number or names of products:
 
 | Domain | Core question | Primary thing it is accountable for |
 |---|---|---|
@@ -192,7 +192,7 @@ The four domains are a useful portfolio partition because they answer four diffe
 | Assessment | What does a declared method conclude about this subject from this evidence? | Reproducible evaluation and bounded findings |
 | Orchestration | How do people and systems coordinate a governed change over time? | Process lifecycle and verified business outcomes |
 
-This is a working partition, not a claim that every possible software capability belongs to exactly one of these domains. In particular, do not promote every shared concern to a fifth product family:
+This is a working conceptual map, not a claim that every product capability belongs to exactly one domain or that each domain should be sold as a separate product. In particular, do not promote every shared concern to a fifth product family:
 
 | Candidate | Why it is not a default top-level domain | Where it belongs initially |
 |---|---|---|
@@ -228,7 +228,7 @@ The current product repositories and Haiky's open documentation PR were inspecte
 | Current product | Integration | Intelligence | Assessment | Orchestration | Recommended treatment |
 |---|---|---|---|---|---|
 | Caime | Product-specific person-authorized and organization integrations exist | Substantial relationship-aware message intelligence, Cai, read-only reasoning, suggestions and explicit memory exist | Message heuristics are Caime's communication logic, not a general Assessment product | Personal actions, waiting, requests, reminders and automations exist | Keep Caime independent. Reuse generic, proven mechanics only behind Caime-owned policies and semantics. Do not transfer its relationship model, personal memory or consent model into Neursive. |
-| WeRhythm / Haiky lineage | WeRhythm contains a substantial connector implementation; Haiky's proposed standalone boundary takes ownership of provider connection/authorization, connector admission and external operation lifecycle | Haiky proposes operational intelligence over source-backed changes, without becoming a general Brain or replacing consumer product reasoning | Haiky proposes bounded impact/operation assessment; it does not own Recurrsive's software-analysis findings or Caime's relationship interpretation | Haiky deliberately combines external operations, approvals, coordination, reconciliation, evidence and recovery in one standalone proposition | Treat Haiky as one product spanning Integration and Orchestration capabilities. Do not create separate Connectors and Rhythms products by default or duplicate its connector/action engines. The Haiky design is still unapproved and unimplemented. |
+| WeRhythm / Haiky lineage | WeRhythm contains a substantial connector implementation; Haiky's proposed standalone boundary takes ownership of provider connection/authorization, connector admission and external operation lifecycle | Haiky proposes operational intelligence over source-backed changes, without becoming a general Brain or replacing consumer product reasoning | Haiky proposes bounded impact/operation assessment; it does not own Recurrsive's software-analysis findings or Caime's relationship interpretation | Haiky deliberately combines external operations, approvals, coordination, reconciliation, evidence and recovery in one standalone proposition | Treat Haiky as one product spanning Integration and Orchestration capabilities. Do not create separate Connectors and Rhythms products by default or duplicate its connector/action engines. The Haiky product boundary and architecture remain proposed and unimplemented. |
 | Recurrsive | Product-specific repository access, metrics reads and webhooks exist; the old unused generic collector package was removed | Narrow evidence-constrained explanation of deterministic results exists | This is the existing product's core: repository analysis, typed facts, graph, rules, findings, opportunities and tracked outcomes | No business-process lifecycle product exists here | Preserve the current Analyzer. Its Assessment boundary is narrow and evidence-led; do not turn it into a broad observability or orchestration platform. |
 | Brains specification | Direct upload/SDK paths are described; Integration remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
 | Connectors proposal | A standalone Integration product is described | None required | Conformance and provider verification belong to its own capability trust model | No business process engine | Validate standalone customer need and independent runtime before treating it as a product. |
