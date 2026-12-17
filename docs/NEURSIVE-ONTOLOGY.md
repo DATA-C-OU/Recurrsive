@@ -289,6 +289,25 @@ A reference conveys **identity**, not access. Resolving it requires an authorize
 
 Where two contexts map an identity (for example, a person in Caime and an employee record in WeRhythm), keep the mapping explicit, source-backed, scoped and reversible. Never silently merge identities because names or email addresses match.
 
+
+### 8.1 A minimal exchange vocabulary—not a universal object model
+
+When two product contexts exchange information, the contract should carry the minimum semantics needed for the receiver to interpret and authorize use. The following are **conceptual contract shapes**, not a mandatory TypeScript package, database schema or JSON document shared by every product.
+
+| Portable shape | Minimum meaning | What remains local |
+|---|---|---|
+| Resource Reference | Owning product/context, resource type, opaque ID, contract reference | Table names, storage IDs and local object hierarchy |
+| Principal Context | Authenticated caller, optional actor/on-behalf-of relation, purpose, requested scope, tenant/security boundary and authority reference | Login, role model, consent UX and policy implementation |
+| Claim Reference | Claim identifier, subject reference, asserted predicate/value or controlled locator, origin/standing/freshness and time semantics | Product-specific Fact/State/Relationship model |
+| Evidence Reference | Evidence owner, source/version/span or artifact locator, method, integrity metadata and access/retention rules | Local evidence tables, file storage and UI presentation |
+| Command Contract | Command identity, target resource, operation, typed parameters, caller/authority reference, idempotency and expiry | Provider-specific request format and business process step |
+| Event Contract | Immutable event identity, source/context, type, subject, occurred time, schema reference and correlation/causation | Product-owned event payload and broker/delivery implementation |
+| Outcome Reference | Owning context, expected condition identifier, verification method/version, current result and evidence reference | Product-specific outcome lifecycle and reconciliation rules |
+
+The exchange must not assume that the receiver can dereference every reference. Access is resolved by an authorized operation at the owning product; an identifier is never a bearer permission. If a payload includes a value rather than a reference, it must state why copying is allowed, which purpose permits it, who may see it, how long it may be retained, and how correction/deletion is propagated.
+
+**Do not define all these shapes up front as one shared package.** Start with the smallest contract a real integration needs. Publish a schema only when there is an actual producer and consumer, a named owner, test vectors, compatibility policy and a documented failure behavior.
+
 ## 9. Shared event and schema semantics
 
 For externally consumed events:
