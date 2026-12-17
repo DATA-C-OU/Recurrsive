@@ -1,0 +1,406 @@
+# Neursive — target architecture model
+
+**Status:** first-principles proposal, 2026-12-17  
+**Authority:** subject to review by the owner-designated Master and affected product owners  
+**Scope:** portfolio architecture and interoperability; not an implementation specification for any one repository  
+**Tracking:** [Issue #139](https://github.com/DATA-C-OU/Recurrsive/issues/139)
+
+> This document proposes a target architecture. It does not declare that the four capability domains are built, that all product boundaries have been accepted, or that any existing product, repository or identifier is renamed.
+
+## 1. Executive recommendation
+
+Treat Neursive as a **federated portfolio of autonomous products with a deliberately small interoperability contract**. Do not build a universal platform, a shared business ontology, a common database or a four-stage pipeline.
+
+The current four labels are not parallel architectural concepts:
+
+- **Connectors** names an implementation component.
+- **Brains** names a metaphorical intelligence construct.
+- **Analyzers** names a tool or actor that performs analysis.
+- **Rhythms** names a domain metaphor and, in WeRhythm, a specific versioned process definition.
+
+They describe useful areas, but mix different levels of abstraction. For architecture and future portfolio communication, use four parallel capability-domain labels:
+
+1. **Integrations** — connect to external systems and perform permissioned, accountable operations.
+2. **Intelligence** — assemble authorized context, knowledge and memory; perform bounded reasoning and evaluation.
+3. **Assessment** — inspect a defined subject and produce evidence-backed evaluations, findings and tracked assessment outcomes.
+4. **Orchestration** — coordinate governed processes, decisions, transitions, external work and reconciliation over time.
+
+These are **peer domains**, not layers and not a mandatory execution sequence. A product may use none, one or several. The labels are the recommended target vocabulary; public family rebranding remains subject to owner approval, audience testing and legal clearance.
+
+Keep current product names and machine contracts stable while this proposal is reviewed:
+- The existing **Recurrsive** software analyzer remains its current product, repository and technical identity.
+- **WeRhythm** remains the current operational-control product; do not mechanically rename its domain object Rhythm.
+- **Caime** remains a separate relationship-aware communication product, not a Neursive product merely because it can consume shared capabilities.
+- The proposed standalone Integrations and Intelligence products must not be represented as implemented or commercially validated solely because specifications or embedded capabilities exist.
+
+## 2. What Neursive is — and is not
+
+Neursive is a portfolio identity, a set of product propositions, and a governed way for independent products to interoperate when useful.
+
+It is not:
+- one application with four mandatory modules;
+- a shared runtime every product must call;
+- a central identity provider, tenant database, event bus or data lake;
+- one global knowledge graph or memory store;
+- a universal workflow or agent runtime;
+- a requirement that every product adopt the same UI, navigation or domain model;
+- a claim that every proposed product family already exists.
+
+A customer should be able to adopt, operate, upgrade, secure and leave any one product independently. A cross-product integration may improve a workflow, but its absence or failure must not invalidate a product's primary standalone promise.
+
+### 2.1 Portfolio hierarchy
+
+Use these levels consistently:
+
+| Level | Meaning | Example |
+|---|---|---|
+| Suite / portfolio | Owner-controlled collection and shared public identity | Neursive |
+| Capability domain | Category of product responsibility, not a deployment layer | Integrations |
+| Product | Complete customer proposition with its own value, UX, data, lifecycle and support | Recurrsive (current Analyzer product) |
+| Bounded context | Domain boundary with its own precise language and rules | Assessment / Opportunity lifecycle |
+| Capability | Function a product or module offers under an explicit contract | Read source records; evaluate a repository |
+| Component | Implementation unit inside a product or capability | Provider connector adapter |
+| Deployment | Running, configured product/service instance | Current Recurrsive server deployment |
+| Contract | Versioned promise between independently owned systems | HTTP API, event schema, SDK contract |
+
+Do not treat family labels as a code package taxonomy. A capability domain can contain multiple products; a product can contain local capabilities from other domains without becoming a standalone product in that domain.
+
+## 3. Capability domains and responsibility boundaries
+
+### 3.1 Integrations
+
+**Purpose:** make external systems safely reachable and make external effects accountable.
+
+Owns:
+- provider/system catalogues and capability declarations;
+- connector adapters and conformance suites;
+- connection setup, credential references, grants and provider-specific authorization;
+- scope enforcement at the external-system boundary;
+- safe ingress/egress, webhooks, delivery handling, rate limits and provider health;
+- external operation commands, idempotency, attempts and receipts;
+- provider read-back and effect evidence;
+- explicit uncertainty when the provider's answer is missing or ambiguous.
+
+Does not own:
+- the business reason for a change;
+- a multi-step process or its lifecycle;
+- an organization's approval chain;
+- long-term knowledge, memory or reasoning;
+- a universal identity directory or customer data model.
+
+Canonical component terms:
+- **Provider:** external system or service.
+- **Connector:** adapter implementation for a provider or protocol.
+- **Connection:** configured relationship to a provider, with its own authority and health.
+- **Capability:** an operation or read the connector declares and tests.
+- **Grant:** a credential or delegated authorization, stored and used under a declared scope.
+- **Command:** request to perform one operation.
+- **Attempt:** one execution attempt; several attempts may exist for one command.
+- **Receipt:** provider response or acknowledgement; not automatically proof of final state.
+- **Observation:** later provider read or authoritative record of the external state.
+- **Effect evidence:** evidence used to conclude what external change actually occurred.
+
+A connector must declare what it can read, do and verify. Never infer support from a provider's brand name or from the fact that authentication succeeded. A lost response after a consequential command is **unknown**, not success and not safe-to-retry by default. Retry only when the operation's idempotency and provider semantics make it safe, or after read-back establishes that no effect occurred.
+
+### 3.2 Intelligence
+
+**Purpose:** make authorized knowledge useful through bounded, measurable interpretation.
+
+Owns:
+- knowledge-source registration, versioning, access and freshness;
+- permission-aware retrieval and context assembly;
+- controlled memory with owners, audiences, purpose and lifecycle;
+- task definitions and structured input/output contracts;
+- bounded model/provider selection, execution, usage and failure handling;
+- inference, summarization, classification, recommendation and explanation;
+- citations/provenance attached to material claims;
+- evaluation, abstention and quality measurement.
+
+Does not own:
+- authority to access a provider or execute an external effect;
+- business process state, approvals or completion;
+- deterministic findings or severity owned by an Assessment domain;
+- the source-of-truth facts of another product;
+- an unbounded autonomous identity or a universal persona.
+
+Use **Intelligence Profile** for the saved, versioned configuration that binds task policy, permitted sources, memory policy, provider policy, budgets and evaluation requirements. Avoid using **Brain** as a synonym for a person, agent, model, persona or autonomous employee. If the word Brain remains in a product name or existing API, document its exact meaning and keep it distinct from a human or AI persona.
+
+An Intelligence output is a claim or inference with provenance and uncertainty. It is not, by itself, a verified fact, permission, decision, action, measurement or proof of success. Intelligence may recommend a command; the relevant product and its authority rules decide whether it may be issued.
+
+### 3.3 Assessment
+
+**Purpose:** produce a scoped, repeatable evaluation of a defined subject from declared evidence and methods.
+
+Owns:
+- the subject and assessment scope;
+- evidence acquisition within the declared boundary;
+- typed observations and domain facts where the product owns them;
+- versioned evaluation methods, rules and thresholds;
+- findings, severity, confidence/basis, limitations and unknowns;
+- assessment history and comparison over time;
+- outcome tracking for the assessment's own claims.
+
+Does not own:
+- general-purpose autonomous reasoning;
+- credentials or unrestricted external execution;
+- business workflow orchestration;
+- a promise that the assessed subject is safe or correct beyond the declared method and evidence;
+- a universal risk score across unrelated subjects.
+
+Use **Assessment** for one bounded evaluation run or result set. Use **Finding** for a specific method-produced conclusion with its evidence, location/scope and limitations. Use **Recommendation** only when a method or human explicitly proposes a course of action. A model explanation can help interpret a Finding but cannot silently create, suppress, rank or verify it unless the Assessment contract explicitly defines and tests that role.
+
+The existing Recurrsive product is the initial software-assessment product. Its current scope remains the current repository's strategy and verified feature set; the Neursive architecture proposal does not broaden its languages, promises or evidence.
+
+### 3.4 Orchestration
+
+**Purpose:** coordinate people, systems and time toward a governed process outcome.
+
+Owns:
+- reusable, versioned process definitions;
+- triggers, scope, preconditions and process instances;
+- process-level decisions, approvals, responsibilities and deadlines;
+- step coordination and dependencies;
+- exceptions, breaks, recovery and human hand-offs;
+- expected outcomes and the rules/evidence required to verify them;
+- reconciliation between expected and observed business state;
+- process history and operational accountability.
+
+Does not own:
+- provider credentials, transport or low-level connector mechanics;
+- proof of an individual external effect where the provider must be read back;
+- a general memory or reasoning system;
+- a general-purpose assessment engine;
+- authority to mark a process complete because a task returned success.
+
+Use **Process Definition** for the versioned governed specification; **Process Instance** for one application of it; **Transition** when the domain specifically means a business change being managed; **Outcome** for a required condition; **Reconciliation** for comparing expected conditions with observations. Retain **Rhythm** where it is a deliberate WeRhythm domain term, not as a universal synonym for every workflow or recurring job.
+
+A process-level approval and a connector-level authorization are different:
+- the process approval decides whether this business process may proceed;
+- the connector authorization decides whether this exact external operation is allowed under a specific principal, grant and scope.
+
+One must never substitute for the other.
+
+## 4. The products are not a pipeline
+
+This is a set of optional interactions, not an architecture dependency:
+
+- Integrations connects to external systems and carries out accountable effects.
+- Intelligence can interpret authorized information.
+- Assessment can evaluate a defined subject.
+- Orchestration can coordinate a governed process.
+
+A product may use any subset. It may call another product's API, consume a signed/versioned event, exchange a portable reference or evidence package, use a shared library locally, or keep an embedded implementation when that is safer or more useful.
+
+It must not read another product's database directly, assume another product's account/tenant/identity model, import another product's private domain types as its own source of truth, become unavailable because an optional sister product is unavailable, or use a model-generated assertion as an authorization or provider receipt.
+
+## 5. Product-to-domain mapping from current evidence
+
+The current repositories were inspected read-only for this design. This mapping describes available evidence and target fit; it does not authorize changes to those repositories.
+
+| Current product | Integrations | Intelligence | Assessment | Orchestration | Recommended treatment |
+|---|---|---|---|---|---|
+| Caime | Product-specific person-authorized and organization integrations exist | Substantial relationship-aware message intelligence, Cai, read-only reasoning, suggestions and explicit memory exist | Message heuristics are Caime's communication logic, not a general Assessment product | Personal actions, waiting, requests, reminders and automations exist | Keep Caime independent. Reuse generic, proven mechanics only behind Caime-owned policies and semantics. Do not transfer its relationship model, personal memory or consent model into Neursive. |
+| WeRhythm | Extensive provider connectors are embedded in the product | Bounded domain-specific AI assistance exists | Reconciliation/readiness rules are part of its operational control model, not a separate general Assessment product | This is its central product proposition: business processes, transitions, policy, outcomes, evidence, breaks and recovery | WeRhythm is the strongest current implementation of the Orchestration domain. Keep its domain intact. Its connector code is not automatically a standalone Integrations product. |
+| Recurrsive | Product-specific repository access, metrics reads and webhooks exist; the old unused generic collector package was removed | Narrow evidence-constrained explanation of deterministic results exists | This is the existing product's core: repository analysis, typed facts, graph, rules, findings, opportunities and tracked outcomes | No business-process lifecycle product exists here | Preserve the current Analyzer. Its Assessment boundary is narrow and evidence-led; do not turn it into a broad observability or orchestration platform. |
+| Brains specification | Direct upload/SDK paths are described; Integrations remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
+| Connectors proposal | A standalone Integrations product is described | None required | Conformance and provider verification belong to its own capability trust model | No business process engine | Validate standalone customer need and independent runtime before treating it as a product. |
+
+**Important distinction:** a product can contain capabilities from multiple domains without being a suite product in each domain. Caime's message intelligence does not make Caime a Brain product; WeRhythm's connector package does not prove a standalone Integrations product; Recurrsive's model explanations do not make it an Intelligence product.
+
+Caime remains outside the Neursive portfolio in the current portfolio decision. It may be a first-party consumer of compatible capabilities, but common ownership does not imply common product membership, shared data or authority to migrate its internals.
+
+## 6. Context map and dependency rules
+
+Each product should be modeled as one or more **bounded contexts**. A bounded context owns a precise language, policy and data model. A product can contain several contexts, but splitting them into services is a measured deployment decision, not an automatic consequence of naming a context.
+
+Allowed relationships:
+- Product to its own component: in-process call or local contract; product owns behavior and release.
+- Product to sister product: HTTP API, message/event contract or portable artifact; explicit version, authority, purpose, timeout and failure behavior required.
+- Product to shared library: independently versioned dependency; no private product domain leakage; optional adoption.
+- Product to external provider: connector/adapter owned by the consuming product or an adopted Integrations capability; scope, credential custody, egress guard, audit and verification required.
+- Product to shared infrastructure: standard protocols and optional managed service; product can operate without a mandatory suite-wide control plane.
+
+Forbidden relationships:
+- Cross-product database reads/writes or shared mutable tables.
+- Circular product dependencies.
+- A shared common package that grows into an unbounded domain model.
+- One product's status enum reused for another domain without explicit mapping.
+- Direct model access to provider credentials or unrestricted network tools.
+- A shared memory store whose content is visible merely because two products share a suite brand.
+- An Integrations connector that makes a business process decision.
+- An Orchestration workflow that treats a provider acknowledgement as verified business completion.
+- An Assessment that uses a Brain's answer as authoritative evidence without an explicit source/standing contract.
+
+### 6.1 When to extract a shared capability
+
+Extract only after all are true:
+1. At least two independent use cases need substantially the same semantic behavior, not merely similar code.
+2. The common behavior can be stated without importing either adopter's domain language.
+3. It has an owner, compatibility policy, conformance tests and independent release/versioning.
+4. Adopters can use it without sharing databases, credentials, UI, runtime or availability.
+5. The integration cost is lower than keeping product-local implementations.
+6. The extracted capability preserves each adopter's consent, authority, data scope and lifecycle.
+
+Do not extract because two functions have similar names or because a diagram looks cleaner.
+
+## 7. Runtime and deployment topology
+
+### 7.1 Product autonomy first
+
+The default deployment unit is the product, not each capability domain. A product may begin as a modular monolith with clear module boundaries. Split into services only when scaling, reliability, security isolation, team ownership or release cadence has demonstrated the need.
+
+Do not create four mandatory microservices merely to mirror four portfolio labels. Do not centralize everything merely to reduce deployment count.
+
+Each product owns its APIs, domain logic and data stores; authentication and authorization; deployment, configuration and secret scope; backup, restore, migration and deletion behavior; observability, support, incident response and release lifecycle; its UI and customer experience.
+
+### 7.2 Control plane and execution plane
+
+Where a product benefits from this distinction:
+- **Control plane** configures identities, policies, definitions, access, connections and budgets.
+- **Execution plane** performs the product's actual reads, assessments, reasoning tasks, process transitions or external effects.
+
+They may run in the same deployment. The distinction is about authority and runtime responsibility, not a requirement for separate infrastructure.
+
+There is no mandatory Neursive global control plane. A future portfolio directory or unified launcher may discover independently operating products, but it must not become a hidden dependency for their primary user journeys.
+
+### 7.3 Data ownership
+
+- Every persisted domain record has one owning product/context.
+- Other products consume an explicit API or event projection, not a database table.
+- Derived copies name their source, version, purpose, access policy, retention and deletion behavior.
+- No global cross-product graph, vector index or memory is assumed.
+- Shared identifiers are references, not permission grants.
+- Data deletion and revocation propagate to derived stores and caches according to an auditable deletion contract.
+
+## 8. Authority, security and trust
+
+The architecture must distinguish identity, authority and intent.
+
+- **Principal:** authenticated human, service or workload identity.
+- **Actor:** principal acting in a specific context, possibly on behalf of another principal.
+- **Subject:** person, system, record or process the operation concerns.
+- **Resource:** protected object being read or changed.
+- **Purpose:** why the access or processing is requested.
+- **Scope:** resources and operations covered.
+- **Authority:** basis on which an actor may act (role/policy, explicit grant, consent, delegation or required approval).
+- **Decision:** recorded authorization or business choice made by the entitled authority. A model suggestion is not a decision.
+
+Every cross-product request should be able to express, directly or through a trusted reference: who is calling; on whose behalf, if anyone; which tenant/security boundary applies; what resource and operation are requested; the purpose and allowed scope; the relevant grant/decision/approval reference; the data classification and retention policy; and correlation/idempotency identifiers.
+
+Do not treat an asserted tenant_id, user_id, organization_id or role in an untrusted payload as proof of identity. Resolve the authenticated principal and authorization server-side.
+
+Use least privilege, short-lived and scoped credentials where feasible, explicit revocation, secret-safe diagnostics and auditable delegation. OAuth-based connections should follow current OAuth security best practice, including IETF RFC 9700 where applicable: [RFC 9700](https://datatracker.ietf.org/doc/html/rfc9700).
+
+## 9. Execution, events and failure semantics
+
+The suite must never compress distinct states into a generic success boolean.
+
+| Semantic stage | Meaning | What it does not prove |
+|---|---|---|
+| Command accepted | Request passed initial validation | That it was executed |
+| Scheduled/queued | Work is durably expected to run | That it has started |
+| Attempt started | An execution attempt began | That the external system acted |
+| Receipt received | Provider or worker acknowledged/replied | That the intended state was reached |
+| Observation recorded | A source was read at a stated time | That the source is complete or authoritative |
+| Effect verified | Evidence supports that the intended external effect occurred | That the wider business process is complete |
+| Outcome verified | Its declared verification predicate was met | That unrelated outcomes were met |
+| Reconciled | Actual observations were compared with expected state | That future drift cannot occur |
+
+Required behavior:
+- Commands describe intent; events describe what occurred or was reported.
+- Persist durable intent before sending consequential external work.
+- Use idempotency keys with a documented scope and retention period.
+- Expect duplicate and delayed message delivery; make consumers idempotent.
+- Use transactional outbox/inbox patterns where the store/message boundary requires them.
+- Do not claim exactly-once delivery or execution without a real end-to-end guarantee.
+- Retry only when known safe; unknown outcomes require read-back or a human recovery path.
+- Keep attempts and their results; do not overwrite a failed attempt with a successful retry.
+- Model compensation as a new, auditable action, not as erasing history.
+- Define deadlines, expiry, cancellation, partial completion and terminal states for each lifecycle.
+
+For externally distributed events, evaluate CloudEvents 1.0 as the envelope, and describe message contracts with AsyncAPI. CloudEvents defines context fields such as id, source, type, subject and time; its privacy guidance cautions against placing sensitive data in context attributes. These standards describe message interoperability; they do not require a particular broker or topology ([CloudEvents](https://github.com/cloudevents/spec), [AsyncAPI 3.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0)).
+
+## 10. Intelligence and automation guardrails
+
+- A model is a fallible computation provider, not an authenticated principal.
+- Model-generated text is untrusted until parsed and validated against a declared output contract.
+- A model cannot grant itself new tools, expand a source scope, approve its own action or override policy.
+- Every task has explicit purpose, sources, tools, input/output schemas, budgets, provider policy and evaluation criteria.
+- Record the versions and evidence needed to reproduce or explain a run, subject to privacy and retention.
+- Separate generated claims from observations, accepted memories and domain facts.
+- For consequential actions, require a product-owned authorization and execution path. A human approval is bound to the exact action, target, parameters, expiry and relevant policy version; changing those invalidates the approval.
+- Evaluate quality and safety independently: support/citation, abstention, access leakage, stale/conflicting evidence, latency, cost and failure behavior.
+
+## 11. Experience architecture
+
+Shared experience standards should describe **interaction quality**, not force one application shell.
+
+Standardize accessible components and interaction behaviors where reused; terminology and lifecycle semantics for genuinely shared concepts; error, loading, empty, stale, forbidden, partial and offline states; localization, keyboard/touch behavior and responsive requirements; consent, access review, provenance display, undo/recovery and deletion patterns; honest descriptions of certainty, source freshness, cost and external-effect status.
+
+Keep product-specific information architecture and navigation; domain workflows and primary objects; product-specific roles, permissions and onboarding; visual metaphors and page composition where the product's purpose differs; product maturity statements and customer promises.
+
+A suite shell must not hide which product is responsible for an operation or which product owns the data. The user should always know what they are using, which organization/context is active and which authority a consequential action uses.
+
+## 12. Standards: adopt narrowly, never ceremonially
+
+| Area | Recommended reference | How to use it |
+|---|---|---|
+| Provenance | [W3C PROV-O](https://www.w3.org/TR/prov-o/) | Borrow Entity–Activity–Agent provenance relationships as a mental model and mapping vocabulary. Do not require RDF/OWL or make PROV-O classes the suite's universal database schema. |
+| Event envelope | [CloudEvents 1.0](https://github.com/cloudevents/spec) | Use for cross-product event envelopes where event interoperability is needed. Keep payload schemas product-owned and keep sensitive data out of context attributes. |
+| Async contracts | [AsyncAPI 3.0](https://www.asyncapi.com/docs/reference/specification/v3.0.0) | Describe public/event-driven contracts and operations. It does not mandate Kafka, RabbitMQ or a particular topology. |
+| HTTP contracts | [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.2) | Use for machine-readable HTTP API descriptions. OAS 3.1 aligns its Schema Object with JSON Schema 2020-12; define the dialect and test compatibility. |
+| Authorization | [IETF RFC 9700](https://datatracker.ietf.org/doc/html/rfc9700) | Use as the current OAuth 2.0 security best-current-practice reference where OAuth is used. |
+| Trace context | [W3C Trace Context](https://www.w3.org/TR/trace-context/) | Propagate correlation across services without putting user secrets or personal data in trace baggage. |
+
+Do not adopt an ontology language, broker, service mesh, event store, workflow engine, vector database or identity platform just because it appears in this table. Choose implementation technology per product and evidence.
+
+## 13. Architecture decisions and alternatives
+
+| Question | Recommended direction | Rejected alternative | Reason |
+|---|---|---|---|
+| Four families | Four parallel capability domains: Integrations, Intelligence, Assessment, Orchestration | Four sequential platform layers | Products are independent and do not need a fixed pipeline. |
+| Shared model | Small semantic contract plus local bounded contexts | One universal domain ontology | The same word has different authority and meaning in Caime, WeRhythm and the Analyzer. |
+| Deployment | Product-owned modular architecture; split on measured need | Mandatory microservice per domain | Avoid distributed complexity without an operational reason. |
+| Data | Product-owned stores and APIs/events | Shared suite database/data lake | Preserve independent security, lifecycle and failure boundaries. |
+| AI | Bounded intelligence service/capability | Model as workflow owner or system of record | Models can infer but cannot confer authority or prove effects. |
+| Workflow | Orchestration owns process lifecycle | Workflow engine hidden in Integrations or Intelligence | Keeps process meaning and external-effect execution separate. |
+| Reuse | Extract proven semantic primitives | Copy or generalize entire product modules | Avoid erasing local domain meaning and accidental coupling. |
+| Product readiness | Prove standalone value independently | Treat specifications or embedded code as product readiness | Architecture cannot manufacture customer evidence. |
+
+## 14. Adoption sequence and gates
+
+1. **Ratify the target vocabulary and context boundaries.** Review with the designated Master and affected product owners.
+2. **Create a product/context inventory.** For each repository and deployment, record actual ownership, data, runtime, external dependencies, authority model, interfaces and current maturity.
+3. **Publish the minimal semantic contract.** Keep only terms used by at least two real boundaries or required to interpret cross-product evidence.
+4. **Specify portable contracts.** Select event/API envelopes, schema identity, provenance, error, idempotency and compatibility rules.
+5. **Conformance-test real integrations.** Tests must prove the intended semantics, not merely that two JSON objects validate.
+6. **Pilot one optional cross-product journey.** Demonstrate independent operation when the other product is absent, denied, stale or offline.
+7. **Only then extract code.** Require a measured reuse case, independent release/versioning, owner and rollback.
+8. **Align each product's UX separately.** Preserve its domain model and full user journey.
+9. **Plan public family naming and migration.** After owner approval, audience tests, trademark counsel and domain control. Existing technical identifiers remain until a separate compatibility review.
+
+### Acceptance tests for the architecture
+
+- Each product can complete its primary journey with all sister products unavailable.
+- No product reads another product's database or trusts its identity fields without a verified contract.
+- Every cross-product call states caller, purpose, scope, resource and authority.
+- A provider timeout after a consequential write cannot be represented as verified success.
+- A provider receipt and a verified business outcome are distinct in APIs, UI and events.
+- A model cannot add a new permission, mutate a system or mark an outcome verified.
+- Every material claim has provenance or an explicit no-source/unknown reason.
+- Every time-dependent assertion distinguishes event time, observation time and recording time.
+- Each domain can evolve its local schema and vocabulary without silently changing another product's meaning.
+- Contract compatibility and consumer behavior are tested across supported versions.
+- Shared libraries can be removed or replaced without a sister product becoming a runtime dependency.
+- No product/family marketing claim exceeds its implemented, deployed, externally used and commercially evidenced state.
+
+## 15. Evidence limits and source basis
+
+This proposal is grounded in read-only inspection of:
+- portfolio, Brains, product-reality-audit, architecture, strategy and current product-experience documents in this repository;
+- Caime's governing files, product requirements, architecture and product-review material;
+- WeRhythm's governing files, product definition, domain model, architecture and connector specification.
+
+This was a document/repository review, not a complete line-by-line audit of every source file, a production inspection of each product, a security assessment, a customer interview or a commercial validation study. Each product's own Master must verify current repository and production facts before implementation or public claims.
+
+No product code, schema, database, deployment, external account or customer data is changed by this proposal.
