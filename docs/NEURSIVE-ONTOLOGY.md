@@ -51,6 +51,7 @@ A product may use its own names for people, organizations, relationships, tenant
 | Term | Canonical meaning | Do not confuse with |
 |---|---|---|
 | Command | Request to perform a defined operation | Event saying that it happened |
+| Event | Immutable notification/report that something occurred or was reported, with source and time | A command asking for work to happen |
 | Intent | Recorded purpose/desired operation before execution | External effect itself |
 | Action | Product-local unit of work; its exact meaning must be defined in its bounded context | Universal synonym for command, workflow step and effect |
 | Attempt | One execution attempt for a command or action | Logical request across retries |
@@ -85,7 +86,7 @@ Fact is intentionally not a shared write model. Each product decides what consti
 
 ## 3. Provenance and epistemic standing
 
-A value without provenance is rarely safe to reuse. A material cross-product claim should be traceable through:
+A value without provenance is rarely safe to reuse. **Provenance** is the trace of where an entity/claim came from and which activities and responsible agents produced or changed it. A provenance Activity describes bounded work that used or generated artifacts; it is not automatically a product Action or external Effect. A material cross-product claim should be traceable through:
 - what is being asserted;
 - who/what supplied or generated it;
 - which source and source version support it;
@@ -173,7 +174,7 @@ The values above are illustrative. Do not use one list for all aggregates. A sta
 
 The following terms are canonical within their named contexts, not universal types required across the suite.
 
-### 6.1 Integrations context
+### 6.1 Integration context
 
 | Term | Meaning |
 |---|---|
