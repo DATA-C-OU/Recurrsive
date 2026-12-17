@@ -70,11 +70,13 @@ A suite name does not override a product's own naming authority. Do not rename p
 
 ### 3.1 Integration
 
+**Collision warning:** Caime's primary domain object is a person-to-person **Connection**. In new portfolio-level documentation and cross-product contracts, use **Provider Connection** (or a clearly namespaced local term) for an external provider/account link. Existing WeRhythm and other local schema/API names are not renamed by this recommendation.
+
 | Preferred term | Definition | Avoid using it to mean |
 |---|---|---|
 | Provider | External system/service | Connector package |
 | Connector | Adapter implementation for a provider/protocol | Authorized account/link |
-| Connection | Configured relationship to a provider/account/environment | Adapter itself |
+| Provider Connection | Configured relationship to a provider/account/environment | Adapter itself or a person-to-person relationship |
 | Capability | Declared operation/read supported by a connector | Business workflow |
 | Grant | Credential/delegated authorization with defined scope and lifecycle | Process approval |
 | Command | Request to perform one operation | Completed effect |
@@ -126,7 +128,7 @@ Use exact names for product-specific scores and formulas. Never use risk, health
 | Transition | Managed business change/state transition where domain-defined | Generic UI animation |
 | Step | Unit in a process definition/instance | Provider attempt |
 | Approval | Process-level authorized decision | Connector Grant |
-| Outcome | Required condition and verification rule | Task completion |
+| Outcome | Domain-local result/condition with its own verification rule | Generic product success type |
 | Reconciliation | Comparison of expected and observed state | Generic success |
 | Break | Governed exception requiring attention | Any warning or notification |
 | Recovery | Auditable action to address an exception | Hidden retry |
