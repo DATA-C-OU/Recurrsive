@@ -11,14 +11,14 @@
 
 Treat Neursive as a **federated portfolio of autonomous products with a deliberately small interoperability contract**. Do not build a universal platform, a shared business ontology, a common database or a four-stage pipeline.
 
-The current four labels are not parallel architectural concepts:
+The current four labels may be useful portfolio language, but they mix different abstraction levels and should not be treated as a technical ontology:
 
-- **Connectors** names an implementation component.
-- **Brains** names a metaphorical intelligence construct.
-- **Analyzers** names a tool or actor that performs analysis.
-- **Rhythms** names a domain metaphor and, in WeRhythm, a specific versioned process definition.
+- **Connectors** can mean adapter implementations or a proposed standalone integration product family.
+- **Brains** is a product-family metaphor whose current specification defines a policy-bound intelligence configuration; it must not be confused with a person, model or unrestricted agent.
+- **Analyzers** describes the method/tool family and the current Recurrsive software-analysis product.
+- **Rhythms** is both a portfolio label and a precise WeRhythm domain concept; it should not become a universal synonym for workflows or recurring tasks.
 
-They describe useful areas, but mix different levels of abstraction. For architecture and future portfolio communication, use four parallel capability-domain labels:
+For architecture analysis only, use four parallel capability-domain descriptors:
 
 1. **Integration** — connect to external systems and perform permissioned, accountable operations.
 2. **Intelligence** — assemble authorized context, knowledge and memory; perform bounded reasoning and evaluation.
@@ -29,7 +29,8 @@ These are **peer capability domains**, not layers and not a mandatory execution 
 
 Keep current product names and machine contracts stable while this proposal is reviewed:
 - The existing **Recurrsive** software analyzer remains its current product, repository and technical identity.
-- **WeRhythm** remains the current operational-control product; do not mechanically rename its domain object Rhythm.
+- **Haiky** is the owner-directed successor product direction from WeRhythm, with its own separate repository; it is proposed, not implemented, and does not rename or authorize changes to the existing WeRhythm repository.
+- **WeRhythm** remains the existing source implementation and product lineage; do not mechanically rename its repository or domain object Rhythm.
 - **Caime** remains a separate relationship-aware communication product, not a Neursive product merely because it can consume shared capabilities.
 - The proposed Brains/Intelligence product remains a specification, not an implemented or commercially validated standalone product. The earlier standalone Connectors/Integration product proposal must be reconciled with Haiky's owner-directed standalone integration-and-orchestration proposition before a separate product is created; embedded connector code is not proof of a standalone product.
 
