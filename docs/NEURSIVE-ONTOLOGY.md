@@ -132,7 +132,7 @@ A process Outcome is yet another concept: a required business-state predicate th
 
 **Design rule:** the producer owns its outcome and assurance state machines. A consumer may understand the distinctions through a versioned contract, but must not assume the example values or transitions apply to every product.
 
-### 3.1 Evidence record minimum
+### 3.2 Evidence record minimum
 
 When evidence crosses a product boundary, its contract should provide or reference:
 - stable evidence identifier;
@@ -148,7 +148,7 @@ When evidence crosses a product boundary, its contract should provide or referen
 
 Sensitive source content should not be copied into an event envelope merely to make evidence convenient. Prefer a scoped, short-lived reference with controlled retrieval.
 
-### 3.2 Provenance model reference
+### 3.3 Provenance model reference
 
 W3C PROV-O provides a useful starting model in which **Entity**, **Activity** and **Agent** relate generated/used artifacts to the activity and responsible party ([PROV-O](https://www.w3.org/TR/prov-o/)). Neursive should borrow that provenance logic, not require RDF/OWL, not create one global Entity class, and not equate a provenance Agent with an authenticated application Principal.
 
@@ -361,7 +361,7 @@ When two product contexts exchange information, the contract should carry the mi
 | Portable shape | Minimum meaning | What remains local |
 |---|---|---|
 | Resource Reference | Owning product/context, resource type, opaque ID, contract reference | Table names, storage IDs and local object hierarchy |
-| Principal Context | Authenticated caller, optional actor/on-behalf-of relation, purpose, requested scope, tenant/security boundary and authority reference | Login, role model, consent UX and policy implementation |
+| Principal Context | Authenticated caller, optional actor/on-behalf-of relation, purpose, requested scope, tenant/security boundary and authority reference for one authorized exchange | Global identity database, login, role model, consent UX or automatic suite-wide identity federation |
 | Claim Reference | Claim identifier, subject reference, asserted predicate/value or controlled locator, origin/standing/freshness and time semantics | Product-specific Fact/State/Relationship model |
 | Evidence Reference | Evidence owner, source/version/span or artifact locator, method, integrity metadata and access/retention rules | Local evidence tables, file storage and UI presentation |
 | Command Contract | Command identity, target resource, operation, typed parameters, caller/authority reference, idempotency and expiry | Provider-specific request format and business process step |
