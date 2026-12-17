@@ -1,10 +1,14 @@
 # Recurrsive: strategy
 
 The existing Recurrsive software analyzer is the first product in DATA C's
-Recurrsive suite, alongside standalone Connectors, Brains and Rhythms. The
-suite architecture and current product boundaries are recorded in
-[`docs/PORTFOLIO.md`](PORTFOLIO.md). The strategic suite-name choice is not
-trademark clearance; public rollout remains blocked on counsel's review.
+Neursive suite, alongside the standalone Connectors, Brains and Rhythms
+product families. The owner selected Neursive as the working strategic suite
+identity on 2026-12-17, superseding the prior suite-name choice. The suite
+architecture and product boundaries are recorded in
+[`docs/PORTFOLIO.md`](PORTFOLIO.md). This decision is not trademark clearance
+or authorization for a public rebrand. The existing Analyzer's product name,
+promises and technical identifiers remain unchanged until a separately
+reviewed migration is approved.
 
 This document remains the strategy for the existing Analyzers product. The
 suite decision does not expand its current capabilities or promises. Every
