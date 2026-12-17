@@ -13,7 +13,7 @@ The current family labels mix different abstraction levels: a connector is an ad
 
 | Current family label | Recommended capability-domain label | Keep as a precise term for |
 |---|---|---|
-| Connectors | **Integrations** | Connector = provider adapter; Connection = configured provider link |
+| Connectors | **Integration** | Connector = provider adapter; Connection = configured provider link |
 | Brains | **Intelligence** | Brain = legacy/product name or a precisely defined profile only if retained; prefer Intelligence Profile |
 | Analyzers | **Assessment** | Analyzer = assessment engine/method or the existing Recurrsive product identity |
 | Rhythms | **Orchestration** | Rhythm = a WeRhythm process-definition concept where that word is already meaningful |
@@ -24,7 +24,7 @@ These are proposed architectural/family descriptors, not a public rebrand announ
 
 Use:
 - **Neursive** — suite/portfolio name.
-- **Integrations, Intelligence, Assessment, Orchestration** — capability-domain labels.
+- **Integration, Intelligence, Assessment, Orchestration** — capability-domain labels.
 - **Product name** — proper name chosen for one complete customer proposition; it need not contain the suite name.
 - **Product-specific feature and object names** — the words the user needs to understand the product's job.
 - **Technical identifiers** — stable machine contracts, chosen for precision and compatibility rather than marketing.
@@ -40,13 +40,13 @@ Do not assume every screen, package or runtime service should be prefixed Neursi
 | Operational-control product | WeRhythm | Keep product identity and its own Rhythm/Transition language pending its product Master's review |
 | Relationship-aware communications | Caime | Remains a separate DATA C product; not automatically a Neursive product |
 | Intelligence product | Brains specification | Treat as a specification and target domain, not as a launched standalone product |
-| Integrations product | Connectors/Girih design direction | Treat as a proposal until a standalone product boundary, implementation and external value are demonstrated |
+| Integration product | Connectors/Girih design direction | Treat as a proposal until a standalone product boundary, implementation and external value are demonstrated |
 
 A suite name does not override a product's own naming authority. Do not rename products, repositories, domains, packages, APIs, tables, configuration keys or deployment services through a global string replacement.
 
 ## 3. Canonical terms by capability domain
 
-### 3.1 Integrations
+### 3.1 Integration
 
 | Preferred term | Definition | Avoid using it to mean |
 |---|---|---|
@@ -205,7 +205,7 @@ Do not standardize UUID version, ULID, Snowflake or URI format across all existi
 ## 7. Public product and brand language
 
 Recommended future portfolio labels:
-- Neursive Integrations
+- Neursive Integration
 - Neursive Intelligence
 - Neursive Assessment
 - Neursive Orchestration
