@@ -225,7 +225,7 @@ A Memory Item remains distinct from source content and a generated answer. Accep
 | Confidence/Basis | Calibration or explicit basis with its methodology and limitations |
 | Opportunity | Product-specific grouping/prioritization of findings for action |
 | Decision | Human/authorized disposition of a finding/opportunity |
-| Assessment Outcome | What the next assessment says about the prior result, with its verification limits |
+| Assessment Follow-up Result | What a later assessment says about whether a prior Finding/Opportunity remains detected, changes or regresses; it is not a WeRhythm Process Outcome |
 
 An Assessment Finding is not automatically a ticket, a business fact or a verified defect fix. The current Recurrsive product's Opportunity term remains local to its product contract.
 
