@@ -114,7 +114,7 @@ Avoid agent unless the architecture means a software actor with explicitly bound
 | Confidence / Basis | Calibrated estimate or explicit basis with methodology | Truth or certainty |
 | Opportunity | Product-specific grouped unit for prioritization/action | Universal ontology term |
 | Decision | Authorized disposition by an entitled actor | Recommendation |
-| Assessment Outcome | What a later assessment observes about a prior finding | Proof that a change was beneficial |
+| Assessment Follow-up | What a later assessment observes about whether a prior finding persists, changes or regresses | A WeRhythm Process Outcome or proof that a change was beneficial |
 
 Use exact names for product-specific scores and formulas. Never use risk, health, quality or confidence as a numeric field unless its population, formula, evidence and limitations are defined.
 
@@ -128,7 +128,7 @@ Use exact names for product-specific scores and formulas. Never use risk, health
 | Transition | Managed business change/state transition where domain-defined | Generic UI animation |
 | Step | Unit in a process definition/instance | Provider attempt |
 | Approval | Process-level authorized decision | Connector Grant |
-| Outcome | Domain-local result/condition with its own verification rule | Generic product success type |
+| Process Outcome | Required business-state condition with its own verification rule | Analyzer follow-up status or generic product success type |
 | Reconciliation | Comparison of expected and observed state | Generic success |
 | Break | Governed exception requiring attention | Any warning or notification |
 | Recovery | Auditable action to address an exception | Hidden retry |
