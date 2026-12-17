@@ -201,7 +201,7 @@ Events describe an occurrence (created, approved, blocked, attempted, observed, 
 ### 5.3 Contract and version rules
 
 - Public HTTP APIs are described with a supported OpenAPI 3.2.1 document and compatible schema dialect.
-- Event contracts are described with AsyncAPI where event-driven interoperability exists; CloudEvents is a candidate envelope, not a required broker.
+- Event contracts are described with AsyncAPI 3.1.0 where event-driven interoperability exists; CloudEvents 1.0.2 is a candidate envelope, not a required broker.
 - Schemas have an owner, stable $id/URI, contract version, examples and compatibility tests.
 - Prefer additive optional fields and tolerant readers; reject unknown security-critical values rather than silently dropping them.
 - A field's type, units, nullability, meaning and authority are part of the contract.
