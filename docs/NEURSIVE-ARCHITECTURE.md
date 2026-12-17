@@ -22,7 +22,7 @@ They describe useful areas, but mix different levels of abstraction. For archite
 
 1. **Integration** — connect to external systems and perform permissioned, accountable operations.
 2. **Intelligence** — assemble authorized context, knowledge and memory; perform bounded reasoning and evaluation.
-3. **Assessment** — inspect a defined subject and produce evidence-backed evaluations, findings and tracked assessment outcomes.
+3. **Assessment** — inspect a defined subject and produce evidence-backed evaluations, findings and follow-up assessment results.
 4. **Orchestration** — coordinate governed processes, decisions, transitions, external work and reconciliation over time.
 
 These are **peer domains**, not layers and not a mandatory execution sequence. A product may use none, one or several. The labels are the recommended target vocabulary; public family rebranding remains subject to owner approval, audience testing and legal clearance.
@@ -129,7 +129,7 @@ An Intelligence output is a claim or inference with provenance and uncertainty. 
 
 ### 3.3 Assessment
 
-**Purpose:** produce a scoped, repeatable evaluation of a defined subject from declared evidence and methods.
+**Purpose:** produce a scoped, repeatable evaluation of a defined subject from declared evidence and methods. Its follow-up reports what a later assessment can establish about earlier findings; it does not own business-process Outcomes.
 
 Owns:
 - the subject and assessment scope;
