@@ -107,6 +107,31 @@ Use three orthogonal dimensions instead of one overloaded evidenceStatus enum:
 
 These values are examples of vocabulary, not a global enum to copy into every product. A context may need additional states. Do not infer that accepted_assertion means independently observed; do not infer that a model's confidence of 0.95 makes its output authoritative.
 
+
+### 3.1 Operation outcome is not evidence assurance
+
+Haiky's proposed design identifies a distinction missing from the initial Neursive draft: **what the operation outcome is** and **why the product believes that outcome** are independent questions.
+
+They must not be compressed into one status or one generic verified boolean.
+
+| Axis | Haiky proposal examples | Question answered |
+|---|---|---|
+| Operation outcome | pending, succeeded, failed, partially_succeeded, denied, cancelled, unknown | What is the known execution outcome of this operation? |
+| Evidence assurance | provider_acknowledged, provider_event_observed, provider_verified, human_attested, internally_inferred, unverified | What evidence supports the way the outcome is being presented? |
+
+These values are from Haiky's open, unapproved Gate 1 design proposal. They are not accepted ESIC enum values or a universal Neursive enum.
+
+Examples:
+- An operation may have outcome **succeeded** with assurance **provider_acknowledged**: the provider accepted the request, but final state is not yet proved.
+- A provider read-back may support **provider_verified** only for the exact expected predicate, target resource, source, version/time and verification method.
+- A human statement is **human_attested**, not provider-verified.
+- A conclusion derived internally is **internally_inferred**, not an observation from the provider.
+- A lost response after a possibly-sent effect is **unknown** until a safe read-back or controlled reconciliation resolves it. It is not a known failure and must not be blindly retried.
+
+A process Outcome is yet another concept: a required business-state predicate that a process must reach. It may depend on several operation outcomes and evidence items. A later Assessment Follow-up Result is different again: it describes what a new assessment can say about a prior Finding.
+
+**Design rule:** the producer owns its outcome and assurance state machines. A consumer may understand the distinctions through a versioned contract, but must not assume the example values or transitions apply to every product.
+
 ### 3.1 Evidence record minimum
 
 When evidence crosses a product boundary, its contract should provide or reference:
@@ -247,6 +272,28 @@ An Assessment Finding is not automatically a ticket, a business fact or a verifi
 | Recovery | Authorized procedure that resumes, corrects or closes an exception |
 
 WeRhythm already uses a deeper model for these terms. Preserve its accepted definitions and decisions; this proposal does not override its product Master or authorize renaming tables/types.
+
+
+### 6.5 Haiky operation and evidence context (proposal only)
+
+Haiky's open Master specification proposes the following local terms. Its PR #1 is still open, its ADRs remain proposals, ESIC is not accepted, and no runtime is implemented. These are therefore **candidate domain terms**, not approved cross-product contract types.
+
+| Term | Proposed meaning | Must remain distinct from |
+|---|---|---|
+| Provider Capability | A typed, declared read, event subscription or external effect exposed by an admitted connector version | A generic product feature/capability or a user's permission |
+| Provider Grant | Scoped provider authorization/credential bound to a connection | A process approval or a person's consent to a different purpose |
+| Operation Intent | Durable request for an exact external operation, recorded before dispatch | A model tool call, provider effect or completed task |
+| Approval Binding | Versioned immutable representation/digest to which an authorized approval applies | Approval for a similar operation with changed target/parameters |
+| Execution Attempt | One dispatch attempt tied to the exact operation, connector artifact and authority context | The logical operation across retries |
+| Operation Outcome | Known/unknown execution result for that intent | Process Outcome or Assessment Follow-up Result |
+| Evidence Assurance | The basis on which the operation outcome is presented | Outcome state itself or a generic confidence score |
+| Provider Receipt | A provider acknowledgement/response or event, with its source identity | Provider read-back or proof of the final predicate |
+| Provider Observation | A read/report from the provider at a stated time and scope | A model inference or a person's attestation |
+| Process Coordination | Dependencies, deadlines, compensation, partial completion and human intervention across operations | A generic connector capability or an assumption of distributed atomicity |
+
+The proposed Haiky evidence model distinguishes provider acknowledgement, provider event observation, provider read-back verification, human attestation and internal inference. A signed Haiky receipt can prove what its signer signed; it does not independently prove provider truth, prove that no events were omitted, or turn a human attestation into provider verification.
+
+Haiky's proposed multi-provider coordination is a saga or governed process, not a distributed transaction. Compensation is a new operation with its own authority and evidence, not deletion of history.
 
 ## 7. Similar words that must remain different
 
