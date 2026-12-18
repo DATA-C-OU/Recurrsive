@@ -464,4 +464,8 @@ No product code, schema, database, deployment, external account or customer data
 
 ## 16. Plugin and extensibility architecture
 
-The shared Plugin model is defined in [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md). A Plugin is a signed, versioned distribution package containing typed contributions; it is not a connector, connection, grant, capability, tool, operation or runtime. Neursive may provide a shared package contract and future registry, while each compatible product remains the authority for its own extension points, data, identity, permissions, execution, lifecycle and evidence. Caime may participate as an independently governed host. This recommendation is a proposal, not an approved or implemented platform.
+Use **Plugin** as the user-facing term for an installable bundle where a product supports extensions. For portable agent components, adopt the published Agent Plugins 1.0.0 standard for Skills and MCP server configuration; do not create a competing Neursive manifest or folder layout.
+
+Product-native extensions remain host-specific. Each product controls its extension points, data, identity, permissions, execution, lifecycle and evidence. A Neursive-wide directory or marketplace is deferred until at least two products have real compatible packages and a shared audience benefits from cross-product discovery. Caime may be a compatible host without becoming a Neursive product.
+
+See [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md) for the detailed standard-first packaging, host, lifecycle and trust model. This is a proposal; no runtime, directory or marketplace is approved or implemented.
