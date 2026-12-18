@@ -109,7 +109,7 @@ export default function AcceptInvitePage() {
                 Sign out and accept the invite
               </button>
               <p className="text-center text-sm text-text-secondary">
-                <Link href="/" className="text-accent-purple hover:underline">
+                <Link href="/" className="text-link">
                   Stay signed in and go to the dashboard
                 </Link>
               </p>
@@ -181,7 +181,7 @@ export default function AcceptInvitePage() {
       </DataView>
       {invite.error && (
         <p className="mt-4 text-center text-sm">
-          <Link href="/login" className="text-accent-purple hover:underline">
+          <Link href="/login" className="text-link">
             Go to sign in
           </Link>
         </p>

@@ -503,6 +503,11 @@ they remain in the git history.
 
 ### Fixed
 
+- In the dashboard, a link inside a sentence is underlined: with the shared
+  brand colors it was told from the text around it by color alone, which a
+  reader who does not see the difference cannot do. Every such link uses one
+  style. An error's status code is legible on its red background.
+
 - `data.object-reconstruction-drops-fields` missed the defect it was written
   for: it resolved a variable by its spelling anywhere in the file, so a
   parameter of the same name in another function hid the record being copied.
