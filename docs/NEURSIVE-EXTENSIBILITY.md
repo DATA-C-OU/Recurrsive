@@ -7,190 +7,145 @@
 
 ## 1. Executive decision
 
-Adopt **Plugin** as the user-facing name for an installable package that adds one or more supported capabilities to a host product.
+Adopt **Plugin** as the user-facing concept for an installable bundle of related capabilities in products that support extensions.
 
-Design a **shared, host-neutral Plugin composition contract and an optional future Neursive Plugin Directory/aggregator**, reusing the MCP Registry and existing artifact/package registries where they fit. Do not create a competing MCP-server registry or one universal Plugin runtime, permission system, identity provider, database or execution engine.
+**Do not create a Neursive-specific Plugin package standard, shared registry, directory or marketplace now.** There is already a published, vendor-neutral **Agent Plugins 1.0.0** standard for the portable agent-oriented parts: Agent Skills and MCP server configuration. Neursive should adopt that standard where those components fit, instead of designing a competing manifest and folder layout.
 
-A Plugin is a **distribution and composition boundary**. It is not:
-- a connector;
-- a provider account or connection;
+The target has three levels:
+
+1. **Portable agent package:** use Agent Plugins 1.0.0 (`plugin.json`, `skills/`, `mcp.json`) for compatible Skills and MCP server configuration.
+2. **Product-native extensions:** use a host's own extension points for capabilities not covered by the portable standard. Keep them explicitly host-specific and namespaced; do not pretend they are portable.
+3. **Discovery and distribution:** each host may use its existing or product-local catalog. A future Neursive directory may index compatible packages and host-native extensions only after a real cross-product publishing/discovery need is demonstrated.
+
+A Plugin is a **distribution bundle**, not:
+- a connector or provider account;
 - a permission or authorization grant;
-- a model tool or callable action;
-- a workflow execution;
-- a microservice or runtime;
-- a promise that every host can run every contribution type.
+- a capability or callable tool;
+- an operation or running workflow;
+- an execution runtime, identity system or shared database.
 
-A Plugin may contain several compatible contributions. Each host product decides which contribution types it supports and retains authority over installation policy, identity, data, permission checks, execution, user experience and removal.
+Installing a Plugin does not connect an account, grant access, approve an effect or make every component available on every host.
 
-Caime may participate as an independently governed host. Participation in the Neursive Plugin ecosystem does not make Caime a Neursive product or transfer ownership of Caime's domain.
+Each host retains authority over identity, data, installation policy, user consent, authorization, execution, user experience, lifecycle and removal. Caime may be a compatible host without becoming a Neursive product.
+
+This recommendation deliberately separates what is established by an external standard from what remains an unproven Neursive product/platform opportunity.
 
 ## 2. First-principles user need
 
-People do not primarily want to install a connector, skill, tool, workflow engine or agent framework. They want to add a useful ability and then use it with minimal repeated setup.
+The user's job is to add a useful capability without repeatedly configuring every underlying piece. A Plugin can bundle the parts that belong together and let a compatible host present one understandable setup journey.
 
-A coherent system must therefore support one understandable journey:
+That does not require one universal experience or one universal package type across unrelated products. The host-specific journey should answer:
 
-1. Discover something that solves a recognizable job.
-2. Understand what it adds, who publishes it, where it works and what it needs.
-3. Install it into a specific product or workspace.
-4. Configure required services and authorize only the necessary access.
-5. Use its capabilities through the host product's normal experience.
-6. See what it did, what it could not do and what remains uncertain.
-7. Update, disable or remove it without corrupting historical records or silently broadening access.
+1. What job does this bundle help complete?
+2. Which product surfaces and component types support it?
+3. Who publishes it, and what has actually been verified?
+4. What data, external services and permissions does it need?
+5. What happens when it runs, fails, updates or is removed?
 
-The package should make related pieces convenient to install together. It must not hide their differences or combine their permissions into one blanket trust decision.
+A simple package may contain only a Skill. Another may include a Skill and an MCP server. A product-native extension may require a host-specific package or adapter. Do not add empty abstractions just to make every Plugin look structurally identical.
 
-## 3. The architecture: five distinct levels
+## 3. The architecture: standard package plus host extension points
 
-| Level | Concept | Responsibility |
-|---|---|---|
-| Distribution | **Plugin** | Identifies, packages, versions, publishes and installs related contributions. |
-| Package contents | **Contributions** | The typed things the Plugin adds to compatible hosts. |
-| Host contract | **Extension points** | The explicit interfaces a product offers for contributions of a given type and version. |
-| Host runtime | **Product capabilities** | Executes, presents and governs a contribution using the host's own policies and data. |
-| Runtime state | **Installation, configuration, connection, grant and operation** | Records what was installed, configured, authorized and actually invoked. |
+### 3.1 Portable Agent Plugins
 
-These are different abstraction levels, not five services or databases. A first implementation may keep them in one deployable product.
+Use the published [Agent Plugins Specification 1.0.0](https://agent-plugins.org/) for packages whose portable purpose is to bundle agent-oriented components.
 
-### 3.1 Plugin
+Its portable core is intentionally small:
+- a root `plugin.json` manifest identifies the package;
+- `skills/` contains Agent Skills in the existing `SKILL.md` format;
+- `mcp.json` describes MCP server connections;
+- namespaced extension directories allow clients to add their own components without redefining the portable core.
 
-A Plugin is a signed, versioned package with stable identity and declared compatibility. It contains one or more contributions and enough metadata for a host to evaluate whether and how to install them.
+The standard does **not** define a universal business workflow engine, connector execution model, product extension API, permission system, runtime, marketplace or registry. It standardizes packaging/discovery for its declared components. A compatible client may support only the components it can safely load.
 
-A Plugin may be:
-- skills only, with no external connection;
-- an integration package that exposes provider capabilities;
-- a workflow template using capabilities already available in the host;
-- a combination such as a skill, an integration, workflow templates and an optional UI;
-- a host-specific domain extension, such as an analyzer/rule pack, where that host explicitly supports it.
+Neursive should not fork or extend the core manifest with generic `contributions[]`, capability schemas or workflow semantics. Use the standard's extension mechanism only for genuinely host-specific material, with a reverse-domain namespace and an independently versioned host contract.
 
-A package does not become portable merely because its manifest is shared. Each contribution must declare the host and extension-point versions it actually supports.
+### 3.2 Product-native extensions
 
-### 3.2 Contributions
+Some useful product capabilities are not Agent Plugins components. Examples may include:
+- a provider connector implementation admitted into Haiky's controlled integration runtime;
+- a Caime-native conversation card, organization app or UI feature;
+- a Recurrsive analyzer/rule pack or evidence-source adapter.
 
-Use **Contribution** as the neutral term for a typed component delivered by a Plugin. Contribution types should be deliberately limited and versioned. A proposed initial vocabulary is:
+These remain host-specific unless a real, independently adopted standard covers them. A product may package them alongside a portable Skill/MCP server in a Plugin, but the product-native parts must not be treated as portable merely because they share a directory.
 
-| Contribution type | Meaning | Authority by itself |
-|---|---|---|
-| Skill | Instructions, references, templates and supporting resources that guide a repeatable task. | None |
-| Connector | A provider/protocol adapter that implements a declared integration contract. | None |
-| Capability declaration | A typed read, event subscription or effect the host may expose through a connector or native implementation. | None |
-| Workflow definition | A declarative template for coordinating steps, decisions, dependencies and expected outcomes. | None |
-| Experience component | An optional host-rendered panel, card, form or other UI contribution. | None |
-| Domain extension | A host-specific contribution such as an analyzer/rule pack, when the host defines and validates that extension point. | None |
+### 3.3 Do not flatten important distinctions
 
-This is a proposed vocabulary, not a requirement that every host support every type. Avoid creating a separate service or package for each contribution type.
+Keep these meanings distinct where the relevant product actually needs them:
 
-### 3.3 Capabilities, tools and operations are not synonyms
+- **Provider:** external system or service.
+- **Connector:** implementation that communicates with a provider or protocol.
+- **Provider Connection:** configured link to an account, endpoint or installation.
+- **Grant:** bounded authorization and scope.
+- **Capability:** declared ability exposed by a host or integration.
+- **Tool:** invocation interface, including an MCP Tool, through which a capability can be called.
+- **Operation:** a particular requested or attempted execution, with authority, parameters, attempts, result and evidence.
+- **Workflow definition:** reusable coordination instructions or a product-native template; a running process remains host-owned.
+- **Skill:** task instructions and supporting resources. A Skill is guidance, not policy or authority.
 
-- **Capability:** what a host or integration can do, with an explicit contract, input/output shape, scope, risk and verification limits.
-- **Tool:** one interface through which a person, application or model invokes a capability. MCP tools are one possible interface.
-- **Operation:** one requested or attempted execution, with its authority context, parameters, attempts, result and evidence. Haiky may own a detailed external-operation lifecycle; other products can use their own terms.
-- **Workflow definition:** a reusable coordination template. A running process is a host-owned instance with its own state and authority.
-- **Action:** do not standardize this overloaded word as a universal Neursive type. Keep precise product-local meanings.
+These are semantic distinctions, not a mandate to create one service, database table, repository or API for each.
 
-A tool description or manifest claim is not an authorization check. A model-visible tool is not itself the capability's source of authority.
+### 3.4 Package compatibility is not execution compatibility
 
-### 3.4 Provider, connector, connection and grant
+A package may be discoverable by multiple clients while some of its contents remain unsupported on a particular surface. Compatibility must be reported at the component/surface level. A host must not silently claim full support because it can parse the root manifest.
 
-These four concepts must remain distinct:
+For example, Agent Plugins 1.0.0 clients can load portable Skills and MCP configuration, while host-specific components live in namespaced directories and are ignored by clients that do not implement those extensions.
 
-- **Provider:** the external service or system, such as Google Workspace.
-- **Connector:** the implementation that communicates with a provider or protocol.
-- **Connection:** a configured relationship to a particular provider account, endpoint or installation. Use a qualified name such as Provider Connection in shared contracts; user-facing language can be simpler.
-- **Grant:** the provider authorization and permitted scope associated with a principal and connection.
+## 4. Neursive ecosystem and discovery decision
 
-Installing a Plugin that includes a Connector does not create a Connection or Grant. Connecting an account does not authorize every capability the Plugin might expose.
+**Do not establish Neursive Plugins as a separate product or shared marketplace yet.**
 
-## 4. Neursive Plugin ecosystem
+Agent Plugins 1.0.0 is a package standard, not a registry. The MCP Registry is a separate metadata catalog for MCP servers, not a general Plugin marketplace. Existing host marketplaces, Git repositories and package registries already provide viable discovery/distribution sources for early validation.
 
-The recommended shared Neursive-level responsibility is **composition, discovery and distribution metadata—not execution**.
+The eventual options are:
 
-A future Neursive Plugin Directory should be an aggregator and compatibility experience, not a new universal registry or server runtime. It may index:
-- Neursive Plugin composition manifests;
-- MCP servers using the official MCP Registry metadata and supported private registries;
-- package artifacts hosted in ordinary package registries or publisher-controlled locations;
-- private organization catalogs and approved first-party sources.
+1. Product-local catalogs with the host's own installation and lifecycle.
+2. A curated Neursive index that links to packages in existing registries and shows which hosts/components support them.
+3. A full directory/marketplace with publisher onboarding, reviews, trust signals, release management and policy integrations.
 
-The official MCP Registry already provides namespace-verified metadata for publicly accessible MCP servers, a `server.json` format, a REST API and links to package registries. It is currently in preview, does not host the actual code/binaries, does not support private servers in its public registry, and expects downstream aggregators to curate its metadata. Neursive should consume that ecosystem where applicable rather than duplicate MCP server records or pretend the MCP Registry is a complete Plugin marketplace. A private registry or package source should remain possible. See the MCP Registry's [scope and ecosystem](https://modelcontextprotocol.io/registry/about).
+**Start with option 1. Consider option 2 only after at least two products have real, compatible packages and a shared audience benefits from one index. Option 3 requires demonstrated publisher and customer demand.**
 
-The Neursive layer has a narrower job that the MCP Registry does not solve by itself: describe a **composed Plugin** that groups compatible contributions (for example, a Skill served over MCP, one or more MCP server integrations, a product-specific workflow template and an optional host experience), maps them to supported host products/extension points, and gives the user one coherent setup and update review.
-
-A future directory may provide:
-- package identity and publisher namespace;
-- package versions, release history and changelog;
-- supported host products and extension-point versions;
-- typed contribution references and compatibility;
-- artifact integrity/provenance references;
-- declared data flows and access requirements;
-- security advisories and support information;
-- search, categories, curation and source selection.
-
-It must not hold provider credentials, run plugin code, make product authorization decisions, or become the source of truth for a host's installed state. Actual artifacts remain at their referenced package/server sources.
-
-**Do not build a marketplace service merely to complete the architecture diagram.** First define a minimal composition manifest and validate one useful package across more than one host. Build a directory UI and distribution service only when publishers and consumers demonstrate demand.
+If a Neursive index is eventually built, it should aggregate metadata and compatibility information. It must not host or execute arbitrary code, hold provider credentials, make host authorization decisions, or become the source of truth for installed state. It should reuse the Agent Plugins format and MCP Registry metadata rather than invent competing server catalogs.
 
 ## 5. Product hosts and responsibility
 
+The following are clean-sheet target hypotheses. They are not commitments that every product must become a generic Plugin host.
+
 ### 5.1 Caime
 
-From first principles, Caime should be able to host Plugins that add useful personal and organizational capabilities. Plausible contributions include skills, provider integrations, contextual experiences/cards and workflow templates.
+Caime could expose job-oriented Plugins that combine portable Skills/MCP servers with Caime-native experiences where justified. Its product remains responsible for its own people, relationships, conversations, context, identity, sharing and permissions.
 
-Caime must own:
-- the Caime user experience and relationship context;
-- its people, relationships, conversations, personal context, identity and product permissions;
-- which Plugin contributions may appear in which context;
-- which data can be shown or shared with a Plugin;
-- user-facing consent and review.
-
-A provider connection and a person-to-person relationship are different things. Do not let generic Plugin language collapse them.
-
-Caime should not need to expose every internal product API as a Plugin extension point. Only stable, supported interfaces should be installable.
+Potential host-specific extension points should be evaluated for real user jobs, not created simply to make Caime conform to a suite schema. A provider connection must remain distinct from a person-to-person relationship. Installing a Plugin must never reveal private relationship labels or grant access to conversation data.
 
 ### 5.2 Haiky
 
-Haiky should be a first-class Plugin host for provider integration packages. A provider Plugin may contribute:
-- connector implementation and its immutable version;
-- provider capabilities and schemas;
-- authentication and scope requirements;
-- event/read behavior;
-- idempotency and retry semantics;
-- side-effect classification;
-- verification/read-back behavior and evidence limitations;
-- conformance fixtures and operational limits.
+Haiky could use Agent Plugins to expose its agent-facing capabilities through portable Skills and MCP server configurations. That is distinct from Haiky's internal provider connector system and external-operation lifecycle.
 
-Haiky retains control of connector admission, execution isolation, secret brokering, egress, policy, approvals, operations, verification, reconciliation and recovery.
+Provider connector implementations may require a Haiky-native, trusted connector contract with provider authentication, grants, execution isolation, egress controls, operation intent, idempotency, receipts, read-back, reconciliation and recovery. They are not automatically Agent Plugins components and must not be loaded as arbitrary third-party code.
 
-An installed provider Plugin is not trusted merely because its publisher is listed. Executable third-party connectors remain disabled until artifact integrity, publisher admission, isolation, credentials, network restrictions, resource budgets and independent security validation are approved and implemented. A first-party-only initial policy is a sensible proposed default, not a claim that the existing Haiky proposal is owner-approved.
-
-Workflow definitions may also be Plugins, but the workflow's business authorization and process lifecycle remain host-owned.
+A future Haiky connector package/extension format is a separate decision. It must follow Haiky's accepted security model; the existing Haiky specification and open security gates do not authorize arbitrary extension execution.
 
 ### 5.3 Recurrsive
 
-A clean-sheet Recurrsive design could support Plugins through deliberately narrow host extension points, for example:
-- deterministic analyzer/rule packs;
-- evidence-source adapters;
-- report or output contributions.
+Recurrsive can consume portable Skills and MCP servers as an agent-facing product capability where that improves use of the product. That does not mean its analysis engine should load arbitrary Plugins.
 
-A rule pack must declare its inputs, outputs, scope, evidence, method and version. The same pinned pack and same declared input should produce reproducible results. It must not silently alter core ranking or suppress findings, send source code to a provider, or execute unrestricted code.
-
-Custom analysis packages are a possible product capability, not an assumption that a generic Plugin runtime must be built. The product should add this only when a user problem and a safe contract are demonstrated.
+A future analyzer/rule pack or evidence-source extension would need a separate, narrow host contract that preserves deterministic inputs/outputs, pinned versions, provenance and reproducibility. Do not force such a domain extension into Agent Plugins 1.0.0 or add it before a real user need is demonstrated.
 
 ### 5.4 Other Neursive products
 
-An intelligence product may consume Skills, reference resources, connector-backed context and workflow templates. It should not be forced to adopt Haiky's operational authority model or Caime's memory model.
+Other products may adopt portable Agent Plugins for Skills and MCP servers when they support those components. Product-native capabilities remain local. A product is not required to implement an extension runtime merely because it belongs to the portfolio.
 
-Every product advertises the extension points it actually supports. The absence of a host extension point is a valid compatibility result, not a reason to invent a universal lowest-common-denominator runtime.
+### 5.5 Existing products are migration evidence, not architectural limits
 
-### 5.5 Existing products are migration inputs, not design limits
+The target design must be chosen independently of current code. After deciding it, map each existing implementation as:
+- reusable as-is;
+- reusable behind an adapter;
+- needing redesign or replacement;
+- intentionally not carried forward.
 
-The current implementations must be evaluated against the clean-sheet model; they do not define it.
+Caime's current Connectors, organization Apps and Connect Kits are not automatically the target taxonomy. Haiky's proposed connector/operation architecture is not an approved runtime. Recurrsive's historical Plugin/marketplace proposal is not a reason to revive a generic plugin engine.
 
-- Caime's existing Connectors, organization Apps and Connect Kits are candidates for reclassification into Plugin contributions and host extension points. They may be retained, combined, split or replaced after semantic and security review. Their existing names and boundaries are not automatically the target architecture.
-- Haiky's proposed connector and operation architecture is a candidate host design, not an approved runtime. Re-derive its Plugin admission and execution boundary against this package model and the accepted security requirements before implementing it.
-- Recurrsive's former Plugin/marketplace concept was removed from the current product. Do not resurrect it merely to match a suite-wide naming decision. A bounded Analyzer Pack or evidence-source extension must solve a demonstrated user problem and preserve deterministic evidence.
-- A future migration must be contribution-by-contribution and preserve user consent, provider grants, host-owned records, version history and in-flight operations. No bulk renaming or account migration follows from the package model.
-
-The architecture decision comes first. Existing implementations can then be mapped as reuse candidates, compatibility adapters or migration work.
+No bulk migration or renaming follows from this architecture. Any migration must preserve user consent, grants, host-owned records, version history, in-flight operations and historical evidence.
 
 ## 6. Installation and authority lifecycle
 
@@ -322,63 +277,64 @@ The Plugin package should reference established protocols and implementations, n
 
 ## 11. Naming recommendation
 
-| Name | Use |
+| Term | Meaning |
 |---|---|
-| **Plugins** | User-facing area for discovering, installing and managing packages, where the host supports them. |
-| **Plugin** | One versioned installable distribution package. |
-| **Contribution** | A typed component included in a Plugin. |
-| **Skill** | Reusable task instructions and supporting resources. |
-| **Integration** | User-facing connection to an external service. |
-| **Connector** | Technical adapter implementation for a provider/protocol. |
-| **Provider Connection** | A configured link to a provider account or endpoint. |
-| **Grant** | Explicit authorization and scope. |
-| **Capability** | A declared host/provider ability with a contract. |
-| **Tool** | An invocation interface for a capability. |
-| **Operation** | A particular requested/attempted unit of work, where the host's domain uses that concept. |
-| **Workflow** | A reusable coordination definition; the running process remains host-owned. |
+| **Plugins** | User-facing area for discovering and managing installable bundles, only where a host supports them. |
+| **Plugin** | One installable bundle. Use Agent Plugins 1.0.0 for its portable agent-oriented core where applicable. |
+| **Skill** | Agent Skills instructions and supporting resources. |
+| **MCP server** | Server exposing MCP Resources, Prompts and/or Tools. |
+| **Connector** | Provider/protocol integration implementation inside a host's integration boundary. |
+| **Provider Connection** | Configured link to a provider account or endpoint. |
+| **Grant** | Explicit, bounded authorization. |
+| **Capability** | Declared ability with a host/provider contract. |
+| **Tool** | Interface for invoking a capability. |
+| **Operation** | One requested/attempted execution where the product uses that lifecycle. |
+| **Product extension** | A host-native addition outside the portable Agent Plugins core. |
 
-Use **Neursive Plugins** for the shared ecosystem and, if justified, its Directory/aggregator brand if the owner chooses to establish it. Caime and other independent products may be compatible hosts without becoming Neursive products. Do not call the directory a runtime or imply every listed Plugin works in every host.
+Do not use Plugin as a synonym for Connector, Connection, Grant, Capability, Tool, Operation or Workflow.
+
+Do not brand a Neursive-wide directory as **Neursive Plugins** yet. The name can be used for a future curated index if the ecosystem evidence justifies one. Caime and other independent products may support Agent Plugins without becoming Neursive products.
 
 ## 12. Adoption sequence and gates
 
-1. **Design gate:** owners/Masters approve the package-versus-runtime distinction, contribution vocabulary, trust model and host independence.
-2. **Compatibility gate:** choose one real package job that has value in at least two compatible hosts. Test that its user value is genuinely shared and not merely similar branding.
-3. **Contract gate:** define the smallest package manifest, contribution schemas, compatibility rules and signing/provenance requirements required by that job.
-4. **Host gate:** implement one host extension point end to end, including onboarding, authorization, failures, updates and uninstall.
-5. **Cross-host gate:** demonstrate the same package can be discovered and installed in a second host without shared identity, data or runtime assumptions.
-6. **Registry gate:** only then build the common directory/registry and publisher workflows.
-7. **Ecosystem gate:** third-party executable publishing remains blocked until security, review, abuse response and revocation are independently tested.
+1. **Standards gate:** use Agent Plugins 1.0.0 unchanged for compatible Skill/MCP bundles. Verify the current normative schema, conformance requirements and supported components before implementation.
+2. **Host capability gate:** for each product, identify which portable components it can securely load and which product-native extension points are genuinely needed.
+3. **Real-package gate:** build or adopt one useful package for one host, testing discovery, install, setup, authorization, use, update, disable and removal end to end.
+4. **Cross-host gate:** test the same package in a second compatible host. Record which components work, which are host-specific, and whether users benefit from the shared package.
+5. **Profile gate:** only if repeated host-specific needs cannot be handled by the standard's namespaced extensions, consider a documented Neursive compatibility profile. Do not fork the portable core.
+6. **Directory gate:** only after two or more hosts have real compatible packages and a shared audience needs cross-product discovery, build a small index over existing package sources.
+7. **Executable-extension gate:** arbitrary third-party execution remains blocked until publisher trust, artifact provenance, isolation, credentials, egress, resource limits, revocation and incident response are independently tested.
 
-Do not build a large manifest, SDK, independent MCP-server registry, marketplace, plugin runtime, billing system or developer portal ahead of these gates.
+Do not build a Neursive package schema, registry, marketplace, runtime, SDK, billing system or developer portal ahead of those gates.
 
 ## 13. Rejected alternatives
 
-- **Everything is a Plugin:** rejected because a connection, grant, capability, tool and operation have different meanings and authority.
-- **A universal plugin runtime:** rejected because hosts have different data, security, process and execution semantics.
-- **One plugin marketplace per product:** rejected as the long-term target if packages and publishers are genuinely reusable across hosts; initially separate product catalogs may remain while the shared contract is validated.
-- **Neursive as a mandatory control plane:** rejected because products must remain independently operable and usable.
-- **No shared packaging at all:** rejected as the preferred target because it duplicates publishing, versioning, discovery and trust metadata when the same package can serve several hosts.
+- **A new Neursive package standard for Skills and MCP servers:** rejected because Agent Plugins 1.0.0 already defines a vendor-neutral portable package for those components.
+- **A universal package that standardizes every product contribution:** rejected because provider connectors, workflows, analyzer packs and UI components have different contracts, authority and execution semantics.
+- **A shared Neursive Plugin runtime:** rejected because products have different security, data, process and lifecycle boundaries.
+- **A Neursive marketplace now:** deferred because no demonstrated cross-product package catalog, publisher ecosystem or shared audience has established the need.
+- **No Plugin bundles anywhere:** rejected because a user-facing bundle can reduce repeated setup and improve distribution on compatible hosts.
 - **Arbitrary executable plugins from day one:** rejected due to supply-chain, sandbox, credential and data-exfiltration risks.
 
 ## 14. Evidence limits and acceptance criteria
 
-This is a first-principles architecture recommendation informed by current public product documentation and protocol/security references. It is not evidence of user demand, market fit, implementation feasibility in a particular stack, production security or commercial viability.
+This recommendation is grounded in current public standards and product documentation, but it is not evidence of Neursive user demand, product-market fit, implementation feasibility across all hosts, production security or commercial viability.
 
-Accept this model only when:
-- a plugin can be installed without granting unintended permissions;
-- a skill-only package works without any connector/runtime;
-- an integration package can be connected and authorized independently of installation;
-- the host refuses undeclared or unauthorized operations;
-- a package update that adds a sensitive permission requires a fresh decision;
-- a revoked connection prevents future use and handles existing work honestly;
-- an unknown external result is not labeled successful or blindly retried;
+Before a host claims support:
+- it can validate Agent Plugins 1.0.0 manifests and safely discover the portable components it claims to support;
+- unsupported or host-specific components are reported rather than silently treated as active;
+- installation does not grant provider access or approve external effects;
+- Skill instructions cannot override host policy;
+- MCP calls are mediated by host authentication, authorization, user consent and operation controls;
+- permission increases on updates trigger an explicit new decision;
+- revocation prevents future access and handles in-flight work honestly;
 - removal preserves historical records and evidence;
-- the same package can support different hosts without requiring shared identity, database or runtime;
-- unsupported contribution types fail clearly rather than silently degrading;
-- package integrity, publisher trust and execution permissions are independently testable.
+- host-specific extensions are versioned and enforced by the host;
+- compatibility claims are tested independently for each supported product/surface.
 
-No package format, registry, shared runtime, Plugin marketplace, product rename or code migration is authorized by this document alone.
+A Neursive directory is justified only when a real cross-product discovery problem exists and at least two hosts have compatible packages that a shared audience wants to find together.
 
+No Neursive-specific package format, registry, shared runtime, marketplace, product rename or code migration is authorized by this document alone.
 
 ## 15. Reference standards and current ecosystem sources
 
@@ -394,5 +350,13 @@ These references informed the proposal; they are not blanket endorsements or req
 - [MCP — Security Best Practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices): confused-deputy, token passthrough, SSRF, scope minimization and related implementation risks.
 - [Google Workspace — Scopes](https://developers.google.com/workspace/add-ons/concepts/workspace-scopes): provider authorization should request the narrowest scopes required.
 - [Visual Studio Code — Extension runtime security](https://code.visualstudio.com/docs/configure/extensions/extension-runtime-security): executable extensions can inherit host permissions, so publisher trust and actual runtime isolation matter.
+
+
+- [Agent Plugins Specification 1.0.0](https://agent-plugins.org/): published vendor-neutral package format for Agent Skills and MCP server configuration.
+- [OpenAI — Plugin architecture](https://developers.openai.com/plugins/concepts/plugins): ChatGPT/Codex package composition and surface-specific component support.
+- [OpenAI — Package your plugin](https://developers.openai.com/plugins/build/plugins): portable manifest, fixed component paths and namespaced OpenAI extensions.
+- [Anthropic — Claude Code Plugin overview](https://code.claude.com/docs/en/plugins/overview): Claude's own plugin directory format, component model and marketplace distinction.
+- [Anthropic — Use plugins in Claude](https://support.claude.com/en/articles/13837440-use-plugins-in-claude): Plugins across Claude surfaces and differing component availability.
+- [GitHub — Agent Plugins 1.0 support](https://blog.github.com/changelog/2026-08-12-agent-plugins-1-0-in-vs-code-copilot-cli-and-the-copilot-app/): cross-client adoption by VS Code and Copilot clients.
 
 Versions and host support must be rechecked before implementation because protocols, registries and SDKs evolve independently.
