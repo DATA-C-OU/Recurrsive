@@ -503,12 +503,22 @@ they remain in the git history.
 
 ### Fixed
 
+- Routes are read wherever a framework's router registers them, whatever
+  their path: a router is known by where it is made (`new Router()` of
+  `@koa/router`, `express.Router()`, `new Hono()`), not by its name or by a
+  path that starts with `/`. Outline's API, registered as
+  `router.post("documents.list", …)`, went from 21 routes read to 258.
+- A handler that answers with `ctx.body = …` (Koa) or `c.body(…)` (Hono) no
+  longer counts as reading the request's body, so its route is no longer
+  reported as a write endpoint without validation.
+- The call graph no longer follows a member a class inherits
+  (`Model.build(…)`, `this.build(…)`) to a function of the same name
+  elsewhere in the project; it is followed to methods only.
 - `performance.blocking-work` no longer reports work its function guards
   with a flag it sets once it has run (`if (this.loaded) return; …;
   this.loaded = true`), as Outline's plugin loader does: it runs once per
   process. A guard the function clears again (`busy = false`) still counts,
   since what it guards runs on every call.
-
 - A snapshot import no longer stops the server while it writes. Up to 200,000
   entities and 200,000 relationships were written in one transaction on the
   thread that answers every request (the knowledge graph's SQLite driver runs

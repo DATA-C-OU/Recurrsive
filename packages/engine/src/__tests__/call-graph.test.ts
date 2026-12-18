@@ -170,6 +170,34 @@ describe('the call graph follows calls across a project', () => {
     expect(said).toEqual([]);
   });
 
+  // Outline: `Collection.build(…)` and `this.build(…)`, Sequelize's inherited static, were followed to the build script's `build()`
+  it('follows a member a class does not declare, which it inherits, to methods only, never to a function of that name', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { Collection, Revision } from './models'",
+        'const app = Fastify()',
+        "app.post('/collections', async () => Collection.build({ name: 'x' }))",
+        "app.post('/revisions', async () => Revision.fromDocument())",
+        "app.get('/settings', async () => Revision.settings())",
+      ].join('\n'),
+      'src/models.ts': [
+        "import { Model } from 'sequelize'",
+        'export class Collection extends Model {}',
+        'class Stored extends Model { static settings() { return readFileSync(\'settings.json\', \'utf8\') } }',
+        "import { readFileSync } from 'node:fs'",
+        'export class Revision extends Stored { static fromDocument() { return this.build({}) } }',
+      ].join('\n'),
+      'build.ts': [
+        "import { readdirSync } from 'node:fs'",
+        "export function build() { return readdirSync('plugins') }",
+      ].join('\n'),
+    });
+    expect(said).toEqual([
+      "1 call in src/models.ts holds the server's thread until done (readFileSync). GET /settings reaches it: GET /settings → Revision.settings → readFileSync.",
+    ]);
+  });
+
   it('follows a method by its name alone only into packages the caller depends on', async () => {
     const files = {
       'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['apps/*', 'packages/*'] }),

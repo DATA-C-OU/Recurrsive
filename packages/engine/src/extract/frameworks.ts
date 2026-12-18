@@ -7,9 +7,15 @@
 const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
   next: 'next', react: 'react', 'react-native': 'react-native', vue: 'vue', svelte: 'svelte', 'solid-js': 'solid',
   '@angular/core': 'angular', nuxt: 'nuxt', astro: 'astro', remix: 'remix', '@remix-run/node': 'remix', '@remix-run/react': 'remix',
-  fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
+  fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
   django: 'django', flask: 'flask', fastapi: 'fastapi',
 };
+
+/** The package a module specifier names, without the path inside it (`@a/b/c` → `@a/b`, `x/y` → `x`). */
+export function packageNameOf(spec: string): string {
+  const parts = spec.split('/');
+  return spec.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? spec);
+}
 
 /** The framework a package is, or undefined when it is none the analysis knows. */
 export function frameworkOfPackage(name: string): string | undefined {
