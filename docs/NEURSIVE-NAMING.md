@@ -13,12 +13,12 @@ The current family labels mix different abstraction levels, but that does not by
 
 | Current family label | Recommended capability-domain label | Keep as a precise term for |
 |---|---|---|
-| Connectors | **Integration** | Connector = provider adapter; Connection = configured provider link |
+| Connectors | **Integration** | Connector = provider adapter; Provider Connection = configured provider link |
 | Brains | **Intelligence** | Brain = Brains product/family term and the defined policy-bound configuration in its specification; never a person, model or unrestricted agent |
 | Analyzers | **Assessment** | Analyzer = assessment engine/method or the existing Recurrsive product identity |
 | Rhythms | **Orchestration** | Rhythm = a WeRhythm process-definition concept where that word is already meaningful |
 
-These are proposed architecture descriptors only. They are not a public rebrand announcement, an approved set of customer-facing family names or evidence that four separate products should exist. Current suite labels and individual product names remain unchanged pending a portfolio decision, audience testing and the legal/public-brand gate.
+These are proposed architecture descriptors only. They are not a public rebrand announcement or approved customer-facing family names. They do not change the owner's four independently useful product propositions or require each product to use only its primary capability domain. The mapping indicates predominant responsibility; products may contain secondary capabilities from other domains. Current suite labels and individual product names remain unchanged pending ratification, audience testing and the legal/public-brand gate.
 
 
 ### 1.1 Alternatives considered
@@ -40,7 +40,7 @@ These are proposed architecture descriptors only. They are not a public rebrand 
 | Orchestration | Automation | Too broad and may imply unattended execution; hides the human governance and business process lifecycle. |
 | Orchestration | Orchestration | Recommended. Expresses coordinating independent actors, operations and time without assuming a particular workflow engine. |
 
-The terms are useful as **internal capability-domain descriptors** because they name jobs rather than product metaphors. They are not proven to be more memorable, more commercially attractive or legally safer as public marks. The Haiky review also shows that one product may span several domains; do not turn this taxonomy into a one-family/one-product portfolio without separate evidence.
+The terms are useful as **internal capability-domain descriptors** because they name jobs rather than product metaphors. They are not proven to be more memorable, more commercially attractive or legally safer as public marks. Haiky shows that a product may span domains; this must not be used to collapse independently promised product propositions. Keep one primary responsibility for clarity, allow secondary capabilities where useful, and preserve a distinct customer job and standalone path for each of the four products.
 
 ## 2. Recommended hierarchy and visible naming
 
@@ -62,8 +62,8 @@ Do not assume every screen, package or runtime service should be prefixed Neursi
 | Operational-control product lineage | WeRhythm | Keep the existing repository and all identifiers unchanged; the open Haiky proposal treats it as source lineage only |
 | Relationship-aware communications | Caime | Remains a separate DATA C product; not automatically a Neursive product |
 | Intelligence product | Brains specification | Treat as a specification and target domain, not as a launched standalone product |
-| Earlier standalone Integration product proposal | Connectors/Girih design direction | Reassess against Haiky's proposed integration-and-orchestration product before creating a separate product; retain Connector as a precise adapter term |
-| Operational intelligence / external-system product | Haiky | Owner-directed evolution of the WeRhythm direction in a separate repository; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. PR #1 remains open; ADRs and Gate 1 are proposals, no runtime is implemented, and suite membership/family placement require explicit portfolio review. |
+| Connectors product | Connectors/Girih design direction | Retain as a distinct standalone product proposition; sharpen its customer job and implementation boundary against Haiky's embedded Integration capability. Reuse shared connector primitives only through optional, neutral and independently versioned contracts; do not create a required Haiky dependency |
+| Operational intelligence / external-system product | Haiky | Owner-directed successor/upgrade direction from WeRhythm in a separate repository; proposed to span Integration and Orchestration and expose brand-neutral ESIC to consumers. PR #1 remains open; ADRs and Gate 1 are proposals and no runtime is implemented. Treat as the Rhythms successor direction with cross-domain integration capabilities, not as an automatic replacement for the independent Connectors proposition. |
 
 A suite name does not override a product's own naming authority. Do not rename products, repositories, domains, packages, APIs, tables, configuration keys or deployment services through a global string replacement.
 
