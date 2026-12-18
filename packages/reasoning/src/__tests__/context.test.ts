@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '@recurrsive/engine';
-import { codeContext, importedNames, ShownLines, type CodeContext } from '../context.js';
+import { codeContext, importedNames, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
 import { Checkout } from '../excerpt.js';
 
 let repo = '';
@@ -49,7 +49,7 @@ beforeAll(async () => {
   }
   const facts = await extractFacts(repo);
   const checkout = new Checkout(repo);
-  await checkout.load(facts.files.map((f) => f.path));
+  await checkout.load(lookupFilesOf(facts));
   context = codeContext(checkout, facts);
 });
 
