@@ -9,7 +9,7 @@
 
 Adopt **Plugin** as the user-facing name for an installable package that adds one or more supported capabilities to a host product.
 
-Design a **shared, host-neutral Plugin package contract and a future Neursive Plugin registry**, but do not create one universal Plugin runtime, permission system, identity provider, database or execution engine.
+Design a **shared, host-neutral Plugin composition contract and an optional future Neursive Plugin Directory/aggregator**, reusing the MCP Registry and existing artifact/package registries where they fit. Do not create a competing MCP-server registry or one universal Plugin runtime, permission system, identity provider, database or execution engine.
 
 A Plugin is a **distribution and composition boundary**. It is not:
 - a connector;
@@ -307,7 +307,7 @@ The Plugin package should reference established protocols and implementations, n
 | **Operation** | A particular requested/attempted unit of work, where the host's domain uses that concept. |
 | **Workflow** | A reusable coordination definition; the running process remains host-owned. |
 
-Use **Neursive Plugins** for the shared ecosystem/registry brand if the owner chooses to establish it. Caime and other independent products may be compatible hosts without becoming Neursive products. Do not call the directory a runtime or imply every listed Plugin works in every host.
+Use **Neursive Plugins** for the shared ecosystem and, if justified, its Directory/aggregator brand if the owner chooses to establish it. Caime and other independent products may be compatible hosts without becoming Neursive products. Do not call the directory a runtime or imply every listed Plugin works in every host.
 
 ## 12. Adoption sequence and gates
 
@@ -319,7 +319,7 @@ Use **Neursive Plugins** for the shared ecosystem/registry brand if the owner ch
 6. **Registry gate:** only then build the common directory/registry and publisher workflows.
 7. **Ecosystem gate:** third-party executable publishing remains blocked until security, review, abuse response and revocation are independently tested.
 
-Do not build a large manifest, SDK, marketplace, plugin runtime, billing system or developer portal ahead of these gates.
+Do not build a large manifest, SDK, independent MCP-server registry, marketplace, plugin runtime, billing system or developer portal ahead of these gates.
 
 ## 13. Rejected alternatives
 
