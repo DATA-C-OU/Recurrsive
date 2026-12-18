@@ -131,6 +131,36 @@ export function declarationOf(name: ts.Identifier): Binding | undefined {
   return undefined;
 }
 
+/** The module named by `require('m')` or `import('m')`, awaited or not, or by a property of what it gives. */
+function loadedModule(e: ts.Expression): string | undefined {
+  let x = unwrap(e);
+  while (ts.isPropertyAccessExpression(x)) x = unwrap(x.expression);
+  if (!ts.isCallExpression(x) || x.arguments.length !== 1) return undefined;
+  const loads = x.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(x.expression) && x.expression.text === 'require');
+  const spec = x.arguments[0]!;
+  return loads && ts.isStringLiteralLike(spec) ? spec.text : undefined;
+}
+
+/**
+ * The module a binding takes its value from: an `import` of it (default,
+ * named or namespace), `import x = require('m')`, or a variable set to what
+ * `require('m')` or `import('m')` gives, a property of it, or a name
+ * destructured from it. Undefined for any other binding.
+ */
+export function moduleOf(binding: Binding): string | undefined {
+  const specOf = (d: ts.ImportDeclaration | ts.JSDocImportTag): string | undefined => (ts.isStringLiteral(d.moduleSpecifier) ? d.moduleSpecifier.text : undefined);
+  if (ts.isImportClause(binding)) return specOf(binding.parent);
+  if (ts.isNamespaceImport(binding)) return specOf(binding.parent.parent);
+  if (ts.isImportSpecifier(binding)) return specOf(binding.parent.parent.parent);
+  if (ts.isImportEqualsDeclaration(binding)) {
+    const ref = binding.moduleReference;
+    return ts.isExternalModuleReference(ref) && ts.isStringLiteral(ref.expression) ? ref.expression.text : undefined;
+  }
+  let owner: ts.Node = binding;
+  while (ts.isBindingElement(owner)) owner = owner.parent.parent;
+  return ts.isVariableDeclaration(owner) && owner.initializer ? loadedModule(owner.initializer) : undefined;
+}
+
 /** The value a `const` binds a name to, where the name is written and that `const` is its binding. */
 function constantOf(name: ts.Identifier): ts.Expression | undefined {
   const binding = declarationOf(name);

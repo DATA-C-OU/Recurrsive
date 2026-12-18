@@ -16,8 +16,11 @@
  * workspace packages it depends on (code cannot call into a package it does
  * not depend on), when there are at most {@link MAX_NAMESAKES} of them and
  * the name is not one every program calls on its values (`push`, `then`,
- * `send`). What cannot be followed is left out: the graph says what is
- * reached, never that something is not.
+ * `send`). A member called on a class (`this.name`, `Class.name` of a class
+ * of the repository) that the class does not declare is inherited, so it is
+ * followed by its name to methods only, never to a function. What cannot be
+ * followed is left out: the graph says what is reached, never that something
+ * is not.
  */
 
 import { COMMON_METHODS } from '@recurrsive/core';
@@ -131,7 +134,8 @@ export class CallGraph {
       const cls = from.split('.')[0]!;
       const method = `${file}#${cls}.${parts[1]}`;
       if (parts.length === 2 && this.qualified.has(method)) return [method];
-      return this.byItsName(file, last);
+      // `this.name` the class does not declare is inherited; `this.a.name`, a member of what it holds: methods either way
+      return this.byItsName(file, last, 'method');
     }
     const binding = root !== '' ? this.bindings.get(file)?.get(root) : undefined;
     const targets = binding ? this.exportUse.targetsOf(binding.imp) : [];
@@ -144,6 +148,8 @@ export class CallGraph {
         : targets.flatMap((target) => this.exportUse.declarationsOf(target, binding.exported)).map((d) => ({ ...d, local: `${d.local}.${last}` }));
       const nodes = declared.flatMap((d) => this.entry(d.file, d.local, kind));
       if (nodes.length > 0) return nodes;
+      // A member a class of the repository does not declare is one it inherits: a method, never a function of that name elsewhere
+      if (declared.some((d) => d.kind === 'class')) return this.byItsName(file, last, 'method');
     }
     return this.byItsName(file, last);
   }
@@ -183,12 +189,17 @@ export class CallGraph {
     return this.qualified.has(node) ? [node] : [];
   }
 
-  /** A member called on something whose origin is not known: the product's functions of that name that `file` can call, when few and not a name every program uses. */
-  private byItsName(file: string, name: string): GraphNode[] {
+  /**
+   * A member called on something whose origin is not known: the product's
+   * functions of that name that `file` can call, when few and not a name
+   * every program uses; only methods when what it is called on is known to be
+   * a class.
+   */
+  private byItsName(file: string, name: string, only?: 'method'): GraphNode[] {
     if (COMMON_METHODS.has(name)) return [];
     const all = (this.byName.get(name) ?? []).filter((s) => this.canCall(file, s.loc.file));
     const methods = all.filter((s) => s.kind === 'method');
-    const chosen = methods.length > 0 ? methods : all;
+    const chosen = methods.length > 0 || only === 'method' ? methods : all;
     return chosen.length > 0 && chosen.length <= MAX_NAMESAKES ? chosen.map((s) => s.qualifiedName) : [];
   }
 

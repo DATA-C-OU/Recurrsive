@@ -61,3 +61,43 @@ describe('a body handed to a check is validated', () => {
     expect(extractTypeScript('app/api/items/route.ts', read).endpoints[0]).toMatchObject({ hasValidation: false });
   });
 });
+
+/**
+ * A handler that answers is not one that reads. In Koa `ctx.body = …` sets the
+ * response, and in Hono `c.body(…)` sends one: read as text, both counted as
+ * reading the request's body, and Outline's API (on `@koa/router`) had 11 of
+ * its read-only routes reported as write endpoints without validation.
+ */
+describe('a body is read from the request, not written to the response', () => {
+  const reads = (source: string) => Object.fromEntries(extractTypeScript('src/server.ts', source).endpoints.map((e) => [e.path, e.readsBody]));
+
+  it('in Koa and Hono, where the context holds the response body', () => {
+    const source = [
+      "import Router from '@koa/router'",
+      "import { Hono } from 'hono'",
+      'const router = new Router()',
+      "router.post('auth.config', async (ctx) => { ctx.body = { data: await config() } })",
+      "router.post('users.update', async (ctx) => { const { name } = ctx.request.body; ctx.body = await update(name) })",
+      "router.post('users.echo', async (ctx) => { ctx.body ??= ctx.body })",
+      'const app = new Hono()',
+      "app.post('/answer', (c) => c.body('ok'))",
+      "app.post('/form', async (c) => c.json(await c.req.parseBody()))",
+      'declare function config(): Promise<unknown>; declare function update(x: unknown): Promise<unknown>',
+    ].join('\n');
+    expect(reads(source)).toEqual({ 'auth.config': 'absent', 'users.update': 'present', 'users.echo': 'absent', '/answer': 'absent', '/form': 'present' });
+  });
+
+  it('elsewhere, where a context body is the request one, unless it is written', () => {
+    const source = [
+      "import express from 'express'",
+      'const app = express()',
+      "app.post('/read', (req, res) => res.json(req.body))",
+      "app.post('/replaced', (req, res) => { req.body = {}; res.end() })",
+      "app.post('/json', async (request, res) => res.json(await request.json()))",
+      'export function mount(router: { post(path: string, f: (context: { body: unknown }) => unknown): unknown }) {',
+      "  router.post('/context', (context) => context.body)",
+      '}',
+    ].join('\n');
+    expect(reads(source)).toEqual({ '/read': 'present', '/replaced': 'absent', '/json': 'present', '/context': 'present' });
+  });
+});
