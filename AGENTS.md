@@ -60,8 +60,9 @@ never been pushed.
 
 ## Keeping the board true
 
-What the board lists under "Needs someone" is settled, not left: by the
-branch's author when it names a branch, otherwise by the Master.
+Each line the board lists under "Needs someone" is settled, not left
+standing: a line about a branch by that branch's author, any other line by
+the Master.
 
 - **A line of main's roadmap that claims landed or missing work**: the next
   change to the roadmap rewrites it to say what happened.
@@ -75,8 +76,10 @@ branch's author when it names a branch, otherwise by the Master.
   (history stays), and the roadmap records why it happened and what prevents
   it.
 
-A branch whose work has landed is deleted once it has (the board's `--landed`
-lists them).
+A branch whose work has landed is deleted once it has: by the Master after
+the merge, or by GitHub when the repository is set to delete head branches.
+The branches that had landed before the board existed wait for the owner's
+word (docs/ROADMAP.md); `node scripts/board.mjs --landed` lists them.
 
 ## Branches
 
