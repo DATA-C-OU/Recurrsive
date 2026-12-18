@@ -38,12 +38,12 @@ import { containsAwait, countedBy, endsOnLastTry, iterationsIndependent, saysItR
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
-import { BODY_READ, checksInput, handsBodyToACheck, registersRoute } from './ts-routes.js';
+import { checksInput, handsBodyToACheck, readsRequestBody, registersRoute, routerFramework } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
-import { frameworkOfPackage } from './frameworks.js';
+import { frameworkOfPackage, packageNameOf } from './frameworks.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -186,12 +186,6 @@ function scriptKind(path: string): ts.ScriptKind {
   return ts.ScriptKind.TS;
 }
 
-/** Package name from an import specifier (`@a/b/c` → `@a/b`, `x/y` → `x`). */
-export function packageNameOf(spec: string): string {
-  const parts = spec.split('/');
-  return spec.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? spec);
-}
-
 function stringValue(node: ts.Node | undefined): string | undefined {
   if (!node) return undefined;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -291,9 +285,9 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<s
 }
 
 
-function readsBody(handler: ts.Node | undefined, sf: ts.SourceFile): Presence {
+function readsBody(handler: ts.Node | undefined, framework: HttpFramework): Presence {
   if (!handler) return 'unknown';
-  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return BODY_READ.test(codeText(handler, sf)) ? 'present' : 'absent';
+  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return readsRequestBody(handler, framework) ? 'present' : 'absent';
   return 'unknown';
 }
 
@@ -579,7 +573,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (specs.has('fastify')) return 'fastify';
     if (specs.has('hono')) return 'hono';
     if (specs.has('express')) return 'express';
-    if (specs.has('koa') || specs.has('@koa/router') || specs.has('koa-router')) return 'koa';
+    if ([...specs].some((s) => frameworkOfPackage(s) === 'koa')) return 'koa';
     if (specs.has('@nestjs/common')) return 'nestjs';
     return 'unknown';
   };
@@ -973,29 +967,33 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   };
 
   /** Whether a route's options, its middleware or its handler check what the request sends. */
-  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handler: ts.Node): boolean =>
+  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handler: ts.Node, framework: HttpFramework): boolean =>
     options.has('schema') || /valid|schema|zod/i.test(middlewareNames)
     || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
-    || checksInput(codeText(handler, sf)) || handsBodyToACheck(handler, sf);
+    || checksInput(codeText(handler, sf)) || handsBodyToACheck(handler, framework);
 
-  // Endpoints: app.get('/x', …)
+  // Endpoints: app.get('/x', …), router.post('documents.list', …)
   const routeCall = ({ call, callee, last }: CallSite): void => {
-    if (!ts.isPropertyAccessExpression(callee) || !last || !HTTP_METHODS.has(last.toLowerCase())) return;
+    if (!ts.isPropertyAccessExpression(callee) || !last || !HTTP_METHODS.has(last.toLowerCase()) || call.arguments.length < 2) return;
     const route = stringValue(call.arguments[0]);
+    if (route === undefined) return;
+    const bound = routerFramework(callee.expression);
     const recv = rootIdentifier(callee);
-    if (route === undefined || !(route.startsWith('/') || route === '*') || !recv || !ROUTER_RECEIVER.test(recv) || call.arguments.length < 2) return;
+    // A router its binding shows takes any path; one known by its name alone, a path that says it is one
+    if (!bound && !((route.startsWith('/') || route === '*') && recv && ROUTER_RECEIVER.test(recv))) return;
     if (!registersRoute(call)) return;
     const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
     const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
     const handlerNode = call.arguments[call.arguments.length - 1]!;
+    const framework = bound ?? fw;
     const endpoint: EndpointFact = {
       id: stableId('endpoint', path, last.toUpperCase(), route, call.getStart(sf)),
       method: last.toUpperCase(),
       path: route,
-      framework: fw,
+      framework,
       loc: loc(call),
-      hasValidation: routeValidates(options, middlewareNames, handlerNode),
-      readsBody: readsBody(handlerNode, sf),
+      hasValidation: routeValidates(options, middlewareNames, handlerNode, framework),
+      readsBody: readsBody(handlerNode, framework),
     };
     calls.handler(endpoint, handlerNode);
     out.endpoints.push(endpoint);
@@ -1014,7 +1012,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
         method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
-        readsBody: readsBody(p.get('handler'), sf),
+        readsBody: readsBody(p.get('handler'), fw),
       };
       calls.handler(endpoint, p.get('handler'));
       out.endpoints.push(endpoint);
@@ -1094,8 +1092,11 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
   // What a server runs on requests beside its routes
   const requestHook = ({ call, callee, last }: CallSite): void => {
-    const recv = ts.isPropertyAccessExpression(callee) ? rootIdentifier(callee) : undefined;
-    if (recv && last && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv)) calls.hook(call, recv, last, fw);
+    if (!ts.isPropertyAccessExpression(callee) || !last) return;
+    const recv = rootIdentifier(callee);
+    // The router its binding shows, or one the file's framework makes and its name says it is
+    const framework = routerFramework(callee.expression) ?? (recv && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv) ? fw : undefined);
+    if (recv && framework) calls.hook(call, recv, last, framework);
   };
 
   // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally
@@ -1400,8 +1401,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const pagesApi = NEXT_PAGES_API.exec(path);
     if (!appRoute && !pagesApi) return;
     const code = codeOf(sf);
-    const hasValidation = checksInput(code) || handsBodyToACheck(sf, sf);
-    const readsBody: Presence = BODY_READ.test(code) ? 'present' : 'absent';
+    const hasValidation = checksInput(code) || handsBodyToACheck(sf, 'nextjs');
+    const readsBody: Presence = readsRequestBody(sf, 'nextjs') ? 'present' : 'absent';
     if (appRoute) {
       const appIdx = path.lastIndexOf('app/');
       const routePath = `/${path.slice(appIdx + 4).replace(/\/?route\.[cm]?[jt]sx?$/, '')}`.replace(/\/\([^/]+\)/g, '') || '/';

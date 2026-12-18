@@ -63,7 +63,8 @@ is `generated`, whatever its name.
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
   extracts symbols and complexity, imports (resolved, including tsconfig path
   aliases), HTTP endpoints (Fastify, Express, Hono, Koa, Nest, Next route
-  handlers) with whether they validate input, outbound calls with whether they
+  handlers; a router known by where it is made, whatever its name or its
+  path) with whether they read and validate the request's body, outbound calls with whether they
   time out, LLM clients and calls (model, output cap, timeout, handling, schema
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
