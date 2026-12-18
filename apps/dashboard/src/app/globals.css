@@ -2,6 +2,19 @@
 @import "tailwindcss";
 
 /* ── Framework aliases mapped to the shared Recurrsive brand tokens ──────── */
+/*
+ * A link in running text: the brand color, and always underlined, so a reader tells it from the text around it
+ * by more than color (WCAG 1.4.1). The brand violet is too close to the body text's lightness to do it alone.
+ */
+@utility text-link {
+  color: var(--color-accent-purple);
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+  &:hover {
+    color: var(--color-accent-purple-hover);
+  }
+}
+
 @theme {
   --color-base: var(--rc-bg-canvas);
   --color-surface: var(--rc-bg-sidebar);

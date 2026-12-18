@@ -281,7 +281,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         <>
           Applies to the next analysis{config.updated_at ? ` · last changed ${formatDateTime(config.updated_at)}` : ''}. Which analyzers and
           rules run is set on the{' '}
-          <Link href="/rules" className="text-accent-purple hover:underline">
+          <Link href="/rules" className="text-link">
             Rules
           </Link>{' '}
           page.

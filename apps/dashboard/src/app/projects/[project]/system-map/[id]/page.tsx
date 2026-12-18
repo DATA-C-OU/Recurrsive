@@ -28,7 +28,7 @@ export default function EntityPage() {
       title={entity.data?.entity.name ?? "Entity"}
       subtitle={entity.data ? humanize(entity.data.entity.type) : undefined}
       actions={
-        <Link href={href("/system-map")} className="inline-flex items-center gap-1.5 text-sm text-accent-purple hover:underline">
+        <Link href={href("/system-map")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           System map
         </Link>
@@ -68,7 +68,7 @@ export default function EntityPage() {
                           {outgoing ? humanize(r.type) : `${humanize(r.type)} (incoming)`}
                         </span>
                         <ArrowRight className={`h-3.5 w-3.5 shrink-0 text-text-secondary ${outgoing ? "" : "rotate-180"}`} aria-hidden="true" />
-                        <Link href={href(`/system-map/${encodeURIComponent(otherId)}`)} className="min-w-0 truncate text-accent-purple hover:underline">
+                        <Link href={href(`/system-map/${encodeURIComponent(otherId)}`)} className="min-w-0 truncate text-link">
                           {other ? `${other.name} (${humanize(other.type)})` : otherId}
                         </Link>
                       </li>

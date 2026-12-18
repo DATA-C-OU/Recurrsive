@@ -60,13 +60,13 @@ export function ErrorState({
       <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-state-danger" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-state-danger">{title && failure.retry ? title : failure.title}</p>
-        {failure.hint && <p className="mt-0.5 text-sm text-state-danger/90">{failure.hint}</p>}
-        <p className="mt-0.5 break-words text-sm text-state-danger/80">
+        {failure.hint && <p className="mt-0.5 text-sm text-state-danger">{failure.hint}</p>}
+        <p className="mt-0.5 break-words text-sm text-state-danger">
           {errorMessage(error)}
-          {status !== undefined && <span className="ml-1.5 text-xs text-state-danger/70">(HTTP {status})</span>}
+          {status !== undefined && <span className="ml-1.5 text-xs text-state-danger">(HTTP {status})</span>}
         </p>
         {failure.signIn && (
-          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-accent-purple underline">
+          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-link">
             Sign in
           </Link>
         )}

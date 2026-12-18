@@ -50,7 +50,7 @@ function RuleDetails({ rule: r }: { rule: Rule }) {
       {r.when_asked && (
         <p className="text-text-secondary">
           This rule runs only in an analysis that asks for what it reads: an admin turns that on for every project under{" "}
-          <Link href="/settings" className="text-accent-purple hover:underline">Settings</Link>, or a repository asks for itself in its
+          <Link href="/settings" className="text-link">Settings</Link>, or a repository asks for itself in its
           configuration. An analysis that did not ask does not count it among its rules.
         </p>
       )}

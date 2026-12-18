@@ -262,7 +262,7 @@ export default function ProjectSettingsPage() {
           }}
         </DataView>
         <p className="mt-3 text-xs text-text-secondary">
-          All schedules, for every project: <Link href="/scheduling" className="text-accent-purple hover:underline">Schedules</Link>.
+          All schedules, for every project: <Link href="/scheduling" className="text-link">Schedules</Link>.
         </p>
       </Section>
 
