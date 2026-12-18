@@ -73,7 +73,7 @@ Do not treat family labels as a code package taxonomy. A capability domain can c
 **Purpose:** make external systems safely reachable and make external effects accountable.
 
 Owns:
-- provider/system catalogues and capability declarations;
+- provider/system catalogs and capability declarations;
 - connector adapters and conformance suites;
 - connection setup, credential references, grants and provider-specific authorization;
 - scope enforcement at the external-system boundary;
@@ -233,7 +233,7 @@ The current product repositories and Haiky's open documentation PR were inspecte
 | Haiky (target product) | Its proposed boundary owns provider connections/authorization, connector admission, grants, typed capabilities, controlled execution and a neutral ESIC consumer contract | Proposes operational intelligence over source-backed changes and uncertainty, not a general Brain or consumer-product memory layer | Proposes bounded impact/operation assessment, without taking over Recurrsive's software-analysis findings or Caime's relationship interpretation | Deliberately combines external operations, approvals, coordination, reconciliation, evidence, deadlines, partial completion and recovery in one standalone proposition | Treat Haiky as one intended product spanning Integration and Orchestration, with bounded operational intelligence/assessment. Do not create separate Connectors and Rhythms products by default or duplicate connector/action engines. The product remains unapproved at ADR level and unimplemented; PR #1 is open. |
 | Recurrsive | Product-specific repository access, metrics reads and webhooks exist; the old unused generic collector package was removed | Narrow evidence-constrained explanation of deterministic results exists | This is the existing product's core: repository analysis, typed facts, graph, rules, findings, opportunities and tracked outcomes | No business-process lifecycle product exists here | Preserve the current Analyzer. Its Assessment boundary is narrow and evidence-led; do not turn it into a broad observability or orchestration platform. |
 | Brains specification | Direct upload/SDK paths are described; Integration remains optional | A standalone Intelligence product is specified | Evaluation of Intelligence tasks is a quality-control concern, not an Assessment product dependency | No workflow ownership | Keep as a specification until implementation and external value are demonstrated. |
-| Earlier Connectors/Girih proposal | A standalone Integration product was described | None required | Conformance and provider verification were part of its proposed capability trust model | No business process engine | Reassess against Haiky before treating it as a separate product; do not duplicate Haiky's proposed provider catalogue, grants, execution or receipts. Keep the connector/adaptor concept as a component where needed. |
+| Earlier Connectors/Girih proposal | A standalone Integration product was described | None required | Conformance and provider verification were part of its proposed capability trust model | No business process engine | Reassess against Haiky before treating it as a separate product; do not duplicate Haiky's proposed provider catalog, grants, execution or receipts. Keep the connector/adaptor concept as a component where needed. |
 
 **Important distinction:** a product can contain capabilities from multiple domains without being a suite product in each domain. Caime's message intelligence does not make Caime a Brain product; WeRhythm's connector package does not prove a standalone Integration product; Recurrsive's model explanations do not make it an Intelligence product.
 
@@ -244,7 +244,7 @@ Caime remains outside the Neursive portfolio in the current portfolio decision. 
 
 The owner-directed Haiky work changes how the portfolio must be interpreted. WeRhythm's repository is the existing source implementation and lineage; Haiky is a separate proposed successor product in its own repository. The open Haiky PR #1 proposes Haiky as the standalone operational-intelligence and external-system-connectivity product evolving from the WeRhythm direction. The two repositories and their maturity must not be conflated. Its proposed responsibilities deliberately cross more than one capability domain:
 
-- **Integration:** provider connections and authorization, grants, connector admission and versioning, manifests, capability catalogue, typed reads/events/effects, safe execution, controlled egress and credential brokering.
+- **Integration:** provider connections and authorization, grants, connector admission and versioning, manifests, capability catalog, typed reads/events/effects, safe execution, controlled egress and credential brokering.
 - **Orchestration:** durable operation intents, policy and approvals, dispatch, attempts, dependencies, deadlines, partial completion, recovery and cross-system coordination.
 - **Assessment-like work:** determine what changed, what systems/people/processes are affected, whether expected external state has been reached, and what evidence supports that conclusion. This is Haiky's operational assessment, not the Recurrsive software-assessment product.
 - **Intelligence-like work:** explain source-reported changes, inferences and uncertainty within Haiky's operational scope. This does not make Haiky a general knowledge/memory Brain.
@@ -263,7 +263,7 @@ The architecture consequence is significant:
 4. **Keep consumers independent.** Caime keeps its people, relationships, conversations, personal context, AI identity, memory and relationship-derived permissions. Recurrsive keeps software analysis, extraction, graph, deterministic findings, ranking and verdicts. Both must remain useful when Haiky is absent.
 5. **Keep the WeRhythm repository unchanged.** Haiky's stated lineage does not rename or authorize modifications to WeRhythm.
 
-This does not settle the final product catalogue. It does invalidate a simplistic one-family/one-product interpretation of the four capability domains.
+This does not settle the final product catalog. It does invalidate a simplistic one-family/one-product interpretation of the four capability domains.
 
 ## 6. Context map and dependency rules
 
@@ -460,3 +460,8 @@ This proposal is grounded in read-only inspection of:
 This was a document/repository review, not a complete line-by-line audit of every source file, a production inspection of each product, a security assessment, a customer interview or a commercial validation study. Each product's own Master must verify current repository and production facts before implementation or public claims.
 
 No product code, schema, database, deployment, external account or customer data is changed by this proposal.
+
+
+## 16. Plugin and extensibility architecture
+
+The shared Plugin model is defined in [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md). A Plugin is a signed, versioned distribution package containing typed contributions; it is not a connector, connection, grant, capability, tool, operation or runtime. Neursive may provide a shared package contract and future registry, while each compatible product remains the authority for its own extension points, data, identity, permissions, execution, lifecycle and evidence. Caime may participate as an independently governed host. This recommendation is a proposal, not an approved or implemented platform.
