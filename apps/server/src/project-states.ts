@@ -252,6 +252,27 @@ export class ProjectStates {
     return release;
   }
 
+  /**
+   * Write a knowledge graph outside an analysis (a snapshot import): as a
+   * person's analysis would, it is refused with 409 while an analysis runs or
+   * waits, and it takes the analyses' turn, so none starts writing the graph
+   * until it is done. The graph has one writer at a time.
+   *
+   * @throws {HttpError} 409 while an analysis runs or waits.
+   */
+  async writeOutsideAnalysis<T>(analysedPath: string, work: () => Promise<T>): Promise<T> {
+    if (this.running || this.waiting > 0) {
+      const r = this.running;
+      throw new HttpError(409, r ? `An analysis of ${r.name} is writing a knowledge graph; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
+    }
+    const release = await this.turnFor(analysedPath);
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  }
+
   /** An analysis that had its turn ended: its clone goes, its record clears, and the next one runs. */
   private async ended(analysedPath: string, cloned: string | null, release: () => void): Promise<void> {
     if (cloned) await removeClone(cloned);
