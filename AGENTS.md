@@ -29,27 +29,57 @@ The owner-designated lead agent is the Master, regardless of model, vendor or
 coding environment. A session that becomes the Master (a new one, or one that
 takes over after another stopped) starts from the hand-off at the top of
 [docs/ROADMAP.md](docs/ROADMAP.md) ("Where things stand, and how to pick up"):
-what is live and on which commit, what is in flight, which branches are not
-in `main`, what waits for the owner, and what comes next. It checks that
-section against the repository and production before acting on it
-(`scripts/deployed.mjs` says which commit each service runs), and a Master
-that stops for a while rewrites it before it stops.
+what is live and on which commit, what waits for the owner, and what comes
+next. What is in flight is not kept there by hand: `node scripts/board.mjs`
+computes it from git (below). The new Master checks the hand-off against the
+repository and production before acting on it (`scripts/deployed.mjs` says
+which commit each service runs, the board what every branch holds), and a
+Master that stops for a while rewrites it before it stops.
 
 ## Before starting anything
 
-1. `git fetch --prune origin`, then `git branch -r --no-merged origin/main`.
-   Those branches are work in flight. Read the newest commits of any that
-   touch what you are about to start.
+1. `node scripts/board.mjs`. It fetches, then says what is in flight (each
+   branch's claim, when it last moved, whether it merges cleanly), the same
+   work on two branches, branches changing the same files, lines of main's
+   roadmap that claim work which has landed or is gone, what reached `main`
+   without a merge commit, and what of all that needs someone. Read the
+   newest commits of any branch that touches what you are about to start.
+   (`git branch -r --no-merged` is not enough: a branch landed by a squash or
+   as the same patches stays "not merged" for ever.)
 2. Read the item in docs/ROADMAP.md. If it names a branch, someone is on it:
    review it, wait for it, or pick something else.
 3. Claim it. Create the branch, let its first commit change the item's line
-   in the roadmap to say it is in progress and on which branch, and push it
-   at once.
+   in the roadmap to say it is in progress on the branch, its name in
+   backticks (``in progress on `feat/<item>` ``: the board reads that line
+   as the branch's claim), and push it at once.
 
 A branch on the remote is the claim. Work that exists on one machine is
 invisible to everyone else, and gets built twice: the mechanism for evidence a
 rule reads was (December 2026), a day apart, because one of the two copies had
 never been pushed.
+
+## Keeping the board true
+
+Each line the board lists under "Needs someone" is settled, not left
+standing: a line about a branch by that branch's author, any other line by
+the Master.
+
+- **A line of main's roadmap that claims landed or missing work**: the next
+  change to the roadmap rewrites it to say what happened.
+- **The same work on two branches**: the copy is deleted, or, for the base of
+  a stack, it lands first and the pull request of the other says so.
+- **Two branches changing the same files**: their authors know of each other
+  before either asks for a review, and the second to land merges the first.
+- **A branch with no claim, quiet or changing nothing but the roadmap**: it is
+  claimed, finished, handed over, or deleted.
+- **A commit that reached `main` without a merge commit**: it is not rewritten
+  (history stays), and the roadmap records why it happened and what prevents
+  it.
+
+A branch whose work has landed is deleted once it has: by the Master after
+the merge, or by GitHub when the repository is set to delete head branches.
+The branches that had landed before the board existed wait for the owner's
+word (docs/ROADMAP.md); `node scripts/board.mjs --landed` lists them.
 
 ## Branches
 
@@ -61,7 +91,8 @@ never been pushed.
 
 1. A pull request against `main`, with every check of CI green.
 2. The Master merges: its own pull requests once CI is green, a collaborator's
-   once it has reviewed them (below). A merge commit, at the head CI judged,
+   once it has reviewed them (below), after reading the board for any other
+   branch the merge will meet. A merge commit, at the head CI judged,
    never a squash: a contribution's commits stay its own, and `git branch
    --no-merged` stays true about what is in flight.
 3. The Master deploys what the change touches, verifies it in production and
