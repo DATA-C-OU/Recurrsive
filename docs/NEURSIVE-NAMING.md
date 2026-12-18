@@ -148,7 +148,7 @@ Haiky's current open Master/ADR proposal uses terms that need precise names beca
 | Operation Intent | Durable request for one exact external operation, before dispatch | Model tool call or completed effect |
 | Approval Binding | Versioned immutable operation representation to which approval applies | Approval of a similar request with altered target/parameters |
 | Execution Attempt | One dispatch attempt | Logical operation across retries |
-| Operation Outcome | Result such as pending, succeeded, failed, partially_succeeded, denied, cancelled or unknown, under the proposed contract | Process Outcome or assessment follow-up |
+| Operation Outcome | Result such as pending, succeeded, failed, partially_succeeded, denied, canceled or unknown, under the proposed contract | Process Outcome or assessment follow-up |
 | Evidence Assurance | Basis such as provider acknowledgement/event/read-back, human attestation, internal inference or unverified | Operation outcome or a generic confidence score |
 | Provider Receipt | A provider response/acknowledgement or event | Proof that the final state predicate is true |
 | Provider Observation | Scoped provider read/report with source and time | Inference or human attestation |
@@ -261,7 +261,7 @@ Do not standardize UUID version, ULID, Snowflake or URI format across all existi
 
 Use Integration, Intelligence, Assessment and Orchestration as internal architecture descriptors where they improve precision. Do not automatically display them as Neursive product families.
 
-The customer-facing product catalogue must be decided from complete standalone propositions, not from a capability taxonomy. Haiky may span Integration and Orchestration. Brains may provide a standalone Intelligence proposition. Recurrsive is the current software Analyzer. Those mappings are hypotheses and product-owner decisions, not a one-to-one suite structure. Preserve the existing Neursive portfolio labels until an explicit portfolio review determines whether to retain, consolidate, rename or retire any family.
+The customer-facing product catalog must be decided from complete standalone propositions, not from a capability taxonomy. Haiky may span Integration and Orchestration. Brains may provide a standalone Intelligence proposition. Recurrsive is the current software Analyzer. Those mappings are hypotheses and product-owner decisions, not a one-to-one suite structure. Preserve the existing Neursive portfolio labels until an explicit portfolio review determines whether to retain, consolidate, rename or retire any family.
 
 Avoid:
 - Neursive OS, unless a real and separately validated operating-system product is defined;
@@ -306,3 +306,10 @@ A naming system is successful when:
 - event, schema, API and version naming is testable;
 - deprecated names remain compatible for their promised support window;
 - no public claim outruns product evidence or legal clearance.
+
+
+## 11. Plugin and extensibility vocabulary
+
+Use **Plugin** for a versioned installable distribution package and **Contribution** for a typed component it contains. Use **Plugins** as the user-facing discovery/management area only in hosts that support installation. Do not use Plugin as a synonym for Connector, Connection, Grant, Capability, Tool, Operation or Workflow.
+
+The shared package contract and future registry are proposed in [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md). Each host owns its supported contribution types, extension points, authorization, execution and lifecycle. Caime can be a compatible host without becoming a Neursive product. The public name **Neursive Plugins** is recommended for the ecosystem only if the owner elects to establish it; no product rebrand or technical identifier rename follows from this vocabulary.
