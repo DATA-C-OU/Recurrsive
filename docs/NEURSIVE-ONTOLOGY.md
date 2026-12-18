@@ -38,6 +38,7 @@ These distinctions are the minimum required for safe interoperability.
 | Resource | Object protected by access policy | Every conceptual object in the product |
 | Purpose | Declared reason for the access or processing | Broad role such as admin |
 | Scope | Bounded resources and operations permitted | A person's general job title |
+| Authority | Basis on which a principal may perform an operation or make a decision in this context, resolved through applicable policy, grant, consent, delegation or approval | A role claim, capability declaration or user-supplied assertion of permission |
 | Grant | Bounded, revocable authorization or credential relationship | Proof that a business process was approved |
 | Consent | A person's explicit permission for a stated use where consent is the applicable authority basis | Blanket permission for every future use |
 | Policy | Versioned rule that permits, denies or constrains a request | Human decision or audit record |
