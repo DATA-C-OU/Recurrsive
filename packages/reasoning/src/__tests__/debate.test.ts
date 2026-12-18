@@ -19,6 +19,7 @@ import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
 import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
 import { Checkout, sourceExcerpt } from '../excerpt.js';
+import { filesTheStepReads, reasonOverAnalysis } from '../step.js';
 import { ShownLines } from '../context.js';
 
 let repo = '';
@@ -62,10 +63,10 @@ beforeAll(async () => {
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
 
-/** The repository's files, read as the reasoning step reads them before it runs. */
+/** The repository's files, read as the reasoning step reads them before it holds or checks a debate. */
 async function loaded(): Promise<Checkout> {
   const c = new Checkout(repo);
-  await c.load(facts.files.map((f) => f.path));
+  await c.load(filesTheStepReads({ opportunities: [], facts }, true));
   return c;
 }
 
@@ -218,6 +219,23 @@ describe('a debate on a verdict', () => {
     const r2 = await debateVerdicts(r.opportunities, again, { context });
     expect(again.turns).toHaveLength(1);
     expect(r2.opportunities[0]!.explanation!.findings[0]!.debate!.outcome).toBe('upheld');
+  });
+
+  it('is checked by the reasoning step itself, which has read every file a lookup searches, the lockfile too', async () => {
+    // Found in production (2026-12-18): the step loaded only code files, a debate's mention lookup searched every
+    // file, and checking a stored debate failed the whole analysis on a file it had not loaded
+    const o = explained('k', 'low', [{ file: 'package.json', line: lineOf('csv-kit'), verdict: 'unclear', reason: 'A loader may need it.' }]);
+    const model = scripted((t) => (isChallenge(t)
+      ? { readings: [{ location: location('csv-kit'), stands: false, verdict: 'likely_false_positive', reason: 'The loaders package declares it as a peer.', cites: [{ at: PEER(), quote: '"csv-kit": "^1.0.0"' }], look_for: [] }] }
+      : { answers: [{ location: location('csv-kit'), concedes: true, reason: 'The lockfile settles it.', cites: [], look_for: [] }] }));
+    const debated = await debateVerdicts([o], model, { context });
+    expect(debated.opportunities[0]!.explanation!.findings[0]!.debate!.rounds[0]!.evidence.join(' ')).toContain('package-lock.json');
+    const result = await reasonOverAnalysis(
+      { root: repo, facts, opportunities: debated.opportunities, brief: { project: 'shop', findings: [], health: { overall: 90, size: 1, dimensions: [] }, severityPoints: { medium: 2 }, indexOfPoints: () => 90 } },
+      { requested: false, llm: null },
+    );
+    expect(result.record.debate).toMatchObject({ stale_dropped: 0 });
+    expect(result.opportunities[0]!.explanation!.findings[0]!.debate?.outcome).toBe('changed');
   });
 
   it('is kept while its evidence is unchanged, and dropped, with the first reading back, when the code it saw changes', async () => {

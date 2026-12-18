@@ -503,6 +503,14 @@ they remain in the git history.
 
 ### Fixed
 
+- An analysis of a project that has a debated reading no longer fails while
+  that debate is checked again. The reasoning step had loaded only the
+  project's code, while a debate's search for where a name is mentioned reads
+  every file (a lockfile, an example environment file), so the analysis
+  stopped with "… was asked for before it was read from the checkout". The
+  step now loads every file a lookup can search, from the one function that
+  says which those are.
+
 - `data.object-reconstruction-drops-fields` missed the defect it was written
   for: it resolved a variable by its spelling anywhere in the file, so a
   parameter of the same name in another function hid the record being copied.

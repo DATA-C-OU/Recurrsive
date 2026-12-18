@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { extractFacts } from '@recurrsive/engine';
 import { REDACTED_KEY_MATERIAL } from '@recurrsive/core';
 import { Checkout, readSourceExcerpt } from '../excerpt.js';
-import { codeContext, ShownLines, type CodeContext } from '../context.js';
+import { codeContext, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
 
 // AWS's documented example key; the private key is assembled here so that no key-shaped text sits in the source
 const AWS = 'AKIAIOSFODNN7EXAMPLE';
@@ -50,7 +50,7 @@ beforeAll(async () => {
   }
   const facts = await extractFacts(repo);
   const checkout = new Checkout(repo);
-  await checkout.load(facts.files.map((f) => f.path));
+  await checkout.load(lookupFilesOf(facts));
   context = codeContext(checkout, facts);
 });
 

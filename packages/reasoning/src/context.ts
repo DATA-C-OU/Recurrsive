@@ -158,16 +158,26 @@ export function importedNames(text: string): Map<string, ImportedName> {
   return out;
 }
 
-/** The files a debate's lookups can read: the repository's code. They are loaded into the checkout before a debate is held or checked. */
-export function codeFilesOf(facts: Pick<ProjectFacts, 'files'>): string[] {
+/** The repository's code: where a name's definition is looked for. */
+function codeFilesOf(facts: Pick<ProjectFacts, 'files'>): string[] {
   return facts.files.map((f) => f.path).filter((f) => CODE_FILE.test(f));
 }
 
 /**
+ * Every file a debate's lookups can read: each file of the analysis, since a
+ * mention is searched for in all of them (lockfiles, configuration and
+ * examples too, not only code). The reasoning step loads them into the
+ * checkout before a debate is held or checked; the lookups read no other.
+ */
+export function lookupFilesOf(facts: Pick<ProjectFacts, 'files'>): string[] {
+  return facts.files.map((f) => f.path);
+}
+
+/**
  * The evidence a debate can be given about a checkout, found through the
- * facts the analysis extracted from it. It reads the code files
- * ({@link codeFilesOf}) and the locations debated from the checkout, which
- * must have loaded them.
+ * facts the analysis extracted from it. It reads the files a lookup can
+ * search ({@link lookupFilesOf}) and the locations debated, from the
+ * checkout, which must have loaded them.
  */
 export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files' | 'symbols' | 'imports' | 'packages'>): CodeContext {
   const read = (file: string): string[] | null => checkout.lines(file);
@@ -336,7 +346,8 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
   /** The lines of each file that contain a text, outside the lines already shown; files in role order. */
   const hitsOf = (term: string, shown: ShownLines): Array<{ file: string; lines: number[] }> => {
     const hits: Array<{ file: string; lines: number[] }> = [];
-    const files = [...facts.files].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.path.localeCompare(b.path));
+    const searched = new Set(lookupFilesOf(facts));
+    const files = facts.files.filter((f) => searched.has(f.path)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.path.localeCompare(b.path));
     for (const f of files) {
       const lines = read(f.path);
       if (!lines) continue;
