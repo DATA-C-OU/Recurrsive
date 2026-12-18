@@ -427,17 +427,20 @@ Before a concept becomes shared, test:
 **Source limit:** this is a target ontology proposal based on read-only product-document and selected repository inspection. It is not an implementation, a universal truth model or evidence that all product owners/Masters have ratified the mappings.
 
 
-## 12. Plugin and contribution semantics
+## 12. Plugin packaging is not a shared business ontology
 
-The shared interoperability vocabulary may identify a **Plugin** as a versioned distribution package and a **Contribution** as a typed component within it. These are packaging concepts, not universal business entities or shared runtime state.
+A **Plugin** is a distribution bundle, not a universal business-domain entity. The published Agent Plugins 1.0.0 standard defines a portable package format for Agent Skills and MCP server configuration; it does not define a universal capability, workflow, connector, permission or execution ontology.
 
-Keep the following distinctions explicit:
+Keep these distinctions explicit where the host domain requires them:
 
 - Plugin package ≠ installed host instance.
-- Contribution ≠ host capability until the host admits and exposes it.
+- Agent Skill ≠ policy, consent or authority.
+- MCP server ≠ provider authorization grant.
 - Connector ≠ Provider Connection ≠ Grant.
 - Capability ≠ Tool interface ≠ Operation execution.
 - Workflow definition ≠ running process instance.
-- Skill instructions ≠ policy, consent or authority.
+- Package compatibility ≠ execution or permission compatibility.
 
-A package manifest may declare requirements and requested permissions, but those declarations never grant authority. The host must authenticate the actor, check its own policy and current grants, constrain the resource and action, and record the result. Product-specific schemas and lifecycle states remain local. See [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md) for the complete packaging, host and trust proposal.
+Product-specific schemas and lifecycle states remain local. A manifest or package component may declare a requirement, but it cannot grant authority. The host must authenticate the actor, check its own policy and current grants, constrain the resource and action, and record the result.
+
+See [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md) for the standard-first package approach and deferred Neursive discovery decision.
