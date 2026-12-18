@@ -64,8 +64,8 @@ Shown, by something that ran:
   to expect on new code. For 25 of the 51 rules the precision a finding shows is
   its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 26 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 8 known misses in the first
-  corpus, 3 are still missed. (A miss counts as caught only when a rule
+  other 26 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 9 known misses (8 in the first
+  corpus, 1 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first
   figures do not move when a rule is corrected later

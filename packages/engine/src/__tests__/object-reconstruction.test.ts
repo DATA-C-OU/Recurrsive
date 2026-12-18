@@ -58,6 +58,17 @@ describe('object reconstruction extraction', () => {
     });
   });
 
+  it('reads the source where the copy is written: a name spelled the same in another function is another binding', () => {
+    // The defect the rule is for (fixed by #115) sat beside `uniqueSlug(base: string, ...)`: a parameter of the same
+    // spelling, and a string, in another function of the file
+    const code = `${source}\nexport function uniqueSlug(base: string, taken: Iterable<string>): string {\n  return base;\n}`;
+    expect(extractTypeScript('src/project-records.ts', code).objectReconstructions).toMatchObject([{ source: 'base', omittedFields: ['lookupVulnerabilities'] }]);
+
+    // and the other way round: where the source's own binding has no type the file can name, nothing elsewhere lends it one
+    const untyped = code.replace('  const base = existing ?? newProjectRecord();', '  const base = JSON.parse(String(input));');
+    expect(extractTypeScript('src/project-records.ts', untyped).objectReconstructions).toEqual([]);
+  });
+
   it('does not report a spread copy with intentional overrides', () => {
     const code = source.replace(
       /  const record: ProjectRecord = \{[\s\S]*?  \};/,

@@ -503,6 +503,14 @@ they remain in the git history.
 
 ### Fixed
 
+- `data.object-reconstruction-drops-fields` missed the defect it was written
+  for: it resolved a variable by its spelling anywhere in the file, so a
+  parameter of the same name in another function hid the record being copied.
+  A name is now read through the binding it refers to where it is written, by
+  the language's scopes, and that same reading tells whether a name holds text
+  written in the file. The rule reports the defect on the code from before it
+  was fixed, kept as one of the corpus's known misses.
+
 - A project follows its repository when it moves. A repository renamed or
   transferred kept being analysed through its old address, but pushes to the
   new one matched no project, and the server refused to change the address of
