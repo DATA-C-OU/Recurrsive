@@ -175,7 +175,7 @@ A Plugin detail view should make these questions easy to answer before installat
 - Which parts are local, remote or executed by the host? What can change data or trigger an external effect?
 - What does it cost, what is retained, and how can it be disabled or removed?
 
-After installation, show separate states for **Installed**, **Configured**, **Connected**, **Authorized** and **Available**. Do not collapse them into one green "Active" state. Explain what remains to be done. Where a package needs more than one account, the user should connect only the accounts they choose.
+After installation, show separate states for **Installed**, **Configured**, **Connected**, **Authorized**, **Enabled** and **Available**. Not every component requires every stage: show **Not required**, **Needs attention** or **Blocked** explicitly where applicable. Do not collapse these states into one green "Active" label. Explain what remains to be done. Where a package needs more than one account, the user should connect only the accounts they choose.
 
 The installed view should show current version, host, publisher, connections used, capabilities enabled, access granted, recent activity and update differences. Removing a Plugin should explain which connections/grants will be revoked and what historical records remain.
 
@@ -247,7 +247,7 @@ A host may pin a workflow instance or record to the Plugin/contribution version 
 | Discovery metadata and release records | Execution, operations, approvals and recovery |
 | Lifecycle expectations and security advisories | Product UX, memory, domain records and retention rules |
 
-This is the core architectural decision: **one package/distribution language, multiple autonomous host authorities**.
+This is the core architectural decision: **one portable package standard for compatible agent components, multiple autonomous host authorities, and product-native extension points only where each host needs them**.
 
 ## 10. Standards and protocol positioning
 
