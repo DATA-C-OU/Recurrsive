@@ -14,6 +14,7 @@
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
 import type { CallFact, FactLocation, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+import { declarationOf, unwrap } from './ts-syntax.js';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
 const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
@@ -88,7 +89,7 @@ export class CallRecorder {
     for (const passed of handedOver(node)) this.edge(passed.to, 'reference', passed.node, scope);
     // At a module's top level, a call runs once, at load
     if (!ts.isCallExpression(node) || scope.name === '<module>') return;
-    const api = blockingApi(node.expression, this.boundTo);
+    const api = blockingApi(node.expression, this.boundTo) ?? databaseBatch(node, this.boundTo);
     if (!api) return;
     this.out.performance.push({
       kind: 'blocking_call', detail: api, loc: this.loc(node), enclosingSymbol: scope.name, inAsync: scope.async, runsIn: scope.graphNode,
@@ -365,6 +366,166 @@ export function blockingApi(callee: ts.Expression, boundTo: (name: string) => st
   if (UI_PACKAGES.has(packageOf(bare))) return undefined;
   if (/^[a-z][A-Za-z0-9]*Sync$/.test(name) || (name === 'sync' && e !== root)) return name;
   return HEAVY_CALLS[packageOf(bare)]?.has(name) ? name : undefined;
+}
+
+/**
+ * Database drivers that run every statement on the caller's thread: a query
+ * returns only once the database is done. One statement is the price of the
+ * driver; a batch of writes holds the thread for as long as the batch takes.
+ */
+const SYNC_DRIVERS = new Set(['better-sqlite3', 'node:sqlite']);
+
+/**
+ * The batch a call writes through a synchronous database driver, when it is
+ * one: a statement run or executed for each item of a collection, or a
+ * transaction (`db.transaction(…)`, better-sqlite3's, run on the caller's
+ * thread) whose function does that, which the transaction then stands for.
+ * A statement or a transaction of a few writes is the driver's normal cost,
+ * not a batch. What a handle or a statement is comes from where it is
+ * declared ({@link driverOf}).
+ */
+export function databaseBatch(call: ts.CallExpression, boundTo: (name: string) => string | undefined): string | undefined {
+  const callee = unwrap(call.expression);
+  if (!ts.isPropertyAccessExpression(callee)) return undefined;
+  const method = callee.name.text;
+  if (method !== 'transaction' && !WRITES.has(method)) return undefined;
+  const driver = driverOf(callee.expression, boundTo);
+  if (!driver) return undefined;
+  if (method === 'transaction') return writesInALoop(call, boundTo) ? `${driver} transaction of writes in a loop` : undefined;
+  return enclosingBatch(call) === 'loop' ? `${driver} ${method} in a loop` : undefined;
+}
+
+/** What runs a statement: `stmt.run(…)`, `db.exec(…)`. */
+const WRITES = new Set(['run', 'exec']);
+
+/** Whether a transaction's function runs or executes a statement of a synchronous driver for each item of a collection. */
+function writesInALoop(transaction: ts.CallExpression, boundTo: (name: string) => string | undefined): boolean {
+  const fn = transaction.arguments[0] ? unwrap(transaction.arguments[0]) : undefined;
+  if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return false;
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (ts.isCallExpression(node)) {
+      const callee = unwrap(node.expression);
+      if (ts.isPropertyAccessExpression(callee) && WRITES.has(callee.name.text) && loopWithin(node, fn) && driverOf(callee.expression, boundTo)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(fn, visit);
+  return found;
+}
+
+/** Whether a call runs once per item of a collection within a function: in a loop's body, or in a callback of `forEach`, `map`… */
+function loopWithin(call: ts.Node, fn: ts.Node): boolean {
+  for (let n: ts.Node = call; n.parent && n !== fn; n = n.parent) {
+    const p = n.parent;
+    const header = (ts.isForStatement(p) && n === p.initializer) || ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && (n === p.initializer || n === p.expression));
+    if ((ts.isForStatement(p) || ts.isForOfStatement(p) || ts.isForInStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p)) && !header) return true;
+    if ((ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && EACH.has(p.expression.name.text)) return true;
+  }
+  return false;
+}
+
+/**
+ * What surrounds a call within its function: a database transaction's
+ * function (which stands for the batch), a loop over a collection, or
+ * neither. A function written in place inside another runs as part of it;
+ * a named one is the end.
+ */
+function enclosingBatch(call: ts.Node): 'loop' | 'transaction' | undefined {
+  let loop = false;
+  for (let n: ts.Node = call; n.parent; n = n.parent) {
+    const p = n.parent;
+    // A loop's header runs once; its body (and a while's condition) once per item
+    const header = (ts.isForStatement(p) && n === p.initializer) || ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && (n === p.initializer || n === p.expression));
+    if ((ts.isForStatement(p) || ts.isForOfStatement(p) || ts.isForInStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p)) && !header) loop = true;
+    if (!ts.isFunctionLike(n)) continue;
+    if (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && p.expression.name.text === 'transaction') return 'transaction';
+    if (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && EACH.has(p.expression.name.text)) loop = true;
+    else if (!(ts.isArrowFunction(n) || ts.isFunctionExpression(n)) || !ts.isCallExpression(p)) break;
+  }
+  return loop ? 'loop' : undefined;
+}
+
+/** Methods that run a function once for each item of a collection. */
+const EACH = new Set(['forEach', 'map', 'flatMap', 'filter', 'reduce', 'some', 'every']);
+
+/**
+ * The synchronous driver a value is a handle or a statement of: made by the
+ * driver (`new Database(…)`, `new DatabaseSync(…)`), declared as one of its
+ * types (`db: Database.Database`, a field `private db: Database | null`, what
+ * a function or method of the file says it returns), prepared from a handle
+ * (`db.prepare(…)`), or held by a name or field whose declaration says so.
+ * Each name is read through its own binding where it is written.
+ */
+function driverOf(value: ts.Expression, boundTo: (name: string) => string | undefined, depth = 0): string | undefined {
+  if (depth > 6) return undefined;
+  const e = unwrap(value);
+  const driver = (name: string | undefined): string | undefined => {
+    const module = name === undefined ? undefined : boundTo(name);
+    return module !== undefined && SYNC_DRIVERS.has(module.startsWith('node:') ? module : packageOf(module)) ? module : undefined;
+  };
+  if (ts.isNewExpression(e)) return ts.isIdentifier(e.expression) ? driver(e.expression.text) : undefined;
+  if (ts.isCallExpression(e)) {
+    const callee = unwrap(e.expression);
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'prepare') return driverOf(callee.expression, boundTo, depth + 1);
+    if (ts.isIdentifier(callee) && driver(callee.text)) return driver(callee.text); // `Database(…)` without `new`
+    const returned = declaredReturn(callee);
+    return returned ? driver(typeName(returned)) : undefined;
+  }
+  if (ts.isIdentifier(e)) {
+    const binding = declarationOf(e);
+    if (!binding || !(ts.isVariableDeclaration(binding) || ts.isParameter(binding))) return undefined;
+    if (binding.type) return driver(typeName(binding.type));
+    return binding.initializer ? driverOf(binding.initializer, boundTo, depth + 1) : undefined;
+  }
+  if (ts.isPropertyAccessExpression(e) && e.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    const field = fieldOf(e);
+    if (!field) return undefined;
+    if (field.type) return driver(typeName(field.type));
+    return field.initializer ? driverOf(field.initializer, boundTo, depth + 1) : undefined;
+  }
+  return undefined;
+}
+
+/** The return type a function or method of the file declares, for the callee a call names (`openDb`, `this.getDb`). */
+function declaredReturn(callee: ts.Expression): ts.TypeNode | undefined {
+  if (ts.isPropertyAccessExpression(callee) && callee.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    const member = classOf(callee)?.members.find((m) => ts.isMethodDeclaration(m) && ts.isIdentifier(m.name) && m.name.text === callee.name.text);
+    return member && ts.isMethodDeclaration(member) ? member.type : undefined;
+  }
+  if (!ts.isIdentifier(callee)) return undefined;
+  const binding = declarationOf(callee);
+  if (binding && ts.isFunctionDeclaration(binding)) return binding.type;
+  if (binding && ts.isVariableDeclaration(binding) && binding.initializer) {
+    const value = unwrap(binding.initializer);
+    if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value.type;
+  }
+  return undefined;
+}
+
+/** The class a node is written in. */
+function classOf(node: ts.Node): ts.ClassLikeDeclaration | undefined {
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) if (ts.isClassLike(n)) return n;
+  return undefined;
+}
+
+/** The declaration of `this.name` in its class: a property, or a constructor's parameter property. */
+function fieldOf(access: ts.PropertyAccessExpression): ts.PropertyDeclaration | ts.ParameterDeclaration | undefined {
+  const name = access.name.text;
+  const cls = classOf(access);
+  if (!cls) return undefined;
+  for (const m of cls.members) {
+    if (ts.isPropertyDeclaration(m) && (ts.isIdentifier(m.name) || ts.isPrivateIdentifier(m.name)) && m.name.text === name) return m;
+    if (ts.isConstructorDeclaration(m)) {
+      const p = m.parameters.find((x) => ts.isIdentifier(x.name) && x.name.text === name && (ts.getCombinedModifierFlags(x) & ts.ModifierFlags.ParameterPropertyModifier) !== 0);
+      if (p) return p;
+    }
+  }
+  return undefined;
 }
 
 /** The package a module specifier names (`@scope/pkg/sub` → `@scope/pkg`). */
