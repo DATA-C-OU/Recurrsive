@@ -181,6 +181,17 @@ An intelligence product may consume Skills, reference resources, connector-backe
 
 Every product advertises the extension points it actually supports. The absence of a host extension point is a valid compatibility result, not a reason to invent a universal lowest-common-denominator runtime.
 
+### 5.5 Existing products are migration inputs, not design limits
+
+The current implementations must be evaluated against the clean-sheet model; they do not define it.
+
+- Caime's existing Connectors, organization Apps and Connect Kits are candidates for reclassification into Plugin contributions and host extension points. They may be retained, combined, split or replaced after semantic and security review. Their existing names and boundaries are not automatically the target architecture.
+- Haiky's proposed connector and operation architecture is a candidate host design, not an approved runtime. Re-derive its Plugin admission and execution boundary against this package model and the accepted security requirements before implementing it.
+- Recurrsive's former Plugin/marketplace concept was removed from the current product. Do not resurrect it merely to match a suite-wide naming decision. A bounded Analyzer Pack or evidence-source extension must solve a demonstrated user problem and preserve deterministic evidence.
+- A future migration must be contribution-by-contribution and preserve user consent, provider grants, host-owned records, version history and in-flight operations. No bulk renaming or account migration follows from the package model.
+
+The architecture decision comes first. Existing implementations can then be mapped as reuse candidates, compatibility adapters or migration work.
+
 ## 6. Installation and authority lifecycle
 
 These stages must be distinct and visible where they matter:
@@ -195,6 +206,25 @@ These stages must be distinct and visible where they matter:
 8. **Invoke:** mediate every invocation through host authentication, policy, resource scope and operation controls.
 9. **Update:** present changes in publisher, artifact, components, compatibility, data handling and requested permissions. New or broader access requires renewed authorization where applicable.
 10. **Disable or remove:** stop new invocations, revoke plugin-specific credentials/grants where appropriate, handle in-flight operations, and preserve historical records and evidence according to host retention policy.
+
+### User-facing experience
+
+The host may present one **Plugins** area for discovery and management, but the directory should be organized primarily around user jobs and outcomes—not a wall of technical component types.
+
+A Plugin detail view should make these questions easy to answer before installation:
+- What useful result does it add, and which host products/surfaces support it?
+- Who publishes and supports it? What is verified, and what is not?
+- Which components are included (Skills, integrations, workflows, experiences or host-specific extensions)?
+- Which external systems, data categories, destinations and processing locations are involved?
+- Which permissions or provider scopes are requested, and why?
+- Which parts are local, remote or executed by the host? What can change data or trigger an external effect?
+- What does it cost, what is retained, and how can it be disabled or removed?
+
+After installation, show separate states for **Installed**, **Configured**, **Connected**, **Authorized** and **Available**. Do not collapse them into one green "Active" state. Explain what remains to be done. Where a package needs more than one account, the user should connect only the accounts they choose.
+
+The installed view should show current version, host, publisher, connections used, capabilities enabled, access granted, recent activity and update differences. Removing a Plugin should explain which connections/grants will be revoked and what historical records remain.
+
+Each product can express this journey in its own language and visual system. The shared contract is about accurate information and lifecycle semantics, not an identical navigation layout.
 
 Installing a Plugin MUST NOT automatically:
 - grant access to an account or workspace;
