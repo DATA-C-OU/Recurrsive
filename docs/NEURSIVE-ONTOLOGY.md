@@ -116,7 +116,7 @@ They must not be compressed into one status or one generic verified boolean.
 
 | Axis | Haiky proposal examples | Question answered |
 |---|---|---|
-| Operation outcome | pending, succeeded, failed, partially_succeeded, denied, cancelled, unknown | What is the known execution outcome of this operation? |
+| Operation outcome | pending, succeeded, failed, partially_succeeded, denied, canceled, unknown | What is the known execution outcome of this operation? |
 | Evidence assurance | provider_acknowledged, provider_event_observed, provider_verified, human_attested, internally_inferred, unverified | What evidence supports the way the outcome is being presented? |
 
 These values are from Haiky's open, unapproved Gate 1 design proposal. They are not accepted ESIC enum values or a universal Neursive enum.
@@ -425,3 +425,19 @@ Before a concept becomes shared, test:
 - Is there a clear owner and a test that prevents semantic drift?
 
 **Source limit:** this is a target ontology proposal based on read-only product-document and selected repository inspection. It is not an implementation, a universal truth model or evidence that all product owners/Masters have ratified the mappings.
+
+
+## 12. Plugin and contribution semantics
+
+The shared interoperability vocabulary may identify a **Plugin** as a versioned distribution package and a **Contribution** as a typed component within it. These are packaging concepts, not universal business entities or shared runtime state.
+
+Keep the following distinctions explicit:
+
+- Plugin package ≠ installed host instance.
+- Contribution ≠ host capability until the host admits and exposes it.
+- Connector ≠ Provider Connection ≠ Grant.
+- Capability ≠ Tool interface ≠ Operation execution.
+- Workflow definition ≠ running process instance.
+- Skill instructions ≠ policy, consent or authority.
+
+A package manifest may declare requirements and requested permissions, but those declarations never grant authority. The host must authenticate the actor, check its own policy and current grants, constrain the resource and action, and record the result. Product-specific schemas and lifecycle states remain local. See [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md) for the complete packaging, host and trust proposal.
