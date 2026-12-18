@@ -34,8 +34,8 @@ const SHARED = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.docke
 /** What each service's image is built from (docker/Dockerfile*): a change anywhere else does not change the image. */
 const BUILT_FROM = {
   server: [...SHARED, 'apps/server', 'packages', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
-  dashboard: [...SHARED, 'apps/dashboard', 'docker/Dockerfile.dashboard'],
-  website: [...SHARED, 'apps/website', 'docker/Dockerfile.website'],
+  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'docker/Dockerfile.dashboard'],
+  website: [...SHARED, 'apps/website', 'packages/brand', 'docker/Dockerfile.website'],
 };
 const services = [
   ['server', flag('--server'), async (url) => (await (await fetch(new URL('/health', url), { signal: AbortSignal.timeout(15_000) })).json()).commit ?? null],

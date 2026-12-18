@@ -84,3 +84,17 @@ jobs:
         with:
           name: recurrsive-sarif
           path: recurrsive.sarif
+
+  # Each production image built as EasyPanel builds it (docker/Dockerfile*): an image that cannot be built is
+  # found on its pull request, not at deploy time. On 2026-12-18 both frontends' images had failed to build for
+  # five days (their Dockerfiles did not copy the shared brand tokens their stylesheets import) with CI green.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [docker/Dockerfile, docker/Dockerfile.dashboard, docker/Dockerfile.website]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build --file ${{ matrix.dockerfile }} --build-arg GIT_SHA=${{ github.sha }} .

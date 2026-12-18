@@ -39,6 +39,9 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 
 # Copy dashboard app
 COPY apps/dashboard/ ./apps/dashboard/
+# What the app reads from the rest of the workspace: the shared brand tokens its stylesheet imports
+# (scripts/deployed.mjs counts it as an input of this image; a test holds the two to the app's imports)
+COPY packages/brand/ ./packages/brand/
 
 WORKDIR /app/apps/dashboard
 
