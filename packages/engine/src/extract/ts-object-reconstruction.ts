@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import type { FactLocation, ObjectReconstructionFact } from '@recurrsive/core';
+import { declarationOf, type Binding } from './ts-syntax.js';
 
 interface TypeInfo {
   name: string;
@@ -7,12 +8,10 @@ interface TypeInfo {
 }
 
 type TypeDeclaration = ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
-type VariableDeclaration = ts.VariableDeclaration | ts.ParameterDeclaration;
 
+/** The file's top-level interfaces and type aliases by name; a value's name is resolved where it is written (declarationOf). */
 interface Declarations {
   types: Map<string, TypeDeclaration[]>;
-  variables: Map<string, VariableDeclaration[]>;
-  returns: Map<string, ts.TypeNode[]>;
 }
 
 interface ReconstructionContext {
@@ -77,34 +76,13 @@ function add<T>(map: Map<string, T[]>, name: string, value: T): void {
 }
 
 function declarationsOf(sf: ts.SourceFile): Declarations {
-  const declarations: Declarations = {
-    types: new Map(),
-    variables: new Map(),
-    returns: new Map(),
-  };
-
-  const visit = (node: ts.Node): void => {
-    if ((ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) && node.parent === sf) {
-      // Only top-level declarations are resolved. Local/namespace declarations need
-      // lexical scope resolution; guessing which one a type name refers to is unsafe.
-      add(declarations.types, node.name.text, node);
-    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
-      add(declarations.variables, node.name.text, node);
-      if (node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) && node.initializer.type) {
-        add(declarations.returns, node.name.text, node.initializer.type);
-      }
-    } else if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
-      add(declarations.variables, node.name.text, node);
-    } else if (ts.isFunctionDeclaration(node) && node.name && node.type) {
-      add(declarations.returns, node.name.text, node.type);
-    } else if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.type) {
-      add(declarations.returns, node.name.text, node.type);
-    }
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sf);
-  return declarations;
+  const types = new Map<string, TypeDeclaration[]>();
+  // Only top-level declarations are resolved. Local/namespace declarations need
+  // lexical scope resolution; guessing which one a type name refers to is unsafe.
+  for (const st of sf.statements) {
+    if (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) add(types, st.name.text, st);
+  }
+  return { types };
 }
 
 function propertyFields(members: readonly ts.TypeElement[]): Set<string> {
@@ -192,33 +170,31 @@ function sameTypeInfo(a: TypeInfo | undefined, b: TypeInfo | undefined): a is Ty
   return a !== undefined && b !== undefined && a.name === b.name && a.array === b.array;
 }
 
-function inferDeclarationType(
-  declaration: VariableDeclaration,
-  declarations: Declarations,
-  seen: Set<string>,
-): TypeInfo | undefined {
-  const annotated = typeReference(declaration.type);
-  if (annotated) return annotated;
-  if (!ts.isVariableDeclaration(declaration) || !declaration.initializer) return undefined;
-  return inferExpressionType(declaration.initializer, declarations, new Set(seen));
+/**
+ * The named type of what a name holds where it is written: the type its
+ * parameter or variable declares, else what its initializer evaluates to. Only
+ * the binding the name refers to there answers, never another of the same
+ * spelling elsewhere in the file.
+ */
+function inferIdentifierType(name: ts.Identifier, declarations: Declarations, seen: Set<Binding>): TypeInfo | undefined {
+  const binding = declarationOf(name);
+  if (!binding || seen.has(binding)) return undefined;
+  if (ts.isParameter(binding)) return typeReference(binding.type);
+  if (!ts.isVariableDeclaration(binding)) return undefined;
+  if (binding.type) return typeReference(binding.type);
+  return binding.initializer ? inferExpressionType(binding.initializer, declarations, new Set(seen).add(binding)) : undefined;
 }
 
-function inferIdentifierType(
-  name: string,
-  declarations: Declarations,
-  seen: Set<string>,
-): TypeInfo | undefined {
-  if (seen.has(name)) return undefined;
-  const candidates = declarations.variables.get(name);
-  if (!candidates?.length) return undefined;
-
-  const next = new Set(seen).add(name);
-  const inferred = candidates.map((declaration) => inferDeclarationType(declaration, declarations, next));
-  const first = inferred[0];
-  return first && inferred.every((item) => sameTypeInfo(item, first)) ? first : undefined;
+/** The return type a function written in this file declares, for the binding a call's name refers to. */
+function declaredReturn(binding: Binding | undefined): ts.TypeNode | undefined {
+  // An overload's signature (no body) is one of several: which one a call takes needs the checker
+  if (binding && ts.isFunctionDeclaration(binding)) return binding.body ? binding.type : undefined;
+  if (!binding || !ts.isVariableDeclaration(binding) || !binding.initializer) return undefined;
+  const value = unwrapExpression(binding.initializer);
+  return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value.type : undefined;
 }
 
-function inferCallType(node: ts.CallExpression, declarations: Declarations, seen: Set<string>): TypeInfo | undefined {
+function inferCallType(node: ts.CallExpression, declarations: Declarations, seen: Set<Binding>): TypeInfo | undefined {
   if (ts.isPropertyAccessExpression(node.expression)) {
     const method = node.expression.name.text;
     if (method === 'all' && node.typeArguments?.length === 1) {
@@ -231,22 +207,18 @@ function inferCallType(node: ts.CallExpression, declarations: Declarations, seen
     }
   }
 
-  if (ts.isIdentifier(node.expression)) {
-    const signatures = declarations.returns.get(node.expression.text);
-    return signatures?.length === 1 ? typeReference(signatures[0]) : undefined;
-  }
-  return undefined;
+  return ts.isIdentifier(node.expression) ? typeReference(declaredReturn(declarationOf(node.expression))) : undefined;
 }
 
 function inferExpressionType(
   expression: ts.Expression,
   declarations: Declarations,
-  seen: Set<string>,
+  seen: Set<Binding>,
 ): TypeInfo | undefined {
   const node = unwrapExpression(expression);
 
   if (ts.isAwaitExpression(node)) return inferExpressionType(node.expression, declarations, seen);
-  if (ts.isIdentifier(node)) return inferIdentifierType(node.text, declarations, seen);
+  if (ts.isIdentifier(node)) return inferIdentifierType(node, declarations, seen);
   if (ts.isNewExpression(node)) {
     const name = expressionName(node.expression);
     return name ? { name, array: false } : undefined;

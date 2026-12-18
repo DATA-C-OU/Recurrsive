@@ -87,8 +87,8 @@ Shown, by something that ran:
   estimate brought to what reviewers judged of the rule's findings; for the
   other 26 it is the author's estimate alone, and each finding says which. A third of what is
   reported is debatable: true as written, and a matter of judgement whether
-  it is a problem. What it misses is not measured: of 8 known misses in the
-  first corpus, 3 are still missed.
+  it is a problem. What it misses is not measured: of 9 known misses (8 in
+  the first corpus, 1 that Recurrsive had in itself), 3 are still missed.
 - **It is fast and gives the same answer for the same commit.** 0.7 to 10 s
   for 320 to 3,436 files, on four repositories (12 December 2026).
 - **It condenses.** On those four, 23 to 539 findings became 3 to 20

@@ -35,19 +35,107 @@ export function unwrap(e: ts.Expression): ts.Expression {
   return x;
 }
 
-/** The value a `const` in scope binds a name to, when the name is bound that way and nothing nearer (a parameter) takes it. */
-function constantOf(name: ts.Identifier): ts.Expression | undefined {
-  for (let scope: ts.Node | undefined = name.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => bindingNames(p.name).includes(name.text))) return undefined;
-    if (!ts.isSourceFile(scope) && !ts.isBlock(scope) && !ts.isModuleBlock(scope)) continue;
-    for (const st of scope.statements) {
-      if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue;
+/** What binds a name in a file: a variable, a parameter, a name in a destructuring pattern, a function, a class, an enum, an import. */
+export type Binding =
+  | ts.VariableDeclaration
+  | ts.ParameterDeclaration
+  | ts.BindingElement
+  | ts.FunctionDeclaration
+  | ts.FunctionExpression
+  | ts.ClassDeclaration
+  | ts.EnumDeclaration
+  | ts.ImportClause
+  | ts.NamespaceImport
+  | ts.ImportSpecifier
+  | ts.ImportEqualsDeclaration;
+
+/** The binding of `text` a variable or parameter declares: the declaration itself, or the element of its destructuring pattern. */
+function bound(owner: ts.VariableDeclaration | ts.ParameterDeclaration, text: string): Binding | undefined {
+  return ts.isIdentifier(owner.name) ? (owner.name.text === text ? owner : undefined) : inPattern(owner.name, text);
+}
+function inPattern(pattern: ts.BindingPattern, text: string): ts.BindingElement | undefined {
+  for (const element of pattern.elements) {
+    if (ts.isOmittedExpression(element)) continue;
+    const found = ts.isIdentifier(element.name) ? (element.name.text === text ? element : undefined) : inPattern(element.name, text);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The binding of `text` among a block's own statements: a `const`, `let` or `var`, a function, a class, an enum, an import. */
+function declaredIn(statements: readonly ts.Statement[], text: string): Binding | undefined {
+  for (const st of statements) {
+    if (ts.isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
-        if (ts.isIdentifier(d.name) && d.name.text === name.text) return d.initializer;
+        const found = bound(d, text);
+        if (found) return found;
+      }
+    } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) && st.name?.text === text) {
+      return st;
+    } else if (ts.isImportEqualsDeclaration(st) && st.name.text === text) {
+      return st;
+    } else if (ts.isImportDeclaration(st) && st.importClause) {
+      const clause = st.importClause;
+      if (clause.name?.text === text) return clause;
+      const named = clause.namedBindings;
+      if (named && ts.isNamespaceImport(named) && named.name.text === text) return named;
+      if (named && ts.isNamedImports(named)) {
+        const specifier = named.elements.find((e) => e.name.text === text);
+        if (specifier) return specifier;
       }
     }
   }
   return undefined;
+}
+
+/** A `var` anywhere in a function's body (or a file) outside the functions and classes nested in it: it belongs to the whole of it. */
+function hoistedVar(body: ts.Node, text: string): Binding | undefined {
+  let found: Binding | undefined;
+  const visit = (node: ts.Node): void => {
+    if (found || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isVariableDeclarationList(node) && !(node.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const))) {
+      for (const d of node.declarations) found ??= bound(d, text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return found;
+}
+
+/**
+ * The declaration a name refers to where it is written: its nearest binding in
+ * the scopes that enclose it, as the language resolves names (a block's
+ * `const`, `let`, function or class; a loop's or a `catch`'s variable; a
+ * function's parameters and its `var`s; the file's declarations and imports).
+ * Undefined when the file binds it nowhere it can be seen from (a global, or a
+ * name declared in another scope). A name read anywhere else in the file under
+ * the same spelling is another binding, and never answers for this one.
+ */
+export function declarationOf(name: ts.Identifier): Binding | undefined {
+  const text = name.text;
+  for (let scope: ts.Node | undefined = name.parent; scope; scope = scope.parent) {
+    let found: Binding | undefined;
+    if (ts.isFunctionLike(scope)) {
+      for (const p of scope.parameters) found ??= bound(p, text);
+      if (!found && 'body' in scope && scope.body) found = hoistedVar(scope.body, text);
+      if (!found && ts.isFunctionExpression(scope) && scope.name?.text === text) found = scope;
+    } else if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
+      found = declaredIn(scope.statements, text) ?? (ts.isSourceFile(scope) ? hoistedVar(scope, text) : undefined);
+    } else if ((ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
+      for (const d of scope.initializer.declarations) found ??= bound(d, text);
+    } else if (ts.isCatchClause(scope) && scope.variableDeclaration) {
+      found = bound(scope.variableDeclaration, text);
+    }
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The value a `const` binds a name to, where the name is written and that `const` is its binding. */
+function constantOf(name: ts.Identifier): ts.Expression | undefined {
+  const binding = declarationOf(name);
+  if (!binding || !ts.isVariableDeclaration(binding) || !ts.isVariableDeclarationList(binding.parent)) return undefined;
+  return binding.parent.flags & ts.NodeFlags.Const ? binding.initializer : undefined;
 }
 
 /**
