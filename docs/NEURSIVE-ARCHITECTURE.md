@@ -414,7 +414,7 @@ Do not adopt an ontology language, broker, service mesh, event store, workflow e
 
 | Question | Recommended direction | Rejected alternative | Reason |
 |---|---|---|---|
-| Four families | Four parallel capability domains: Integration, Intelligence, Assessment, Orchestration | Four sequential platform layers | Products are independent and do not need a fixed pipeline. |
+| Four capability domains | Integration, Intelligence, Assessment and Orchestration as an internal responsibility map | Treating Connectors, Brains, Analyzers and Rhythms as technical domains or mandatory layers | Product families describe standalone customer propositions; capability domains describe cross-cutting responsibilities. A product may span domains without losing its product boundary. |
 | Shared model | Small semantic contract plus local bounded contexts | One universal domain ontology | The same word has different authority and meaning in Caime, WeRhythm and the Analyzer. |
 | Deployment | Product-owned modular architecture; split on measured need | Mandatory microservice per domain | Avoid distributed complexity without an operational reason. |
 | Data | Product-owned stores and APIs/events | Shared suite database/data lake | Preserve independent security, lifecycle and failure boundaries. |
