@@ -503,6 +503,10 @@ they remain in the git history.
 
 ### Fixed
 
+- The website's primary buttons are readable again: since the shared brand
+  colors, their white text sat on a light violet at about 2.4:1. Text on a
+  brand fill is now the inverse (dark) text, as in the dashboard.
+
 - A project follows its repository when it moves. A repository renamed or
   transferred kept being analysed through its old address, but pushes to the
   new one matched no project, and the server refused to change the address of

@@ -73,6 +73,20 @@ describe('shared Recurrsive brand system', () => {
     }
   });
 
+  it('keeps text on a brand fill readable, and both interfaces write their primary action with it', () => {
+    const tokens = read('packages/brand/tokens.css');
+    const onBrand = tokenHex(tokens, 'rc-text-inverse');
+    for (const fill of ['brand', 'brand-hover', 'brand-pressed', 'brand-secondary']) {
+      expect(contrastRatio(onBrand, tokenHex(tokens, `rc-${fill}`)), fill).toBeGreaterThanOrEqual(4.5);
+    }
+    // white on the brand fill is what the sweep found on every page of the website: under 3:1
+    expect(contrastRatio('#ffffff', tokenHex(tokens, 'rc-brand'))).toBeLessThan(4.5);
+    const website = read('apps/website/src/app/globals.css');
+    const primary = /\.btn-primary \{([^}]*)\}/.exec(website)?.[1] ?? '';
+    expect(primary).toContain('color: var(--rc-text-inverse);');
+    expect(read('apps/dashboard/src/components/page.tsx')).toMatch(/primary: '[^']*bg-accent-purple[^']*text-text-inverse/);
+  });
+
   it('maps legacy utility color families to semantic states', () => {
     const dashboard = read('apps/dashboard/src/app/globals.css');
     for (const mapping of [
