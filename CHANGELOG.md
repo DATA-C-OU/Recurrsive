@@ -503,6 +503,15 @@ they remain in the git history.
 
 ### Fixed
 
+- A snapshot import no longer stops the server while it writes. Up to 200,000
+  entities and 200,000 relationships were written in one transaction on the
+  thread that answers every request (the knowledge graph's SQLite driver runs
+  on its caller's thread); a test measured it holding that thread for 3.6 s
+  of a 3.6 s import of 60,000 entities. A worker thread now writes it, as an
+  analysis's graph is written; the same import holds the thread for at most
+  0.6 s (reading the request's body). The import takes the analyses' turn:
+  refused while one runs or waits, and none starts until it is done.
+
 - In the dashboard, a link inside a sentence is underlined: with the shared
   brand colors it was told from the text around it by color alone, which a
   reader who does not see the difference cannot do. Every such link uses one

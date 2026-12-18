@@ -37,7 +37,11 @@ project's graph file itself, through its own SQLite connection (the graph is
 in WAL mode, so the server's reads never wait on it, and a snapshot import is
 refused while an analysis runs: one writer at a time). Written on the
 server's thread, the graph of a 3,436-file repository held it for 16 s in
-production. What the worker needs from outside the process (the lookup of
+production. A snapshot import is written the same way, by its own worker
+(`graph-import-worker.ts`), taking the analyses' turn so neither writes over
+the other. Both run through one primitive, `worker-job.ts` (`runOnWorker`):
+one job per worker thread, given its data when it starts, ending with its
+result or why it failed. What the worker needs from outside the process (the lookup of
 known vulnerabilities) it asks the server's thread for, which does all such
 network I/O. Progress and the result come back as messages
 (`analysis-messages.ts`, the one contract both sides are typed by); the

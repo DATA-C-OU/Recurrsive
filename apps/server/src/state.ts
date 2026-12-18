@@ -992,6 +992,18 @@ export class ServerState {
    * @returns The extended graph client.
    * @throws {Error} If the server has not been initialized.
    */
+  /** The path analyzed for this project (its clone or its directory): what the analyses' queue knows it by. */
+  get analysedPath(): string {
+    this.assertInitialized();
+    return this.projectPath!;
+  }
+
+  /** Where the project's knowledge graph is: its file, which a worker can write, or the graph this thread holds in memory. */
+  graphLocation(): { file: string } | { client: ExtendedGraphClient } {
+    const file = this.projectPath ? projectGraphPath(this.projectPath) : ':memory:';
+    return file === ':memory:' ? { client: this.getGraph() } : { file };
+  }
+
   getGraph(): ExtendedGraphClient {
     this.assertInitialized();
     return this.graphClient!;
