@@ -84,7 +84,7 @@ describe('what the product says was measured', () => {
     rules: { rule: string; judged_now?: Judged }[];
     audits: {
       labelled_at: string;
-      commits: (Judged & { url: string })[];
+      commits: (Judged & { url: string; commit: string })[];
       when_labelled: Judged & { weighted_by_what_each_rule_reported?: { precision: number } };
       now: Judged;
     }[];
@@ -93,7 +93,7 @@ describe('what the product says was measured', () => {
   const labels = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/labels.json'), 'utf8')) as {
     labelled_at: string;
     repositories: { url: string; audit?: string; drawn?: string; reported?: Record<string, number>; labels: { rule: string; label: string; by?: string }[] }[];
-    false_negatives: { file: string; line: number; what: string; expects?: string[] }[];
+    false_negatives: { url: string; commit: string; file: string; line: number; what: string; expects?: string[] }[];
   };
   const measured = results.overall.rules_measured;
   // the first audit's corpus has since been used to correct the rules; the last one is of code they had never run on
@@ -170,7 +170,13 @@ describe('what the product says was measured', () => {
     // said with its reach: for how many of the rules, and how many known misses remain
     expect(text).toContain(`${measured} of the ${RULES} rules`);
     expect(text).toContain(`the other ${RULES - measured} `);
-    expect(text).toContain(`of ${results.false_negatives.total} known misses in the first corpus, ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
+    // where each known miss is: in the first audit's commits, or in Recurrsive's own history
+    const firstCommits = new Set(first.commits.map((c) => `${c.url}@${c.commit}`));
+    const inFirst = labels.false_negatives.filter((m) => firstCommits.has(`${m.url}@${m.commit}`)).length;
+    const own = labels.false_negatives.filter((m) => !firstCommits.has(`${m.url}@${m.commit}`) && m.url.endsWith('/Recurrsive')).length;
+    expect(inFirst + own, 'every known miss is in the first corpus or in Recurrsive\'s own history').toBe(results.false_negatives.total);
+    const where = own > 0 ? ` (${inFirst} in the first corpus, ${own} that Recurrsive had in itself),` : ' in the first corpus,';
+    expect(text).toContain(`of ${results.false_negatives.total} known misses${where} ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
   });
 
   it('each rule\'s judged counts are the kept results\', and the precision it ships with is its estimate brought to them', () => {

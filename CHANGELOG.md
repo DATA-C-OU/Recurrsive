@@ -503,6 +503,14 @@ they remain in the git history.
 
 ### Fixed
 
+- `data.object-reconstruction-drops-fields` missed the defect it was written
+  for: it resolved a variable by its spelling anywhere in the file, so a
+  parameter of the same name in another function hid the record being copied.
+  A name is now read through the binding it refers to where it is written, by
+  the language's scopes, and that same reading tells whether a name holds text
+  written in the file. The rule reports the defect on the code from before it
+  was fixed, kept as one of the corpus's known misses.
+
 - The website's primary buttons are readable again: since the shared brand
   colors, their white text sat on a light violet at about 2.4:1. Text on a
   brand fill is now the inverse (dark) text, as in the dashboard.

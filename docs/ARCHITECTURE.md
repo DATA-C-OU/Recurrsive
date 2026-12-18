@@ -111,10 +111,10 @@ is `generated`, whatever its name.
   first from every route's handler and request hook. On this repository 66%
   of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
   files) 60% and 0.4 s. It says what is reached, never that something is not.
-- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
+- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types, and reads each name through the binding it refers to where it is written (`declarationOf`), so a variable of the same spelling in another function neither hides the source nor stands in for it; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
   another, and whether a loop bounded by a count of tries says when it ran
-  out. `ts-syntax.ts`: the few readings of syntax these files share.
+  out. `ts-syntax.ts`: the few readings of syntax these files share, among them `declarationOf`, the binding a name refers to where it is written, by the language's scopes.
 - `named-paths.ts`: the files something names by their path other than by
   importing them, which is how a file is run or loaded when no import shows
   it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as

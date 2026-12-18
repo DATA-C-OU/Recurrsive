@@ -1,6 +1,6 @@
 {
-  "measured_at": "2026-12-12",
-  "recurrsive_commit": "0592213039847eb171794e7793c54f8d981b13f2",
+  "measured_at": "2026-12-18",
+  "recurrsive_commit": "ac1e71cd0bbbebc1abe15a207a5b7ce0193b62c1",
   "overall": {
     "true_positive": 88,
     "false_positive": 8,
@@ -841,8 +841,8 @@
     }
   ],
   "false_negatives": {
-    "total": 8,
-    "caught": 5,
+    "total": 9,
+    "caught": 6,
     "each": [
       {
         "file": "app/api/chat/openai/route.ts",
@@ -922,6 +922,17 @@
         ],
         "caught_by": [
           "architecture.complex-function"
+        ]
+      },
+      {
+        "file": "apps/server/src/project-records.ts",
+        "line": 154,
+        "kind": "data",
+        "expects": [
+          "data.object-reconstruction-drops-fields"
+        ],
+        "caught_by": [
+          "data.object-reconstruction-drops-fields"
         ]
       }
     ]

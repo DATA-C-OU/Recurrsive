@@ -258,9 +258,9 @@ describe('MyAnalyzer', () => {
 ## Pull Request Process
 
 How work is claimed, reviewed and merged when several contributors and agents
-build at once is in [AGENTS.md](AGENTS.md). In short: fetch and look at the
-branches in flight before starting, push your branch at its first commit, and
-the Master reviews and merges.
+build at once is in [AGENTS.md](AGENTS.md). In short: run `node
+scripts/board.mjs` before starting (it fetches and says what is in flight),
+push your branch at its first commit, and the Master reviews and merges.
 
 ### Before Submitting
 

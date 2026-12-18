@@ -54,8 +54,8 @@ Codio). The owner designates the Master: one lead agent/session, independent of 
 vendor or coding environment. The Master reviews every change, merges,
 deploys and verifies. The role transfers only by explicit hand-off. AGENTS.md
 says how work is claimed, how a contribution is reviewed and how it lands.
-Before starting anything: fetch, and look at the branches that are not yet in
-`main`.
+Before starting anything: `node scripts/board.mjs`, which fetches and says
+what is in flight, on which branch, and what needs someone.
 
 ## Recurrsive improves Recurrsive
 
