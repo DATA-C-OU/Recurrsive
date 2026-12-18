@@ -58,7 +58,8 @@ interface Board {
 let other = '';
 let result: Board;
 
-describe('node scripts/board.mjs', () => {
+// Each test runs the script over real git repositories in a child process: on a loaded runner that takes seconds, not milliseconds
+describe('node scripts/board.mjs', { timeout: 60_000 }, () => {
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'recurrsive-board-'));
     writeFileSync(join(dir, 'gitconfig'), '[user]\n\tname = Tester\n\temail = tester@example.com\n[commit]\n\tgpgsign = false\n');
