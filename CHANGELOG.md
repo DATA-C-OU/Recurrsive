@@ -503,6 +503,11 @@ they remain in the git history.
 
 ### Fixed
 
+- In the dashboard, a link inside a sentence is underlined: with the shared
+  brand colors it was told from the text around it by color alone, which a
+  reader who does not see the difference cannot do. Every such link uses one
+  style. An error's status code is legible on its red background.
+
 - An analysis of a project that has a debated reading no longer fails while
   that debate is checked again. The reasoning step had loaded only the
   project's code, while a debate's search for where a name is mentioned reads

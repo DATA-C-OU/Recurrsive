@@ -19,7 +19,7 @@ export default function FindingPage() {
     <Page
       title="Finding"
       actions={
-        <Link href={href("/findings")} className="inline-flex items-center gap-1.5 text-sm text-accent-purple hover:underline">
+        <Link href={href("/findings")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           All findings
         </Link>

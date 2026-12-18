@@ -242,7 +242,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
       {opportunity.issue && (
         <p className="mt-2 text-xs text-text-secondary" data-testid="issue-link">
           Tracked as{' '}
-          <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-accent-purple hover:underline">
+          <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
             issue #{opportunity.issue.number}
           </a>{' '}
           ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
@@ -714,7 +714,7 @@ export default function OpportunityDetail({
             {o.related.map((id, i) => (
               <span key={id}>
                 {i > 0 && ', '}
-                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-accent-purple hover:underline">
+                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-link">
                   {id.slice(0, 8)}
                 </Link>
               </span>
