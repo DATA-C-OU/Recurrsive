@@ -310,6 +310,10 @@ A naming system is successful when:
 
 ## 11. Plugin and extensibility vocabulary
 
-Use **Plugin** for a versioned installable distribution package and **Contribution** for a typed component it contains. Use **Plugins** as the user-facing discovery/management area only in hosts that support installation. Do not use Plugin as a synonym for Connector, Connection, Grant, Capability, Tool, Operation or Workflow.
+Use **Plugin** for an installable bundle in a host that supports extensions. For portable agent-oriented bundles, use Agent Plugins 1.0.0 unchanged: `plugin.json`, `skills/` and `mcp.json`. Do not redefine those core fields or package locations.
 
-The shared package contract and future registry are proposed in [NEURSIVE-EXTENSIBILITY.md](NEURSIVE-EXTENSIBILITY.md). Each host owns its supported contribution types, extension points, authorization, execution and lifecycle. Caime can be a compatible host without becoming a Neursive product. The public name **Neursive Plugins** is recommended for the ecosystem only if the owner elects to establish it; no product rebrand or technical identifier rename follows from this vocabulary.
+Use **Product extension** for an addition that is specific to one host and outside the portable Agent Plugins core. A host may use a namespaced extension directory where appropriate, with a separately versioned host contract.
+
+Do not use Plugin as a synonym for Connector, Provider Connection, Grant, Capability, Tool, Operation or Workflow.
+
+Do not brand a Neursive-wide directory as **Neursive Plugins** yet. A future curated index is possible if real cross-product packages and a shared discovery need emerge. Caime and other independent products may support Agent Plugins without becoming Neursive products.
