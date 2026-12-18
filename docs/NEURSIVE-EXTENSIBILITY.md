@@ -103,23 +103,31 @@ Installing a Plugin that includes a Connector does not create a Connection or Gr
 
 ## 4. Neursive Plugin ecosystem
 
-The recommended shared Neursive-level responsibility is **distribution, not execution**.
+The recommended shared Neursive-level responsibility is **composition, discovery and distribution metadata—not execution**.
 
-A future Plugin registry/directory may provide:
-- publisher and package identity;
-- package metadata, versions and release history;
-- host and extension-point compatibility;
-- artifact digests, signatures and provenance references;
-- declared contribution types and requested access;
-- security/advisory and support information;
-- discovery, search, categories and source selection;
-- verification status with clearly stated scope.
+A future Neursive Plugin Directory should be an aggregator and compatibility experience, not a new universal registry or server runtime. It may index:
+- Neursive Plugin composition manifests;
+- MCP servers using the official MCP Registry metadata and supported private registries;
+- package artifacts hosted in ordinary package registries or publisher-controlled locations;
+- private organization catalogs and approved first-party sources.
 
-The registry must not hold provider credentials, run plugin code, make product authorization decisions, or become the source of truth for a host's installed state.
+The official MCP Registry already provides namespace-verified metadata for publicly accessible MCP servers, a `server.json` format, a REST API and links to package registries. It is currently in preview, does not host the actual code/binaries, does not support private servers in its public registry, and expects downstream aggregators to curate its metadata. Neursive should consume that ecosystem where applicable rather than duplicate MCP server records or pretend the MCP Registry is a complete Plugin marketplace. A private registry or package source should remain possible. See the MCP Registry's [scope and ecosystem](https://modelcontextprotocol.io/registry/about).
 
-The registry can be federated or self-hosted. Hosts may allow private, organization-controlled or local registries in addition to a public directory. A product can also operate without the Neursive directory.
+The Neursive layer has a narrower job that the MCP Registry does not solve by itself: describe a **composed Plugin** that groups compatible contributions (for example, a Skill served over MCP, one or more MCP server integrations, a product-specific workflow template and an optional host experience), maps them to supported host products/extension points, and gives the user one coherent setup and update review.
 
-**Do not build a marketplace service merely to complete the architecture diagram.** First define the package contract and validate at least one genuinely useful package across more than one host. A registry UI and distribution service should follow demonstrated publisher and consumer demand.
+A future directory may provide:
+- package identity and publisher namespace;
+- package versions, release history and changelog;
+- supported host products and extension-point versions;
+- typed contribution references and compatibility;
+- artifact integrity/provenance references;
+- declared data flows and access requirements;
+- security advisories and support information;
+- search, categories, curation and source selection.
+
+It must not hold provider credentials, run plugin code, make product authorization decisions, or become the source of truth for a host's installed state. Actual artifacts remain at their referenced package/server sources.
+
+**Do not build a marketplace service merely to complete the architecture diagram.** First define a minimal composition manifest and validate one useful package across more than one host. Build a directory UI and distribution service only when publishers and consumers demonstrate demand.
 
 ## 5. Product hosts and responsibility
 
@@ -209,7 +217,7 @@ A Plugin ecosystem creates a supply-chain and execution boundary. The trust mode
 5. **Host authorization:** what the current user, tenant, policy and provider Grant allow.
 6. **Invocation authority:** whether this specific operation is permitted now.
 
-A single "Verified" badge must never imply all six.
+A single "Verified" badge must never imply all six. MCP's own guidance treats tool behavior annotations as untrusted unless the host trusts the server, and calls out arbitrary code execution, consent and privacy requirements. Use those standards as a baseline, not as a substitute for product-specific enforcement.
 
 ### Required controls
 
@@ -258,13 +266,29 @@ This is the core architectural decision: **one package/distribution language, mu
 
 ## 10. Standards and protocol positioning
 
-Do not invent a proprietary transport just because a Plugin package needs to communicate.
+Do not invent a proprietary transport or duplicate an existing distribution ecosystem just because a Plugin package needs to communicate.
 
-- Use MCP where its host/client/server model, resources, prompts and tools satisfy the integration requirement.
-- Use ordinary provider APIs, webhooks or other protocols where they are a better fit.
+### Model Context Protocol
+
+The current MCP specification (2026-07-28) is a stateless, per-request-negotiated protocol for hosts, clients and servers. It defines Resources, Prompts and Tools, plus optional, independently supported extensions. Use it where it fits; do not assume every host supports every optional extension. See the [current specification](https://modelcontextprotocol.io/specification/2026-07-28).
+
+Relevant building blocks include:
+- **Resources, Prompts and Tools:** standard ways to expose context, reusable prompt templates and invocable functions.
+- **Skills over MCP:** a finalized optional extension for discovering and reading Agent Skills (`SKILL.md` plus supporting resources) through MCP. Its host/client support is still being implemented. It includes file manifests, digests, origin preservation and renewed approval when a manifest changes. Prefer this or the Agent Skills format over inventing a parallel Skill wire format where compatible.
+- **MCP Apps:** an optional UI extension for interactive forms, dashboards and other components rendered in a host-controlled sandbox. Use it where supported instead of designing another generic remote-UI protocol.
+- **Tasks:** an optional extension for long-running server-side work. Do not confuse a transport-level task handle with a product's durable business process or workflow definition.
+- **MCP Registry:** use its server metadata and package references for MCP server discovery, or a compatible private registry. Do not reproduce that directory as a separate server catalog.
+
+MCP is not a complete Plugin composition manifest, a universal business workflow model, a product identity/permission system, or a substitute for provider-side authorization, operation intent, effect verification and recovery. The protocol itself cannot enforce all of its security principles; hosts must implement consent, authorization and safety controls. Tool behavior annotations are untrusted unless they come from a trusted server.
+
+### Other protocols and contracts
+
+- Use ordinary provider APIs, webhooks and established protocols where they are a better fit.
 - Keep provider-specific connector behavior behind a stable host contract.
 - Keep operation intent, approval binding, idempotency, effect verification, evidence and recovery as explicit domain semantics. A transport tool call alone does not provide those guarantees.
-- Reconcile ESIC with MCP and provider-native semantics before approving any shared integration contract. Reuse what is already adequate; add only the missing domain guarantees.
+- Reconcile ESIC with MCP and provider-native semantics before approving any shared integration contract. Prefer MCP for general tool/context transport where adequate; keep ESIC only for the external-operation semantics MCP does not define or where a documented Haiky requirement justifies additional semantics.
+
+The Plugin package should reference established protocols and implementations, not re-specify them.
 
 ## 11. Naming recommendation
 
@@ -324,3 +348,21 @@ Accept this model only when:
 - package integrity, publisher trust and execution permissions are independently testable.
 
 No package format, registry, shared runtime, Plugin marketplace, product rename or code migration is authorized by this document alone.
+
+
+## 15. Reference standards and current ecosystem sources
+
+These references informed the proposal; they are not blanket endorsements or requirements to adopt every feature.
+
+- [OpenAI — Plugin architecture](https://developers.openai.com/plugins/concepts/plugins): installable packages can combine Skills, MCP servers and optional UI; host capabilities can remain surface-specific.
+- [OpenAI — Plugins in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt): installation, connected apps, workspace configuration and provider permissions remain distinct.
+- [Anthropic — Use plugins in Claude](https://support.claude.com/en/articles/13837440-use-plugins-in-claude): packages can bundle Skills, Connectors and sub-agents; support varies across host surfaces.
+- [MCP — Specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28): stateless protocol, Resources, Prompts, Tools and optional extensions.
+- [MCP — Skills extension](https://modelcontextprotocol.io/extensions/skills/overview): Skill discovery, resource manifests, digest checks, origin preservation and user approval requirements; host support is still being implemented.
+- [MCP — Apps extension](https://modelcontextprotocol.io/extensions/apps/overview): host-sandboxed interactive UI contributions.
+- [MCP — Registry](https://modelcontextprotocol.io/registry/about): preview metadata registry for public MCP servers, distinct from artifact/package registries and downstream marketplaces.
+- [MCP — Security Best Practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices): confused-deputy, token passthrough, SSRF, scope minimization and related implementation risks.
+- [Google Workspace — Scopes](https://developers.google.com/workspace/add-ons/concepts/workspace-scopes): provider authorization should request the narrowest scopes required.
+- [Visual Studio Code — Extension runtime security](https://code.visualstudio.com/docs/configure/extensions/extension-runtime-security): executable extensions can inherit host permissions, so publisher trust and actual runtime isolation matter.
+
+Versions and host support must be rechecked before implementation because protocols, registries and SDKs evolve independently.
