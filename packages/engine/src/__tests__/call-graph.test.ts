@@ -83,6 +83,22 @@ describe('the call graph follows calls across a project', () => {
     expect(ui.performance).toEqual([]);
   });
 
+  it('still reports work behind a flag that is cleared again, which keeps out a second caller only while it runs', async () => {
+    const said = await blockingWork({
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { readFileSync } from 'node:fs'",
+        'const app = Fastify()',
+        'let busy = false',
+        "function reload() { if (busy) return; busy = true; readFileSync('config.json'); busy = false }",
+        "app.post('/reload', async () => { reload(); return { ok: true } })",
+      ].join('\n'),
+    });
+    expect(said).toEqual([
+      "1 call in src/server.ts holds the server's thread until done (readFileSync). POST /reload reaches it: POST /reload → reload → readFileSync.",
+    ]);
+  });
+
   it('starts from request hooks and from handlers a helper wraps', async () => {
     const said = await blockingWork({
       'src/server.ts': [
@@ -118,8 +134,10 @@ describe('the call graph follows calls across a project', () => {
         "function readSchema() { return (schema ??= readFileSync('s.json', 'utf8')) }",
         'let ready = false',
         "function prepare() { if (!ready) { readFileSync('wasm.bin'); ready = true } }",
+        // Outline's plugin loader: returns while its flag is set, and sets it once it has run
+        "class Plugins { private static loaded = false; static load() { if (this.loaded) { return; } readFileSync('plugins.json'); this.loaded = true } }",
         "export async function start() { const page = readFileSync('index.html', 'utf8'); await app.listen({ port: 3000 }); return page }",
-        "app.get('/manifest', async () => { prepare(); return readManifest() + readSchema() })",
+        "app.get('/manifest', async () => { prepare(); Plugins.load(); return readManifest() + readSchema() })",
         "app.post('/analyze', async () => { new Worker(new URL('./worker.js', import.meta.url)); return { started: true } })",
       ].join('\n'),
       'src/worker.ts': [

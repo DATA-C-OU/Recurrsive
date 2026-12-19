@@ -514,7 +514,11 @@ they remain in the git history.
 - The call graph no longer follows a member a class inherits
   (`Model.build(…)`, `this.build(…)`) to a function of the same name
   elsewhere in the project; it is followed to methods only.
-
+- `performance.blocking-work` no longer reports work its function guards
+  with a flag it sets once it has run (`if (this.loaded) return; …;
+  this.loaded = true`), as Outline's plugin loader does: it runs once per
+  process. A guard the function clears again (`busy = false`) still counts,
+  since what it guards runs on every call.
 - A snapshot import no longer stops the server while it writes. Up to 200,000
   entities and 200,000 relationships were written in one transaction on the
   thread that answers every request (the knowledge graph's SQLite driver runs
