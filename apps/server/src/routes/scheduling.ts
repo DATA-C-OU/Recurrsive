@@ -25,6 +25,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { HttpError, projects } from '../project-states.js';
 import { inBackground } from '../background.js';
+import { INSTANCE } from '../instance.js';
 import { findProject, isGitUrl, type ProjectRecord } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
 import { dispatchWebhookEvent } from './webhooks.js';
@@ -79,6 +80,8 @@ interface ReportRun {
   durationMs: number;
   sizeBytes: number;
   error: string | null;
+  /** The server process that runs it (instance.ts): a restart closes it only once that process has stopped. */
+  instance?: string;
 }
 
 /** Generated files kept (oldest are trimmed). */
@@ -102,7 +105,7 @@ function nextRunAt(expression: string, after = new Date()): string | null {
 async function createRun(schedule: ScheduledReport, project: ProjectRecord): Promise<ReportRun> {
   const run: ReportRun = {
     id: generateId(), scheduleId: schedule.id, project: { id: project.id, name: project.name }, reanalyzed: false, status: 'generating', format: schedule.formats[0]!, files: [],
-    opportunityCount: 0, startedAt: nowISO(), completedAt: null, durationMs: 0, sizeBytes: 0, error: null,
+    opportunityCount: 0, startedAt: nowISO(), completedAt: null, durationMs: 0, sizeBytes: 0, error: null, instance: INSTANCE,
   };
   await store.set('schedule_runs', run.id, run);
   return run;

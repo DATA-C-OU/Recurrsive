@@ -53,6 +53,8 @@ export interface PushDelivery {
   message: string;
   /** The projects this delivery queued (or would have, when already waiting). */
   projects: Array<{ id: string; name: string }>;
+  /** The server process that runs it (instance.ts): a restart closes it only once that process has stopped. */
+  instance?: string;
 }
 
 export async function pushHookInfo(): Promise<PushHookInfo> {
@@ -147,13 +149,14 @@ export async function updateDelivery(delivery: PushDelivery): Promise<void> {
 }
 
 /**
- * Close every delivery still `queued`: at boot, nothing is running, so the
- * analyses they started were interrupted. Returns how many.
+ * Close every delivery still `queued` whose server process has stopped (a
+ * running one, `stillRunning`, records its own end): the analyses it started
+ * were interrupted. Returns how many.
  */
-export async function closeQueuedDeliveries(message: string): Promise<number> {
+export async function closeQueuedDeliveries(message: string, stillRunning: (delivery: PushDelivery) => boolean): Promise<number> {
   let closed = 0;
   for (const [id, delivery] of await store.entries<PushDelivery>(DELIVERIES)) {
-    if (delivery.result !== 'queued') continue;
+    if (delivery.result !== 'queued' || stillRunning(delivery)) continue;
     await store.set<PushDelivery>(DELIVERIES, id, { ...delivery, result: 'failed', message });
     closed++;
   }

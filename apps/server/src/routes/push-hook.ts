@@ -16,6 +16,7 @@ import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { HttpError, projects } from '../project-states.js';
 import { inBackground } from '../background.js';
+import { INSTANCE } from '../instance.js';
 import type { ProjectRecord } from '../project-records.js';
 import {
   disablePushHook, projectsForPush, projectsOfRepository, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
@@ -89,7 +90,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
         at: nowISO(), event,
         repository: payload.repository?.full_name ?? payload.repository?.html_url ?? null,
         ref: payload.ref ?? null,
-        result: 'ignored', message: '', projects: [],
+        result: 'ignored', message: '', projects: [], instance: INSTANCE,
       };
 
       /** Record the delivery, then act (only the first time this delivery ID is seen). */

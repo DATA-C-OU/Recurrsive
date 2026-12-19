@@ -5,13 +5,18 @@
  * schedule's run, a batch, the analyses a push queued) lives in this
  * process: when the process stops mid-run, the stored record would otherwise
  * say "generating", "running" or "queued" for ever, and the analysis would
- * leave no trace in its project's history. At boot, before anything new
- * starts, the analysis that was running (recorded when it started,
- * `RUNNING_ANALYSES`) is closed in its project's history as failed with the
- * reason, such records are closed as failed with the reason, clones left
- * behind by an analysis that never finished are removed (an analysis removes
- * its clone when it ends), and sessions that ended more than a day ago are
- * pruned (as every hour while the server runs).
+ * leave no trace in its project's history. A closing server records its own
+ * (index.ts, preClose); what a process could not record (a crash, a kill, a
+ * model call still waiting) is closed here: the analysis that was running
+ * (recorded when it started, `RUNNING_ANALYSES`) in its project's history as
+ * failed with the reason, the other records as failed with the reason. Each
+ * record names the process that runs it, and is closed only once that
+ * process's lease has lapsed (instance.ts): a rollout boots the new server
+ * while the old one still runs. At boot, and again as the lease of another
+ * process sharing the store lapses. Clones left behind by an analysis that
+ * never finished are removed (an analysis removes its clone when it ends),
+ * and sessions that ended more than a day ago are pruned (as every hour while
+ * the server runs).
  */
 
 import { readdir, rm, stat } from 'node:fs/promises';
@@ -24,6 +29,7 @@ import { MAX_HISTORY_ENTRIES, type AnalysisHistoryEntry, type FailedRun } from '
 import { closeQueuedDeliveries } from './push-hook.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
+import { liveInstances } from './instance.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
 
@@ -33,11 +39,15 @@ export const INTERRUPTED = 'Interrupted: the server stopped while this was runni
 /** A clone younger than this may belong to another server process sharing the directory: left alone. */
 const STALE_CLONE_MS = 60 * 60_000;
 
-interface RunRecord { id: string; status: string; completedAt: string | null; error: string | null }
+/** Whether a server process that is still running (its lease held) owns the work: then it is not closed. */
+type Running = (instance: string | undefined) => boolean;
+
+interface RunRecord { id: string; status: string; completedAt: string | null; error: string | null; instance?: string }
 interface BatchRecord {
   batch_id: string;
   status: string;
   completed_at: string | null;
+  instance?: string;
   projects: Array<{ status: string; completed_at: string | null; error?: string }>;
 }
 
@@ -63,9 +73,10 @@ async function projectExists(analysedPath: string): Promise<boolean> {
  * The analysis that was running: a failed run in its project's history, unless the run was recorded
  * before the process stopped (it stopped between recording the run and clearing this).
  */
-async function closeInterruptedAnalyses(now: number, at: string): Promise<number> {
+async function closeInterruptedAnalyses(now: number, at: string, runs: Running): Promise<number> {
   let closed = 0;
   for (const [key, running] of await store.entries<RunningAnalysis>(RUNNING_ANALYSES)) {
+    if (runs(running.instance)) continue;
     const history = (await store.get<AnalysisHistoryEntry[]>('analysis_history', running.analysedPath)) ?? [];
     const started = Date.parse(running.startedAt);
     // A first analysis interrupted before its project was recorded (mid-clone) has no project to show it: nothing to write
@@ -84,10 +95,10 @@ async function closeInterruptedAnalyses(now: number, at: string): Promise<number
   return closed;
 }
 
-async function closeInterruptedScheduleRuns(at: string): Promise<number> {
+async function closeInterruptedScheduleRuns(at: string, runs: Running): Promise<number> {
   let closed = 0;
   for (const [id, run] of await store.entries<RunRecord>('schedule_runs')) {
-    if (run.status !== 'generating') continue;
+    if (run.status !== 'generating' || runs(run.instance)) continue;
     await store.set('schedule_runs', id, { ...run, status: 'failed', completedAt: at, error: INTERRUPTED });
     closed++;
   }
@@ -95,10 +106,10 @@ async function closeInterruptedScheduleRuns(at: string): Promise<number> {
 }
 
 /** A batch's unfinished projects fail; the batch is failed if none finished, partial otherwise. */
-async function closeInterruptedBatches(at: string): Promise<number> {
+async function closeInterruptedBatches(at: string, runs: Running): Promise<number> {
   let closed = 0;
   for (const [id, batch] of await store.entries<BatchRecord>('batches')) {
-    if (batch.status !== 'pending' && batch.status !== 'running') continue;
+    if ((batch.status !== 'pending' && batch.status !== 'running') || runs(batch.instance)) continue;
     const projects = batch.projects.map((p) =>
       p.status === 'pending' || p.status === 'running' ? { ...p, status: 'failed', completed_at: at, error: INTERRUPTED } : p,
     );
@@ -142,13 +153,21 @@ async function removeStaleClones(now: number): Promise<number> {
   return removed;
 }
 
+/**
+ * Close what stopped processes left open: work recorded by a process whose
+ * lease has lapsed (or by one from before leases), never what a process still
+ * running owns, this one or another sharing the store as a rollout replaces
+ * it. Then prune and remove what no process needs.
+ */
 export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
   const at = nowISO();
+  const { live } = await liveInstances(now);
+  const runs: Running = (instance) => instance !== undefined && live.has(instance);
   const report: RecoveryReport = {
-    analyses: await closeInterruptedAnalyses(now, at),
-    scheduleRuns: await closeInterruptedScheduleRuns(at),
-    batches: await closeInterruptedBatches(at),
-    deliveries: await closeQueuedDeliveries(INTERRUPTED),
+    analyses: await closeInterruptedAnalyses(now, at, runs),
+    scheduleRuns: await closeInterruptedScheduleRuns(at, runs),
+    batches: await closeInterruptedBatches(at, runs),
+    deliveries: await closeQueuedDeliveries(INTERRUPTED, (delivery) => runs(delivery.instance)),
     sessions: await pruneEndedSessions(now),
     duplicateCaches: await removeDuplicateCaches(),
     clones: await removeStaleClones(now),
@@ -161,4 +180,33 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     );
   }
   return report;
+}
+
+/**
+ * Recover now, and again each time the lease of another process sharing the
+ * store lapses, until none is left: a rollout's new server boots while the
+ * old one still runs, and what the old one leaves open when it stops is
+ * closed once its lease says it has. Returns what stops the waiting (a
+ * closing server).
+ */
+export function recoverAsLeasesLapse(onError: (err: unknown) => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const pass = async (): Promise<void> => {
+    try {
+      await recoverAfterRestart();
+      const { nextLapse } = await liveInstances();
+      if (nextLapse !== undefined && !stopped) {
+        timer = setTimeout(() => void pass(), Math.max(1_000, nextLapse - Date.now() + 1_000));
+        timer.unref();
+      }
+    } catch (err) {
+      onError(err);
+    }
+  };
+  void pass();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

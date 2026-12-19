@@ -33,6 +33,7 @@ import { pruneEndedSessions } from './middleware/sessions.js';
 import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';
 import { INTERRUPTED } from './boot-recovery.js';
+import { holdLease } from './instance.js';
 
 /** How often ended sessions are pruned while the server runs. */
 export const SESSION_PRUNE_INTERVAL_MS = 3_600_000;
@@ -132,6 +133,8 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Work starts: a server closed earlier in this process had stopped it
   projects.startTaking();
   allowJobs();
+  // This process's lease: work it records is closed by another process only once the lease lapses
+  const releaseLease = holdLease();
 
   const app = Fastify({
     logger: options?.logger === false ? false : {
@@ -259,8 +262,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
     if (left > 0) app.log.warn(`${plural(left, 'piece of background work was', 'pieces of background work were')} still running at close; the next boot closes what they left as interrupted`);
   });
 
-  // Then the stores close
+  // Then the stores close, the lease given up first: what this process left open is another's to close now
   app.addHook('onClose', async () => {
+    await releaseLease();
     stopBackups();
     clearInterval(pruning);
     stopEventDispatch();
