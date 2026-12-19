@@ -682,8 +682,15 @@ Fastify 5. `createServer()` in `src/index.ts`:
   beyond, checked and counted with nothing awaited between). A batch entry
   whose turn finds the queue full is recorded as refused, with why. The
   analysis running is recorded when its turn comes (`running_analyses`) and
-  cleared when it ends; at boot, `boot-recovery.ts` closes a record left by a
-  restart as a failed run in the project's history, with the schedule runs,
+  cleared when it ends. Work the server does after answering (an analysis, a
+  batch, a push's delivery, a schedule's run) runs through `background.ts`,
+  which tracks it to its end; a closing server (`preClose` in `index.ts`)
+  starts nothing new (`503 SERVER_STOPPING`), stops the jobs running on
+  workers (`stopJobs` in `worker-job.ts`) and waits up to 5 s for that work to
+  record how it ended, before its stores close. At boot, `boot-recovery.ts`
+  closes a record left by a stop it could not wind down (a crash, a kill, a
+  reasoning step still waiting on its model) as a failed run in the project's
+  history, with the schedule runs,
   batches and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).

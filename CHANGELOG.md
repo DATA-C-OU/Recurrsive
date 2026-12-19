@@ -503,6 +503,15 @@ they remain in the git history.
 
 ### Fixed
 
+- A server that stops (a deploy, a restart) while an analysis runs stops it
+  and records it as interrupted before its stores close, instead of letting
+  it finish and fail writing to a closed store; it starts nothing new while
+  it stops (`503 SERVER_STOPPING`). What it cannot close in 5 s, the next
+  boot closes as before.
+- `POST /api/v1/analyze` names a refusal by its HTTP status (`Service
+  Unavailable` for a server that is stopping), where a status it did not list
+  was called "Bad Request".
+
 - Routes are read wherever a framework's router registers them, whatever
   their path: a router is known by where it is made (`new Router()` of
   `@koa/router`, `express.Router()`, `new Hono()`), not by its name or by a

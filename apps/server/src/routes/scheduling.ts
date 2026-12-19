@@ -24,6 +24,7 @@ import { reportInputOf } from '../report.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { HttpError, projects } from '../project-states.js';
+import { inBackground } from '../background.js';
 import { findProject, isGitUrl, type ProjectRecord } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
 import { dispatchWebhookEvent } from './webhooks.js';
@@ -188,7 +189,7 @@ export async function runDueSchedules(now = new Date()): Promise<number> {
 function startScheduler(): void {
   if (schedulerInterval) return;
   schedulerInterval = setInterval(() => {
-    runDueSchedules().catch((err: unknown) => logger.error(`Scheduler error: ${err instanceof Error ? err.message : String(err)}`));
+    void inBackground('Scheduled runs', () => runDueSchedules());
   }, 60_000);
   schedulerInterval.unref();
 }
@@ -374,7 +375,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     // A re-analysis can take minutes: answer with the run, which completes in the background
     const run = await createRun(schedule, project);
     const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
-    completeRun(schedule, project, run).catch((err: unknown) => logger.error(`Schedule run ${run.id} could not be recorded: ${err instanceof Error ? err.message : String(err)}`));
+    void inBackground(`Recording schedule run ${run.id}`, () => completeRun(schedule, project, run));
     return reply.status(202).send({ data: answer });
   });
 
@@ -395,7 +396,8 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
   });
 
   startScheduler();
-  app.addHook('onClose', async () => {
+  // Before the server waits for its background work: no schedule starts a run while it does
+  app.addHook('preClose', async () => {
     stopScheduler();
   });
 }
