@@ -12,6 +12,7 @@
 import type { FastifyInstance } from 'fastify';
 import { store } from '../store.js';
 import { HttpError, projects } from '../project-states.js';
+import { inBackground } from '../background.js';
 import { findProject, isGitUrl } from '../project-records.js';
 import { createLogger, generateId } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
@@ -220,11 +221,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
     await store.trim('batches', MAX_HISTORY);
 
     // Answer first; the analyses run in the background
-    setImmediate(() => {
-      runBatchAnalysis(batchId).catch((err) => {
-        batchLogger.error(`Batch ${batchId} failed: ${err instanceof Error ? err.message : String(err)}`);
-      });
-    });
+    void inBackground(`Batch ${batchId}`, () => runBatchAnalysis(batchId));
 
     return reply.status(202).send({ data: batchRun });
   });

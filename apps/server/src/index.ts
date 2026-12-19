@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import { plural } from '@recurrsive/core';
 import { projects } from './project-states.js';
 import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -29,9 +30,19 @@ import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
 import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
+import { allowJobs, stopJobs } from './worker-job.js';
+import { settleBackground } from './background.js';
+import { INTERRUPTED } from './boot-recovery.js';
 
 /** How often ended sessions are pruned while the server runs. */
 export const SESSION_PRUNE_INTERVAL_MS = 3_600_000;
+
+/**
+ * How long a closing server waits for its background work to record how it
+ * ended: within the 10 s a container is given to stop (Docker's default)
+ * before it is killed, with room for the stores to close after.
+ */
+export const CLOSE_WAIT_MS = 5_000;
 
 // ---------------------------------------------------------------------------
 // Server options
@@ -118,6 +129,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Refuse to start in production with default or weak secrets, and anywhere with a limit that is not a number
   assertSecureConfig();
   assertLimits();
+  // Work starts: a server closed earlier in this process had stopped it
+  projects.startTaking();
+  allowJobs();
 
   const app = Fastify({
     logger: options?.logger === false ? false : {
@@ -236,7 +250,16 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // A backup every day by default, the newest seven kept (BACKUP_EVERY_HOURS, BACKUP_KEEP); never in tests
   const stopBackups = process.env['NODE_ENV'] === 'test' ? () => undefined : scheduleBackups();
 
-  // Register close hook to cleanly shut down the store
+  // Closing: nothing new starts, what runs on a worker is stopped, and what was running records how it ended
+  // while the stores are still open; what has not ended in time is closed as interrupted at the next boot
+  app.addHook('preClose', async () => {
+    projects.stopTaking();
+    await stopJobs(INTERRUPTED);
+    const left = await settleBackground(CLOSE_WAIT_MS);
+    if (left > 0) app.log.warn(`${plural(left, 'piece of background work was', 'pieces of background work were')} still running at close; the next boot closes what they left as interrupted`);
+  });
+
+  // Then the stores close
   app.addHook('onClose', async () => {
     stopBackups();
     clearInterval(pruning);

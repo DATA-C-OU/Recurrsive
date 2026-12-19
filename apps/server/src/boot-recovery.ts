@@ -27,7 +27,8 @@ import { pruneEndedSessions } from './middleware/sessions.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
 
-export const INTERRUPTED = 'Interrupted: the server restarted while this was running. Run it again.';
+/** Why work ended that the server's stopping cut short: said when it closes, or at the next boot for what it could not close. */
+export const INTERRUPTED = 'Interrupted: the server stopped while this was running. Run it again.';
 
 /** A clone younger than this may belong to another server process sharing the directory: left alone. */
 const STALE_CLONE_MS = 60 * 60_000;

@@ -339,9 +339,13 @@ What holds state, and what a restore needs:
   recurrsive.sql`); the server's own backups then hold the knowledge graphs
   only, and say so. Restore with `psql` into an empty database, then start
   the server.
-- **Upgrading**: deploy the new image on the same volume or database. A restart
-  closes what it interrupted: the analysis that was running is recorded in its
-  project's history as failed ("Interrupted: the server restarted…"), running
+- **Upgrading**: deploy the new image on the same volume or database. A server
+  told to stop (SIGTERM) starts nothing new, stops the analysis or graph
+  import running on a worker, and gives what was running up to 5 s to record
+  how it ended ("Interrupted: the server stopped…") before its stores close,
+  within the 10 s Docker gives a container to stop. What it could not close then,
+  the next boot closes: the analysis that was running is recorded in its
+  project's history as failed with the same reason, running
   schedule runs, batches and push deliveries still queued are marked
   interrupted, clones left behind are removed, and sessions that ended more
   than a day ago are pruned (as they are every hour). Analyses that were

@@ -79,7 +79,10 @@ gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn, at most `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20):
 beyond, a batch, a schedule's run that re-analyses or a push is refused with
 `429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
-is recorded as failed with `error: "Refused: …"`. A clone larger than
+is recorded as failed with `error: "Refused: …"`. A server that is stopping
+starts no analysis and no snapshot import (`503 { code: 'SERVER_STOPPING' }`;
+one waiting its turn is refused when the turn comes), and the one running is
+recorded as interrupted. A clone larger than
 `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
 `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
 removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
