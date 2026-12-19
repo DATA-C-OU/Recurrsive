@@ -503,6 +503,13 @@ they remain in the git history.
 
 ### Fixed
 
+- A new server no longer closes as interrupted the work of the server it
+  replaces while that one still runs. A rollout starts the new server first
+  (EasyPanel restarts and deploys start-first): in production a restart's new
+  server closed an analysis the old one finished two seconds later. Each
+  server process holds a lease in the store, the work it records names it,
+  and what it leaves open is closed once its lease has lapsed.
+
 - A server that stops (a deploy, a restart) while an analysis runs stops it
   and records it as interrupted before its stores close, instead of letting
   it finish and fail writing to a closed store; it starts nothing new while

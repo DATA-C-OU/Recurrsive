@@ -687,10 +687,13 @@ Fastify 5. `createServer()` in `src/index.ts`:
   which tracks it to its end; a closing server (`preClose` in `index.ts`)
   starts nothing new (`503 SERVER_STOPPING`), stops the jobs running on
   workers (`stopJobs` in `worker-job.ts`) and waits up to 5 s for that work to
-  record how it ended, before its stores close. At boot, `boot-recovery.ts`
-  closes a record left by a stop it could not wind down (a crash, a kill, a
-  reasoning step still waiting on its model) as a failed run in the project's
-  history, with the schedule runs,
+  record how it ended, before its stores close. Each process holds a lease in
+  the store (`instance.ts`, renewed every 15 s, lapsed after 60 s, given up
+  on close), and the work it records names it (`instance`). At boot, and
+  again as another process's lease lapses, `boot-recovery.ts` closes what a
+  process whose lease has lapsed left open (a crash, a kill, a reasoning step
+  still waiting on its model) as a failed run in the project's history, with
+  the schedule runs,
   batches and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).

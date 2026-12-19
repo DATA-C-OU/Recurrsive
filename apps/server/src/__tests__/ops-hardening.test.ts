@@ -254,3 +254,87 @@ describe('projects', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${id}`, headers: admin })).statusCode).toBe(204);
   });
 });
+
+/**
+ * A rollout starts the new server before it stops the old one (EasyPanel
+ * restarts start-first): in production on 2026-12-19 the new server's boot
+ * closed as interrupted an analysis the old one was still running, and which
+ * it then finished. Work is closed only once the process that runs it has
+ * stopped: its lease lapsed, or it gave the lease up as it closed.
+ */
+describe('while another server shares the store', () => {
+  it('closes only the work of processes whose lease has lapsed, and the rest once theirs does', async () => {
+    const { RUNNING_ANALYSES } = await import('../project-states.js');
+    const { recordDelivery } = await import('../push-hook.js');
+    const { INSTANCE, LEASE_MS, liveInstances } = await import('../instance.js');
+    const { newProjectRecord } = await import('../project-records.js');
+    const now = Date.now();
+    const at = (ms: number) => new Date(ms).toISOString();
+    await store.set('server_instances', 'old-server', { renewedAt: at(now - 5_000) });
+    await store.set('server_instances', 'gone-server', { renewedAt: at(now - LEASE_MS - 5_000) });
+    const owners = { old: 'old-server', gone: 'gone-server', self: INSTANCE };
+    const records = Object.keys(owners).map((who) => newProjectRecord({ name: who, repository: `/srv/lease-${who}` }));
+    for (const r of records) await store.set('projects', r.id, r);
+    for (const [who, instance] of Object.entries(owners)) {
+      await store.set(RUNNING_ANALYSES, `/srv/lease-${who}`, { analysedPath: `/srv/lease-${who}`, name: who, trigger: 'push', startedAt: at(now - 60_000), includeReasoning: false, instance });
+      await store.set('schedule_runs', `run-${who}`, { id: `run-${who}`, scheduleId: 's', project: { id: 'p', name: who }, reanalyzed: true, status: 'generating', format: 'html', completedAt: null, error: null, files: [], instance });
+      await store.set('batches', `batch-${who}`, { batch_id: `batch-${who}`, status: 'running', created_at: at(now - 60_000), completed_at: null, projects: [{ target: '/x', status: 'running', started_at: at(now - 60_000), completed_at: null }], instance });
+      await recordDelivery({ id: `delivery-${who}`, at: at(now - 60_000), event: 'push', repository: 'org/app', ref: 'refs/heads/main', result: 'queued', message: 'queued', projects: [], instance });
+    }
+    const open = async (who: string) => ({
+      analysis: await store.has(RUNNING_ANALYSES, `/srv/lease-${who}`),
+      run: (await store.get<{ status: string }>('schedule_runs', `run-${who}`))?.status,
+      batch: (await store.get<{ status: string }>('batches', `batch-${who}`))?.status,
+      delivery: (await store.get<{ result: string }>('push_deliveries', `delivery-${who}`))?.result,
+    });
+    const stillOpen = { analysis: true, run: 'generating', batch: 'running', delivery: 'queued' };
+    const closed = { analysis: false, run: 'failed', batch: 'failed', delivery: 'failed' };
+
+    // The old server still holds its lease: its work and this server's own are left, the stopped server's is closed
+    expect(await recoverAfterRestart(now)).toMatchObject({ analyses: 1, scheduleRuns: 1, batches: 1, deliveries: 1 });
+    expect(await open('gone')).toEqual(closed);
+    expect(await open('old')).toEqual(stillOpen);
+    expect(await open('self')).toEqual(stillOpen);
+    expect(await store.has('server_instances', 'gone-server')).toBe(false); // a lapsed lease is removed
+    expect((await liveInstances(now)).nextLapse).toBe(now - 5_000 + LEASE_MS);
+
+    // Once its lease lapses, what the old server left open is closed; this server's own work never is
+    expect(await recoverAfterRestart(now + LEASE_MS)).toMatchObject({ analyses: 1, scheduleRuns: 1, batches: 1, deliveries: 1 });
+    expect(await open('old')).toEqual(closed);
+    expect(await open('self')).toEqual(stillOpen);
+
+    await store.delete(RUNNING_ANALYSES, '/srv/lease-self');
+    for (const who of Object.keys(owners)) {
+      await store.delete('schedule_runs', `run-${who}`);
+      await store.delete('batches', `batch-${who}`);
+      await store.delete('push_deliveries', `delivery-${who}`);
+      await store.delete('analysis_history', `/srv/lease-${who}`);
+    }
+    for (const r of records) await store.delete('projects', r.id);
+  });
+
+  it('closes what the old server left once its lease lapses, without being asked again', async () => {
+    const { RUNNING_ANALYSES } = await import('../project-states.js');
+    const { LEASE_MS } = await import('../instance.js');
+    const { recoverAsLeasesLapse } = await import('../boot-recovery.js');
+    const { newProjectRecord } = await import('../project-records.js');
+    // A lease that lapses a second from now
+    await store.set('server_instances', 'leaving-server', { renewedAt: new Date(Date.now() - LEASE_MS + 1_000).toISOString() });
+    const record = newProjectRecord({ name: 'leaving', repository: '/srv/lease-leaving' });
+    await store.set('projects', record.id, record);
+    await store.set(RUNNING_ANALYSES, '/srv/lease-leaving', { analysedPath: '/srv/lease-leaving', name: 'leaving', trigger: 'push', startedAt: new Date(Date.now() - 60_000).toISOString(), includeReasoning: false, instance: 'leaving-server' });
+    const errors: unknown[] = [];
+    const stop = recoverAsLeasesLapse((err) => errors.push(err));
+    try {
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await store.has(RUNNING_ANALYSES, '/srv/lease-leaving')).toBe(true);
+      await waitWhile(() => store.has(RUNNING_ANALYSES, '/srv/lease-leaving'), 'the leaving server\'s analysis is still open', 10_000);
+    } finally {
+      stop();
+    }
+    expect(errors).toEqual([]);
+    expect((await store.get<Array<{ error: string | null }>>('analysis_history', '/srv/lease-leaving'))?.at(-1)).toMatchObject({ error: INTERRUPTED });
+    await store.delete('analysis_history', '/srv/lease-leaving');
+    await store.delete('projects', record.id);
+  }, 20_000);
+});

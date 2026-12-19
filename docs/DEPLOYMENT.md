@@ -344,8 +344,11 @@ What holds state, and what a restore needs:
   import running on a worker, and gives what was running up to 5 s to record
   how it ended ("Interrupted: the server stopped…") before its stores close,
   within the 10 s Docker gives a container to stop. What it could not close then,
-  the next boot closes: the analysis that was running is recorded in its
-  project's history as failed with the same reason, running
+  the server that replaces it closes, once the stopped one's lease has lapsed
+  (a minute at most; a rollout starts the new server before it stops the old
+  one, and the new one never closes work the old one still runs): the
+  analysis that was running is recorded in its project's history as failed
+  with the same reason, running
   schedule runs, batches and push deliveries still queued are marked
   interrupted, clones left behind are removed, and sessions that ended more
   than a day ago are pruned (as they are every hour). Analyses that were

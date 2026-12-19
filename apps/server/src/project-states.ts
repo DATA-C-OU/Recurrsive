@@ -27,6 +27,7 @@ import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
 import { inBackground } from './background.js';
+import { INSTANCE } from './instance.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -63,6 +64,8 @@ export interface RunningAnalysis {
   trigger: AnalysisTrigger;
   startedAt: string;
   includeReasoning: boolean;
+  /** The server process that runs it (instance.ts): a restart closes it only once that process has stopped. */
+  instance?: string;
 }
 
 export interface StartedAnalysis {
@@ -218,7 +221,7 @@ export class ProjectStates {
       // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
       const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
-      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning, instance: INSTANCE });
       if (target.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         cloned = await cloneFor(target.gitUrl, branch);
