@@ -503,6 +503,10 @@ they remain in the git history.
 
 ### Fixed
 
+- A project whose analyses all failed shows them: its history was empty, and
+  so was what it said about why, once the server that ran them had restarted
+  (a project's state opened only after an analysis of it had finished).
+
 - A new server no longer closes as interrupted the work of the server it
   replaces while that one still runs. A rollout starts the new server first
   (EasyPanel restarts and deploys start-first): in production a restart's new
