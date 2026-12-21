@@ -313,6 +313,8 @@ export interface SecretFact {
   /** Redacted preview: first 4 characters and length only. */
   preview: string;
   loc: FactLocation;
+  /** Written in test code inside a source file (a Rust `#[cfg(test)]` item): a test's fixture, as one in a test file is. */
+  inTest?: true;
 }
 
 export type DangerousKind =

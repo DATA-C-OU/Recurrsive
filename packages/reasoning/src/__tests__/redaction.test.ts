@@ -15,8 +15,9 @@ import { REDACTED_KEY_MATERIAL } from '@recurrsive/core';
 import { Checkout, readSourceExcerpt } from '../excerpt.js';
 import { codeContext, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
 
-// AWS's documented example key; the private key is assembled here so that no key-shaped text sits in the source
-const AWS = 'AKIAIOSFODNN7EXAMPLE';
+// An access key ID as AWS issues one (its documented example, ending in EXAMPLE, is no credential) and a private key,
+// both assembled here so that no key-shaped text sits in the source
+const AWS = ['AKIA', 'Q3EGUD7PSZT5XK4M'].join('');
 const BEGIN = ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ');
 const END = ['-----END', 'RSA PRIVATE KEY-----'].join(' ');
 const MATERIAL = ['MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun', 'VTLw7onLRnrq0IzW7yWR7QkrmBL7jTKEn5uqKhbwKfBstIsbMY2Zkp18gnTxKab'];

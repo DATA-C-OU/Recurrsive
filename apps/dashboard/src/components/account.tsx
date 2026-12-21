@@ -8,7 +8,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { LogOut } from 'lucide-react';
-import { Section, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';

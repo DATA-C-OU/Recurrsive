@@ -10,7 +10,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { buttonClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
 
 export function ConfirmButton({
   children,
