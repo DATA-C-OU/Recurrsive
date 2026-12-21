@@ -503,6 +503,11 @@ they remain in the git history.
 
 ### Fixed
 
+- The frameworks an analysis names are those of the project's own code: one
+  used only by its tests, fixtures or examples is no longer listed (Recurrsive
+  listed `flask`, from a test fixture, among its own).
+- `jsdom`, which only the tests use, is updated to a version without the
+  vulnerable `parse5` 7 (GHSA-wp8c-jm64-5g84); Recurrsive's own analysis found it.
 - A new server no longer closes as interrupted the work of the server it
   replaces while that one still runs. A rollout starts the new server first
   (EasyPanel restarts and deploys start-first): in production a restart's new

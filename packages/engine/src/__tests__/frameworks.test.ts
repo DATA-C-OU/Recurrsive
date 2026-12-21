@@ -26,4 +26,19 @@ describe('frameworks', () => {
     // `next-auth` is not Next.js; `@angular/core` and `@remix-run/node` are the frameworks by their names
     expect(facts.frameworks).toEqual(['angular', 'express', 'remix', 'solid']);
   });
+
+  it('are those of the project\'s own code, not of its tests, fixtures and examples', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'recurrsive-frameworks-'));
+    const files: Record<string, string> = {
+      'src/app.ts': "import Fastify from 'fastify';\nexport const app = Fastify();\n",
+      'src/__tests__/fixtures/sample/app.py': 'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return ""\n',
+      'src/app.test.ts': "import express from 'express';\nexport const other = express();\n",
+      'examples/hono/index.ts': "import { Hono } from 'hono';\nexport default new Hono();\n",
+    };
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(dir, path, '..'), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    expect((await extractFacts(dir)).frameworks).toEqual(['fastify']);
+  });
 });

@@ -111,6 +111,9 @@ function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFac
   return facts;
 }
 
+/** Roles of files that exercise or show the project rather than being it. */
+const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
+
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
 function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
   const all = emptyFileFacts();
@@ -119,8 +122,8 @@ function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | 
     try {
       const facts = factsOfFile(e, cache);
       for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
-        if (key === 'frameworks') facts.frameworks.forEach((f) => all.frameworks.add(f));
-        else (all[key] as unknown[]).push(...(facts[key] as unknown[]));
+        // What a project is built on is what its own code uses: a test's or a fixture's framework is not the project's
+        if (key === 'frameworks') { if (!BESIDE_THE_PRODUCT.has(e.role)) facts.frameworks.forEach((f) => all.frameworks.add(f)); } else (all[key] as unknown[]).push(...(facts[key] as unknown[]));
       }
     } catch (err) {
       parseErrors.push({ file: e.path, error: err instanceof Error ? err.message : String(err) });
