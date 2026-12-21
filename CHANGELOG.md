@@ -503,6 +503,9 @@ they remain in the git history.
 
 ### Fixed
 
+- A project whose analyses all failed shows them: its history was empty, and
+  so was what it said about why, once the server that ran them had restarted
+  (a project's state opened only after an analysis of it had finished).
 - The dashboard's "There is no page here" page renders. It called a function
   the browser owns while rendering on the server, so it failed, and since
   Next.js prepares it with every request, each page view logged the error. The
