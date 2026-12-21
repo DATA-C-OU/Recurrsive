@@ -503,6 +503,10 @@ they remain in the git history.
 
 ### Fixed
 
+- A new rule, "Pages that call a browser function on the server", finds a page
+  of Next.js's App Router that calls a function of a `'use client'` module:
+  it builds and type-checks, and throws when it renders. Recurrsive's own
+  "not found" page did, and nothing it had could see it (52 rules now).
 - In a repository of several services, "API description out of sync with the
   code" compares a description with the service it describes: another
   service's routes are no longer missing from it.

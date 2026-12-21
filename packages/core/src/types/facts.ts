@@ -61,6 +61,13 @@ export interface FileFact {
   /** Workspace package (manifest directory) the file belongs to, if any. */
   packageDir?: string;
   /**
+   * The side of React's server and client boundary the module declares by the
+   * directive it starts with: `'use client'` runs in the browser, and the
+   * server holds references to what it exports; `'use server'` exports
+   * functions the browser calls on the server. Absent when it declares none.
+   */
+  boundary?: 'client' | 'server';
+  /**
    * A file that names this one by its path, other than by importing it: a
    * manifest script (`tsx src/seed.ts`), a container or CI command, an entry
    * of a tool's configuration, a path written in code
