@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,14 +38,18 @@ const WORK = mkdtempSync(join(tmpdir(), 'recurrsive-ui-stack-'));
 const secret = () => randomBytes(32).toString('hex');
 const ACCOUNT = { username: 'ui-check', email: 'ui-check@example.test', password: secret() };
 
+/** What a process prints when something failed in it: Next.js's own mark, or a structured log's error and fatal levels. */
+const SAYS_ERROR = /^\s*⨯|"level":(?:50|60)\b/;
 const started = [];
 function start(name, command, args, options) {
   const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   const log = [];
-  const keep = (chunk) => { log.push(String(chunk)); if (log.length > 200) log.shift(); };
-  child.stdout.on('data', keep);
-  child.stderr.on('data', keep);
-  started.push({ name, child, log });
+  const errors = new Map();
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (chunk) => { log.push(String(chunk)); if (log.length > 200) log.shift(); });
+    createInterface({ input: stream }).on('line', (line) => { if (SAYS_ERROR.test(line)) errors.set(line.slice(0, 400), (errors.get(line.slice(0, 400)) ?? 0) + 1); });
+  }
+  started.push({ name, child, log, errors });
   return child;
 }
 function stopAll() {
@@ -137,6 +142,13 @@ try {
   console.log(`\nThe website, every page its sitemap lists:`);
   const website = await sweep({ ...passed, SWEEP_URL: at(PORTS.website), SWEEP_PAGES: 'sitemap', SWEEP_OUT: join(OUT, 'website') });
   exit = Math.max(dashboard, website);
+  // A page can look right while its server fails: what each process logged as an error is a problem too
+  for (const { name, errors } of started) {
+    for (const [line, times] of errors) {
+      console.error(`\n${name} logged an error${times > 1 ? ` ${times} times` : ''}: ${line}`);
+      exit = Math.max(exit, 1);
+    }
+  }
 } catch (err) {
   console.error(`The check could not run: ${err instanceof Error ? err.message : String(err)}`);
   exit = 2;

@@ -2,7 +2,8 @@
 
 import { plural } from '@/lib/format';
 import { Download } from "lucide-react";
-import { Page, Section, buttonClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, REPORT_FORMATS, reportUrl } from "@/lib/api";

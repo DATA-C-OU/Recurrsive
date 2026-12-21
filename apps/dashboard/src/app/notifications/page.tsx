@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Send } from "lucide-react";
-import { Page, Section, buttonClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import {

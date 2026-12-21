@@ -503,6 +503,10 @@ they remain in the git history.
 
 ### Fixed
 
+- The dashboard's "There is no page here" page renders. It called a function
+  the browser owns while rendering on the server, so it failed, and since
+  Next.js prepares it with every request, each page view logged the error. The
+  browser check in CI now also fails when a server it runs logs an error.
 - The account button says, in the name assistive technology reads, the words
   it shows: the person's name and role were drawn with nothing between them,
   so a person who says what they see ("admin admin") could not reach it by
