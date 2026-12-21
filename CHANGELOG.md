@@ -503,6 +503,19 @@ they remain in the git history.
 
 ### Fixed
 
+- "Credentials committed to the repository" reports keys, not their shapes: a
+  PEM header without key material (a constant, a form's placeholder, a
+  parser's test), a provider's documented example key (`AKIA…EXAMPLE`), a
+  synthetic token (`ghp_aaaa…`), a sentinel value (`__flat_cost__`) and a key
+  inside a Rust `#[cfg(test)]` item are no longer reported. On litellm, where
+  it was the critical top opportunity, its 25 locations were none of them a
+  credential; it now reports none.
+- "Security tokens generated with Math.random()" reads a name by the word it
+  ends with: `tokensIn` and `maxTokens` count a model's tokens and are no
+  longer reported (4 of cline's 5). Directories of tests named for it
+  (`smoke-tests`, `unit_tests`) and a model's evaluations (`evals`) are read
+  as tests.
+
 - A new server no longer closes as interrupted the work of the server it
   replaces while that one still runs. A rollout starts the new server first
   (EasyPanel restarts and deploys start-first): in production a restart's new
