@@ -414,6 +414,19 @@ describe('FactIndex', () => {
   });
 });
 
+describe('api.duplicate-route', () => {
+  it('is a route registered twice on the same router, not the same path on two', async () => {
+    const at = (router: string, line: number) => ({ id: `${line}`, method: 'GET', path: '/', framework: 'express', router, loc: { file: 'src/app.ts', line, column: 1 }, hasValidation: true, readsBody: 'absent' });
+    const run = async (endpoints: unknown[]): Promise<Finding[]> => {
+      const analyzer = createDefaultAnalyzers().find((a) => a.id === 'api-contract')!;
+      return (await analyzer.analyze(ctx(facts({ files: [file('src/app.ts')], endpoints: endpoints as never })))).filter((x) => x.metadata?.['rule_id'] === 'api.duplicate-route');
+    };
+    expect(await run([at('users@2', 4), at('teams@3', 5)])).toEqual([]);
+    const [twice] = await run([at('users@2', 4), at('teams@3', 5), at('users@2', 9)]);
+    expect(twice!.locations.map((l) => l.start_line)).toEqual([4, 9]);
+  });
+});
+
 describe('api.spec-drift', () => {
   it('does not count the files a site serves by a fixed name as undocumented API routes', async () => {
     const endpoint = (method: string, path: string, line: number) => ({
@@ -436,6 +449,67 @@ describe('api.spec-drift', () => {
     // What an API client would look for and not find: the write route, and the metrics endpoint (a team's choice)
     expect((drift.metadata?.['data'] as { undocumented: string[] }).undocumented).toEqual(['POST /v1/items', 'GET /metrics']);
     expect(drift.locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['src/app.ts:20', 'src/app.ts:40', 'openapi.json:1']);
+  });
+
+  const route = (framework: string, method: string, path: string, line: number) => ({
+    id: `${method} ${path}`, method, path, framework, loc: { file: 'src/app.ts', line, column: 1 }, handler: 'src/app.ts#h',
+    hasValidation: true, readsBody: 'unknown',
+  });
+  const manifest = (dependencies: Record<string, string>) => ({
+    manifest: 'package.json', dir: '', ecosystem: 'npm', private: true, dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
+  });
+  const driftOf = async (overrides: Partial<ProjectFacts>): Promise<Finding | undefined> => {
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(facts({ files: [file('src/app.ts')], ...overrides })))));
+    return findings.find((x) => x.metadata?.['rule_id'] === 'api.spec-drift');
+  };
+
+  it('compares a document only when it describes this code: one none of whose operations is a route here is another API', async () => {
+    const endpoints = [route('express', 'GET', '/v1/items', 10), route('express', 'POST', '/v1/items', 20)] as never;
+    // A client's description of a service it calls (its operations are none of these routes) says nothing about this API
+    const theirs = { path: 'clients/payments.openapi.yaml', operations: [{ method: 'POST', path: '/charges' }, { method: 'GET', path: '/charges/{id}' }] };
+    expect(await driftOf({ endpoints, apiSpecs: [theirs] as never })).toBeUndefined();
+    // Beside this API's own description, it is left out: its operations are not counted as documented routes that are gone
+    const ours = { path: 'openapi.yaml', operations: [{ method: 'GET', path: '/v1/items' }, { method: 'DELETE', path: '/v1/items/{id}' }] };
+    const drift = (await driftOf({ endpoints, apiSpecs: [ours, theirs] as never }))!;
+    expect(drift.metadata?.['data']).toEqual({ undocumented: ['POST /v1/items'], stale: ['DELETE /v1/items/{id}'] });
+    expect(drift.description).toMatch(/^1 of 2 routes in code is missing from openapi\.yaml, and 1 operation documented in openapi\.yaml has no route\./);
+    expect(drift.locations.map((l) => l.file)).toEqual(['src/app.ts', 'openapi.yaml']);
+  });
+
+  it('reads a document the framework builds from the routes as one copy to generate again, not a page per route', async () => {
+    const spec = { path: 'api/openapi.json', operations: [{ method: 'GET', path: '/models' }, { method: 'GET', path: '/ollama_logs' }] };
+    const fastapi = [route('fastapi', 'GET', '/v1/models', 10), route('fastapi', 'POST', '/v1/chat/completions', 20), route('fastapi', 'POST', '/v1/embeddings', 30)];
+    const drift = (await driftOf({ endpoints: fastapi as never, apiSpecs: [spec] as never }))!;
+    expect(drift.description).toMatch(/^FastAPI builds this API's description from its routes, and the copy checked in at api\/openapi\.json is out of date: 2 of 3 routes in code are missing from it, and 1 operation it documents has no route\. Generate it from the app again and check it in CI, or delete it if nothing reads it\./);
+    // One file to generate again: the routes are listed in the data, not counted as places to write
+    expect(drift.locations.map((l) => l.file)).toEqual(['api/openapi.json']);
+    expect(drift.metadata?.['occurrences']).toBe(1);
+    expect(drift.metadata?.['data']).toEqual({ undocumented: ['POST /v1/chat/completions', 'POST /v1/embeddings'], stale: ['GET /ollama_logs'] });
+
+    // A framework that does not build it alone does when the package that builds it is a dependency (by its registry's name)
+    const nest = fastapi.map((r) => ({ ...r, framework: 'nestjs' }));
+    expect((await driftOf({ endpoints: nest as never, apiSpecs: [spec] as never }))!.locations).toHaveLength(3);
+    const built = (await driftOf({ endpoints: nest as never, apiSpecs: [spec] as never, packages: [manifest({ '@nestjs/swagger': '^11.0.0' })] as never }))!;
+    expect(built.description).toMatch(/^@nestjs\/swagger builds this API's description/);
+    expect(built.locations).toHaveLength(1);
+    const flask = fastapi.map((r) => ({ ...r, framework: 'flask' }));
+    const python = { ...manifest({ Flask_Smorest: '>=0.44' }), manifest: 'pyproject.toml', ecosystem: 'pypi' };
+    expect((await driftOf({ endpoints: flask as never, apiSpecs: [spec] as never, packages: [python] as never }))!.description).toMatch(/^flask-smorest builds/);
+    // Routes of which any is described by hand keep a page per route
+    const mixed = [...fastapi, route('express', 'GET', '/health', 40)];
+    expect((await driftOf({ endpoints: mixed as never, apiSpecs: [spec] as never }))!.locations).toHaveLength(4);
+  });
+
+  it('claims neither a route the code hides from the description nor one whose path does not say where it is', async () => {
+    const spec = { path: 'openapi.json', operations: [{ method: 'GET', path: '/items' }, { method: 'PATCH', path: '/assets' }] };
+    const hidden = { ...route('fastapi', 'GET', '/ui/login', 20), hidden: true };
+    // `/` is a mounted router's own path: it may be the documented PATCH /assets, so neither is said to lack the other
+    const endpoints = [route('fastapi', 'GET', '/items', 10), hidden, route('fastapi', 'PATCH', '/', 30)];
+    expect(await driftOf({ endpoints: endpoints as never, apiSpecs: [spec] as never })).toBeUndefined();
+    // One such route answers one operation at most
+    const two = { ...spec, operations: [...spec.operations, { method: 'PATCH', path: '/users' }] };
+    expect((await driftOf({ endpoints: endpoints as never, apiSpecs: [two] as never }))!.metadata?.['data']).toEqual({ undocumented: [], stale: ['PATCH /assets', 'PATCH /users'] });
   });
 });
 

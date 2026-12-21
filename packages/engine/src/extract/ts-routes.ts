@@ -52,6 +52,22 @@ export function routerFramework(receiver: ts.Expression): HttpFramework | undefi
   return ROUTING.find((f) => f === framework);
 }
 
+/**
+ * What a route is registered on, told apart from anything else the file calls
+ * by the same name: the name with the line of its binding (`app` of one
+ * plugin is not `app` of the next). Undefined when it is not a name.
+ */
+export function routerOf(receiver: ts.Expression): { router?: string } {
+  const node = unwrap(receiver);
+  const path = ts.isPropertyAccessExpression(node) ? node.getText() : undefined;
+  let root: ts.Expression = node;
+  while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = unwrap(root.expression);
+  if (!ts.isIdentifier(root)) return path ? { router: path } : {};
+  const binding = declarationOf(root);
+  const line = binding && binding.getSourceFile().getLineAndCharacterOfPosition(binding.getStart()).line + 1;
+  return { router: `${path ?? root.text}${line ? `@${line}` : ''}` };
+}
+
 /** What a handler calls the request it is given, and what it calls the context that holds it. */
 const REQUEST = new Set(['req', 'request']);
 const CONTEXT = new Set(['ctx', 'c', 'context']);

@@ -507,21 +507,26 @@ export function extractMigrations(files: InventoryEntry[]): MigrationFact[] {
 
 const HTTP_VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
 
+/** The version a document declares at its top (`openapi: 3.1.0`, `swagger: "2.0"`, which YAML reads as the number 2 unquoted). */
+const DECLARES_VERSION = /^[23](\.|$)/;
+
 /** OpenAPI 3 / Swagger 2 documents and the operations they describe. */
 export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
   const out: ApiSpecFact[] = [];
   for (const f of files) {
     if (f.content === undefined || (f.language !== 'yaml' && f.language !== 'json') || f.role === 'fixture' || f.role === 'test') continue;
-    if (!/"?(openapi|swagger)"?\s*:\s*["']?[23]\./.test(f.content.slice(0, 2000))) continue;
-    let doc: unknown;
+    // Anywhere in the text: a generator that sorts the keys writes every component before the version
+    if (!/"?(openapi|swagger)"?\s*:\s*["']?[23]\b/.test(f.content)) continue;
+    let doc: { openapi?: unknown; swagger?: unknown; basePath?: string; paths?: Record<string, Record<string, unknown>> } | null | undefined;
     try {
-      doc = f.language === 'json' ? JSON.parse(f.content) : yaml.load(f.content);
+      doc = (f.language === 'json' ? JSON.parse(f.content) : yaml.load(f.content)) as typeof doc;
     } catch {
       continue;
     }
-    const paths = (doc as { paths?: Record<string, Record<string, unknown>> } | undefined)?.paths;
+    if (!doc || typeof doc !== 'object' || !DECLARES_VERSION.test(String(doc.openapi ?? doc.swagger ?? ''))) continue;
+    const paths = doc.paths;
     if (!paths || typeof paths !== 'object') continue;
-    const base = ((doc as { basePath?: string }).basePath ?? '').replace(/\/$/, '');
+    const base = (doc.basePath ?? '').replace(/\/$/, '');
     const operations: ApiSpecFact['operations'] = [];
     for (const [p, ops] of Object.entries(paths)) {
       for (const m of Object.keys(ops ?? {})) if (HTTP_VERBS.has(m)) operations.push({ method: m.toUpperCase(), path: `${base}${p}` });

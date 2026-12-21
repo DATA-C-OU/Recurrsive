@@ -23,14 +23,14 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'critical',
     precision: 0.9,
-    basis: 'Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys); excludes tests and fixtures',
+    basis: 'Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material); a token that says it is an example or repeats a few characters is not one; excludes tests and fixtures, test files and test code in a source file (Rust `#[cfg(test)]`)',
     rationale: 'Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.',
     fix: 'Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => {
       const relevant = facts.secrets.filter((s) => {
         const role = ix.role(s.loc.file);
-        return role !== 'test' && role !== 'fixture' && role !== 'docs';
+        return role !== 'test' && role !== 'fixture' && role !== 'docs' && !s.inTest;
       });
       const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind));
       const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));

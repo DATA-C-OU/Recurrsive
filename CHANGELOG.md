@@ -503,6 +503,32 @@ they remain in the git history.
 
 ### Fixed
 
+- "API description out of sync with the code" asks for the work there is. Where
+  the framework builds the description from the routes (FastAPI, or a package
+  such as `@nestjs/swagger`), a copy that is out of date is one file to
+  generate again, not a page per route; routes the code hides from the
+  description are not missing from it; and a document that describes another
+  API is not compared. On litellm it asked for 1127 routes to be documented.
+- NestJS routes are read by what the decorators are, so a controller that also
+  imports express's `Response` is no longer skipped (Immich: 202 routes read
+  before, 332 now), and paths given as a list, an object or a constant are read.
+- "Same route registered twice" compares routes of the same router, so two
+  routers in one file that each answer `/` are no longer reported. FastAPI and
+  Flask routers are read whatever they are called, with their own prefix.
+- OpenAPI documents over 1 MB are read, and so are those that state their
+  version after their components.
+- "Credentials committed to the repository" reports keys, not their shapes: a
+  PEM header without key material (a constant, a form's placeholder, a
+  parser's test), a provider's documented example key (`AKIA…EXAMPLE`), a
+  synthetic token (`ghp_aaaa…`), a sentinel value (`__flat_cost__`) and a key
+  inside a Rust `#[cfg(test)]` item are no longer reported. On litellm, where
+  it was the critical top opportunity, its 25 locations were none of them a
+  credential; it now reports none.
+- "Security tokens generated with Math.random()" reads a name by the word it
+  ends with: `tokensIn` and `maxTokens` count a model's tokens and are no
+  longer reported (4 of cline's 5). Directories of tests named for it
+  (`smoke-tests`, `unit_tests`) and a model's evaluations (`evals`) are read
+  as tests.
 - A project whose analyses all failed shows them: its history was empty, and
   so was what it said about why, once the server that ran them had restarted
   (a project's state opened only after an analysis of it had finished).

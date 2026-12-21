@@ -172,6 +172,17 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /**
+   * What the route is registered on: the application, router or controller as
+   * the file names it, with the line that binds the name (`users@3`), so two
+   * routers that each answer `/` are two routes. Absent when it is not a name.
+   */
+  router?: string;
+  /**
+   * The code keeps the route out of the API's description
+   * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
+   */
+  hidden?: true;
   /** A request-schema or validator was attached to the route definition. */
   hasValidation: boolean;
   /** The handler consumes a request body (unknown when the handler is defined elsewhere). */
@@ -302,6 +313,8 @@ export interface SecretFact {
   /** Redacted preview: first 4 characters and length only. */
   preview: string;
   loc: FactLocation;
+  /** Written in test code inside a source file (a Rust `#[cfg(test)]` item): a test's fixture, as one in a test file is. */
+  inTest?: true;
 }
 
 export type DangerousKind =
