@@ -503,6 +503,12 @@ they remain in the git history.
 
 ### Fixed
 
+- The account button says, in the name assistive technology reads, the words
+  it shows: the person's name and role were drawn with nothing between them,
+  so a person who says what they see ("admin admin") could not reach it by
+  voice (WCAG 2.5.3, Label in Name). Found by the new browser check every pull
+  request now runs on every page of the dashboard and the website.
+
 - A new server no longer closes as interrupted the work of the server it
   replaces while that one still runs. A rollout starts the new server first
   (EasyPanel restarts and deploys start-first): in production a restart's new
