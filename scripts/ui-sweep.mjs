@@ -16,7 +16,9 @@
  * with the first opportunity, finding and system-map entity each lists links to.
  *
  * A public site (the website) is swept the same way without an account:
- * SWEEP_PAGES lists its paths (comma-separated) and nothing is signed in to.
+ * SWEEP_PAGES lists its paths (comma-separated), or is `sitemap` for the
+ * pages the site's own /sitemap.xml lists (so a page added to the site is
+ * swept without anyone remembering to list it here); nothing is signed in to.
  *
  * SWEEP_VIEWS: widths, default "1440,390". SWEEP_OUT: where the report and
  * screenshots go (default a temporary directory). SWEEP_EXECUTABLE: a browser
@@ -43,7 +45,17 @@ const VIEWS = (process.env.SWEEP_VIEWS ?? '1440,390').split(',').map((w) => Numb
 const ONLY = process.env.SWEEP_PROJECTS?.split(',').map((s) => s.trim()).filter(Boolean);
 const OUT = process.env.SWEEP_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-sweep-'));
 
-const PUBLIC = process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
+/** The paths of the pages a site's sitemap lists, on this address (the sitemap names them on the site's own). */
+async function sitemapPages() {
+  const response = await fetch(`${BASE}/sitemap.xml`);
+  if (!response.ok) throw new Error(`${BASE}/sitemap.xml answered ${response.status}`);
+  const paths = [...(await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1].trim()).pathname);
+  if (paths.length === 0) throw new Error(`${BASE}/sitemap.xml lists no page`);
+  return [...new Set(paths)];
+}
+const PUBLIC = process.env.SWEEP_PAGES === 'sitemap'
+  ? await sitemapPages()
+  : process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
 if (!PUBLIC && (!USER || !PASSWORD)) {
   console.error('SWEEP_USER and SWEEP_PASSWORD name the account the sweep signs in as (or SWEEP_PAGES lists the pages of a public site).');
   process.exit(2);
@@ -126,7 +138,12 @@ try {
     const failed = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
     page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
-    page.on('requestfailed', (r) => failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${r.failure()?.errorText ?? ''}`));
+    // A request the browser called off itself (a link's prefetch still in flight when the sweep moves on) failed
+    // nothing; a refused connection, a name or certificate error is a failure
+    page.on('requestfailed', (r) => {
+      const why = r.failure()?.errorText ?? '';
+      if (why !== 'net::ERR_ABORTED') failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${why}`);
+    });
     if (PUBLIC) {
       for (const path of PUBLIC) pages.push(await visit(page, path, width, errors, failed));
       await context.close();

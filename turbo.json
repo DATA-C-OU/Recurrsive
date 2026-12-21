@@ -1,7 +1,9 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": [
-    "**/.env.*local"
+    "**/.env.*local",
+    "tsconfig.base.json",
+    "eslint.config.mjs"
   ],
   "globalEnv": [
     "NODE_ENV"
@@ -25,6 +27,26 @@
       "outputLogs": "new-only",
       "env": [
         "TEST_DATABASE_URL"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/docker/**",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/evaluation/**",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/*.yml",
+        "$TURBO_ROOT$/*.yaml",
+        "$TURBO_ROOT$/*.json",
+        "$TURBO_ROOT$/.env.example",
+        "$TURBO_ROOT$/.dockerignore",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/.next/**",
+        "!$TURBO_ROOT$/**/.turbo/**"
       ]
     },
     "test:integration": {
@@ -71,54 +93,6 @@
       ],
       "outputs": [],
       "outputLogs": "new-only"
-    },
-    "@recurrsive/core#test": {
-      "dependsOn": [
-        "build"
-      ],
-      "outputs": [],
-      "outputLogs": "new-only",
-      "env": [
-        "TEST_DATABASE_URL"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/docs/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/CONTRIBUTING.md",
-        "$TURBO_ROOT$/action.yml",
-        "!$TURBO_ROOT$/**/node_modules/**",
-        "!$TURBO_ROOT$/**/dist/**",
-        "!$TURBO_ROOT$/**/.next/**",
-        "!$TURBO_ROOT$/**/.turbo/**"
-      ]
-    },
-    "@recurrsive/analyzers#test": {
-      "dependsOn": [
-        "build"
-      ],
-      "outputs": [],
-      "outputLogs": "new-only",
-      "env": [
-        "TEST_DATABASE_URL"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/**",
-        "$TURBO_ROOT$/packages/**",
-        "$TURBO_ROOT$/docs/**",
-        "$TURBO_ROOT$/scripts/**",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/CONTRIBUTING.md",
-        "$TURBO_ROOT$/action.yml",
-        "!$TURBO_ROOT$/**/node_modules/**",
-        "!$TURBO_ROOT$/**/dist/**",
-        "!$TURBO_ROOT$/**/.next/**",
-        "!$TURBO_ROOT$/**/.turbo/**"
-      ]
     }
   }
 }

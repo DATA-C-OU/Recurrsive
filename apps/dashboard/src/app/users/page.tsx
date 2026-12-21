@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
 import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
-import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Page, Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { RoleField } from '@/components/role-field';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';

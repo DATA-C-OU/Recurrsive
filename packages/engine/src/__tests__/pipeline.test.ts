@@ -12,6 +12,8 @@ import { analyzeProject, describeCoverage, healthIndex, isConclusive } from '../
 import type { AnalysisRun } from '../index.js';
 
 const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
+/** The access key the sample app commits (written in parts here, so this file holds none). */
+const SAMPLE_KEY = ['AKIA', 'Z7TQ4M2XPLR9W3HC'].join('');
 let run: AnalysisRun;
 
 const byRule = (id: string): Finding[] => run.findings.filter((f) => f.metadata?.['rule_id'] === id);
@@ -64,7 +66,7 @@ describe('fact extraction', () => {
     expect(run.facts.docs.find((d) => d.kind === 'env_example')?.keys).toEqual(['DATABASE_URL']);
     const secret = run.facts.secrets.find((s) => s.kind === 'aws_access_key');
     expect(secret?.preview).toBe('AKIA… (20 chars)');
-    expect(JSON.stringify(run.facts)).not.toContain('AKIAIOSFODNN7EXAMPLE');
+    expect(JSON.stringify(run.facts)).not.toContain(SAMPLE_KEY);
   });
 
   it('reads OpenAPI operations, CI and container facts', () => {
@@ -112,7 +114,7 @@ describe('rules: true positives and near-misses', () => {
     const f = byRule('security.hardcoded-credential');
     expect(f).toHaveLength(1);
     expect(f[0]!.severity).toBe('critical');
-    expect(f[0]!.description).not.toContain('AKIAIOSFODNN7EXAMPLE');
+    expect(f[0]!.description).not.toContain(SAMPLE_KEY);
   });
 
   it('flags AI call problems only on the unsafe call', () => {

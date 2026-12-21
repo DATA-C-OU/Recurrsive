@@ -21,8 +21,12 @@ const exec = promisify(execFile);
 
 /** Files above this size are inventoried but not parsed. */
 export const MAX_PARSE_BYTES = 1_000_000;
-/** A lockfile is read up to this size: a large repository's runs to several megabytes, and its peers are read from it. */
-export const MAX_LOCKFILE_BYTES = 32_000_000;
+/**
+ * A document read as data, a lockfile or an API description, is read up to
+ * this size: a large project's runs to several megabytes, and a fact read
+ * from it (a peer, an operation) cannot be read from part of it.
+ */
+const MAX_DATA_BYTES = 32_000_000;
 
 const ALWAYS_IGNORED_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', 'coverage',
@@ -61,7 +65,7 @@ export const PARSED_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['types
 export interface InventoryEntry extends FileFact {
   /** Absolute path on disk. */
   absPath: string;
-  /** Content for text files within MAX_PARSE_BYTES (a lockfile within MAX_LOCKFILE_BYTES); undefined otherwise. */
+  /** Content for text files within MAX_PARSE_BYTES (a lockfile or an API description within MAX_DATA_BYTES); undefined otherwise. */
   content?: string;
 }
 
@@ -74,7 +78,8 @@ export function languageOf(path: string): Language {
 }
 
 const TEST_PATTERNS = [
-  /(^|\/)(__tests__|tests?|spec|specs|e2e|cypress|playwright|integration-tests)\//i,
+  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`), and a model's evaluations (`evals`)
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
   /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
   /(^|\/)test_[^/]+\.py$/i,
   /_test\.(py|go)$/i,
@@ -100,6 +105,11 @@ const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i]
 const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
 const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
+/** An OpenAPI or Swagger document, by its name (`openapi.yaml`, `swagger.json`, `immich-openapi-specs.json`). */
+const API_DESCRIPTION = /(^|\/)[^/]*(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
+
+/** How much of a file is read, by what it is read as: a document of facts whole, anything else within MAX_PARSE_BYTES. */
+const readLimit = (path: string): number => ([LOCKFILE, API_DESCRIPTION].some((data) => data.test(path)) ? MAX_DATA_BYTES : MAX_PARSE_BYTES);
 
 /** Files whose directory is a package root: a manifest makes it one. */
 const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
@@ -355,7 +365,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       let content: string | undefined;
       let hash = '';
       let lines = 0;
-      if (!BINARY_EXT.has(ext) && size <= (LOCKFILE.test(path) ? MAX_LOCKFILE_BYTES : MAX_PARSE_BYTES)) {
+      if (!BINARY_EXT.has(ext) && size <= readLimit(path)) {
         const buf = await readFile(absPath);
         hash = createHash('sha256').update(buf).digest('hex');
         if (!buf.subarray(0, 8000).includes(0)) {

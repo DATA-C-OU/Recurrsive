@@ -45,7 +45,8 @@ describe('what a change does', () => {
     await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
     // Suppress: a decision written in the code, not a fix
     const config = join(dir, 'src/config.ts');
-    await writeFile(config, (await readFile(config, 'utf8')).replace("'AKIAIOSFODNN7EXAMPLE';", "'AKIAIOSFODNN7EXAMPLE'; // recurrsive-ignore security.hardcoded-credential -- AWS's documented example key"));
+    const key = `'${['AKIA', 'Z7TQ4M2XPLR9W3HC'].join('')}';`;
+    await writeFile(config, (await readFile(config, 'utf8')).replace(key, `${key} // recurrsive-ignore security.hardcoded-credential -- a key written for the tests, of no account`));
 
     const report = await analyzeChange(dir, { base: 'HEAD' });
 

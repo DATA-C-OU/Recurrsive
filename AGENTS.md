@@ -90,12 +90,16 @@ word (docs/ROADMAP.md); `node scripts/board.mjs --landed` lists them.
 ## How a change lands
 
 1. A pull request against `main`, with every check of CI green.
-2. The Master merges: its own pull requests once CI is green, a collaborator's
-   once it has reviewed them (below), after reading the board for any other
-   branch the merge will meet. A merge commit, at the head CI judged,
+2. An approving review by a code owner other than its author
+   (`.github/CODEOWNERS`): `main`'s ruleset requires it of every pull request
+   since 2026-12-21, the owner's own included. Nobody merges around it with an
+   administrator's bypass, and nobody approves their own.
+3. The Master merges: its own pull requests once CI is green and approved, a
+   collaborator's once it has reviewed them (below), after reading the board
+   for any other branch the merge will meet. A merge commit, at the head CI judged,
    never a squash: a contribution's commits stay its own, and `git branch
    --no-merged` stays true about what is in flight.
-3. The Master deploys what the change touches, verifies it in production and
+4. The Master deploys what the change touches, verifies it in production and
    records it in the roadmap (CLAUDE.md, "Verify in production").
 
 Nobody else merges, deploys or publishes.

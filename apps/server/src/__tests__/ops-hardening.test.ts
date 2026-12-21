@@ -161,6 +161,28 @@ describe('an analysis a restart interrupts', () => {
   });
 });
 
+describe('a project whose analyses all failed', () => {
+  // In production (2026-12-19) a first analysis stopped by a restart was recorded in its project's history, and the
+  // history answered empty: a project's state opened only once an analysis of it had finished
+  it('shows them in its history, read by a process that did not run them', async () => {
+    const { newProjectRecord } = await import('../project-records.js');
+    const { RUNNING_ANALYSES } = await import('../project-states.js');
+    const record = newProjectRecord({ name: 'never-finished', repository: '/srv/never-finished' });
+    await store.set('projects', record.id, record);
+    await store.set(RUNNING_ANALYSES, '/srv/never-finished', { analysedPath: '/srv/never-finished', name: 'never-finished', trigger: 'manual', startedAt: new Date(Date.now() - 60_000).toISOString(), includeReasoning: false });
+    expect(await recoverAfterRestart()).toMatchObject({ analyses: 1 });
+    expect(await store.has('analysis_cache', '/srv/never-finished')).toBe(false);
+    const history = await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${record.id}`, headers: admin });
+    expect(history.statusCode, history.body).toBe(200);
+    expect(history.json()).toMatchObject({ total: 1, data: [{ status: 'error', error: INTERRUPTED }] });
+    // A project nothing was recorded of reads as never analyzed
+    const fresh = newProjectRecord({ name: 'never-analyzed', repository: '/srv/never-analyzed' });
+    await store.set('projects', fresh.id, fresh);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${fresh.id}`, headers: admin })).json()).toMatchObject({ total: 0, data: [] });
+    for (const id of [record.id, fresh.id]) expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${id}`, headers: admin })).statusCode).toBe(204);
+  });
+});
+
 describe('a failed clone', () => {
   it('leaves nothing behind', async () => {
     const missing = git.url.replace(/app\.git$/, 'missing.git');
