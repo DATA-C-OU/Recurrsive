@@ -169,12 +169,17 @@ export class ProjectStates {
     );
   }
 
-  /** The state of a project; an uninitialised one when it was never analyzed. */
+  /**
+   * The state of a project; an uninitialised one when nothing was ever
+   * recorded of its analyses. A project whose analyses all failed has them in
+   * its history, and opens with it: the failures are what there is to show.
+   */
   async stateOf(record: ProjectRecord): Promise<ServerState> {
     const analysedPath = analysedPathOfProject(record);
     const open = this.touch(analysedPath);
     if (open) return open;
-    if (!(await store.has('analysis_cache', analysedPath))) return new ServerState();
+    const recorded = (await store.has('analysis_cache', analysedPath)) || (await store.has('analysis_history', analysedPath));
+    if (!recorded) return new ServerState();
     return this.openState(analysedPath, record.name, record.repository);
   }
 

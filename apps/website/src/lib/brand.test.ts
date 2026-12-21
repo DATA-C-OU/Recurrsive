@@ -84,7 +84,7 @@ describe('shared Recurrsive brand system', () => {
     const website = read('apps/website/src/app/globals.css');
     const primary = /\.btn-primary \{([^}]*)\}/.exec(website)?.[1] ?? '';
     expect(primary).toContain('color: var(--rc-text-inverse);');
-    expect(read('apps/dashboard/src/components/page.tsx')).toMatch(/primary: '[^']*bg-accent-purple[^']*text-text-inverse/);
+    expect(read('apps/dashboard/src/components/button-class.ts')).toMatch(/primary: '[^']*bg-accent-purple[^']*text-text-inverse/);
   });
 
   it('maps legacy utility color families to semantic states', () => {

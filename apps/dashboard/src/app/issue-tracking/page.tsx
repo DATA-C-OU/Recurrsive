@@ -12,7 +12,8 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
-import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Page, Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, EmptyState } from '@/components/data-state';
 import { Switch } from '@/components/switch';

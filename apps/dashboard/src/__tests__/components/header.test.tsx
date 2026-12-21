@@ -84,6 +84,16 @@ describe('Header', () => {
     expect(switchProjectPath('/projects/a/history', 'a', 'b')).toBe('/projects/b/history');
   });
 
+  // WCAG 2.5.3, Label in Name: a person who says what they see ("click admin admin") reaches the button. The name and the
+  // role were two boxes with nothing between them, so the words shown were "adminadmin", found by the browser sweep
+  it('says, in the name of the account button, the words it shows', () => {
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
+    const button = screen.getByRole('button', { name: /account menu/i });
+    const shown = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(shown).toBe('admin admin');
+    expect(button.getAttribute('aria-label')).toContain(shown);
+  });
+
   it('opens the account menu and moves focus into it', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));

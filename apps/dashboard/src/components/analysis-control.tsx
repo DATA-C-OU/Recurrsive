@@ -16,7 +16,7 @@ import { Loader2, Play } from 'lucide-react';
 import { useLiveApi } from '@/hooks/useApi';
 import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueue, type AnalysisStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
-import { buttonClass } from './page';
+import { buttonClass } from '@/components/button-class';
 import { useProjects } from '@/lib/projects-context';
 
 const RUNNING = (s: AnalysisStatus | undefined) =>

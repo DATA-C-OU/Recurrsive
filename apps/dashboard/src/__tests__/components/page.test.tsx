@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buttonClass, inputClass } from '../../components/page';
+import { buttonClass } from '../../components/button-class';
+import { inputClass } from '../../components/page';
 
 describe('shared dashboard control primitives', () => {
   it('uses one primary brand action across dashboard contexts', () => {

@@ -11,7 +11,8 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { OnThisPage, Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
