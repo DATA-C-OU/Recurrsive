@@ -41,7 +41,8 @@ import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } fr
 import { SeverityBadge } from './category-badge';
 import { OpportunityStatusBadge } from './opportunity-status-badge';
 import { Inline } from './inline';
-import { buttonClass, inputClass } from './page';
+import { buttonClass } from '@/components/button-class';
+import { inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */

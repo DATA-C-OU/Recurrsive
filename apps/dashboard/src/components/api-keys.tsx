@@ -9,7 +9,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { Section, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Section, inputClass } from '@/components/page';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import { createApiKey, getApiKeys, revokeApiKey, type ApiKeyInfo } from '@/lib/api';
