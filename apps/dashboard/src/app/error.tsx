@@ -9,7 +9,7 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { buttonClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {

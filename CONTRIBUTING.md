@@ -274,6 +274,13 @@ push your branch at its first commit, and the Master reviews and merges.
    ```bash
    pnpm turbo run build typecheck lint test
    ```
+   A change to anything a person sees (the dashboard, the website, the brand
+   tokens) is also checked in a browser, as CI's `pages` job checks every pull
+   request: every page of both, swept for WCAG 2.1 AA, sideways scroll, console
+   errors and failed requests, after `pnpm build`:
+   ```bash
+   node scripts/ui-check.mjs
+   ```
 5. **Update documentation** if you changed public APIs
 
 ### PR Checklist
