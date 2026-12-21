@@ -64,6 +64,58 @@ export class UsersController {
   });
 });
 
+describe('what a route is registered on', () => {
+  const on = async (files: Record<string, string>): Promise<string[]> => (await factsOf(files)).endpoints.map((e) => `${e.method} ${e.path} ${e.router}`).sort();
+
+  it('tells routers of one file apart, and two bindings of one name', async () => {
+    expect(await on({
+      'src/app.ts': `import express, { Router } from 'express';
+const users = Router();
+const teams = Router();
+users.get('/', (req, res) => { res.json([]); });
+teams.get('/', (req, res) => { res.json([]); });
+`,
+      'src/plugins.ts': `import type { FastifyInstance } from 'fastify';
+export async function a(app: FastifyInstance) { app.get('/', async () => 1); }
+export async function b(app: FastifyInstance) { app.get('/', async () => 2); }
+`,
+    })).toEqual(['GET / app@2', 'GET / app@3', 'GET / teams@3', 'GET / users@2']);
+  });
+
+  it('reads a Python router by what makes it, whatever it is called, with the prefix it is made with', async () => {
+    expect(await on({
+      'api/people.py': `from fastapi import APIRouter
+from .shared import router
+users = APIRouter(prefix="/users")
+teams = APIRouter(prefix=TEAMS)
+
+@users.get("/{user_id}")
+def one(user_id):
+    return user_id
+
+@teams.get("/all")
+def every():
+    return []
+
+@router.get("/health")
+def health():
+    return "ok"
+
+@cache.get("/not-a-route")
+def cached():
+    return 1
+`,
+      'web/views.py': `from flask import Blueprint
+pages = Blueprint("pages", __name__, url_prefix="/pages")
+
+@pages.route("/about")
+def about():
+    return ""
+`,
+    })).toEqual(['GET /all teams@4', 'GET /health router', 'GET /pages/about pages@2', 'GET /users/{user_id} users@3']);
+  });
+});
+
 describe('a route the code keeps out of the description', () => {
   it('is marked, in each framework that has a way to say it', async () => {
     expect(await routesOf({

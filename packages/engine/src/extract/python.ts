@@ -232,7 +232,11 @@ interface Scope { name: string; tryDepth: number; node: TSNode | null; async: bo
 /** A call being read: its callee as written, and its arguments. */
 interface CallSite { node: TSNode; text: string; kw: Map<string, TSNode>; args: TSNode[] }
 
-const ROUTE_DECORATOR = /^(app|router|api|bp|blueprint|[a-z_]+_router|[a-z_]+_bp)\.(get|post|put|patch|delete|route|api_route)$/;
+const ROUTE_DECORATOR = /^(\w+)\.(get|post|put|patch|delete|route|api_route)$/;
+/** What a router or an application made in another file is called, when its name is all there is to go by. */
+const ROUTER_NAME = /^(app|router|api|bp|blueprint|[a-z_]+_router|[a-z_]+_bp)$/;
+/** What makes one, in FastAPI and Flask. */
+const MAKES_ROUTER = /(^|\.)(FastAPI|APIRouter|Flask|Blueprint)$/;
 /** Whether a route or a router is made with `include_in_schema=False`: FastAPI leaves it out of the description it builds. */
 const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('include_in_schema')?.text === 'False';
 
@@ -252,8 +256,8 @@ class PythonFile {
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
   private readonly clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
-  /** Routers the file makes with `include_in_schema=False`: none of their routes is in the API's description. */
-  private readonly hiddenRouters = new Set<string>();
+  /** The applications and routers the file makes, by name: where each is made, what its routes' paths start with, and whether they are in the API's description. */
+  private readonly routers = new Map<string, { line: number; prefix: string; hidden: boolean }>();
   private readonly stack: Scope[] = [{ name: '<module>', tryDepth: 0, node: null, async: false, tainted: new Map() }];
 
   /** The file's syntax tree: what module-level code is read from. */
@@ -386,11 +390,13 @@ class PythonFile {
     this.stack.pop();
   }
 
-  /** A router the file makes and keeps out of the API's description (`router = APIRouter(include_in_schema=False)`). */
+  /** An application or a router the file makes (`users = APIRouter(prefix="/users")`, `bp = Blueprint("x", __name__, url_prefix="/x")`). */
   private router(n: TSNode): void {
     const made = n.childForFieldName('right');
     const name = n.childForFieldName('left')?.text;
-    if (name && made?.type === 'call' && saysNotInSchema(made)) this.hiddenRouters.add(name);
+    if (!name || made?.type !== 'call' || !MAKES_ROUTER.test(made.childForFieldName('function')?.text ?? '')) return;
+    const kw = keywordArguments(made);
+    this.routers.set(name, { line: this.loc(n).line, prefix: strValue(kw.get('prefix') ?? kw.get('url_prefix')) ?? '', hidden: saysNotInSchema(made) });
   }
 
   /** The endpoints a function's decorators declare (`@app.get("/x")`, `@bp.route("/x", methods=[…])`). */
@@ -399,18 +405,23 @@ class PythonFile {
       const call = d.namedChildren[0];
       if (call?.type !== 'call') continue;
       const m = ROUTE_DECORATOR.exec(call.childForFieldName('function')?.text ?? '');
-      const route = strValue(positional(call)[0]);
-      if (!m || route === undefined) continue;
+      const own = strValue(positional(call)[0]);
+      if (!m || own === undefined) continue;
+      // A router the file makes takes any name; one it is given, a name that says it is one
+      const made = this.routers.get(m[1]!);
+      if (!made && !ROUTER_NAME.test(m[1]!)) continue;
+      const route = `${made?.prefix ?? ''}${own}`;
+      const router = `${m[1]}${made ? `@${made.line}` : ''}`;
       const modules = [...this.importedFrom.values()];
       const fwk = modules.some((v) => v.startsWith('fastapi')) ? 'fastapi' : modules.some((v) => v.startsWith('flask')) ? 'flask' : 'unknown';
-      const hidden = saysNotInSchema(call) || this.hiddenRouters.has(m[1]!);
+      const hidden = saysNotInSchema(call) || made?.hidden;
       const params = fn.childForFieldName('parameters')?.text ?? '';
       const typedBody = fwk === 'fastapi' && TYPED_BODY.test(params);
       const readsBody = /request\.(json|form|get_json|data|body)\b|await request\.(json|body|form)\(/.test(pythonCodeText(fn)) || typedBody;
       for (const method of this.routeMethods(m[2]!, call)) {
         this.out.endpoints.push({
           id: stableId('endpoint', this.path, method, route, fn.startIndex), method, path: route, framework: fwk, loc: this.loc(d), handler: `${this.path}#${q}`,
-          ...(hidden ? { hidden } : {}),
+          router, ...(hidden ? { hidden } : {}),
           readsBody: readsBody ? 'present' : 'absent',
           hasValidation: fwk === 'fastapi' ? TYPED_BODY.test(params) : /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(decorated)),
         });

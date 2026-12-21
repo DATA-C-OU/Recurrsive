@@ -173,6 +173,12 @@ export interface EndpointFact {
    */
   handler?: string;
   /**
+   * What the route is registered on: the application, router or controller as
+   * the file names it, with the line that binds the name (`users@3`), so two
+   * routers that each answer `/` are two routes. Absent when it is not a name.
+   */
+  router?: string;
+  /**
    * The code keeps the route out of the API's description
    * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
    */

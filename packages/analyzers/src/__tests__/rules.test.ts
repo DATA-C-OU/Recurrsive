@@ -414,6 +414,19 @@ describe('FactIndex', () => {
   });
 });
 
+describe('api.duplicate-route', () => {
+  it('is a route registered twice on the same router, not the same path on two', async () => {
+    const at = (router: string, line: number) => ({ id: `${line}`, method: 'GET', path: '/', framework: 'express', router, loc: { file: 'src/app.ts', line, column: 1 }, hasValidation: true, readsBody: 'absent' });
+    const run = async (endpoints: unknown[]): Promise<Finding[]> => {
+      const analyzer = createDefaultAnalyzers().find((a) => a.id === 'api-contract')!;
+      return (await analyzer.analyze(ctx(facts({ files: [file('src/app.ts')], endpoints: endpoints as never })))).filter((x) => x.metadata?.['rule_id'] === 'api.duplicate-route');
+    };
+    expect(await run([at('users@2', 4), at('teams@3', 5)])).toEqual([]);
+    const [twice] = await run([at('users@2', 4), at('teams@3', 5), at('users@2', 9)]);
+    expect(twice!.locations.map((l) => l.start_line)).toEqual([4, 9]);
+  });
+});
+
 describe('api.spec-drift', () => {
   it('does not count the files a site serves by a fixed name as undocumented API routes', async () => {
     const endpoint = (method: string, path: string, line: number) => ({

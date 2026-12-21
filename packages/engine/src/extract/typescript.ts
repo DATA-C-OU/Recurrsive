@@ -38,7 +38,7 @@ import { containsAwait, countedBy, endsOnLastTry, iterationsIndependent, saysItR
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
-import { checksInput, handsBodyToACheck, readsRequestBody, registersRoute, routerFramework } from './ts-routes.js';
+import { checksInput, handsBodyToACheck, readsRequestBody, registersRoute, routerFramework, routerOf } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
@@ -996,6 +996,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       method: last.toUpperCase(),
       path: route,
       framework,
+      ...routerOf(callee.expression),
       loc: loc(call),
       ...hiddenBy(options.get('schema')),
       hasValidation: routeValidates(options, middlewareNames, handlerNode, framework),
@@ -1017,7 +1018,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     for (const method of methods) {
       const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
-        method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
+        method: method.toUpperCase(), path: url, framework: fw, ...routerOf(callee.expression), loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), fw),
       };
       calls.handler(endpoint, p.get('handler'));

@@ -512,6 +512,9 @@ they remain in the git history.
 - NestJS routes are read by what the decorators are, so a controller that also
   imports express's `Response` is no longer skipped (Immich: 202 routes read
   before, 332 now), and paths given as a list, an object or a constant are read.
+- "Same route registered twice" compares routes of the same router, so two
+  routers in one file that each answer `/` are no longer reported. FastAPI and
+  Flask routers are read whatever they are called, with their own prefix.
 - OpenAPI documents over 1 MB are read, and so are those that state their
   version after their components.
 - A new server no longer closes as interrupted the work of the server it

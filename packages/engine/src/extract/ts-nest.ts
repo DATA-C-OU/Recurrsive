@@ -58,6 +58,7 @@ export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) =
     if (!ts.isClassDeclaration(st)) continue;
     const ctrl = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');
     if (!ctrl) continue;
+    const router = `${st.name?.text ?? 'Controller'}@${loc(st).line}`;
     const prefixes = nestPaths(ctrl.arg) ?? [''];
     for (const m of st.members) {
       if (!ts.isMethodDeclaration(m)) continue;
@@ -73,7 +74,7 @@ export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) =
         for (const prefix of prefixes) {
           for (const own of nestPaths(info.arg) ?? []) {
             const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-            out.endpoints.push({ id: stableId('endpoint', path, method, route), method, path: route, framework: 'nestjs', loc: loc(m), handler, ...hidden, hasValidation, readsBody });
+            out.endpoints.push({ id: stableId('endpoint', path, method, route), method, path: route, framework: 'nestjs', router, loc: loc(m), handler, ...hidden, hasValidation, readsBody });
           }
         }
       }

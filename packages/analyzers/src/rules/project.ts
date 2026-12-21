@@ -577,17 +577,22 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once in the same file',
+    basis: 'Identical method + path registered more than once on the same application, router or controller in a file',
     rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
-      const seen = new Map<string, EndpointFact[]>();
+      // Two routers that each answer `/` are mounted apart: a route is registered twice only on the same one
+      const seen = new Map<string, Map<string, EndpointFact[]>>();
       for (const e of facts.endpoints.filter((x) => ix.isProduct(x.loc.file))) {
         const k = `${e.loc.file}|${e.method}|${e.path}`;
-        seen.set(k, [...(seen.get(k) ?? []), e]);
+        const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
+        on.set(e.router ?? '', [...(on.get(e.router ?? '') ?? []), e]);
       }
-      return [...seen.entries()].filter(([, l]) => l.length > 1).map(([k, l]) => ({ key: k, message: `${l[0]!.method} ${l[0]!.path} is registered ${l.length} times in ${l[0]!.loc.file}.`, locations: l.map((e) => e.loc) }));
+      return [...seen].flatMap(([key, on]) => {
+        const twice = [...on.values()].filter((l) => l.length > 1).flat();
+        return twice.length === 0 ? [] : [{ key, message: `${twice[0]!.method} ${twice[0]!.path} is registered ${twice.length} times in ${twice[0]!.loc.file}.`, locations: twice.map((e) => e.loc) }];
+      });
     },
   },
   {
