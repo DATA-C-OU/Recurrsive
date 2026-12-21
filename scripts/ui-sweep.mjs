@@ -138,7 +138,12 @@ try {
     const failed = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
     page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
-    page.on('requestfailed', (r) => failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${r.failure()?.errorText ?? ''}`));
+    // A request the browser called off itself (a link's prefetch still in flight when the sweep moves on) failed
+    // nothing; a refused connection, a name or certificate error is a failure
+    page.on('requestfailed', (r) => {
+      const why = r.failure()?.errorText ?? '';
+      if (why !== 'net::ERR_ABORTED') failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${why}`);
+    });
     if (PUBLIC) {
       for (const path of PUBLIC) pages.push(await visit(page, path, width, errors, failed));
       await context.close();
