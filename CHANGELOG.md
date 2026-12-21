@@ -503,6 +503,17 @@ they remain in the git history.
 
 ### Fixed
 
+- "API description out of sync with the code" asks for the work there is. Where
+  the framework builds the description from the routes (FastAPI, or a package
+  such as `@nestjs/swagger`), a copy that is out of date is one file to
+  generate again, not a page per route; routes the code hides from the
+  description are not missing from it; and a document that describes another
+  API is not compared. On litellm it asked for 1127 routes to be documented.
+- NestJS routes are read by what the decorators are, so a controller that also
+  imports express's `Response` is no longer skipped (Immich: 202 routes read
+  before, 332 now), and paths given as a list, an object or a constant are read.
+- OpenAPI documents over 1 MB are read, and so are those that state their
+  version after their components.
 - A new server no longer closes as interrupted the work of the server it
   replaces while that one still runs. A rollout starts the new server first
   (EasyPanel restarts and deploys start-first): in production a restart's new

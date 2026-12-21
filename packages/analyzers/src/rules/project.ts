@@ -332,6 +332,51 @@ export const dependencyRules: Rule[] = [
  */
 const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$/i;
 
+/** A path that is only the root: a router's or a controller's own, mounted elsewhere, so it does not say which route it is. */
+const UNPLACED = /^\/$/;
+
+/**
+ * What builds an API's OpenAPI description from its routes, per route
+ * framework: FastAPI itself (it serves the description at /openapi.json
+ * unless told not to), the others through a package that is one of the
+ * project's dependencies. Where it does, a description checked into the
+ * repository is a copy of what the code generates: out of date, it is one
+ * file to generate again, not a page to write per route.
+ */
+const DESCRIPTION_BUILDERS: Readonly<Partial<Record<EndpointFact['framework'], readonly string[]>>> = {
+  fastapi: [],
+  nestjs: ['@nestjs/swagger'],
+  fastify: ['@fastify/swagger'],
+  hono: ['@hono/zod-openapi', 'hono-openapi'],
+  express: ['tsoa'],
+  koa: ['tsoa'],
+  django: ['drf-spectacular', 'drf-yasg'],
+  flask: ['flask-smorest', 'apiflask', 'flask-openapi3', 'spectree'],
+};
+
+const FRAMEWORK_NAMES: Readonly<Partial<Record<EndpointFact['framework'], string>>> = { fastapi: 'FastAPI' };
+
+/** A dependency's name as its registry compares it (PEP 503 for Python: `Flask_Smorest` is `flask-smorest`). */
+const registryName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
+
+/**
+ * What builds the description of these routes from them (`FastAPI`,
+ * `@nestjs/swagger`), when one thing does for every route; undefined when
+ * any route's description is written by hand.
+ */
+function descriptionBuilder(routes: EndpointFact[], packages: PackageFact[]): string | undefined {
+  const declared = new Set(packages.flatMap((p) => [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].map(registryName)));
+  const builders = new Set<string>();
+  for (const route of routes) {
+    const packagesThatBuild = DESCRIPTION_BUILDERS[route.framework];
+    if (!packagesThatBuild) return undefined;
+    const builder = packagesThatBuild.length === 0 ? FRAMEWORK_NAMES[route.framework] : packagesThatBuild.find((p) => declared.has(registryName(p)));
+    if (!builder) return undefined;
+    builders.add(builder);
+  }
+  return builders.size === 1 ? [...builders][0] : undefined;
+}
+
 export const docsRules: Rule[] = [
   {
     id: 'docs.missing-readme',
@@ -551,22 +596,43 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations)',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path is set elsewhere, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
-      if (facts.apiSpecs.length === 0) return [];
-      const ops = facts.apiSpecs.flatMap((s) => s.operations.map((o) => ({ ...o, norm: normalizePath(o.path), spec: s.path })));
       const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL' && !SITE_FILE.test(e.path));
       const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
-      const undocumented = code.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
-      const stale = ops.filter((o) => !code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path))));
+      const isRoute = (o: { method: string; norm: string }): boolean => code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path)));
+      // Each document is compared only when it describes this code: at least one of its operations is a route here
+      const specs = facts.apiSpecs
+        .map((s) => ({ path: s.path, ops: s.operations.map((o) => ({ ...o, norm: normalizePath(o.path) })) }))
+        .filter((s) => s.ops.some(isRoute));
+      if (specs.length === 0) return [];
+      const ops = specs.flatMap((s) => s.ops);
+      // A route the code keeps out of the description is not missing from it, nor is one whose path does not say where it is
+      const described = code.filter((e) => !e.hidden && !UNPLACED.test(normalizePath(e.path)));
+      const undocumented = described.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
+      // Such a route may answer a documented operation: only operations they are too few to answer are without a route
+      const noRouteSeen = ops.filter((o) => !isRoute(o));
+      const unplaced = (method: string): number => code.filter((e) => e.method === method && UNPLACED.test(normalizePath(e.path))).length;
+      const stale = noRouteSeen.filter((o) => noRouteSeen.filter((x) => x.method === o.method).length > unplaced(o.method));
       if (undocumented.length === 0 && stale.length === 0) return [];
+      const names = specs.map((s) => s.path).join(', ');
+      const builder = descriptionBuilder(code, facts.packages);
+      const copies = specs.length === 1 ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
+      const them = specs.length === 1 ? 'it' : 'them';
+      const counts = [
+        ...(undocumented.length > 0 ? [`${undocumented.length} of ${described.length} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
+        ...(stale.length > 0 ? [`${plural(stale.length, 'operation')} ${builder ? (them === 'it' ? 'it documents' : 'they document') : `documented in ${names}`} ${stale.length === 1 ? 'has' : 'have'} no route`] : []),
+      ].join(', and ');
       return [{
-        key: facts.apiSpecs.map((s) => s.path).join('|'),
-        message: `${undocumented.length} of ${code.length} routes in code are missing from ${facts.apiSpecs.map((s) => s.path).join(', ')}, and ${plural(stale.length, 'documented operation')} ${stale.length === 1 ? 'has' : 'have'} no route.`,
-        locations: [...undocumented.map((e) => e.loc), ...facts.apiSpecs.map((s) => fileLoc(s.path))],
+        key: specs.map((s) => s.path).join('|'),
+        message: builder
+          ? `${builder} builds this API's description from its routes, and ${copies} out of date: ${counts}. Generate it from the app again and check it in CI, or delete it if nothing reads it.`
+          : `${counts}.`,
+        // A copy the code generates is one file to generate again; a description written by hand is a page per route
+        locations: builder ? specs.map((s) => fileLoc(s.path)) : [...undocumented.map((e) => e.loc), ...specs.map((s) => fileLoc(s.path))],
         data: { undocumented: undocumented.slice(0, 50).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, 50).map((o) => `${o.method} ${o.path}`) },
       }];
     },

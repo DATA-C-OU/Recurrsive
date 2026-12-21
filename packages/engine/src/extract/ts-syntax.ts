@@ -162,7 +162,7 @@ export function moduleOf(binding: Binding): string | undefined {
 }
 
 /** The value a `const` binds a name to, where the name is written and that `const` is its binding. */
-function constantOf(name: ts.Identifier): ts.Expression | undefined {
+export function constantOf(name: ts.Identifier): ts.Expression | undefined {
   const binding = declarationOf(name);
   if (!binding || !ts.isVariableDeclaration(binding) || !ts.isVariableDeclarationList(binding.parent)) return undefined;
   return binding.parent.flags & ts.NodeFlags.Const ? binding.initializer : undefined;

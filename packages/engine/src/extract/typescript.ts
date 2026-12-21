@@ -42,7 +42,7 @@ import { checksInput, handsBodyToACheck, readsRequestBody, registersRoute, route
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
-import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
+import { bindingNames, constantOf, declarationOf, isWrittenText, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
 import { frameworkOfPackage, packageNameOf } from './frameworks.js';
 
 export interface TsFileFacts {
@@ -972,6 +972,10 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
     || checksInput(codeText(handler, sf)) || handsBodyToACheck(handler, framework);
 
+  /** A route whose schema says `hide: true`: @fastify/swagger leaves it out of the description it builds. */
+  const hiddenBy = (schema: ts.Node | undefined): { hidden?: true } => (
+    objectProps(schema).get('hide')?.kind === ts.SyntaxKind.TrueKeyword ? { hidden: true } : {});
+
   // Endpoints: app.get('/x', …), router.post('documents.list', …)
   const routeCall = ({ call, callee, last }: CallSite): void => {
     if (!ts.isPropertyAccessExpression(callee) || !last || !HTTP_METHODS.has(last.toLowerCase()) || call.arguments.length < 2) return;
@@ -992,6 +996,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       path: route,
       framework,
       loc: loc(call),
+      ...hiddenBy(options.get('schema')),
       hasValidation: routeValidates(options, middlewareNames, handlerNode, framework),
       readsBody: readsBody(handlerNode, framework),
     };
@@ -1011,7 +1016,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     for (const method of methods) {
       const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
-        method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), hasValidation: p.has('schema'),
+        method: method.toUpperCase(), path: url, framework: fw, loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), fw),
       };
       calls.handler(endpoint, p.get('handler'));
@@ -1418,8 +1423,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     }
   };
   fileRoutes();
-  // NestJS: @Controller('x') + @Get('y')
-  if (fw === 'nestjs') extractNest(sf, path, loc, out);
+  extractNest(sf, path, loc, out);
 
   calls.finish();
   out.secrets.push(...scanSecrets(path, content));
@@ -1439,24 +1443,72 @@ function hasDefaultValue(node: ts.Node): boolean {
   return false;
 }
 
+const NEST_ROUTE = /^(Get|Post|Put|Patch|Delete|Head|Options|All)$/;
+
+/** A decorator of a Nest package as its import names it (an alias read through), or undefined: another package's `@Get` is not a route. */
+function nestDecorator(d: ts.Decorator, from: '@nestjs/common' | '@nestjs/swagger' = '@nestjs/common'): { name: string; arg?: ts.Expression } | undefined {
+  if (!ts.isCallExpression(d.expression) || !ts.isIdentifier(d.expression.expression)) return undefined;
+  const binding = declarationOf(d.expression.expression);
+  if (!binding || !ts.isImportSpecifier(binding) || moduleOf(binding) !== from) return undefined;
+  return { name: (binding.propertyName ?? binding.name).text, arg: d.expression.arguments[0] };
+}
+
+/** Whether a class or a method says it is not in the description @nestjs/swagger builds (`@ApiExcludeController()`, `@ApiExcludeEndpoint()`; given `false`, it is). */
+const saysExcluded = (node: ts.HasDecorators): boolean => (ts.getDecorators(node) ?? []).some((d) => {
+  const said = nestDecorator(d, '@nestjs/swagger');
+  return said !== undefined && /^ApiExclude(Controller|Endpoint)$/.test(said.name) && said.arg?.kind !== ts.SyntaxKind.FalseKeyword;
+});
+
+/** The paths a Nest decorator is given: none is the empty path, a list is each of them, an object says it as `path`. Undefined when they cannot be read here. */
+function nestPaths(arg: ts.Expression | undefined): string[] | undefined {
+  if (!arg) return [''];
+  const node = unwrap(arg);
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isIdentifier(node)) {
+    const value = constantOf(node);
+    return value && nestPaths(value);
+  }
+  if (ts.isArrayLiteralExpression(node)) {
+    const each = node.elements.map(nestPaths);
+    return each.every((p) => p !== undefined) ? each.flat() : undefined;
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    const given = node.properties.find((p) => p.name && propName(p.name) === 'path');
+    if (!given) return [''];
+    return ts.isPropertyAssignment(given) ? nestPaths(given.initializer) : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * NestJS: `@Controller('x')` on a class and `@Get('y')` on its methods, by
+ * what the decorators are, not by what else the file imports (a controller
+ * often takes express's `Response`). A controller's path that cannot be read
+ * here (a value of another file) is left out of its routes' paths, as a
+ * router's mount path is; a method's own makes the route unreadable.
+ */
 function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: TsFileFacts): void {
-  const decoratorArg = (d: ts.Decorator): { name: string; arg?: string } | undefined => {
-    if (!ts.isCallExpression(d.expression) || !ts.isIdentifier(d.expression.expression)) return undefined;
-    return { name: d.expression.expression.text, arg: stringValue(d.expression.arguments[0]) ?? '' };
-  };
   for (const st of sf.statements) {
     if (!ts.isClassDeclaration(st)) continue;
-    const ctrl = ts.getDecorators(st)?.map(decoratorArg).find((d) => d?.name === 'Controller');
+    const ctrl = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');
     if (!ctrl) continue;
+    const prefixes = nestPaths(ctrl.arg) ?? [''];
     for (const m of st.members) {
       if (!ts.isMethodDeclaration(m)) continue;
       for (const d of ts.getDecorators(m) ?? []) {
-        const info = decoratorArg(d);
-        if (info && /^(Get|Post|Put|Patch|Delete|Head|Options|All)$/.test(info.name)) {
-          const route = `/${[ctrl.arg, info.arg].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-          const hasValidation = m.parameters.some((p) => (ts.getDecorators(p) ?? []).some((pd) => /Body|Query|Param/.test(pd.getText(sf)) && /Pipe|Dto/.test(p.getText(sf))));
-          const bodyParam = m.parameters.some((p) => (ts.getDecorators(p) ?? []).some((pd) => /^@Body\b/.test(pd.getText(sf))));
-          out.endpoints.push({ id: stableId('endpoint', path, info.name.toUpperCase(), route), method: info.name.toUpperCase(), path: route, framework: 'nestjs', loc: loc(m), handler: `${path}#${st.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`, hasValidation, readsBody: bodyParam ? 'present' : 'absent' });
+        const info = nestDecorator(d);
+        if (!info || !NEST_ROUTE.test(info.name)) continue;
+        const method = info.name.toUpperCase();
+        const params = m.parameters.map((p) => ({ text: p.getText(sf), decorators: (ts.getDecorators(p) ?? []).map((pd) => pd.getText(sf)) }));
+        const hasValidation = params.some((p) => p.decorators.some((pd) => /Body|Query|Param/.test(pd)) && /Pipe|Dto/.test(p.text));
+        const readsBody = params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' : 'absent';
+        const handler = `${path}#${st.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`;
+        const hidden = saysExcluded(st) || saysExcluded(m) ? { hidden: true as const } : {};
+        for (const prefix of prefixes) {
+          for (const own of nestPaths(info.arg) ?? []) {
+            const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
+            out.endpoints.push({ id: stableId('endpoint', path, method, route), method, path: route, framework: 'nestjs', loc: loc(m), handler, ...hidden, hasValidation, readsBody });
+          }
         }
       }
     }

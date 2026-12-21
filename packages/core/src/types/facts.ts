@@ -172,6 +172,11 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /**
+   * The code keeps the route out of the API's description
+   * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
+   */
+  hidden?: true;
   /** A request-schema or validator was attached to the route definition. */
   hasValidation: boolean;
   /** The handler consumes a request body (unknown when the handler is defined elsewhere). */
