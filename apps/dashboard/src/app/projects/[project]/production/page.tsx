@@ -11,7 +11,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
-import { Page, Section, Stat, buttonClass, inputClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section, Stat, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";

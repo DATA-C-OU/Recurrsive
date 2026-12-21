@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { FileQuestion, ArrowLeft } from 'lucide-react';
-import { buttonClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
 
 export default function NotFound() {
   return (

@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ChevronRight, Layers } from "lucide-react";
-import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section, inputClass } from "@/components/page";
 import { DataView, EmptyState, ErrorState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { createBatchRun, getBatchHistory } from "@/lib/api";
