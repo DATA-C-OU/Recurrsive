@@ -582,7 +582,12 @@ they remain in the git history.
   throws, or the file holds it longer than a file of its size is given
   (three seconds, and ten more for each megabyte), the file is listed among
   what was not read, with why, and the rest of the repository is read; the
-  parsers are put back as they were after a file they did not finish. Code
+  parsers are put back as they were after a file they did not finish. That
+  time is the reader's own: on a machine busy with other work the clock ran
+  out on a file that reads in half a second, and an analysis lost its
+  routes. When the clock runs out, a reader that had less than half the
+  time from the processor reads the file once more, with the watch
+  stretched by how slow the machine was (eight times at most). Code
   nested deeper than 500 levels and a configuration nested deeper than 100
   are refused, the same way on every run and every thread (none of 10,663
   files of 26 real projects is). A project is read to have at most 50,000
