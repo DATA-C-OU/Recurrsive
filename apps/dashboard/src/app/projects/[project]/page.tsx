@@ -161,7 +161,7 @@ const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = 
   { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-state-danger' },
   { kind: 'validated', label: 'Fix verified', tone: 'text-state-success' },
   { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-state-info' },
-  { kind: 'resolved_untracked', label: 'Gone without a decision recorded: not counted as a fix', tone: 'text-text-secondary' },
+  { kind: 'resolved_untracked', label: 'Gone with no change to its code and no decision recorded: not counted as a fix', tone: 'text-text-secondary' },
   { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
 ];
 

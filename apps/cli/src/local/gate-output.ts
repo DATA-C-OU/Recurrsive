@@ -28,7 +28,9 @@ export function gateFailureLines(verdict: GateVerdict): string[] {
   for (const hit of verdict.failing.slice(0, HITS_SHOWN)) lines.push(`  ${gateHitLine(hit)}`);
   if (verdict.failing.length > HITS_SHOWN) lines.push(`  and ${verdict.failing.length - HITS_SHOWN} more: recurrsive gate`);
   if (verdict.failing.length > 0) {
-    lines.push('A verified fix or a recorded decision clears it: recurrsive opportunities --reject <id> --reason "<why>".');
+    // What clears it everywhere is what the repository holds: a fix, or a suppression written with its reason. A decision made here stays on this machine.
+    lines.push('A fix clears it: fix it and analyze again. To dismiss it for everyone, CI included, suppress it in the repository with the reason (a `recurrsive-ignore <rule> -- <why>` comment, or a line of .recurrsiveignore).');
+    lines.push('`recurrsive opportunities --reject <id> --reason "<why>"` records the decision in this checkout only: a fresh checkout does not have it.');
   }
   return lines;
 }

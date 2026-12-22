@@ -21,7 +21,7 @@ const LOOP = [
   { icon: ClipboardList, title: 'Decide', text: 'Accept, reject (with a reason) or archive. Decisions persist and carry over to the next analysis.' },
   { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens, in the repository’s GitHub issues when its project is tracked there (accepted opens the issue; a security finding is never opened on a public repository). Before it lands, recurrsive change says what the change introduces, fixes and suppresses; webhooks and Slack announce what matters.' },
   { icon: RefreshCw, title: 'Re-analyze', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
-  { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops firing after a tracked change, and its issue closed with that evidence; partial progress is recorded; a validated fix that comes back reopens as a regression, and its issue with it.' },
+  { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops reporting it after the code it was found in changed, or after it was accepted, and its issue closed with that evidence; partial progress is recorded; a validated fix that comes back reopens as a regression, and its issue with it.' },
 ];
 
 const SURFACES = [
@@ -94,8 +94,9 @@ export default function ProductPage() {
             ))}
           </div>
           <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginTop: 'var(--space-xl)', maxWidth: 760, marginInline: 'auto' }}>
-            An opportunity that stops firing without a tracked change is archived as “no longer detected”, never
-            counted as a fix, because the code may have changed elsewhere or the rules may have improved. Two
+            An opportunity that stops being reported with no change to the code it was found in, and that nobody
+            had accepted, is archived as “no longer detected”, never counted as a fix: something else made the rule
+            stop, and for a rule that counts commits in a window of the history, time alone does. Two
             analyses compare as before and after only where the rule is the same in both: when a rule changes
             what it detects, what it then finds is not a regression, and what it stops finding is not a fix.
           </p>

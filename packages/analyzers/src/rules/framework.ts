@@ -11,6 +11,7 @@
 import type {
   Analyzer,
   AnalysisContext,
+  Ecosystem,
   Evidence,
   EvidenceRequirementResult,
   FactLocation,
@@ -24,7 +25,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { ExportUse } from './export-use.js';
@@ -90,21 +91,110 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
     : `the ${plural(evidence.total, noun)}`;
 }
 
-export type EvidenceNeedId = 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+export type EvidenceNeedId = 'code' | 'code.importers' | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+
+/** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
+type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
+  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'calls' | 'accessibility';
+
+/**
+ * What a rule that reads the repository, not its code, is given: its files
+ * as they are listed, the manifests, lockfiles, CI, containers, migrations,
+ * documents and history, and what is written in any file as text. The facts
+ * extracted from parsed code are not in it, so such a rule cannot depend on
+ * the language the code is written in.
+ */
+export type RepositoryFacts = Omit<ProjectFacts, CodeFactKey>;
+
+/** What a rule declares of the evidence it reads. */
+interface RuleEvidence {
+  needs?: EvidenceNeedId[];
+  reads?: 'code' | 'repository';
+}
+
+/**
+ * The evidence a rule needs: what it declares, and for every rule that does
+ * not say it reads the repository alone, code that was read. A rule that
+ * reads code finds nothing in a project whose code is in a language
+ * Recurrsive does not parse, which is not a clean result.
+ */
+export function needsOf(rule: RuleEvidence): EvidenceNeedId[] {
+  return [...(rule.reads === 'repository' ? [] : ['code' as const]), ...(rule.needs ?? [])];
+}
+
+/** The project's source code, by whether the rules that read code could read it. */
+export interface CodeRead {
+  /** Product source files in a programming language (not tests, scripts, generated or vendored files). */
+  files: number;
+  /** Those whose code was read. */
+  read: number;
+  /** The lines of those that were read: the size findings in code are judged against. */
+  lines: number;
+  /** Those that were not, by language: one Recurrsive does not parse, or a file it could not (too large, a syntax error). */
+  unread: Record<string, number>;
+}
+
+export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
+  const code: CodeRead = { files: 0, read: 0, lines: 0, unread: {} };
+  for (const file of facts.files) {
+    if (file.role !== 'source' || !isProgrammingLanguage(file.language)) continue;
+    code.files++;
+    if (file.parsed) {
+      code.read++;
+      code.lines += file.lines;
+    } else {
+      code.unread[file.language] = (code.unread[file.language] ?? 0) + 1;
+    }
+  }
+  return code;
+}
+
+/**
+ * The languages whose code can import a package of each ecosystem, and with
+ * it a module of the project written in a language of that ecosystem. Where
+ * a file in one of them was not read, what no read file imports may be
+ * imported there: a rule cannot say of it that nothing does.
+ */
+export const IMPORTING_LANGUAGES: Record<Ecosystem, ReadonlySet<string>> = {
+  npm: new Set(['typescript', 'javascript', 'vue', 'svelte', 'astro']),
+  pypi: new Set(['python']),
+  go: new Set(['go']),
+};
+
+/** The languages that can import what parsed code exports: those of the ecosystems whose code is read. */
+const IMPORTERS_OF_PARSED: ReadonlySet<string> = new Set([...IMPORTING_LANGUAGES.npm, ...IMPORTING_LANGUAGES.pypi]);
+
+/** The project's own files (not copied in, not written by a tool) in these languages whose code was not read. */
+export function unreadFiles(facts: Pick<ProjectFacts, 'files'>, languages: ReadonlySet<string>, dir?: string): FileFact[] {
+  return facts.files.filter((f) => !f.parsed && languages.has(f.language) && f.role !== 'vendored' && f.role !== 'generated'
+    && (dir === undefined || dir === '' || f.path.startsWith(`${dir}/`)));
+}
+
+/** "Go 37, Java 1" of a list of files. */
+export function byLanguage(files: readonly FileFact[]): string {
+  const counts: Record<string, number> = {};
+  for (const f of files) counts[f.language] = (counts[f.language] ?? 0) + 1;
+  return unreadByLanguage(counts);
+}
+
+/** "Go 37, Java 1": the files that were not read, by language, most first. */
+export function unreadByLanguage(unread: Readonly<Record<string, number>>): string {
+  return Object.entries(unread).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([language, n]) => `${languageName(language)} ${n}`).join(', ');
+}
 
 /** Evidence gathered only when an analysis asks for it (it leaves the machine, or costs). A rule that needs it is no part of an analysis that did not ask. */
 const OPT_IN_EVIDENCE: ReadonlySet<EvidenceNeedId> = new Set(['vulnerabilities.lookup']);
 
 /** Whether a rule runs only in an analysis that asked for the evidence it reads. */
-export const isOptIn = (rule: { needs?: EvidenceNeedId[] }): boolean => (rule.needs ?? []).some((need) => OPT_IN_EVIDENCE.has(need));
+export const isOptIn = (rule: RuleEvidence): boolean => needsOf(rule).some((need) => OPT_IN_EVIDENCE.has(need));
 
 /**
  * Whether a rule is part of an analysis of these facts: false only for a rule
  * that reads evidence the analysis did not ask for. Such a rule is not counted
  * among the rules of that analysis, and its silence is not a gap in it.
  */
-export function isAskedFor(rule: { needs?: EvidenceNeedId[] }, facts: ProjectFacts): boolean {
-  return (rule.needs ?? []).every((need) => evidenceFor(need, facts).state !== 'not_applicable');
+export function isAskedFor(rule: RuleEvidence, facts: ProjectFacts): boolean {
+  return needsOf(rule).every((need) => evidenceFor(need, facts).state !== 'not_applicable');
 }
 
 /** Files a rule ran over but could not judge, and why: its silence there was not a check. */
@@ -113,9 +203,9 @@ export interface NotAssessed {
   reason: string;
 }
 
-export interface Rule {
+interface RuleDefinition {
   id: string;
-  /** Evidence that must be available before this rule can make a meaningful assessment. */
+  /** Evidence that must be available before this rule can make a meaningful assessment, beyond what `reads` says. */
   needs?: EvidenceNeedId[];
   /**
    * The files this analysis gave the rule no way to judge (a module in a package where nothing is known to
@@ -145,8 +235,18 @@ export interface Rule {
   effort: { baseHours: number; perOccurrenceHours: number };
   /** Data that would allow the impact to be quantified. */
   quantifiableWith?: string[];
-  check(facts: ProjectFacts, index: FactIndex): RuleHit[];
 }
+
+/**
+ * A rule reads code unless it says it reads the repository: then it is given
+ * no fact extracted from code (the compiler refuses one that asks), and it
+ * runs whatever language the project is written in. Every other rule needs
+ * code that was read, and says it did not run where none was.
+ */
+export type Rule = RuleDefinition & (
+  | { reads?: 'code'; check(facts: ProjectFacts, index: FactIndex): RuleHit[] }
+  | { reads: 'repository'; check: (facts: RepositoryFacts, index: FactIndex) => RuleHit[] }
+);
 
 /** Precomputed lookups shared by all rules. */
 export class FactIndex {
@@ -165,6 +265,11 @@ export class FactIndex {
   /** Product code: not tests, fixtures, scripts, generated or vendored files. */
   isProduct(file: string): boolean {
     return this.role(file) === 'source';
+  }
+
+  /** Whether the file's code was read: what is known of it beyond its size and history (its imports, what reaches it). */
+  isRead(file: string): boolean {
+    return this.files.get(file)?.parsed === true;
   }
 
   packageOf(file: string): PackageFact | undefined {
@@ -419,8 +524,8 @@ const HISTORY_SHORT = 'the git history read is shorter than its window (a shallo
  * evidence is whole. A rule that needs the complete window does not run on
  * such a history at all (`git.history.complete-window`).
  */
-export function partialEvidence(rule: { needs?: EvidenceNeedId[] }, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
-  return (rule.needs ?? []).includes('git.history') && facts.history?.window.truncated ? { needId: 'git.history', reason: HISTORY_SHORT } : undefined;
+export function partialEvidence(rule: RuleEvidence, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
+  return needsOf(rule).includes('git.history') && facts.history?.window.truncated ? { needId: 'git.history', reason: HISTORY_SHORT } : undefined;
 }
 
 /**
@@ -429,12 +534,29 @@ export function partialEvidence(rule: { needs?: EvidenceNeedId[] }, facts: Proje
  * rule that lacks the same thing.
  */
 function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequirementResult {
+  if (need === 'code') {
+    if (facts.files.some((file) => file.parsed)) return { id: need, state: 'available' };
+    const code = codeRead(facts);
+    return {
+      id: need, state: 'unavailable',
+      reason: code.files > 0
+        ? `none of the ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`
+        : `no code in a language Recurrsive reads was found (it reads ${parsedLanguageNames()})`,
+    };
+  }
   if (need === 'vulnerabilities.lookup') {
     // Asked for, never assumed: it sends what a project installs to a third party. Not asked for, the rule is no part of the analysis.
     if (!facts.vulnerabilities) return { id: need, state: 'not_applicable', reason: 'the lookup of known vulnerabilities was not asked for' };
     return facts.vulnerabilities.failed
       ? { id: need, state: 'failed', reason: `the lookup of known vulnerabilities did not complete (${facts.vulnerabilities.failed})` }
       : { id: need, state: 'available' };
+  }
+  if (need === 'code.importers') {
+    // A rule that says nothing imports or uses something has read every file that could
+    const unread = unreadFiles(facts, IMPORTERS_OF_PARSED);
+    return unread.length === 0
+      ? { id: need, state: 'available' }
+      : { id: need, state: 'unavailable', reason: `${plural(unread.length, 'file')} that can import the project's modules ${unread.length === 1 ? 'was' : 'were'} not read (${byLanguage(unread)})` };
   }
   if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
   if (need === 'git.history.complete-window' && facts.history.window.truncated) {
@@ -473,7 +595,7 @@ export class RuleAnalyzer implements Analyzer {
         ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'disabled', evidence: [] });
         continue;
       }
-      const evidence = (rule.needs ?? []).map((need) => evidenceFor(need, ctx.facts!));
+      const evidence = needsOf(rule).map((need) => evidenceFor(need, ctx.facts!));
       if (evidence.some((item) => item.state !== 'available')) {
         ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'skipped', evidence });
         continue;

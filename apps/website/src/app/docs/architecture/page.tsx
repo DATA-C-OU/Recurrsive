@@ -14,7 +14,7 @@ export default function ArchitecturePage() {
       intro={<p>The CLI, the server and the MCP server all run the same function on the same input, so a finding means the same thing everywhere and re-running gives identical results.</p>}
     >
       <Code>{`inventory ─► extract ─► graph ─► rules ─► opportunities ─► outcomes
-(git files)  (facts)   (SQLite)  (41)     (ranked)          (verified on re-analysis)`}</Code>
+(git files)  (facts)   (SQLite)  (52)     (ranked)          (checked on re-analysis)`}</Code>
 
       <Section title="Inventory">
         <p>
@@ -62,9 +62,11 @@ export default function ArchitecturePage() {
 
       <Section title="Outcomes">
         <p>
-          Decisions persist and carry over between runs. When a tracked change makes a rule stop firing, the opportunity is validated with
-          its before and after counts; partial progress is recorded; a validated fix that returns reopens as a regression. Something that
-          stops firing without a tracked change is archived as &ldquo;no longer detected&rdquo; and not counted as a fix.
+          Decisions persist and carry over between runs. An opportunity is validated, with its before and after counts, when its rule
+          stops reporting it after it was accepted, or after the code of every file it was found in changed (each opportunity keeps the
+          hash of those files): fixing what an analysis showed and analyzing again is enough. Partial progress is recorded; a validated
+          fix that returns reopens as a regression. Something that stops being reported with neither is archived as &ldquo;no longer
+          detected&rdquo; and not counted as a fix, as is anything a rule that reads the git history stops reporting with time.
           An outcome compares two analyses made by the same rule: each opportunity keeps what its rule said it detects, and
           where that changed between the runs, what the rule finds is reopened without being called a regression, and
           what it no longer finds is not counted as a fix.

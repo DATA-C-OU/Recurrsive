@@ -495,6 +495,14 @@ export const OpportunitySchema = z.object({
    * the same in both: a rule that changed in between checked something else.
    */
   rule_basis: z.string().optional(),
+  /**
+   * The files this was found in, each with the hash of its content when the
+   * opportunity was last built. The next analysis tells from it whether the
+   * code at its place changed: one the rule no longer reports is a fix when
+   * it did, and only "no longer detected" when it did not. Absent on one
+   * built before this was recorded.
+   */
+  found_in: z.record(z.string(), z.string()).optional(),
   /** Human- or agent-authored reason for acceptance/rejection. */
   decision_reason: z.string().optional(),
   /**
@@ -520,10 +528,11 @@ export const OpportunitySchema = z.object({
   /** ISO-8601 timestamp of when validation completed. */
   validated_at: z.iso.datetime().optional(),
   /**
-   * How a closed opportunity was closed by re-analysis: `verified` (a tracked
-   * change made the rule stop firing) or `no_longer_detected` (it stopped
-   * firing without a tracked change, or its rule changed between the two
-   * analyses: fixed elsewhere, or the rules changed)
+   * How a closed opportunity was closed by re-analysis: `verified` (its rule
+   * stopped reporting it after it was accepted, or after the code it was
+   * found in changed) or `no_longer_detected` (it stopped being reported
+   * with no change to the code it was found in and without having been
+   * accepted, or its rule changed between the two analyses)
    * or `suppressed` (every location is suppressed in the repository with a
    * `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person
    * closed it.

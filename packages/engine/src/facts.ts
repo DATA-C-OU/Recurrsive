@@ -222,6 +222,15 @@ function frameworksOf(all: TsFileFacts, packages: ProjectFacts['packages']): str
   return [...frameworks].sort();
 }
 
+/** A module's first statement, past its comments, when it is one of React's boundary directives. */
+const BOUNDARY_DIRECTIVE = /^\uFEFF?(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:(["'])use strict\1;?\s*)?(["'])use (client|server)\2/;
+
+/** The side of the server and client boundary a TypeScript or JavaScript module declares. */
+function boundaryOf(language: Language, content: string | undefined): { boundary?: 'client' | 'server' } {
+  const side = (language === 'typescript' || language === 'javascript') && content !== undefined ? BOUNDARY_DIRECTIVE.exec(content)?.[3] : undefined;
+  return side ? { boundary: side as 'client' | 'server' } : {};
+}
+
 /** Extract every fact for the project rooted at `root`. */
 export async function extractFacts(rootPath: string, options: ExtractOptions = {}): Promise<ProjectFacts> {
   const started = Date.now();
@@ -250,10 +259,16 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   inheritClientTimeouts(all);
 
   const named = namedByPath(entries, all.imports, manifestDirs);
-  const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash }) => {
+  // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error
+  const notParsed = new Set(parseErrors.map((e) => e.file));
+  const parsed = new Set(codeEntries.filter((e) => !notParsed.has(e.path)).map((e) => e.path));
+  const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash, content }) => {
     const packageDir = packageDirOf(path);
     const namedBy = named.get(path);
-    return { path, language, role, bytes, lines, hash, ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}) };
+    return {
+      path, language, role, bytes, lines, hash, ...(parsed.has(path) ? { parsed: true as const } : {}),
+      ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...boundaryOf(language, content),
+    };
   });
   const languages: ProjectFacts['languages'] = {};
   for (const f of files) if (f.role === 'source' || f.role === 'test') languages[f.language] = (languages[f.language] ?? 0) + 1;

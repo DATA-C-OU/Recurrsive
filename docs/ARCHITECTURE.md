@@ -58,6 +58,16 @@ role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
 is `generated`, whatever its name.
 
+A file's language comes from one table (`core/src/languages.ts`): the three
+whose code is parsed (TypeScript, JavaScript, Python) and about thirty that
+are recognized by an extension only one of them uses (Go, Java, C#, Rust,
+Vue and Svelte components and others). A file in a recognized language is
+the project's source like any other: it has a role, a size and a history,
+and what is written in it as text is read. Its code is not, and each file's
+facts say whether it was (`parsed`: its language is parsed, it is the
+project's own, it is within the size a file is parsed at and it parsed
+without an error).
+
 ### Extraction (`engine/src/extract/`)
 
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
@@ -259,7 +269,21 @@ SQLite is the only graph store. The server keeps it at
 
 A rule (`rules/framework.ts`) declares an ID, severity, **precision and its
 basis**, rationale, fix, effort model and, optionally, the runtime data that
-would quantify its impact. `check(facts, index)` returns hits, usually one per
+would quantify its impact. It also says what it reads. A rule that reads the
+repository (`reads: 'repository'`: credentials, manifests, lockfiles, CI,
+containers, migrations, documents, file size, fix commits) runs whatever
+language the project is written in, and is given no fact extracted from code:
+the type of its `check` leaves them out, so the compiler refuses one that
+asks. Every other rule needs code that was read (the evidence need `code`):
+in a project none of whose code is in a parsed language it does not run, and
+coverage says so with the reason. A rule that concludes from absence across
+files ("nothing imports it") also needs every file that could hold the thing
+to have been read (`code.importers`, or per package or document through
+`notAssessed`): where a Vue component was not read, an export it may use is
+not called unused. Coverage carries how much of the source was read (`code`),
+an analysis is complete only when all of it was, the health index divides
+over the lines that were, and the gate cannot pass a project with source of
+which none was read. `check(facts, index)` returns hits, usually one per
 file. `RuleAnalyzer` turns hits into schema-valid findings with deterministic
 IDs and:
 
@@ -280,7 +304,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 51 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 52 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known
@@ -383,6 +407,16 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   changed rule (never "regressed"), one being worked on that no longer fires
   is not credited as a fix, and no progress is recorded. A change in how
   facts are extracted that a rule's words do not state is not seen this way.
+  An opportunity is validated when its rule stops reporting it after it was
+  accepted, and also when nobody had accepted it and the code changed: each
+  opportunity keeps the hash of every file it was found in (`found_in`; a
+  file a rule located where it was missing is kept as holding nothing), and
+  when all of them hold something else at the next analysis, or are gone,
+  the fix is credited and the opportunity says which files changed. With a
+  file of it as it was, it is only "no longer detected". The rules that
+  count commits in a window of the git history are never credited this way
+  (their findings leave when the window moves), nor is a file that was
+  relabeled as generated or vendored.
   `ruleFeedback` turns decisions into calibration counts.
 - `builder.ts` states an opportunity's problem as one statement per finding,
   a line each: the first five, then how many more (six findings are all

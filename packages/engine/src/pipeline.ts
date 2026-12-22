@@ -25,7 +25,7 @@ import type {
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
@@ -36,6 +36,7 @@ import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities'
 import { extractFacts } from './facts.js';
 import type { ExtractOptions } from './facts.js';
 import { factsToGraph } from './graph.js';
+import { engineVersion } from './code-version.js';
 
 export type PipelineStage = 'extract' | 'graph' | 'analyze' | 'opportunities';
 
@@ -96,6 +97,8 @@ export interface AnalysisRun {
    * compares with this one, rule by rule, only where this has not changed.
    */
   ruleBasis: Record<string, string>;
+  /** The code that made these findings ({@link engineVersion}): whoever keeps the run can tell later whether the same code would make them. */
+  engineVersion: string;
   /** What this analysis checked: every number computed from its findings is read with it. */
   coverage: AnalysisCoverage;
   /** The gate rules in force for the project: its own, read from its repository, or the defaults. */
@@ -250,9 +253,11 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   findings.splice(0, findings.length, ...suppressed.findings);
 
   stage('opportunities', plural(findings.length, 'finding'));
+  // Each opportunity keeps what the files it was found in held: the next analysis tells from it whether the code there changed
+  const hashOf = new Map(facts.files.map((f) => [f.path, f.hash]));
   const opportunities = rankOpportunities(buildOpportunities(findings, {
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
-  }));
+  })).map((o) => ({ ...o, found_in: foundIn(o.locations, hashOf) }));
 
   const completed = new Set(run);
   // Keep executions only for analyzers that completed: a partial analyzer failure
@@ -280,6 +285,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   });
   // Ran, and could not judge some files: a finding that leaves them was not fixed
   const ix = new FactIndex(facts);
+  const code = codeRead(facts);
   const notAssessed = rulesChecked.flatMap((rule) => {
     const unjudged = rule.notAssessed?.(facts, ix);
     return unjudged && unjudged.files.length > 0 ? [{ ruleId: rule.id, files: unjudged.files, reason: unjudged.reason }] : [];
@@ -289,12 +295,14 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
+    engineVersion: engineVersion(),
     coverage: coverageOf({
       analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
-      // The size the health index's points are divided over: the product code the rules judge
-      productLines: facts.files.reduce((n, f) => (ix.isProduct(f.path) ? n + f.lines : n), 0),
+      // How much of the project's source the rules that read code read, and its size: what the health index's points are divided over
+      code,
+      productLines: code.lines,
     }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
@@ -304,14 +312,36 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
 }
 
 /**
+ * The files of an opportunity's locations, each with the hash of its content now. A file that is not there (the
+ * README a rule says is missing is located where it would be) is recorded as holding nothing: writing it is a change.
+ */
+function foundIn(locations: ReadonlyArray<{ file?: string | undefined }>, hashOf: ReadonlyMap<string, string>): Record<string, string> {
+  const files = [...new Set(locations.flatMap((l) => (l.file !== undefined ? [l.file] : [])))].sort();
+  return Object.fromEntries(files.map((file) => [file, hashOf.get(file) ?? '']));
+}
+
+/** The rules that count commits in a window of the git history: what they reported leaves when the window moves, with no change to the code. */
+const LEAVE_WITH_TIME: ReadonlySet<string> = new Set(allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id));
+
+/**
  * What a run checked, as the comparison with the analysis before reads it, and
  * the locations it had suppressed by rule (kept for the next comparison): one
  * scope for every surface that keeps outcomes (the CLI, the server).
  */
-export function reconcileScopeOf(run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'>, suppressedBefore?: Readonly<Record<string, number>>): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
+export function reconcileScopeOf(
+  run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'> & { facts?: Pick<ProjectFacts, 'files'>; engineVersion?: string },
+  suppressedBefore?: Readonly<Record<string, number>>,
+  /** The engine that made the analysis before (its `engineVersion`); left out or null when that was not recorded. */
+  madeBefore?: string | null,
+): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
   const suppressedByRule = suppressedCounts(run.suppressions.applied);
   return {
     scope: {
+      // What each file holds now: with what an opportunity records of the files it was found in, whether its code changed
+      ...(run.facts ? { files: new Map(run.facts.files.map((f) => [f.path, { hash: f.hash, ours: f.role !== 'generated' && f.role !== 'vendored' }])) } : {}),
+      leaveWithTime: LEAVE_WITH_TIME,
+      // The two analyses compare as a before and an after of the code only when one engine made both
+      sameEngine: madeBefore != null && madeBefore === run.engineVersion,
       rulesRun: new Set(run.rulesRun),
       partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
       notAssessed: new Map((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, new Set(n.files)])),

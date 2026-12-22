@@ -23,6 +23,8 @@ import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealth
 import type { AnalysisCoverage, HealthIndex } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
+  OTHER_ENGINE_NOTE,
+  madeByAnotherEngine,
   outputDirOf,
   readAnalysisSummary,
   type AnalysisSummaryFile,
@@ -32,6 +34,7 @@ import {
   SEVERITY_ORDER,
 } from '../local/analysis-output.js';
 import {
+  warning,
   header,
   info,
   error,
@@ -195,6 +198,7 @@ export function registerHealthCommand(program: Command): void {
       }
 
       const view = healthView(summary, findings, manager.list());
+      if (!opts.json && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
       if (opts.json) {
         console.log(JSON.stringify(healthJson(view), null, 2));
         return;

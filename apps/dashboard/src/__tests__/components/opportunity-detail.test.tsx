@@ -346,7 +346,7 @@ describe('OpportunityDetail', () => {
       />,
     );
     const outcome = screen.getByTestId('outcome');
-    expect(outcome).toHaveTextContent('Verified by re-analysis after a tracked change');
+    expect(outcome).toHaveTextContent('Verified by re-analysis: the rule no longer reports it');
     expect(outcome).toHaveTextContent('4 → 0 occurrence(s)');
   });
 

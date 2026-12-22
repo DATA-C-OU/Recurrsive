@@ -17,6 +17,11 @@
  * it ran, what it found stands, and what it did not find was **not checked**
  * (`evidencePartial`). Its opportunities are never closed by its silence.
  *
+ * And the rules that read code read only code that was read: a source file
+ * in a language Recurrsive does not parse (or one it could not parse) was
+ * not looked at by them, so the analysis says how much of the project's
+ * source was read (`code`), and is not complete while some was not.
+ *
  * A fifth case is not one of them: a rule that reads evidence gathered only
  * when an analysis asks for it (the lookup of known vulnerabilities, which
  * sends what a project installs to a third party) is **no part** of an
@@ -24,8 +29,8 @@
  * so "all rules ran" stays true of it.
  */
 
-import { ANALYZER_DEFINITIONS, isOptIn, standingRules } from '@recurrsive/analyzers';
-import { plural, type EvidenceState, type MaturityDimension } from '@recurrsive/core';
+import { ANALYZER_DEFINITIONS, isOptIn, standingRules, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
+import { parsedLanguageNames, plural, type EvidenceState, type MaturityDimension } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
 
 export interface EvidenceCoverageSkip {
@@ -72,11 +77,18 @@ export interface AnalysisCoverage {
   asked?: string[];
   /** For each health dimension: its rules that ran, of its rules. */
   dimensions: Record<MaturityDimension, { run: number; total: number }>;
-  /** Every rule ran. */
+  /** Every rule ran, and the rules that read code read all of the project's source. */
   complete: boolean;
   /**
-   * Lines of product source code (not tests, fixtures, scripts, generated or
-   * vendored files): the size the health index divides its points over.
+   * The project's source files (product code in a programming language), how
+   * many of them the rules that read code read, and those they did not by
+   * language. Absent in coverage recorded before it was.
+   */
+  code?: { files: number; read: number; unread: Record<string, number> };
+  /**
+   * Lines of product source code that was read (not tests, fixtures,
+   * scripts, generated or vendored files, nor files in a language that is
+   * not parsed): the size the health index divides its points over.
    * Absent in coverage recorded before it was, when the index uses the size
    * its scale is set for.
    */
@@ -106,6 +118,8 @@ interface RunRecord {
   notAssessed?: readonly RuleNotAssessed[];
   /** Lines of product source code the analysis read. */
   productLines?: number;
+  /** The project's source, by whether the rules that read code read it. */
+  code?: CodeRead;
 }
 
 type RuleDefinition = (typeof ANALYZER_DEFINITIONS)[number]['rules'][number];
@@ -157,7 +171,8 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
     ...(run.asked && run.asked.length > 0 ? { asked: [...run.asked] } : {}),
     ...(notAssessed.length > 0 ? { notAssessed } : {}),
     dimensions,
-    complete: rules.run === rules.total,
+    complete: rules.run === rules.total && (run.code === undefined || run.code.read === run.code.files),
+    ...(run.code ? { code: { files: run.code.files, read: run.code.read, unread: { ...run.code.unread } } } : {}),
     ...(run.productLines !== undefined ? { productLines: run.productLines } : {}),
   };
 }
@@ -179,7 +194,24 @@ export function storedCoverage(coverage: AnalysisCoverage | undefined | null): A
   return coverage ?? fullCoverage();
 }
 
-const list = (items: readonly string[]): string => items.join(', ');
+/** Rules named in a sentence: all of them when few, the first of them and how many more when many share one reason. */
+const RULES_NAMED = 4;
+export const namedRules = (items: readonly string[]): string => (items.length > RULES_NAMED + 1
+  ? `${items.slice(0, RULES_NAMED).join(', ')} and ${items.length - RULES_NAMED} more`
+  : items.join(', '));
+const list = namedRules;
+
+/**
+ * The source files the rules that read code did not read, in a sentence;
+ * nothing when all were read, or none was (then the rules did not run, and
+ * their reason says it).
+ */
+export function unreadCode(coverage: Pick<AnalysisCoverage, 'code'>): string | undefined {
+  const code = coverage.code;
+  if (!code || code.read === code.files || code.read === 0) return undefined;
+  const unread = code.files - code.read;
+  return `${unread} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`;
+}
 
 /** The rules that lacked evidence, by what was missing: each reason once, with the rules it stopped. */
 /** The pronoun for a list of rules. */
@@ -214,7 +246,9 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   const partial = partialGaps(coverage);
   const unjudged = (coverage.notAssessed ?? []).map((n) => `${n.ruleId} could not judge ${plural(n.files.length, 'file')}: ${n.reason}`);
   if (coverage.complete && partial.length === 0 && unjudged.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
-  const parts = [coverage.complete ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
+  const parts = [coverage.rules.run === coverage.rules.total ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
+  const unread = unreadCode(coverage);
+  if (unread) parts.push(unread);
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
   if (coverage.disabledRules.length > 0) parts.push(`turned off: ${list(coverage.disabledRules)}`);
@@ -267,6 +301,8 @@ export interface CoverageReport {
   asked: string[];
   /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
+  /** The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded. */
+  code: { files: number; read: number; unread: Record<string, number> } | null;
   /** Lines of product source code the analysis read (what the health index is divided over); null when not recorded. */
   product_lines: number | null;
   /** All of it, in words. */
@@ -279,7 +315,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: null, summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -293,6 +329,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     evidence_partial: (coverage.evidencePartial ?? []).map((p) => ({ rule_id: p.ruleId, need_id: p.needId, reason: p.reason })),
     asked: coverage.asked ?? [],
     not_assessed: (coverage.notAssessed ?? []).map((n) => ({ rule_id: n.ruleId, files: n.files, reason: n.reason })),
+    code: coverage.code ?? null,
     product_lines: coverage.productLines ?? null,
     summary: describeCoverage(coverage),
   };

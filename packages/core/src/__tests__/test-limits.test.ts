@@ -1,0 +1,34 @@
+/**
+ * One time limit for a test and for a hook, in every package. The tests do
+ * real work (analyses of repositories on disk, servers, clones, pages in a
+ * DOM) and run beside the whole build on a busy runner, where vitest's 5
+ * seconds is reached without anything being wrong. A package was found to
+ * need a longer limit by a red run three times; this holds all of them to
+ * one, so the next package is not found the same way.
+ */
+import { describe, it, expect } from 'vitest';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const ROOT = resolve(__dirname, '../../../..');
+const LIMIT = '30_000';
+
+const configs = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top))
+  .filter((dir) => existsSync(join(ROOT, top, dir, 'package.json')))
+  .flatMap((dir) => readdirSync(join(ROOT, top, dir)).filter((file) => /^vitest\.config\.[cm]?[jt]s$/.test(file)).map((file) => join(top, dir, file))));
+
+describe('how long a test may take', () => {
+  it('is said by every package that has tests', () => {
+    // every package with a test script has a configuration to say it in
+    const tested = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((dir) => join(top, dir)))
+      .filter((dir) => existsSync(join(ROOT, dir, 'package.json')) && /vitest/.test(String((JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.['test'] ?? '')));
+    expect(tested.length).toBeGreaterThan(5);
+    expect(tested.filter((dir) => !configs.some((config) => config.startsWith(`${dir}/`)))).toEqual([]);
+  });
+
+  it.each(configs)('%s: a test and a hook have the one limit', (config) => {
+    const text = readFileSync(join(ROOT, config), 'utf8');
+    expect(/\btestTimeout:\s*([\d_]+)/.exec(text)?.[1], 'testTimeout').toBe(LIMIT);
+    expect(/\bhookTimeout:\s*([\d_]+)/.exec(text)?.[1], 'hookTimeout').toBe(LIMIT);
+  });
+});

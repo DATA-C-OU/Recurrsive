@@ -325,7 +325,7 @@ const STATUS_NAME: Record<OpportunityStatus, string> = {
 };
 
 const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = {
-  verified: 'Verified by re-analysis after a tracked change',
+  verified: 'Verified by re-analysis: the rule no longer reports it',
   no_longer_detected: 'No longer detected (not counted as a fix)',
   suppressed: 'Suppressed in the repository (accepted on purpose, not counted as a fix)',
 };
