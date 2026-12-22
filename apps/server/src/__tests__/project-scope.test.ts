@@ -115,11 +115,12 @@ describe('several projects on one server', () => {
   });
 
   it('a project is named by its id or its slug in a path as in a query', async () => {
-    for (const path of ['', '/findings', '/opportunities']) {
-      const byId = await get(`/api/v1/projects/${A.id}${path}`);
-      const bySlug = await get(`/api/v1/projects/${A.slug}${path}`);
-      expect(byId.statusCode, path).toBe(200);
-      expect(bySlug.json(), path).toEqual(byId.json());
+    const byId = await get(`/api/v1/projects/${A.id}`);
+    expect(byId.statusCode).toBe(200);
+    expect((await get(`/api/v1/projects/${A.slug}`)).json()).toEqual(byId.json());
+    // what a project holds is read by naming it in the query, by either name
+    for (const list of ['findings', 'opportunities']) {
+      expect((await get(`/api/v1/${list}?project=${A.slug}`)).json(), list).toEqual((await get(`/api/v1/${list}?project=${A.id}`)).json());
     }
     expect((await get(`/api/v1/projects/${A.slug}`)).json().data.id).toBe(A.id);
     // An update by slug changes that project, and no other

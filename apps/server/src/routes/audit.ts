@@ -18,7 +18,6 @@ import {
   AUDIT_KINDS,
   AUDIT_STATUS_GROUPS,
   getAuditEvents,
-  getAuditStats,
 } from '../middleware/audit.js';
 import type {
   AuditAction,
@@ -47,9 +46,8 @@ interface AuditQuery {
  *
  * Routes:
  * - `GET /api/v1/audit` — List audit events with optional filters.
- * - `GET /api/v1/audit/stats` — Aggregated audit statistics.
  *
- * Both routes require `analyst` role or above.
+ * It requires the `analyst` role or above.
  *
  * @param app - Fastify instance.
  */
@@ -98,47 +96,6 @@ export async function registerAuditRoutes(app: FastifyInstance): Promise<void> {
       total,
       limit,
       offset,
-    });
-  });
-
-  /**
-   * GET /api/v1/audit/stats
-   *
-   * Return aggregated audit statistics including totals by action,
-   * user, status group, and recent errors.
-   */
-  app.get('/api/v1/audit/stats', {
-    preHandler: [authMiddleware, requireRole('analyst')],
-  }, async (_request, reply) => {
-    const stats = await getAuditStats();
-
-    return reply.status(200).send({
-      data: stats,
-    });
-  });
-
-  /**
-   * GET /api/v1/audit/summary
-   *
-   * Return summary statistics of audit events.
-   * Derived from the same data as /audit/stats but in a simplified shape.
-   */
-  app.get('/api/v1/audit/summary', {
-    preHandler: [authMiddleware, requireRole('analyst')],
-  }, async (_request, reply) => {
-    const stats = await getAuditStats();
-
-    // Count recent events (last 24 hours)
-    const { events: allEvents } = await getAuditEvents({ limit: 1000 });
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const recentCount = allEvents.filter(e => e.timestamp >= oneDayAgo).length;
-
-    return reply.status(200).send({
-      data: {
-        total_events: stats.total,
-        by_action: stats.byAction,
-        recent_count: recentCount,
-      },
     });
   });
 }
