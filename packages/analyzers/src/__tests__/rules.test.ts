@@ -501,6 +501,23 @@ describe('api.spec-drift', () => {
     expect((await driftOf({ endpoints: mixed as never, apiSpecs: [spec] as never }))!.locations).toHaveLength(4);
   });
 
+  it('compares the packages a document describes, not another service of the repository', async () => {
+    const spec = { path: 'open-api/specs.json', operations: [{ method: 'GET', path: '/server/ping' }, { method: 'GET', path: '/albums' }] };
+    const at = (r: ReturnType<typeof route>, file_: string) => ({ ...r, loc: { ...r.loc, file: file_ } });
+    const api = [at(route('nestjs', 'GET', '/server/ping', 10), 'server/app.ts'), at(route('nestjs', 'GET', '/albums', 20), 'server/app.ts')];
+    // `/ping` ends as an operation does, and the server has that operation's own route: this service is not the one described
+    const model = [at(route('fastapi', 'GET', '/ping', 10), 'ml/main.py'), at(route('fastapi', 'POST', '/predict', 20), 'ml/main.py')];
+    const repository = {
+      files: [file('server/app.ts', 'source', 'server'), file('ml/main.py', 'source', 'ml')],
+      packages: [{ ...manifest({ '@nestjs/swagger': '^12.0.0' }), manifest: 'server/package.json', dir: 'server' }, { ...manifest({}), manifest: 'ml/pyproject.toml', dir: 'ml', ecosystem: 'pypi' }] as never,
+    };
+    expect(await driftOf({ ...repository, endpoints: [...api, ...model] as never, apiSpecs: [spec] as never })).toBeUndefined();
+    // What is missing of the service described is found, with what builds that service's description
+    const added = at(route('nestjs', 'POST', '/albums', 30), 'server/app.ts');
+    const drift = (await driftOf({ ...repository, endpoints: [...api, added, ...model] as never, apiSpecs: [spec] as never }))!;
+    expect(drift.description).toMatch(/^@nestjs\/swagger builds this API's description from its routes, and the copy checked in at open-api\/specs\.json is out of date: 1 of 3 routes in code is missing from it\. /);
+  });
+
   it('claims neither a route the code hides from the description nor one whose path does not say where it is', async () => {
     const spec = { path: 'openapi.json', operations: [{ method: 'GET', path: '/items' }, { method: 'PATCH', path: '/assets' }] };
     const hidden = { ...route('fastapi', 'GET', '/ui/login', 20), hidden: true };

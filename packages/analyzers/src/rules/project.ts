@@ -335,6 +335,31 @@ const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?
 /** A path that is only the root: a router's or a controller's own, mounted elsewhere, so it does not say which route it is. */
 const UNPLACED = /^\/$/;
 
+/** Whether two normalized paths name one route: equal, or one is the other without the prefix it is mounted under. */
+const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
+
+const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageOf(route.loc.file)?.dir ?? '';
+
+/**
+ * The packages a description is of: those with the route that answers an
+ * operation best, the one whose path agrees with it the furthest. A second
+ * service of the repository has a route that ends like an operation
+ * (`/ping`, where the document says `/server/ping`), and is not described
+ * by it when the first one has that operation's own route.
+ */
+function describedPackages(ops: ReadonlyArray<{ method: string; norm: string }>, code: EndpointFact[], ix: FactIndex): Set<string> {
+  const described = new Set<string>();
+  for (const op of ops) {
+    const agreeing = code
+      .map((route) => ({ route, path: normalizePath(route.path) }))
+      .filter(({ route, path }) => route.method === op.method && !UNPLACED.test(path) && matches(op.norm, path))
+      .map(({ route, path }) => ({ route, agrees: Math.min(op.norm.length, path.length) }));
+    const best = Math.max(...agreeing.map((a) => a.agrees));
+    for (const { route, agrees } of agreeing) if (agrees === best) described.add(packageDirOf(route, ix));
+  }
+  return described;
+}
+
 /**
  * What builds an API's OpenAPI description from its routes, per route
  * framework: FastAPI itself (it serves the description at /openapi.json
@@ -601,13 +626,12 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path is set elsewhere, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path is set elsewhere, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
       const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL' && !SITE_FILE.test(e.path));
-      const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
       const isRoute = (o: { method: string; norm: string }): boolean => code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path)));
       // Each document is compared only when it describes this code: at least one of its operations is a route here
       const specs = facts.apiSpecs
@@ -616,7 +640,8 @@ export const apiRules: Rule[] = [
       if (specs.length === 0) return [];
       const ops = specs.flatMap((s) => s.ops);
       // A route the code keeps out of the description is not missing from it, nor is one whose path does not say where it is
-      const described = code.filter((e) => !e.hidden && !UNPLACED.test(normalizePath(e.path)));
+      const packages = describedPackages(ops, code, ix);
+      const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)));
       const undocumented = described.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
       // Such a route may answer a documented operation: only operations they are too few to answer are without a route
       const noRouteSeen = ops.filter((o) => !isRoute(o));
@@ -624,7 +649,7 @@ export const apiRules: Rule[] = [
       const stale = noRouteSeen.filter((o) => noRouteSeen.filter((x) => x.method === o.method).length > unplaced(o.method));
       if (undocumented.length === 0 && stale.length === 0) return [];
       const names = specs.map((s) => s.path).join(', ');
-      const builder = descriptionBuilder(code, facts.packages);
+      const builder = descriptionBuilder(code.filter((e) => packages.has(packageDirOf(e, ix))), facts.packages);
       const copies = specs.length === 1 ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
       const them = specs.length === 1 ? 'it' : 'them';
       const counts = [

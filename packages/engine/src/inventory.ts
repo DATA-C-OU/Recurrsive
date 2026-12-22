@@ -78,8 +78,8 @@ export function languageOf(path: string): Language {
 }
 
 const TEST_PATTERNS = [
-  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`), and a model's evaluations (`evals`)
-  /(^|\/)(__tests__|tests?|spec|specs|e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
+  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), and a model's evaluations (`evals`)
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
   /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
   /(^|\/)test_[^/]+\.py$/i,
   /_test\.(py|go)$/i,

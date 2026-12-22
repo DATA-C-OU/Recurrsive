@@ -503,6 +503,11 @@ they remain in the git history.
 
 ### Fixed
 
+- In a repository of several services, "API description out of sync with the
+  code" compares a description with the service it describes: another
+  service's routes are no longer missing from it.
+- Directories named for end-to-end tests (`e2e-auth-server`, `web-e2e`) are
+  read as tests, so a key made for them is not a committed credential.
 - The frameworks an analysis names are those of the project's own code: one
   used only by its tests, fixtures or examples is no longer listed (Recurrsive
   listed `flask`, from a test fixture, among its own).
