@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import ts from 'typescript';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
-import { batchProcess } from '@recurrsive/core';
+import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION } from '@recurrsive/core';
 
 const exec = promisify(execFile);
 
@@ -34,11 +34,9 @@ const ALWAYS_IGNORED_DIRS = new Set([
   '.recurrsive', '.svelte-kit', '.vercel', '.output', 'bower_components',
 ]);
 
+/** The language an extension says a file is in: a programming language (the core's table), or another kind of text. */
 const EXT_LANGUAGE: Record<string, Language> = {
-  '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
-  '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
-  '.py': 'python', '.pyi': 'python',
-  '.go': 'go',
+  ...Object.fromEntries(PROGRAMMING_LANGUAGE_BY_EXTENSION),
   '.sql': 'sql',
   '.md': 'markdown', '.mdx': 'markdown', '.rst': 'markdown', '.txt': 'other',
   '.json': 'json', '.jsonc': 'json',
@@ -53,14 +51,13 @@ const BINARY_EXT = new Set([
   '.dylib', '.dll', '.exe', '.bin', '.jar', '.class', '.pyc', '.db', '.sqlite', '.lockb',
 ]);
 
-const CODE_LANGS = new Set<Language>(['typescript', 'javascript', 'python', 'go']);
-
 /**
- * The languages whose code is parsed and checked by the code rules. A file in
- * another language is inventoried (counted, its manifests, CI, containers and
- * docs read as project facts) but its code is not read.
+ * The languages whose code is parsed and checked by the rules that read code
+ * are the core's `PARSED_LANGUAGES`. A file in another programming language
+ * is the project's source all the same: it has a role, a size and a history,
+ * and what is written in it as text (a credential) is read; its code is not.
  */
-export const PARSED_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['typescript', 'javascript', 'python']);
+export { PARSED_LANGUAGES };
 
 export interface InventoryEntry extends FileFact {
   /** Absolute path on disk. */
@@ -272,15 +269,15 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   if (TEST_PATTERNS.some((p) => p.test(path))) return 'test';
   if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
-  if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
+  if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || isProgrammingLanguage(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
   // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place
-  if (CODE_LANGS.has(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
-  if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !CODE_LANGS.has(language)) return 'docs';
-  if (CODE_LANGS.has(language) && isScriptPath(path, packageRoots)) return 'script';
+  if (isProgrammingLanguage(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
+  if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
+  if (isProgrammingLanguage(language) && isScriptPath(path, packageRoots)) return 'script';
   if (language === 'shell') return 'script';
   // What would be the project's source, and its own linter is told to skip, is not its code to maintain
-  if (CODE_LANGS.has(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
+  if (isProgrammingLanguage(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
   if (language === 'json' || language === 'yaml' || language === 'toml') return 'config';
   return 'asset';
 }

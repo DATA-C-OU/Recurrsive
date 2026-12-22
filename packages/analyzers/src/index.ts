@@ -23,6 +23,9 @@ export {
   isOptIn,
   isAskedFor,
   partialEvidence,
+  needsOf,
+  codeRead,
+  unreadByLanguage,
   importCycles,
   cycleLocations,
   createRuleAnalyzers,
@@ -33,6 +36,8 @@ export {
   type RuleHit,
   type NotAssessed,
   type EvidenceNeedId,
+  type RepositoryFacts,
+  type CodeRead,
 } from './rules/index.js';
 
 // ─── Factory ──────────────────────────────────────────────────────────────────

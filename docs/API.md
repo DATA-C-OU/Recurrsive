@@ -128,12 +128,18 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, evidence_skipped, evidence_partial, asked, not_assessed, product_lines, summary }`.
+disabled_rules, evidence_skipped, evidence_partial, asked, not_assessed, code, product_lines, summary }`.
+`code` is `{ files, read, unread }`: the project's source files (product code
+in a programming language), how many of them the rules that read code read,
+and those they did not by language (one Recurrsive does not parse, or a file
+it could not). `complete` is true only when every rule ran and all of the
+source was read; with none of it read, the rules that read code are in
+`evidence_skipped` and the gate cannot pass.
 The index is `100 × e^(−points / (200 × size))` (`formula` says it in one
 sentence): each finding adds severity points, and `size` (in the response) is
 the product code in units of 20,000 lines, at least 1, from `product_lines`
 (the lines of product source the analysis read: not tests, fixtures, scripts,
-generated or vendored files). A project of up to 20,000 lines is counted
+generated or vendored files, nor files in a language that is not parsed). A project of up to 20,000 lines is counted
 whole; a larger one is judged by how dense its findings are, so its index can
 move as it improves. A dimension scores `100 × e^(−findings / (10 × size))`.
 `previous_score` and `change` compare with the previous run only when both
