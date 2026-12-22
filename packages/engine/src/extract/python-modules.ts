@@ -67,6 +67,29 @@ export class PythonModules {
   }
 
   /**
+   * The file an `import` of a module name loads, from the file that writes
+   * it. Stricter than `resolve`: Python finds a module from the directories
+   * it is started with, so the file has to be reachable that way from the
+   * importing file: the name counted from the repository's root, or from a
+   * directory above the importing file that is not itself a package. A
+   * module of another project in the repository, or a script that happens
+   * to share a library's name, is not what is imported.
+   */
+  imported(module: string, from: string): string | undefined {
+    if (module.startsWith('.')) return this.relative(module, from);
+    const wanted = module.split('.');
+    const reachable = (this.byLastPart.get(wanted.at(-1)!) ?? []).filter(({ path, parts }) => {
+      if (parts.length < wanted.length || !wanted.every((part, i) => parts[parts.length - wanted.length + i] === part)) return false;
+      const root = parts.slice(0, parts.length - wanted.length).join('/');
+      if (root === '') return true;
+      return from.startsWith(`${root}/`) && !this.paths.has(`${root}/__init__.py`) && path !== from;
+    });
+    if (reachable.length <= 1) return reachable[0]?.path;
+    // Several directories above the file could each be where Python starts: the nearest one is
+    return reachable.sort((a, b) => b.parts.length - a.parts.length || a.path.localeCompare(b.path))[0]!.path;
+  }
+
+  /**
    * A dotted name split into the module that is a file and the names inside
    * it: `app.views.index` is `index` of `app/views.py`. The longest module
    * that is a file wins.

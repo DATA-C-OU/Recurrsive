@@ -170,6 +170,16 @@ function pythonComplexity(fn: TSNode): number {
   return total;
 }
 
+/** Whether a statement stands under `if TYPE_CHECKING:` (or `typing.TYPE_CHECKING`), and not in its `else`. */
+function forTheTypeChecker(n: TSNode): boolean {
+  for (let at = n.parent, below: TSNode = n; at; below = at, at = at.parent) {
+    if (at.type === 'if_statement' && below.type === 'block' && at.childForFieldName('consequence') === below
+      && /\bTYPE_CHECKING\b/.test(at.childForFieldName('condition')?.text ?? '')) return true;
+    if (at.type === 'function_definition' || at.type === 'class_definition') return false;
+  }
+  return false;
+}
+
 /** A function or class being read, or the module: what the facts found inside it are attributed to. */
 interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; tainted: Map<string, number> }
 
@@ -264,7 +274,14 @@ class PythonFile {
     for (const c of n.namedChildren) this.visit(c);
   }
 
-  private addImport(module: string, n: TSNode): void {
+  /**
+   * An import, as the file writes it. One made for the type checker alone
+   * (`if TYPE_CHECKING:`) is not made when the code runs, and one written
+   * inside a function is made when the function is called, not when the
+   * module is loaded: the two ways a Python project keeps two modules that
+   * name each other from being a cycle.
+   */
+  private addImport(module: string, n: TSNode, names?: string[]): void {
     const relative = module.startsWith('.');
     const top = module.replace(/^\.+/, '').split('.')[0] ?? module;
     let resolved: string | undefined;
@@ -278,7 +295,8 @@ class PythonFile {
     this.out.imports.push({
       file: this.path, specifier: module, kind: relative ? 'relative' : PY_STDLIB.has(top) ? 'builtin' : 'package',
       ...(relative ? { resolved } : PY_STDLIB.has(top) ? {} : { packageName: top.toLowerCase() }),
-      typeOnly: false, dynamic: false, loc: this.loc(n),
+      typeOnly: forTheTypeChecker(n), dynamic: this.stack.some((scope) => scope.node?.type === 'function_definition'),
+      ...(names ? { names } : {}), loc: this.loc(n),
     });
   }
 
@@ -296,8 +314,12 @@ class PythonFile {
   private importFrom(n: TSNode): void {
     const mod = n.childForFieldName('module_name')?.text;
     if (!mod) return;
-    this.addImport(mod, n);
-    for (const c of n.namedChildren.slice(1)) {
+    // What it takes from the module, by the module's own names: one of them may be a module of the package
+    // (a comment may stand among the names of an import written over several lines)
+    const taken = n.namedChildren.slice(1).filter((c) => c.type !== 'comment');
+    const names = taken.flatMap((c) => (c.type === 'wildcard_import' ? ['*'] : (c.type === 'aliased_import' ? c.childForFieldName('name')?.text : c.text) ?? []));
+    this.addImport(mod, n, names);
+    for (const c of taken) {
       const local = c.type === 'aliased_import' ? c.childForFieldName('alias')?.text : c.text;
       if (local && c.type !== 'wildcard_import') this.importedFrom.set(local, mod);
     }
