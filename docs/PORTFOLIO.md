@@ -1,30 +1,30 @@
-# Recurrsive portfolio charter
+# Neursive portfolio charter
 
-**Decision date:** 2026-12-14  
+**Decision date:** 2026-12-14 for the portfolio's architecture; 2026-12-22 for the suite's working name  
 **Owner:** DATA C  
-**Status:** Portfolio architecture selected; this charter records the product boundaries and current evidence. Public suite-brand rollout remains blocked on trademark clearance.  
+**Status:** Portfolio architecture retained; Neursive is the suite's working name (reported as the owner's direction of 2026-12-17 and decided on 2026-12-22 by the Master, to whom the owner left it (docs/ROADMAP.md, "Decisions (2026-12-22)", item 11)). Public use remains blocked pending trademark clearance and the owner's registration of the intended domain.  
 **Scope:** Connectors, Brains, Analyzers and Rhythms as four standalone products in one suite.
 
 ## 1. The decision
 
-DATA C's suite is named **Recurrsive**.
+DATA C's suite has the working name **Neursive**. The software analyzer this repository holds is, and stays, **Recurrsive**.
 
 The suite consists of four independent products:
 
-1. **Recurrsive Connectors** — connect applications and agents to outside systems with controlled access and accountable effects.
-2. **Recurrsive Brains** — provide reusable intelligence, context, memory and reasoning.
-3. **Recurrsive Analyzers** — inspect a defined subject, evaluate evidence and track whether a change altered the assessment.
-4. **Recurrsive Rhythms** — coordinate processes, transitions and recurring operations over time.
+1. **Neursive Connectors** — connect applications and agents to outside systems with controlled access and accountable effects.
+2. **Neursive Brains** — provide reusable intelligence, context, memory and reasoning.
+3. **Neursive Analyzers** — inspect a defined subject, evaluate evidence and track whether a change altered the assessment.
+4. **Neursive Rhythms** — coordinate processes, transitions and recurring operations over time.
 
 The working descriptor (not yet approved as public marketing copy) is **Connect. Understand. Improve.**
 
-This is a portfolio decision, not a claim that all four products are built, launched, validated or legally cleared. Each product has to earn its own customer value and readiness. The name Recurrsive is selected strategically; no public launch, trademark filing, large-scale rename or new product mark is authorized by this document.
+This is a portfolio decision, not a claim that all four products are built, launched, validated or legally cleared. Each product has to earn its own customer value and readiness. Neursive is the working strategic suite identity, not a claim of legal clearance and not authorization for a public launch, trademark filing, broad rename or new product mark.
 
-The owner reports that the Recurrsive.com and Clibba.com domains are held. Domain ownership is not trademark clearance and does not establish a right to use a mark.
+The owner reports that the Recurrsive.com and Clibba.com domains are held. A registrar lookup on 2026-12-17, reported by the collaborator and not run again since, found Neursive.com available; it has not been reserved or registered, and registering it is the owner's. Domain ownership is not trademark clearance and does not establish a right to use a mark.
 
 ## 2. What the suite is
 
-Recurrsive is a family of independent software products that connect systems, provide intelligence, analyze evidence and coordinate processes.
+Neursive is a family of independent software products that connect systems, provide intelligence, analyze evidence and coordinate processes.
 
 The suite is **not** one mandatory application, one shared workflow, one database, one account system or one runtime that every customer must adopt. It is a product family with a coherent portfolio identity and explicit interoperability contracts.
 
@@ -83,7 +83,7 @@ A small declarative desired-state layer may keep a state true only where the sta
 
 A Brain may interpret evidence and recommend an action. It must preserve provenance and uncertainty. An inference is not an observation, a fact, a permission or proof of success. External actions must pass through the product that owns the relevant authority and execution contract.
 
-**Standalone test:** A customer can use the intelligence capability with its own sources and supported interfaces, without adopting the other Recurrsive products. It must have a defined memory model, an intelligible answer/provenance model, measurable quality and a usable way to control data and cost.
+**Standalone test:** A customer can use the intelligence capability with its own sources and supported interfaces, without adopting the other Neursive products. It must have a defined memory model, an intelligible answer/provenance model, measurable quality and a usable way to control data and cost.
 
 **Current status:** A full product specification now exists in [`docs/BRAINS.md`](BRAINS.md). It is a product definition, not an implementation, deployment, external customer validation or pricing evidence. Its initial developer-facing customer segment is a hypothesis to test; no willingness to pay or market demand is established. Brains is not yet a standalone product in market.
 
@@ -130,7 +130,7 @@ A Rhythm can coordinate an action through Connectors, use a Brain for bounded in
 
 **Standalone test:** A customer can define, operate and inspect a process—including its lifecycle, approval, exception and reconciliation behavior—without adopting Brains or Analyzers, and without needing a separate Connectors subscription to make the primary process work.
 
-**Mapping of existing work:** The December 2 WeRhythm design separated a connection kernel from operational control: connections, capabilities, attempts, sync and egress belong in the Connectors boundary; rhythms, transitions, reconciliation, directory and approvals belong in the Rhythms boundary. This is a portfolio mapping, not permission to mechanically rename, merge or move existing repositories. The current WeRhythm product and code must be inventoried before a product-name, repository or migration decision. Do not claim that WeRhythm has already become Recurrsive Rhythms.
+**Mapping of existing work:** The December 2 WeRhythm design separated a connection kernel from operational control: connections, capabilities, attempts, sync and egress belong in the Connectors boundary; rhythms, transitions, reconciliation, directory and approvals belong in the Rhythms boundary. This is a portfolio mapping, not permission to mechanically rename, merge or move existing repositories. The current WeRhythm product and code must be inventoried before a product-name, repository or migration decision. Do not claim that WeRhythm has already become Neursive Rhythms.
 
 ## 4. How products work together
 
@@ -203,46 +203,80 @@ The following is the honest position from the supplied documents and the Recurrs
 | Analyzers | The Recurrsive analyzer has a working repository, CLI, server, dashboard and website, with evidence-led rules and a defined product strategy. | Its strategy states that no team outside its makers has used it. The December 13 product-experience foundation was merged but its production rollout still required deployment and verification in the December 14 repository hand-off. Broader Analyzer promises are not established by the current product. |
 | Rhythms | WeRhythm has an existing product and codebase. The December 2 design describes operational control, transitions, reconciliation, approvals and related work. | The exact boundary between the current WeRhythm product and the new Rhythms family has not yet been audited and ratified against its current repository, UX, commercial commitments and real user activity. The December 2 design reports a signed organization whose people had not yet started; this dated statement must be rechecked before public claims. |
 
-Caime remains a separate DATA C product and a potential consumer of Connectors and Brains. It is not automatically absorbed into the Recurrsive suite. The same applies to any other DATA C product: use a product only where its customer problem and contracts fit, not because it shares an owner.
+Caime remains a separate DATA C product and a potential consumer of Connectors and Brains. It is not automatically absorbed into the Neursive suite. The same applies to any other DATA C product: use a product only where its customer problem and contracts fit, not because it shares an owner.
 
 ## 8. Name and public-brand gate
 
-**Selected strategic suite name: Recurrsive.** Clibba is not selected. No third name is being adopted now.
+**Working strategic suite name: Neursive** (reported as the owner's direction of 2026-12-17 and decided on 2026-12-22 by the Master, to whom the owner left it (docs/ROADMAP.md, "Decisions (2026-12-22)", item 11)). This supersedes the 2026-12-14 strategic selection of Recurrsive as the suite name. It does not rename the existing Recurrsive software-analyzer product or any technical identifier.
 
-Clibba is rejected as the fallback because public screening found the registered **CLOBBA** software mark associated with call analytics and reporting. This is a naming-risk signal, not a legal conclusion that the marks are confusingly similar.
+### Current status
 
-There is also a material clearance issue for Recurrsive itself. Public search results show a US **REQURSIVE** application, serial no. 99680181, filed on 2026-03-03 for SaaS involving hierarchical decomposition of system descriptions in Class 42. Search results also surface a **RECURSIVE SYSTEMS** application, serial no. 50229499, filed on 2026-11-20 for a different software service in Class 42. These records must be retrieved and assessed by counsel in official databases; this document does not determine their present procedural status, ownership, scope or legal effect.
+- Neursive is the working name of the suite, subject to trademark clearance.
+- `neursive.com` was reported available by a registrar lookup on 2026-12-17 (not run again since). It is not reserved, registered or owned by DATA C; registering it is the owner's.
+- Professional trademark clearance for Neursive has not been completed. Domain and social-handle availability are separate from trademark rights.
+- The current Recurrsive Analyzer identity, its public domain, repository, package names, CLI, APIs, integrations and production services remain in place until a coordinated migration is separately reviewed and approved.
+- Clibba is not selected and is not the automatic fallback if Neursive encounters a legal or market conflict.
 
-Authoritative starting points:
-- [USPTO: checking an application or registration](https://www.uspto.gov/trademarks/apply/check-status-view-documents)
-- [USPTO TSDR](https://tsdr.uspto.gov/)
-- [USPTO: likelihood of confusion](https://www.uspto.gov/trademarks/search/likelihood-confusion)
+### Screening records kept
+
+The screening that led here still bears on the names in use, so its records stay.
+
+Clibba was rejected as the fallback because public screening found the registered **CLOBBA** software mark associated with call analytics and reporting. This is a naming-risk signal, not a legal conclusion that the marks are confusingly similar.
+
+The analyzer keeps the name Recurrsive, and there is a clearance question for that name itself. Public search results show a US **REQURSIVE** application, serial no. 99680181, filed on 2026-03-03 for SaaS involving hierarchical decomposition of system descriptions in Class 42. Search results also surface a **RECURSIVE SYSTEMS** application, serial no. 50229499, filed on 2026-11-20 for a different software service in Class 42. These records must be retrieved and assessed by counsel in official databases; this document does not determine their present procedural status, ownership, scope or legal effect.
+
 - [REQURSIVE search-result record](https://trademarks.justia.com/996/80/reqursive-99680181.html)
 - [CLOBBA search-result record](https://trademarks.justia.com/887/36/clobba-88736177.html)
 
-Before any public suite launch or broad product renaming, trademark counsel must search and assess the exact spelling and relevant similar marks in the intended territories and software/service classes, including the US, EU, UK and any launch markets. Counsel must also assess the existing Recurrsive product's use, ownership, domain position and the proposed product-family lockups.
+For Neursive, a screening comment on Issue #136 names "Neuros Studio" as an adjacent mark for counsel to assess; nothing has been assessed.
 
-Until that clearance is complete:
-- Keep current public product names, domains, URLs, package names and repository names unchanged.
-- Do not announce that Recurrsive is legally cleared or registered.
-- Do not rename WeRhythm, Caime or any other product by implication.
+### Legal and identity gate
+
+Before any public Neursive suite launch, trademark counsel must search and assess exact, phonetic, visual and conceptually similar marks in the intended territories and relevant goods/services categories, including the US, EU, UK, Egypt and any other launch markets. Counsel should assess:
+- the Neursive word mark and plausible spelling/pronunciation variants;
+- the suite mark and proposed Connectors, Brains, Analyzers and Rhythms lockups;
+- existing third-party software, SaaS, AI, developer-tool and technology uses;
+- the relationship between the proposed suite mark and DATA C's existing product names and uses;
+- ownership, filing strategy, registrability and any required coexistence or transition advice.
+
+Authoritative starting points:
+- [WIPO Global Brand Database](https://branddb.wipo.int/)
+- [TMview — EU trademark search](https://www.tmdn.org/tmview/)
+- [UK IPO trademark search](https://www.gov.uk/search-for-trademark)
+- [USPTO: checking an application or registration](https://www.uspto.gov/trademarks/apply/check-status-view-documents)
+- [USPTO TSDR](https://tsdr.uspto.gov/)
+- [USPTO: likelihood of confusion](https://www.uspto.gov/trademarks/search/likelihood-confusion)
+
+A search result is a screening lead, not a legal conclusion. Counsel must verify current official records, ownership, status, goods/services scope and the legal effect of any potentially similar mark.
+
+### Until clearance and coordinated approval
+
+- Do not announce that Neursive is legally cleared, registered or protected.
+- Do not publish a new suite logo, product-family lockup, website or launch campaign as a final public identity.
+- Do not rename the Recurrsive GitHub repository, existing Analyzer product, domains, packages, binaries, CLI, environment variables, configuration keys, API routes, MCP resource/tool names, event/webhook identifiers, database objects, data directories or production projects/services.
+- Do not rename Caime, WeRhythm or another DATA C product by implication.
 - Do not publish Girih or another proposed name as the Connectors brand.
-- If counsel advises that Recurrsive cannot safely be used, reopen the suite-name decision and develop a new distinctive candidate. Clibba is not the automatic fallback.
+- Keep old public URLs and integration endpoints available until a compatibility plan, redirects/aliases, monitoring and rollback have been verified.
+- Do not treat the domain lookup as a reservation or purchase; the owner handles registration and account ownership separately.
+
+What carries the name Recurrsive today, and what a rename would have to keep working, is listed in [Issue #136](https://github.com/DATA-C-OU/Recurrsive/issues/136). No rename or migration is planned or authorized by this charter.
 
 ## 9. Decisions and next work
 
-**Decided on 2026-12-14**
-- The suite is strategically named Recurrsive, subject to legal clearance before public rollout.
-- The four standalone product families are Connectors, Brains, Analyzers and Rhythms.
-- The existing Recurrsive software analyzer is the first Analyzers product; its current product promise and evidence limits remain unchanged.
+**Decided on 2026-12-14 (the architecture) and 2026-12-22 (the suite's working name)**
+- The suite's working name is Neursive, superseding the selection of Recurrsive as the suite's name on 2026-12-14, pending trademark clearance and the domain's registration before public use.
+- The four standalone product families remain Connectors, Brains, Analyzers and Rhythms; their product boundaries and independence requirements are unchanged.
+- The existing Recurrsive software analyzer remains the first Analyzers product and keeps its current product identity, promises and technical identifiers until a separately reviewed migration is approved.
+- No repository, package, CLI, API, configuration, event, webhook, database, data path, deployment or customer-facing URL is renamed by the suite-name decision.
+- Registering Neursive.com is the owner's; the availability reported on 2026-12-17 is not a reservation, a registration or trademark clearance.
 - Connectors owns external access and accountable effects; Rhythms owns process orchestration and lifecycle.
 - Brains owns reusable intelligence, context, memory and reasoning, but not facts, authority or side effects.
 - Analyzers owns evidence-based assessment and outcome verification within a declared scope.
 - Each product must satisfy the independence acceptance criteria; optional suite integration does not create mandatory dependencies.
-- Clibba is not selected. Girih remains an unapproved proposal for the Connectors product/kernel.
+- Clibba is not selected or retained as an automatic fallback. Girih remains an unapproved proposal for the Connectors product/kernel.
 
 **Next, in order**
-1. Obtain formal trademark clearance for Recurrsive and the proposed family lockups before public brand changes.
+1. Obtain formal trademark clearance for Neursive and the proposed family lockups; the owner separately registers Neursive.com before public brand changes.
 2. Review [`docs/PRODUCT-REALITY-AUDIT.md`](PRODUCT-REALITY-AUDIT.md) and validate its reuse recommendations with the designated Masters of Caime and WeRhythm before changing either repository.
 3. Validate [`docs/BRAINS.md`](BRAINS.md) with external developers and knowledge/security owners; test the first useful journey and evaluation contract before committing to implementation, pricing or public promises.
 4. Complete independent product charters and acceptance tests for Connectors and Rhythms, including the standalone path and the provider/effect and process-level responsibilities.
