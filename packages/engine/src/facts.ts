@@ -23,6 +23,7 @@ import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
 import { djangoRoutes } from './extract/django.js';
+import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
@@ -51,7 +52,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 }
 
@@ -309,6 +310,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   all.endpoints.push(...django.endpoints);
   all.imports.push(...django.loads);
+  // Next.js, Nuxt, Astro and Remix name a route by its file's place, read from the package the file is in
+  all.endpoints.push(...placedRoutes(all.routeModules, all.routeConfigs, all.imports, packageDirOf));
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error

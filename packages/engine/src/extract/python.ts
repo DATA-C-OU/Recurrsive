@@ -202,7 +202,7 @@ const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('i
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();

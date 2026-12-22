@@ -34,12 +34,15 @@ import type {
   SymbolFact,
 } from '@recurrsive/core';
 import type { UrlListFact, ViewFact } from './python-django.js';
+import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.js';
+import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
-import { checksInput, handsBodyToACheck, readsRequestBody, registersRoute, routerFramework, routerOf } from './ts-routes.js';
+import { checksWhatItReads, takesFromBody } from './ts-input.js';
+import { checksInput, registersRoute, routerFramework, routerOf } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
@@ -67,6 +70,9 @@ export interface TsFileFacts {
   /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
   urlLists: UrlListFact[];
   views: ViewFact[];
+  /** What a module offers a framework that names routes by their files' places, and the routes a configuration lists, joined into endpoints (./placed-routes.ts). */
+  routeModules: RouteModuleFact[];
+  routeConfigs: RouteConfigFact[];
   frameworks: Set<string>;
 }
 
@@ -127,8 +133,6 @@ const VERCEL_AI_FUNCS = new Set(['generateText', 'streamText', 'generateObject',
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
 const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes|hono|v1|admin|publicRoutes|protectedRoutes|[a-z]+Router|[a-z]+Routes|[a-z]+App)$/i;
-const NEXT_ROUTE_FILE = /(^|\/)app\/(.+\/)?route\.[cm]?[jt]sx?$/;
-const NEXT_PAGES_API = /(^|\/)pages\/api\/(.+)\.[cm]?[jt]sx?$/;
 
 /** A name that holds a security value ends with its word: `token`, `resetToken`, `nonce`; `tokensIn` and `maxTokens` count a model's tokens. */
 const TOKENISH_NAME = /(token|secret|password|passwd|passphrase|nonce|salt|otp|apikey|api_key|sessionid|session_id)$/i;
@@ -293,7 +297,7 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<s
 
 function readsBody(handler: ts.Node | undefined, framework: HttpFramework): Presence {
   if (!handler) return 'unknown';
-  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return readsRequestBody(handler, framework) ? 'present' : 'absent';
+  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return takesFromBody(handler, framework) ? 'present' : 'absent';
   return 'unknown';
 }
 
@@ -557,7 +561,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -977,7 +981,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handler: ts.Node, framework: HttpFramework): boolean =>
     options.has('schema') || /valid|schema|zod/i.test(middlewareNames)
     || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
-    || checksInput(codeText(handler, sf)) || handsBodyToACheck(handler, framework);
+    || checksInput(codeText(handler, sf)) || checksWhatItReads(handler, framework);
 
   /** A route whose schema says `hide: true`: @fastify/swagger leaves it out of the description it builds. */
   const hiddenBy = (schema: ts.Node | undefined): { hidden?: true } => (
@@ -1404,38 +1408,23 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (opened) leave();
   };
 
+  // A default export that answers a route by the file's place is a handler: named as one before the walk enters it
+  const answersByPlace: { handler?: string } = {};
+  calls.handler(answersByPlace, defaultHandlerOf(sf, path));
   visit(sf, '');
   out.objectReconstructions.push(...extractObjectReconstructions(sf, loc));
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
-  // Next.js route handlers and API routes (file-based routing): what the file's code does is what each route does
-  const fileRoutes = (): void => {
-    const appRoute = NEXT_ROUTE_FILE.test(path);
-    const pagesApi = NEXT_PAGES_API.exec(path);
-    if (!appRoute && !pagesApi) return;
-    const code = codeOf(sf);
-    const hasValidation = checksInput(code) || handsBodyToACheck(sf, 'nextjs');
-    const readsBody: Presence = readsRequestBody(sf, 'nextjs') ? 'present' : 'absent';
-    if (appRoute) {
-      const appIdx = path.lastIndexOf('app/');
-      const routePath = `/${path.slice(appIdx + 4).replace(/\/?route\.[cm]?[jt]sx?$/, '')}`.replace(/\/\([^/]+\)/g, '') || '/';
-      for (const s of out.symbols) {
-        if (s.exported && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(s.name)) {
-          out.endpoints.push({ id: stableId('endpoint', path, s.name, routePath), method: s.name, path: routePath, framework: 'nextjs', loc: s.loc, handler: s.qualifiedName, hasValidation, readsBody });
-        }
-      }
-      out.frameworks.add('next');
-    }
-    if (pagesApi && /export\s+default/.test(code)) {
-      out.endpoints.push({ id: stableId('endpoint', path, 'ALL'), method: 'ALL', path: `/api/${pagesApi[2]}`.replace(/\/index$/, ''), framework: 'nextjs', loc: { file: path, line: 1, column: 1 }, hasValidation, readsBody });
-    }
-  };
-  fileRoutes();
   extractNest(sf, path, loc, out);
 
   calls.finish();
   out.secrets.push(...scanSecrets(path, content));
   out.exports.push(...exportsOf(sf, path));
+  // Routes a framework names by the file's place: what the module offers one, joined across the project
+  const offered = routeModuleOf(sf, path, out, { code: codeOf(sf), loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
+  if (offered) out.routeModules.push(offered);
+  const listed = routeConfigOf(sf, path, loc);
+  if (listed) out.routeConfigs.push(listed);
   out.envVars.push(...environmentDefinitions(sf, path));
   return out;
 }

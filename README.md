@@ -146,11 +146,17 @@ language is read everywhere: credentials written in a file, manifests and
 lockfiles, CI, containers, migrations, documents and the git history.
 
 **Routes:** read where they are registered with Express, Fastify, Hono, Koa,
-Next.js, NestJS, Flask, FastAPI and Django. Django's are followed from the
-URL configuration through every `include()` to the view another module
-defines, with the routes the REST framework's routers make of a viewset; a
-list of patterns a function builds when it is called is not read. A project
-that answers requests with Nuxt, Astro or Remix is told that the rules about
+Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix and React Router.
+Django's are followed from the URL configuration through every `include()`
+to the view another module defines, with the routes the REST framework's
+routers make of a viewset; a list of patterns a function builds when it is
+called is not read. Where a framework names a route by its file's place, the
+place is read as the framework reads it: Next.js's route handlers and API
+routes, Nuxt's server routes, Astro's endpoints, the loaders and actions of
+Remix and React Router, and the routes React Router's `app/routes.ts` lists.
+What a page does with a form it posts to itself is not read (an Astro
+page's script, a Next.js server action). A project
+that answers requests with SvelteKit, SolidStart, Tornado, Falcon or Pyramid is told that the rules about
 routes did not run on it; where some routes were read and others are
 registered with one of those, what the rules found is said to be part.
 

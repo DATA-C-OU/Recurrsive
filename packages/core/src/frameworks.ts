@@ -28,10 +28,16 @@ export const WEB_FRAMEWORKS: readonly WebFramework[] = [
   { id: 'flask', name: 'Flask', routes: 'read' },
   { id: 'fastapi', name: 'FastAPI', routes: 'read' },
   { id: 'django', name: 'Django', routes: 'read' },
-  // Recognized; their routes are files named by their place, which is not read yet
-  { id: 'nuxt', name: 'Nuxt', routes: 'not_read' },
-  { id: 'astro', name: 'Astro', routes: 'not_read' },
-  { id: 'remix', name: 'Remix', routes: 'not_read' },
+  { id: 'nuxt', name: 'Nuxt', routes: 'read' },
+  { id: 'astro', name: 'Astro', routes: 'read' },
+  { id: 'remix', name: 'Remix', routes: 'read' },
+  { id: 'react-router', name: 'React Router', routes: 'read' },
+  // Recognized; their routes are not read yet
+  { id: 'sveltekit', name: 'SvelteKit', routes: 'not_read' },
+  { id: 'solid-start', name: 'SolidStart', routes: 'not_read' },
+  { id: 'tornado', name: 'Tornado', routes: 'not_read' },
+  { id: 'falcon', name: 'Falcon', routes: 'not_read' },
+  { id: 'pyramid', name: 'Pyramid', routes: 'not_read' },
 ];
 
 const BY_ID: ReadonlyMap<string, WebFramework> = new Map(WEB_FRAMEWORKS.map((f) => [f.id, f]));
@@ -56,9 +62,9 @@ export function namedFrameworks(names: readonly string[]): string {
 
 /**
  * A route as a person reads it: `POST /orders`, and `/orders (any method)`
- * for one registered for every method (`ALL` in the facts: a Django view no
- * decorator restricts, a Next.js pages handler). One way to name a route, on
- * every surface.
+ * for one registered without naming a method (`ALL` in the facts: a Django
+ * view no decorator restricts, a Next.js pages handler, a Remix action). One
+ * way to name a route, on every surface.
  */
 export function routeName(route: { method: string; path: string }): string {
   return route.method === 'ALL' ? `${route.path} (any method)` : `${route.method} ${route.path}`;

@@ -1,0 +1,227 @@
+/**
+ * What code does with the request body it reads (TypeScript and
+ * JavaScript), read from the syntax: the names it gives the body and what
+ * it takes from it, and whether anything says what one of them may be. The
+ * question python-input.ts answers for Python, answered the same way: a
+ * check counts when it is on the body or on what the code took from it, not
+ * when it is on anything at all.
+ */
+
+import ts from 'typescript';
+import type { HttpFramework } from '@recurrsive/core';
+import { isBodyRead, readsRequestBody } from './ts-routes.js';
+import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
+
+/** Reading a format gives a value, not a checked one: `JSON.parse(body)` validates nothing. */
+const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'path', 'yaml', 'YAML']);
+/** What a function that checks its input is called, whoever wrote it. */
+const CHECK_NAME = /^(safe)?(parse|validate|assert|check|decode|coerce|ensure|verify|sanitize)(?!Int\b|Float\b)/i;
+/** Functions that give a value one kind, whatever it was: what they give is still the body, and they refuse nothing, so they check nothing. */
+const KIND_FUNCTIONS = new Set(['Number', 'parseInt', 'parseFloat', 'BigInt', 'String', 'Boolean']);
+/** A getter named for the kind it gives, which refuses another (`parser.getString('email')`). */
+const KIND_GETTER = /^get(String|Number|Boolean|Int|Integer|Float|BigInt|Date|Array|Object)$/;
+
+/** How many times the names are read again for what was taken from what was taken (`const { email } = data` after `const data = await request.json()`). */
+const PASSES = 4;
+
+/** The name a call is made by: `parse` in `schema.parse(x)` and in `parse(x)`. */
+const calledName = (callee: ts.Expression): string | undefined => (ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined);
+
+/** A name used as a value: not the name of a property read from something else, a key, or the name something is being given (what is written in a type is never walked). */
+function isValueUse(id: ts.Identifier): boolean {
+  const parent = id.parent;
+  if (ts.isPropertyAccessExpression(parent)) return parent.name !== id;
+  if (ts.isPropertyAssignment(parent)) return parent.name !== id;
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) return parent.left !== id;
+  if (ts.isVariableDeclaration(parent) || ts.isBindingElement(parent) || ts.isParameter(parent) || ts.isFunctionLike(parent) || ts.isClassLike(parent)) return false;
+  return !ts.isImportSpecifier(parent) && !ts.isImportClause(parent) && !ts.isExportSpecifier(parent);
+}
+
+/** What a use of a value comes to: it is taken for something, only asked about, or given a name (whose own uses say). */
+type Use = 'taken' | 'asked' | 'named';
+
+const ASKS = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InstanceOfKeyword, ts.SyntaxKind.InKeyword,
+]);
+const EITHER = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+
+/** What carries a value on unchanged, or to what is read from it or called on it: `(x)`, `await x`, `x.email`, `x.get('a')`. */
+function carriedBy(n: ts.Node, p: ts.Node): boolean {
+  if (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isNonNullExpression(p) || ts.isAwaitExpression(p) || ts.isSatisfiesExpression(p)) return true;
+  if (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) return p.expression === n;
+  if (ts.isConditionalExpression(p)) return p.condition !== n;
+  return ts.isBinaryExpression(p) && EITHER.has(p.operatorToken.kind);
+}
+
+/** Where a condition is asked: `if (x)`, `while (x)`, `x ? a : b`, `switch (x)`, `!x`, `typeof x`. */
+function askedBy(n: ts.Node, p: ts.Node): boolean {
+  if (ts.isIfStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p) || ts.isSwitchStatement(p)) return p.expression === n;
+  if (ts.isConditionalExpression(p)) return p.condition === n;
+  if (ts.isPrefixUnaryExpression(p)) return p.operator === ts.SyntaxKind.ExclamationToken;
+  return ts.isTypeOfExpression(p) || (ts.isBinaryExpression(p) && ASKS.has(p.operatorToken.kind));
+}
+
+/** What a call whose result is still what it was handed is made on: a format's reader (`JSON.parse`), `Object.fromEntries`, `Array.from`. */
+const CARRIERS = new Set([...FORMAT_READERS, 'Object', 'Array']);
+
+/**
+ * Whether a call's result is still the body it was handed: a wrapper made
+ * around it (`new URLSearchParams(text)`), a format read from it
+ * (`JSON.parse(text)`, `Object.fromEntries(form)`), a kind it is given
+ * (`String(x)`), a check it went through (`schema.parse(body)`). Any other
+ * call the body is handed to has taken it.
+ */
+function passesOn(call: ts.CallExpression | ts.NewExpression): boolean {
+  if (ts.isNewExpression(call)) return true;
+  const name = calledName(call.expression);
+  if (name === undefined) return false;
+  if (CHECK_NAME.test(name)) return true;
+  return ts.isIdentifier(call.expression) ? KIND_FUNCTIONS.has(name) || name === 'structuredClone' : CARRIERS.has(rootIdentifier(call.expression) ?? '');
+}
+
+/** What only waits for a promise to settle, and does nothing with what it gives: `.catch(…)`, `.finally(…)`. */
+function settles(p: ts.Node): boolean {
+  const access = ts.isCallExpression(p) ? p.expression : p;
+  return ts.isPropertyAccessExpression(access) && ['catch', 'finally'].includes(access.name.text);
+}
+
+/**
+ * What code does with a value where it stands. Asking about it takes
+ * nothing (`if (!id)`, `decision === 'approve'`, `typeof title`); giving it
+ * a name defers to the name's uses; a call it is handed to has taken it,
+ * unless the call's result is still the body; and a statement made of
+ * something done with it has taken it (`await new User(body).save()`),
+ * where a read made for nothing has not (`await request.text()` to drain
+ * the request).
+ */
+function useOf(value: ts.Node): Use {
+  let n = value;
+  let untouched = true;
+  for (;;) {
+    const p = n.parent;
+    const call = ts.isCallExpression(p) || ts.isNewExpression(p);
+    if (call && p.expression !== n && !passesOn(p)) return 'taken';
+    if (ts.isVariableDeclaration(p)) return p.initializer === n ? 'named' : 'taken';
+    if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken) return p.right === n && ts.isIdentifier(p.left) ? 'named' : 'taken';
+    if (askedBy(n, p)) return 'asked';
+    if (ts.isExpressionStatement(p)) return untouched ? 'asked' : 'taken';
+    if (!call && !carriedBy(n, p)) return 'taken';
+    if ((call || ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && !settles(p)) untouched = false;
+    n = p;
+  }
+}
+
+/**
+ * What a piece of code calls the request's body and what it takes from it.
+ * A name is the body's when it is bound to a read of the body, to a name
+ * that is, or to what is read from one or still is one (`formData.get('title')`,
+ * `data.email`, `Object.fromEntries(formData)`, `new Parser(data)`); what a
+ * function the body was handed to gives back is not the body.
+ */
+class BodyNames {
+  private readonly names = new Set<string>();
+
+  constructor(code: ts.Node, private readonly framework: HttpFramework) {
+    for (let pass = 0, before = -1; pass < PASSES && before !== this.names.size; pass++) {
+      before = this.names.size;
+      this.read(code);
+    }
+  }
+
+  private read(node: ts.Node): void {
+    if (ts.isTypeNode(node)) return;
+    if (ts.isVariableDeclaration(node) && node.initializer && this.from(node.initializer)) for (const name of bindingNames(node.name)) this.names.add(name);
+    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && this.from(node.right)) this.names.add(node.left.text);
+    ts.forEachChild(node, (child) => this.read(child));
+  }
+
+  /** Whether a node is the body where the code has it: a read of it, or a use of a name the code gave it or what it took from it. */
+  isBody(node: ts.Node): boolean {
+    return isBodyRead(node, this.framework) || (ts.isIdentifier(node) && this.names.has(node.text) && isValueUse(node));
+  }
+
+  /** Whether a value is the body or taken from it. */
+  from(value: ts.Expression): boolean {
+    const e = unwrap(value);
+    if (ts.isIdentifier(e)) return this.names.has(e.text);
+    if (isBodyRead(e, this.framework)) return true;
+    if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return this.from(e.expression);
+    if (ts.isCallExpression(e) || ts.isNewExpression(e)) return (ts.isPropertyAccessExpression(e.expression) && this.from(e.expression.expression)) || (passesOn(e) && (e.arguments ?? []).some((a) => this.from(a)));
+    if (ts.isBinaryExpression(e)) return this.from(e.left) || this.from(e.right);
+    if (ts.isConditionalExpression(e)) return this.from(e.whenTrue) || this.from(e.whenFalse);
+    return false;
+  }
+
+  /** Whether an expression holds the body or what was taken from it, anywhere in it (`{ ...req.body, id }`, `{ email, password }`). */
+  mentions(value: ts.Node): boolean {
+    if (readsRequestBody(value, this.framework)) return true;
+    let found = false;
+    const visit = (n: ts.Node): void => {
+      if (found || ts.isTypeNode(n)) return;
+      if (ts.isIdentifier(n) && this.names.has(n.text) && isValueUse(n)) found = true;
+      else ts.forEachChild(n, visit);
+    };
+    visit(value);
+    return found;
+  }
+}
+
+/**
+ * Whether code takes something from the request's body: it reads the body,
+ * and uses it, or what it took from it, for more than asking about it. A
+ * handler that only asks (`if (form.get('decision') === 'approve')`) takes
+ * nothing a check could be made on.
+ */
+export function takesFromBody(code: ts.Node, framework: HttpFramework): boolean {
+  if (!readsRequestBody(code, framework)) return false;
+  const body = new BodyNames(code, framework);
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isDecorator(n) ? isBodyRead(n, framework) : body.isBody(n) && useOf(n) === 'taken') found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}
+
+/** Whether a call says what the body, or something taken from it, may be. */
+function isCheckOf(call: ts.CallExpression, body: BodyNames): boolean {
+  const name = calledName(call.expression);
+  if (name === undefined) return false;
+  const receiver = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : undefined;
+  // `parse(Schema, req.body)`, `parseWithZod(formData, …)`, `validate({ email, password })`
+  if (CHECK_NAME.test(name) && !(receiver && FORMAT_READERS.has(rootIdentifier(receiver) ?? '')) && call.arguments.some((a) => body.mentions(a))) return true;
+  // `Array.isArray(body.items)`
+  const first = call.arguments[0];
+  if (first && body.from(first) && name === 'isArray' && receiver !== undefined && rootIdentifier(receiver) === 'Array') return true;
+  // `parser.getString('email')`
+  return receiver !== undefined && KIND_GETTER.test(name) && body.from(receiver);
+}
+
+/**
+ * Whether code says what the request body it reads may be: it hands the
+ * body, or what it took from it, to something named for checking
+ * (`parse(Schema, req.body)`, `parseWithZod(formData, …)`,
+ * `assertShape(body)`), or asks what kind a value is (`typeof title ===
+ * 'string'`, `file instanceof File`, `Array.isArray(body.items)`,
+ * `parser.getString('email')`). Handing the body to anything else
+ * (`db.insert(req.body)`) checks nothing, nor does a conversion that
+ * refuses nothing (`parseInt(body.n, 10)`), and a check in a function the
+ * code calls is not followed.
+ */
+export function checksWhatItReads(code: ts.Node, framework: HttpFramework): boolean {
+  const body = new BodyNames(code, framework);
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isCallExpression(n) && isCheckOf(n, body)) found = true;
+    else if (ts.isTypeOfExpression(n) && body.from(n.expression)) found = true;
+    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && body.from(n.left)) found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}

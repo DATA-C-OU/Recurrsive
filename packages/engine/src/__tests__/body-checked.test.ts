@@ -8,6 +8,13 @@
 
 import { describe, it, expect } from 'vitest';
 import { extractTypeScript } from '../extract/typescript.js';
+import { placedRoutes } from '../extract/placed-routes.js';
+
+/** The routes a file's place names: a Next.js route file's are joined from what the file offers. */
+const placed = (file: string, source: string) => {
+  const facts = extractTypeScript(file, source);
+  return placedRoutes(facts.routeModules, facts.routeConfigs, facts.imports, () => undefined);
+};
 
 const validated = (source: string, file = 'src/server.ts') =>
   Object.fromEntries(extractTypeScript(file, source).endpoints.map((e) => [e.path, e.hasValidation]));
@@ -57,8 +64,80 @@ describe('a body handed to a check is validated', () => {
       '  return Response.json(JSON.parse(await request.text()))',
       '}',
     ].join('\n');
-    expect(extractTypeScript('app/api/items/route.ts', checked).endpoints[0]).toMatchObject({ hasValidation: true });
-    expect(extractTypeScript('app/api/items/route.ts', read).endpoints[0]).toMatchObject({ hasValidation: false });
+    expect(placed('app/api/items/route.ts', checked)[0]).toMatchObject({ hasValidation: true });
+    expect(placed('app/api/items/route.ts', read)[0]).toMatchObject({ hasValidation: false });
+  });
+});
+
+/**
+ * A check counts when it is on the body or on what the code took from it,
+ * under whatever names the code gave them: of 69 handlers first reported in
+ * ten Nuxt, Astro, Remix and React Router repositories, 42 checked a name
+ * (`parseWithZod(formData, …)`, `typeof title !== 'string'`, a typed getter)
+ * or only asked about the body, and were reported because only a check
+ * handed the read itself counted.
+ */
+describe('a check on what was taken from the body is a check of the body', () => {
+  const server = (...handlers: string[]): string => ["import fastify from 'fastify'", 'const app = fastify()', ...handlers, DECLARED].join('\n');
+  const DECLARED = [
+    'declare const Item: unknown, db: { insert(x: unknown): unknown; find(x: unknown): Promise<unknown> }',
+    'declare function parseWithZod(x: unknown, o: unknown): unknown; declare function save(...x: unknown[]): unknown',
+    'declare class ObjectParser { constructor(x: unknown); getString(k: string): string }',
+  ].join('\n');
+
+  it('under the name the body was given, or a field was', () => {
+    const source = server(
+      "app.post('/named', async (req) => { const body = req.body; const made = parseWithZod(body, { schema: Item }); return save(made) })",
+      "app.post('/assigned', async (req) => { let form; form = req.body; return save(parseWithZod(form, { schema: Item })) })",
+      "app.post('/typeof', async (req) => { const { title } = req.body as { title: unknown }; if (typeof title !== 'string') throw new Error('title'); return save(title) })",
+      "app.post('/instance', async (req) => { const file = (req.body as { file: unknown }).file; if (!(file instanceof Blob)) throw new Error('file'); return save(file) })",
+      "app.post('/array', async (req) => { const { items } = req.body as { items: unknown }; if (!Array.isArray(items)) throw new Error('items'); return save(items) })",
+      "app.post('/getter', async (req) => { const parser = new ObjectParser(req.body); return save(parser.getString('email')) })",
+      "app.post('/built', async (req) => { const { email, password } = req.body as Record<string, unknown>; return save(parseWithZod({ email, password }, { schema: Item })) })",
+    );
+    expect(validated(source)).toEqual({ '/named': true, '/assigned': true, '/typeof': true, '/instance': true, '/array': true, '/getter': true, '/built': true });
+  });
+
+  it('but not a conversion that refuses nothing, nor a check of what a function the body was handed to gave back', () => {
+    const source = server(
+      "app.post('/string', async (req) => save(String((req.body as { name: unknown }).name)))",
+      "app.post('/flag', async (req) => save(Boolean((req.body as { force: unknown }).force), req.body))",
+      "app.post('/found', async (req) => { const user = await db.find((req.body as { id: unknown }).id); if (typeof user !== 'object') throw new Error('none'); return save(user, req.body) })",
+    );
+    expect(validated(source)).toEqual({ '/string': false, '/flag': false, '/found': false });
+  });
+});
+
+/**
+ * Asking about the body takes nothing from it: whether a field is there,
+ * whether it is a value the code names. What is taken is what is handed on,
+ * stored or sent, under whatever name. (As the Python reading has it:
+ * ./python-input.test.ts.)
+ */
+describe('a body is read when something is taken from it', () => {
+  const taken = (...handlers: string[]) => Object.fromEntries(extractTypeScript('src/server.ts', ["import fastify from 'fastify'", 'const app = fastify()', ...handlers, DECLARED].join('\n')).endpoints.map((e) => [e.path, e.readsBody]));
+  const DECLARED = [
+    'declare const db: { insert(x: unknown): unknown; update(...x: unknown[]): unknown }; declare function run(): unknown; declare function save(...x: unknown[]): unknown',
+    'declare class User { constructor(x: unknown); save(): Promise<void> }',
+  ].join('\n');
+
+  it('not when the code only asks about it, or reads it for nothing', () => {
+    expect(taken(
+      "app.post('/asked', async (req) => { if ((req.body as { confirm?: string }).confirm === 'yes') return run(); return null })",
+      "app.post('/present', async (req) => { const { all } = req.body as { all?: boolean }; return all ? run() : null })",
+      "app.post('/switched', async (req) => { const intent = (req.body as { intent: string }).intent; switch (intent) { case 'a': return run(); default: return null } })",
+      "app.post('/drained', async (req, reply) => { await (req as unknown as Request).text().catch(() => ''); return reply.status(204).send() })",
+    )).toEqual({ '/asked': 'absent', '/present': 'absent', '/switched': 'absent', '/drained': 'absent' });
+  });
+
+  it('when it is handed on, stored or answered with, under whatever name', () => {
+    expect(taken(
+      "app.post('/stored', async (req) => db.insert(req.body))",
+      "app.post('/effect', async (req) => { await new User(req.body).save(); return null })",
+      "app.post('/fields', async (req) => { const { id, ...values } = Object.fromEntries(new URLSearchParams(req.body as string)); if (!id) return null; return db.update(id, values) })",
+      "app.post('/result', async (req) => { const done = save((req.body as { code: string }).code); return done ? 1 : 0 })",
+      "app.post('/echo', async (req) => ({ got: (req.body as { name: string }).name }))",
+    )).toEqual({ '/stored': 'present', '/effect': 'present', '/fields': 'present', '/result': 'present', '/echo': 'present' });
   });
 });
 
