@@ -163,17 +163,7 @@ export class ServerState {
     };
 
     const analysisResult = { findings: run.findings };
-    // The analysis before, to compare with: the record the CLI keeps in the project's directory, which holds the decisions
-    // made there (one record of a directory, whoever analyzes it next); without one, this session's own previous analysis
-    const stored = await readStoredAnalysis(await outputDirectoryOf(this.projectPath!));
-    const before = stored
-      ? { ...stored, from: 'directory' as const }
-      : this.analysisCache
-        ? { opportunities: this.analysisCache.opportunities, suppressedByRule: this.analysisCache.suppressedByRule ?? {}, engineVersion: this.analysisCache.engineVersion, from: 'session' as const }
-        : null;
-    const { scope, suppressedByRule } = reconcileScopeOf(run, before?.suppressedByRule, before?.engineVersion);
-    const reconciled = before ? reconcileOpportunities(before.opportunities, run.opportunities, run.startedAt, scope) : null;
-    const compared = reconciled ? rankOpportunities(reconciled.opportunities) : run.opportunities;
+    const { compared, since, suppressedByRule } = await this.compareWithBefore(run);
     // What the model wrote for the previous run carries over while what it describes is unchanged (reasonOverAnalysis drops the rest)
     const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
     const carried = compared.map((o) => (previous.has(o.id) && !o.explanation ? { ...o, explanation: previous.get(o.id)! } : o));
@@ -215,7 +205,7 @@ export class ServerState {
     const cache: AnalysisCache = {
       findings: analysisResult.findings,
       opportunities,
-      ...(reconciled && before ? { since: { outcomes: reconciled.outcomes, before: before.from } } : {}),
+      ...(since ? { since } : {}),
       engineVersion: run.engineVersion,
       suppressedByRule,
       ...(explanations ? { explanations } : {}),
@@ -339,6 +329,26 @@ export class ServerState {
     this.projectInfo = null;
     this.analysisCache = null;
     logger.info('Server state disposed');
+  }
+
+  /**
+   * The run's opportunities as the analysis before leaves them (its decisions carried over, what was fixed since
+   * validated), and what changed since. The analysis before is the record the CLI keeps in the project's directory,
+   * which holds the decisions made there (one record of a directory, whoever analyzes it next); without one, this
+   * session's own previous analysis; with neither, the run stands as it is.
+   */
+  private async compareWithBefore(run: Awaited<ReturnType<typeof analyzeProject>>): Promise<{ compared: Opportunity[]; since?: NonNullable<AnalysisCache['since']>; suppressedByRule: Record<string, number> }> {
+    const stored = await readStoredAnalysis(await outputDirectoryOf(this.projectPath!));
+    const session = this.analysisCache;
+    const before = stored
+      ? { ...stored, from: 'directory' as const }
+      : session
+        ? { opportunities: session.opportunities, suppressedByRule: session.suppressedByRule ?? {}, engineVersion: session.engineVersion, from: 'session' as const }
+        : null;
+    const { scope, suppressedByRule } = reconcileScopeOf(run, before?.suppressedByRule, before?.engineVersion);
+    if (!before) return { compared: run.opportunities, suppressedByRule };
+    const reconciled = reconcileOpportunities(before.opportunities, run.opportunities, run.startedAt, scope);
+    return { compared: rankOpportunities(reconciled.opportunities), since: { outcomes: reconciled.outcomes, before: before.from }, suppressedByRule };
   }
 
   /**
