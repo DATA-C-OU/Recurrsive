@@ -41,7 +41,7 @@ import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, s
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
-import { checksWhatItReads, takesFromBody } from './ts-input.js';
+import { checkedParameters, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
 import { checksInput, registersRoute, routerFramework, routerOf } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
@@ -299,6 +299,13 @@ function readsBody(handler: ts.Node | undefined, framework: HttpFramework): Pres
   if (!handler) return 'unknown';
   if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return takesFromBody(handler, framework) ? 'present' : 'absent';
   return 'unknown';
+}
+
+/** What a handler that takes the body and does not check it hands it to: a function that checks what it is handed is one call away. */
+function handedBy(handler: ts.Node | undefined, framework: HttpFramework, facts: Pick<EndpointFact, 'readsBody' | 'hasValidation'>): Pick<EndpointFact, 'bodyHandedTo'> {
+  if (!handler || facts.readsBody !== 'present' || facts.hasValidation) return {};
+  const handed = handsBodyTo(handler, framework);
+  return handed.length > 0 ? { bodyHandedTo: handed } : {};
 }
 
 const SQL_RE = /\b(select\s[\s\S]+\sfrom|insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
@@ -627,6 +634,13 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The code of the function being read. */
   const functionCode = (): string => codeOf(scope().node);
 
+  /** The parameters a named function checks, when it checks any. */
+  const checksOf = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded'> => {
+    if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
+    const checked = checkedParameters(node as ts.FunctionLikeDeclaration);
+    return checked.length > 0 ? { checksHanded: checked } : {};
+  };
+
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
     const l = loc(node);
     out.symbols.push({
@@ -640,6 +654,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       lineCount: (l.endLine ?? l.line) - l.line + 1,
       complexity,
       parameterCount: params,
+      ...checksOf(node, kind),
     });
   };
 
@@ -1013,6 +1028,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       hasValidation: routeValidates(options, middlewareNames, handlerNode, framework),
       readsBody: readsBody(handlerNode, framework),
     };
+    Object.assign(endpoint, handedBy(handlerNode, framework, endpoint));
     calls.handler(endpoint, handlerNode);
     out.endpoints.push(endpoint);
   };
@@ -1032,6 +1048,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
         method: method.toUpperCase(), path: url, framework: fw, ...routerOf(callee.expression), loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
         readsBody: readsBody(p.get('handler'), fw),
       };
+      Object.assign(endpoint, handedBy(p.get('handler'), fw, endpoint));
       calls.handler(endpoint, p.get('handler'));
       out.endpoints.push(endpoint);
     }

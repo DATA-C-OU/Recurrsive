@@ -394,6 +394,14 @@ export class FactIndex {
     return this.graph;
   }
 
+  private symbols?: Map<string, ProjectFacts['symbols'][number]>;
+
+  /** A function, a method or a class by its qualified name (`path#Class.method`), as the call graph names what a call reaches. */
+  symbol(qualifiedName: string): ProjectFacts['symbols'][number] | undefined {
+    this.symbols ??= new Map(this.facts.symbols.map((s) => [s.qualifiedName, s]));
+    return this.symbols.get(qualifiedName);
+  }
+
   private endpointDirs?: Set<string>;
 
   /**

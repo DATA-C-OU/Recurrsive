@@ -9,6 +9,7 @@
 
 import ts from 'typescript';
 import type { HttpFramework } from '@recurrsive/core';
+import { calleeRef } from './ts-calls.js';
 import { isBodyRead, readsRequestBody } from './ts-routes.js';
 import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
 
@@ -121,9 +122,14 @@ function useOf(value: ts.Node): Use {
  * function the body was handed to gives back is not the body.
  */
 class BodyNames {
-  private readonly names = new Set<string>();
+  private readonly names: Set<string>;
 
-  constructor(code: ts.Node, private readonly framework: HttpFramework) {
+  /**
+   * @param isRead Where the code has the value before it gives it a name: a read of the request's body, or the place a function is handed one.
+   * @param given Names the value already has (a function's parameter).
+   */
+  constructor(code: ts.Node, private readonly isRead: (node: ts.Node) => boolean, given: Iterable<string> = []) {
+    this.names = new Set(given);
     for (let pass = 0, before = -1; pass < PASSES && before !== this.names.size; pass++) {
       before = this.names.size;
       this.read(code);
@@ -139,14 +145,14 @@ class BodyNames {
 
   /** Whether a node is the body where the code has it: a read of it, or a use of a name the code gave it or what it took from it. */
   isBody(node: ts.Node): boolean {
-    return isBodyRead(node, this.framework) || (ts.isIdentifier(node) && this.names.has(node.text) && isValueUse(node));
+    return this.isRead(node) || (ts.isIdentifier(node) && this.names.has(node.text) && isValueUse(node));
   }
 
   /** Whether a value is the body or taken from it. */
   from(value: ts.Expression): boolean {
     const e = unwrap(value);
     if (ts.isIdentifier(e)) return this.names.has(e.text);
-    if (isBodyRead(e, this.framework)) return true;
+    if (this.isRead(e)) return true;
     if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return this.from(e.expression);
     if (ts.isCallExpression(e) || ts.isNewExpression(e)) return (ts.isPropertyAccessExpression(e.expression) && this.from(e.expression.expression)) || (passesOn(e) && (e.arguments ?? []).some((a) => this.from(a)));
     if (ts.isBinaryExpression(e)) return this.from(e.left) || this.from(e.right);
@@ -156,17 +162,19 @@ class BodyNames {
 
   /** Whether an expression holds the body or what was taken from it, anywhere in it (`{ ...req.body, id }`, `{ email, password }`). */
   mentions(value: ts.Node): boolean {
-    if (readsRequestBody(value, this.framework)) return true;
     let found = false;
     const visit = (n: ts.Node): void => {
       if (found || ts.isTypeNode(n)) return;
-      if (ts.isIdentifier(n) && this.names.has(n.text) && isValueUse(n)) found = true;
+      if (this.isRead(n) || (ts.isIdentifier(n) && this.names.has(n.text) && isValueUse(n))) found = true;
       else ts.forEachChild(n, visit);
     };
     visit(value);
     return found;
   }
 }
+
+/** The request's body as a handler's code has it. */
+const requestBody = (code: ts.Node, framework: HttpFramework): BodyNames => new BodyNames(code, (node) => isBodyRead(node, framework));
 
 /**
  * Whether code takes something from the request's body: it reads the body,
@@ -176,7 +184,7 @@ class BodyNames {
  */
 export function takesFromBody(code: ts.Node, framework: HttpFramework): boolean {
   if (!readsRequestBody(code, framework)) return false;
-  const body = new BodyNames(code, framework);
+  const body = requestBody(code, framework);
   let found = false;
   const visit = (n: ts.Node): void => {
     if (found || ts.isTypeNode(n)) return;
@@ -213,15 +221,133 @@ function isCheckOf(call: ts.CallExpression, body: BodyNames): boolean {
  * code calls is not followed.
  */
 export function checksWhatItReads(code: ts.Node, framework: HttpFramework): boolean {
-  const body = new BodyNames(code, framework);
+  return checks(code, requestBody(code, framework));
+}
+
+/** Whether code says what a value it has, or something it took from it, may be. */
+function checks(code: ts.Node, value: BodyNames): boolean {
   let found = false;
   const visit = (n: ts.Node): void => {
     if (found || ts.isTypeNode(n)) return;
-    if (ts.isCallExpression(n) && isCheckOf(n, body)) found = true;
-    else if (ts.isTypeOfExpression(n) && body.from(n.expression)) found = true;
-    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && body.from(n.left)) found = true;
+    if (ts.isCallExpression(n) && isCheckOf(n, value)) found = true;
+    else if (ts.isTypeOfExpression(n) && value.from(n.expression)) found = true;
+    else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && value.from(n.left)) found = true;
     else ts.forEachChild(n, visit);
   };
   visit(code);
   return found;
+}
+
+// ── One call further ─────────────────────────────────────────────────────
+
+/** How many calls a handler's body is followed into, and how many properties of a parameter a function is read for. */
+const MAX_HANDED = 16;
+const MAX_PROPERTIES = 12;
+
+/** A call the body is handed to: what is called, as the file names it, and where in its arguments the body is. */
+export interface HandedTo {
+  to: string;
+  argument: number;
+  /** The body is a property of an object written in place there (`receive({ id, body: await request.json() })`). */
+  property?: string;
+}
+
+/**
+ * The calls a handler hands the request's body to, whole or as a part of
+ * it (`submit(review, await request.json())`, `create(locals, body)`,
+ * `receive({ secret, body })`): a function of the project that checks what
+ * it is handed there checks the body, one call from the handler.
+ */
+export function handsBodyTo(code: ts.Node, framework: HttpFramework): HandedTo[] {
+  if (!readsRequestBody(code, framework)) return [];
+  const body = requestBody(code, framework);
+  const handed: HandedTo[] = [];
+  const visit = (n: ts.Node): void => {
+    if (handed.length >= MAX_HANDED || ts.isTypeNode(n)) return;
+    const to = ts.isCallExpression(n) ? calleeRef(n.expression) : undefined;
+    if (ts.isCallExpression(n) && to !== undefined) {
+      n.arguments.forEach((argument, at) => {
+        const value = unwrap(argument);
+        if (body.from(value)) handed.push({ to, argument: at });
+        else if (ts.isObjectLiteralExpression(value)) {
+          for (const property of value.properties) {
+            const name = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : undefined;
+            const held = ts.isPropertyAssignment(property) ? property.initializer : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
+            if (name !== undefined && held && body.from(held)) handed.push({ to, argument: at, property: name });
+          }
+        }
+      });
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return handed.slice(0, MAX_HANDED);
+}
+
+/** A parameter a function checks, and the properties of it the checks are made through when it is an object of several values. */
+export interface CheckedParameter {
+  parameter: number;
+  properties?: string[];
+}
+
+/** The properties a function reads of a parameter it calls `name`: `name.x`, and what it takes apart with `const { x } = name`. */
+function propertiesRead(code: ts.Node, name: string): Map<string, string[]> {
+  const read = new Map<string, string[]>();
+  const add = (property: string, local?: string): void => {
+    const locals = read.get(property) ?? [];
+    if (local !== undefined) locals.push(local);
+    if (read.size < MAX_PROPERTIES || read.has(property)) read.set(property, locals);
+  };
+  const visit = (n: ts.Node): void => {
+    if (ts.isTypeNode(n)) return;
+    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === name) add(n.name.text);
+    else if (ts.isVariableDeclaration(n) && ts.isObjectBindingPattern(n.name) && n.initializer && ts.isIdentifier(unwrap(n.initializer)) && (unwrap(n.initializer) as ts.Identifier).text === name) {
+      for (const element of n.name.elements) {
+        const property = element.propertyName ?? element.name;
+        if (ts.isIdentifier(property) && ts.isIdentifier(element.name)) add(property.text, element.name.text);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return read;
+}
+
+/**
+ * The parameters a function checks: for each, whether its code says what
+ * the value it is handed there, or something it took from it, may be
+ * (`schema.safeParse(body)`, `typeof input.id === 'string'`), by the same
+ * reading a handler's own code is given. For a parameter that is an object
+ * of several values, the properties the checks are made through, so that a
+ * caller that hands the body in as one of them is not taken for checked by
+ * a check of another.
+ */
+export function checkedParameters(fn: ts.FunctionLikeDeclaration): CheckedParameter[] {
+  const code = fn.body;
+  if (!code || fn.parameters.length === 0) return [];
+  const never = (): boolean => false;
+  const all = fn.parameters.flatMap((p) => bindingNames(p.name));
+  // Most functions check nothing they are handed: one reading says so
+  if (all.length === 0 || !checks(code, new BodyNames(code, never, all))) return [];
+  const checked: CheckedParameter[] = [];
+  fn.parameters.forEach((parameter, at) => {
+    const names = bindingNames(parameter.name);
+    if (names.length === 0 || !checks(code, new BodyNames(code, never, names))) return;
+    const through: string[] = [];
+    if (ts.isObjectBindingPattern(parameter.name)) {
+      // `({ secret, body })`: each value by the property it is handed under
+      for (const element of parameter.name.elements) {
+        const property = element.propertyName ?? element.name;
+        if (ts.isIdentifier(property) && ts.isIdentifier(element.name) && checks(code, new BodyNames(code, never, [element.name.text]))) through.push(property.text);
+      }
+    } else if (ts.isIdentifier(parameter.name)) {
+      const name = parameter.name.text;
+      for (const [property, locals] of propertiesRead(code, name)) {
+        const isProperty = (n: ts.Node): boolean => ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === name && n.name.text === property;
+        if (checks(code, new BodyNames(code, isProperty, locals))) through.push(property);
+      }
+    }
+    checked.push({ parameter: at, ...(through.length > 0 ? { properties: through } : {}) });
+  });
+  return checked;
 }
