@@ -503,6 +503,14 @@ they remain in the git history.
 
 ### Fixed
 
+- The local MCP tools compare an analysis with the one before, as the CLI
+  does: with the record `recurrsive analyze` keeps in the project's directory
+  when there is one, so a rejection made with the CLI is not open again for
+  the agent and `check_gate` answers as `recurrsive gate` does (they differed:
+  15 warnings against 16 on one directory); with the session's own previous
+  analysis when there is none, so an agent that fixes what it was shown and
+  analyzes again is told it is fixed. `analyze_project` says which it compared
+  with, and names a reason many rules share once instead of once per rule.
 - Fixing what an analysis showed, and analyzing again, is a fix. It answered
   "1 no longer detected (not counted as a fix)" unless the opportunity had
   been accepted first, which nobody does on a first run. An opportunity now
