@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 51 rules in 11 analyzers, each stating its detection precision and basis;
+- 52 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - A rule for waits and retries that give up without saying so
@@ -43,8 +43,8 @@ they remain in the git history.
   Each vulnerable version is reported at the line that sets it, with how the
   project reaches the package (which sets the severity) and the first version
   that fixes all its advisories, itself checked with the database. Off by
-  default; an analysis that did not ask counts 49 rules, and a lookup that
-  does not complete fails the gate.
+  default; an analysis that did not ask does not count the rule among its
+  rules, and a lookup that does not complete fails the gate.
 - What the website, the README and the strategy promise is what was measured:
   precision is quoted from the one audit there is (39 of 41 judged findings
   true, for 13 rules), with what is an estimate and what has not
@@ -503,6 +503,15 @@ they remain in the git history.
 
 ### Fixed
 
+- A first `recurrsive analyze` writes `.recurrsive/.gitignore`, as `init`
+  does: `git add` after a first analysis committed the graph database, and
+  the getting-started page told people to ignore the whole directory, which
+  holds the configuration it then tells them to commit.
+- What the product says of itself: the README's first line and the CLI's
+  banner say "a check that the fix landed" (they still said "proof"); the
+  website's architecture page says 52 rules (it said 41), and the guard on
+  rule counts reads its diagram; the dashboard's Users page no longer speaks
+  of built-in demo accounts, which the server does not have.
 - A new rule, "Pages that call a browser function on the server", finds a page
   of Next.js's App Router that calls a function of a `'use client'` module:
   it builds and type-checks, and throws when it renders. Recurrsive's own

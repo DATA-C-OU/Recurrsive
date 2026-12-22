@@ -14,8 +14,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readFile, appendFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, appendFile, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import type { Finding, GateRulesInForce, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
@@ -23,6 +23,30 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
 import type { AnalysisCoverage } from '@recurrsive/engine';
 import type { ReportInput } from '@recurrsive/presentation';
+
+/**
+ * Keeps what an analysis writes in a project's `.recurrsive/` out of its git
+ * history, and the configuration in it: results, reports, the graph and the
+ * run history are this machine's; `config.json` is the project's (the gate's
+ * rules among it) and is committed with the code. Written the first time
+ * anything is written there, by `init` or by an analysis, so `git add` after
+ * a first analysis commits no database. Returns the file's path when it was
+ * written; nothing when one is there, or the results go to another directory.
+ */
+export async function keepResultsOutOfGit(outputDir: string): Promise<string | undefined> {
+  const path = join(outputDir, '.gitignore');
+  if (basename(outputDir) !== '.recurrsive' || existsSync(path)) return undefined;
+  await writeFile(path, [
+    '# Recurrsive writes its results here; the configuration is the project\'s and is committed',
+    '*',
+    '!.gitignore',
+    '!config.json',
+    '!config.yaml',
+    '!config.yml',
+    '',
+  ].join('\n'), 'utf-8');
+  return path;
+}
 
 /** Severities from most to least severe. */
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
