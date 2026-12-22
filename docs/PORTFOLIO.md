@@ -1,13 +1,13 @@
 # Neursive portfolio charter
 
-**Decision date:** 2026-12-17  
+**Decision date:** 2026-12-14 for the portfolio's architecture; 2026-12-22 for the suite's working name  
 **Owner:** DATA C  
-**Status:** Portfolio architecture retained; the owner selected Neursive as the working strategic suite identity on 2026-12-17. Public use remains blocked pending trademark clearance and owner registration of the intended domain.  
+**Status:** Portfolio architecture retained; Neursive is the suite's working name (reported as the owner's direction of 2026-12-17 and decided on 2026-12-22 by the Master, to whom the owner left it (docs/ROADMAP.md, "Decisions (2026-12-22)", item 11)). Public use remains blocked pending trademark clearance and the owner's registration of the intended domain.  
 **Scope:** Connectors, Brains, Analyzers and Rhythms as four standalone products in one suite.
 
 ## 1. The decision
 
-DATA C's suite is named **Neursive** (owner decision, 2026-12-17).
+DATA C's suite has the working name **Neursive**. The software analyzer this repository holds is, and stays, **Recurrsive**.
 
 The suite consists of four independent products:
 
@@ -20,7 +20,7 @@ The working descriptor (not yet approved as public marketing copy) is **Connect.
 
 This is a portfolio decision, not a claim that all four products are built, launched, validated or legally cleared. Each product has to earn its own customer value and readiness. Neursive is the working strategic suite identity, not a claim of legal clearance and not authorization for a public launch, trademark filing, broad rename or new product mark.
 
-A read-only registrar lookup on 2026-12-17 reported Neursive.com available at an indicated standard price of US$11.90 for one year. The owner will purchase it separately later; it has not been reserved or registered, and availability and price must be checked again at purchase. Recurrsive.com remains associated with the current Analyzer until a separately reviewed domain migration. Domain ownership is not trademark clearance and does not establish a right to use a mark.
+The owner reports that the Recurrsive.com and Clibba.com domains are held. A registrar lookup on 2026-12-17, reported by the collaborator and not run again since, found Neursive.com available; it has not been reserved or registered, and registering it is the owner's. Domain ownership is not trademark clearance and does not establish a right to use a mark.
 
 ## 2. What the suite is
 
@@ -207,15 +207,28 @@ Caime remains a separate DATA C product and a potential consumer of Connectors a
 
 ## 8. Name and public-brand gate
 
-**Working strategic suite name: Neursive** (owner decision, 2026-12-17). This supersedes the 2026-12-14 strategic selection of Recurrsive as the suite name. It does not rename the existing Recurrsive software-analyzer product or any technical identifier.
+**Working strategic suite name: Neursive** (reported as the owner's direction of 2026-12-17 and decided on 2026-12-22 by the Master, to whom the owner left it (docs/ROADMAP.md, "Decisions (2026-12-22)", item 11)). This supersedes the 2026-12-14 strategic selection of Recurrsive as the suite name. It does not rename the existing Recurrsive software-analyzer product or any technical identifier.
 
 ### Current status
 
-- Neursive is the preferred strategic identity for the suite, subject to trademark and audience validation.
-- A read-only registrar lookup on 2026-12-17 reported `neursive.com` available at an indicated standard one-year price of US$11.90. The owner intends to purchase the domain later. It is not reserved, registered or owned by DATA C on the basis of that lookup.
+- Neursive is the working name of the suite, subject to trademark clearance.
+- `neursive.com` was reported available by a registrar lookup on 2026-12-17 (not run again since). It is not reserved, registered or owned by DATA C; registering it is the owner's.
 - Professional trademark clearance for Neursive has not been completed. Domain and social-handle availability are separate from trademark rights.
 - The current Recurrsive Analyzer identity, its public domain, repository, package names, CLI, APIs, integrations and production services remain in place until a coordinated migration is separately reviewed and approved.
 - Clibba is not selected and is not the automatic fallback if Neursive encounters a legal or market conflict.
+
+### Screening records kept
+
+The screening that led here still bears on the names in use, so its records stay.
+
+Clibba was rejected as the fallback because public screening found the registered **CLOBBA** software mark associated with call analytics and reporting. This is a naming-risk signal, not a legal conclusion that the marks are confusingly similar.
+
+The analyzer keeps the name Recurrsive, and there is a clearance question for that name itself. Public search results show a US **REQURSIVE** application, serial no. 99680181, filed on 2026-03-03 for SaaS involving hierarchical decomposition of system descriptions in Class 42. Search results also surface a **RECURSIVE SYSTEMS** application, serial no. 50229499, filed on 2026-11-20 for a different software service in Class 42. These records must be retrieved and assessed by counsel in official databases; this document does not determine their present procedural status, ownership, scope or legal effect.
+
+- [REQURSIVE search-result record](https://trademarks.justia.com/996/80/reqursive-99680181.html)
+- [CLOBBA search-result record](https://trademarks.justia.com/887/36/clobba-88736177.html)
+
+For Neursive, a screening comment on Issue #136 names "Neuros Studio" as an adjacent mark for counsel to assess; nothing has been assessed.
 
 ### Legal and identity gate
 
@@ -242,19 +255,20 @@ A search result is a screening lead, not a legal conclusion. Counsel must verify
 - Do not publish a new suite logo, product-family lockup, website or launch campaign as a final public identity.
 - Do not rename the Recurrsive GitHub repository, existing Analyzer product, domains, packages, binaries, CLI, environment variables, configuration keys, API routes, MCP resource/tool names, event/webhook identifiers, database objects, data directories or production projects/services.
 - Do not rename Caime, WeRhythm or another DATA C product by implication.
+- Do not publish Girih or another proposed name as the Connectors brand.
 - Keep old public URLs and integration endpoints available until a compatibility plan, redirects/aliases, monitoring and rollback have been verified.
 - Do not treat the domain lookup as a reservation or purchase; the owner handles registration and account ownership separately.
 
-The compatibility inventory and staged migration plan are tracked in [Issue #136](https://github.com/DATA-C-OU/Recurrsive/issues/136) and [docs/NEURSIVE-MIGRATION.md](NEURSIVE-MIGRATION.md). No production or customer-data migration is authorized by this charter.
+What carries the name Recurrsive today, and what a rename would have to keep working, is listed in [Issue #136](https://github.com/DATA-C-OU/Recurrsive/issues/136). No rename or migration is planned or authorized by this charter.
 
 ## 9. Decisions and next work
 
-**Decided on 2026-12-17**
-- The suite's working strategic identity is Neursive, superseding the previous Recurrsive suite-name selection, pending legal and audience validation before public use.
+**Decided on 2026-12-14 (the architecture) and 2026-12-22 (the suite's working name)**
+- The suite's working name is Neursive, superseding the selection of Recurrsive as the suite's name on 2026-12-14, pending trademark clearance and the domain's registration before public use.
 - The four standalone product families remain Connectors, Brains, Analyzers and Rhythms; their product boundaries and independence requirements are unchanged.
 - The existing Recurrsive software analyzer remains the first Analyzers product and keeps its current product identity, promises and technical identifiers until a separately reviewed migration is approved.
 - No repository, package, CLI, API, configuration, event, webhook, database, data path, deployment or customer-facing URL is renamed by the suite-name decision.
-- The owner intends to purchase Neursive.com separately; the 2026-12-17 availability lookup is not a reservation, registration or trademark clearance.
+- Registering Neursive.com is the owner's; the availability reported on 2026-12-17 is not a reservation, a registration or trademark clearance.
 - Connectors owns external access and accountable effects; Rhythms owns process orchestration and lifecycle.
 - Brains owns reusable intelligence, context, memory and reasoning, but not facts, authority or side effects.
 - Analyzers owns evidence-based assessment and outcome verification within a declared scope.

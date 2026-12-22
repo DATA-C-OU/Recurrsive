@@ -2,8 +2,10 @@
 
 The existing Recurrsive software analyzer is the first product in DATA C's
 Neursive suite, alongside the standalone Connectors, Brains and Rhythms
-product families. The owner selected Neursive as the working strategic suite
-identity on 2026-12-17, superseding the prior suite-name choice. The suite
+product families. Neursive is the suite's working name: reported as the
+owner's direction of 2026-12-17 and decided on 2026-12-22 by the Master, to
+whom the owner left it; it supersedes the earlier choice of Recurrsive for
+the suite. The suite
 architecture and product boundaries are recorded in
 [`docs/PORTFOLIO.md`](PORTFOLIO.md). This decision is not trademark clearance
 or authorization for a public rebrand. The existing Analyzer's product name,
