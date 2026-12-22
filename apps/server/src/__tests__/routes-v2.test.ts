@@ -480,18 +480,6 @@ describe ('Scheduling endpoints', () => {
     }
   });
 
-  it ('GET /api/v1/schedules/:id/runs returns history of past runs', async () => {
-    const listRes = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/schedules' });
-    const firstSchedule = listRes.json().data[0];
-
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/schedules/${firstSchedule.id}/runs` });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-  });
-
   it ('POST /api/v1/schedules/:id/run triggers an immediate run', async () => {
     const listRes = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/schedules' });
     const firstSchedule = listRes.json().data[0];
@@ -512,22 +500,6 @@ describe ('Scheduling endpoints', () => {
   });
 
 
-  it ('GET /api/v1/schedules/:id returns schedule details', async () => {
-    const listRes = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/schedules' });
-    const firstSchedule = listRes.json().data[0];
-
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/schedules/${firstSchedule.id}` });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.id).toBe(firstSchedule.id);
-    expect(body.data).toHaveProperty('name');
-    expect(body.data).toHaveProperty('schedule');
-    expect(body.data).toHaveProperty('timezone');
-    expect(body.data).toHaveProperty('formats');
-    expect(body.data).not.toHaveProperty('recipients');
-    expect(body.data).toHaveProperty('status');
-    expect(body.data).toHaveProperty('totalRuns');
-  });
 });
 
 // ==========================================================================

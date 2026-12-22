@@ -226,55 +226,6 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /**
-   * GET /api/v1/graph/entities/:id/relationships
-   *
-   * Return all relationships connected to a specific entity,
-   * optionally filtered by direction (in, out, both).
-   */
-  app.get<{ Params: EntityParams; Querystring: { direction: 'in' | 'out' | 'both' } }>(
-    '/api/v1/graph/entities/:id/relationships',
-    {
-      preHandler: [authMiddleware],
-      schema: { querystring: Q.queryOf({ direction: { ...Q.oneOf(['in', 'out', 'both'], 'Relationships into the entity, out of it, or both (default)'), default: 'both' } }) },
-    },
-    async (request, reply) => {
-      const state = await projectState(request);
-      if (!state.isInitialized()) {
-        return sendNoAnalysis(reply);
-      }
-
-      const { id } = request.params;
-      const { direction } = request.query;
-
-      try {
-        const graph = state.getGraph();
-
-        // Verify the entity exists
-        const entity = await graph.getEntity(id);
-        if (!entity) {
-          return reply.status(404).send({
-            error: 'Not found',
-            message: `Entity ${id} not found`,
-          });
-        }
-
-        const relationships = await graph.getRelationships(id, direction as 'in' | 'out' | 'both');
-
-        return reply.status(200).send({
-          data: {
-            entity_id: id,
-            direction,
-            relationships,
-            total: relationships.length,
-          },
-        });
-      } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to fetch entity relationships');
-      }
-    },
-  );
-
-  /**
    * GET /api/v1/graph/relationships
    *
    * List relationships in the knowledge graph, optionally filtered by
