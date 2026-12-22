@@ -52,6 +52,39 @@ function handedNames(call: ts.CallExpression): string[] {
   return names;
 }
 
+/** The names an iteration binds: the loop's own variables and what its body declares. */
+function boundBy(loop: ts.IterationStatement): Set<string> {
+  const local = new Set<string>();
+  const collect = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n)) for (const id of bindingNames(n.name)) local.add(id);
+    ts.forEachChild(n, collect);
+  };
+  if ((ts.isForOfStatement(loop) || ts.isForInStatement(loop) || ts.isForStatement(loop)) && loop.initializer) collect(loop.initializer);
+  collect(loop.statement);
+  return local;
+}
+
+/**
+ * Whether a loop awaits work of its iterations: an await whose value is
+ * used, or that is given something the iteration binds (`await save(row)`).
+ * An await that takes nothing from the iteration and gives nothing back
+ * (`await sleep(50)`, `await turn()`, `await limiter.acquire()`) is a wait
+ * between iterations: the loop paces itself, and waits run together would
+ * not be waits. An await inside a callback runs elsewhere.
+ */
+export function awaitsIterationWork(loop: ts.IterationStatement): boolean {
+  const bound = boundBy(loop);
+  const mentions = (n: ts.Node): boolean =>
+    (ts.isIdentifier(n) && bound.has(n.text) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n))
+    || (!ts.isFunctionLike(n) && (ts.forEachChild(n, mentions) ?? false));
+  const works = (n: ts.Node): boolean => {
+    if (ts.isFunctionLike(n)) return false;
+    if (ts.isAwaitExpression(n) && (!ts.isExpressionStatement(n.parent) || mentions(n.expression))) return true;
+    return ts.forEachChild(n, works) ?? false;
+  };
+  return works(loop.statement);
+}
+
 /**
  * True when no iteration depends on the previous one: the body has no
  * break/return/continue, assigns no variable declared outside the loop and
@@ -62,13 +95,7 @@ function handedNames(call: ts.CallExpression): string[] {
  * `Promise.all`.
  */
 export function iterationsIndependent(loop: ts.IterationStatement): boolean {
-  const local = new Set<string>();
-  const collect = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n)) for (const id of bindingNames(n.name)) local.add(id);
-    ts.forEachChild(n, collect);
-  };
-  if ((ts.isForOfStatement(loop) || ts.isForInStatement(loop) || ts.isForStatement(loop)) && loop.initializer) collect(loop.initializer);
-  collect(loop.statement);
+  const local = boundBy(loop);
   let independent = true;
   const check = (n: ts.Node): void => {
     if (!independent || ts.isFunctionLike(n)) return;
@@ -98,22 +125,6 @@ export function iterationsIndependent(loop: ts.IterationStatement): boolean {
   const connections = connectionParameters(loop);
   check(loop.statement);
   return independent;
-}
-
-/** Whether a node awaits anything itself (an await inside a callback runs elsewhere). */
-export function containsAwait(node: ts.Node): boolean {
-  let found = false;
-  const v = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isFunctionLike(n)) return; // awaits inside callbacks run elsewhere
-    if (ts.isAwaitExpression(n)) {
-      found = true;
-      return;
-    }
-    ts.forEachChild(n, v);
-  };
-  v(node);
-  return found;
 }
 
 /** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */

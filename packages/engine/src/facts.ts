@@ -12,6 +12,7 @@ import type {
   Presence,
   ProjectFacts,
 } from '@recurrsive/core';
+import { turn } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
@@ -89,10 +90,19 @@ function isBuiltWithNotOwned(e: InventoryEntry): boolean {
     && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path);
 }
 
+/**
+ * Files read between two turns given to the runtime. A parser's tree is
+ * freed between turns only (`turn` in the core), so this bounds how many are
+ * held at once: read without a turn, a project of ten thousand Python files
+ * held more than 7 GB of them.
+ */
+const FILES_PER_TURN = 20;
+
 /** What the files a project builds with and does not maintain import. One that cannot be parsed says nothing: it is not the project's to fix. */
-function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): TsFileFacts['imports'] {
+async function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<TsFileFacts['imports']> {
   const imports: TsFileFacts['imports'] = [];
-  for (const e of entries) {
+  for (const [at, e] of entries.entries()) {
+    if (at % FILES_PER_TURN === FILES_PER_TURN - 1) await turn();
     try {
       imports.push(...factsOfFile(e, cache).imports);
     } catch {
@@ -115,10 +125,11 @@ function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFac
 const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
 
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
-function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined): { all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] } {
+async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<{ all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] }> {
   const all = emptyFileFacts();
   const parseErrors: ProjectFacts['stats']['parseErrors'] = [];
-  for (const e of codeEntries) {
+  for (const [at, e] of codeEntries.entries()) {
+    if (at % FILES_PER_TURN === FILES_PER_TURN - 1) await turn();
     try {
       const facts = factsOfFile(e, cache);
       for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
@@ -248,8 +259,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
 
   const codeEntries = entries.filter(isCode);
-  const { all, parseErrors } = extractCode(codeEntries, options.cache);
-  all.imports.push(...importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache));
+  const { all, parseErrors } = await extractCode(codeEntries, options.cache);
+  all.imports.push(...(await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
   const { suppressions, invalidSuppressions } = await readSuppressions(entries);
   all.secrets.push(...(await secretsOutsideCode(entries, new Set(codeEntries))));
 

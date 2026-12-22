@@ -165,6 +165,7 @@ export {
   GraphError,
   ConfigError,
   batchProcess,
+  turn,
   inListingOrder,
 } from './utils/index.js';
 

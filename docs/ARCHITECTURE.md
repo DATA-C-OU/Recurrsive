@@ -56,7 +56,18 @@ Files come from `git ls-files` (falling back to a walk that honours
 role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `docs`, `build`, `migration` or `asset`. Product-code rules only look at
 `source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
-is `generated`, whatever its name.
+is `generated`, whatever its name, and so is JavaScript whose lines are longer
+than a person writes (an average over 110 bytes, the measure GitHub's Linguist
+uses for a minified file): a bundle or a library copied in as one file.
+
+How much of a file is read depends on what it is read as. The project's own
+code in a parsed language is read up to 4 MB, because a module a person wrote
+does pass a megabyte and is the one the rules have most to say about; a
+lockfile or an API description up to 32 MB, because a fact cannot be read
+from part of one; any other text, and code the project builds with and does
+not maintain, up to 1 MB. Code larger than its limit is still measured as a
+stream (its lines and its hash), so a rule about a file's size sees the
+largest files and a recorded fix can tell that one changed.
 
 A file's language comes from one table (`core/src/languages.ts`): the three
 whose code is parsed (TypeScript, JavaScript, Python) and about thirty that
@@ -278,7 +289,9 @@ asks. Every other rule needs code that was read (the evidence need `code`):
 in a project none of whose code is in a parsed language it does not run, and
 coverage says so with the reason. A rule that concludes from absence across
 files ("nothing imports it") also needs every file that could hold the thing
-to have been read (`code.importers`, or per package or document through
+to have been read (`code.importers.<ecosystem>`: the files in a language that
+can import what the rule reports, so a Python file that was not read does not
+stop a rule about TypeScript exports; or per package or document through
 `notAssessed`): where a Vue component was not read, an export it may use is
 not called unused. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides

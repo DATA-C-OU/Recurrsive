@@ -42,3 +42,29 @@ describe('what is said to people is not a credential', () => {
     expect(found).toEqual([3]);
   });
 });
+
+describe('what names a kind of thing, or says where something is, is not a credential', () => {
+  // Found on a proxy's OAuth module: the token type RFC 8693 registers, in a constant named for it, reported at high severity
+  it('reads a URN as a name, and an address as a credential only when one is written in it', () => {
+    const python = [
+      'SUBJECT_TOKEN_TYPE_ACCESS_TOKEN: Final = "urn:ietf:params:oauth:token-type:access_token"',
+      '_JWT_BEARER_SECRET_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer"',
+      'cache_password_url = "redis://cache.internal:6379/0"',
+      'queue_secret = "amqps://broker.internal/Jobs-2"',
+      'database_secret = "postgresql://app:Xk29fLq8ZpW3@db.internal:5432/app"',
+      'db_password = "Tr0ub4dor&3xK"',
+    ].join('\n');
+    const inPython = extractPython('app/oauth.py', python).secrets.filter((s) => s.kind === 'password_assignment').map((s) => s.loc.line);
+    expect(inPython).toEqual([lineOf(python, 'database_secret'), lineOf(python, 'db_password')]);
+
+    const typescript = [
+      "export const SUBJECT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';",
+      "const samlTokenProfile = 'urn:oasis:names:tc:SAML:2.0:assertion';",
+      "const cachePassword = 'rediss://cache.internal:6380/1';",
+      "const databaseSecret = 'mongodb+srv://app:Xk29fLq8ZpW3@cluster0.prod.internal/app';",
+    ].join('\n');
+    const inTypeScript = extractTypeScript('src/oauth.ts', typescript).secrets.filter((s) => s.kind === 'password_assignment').map((s) => s.loc.line);
+    expect(inTypeScript).toEqual([lineOf(typescript, 'databaseSecret')]);
+  });
+});
+

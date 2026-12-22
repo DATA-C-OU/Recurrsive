@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/core/utils/async
  *
- * Work over a list in batches.
+ * Work over a list in batches, and in turns.
  *
  * @packageDocumentation
  */
@@ -35,4 +35,16 @@ export async function batchProcess<T, R>(
   }
 
   return results;
+}
+
+/**
+ * Give the runtime a turn. What a native module frees when its objects are
+ * collected (a parser's syntax tree) is freed between turns of the event
+ * loop, never inside one: a loop that reads thousands of files without
+ * yielding holds every tree it parsed until it ends. A long loop over files
+ * awaits this every few of them, which also lets progress be reported and a
+ * stop be heard.
+ */
+export function turn(): Promise<void> {
+  return new Promise((resolve) => { setImmediate(resolve); });
 }

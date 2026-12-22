@@ -85,3 +85,75 @@ describe('sequential awaits in a loop', () => {
     expect(flagged).toContain(39);
   });
 });
+
+describe('a loop that only waits between its iterations awaits no work', () => {
+  // Found on Recurrsive itself: the turn it gives the runtime every twenty files was reported as work to run together
+  let paced = '';
+  const lines = (source: string, ...markers: string[]): number[] => markers.map((marker) => source.split('\n').findIndex((l) => l.includes(marker)) + 1);
+  const TYPESCRIPT = [
+    'declare function sleep(ms: number): Promise<void>;',
+    'declare function turn(): Promise<void>;',
+    'declare function send(to: string): Promise<void>;',
+    'declare function next(): Promise<string>;',
+    'declare const limiter: { acquire(): Promise<void> };',
+    'export async function givesATurn(people: string[]) {',
+    '  for (const [at, p] of people.entries()) { if (at % 20 === 19) await turn(); console.log(p); } // a turn',
+    '}',
+    'export async function throttled(people: string[]) {',
+    '  for (const p of people) { await sleep(50); console.log(p); } // a pause',
+    '}',
+    'export async function limited(people: string[]) {',
+    '  for (const p of people) { await limiter.acquire(); console.log(p); } // room',
+    '}',
+    'export async function pacedWork(people: string[]) {',
+    '  for (const p of people) { await sleep(50); await send(p); } // work of the iteration',
+    '}',
+    'export async function usesWhatItAwaits(count: number) {',
+    '  const out: string[] = [];',
+    '  for (let i = 0; i < count; i++) out.push(await next()); // its value is used',
+    '  return out;',
+    '}',
+  ].join('\n');
+  const PYTHON = [
+    'import asyncio',
+    '',
+    'async def gives_a_turn(items):',
+    '    for at, item in enumerate(items):  # a turn',
+    '        if at % 20 == 19:',
+    '            await asyncio.sleep(0)',
+    '        print(item)',
+    '',
+    'async def paced_work(items):',
+    '    for item in items:  # work of the iteration',
+    '        await asyncio.sleep(1)',
+    '        await send(item)',
+    '',
+    'async def uses_what_it_awaits(count):',
+    '    out = []',
+    '    for _ in range(count):  # its value is used',
+    '        out.append(await fetch_next())',
+    '    return out',
+    '',
+    'async def works_on_what_the_body_binds(queue):',
+    '    while queue:  # what the body binds',
+    '        job = queue.pop()',
+    '        await job.run()',
+  ].join('\n');
+
+  beforeAll(async () => {
+    paced = await mkdtemp(join(tmpdir(), 'recurrsive-paced-'));
+    await mkdir(join(paced, 'src'), { recursive: true });
+    await mkdir(join(paced, 'app'), { recursive: true });
+    await writeFile(join(paced, 'package.json'), JSON.stringify({ name: 'paced' }));
+    await writeFile(join(paced, 'src/paced.ts'), TYPESCRIPT);
+    await writeFile(join(paced, 'app/paced.py'), PYTHON);
+  });
+  afterAll(() => rm(paced, { recursive: true, force: true }));
+
+  it('in TypeScript and in Python: a turn, a pause and a wait for room are not reported; work paced by one is', async () => {
+    const facts = await extractFacts(paced);
+    const flaggedIn = (file: string): number[] => facts.performance.filter((p) => p.kind === 'await_in_loop' && p.loc.file === file).map((p) => p.loc.line).sort((a, b) => a - b);
+    expect(flaggedIn('src/paced.ts')).toEqual(lines(TYPESCRIPT, 'work of the iteration', 'its value is used'));
+    expect(flaggedIn('app/paced.py')).toEqual(lines(PYTHON, 'work of the iteration', 'its value is used', 'what the body binds'));
+  });
+});
