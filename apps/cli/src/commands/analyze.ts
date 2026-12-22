@@ -35,11 +35,11 @@ import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
-  readProductionMetrics, reconcileScopeOf, scoreFindings, sizeFactor, suppressedCounts, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
+  readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
 } from '@recurrsive/engine';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, OpportunityManager, computeScore, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager, computeScore, describeOutcomes, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
@@ -335,20 +335,6 @@ async function persist(request: Request, opts: AnalyzeFlags, result: Result): Pr
   success(`Report saved to ${dim(reportPath)}`);
 }
 
-/** What changed since the previous run, in one line. */
-function sinceLastRun(outcomes: Outcomes): string {
-  const count = (kind: string): number => outcomes.filter((o) => o.kind === kind).length;
-  const parts = ([
-    ['validated', 'validated (fixed, confirmed by this run)'],
-    ['progress', 'with fewer occurrences'],
-    ['regressed', 'regressed'],
-    ['resolved_untracked', 'no longer detected (not counted as a fix)'],
-    ['suppressed', 'suppressed in the repository'],
-    ['new', 'new'],
-  ] as const).filter(([kind]) => count(kind) > 0).map(([kind, label]) => `${count(kind)} ${label}`);
-  return parts.length > 0 ? parts.join(', ') : 'no change';
-}
-
 /** What the rules covered and what was asked outside the repository, said whenever the numbers below need it. */
 function printCoverage(run: Run): void {
   // Said whenever not every rule ran: the numbers below are from the rules that did
@@ -395,7 +381,7 @@ function printSummary(result: Result, gate: Gate, hadPreviousRun: boolean, verbo
   console.log(`  ${bold('Findings:')}       ${findings.length}`);
   console.log(`  ${bold('Opportunities:')}  ${open.length} open${closed > 0 ? dim(` (${closed} closed: validated, rejected or archived)`) : ''}`);
   printGate(gate, run);
-  if (hadPreviousRun) console.log(`  ${bold('Since last run:')} ${sinceLastRun(outcomes)}`);
+  if (hadPreviousRun) console.log(`  ${bold('Since last run:')} ${describeOutcomes(outcomes)}`);
   if (run.suppressions.applied.length > 0) {
     console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
     if (verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
@@ -474,13 +460,14 @@ async function readPrevious(outputDir: string): Promise<{ opportunities: Opportu
       return null; // first run, or a file this version cannot read: start afresh
     }
   };
-  const manager = new OpportunityManager();
-  const opportunities = await read('opportunities.json');
-  if (Array.isArray(opportunities)) manager.import(opportunities);
+  // What the next analysis compares with is read where the local MCP tools read it too: one record of a directory
+  const stored = await readStoredAnalysis(outputDir);
   const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
-  const suppressedByRule = suppressedCounts(summary?.suppressions?.applied ?? []);
   const findings = await read('findings.json');
-  return { opportunities: manager.list(), findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null, suppressedByRule, engineVersion: summary?.engine_version };
+  return {
+    opportunities: stored?.opportunities ?? [], findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null,
+    suppressedByRule: stored?.suppressedByRule ?? {}, engineVersion: stored?.engineVersion,
+  };
 }
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);

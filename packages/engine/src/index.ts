@@ -41,3 +41,5 @@ export {
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
+export { outputDirectoryOf, readStoredAnalysis } from './stored-analysis.js';
+export type { StoredAnalysis } from './stored-analysis.js';

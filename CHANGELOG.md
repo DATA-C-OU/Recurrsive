@@ -594,6 +594,14 @@ they remain in the git history.
   an outer name, no shared connection, no batching already), and in both
   languages a loop that `yield`s is not reported. On a project of 10,494
   Python files it reported 875 loops and now reports 261.
+- The local MCP tools compare an analysis with the one before, as the CLI
+  does: with the record `recurrsive analyze` keeps in the project's directory
+  when there is one, so a rejection made with the CLI is not open again for
+  the agent and `check_gate` answers as `recurrsive gate` does (they differed:
+  15 warnings against 16 on one directory); with the session's own previous
+  analysis when there is none, so an agent that fixes what it was shown and
+  analyzes again is told it is fixed. `analyze_project` says which it compared
+  with, and names a reason many rules share once instead of once per rule.
 - Fixing what an analysis showed, and analyzing again, is a fix. It answered
   "1 no longer detected (not counted as a fix)" unless the opportunity had
   been accepted first, which nobody does on a first run. An opportunity now
@@ -1066,6 +1074,15 @@ they remain in the git history.
 
 ### Removed
 
+- Ten API routes no surface called and no document described: `GET
+  /api/v1/audit/stats` and `/audit/summary`, `/findings/categories`,
+  `/opportunities/categories`, `/graph/entities/:id/relationships`,
+  `/projects/:id/findings` and `/projects/:id/opportunities` (a project's
+  findings and opportunities are read with `?project=`, by its ID or its
+  slug), `/schedules/:id` and `/schedules/:id/runs` (schedules are listed, and
+  their runs are in `/schedules/history`), and the list form of
+  `/batch/status` (one batch is read by its ID, all of them in
+  `/batch/history`).
 - The `Makefile`, a second way to run what `pnpm` runs, with test counts from
   the prototype and a release target that only made a tag; and
   `BUILD_TRIGGER.md`, which nothing read.

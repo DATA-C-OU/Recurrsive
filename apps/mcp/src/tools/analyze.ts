@@ -30,8 +30,8 @@ import {
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
-import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES } from '@recurrsive/opportunities';
+import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { CLOSED_STATUSES, describeOutcomes } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
 import { opportunityDetail } from './opportunity-detail.js';
 import { defineTool } from './define.js';
@@ -102,7 +102,8 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
     lines.push(
       '## Some rules could not run',
       '',
-      ...(coverage.evidenceSkipped ?? []).map((skip) => `- Rule \`${skip.ruleId}\` needs \`${skip.needId}\`: ${skip.reason}`),
+      // each thing that was missing once, with the rules it stopped: forty rules stopped by one reason are one line
+      ...evidenceGaps(coverage).map(([reason, rules]) => `- ${namedRules(rules)}: ${reason}`),
       '',
       'The absence of findings from these rules is not evidence that their issues were fixed.',
       '',
@@ -201,6 +202,8 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     `**Findings:** ${cache.findings.length}`,
     `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
     `**Analyzed at:** ${cache.analyzedAt}`,
+    // What this analysis shows against the one before, and which one that was: the decisions kept in the directory are the directory's
+    ...(cache.since ? [`**Since ${cache.since.before === 'directory' ? 'the analysis recorded in the project\'s directory (`recurrsive analyze`)' : 'this session\'s analysis before'}:** ${describeOutcomes(cache.since.outcomes)}`] : []),
     ...(cache.production ? ['', ...productionLines(cache.production)] : []),
     ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
     ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
