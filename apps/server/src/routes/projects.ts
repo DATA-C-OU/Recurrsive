@@ -67,7 +67,6 @@ import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { projects, HttpError } from '../project-states.js';
-import type { AnalysisCache } from '../state.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
 
@@ -137,44 +136,6 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       return reply.status(200).send({ data: shown(project) });
     } catch (err) {
       return sendInternalError(request, reply, err, 'Failed to get project');
-    }
-  });
-
-  // Get findings for a specific project
-  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/findings', { preHandler: [authMiddleware] }, async (request, reply) => {
-    try {
-      const project = await findProject(request.params.id);
-      if (!project) {
-        return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
-      }
-
-      const cache = await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project));
-
-      return reply.status(200).send({
-        data: cache?.findings ?? [],
-        total: cache?.findings?.length ?? 0,
-      });
-    } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to get project findings');
-    }
-  });
-
-  // Get opportunities for a specific project
-  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/opportunities', { preHandler: [authMiddleware] }, async (request, reply) => {
-    try {
-      const project = await findProject(request.params.id);
-      if (!project) {
-        return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
-      }
-
-      const cache = await store.get<AnalysisCache>('analysis_cache', analysedPathOfProject(project));
-
-      return reply.status(200).send({
-        data: cache?.opportunities ?? [],
-        total: cache?.opportunities?.length ?? 0,
-      });
-    } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to get project opportunities');
     }
   });
 

@@ -975,6 +975,15 @@ they remain in the git history.
 
 ### Removed
 
+- Ten API routes no surface called and no document described: `GET
+  /api/v1/audit/stats` and `/audit/summary`, `/findings/categories`,
+  `/opportunities/categories`, `/graph/entities/:id/relationships`,
+  `/projects/:id/findings` and `/projects/:id/opportunities` (a project's
+  findings and opportunities are read with `?project=`, by its ID or its
+  slug), `/schedules/:id` and `/schedules/:id/runs` (schedules are listed, and
+  their runs are in `/schedules/history`), and the list form of
+  `/batch/status` (one batch is read by its ID, all of them in
+  `/batch/history`).
 - The `Makefile`, a second way to run what `pnpm` runs, with test counts from
   the prototype and a release target that only made a tag; and
   `BUILD_TRIGGER.md`, which nothing read.
