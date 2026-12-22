@@ -1,13 +1,13 @@
 {
-  "measured_at": "2026-12-18",
-  "recurrsive_commit": "ac1e71cd0bbbebc1abe15a207a5b7ce0193b62c1",
+  "measured_at": "2026-12-22",
+  "recurrsive_commit": "c2fc01586cbca0f01571b1a743e112cbb514f9dd",
   "overall": {
-    "true_positive": 88,
+    "true_positive": 87,
     "false_positive": 8,
     "debatable": 59,
-    "precision": 0.9166666666666666,
+    "precision": 0.9157894736842105,
     "rules_measured": 25,
-    "true_positives_missed": 0,
+    "true_positives_missed": 1,
     "false_positives_removed": 45
   },
   "audits": [
@@ -104,11 +104,11 @@
         }
       },
       "now": {
-        "true_positive": 49,
+        "true_positive": 48,
         "false_positive": 6,
         "debatable": 37,
-        "precision": 0.8909090909090909,
-        "true_positives_missed": 0,
+        "precision": 0.8888888888888888,
+        "true_positives_missed": 1,
         "false_positives_removed": 20
       }
     }
@@ -631,8 +631,8 @@
     {
       "rule": "reliability.defect-prone-file",
       "true_positive": {
-        "flagged": 4,
-        "missed": 0
+        "flagged": 3,
+        "missed": 1
       },
       "false_positive": {
         "flagged": 0,
@@ -644,7 +644,7 @@
       },
       "precision": 1,
       "judged_now": {
-        "true_positive": 4,
+        "true_positive": 3,
         "false_positive": 0,
         "debatable": 2
       },

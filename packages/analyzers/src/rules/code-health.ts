@@ -66,7 +66,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.6,
-    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}). A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000); one that changed more than ${HISTORY_DEFAULTS.maxChangeset} files is a mass edit and counts as a fix of none of them`,
+    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}), one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of it: a file fixed often and not since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000); one that changed more than ${HISTORY_DEFAULTS.maxChangeset} files is a mass edit and counts as a fix of none of them`,
     rationale: 'Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.',
     fix: 'Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.',
     effort: { baseHours: 2, perOccurrenceHours: 3 },
@@ -75,19 +75,22 @@ export const reliabilityRules: Rule[] = [
       if (!history) return [];
       const fixed = Object.entries(history.files).filter(([path, f]) => ix.isProduct(path) && f.fixes > 0);
       const threshold = Math.max(HISTORY_DEFAULTS.minRevisions, quantile(fixed.map(([, f]) => f.fixes), 0.9) + 1);
-      return fixed.filter(([, f]) => f.fixes >= threshold).map(([path, f]) => {
+      return fixed.filter(([, f]) => f.fixes >= threshold).flatMap(([path, f]) => {
         const fixes = f.changes.filter((i) => { const c = history.commits[i]; return c !== undefined && repairsItsFiles(c); });
+        // Fixed often, and still being fixed: what was fixed months ago and not since is what the file was
+        const recent = ix.recent(fixes);
+        if (recent.length === 0) return [];
         const newest = fixes.map((i) => history.commits[i]!.at).reduce((a, b) => (b > a ? b : a), '');
-        return {
+        return [{
           key: path,
-          message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
+          message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}, ${recent.length} of them in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')}${untested(ix, path)}.`,
           locations: [wholeFile(path, ix.files.get(path)?.lines)],
           // of a file whose code was not read, whether a test reaches it is not known
-          data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.isRead(path) ? ix.reachedByTests(path) : null, window: history.window },
+          data: { fixes: f.fixes, recent_fixes: recent.length, commits: f.commits, reached_by_tests: ix.isRead(path) ? ix.reachedByTests(path) : null, window: history.window },
           history: [commitEvidence(history, path, fixes, (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
           // Fix commits leave only with time: no change to the code makes the next analysis stop counting them
-          verification: `${path}: the rule counts the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once enough of the ${plural(fixes.length, 'fix commit')} counted now have left that window without new ones taking their place${newest ? `, and every one of them has by ${dayAfter(newest, windowDays(history))}` : ''}.`,
-        };
+          verification: `${path}: the rule reads the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once ${plural(HISTORY_DEFAULTS.recentDays, 'day')} have passed without a new one${newest ? ` (${dayAfter(newest, HISTORY_DEFAULTS.recentDays)} at the earliest)` : ''}.`,
+        }];
       });
     },
   },
@@ -300,8 +303,8 @@ const KNOWLEDGE_MIN_COMMITS = 10;
 const KNOWLEDGE_SHARE = 0.9;
 /** Fewer regular authors is a solo or pair project (whatever its drive-by contributors): concentration is its normal state, not a finding. */
 const KNOWLEDGE_MIN_TEAM = 3;
-/** A main author silent in the repository for this long before HEAD has moved on. */
-const AUTHOR_GONE_DAYS = 90;
+/** A main author silent in the repository for this long before HEAD has moved on: not recent, as every rule that reads history means it. */
+const AUTHOR_GONE_DAYS = HISTORY_DEFAULTS.recentDays;
 
 /**
  * Over what span a history finding counted: "in the year before the analyzed
@@ -405,7 +408,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'high',
     precision: 0.8,
-    basis: `Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least ${HOTSPOT_MIN_COMMITS}), holding a function the complex-function rule flags`,
+    basis: `Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least ${HOTSPOT_MIN_COMMITS}), one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of it, holding a function the complex-function rule flags`,
     rationale: 'Complexity costs where code changes. Each change to a tangled file that changes often risks a defect and slows the next one; fixing these few files pays back on every later change, while complex code nobody touches can wait.',
     fix: 'Start with the file\'s most complex function: cover its paths with tests, then split it along its branches. The next analysis shows whether its complexity fell.',
     effort: { baseHours: 1, perOccurrenceHours: 4 },
@@ -416,14 +419,17 @@ export const architectureRules: Rule[] = [
       const hits: RuleHit[] = [];
       for (const [path, file] of Object.entries(history.files)) {
         if (!ix.isProduct(path) || file.commits < threshold) continue;
+        // Changed often, and still changing: code that changed often months ago and not since can wait like any other
+        const recent = ix.recent(file.changes).length;
+        if (recent === 0) continue;
         const complex = facts.symbols.filter((s) => s.loc.file === path && isComplexFunction(s)).sort((a, b) => b.complexity - a.complexity);
         const worst = complex[0];
         if (!worst) continue;
         hits.push({
           key: path,
-          message: `${path} changed in ${plural(file.commits, 'commit')} ${sinceText(history)}${file.fixes > 0 ? `, ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, ${byWhom(file)}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
+          message: `${path} changed in ${plural(file.commits, 'commit')} ${sinceText(history)}, ${recent} of them in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')}${file.fixes > 0 ? ` and ${file.fixes} of them ${file.fixes === 1 ? 'a fix' : 'fixes'}` : ''}, ${byWhom(file)}; ${worst.name} has cognitive complexity ${worst.complexity} over ${plural(worst.lineCount, 'line')}${complex.length > 1 ? `, and ${plural(complex.length - 1, 'other function')} in it ${complex.length === 2 ? 'is' : 'are'} complex too` : ''}${untested(ix, path)}.`,
           locations: [worst.loc],
-          data: { commits: file.commits, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
+          data: { commits: file.commits, recent_commits: recent, fixes: file.fixes, authors: file.authors, reached_by_tests: ix.reachedByTests(path), window: history.window, functions: complex.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) },
           history: [commitEvidence(history, path, file.changes, (e) => `${path}: ${listedCommits(e)} that changed it ${sinceText(history)}`)],
         });
       }
@@ -437,7 +443,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'low',
     precision: 0.7,
-    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly, that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}`,
+    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly, that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}, one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of the window`,
     rationale: 'A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.',
     fix: 'Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
@@ -450,14 +456,17 @@ export const architectureRules: Rule[] = [
       const explicit = (a: string, b: string): boolean => imports.has(`${a}\0${b}`) || imports.has(`${b}\0${a}`);
       return history.coupling
         .filter((c) => c.degree >= STRONG_COUPLING && source(c.a) && source(c.b) && posix.dirname(c.a) !== posix.dirname(c.b) && !explicit(c.a, c.b))
-        .map((c) => ({
+        // Changed together, and still doing so: a pair last changed together months ago may no longer depend on each other
+        .map((c) => ({ c, recent: ix.recent(c.shared).length }))
+        .filter(({ recent }) => recent > 0)
+        .map(({ c, recent }) => ({
           key: `${c.a}|${c.b}`,
-          message: `${c.a} and ${c.b} changed together in ${plural(c.together, 'commit')} ${sinceText(history)}, ${Math.round(c.degree * 100)}% of their changes, and neither imports the other directly.`,
+          message: `${c.a} and ${c.b} changed together in ${plural(c.together, 'commit')} ${sinceText(history)}, ${recent} of them in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')}, ${Math.round(c.degree * 100)}% of their changes, and neither imports the other directly.`,
           locations: [wholeFile(c.a, ix.files.get(c.a)?.lines), wholeFile(c.b, ix.files.get(c.b)?.lines)],
           problems: 1, // one dependency to make explicit
-          data: { files: [c.a, c.b], together: c.together, degree: c.degree },
+          data: { files: [c.a, c.b], together: c.together, recent_together: recent, degree: c.degree },
           history: [commitEvidence(history, c.a, c.shared, (e) => `${c.a} and ${c.b}: ${listedCommits(e)} that changed both ${sinceText(history)}`)],
-          verification: `${c.a} and ${c.b}: the rule reads the commits of the ${plural(windowDays(history), 'day')} before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than ${Math.round(STRONG_COUPLING * 100)}% of their changes in that window change both (${Math.round(c.degree * 100)}% now), or one imports the other.`,
+          verification: `${c.a} and ${c.b}: the rule reads the commits of the ${plural(windowDays(history), 'day')} before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than ${Math.round(STRONG_COUPLING * 100)}% of their changes in that window change both (${Math.round(c.degree * 100)}% now), once ${plural(HISTORY_DEFAULTS.recentDays, 'day')} have passed without a commit that changes both, or one imports the other.`,
         }));
     },
   },

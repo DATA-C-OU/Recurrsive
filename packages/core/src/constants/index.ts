@@ -94,6 +94,14 @@ export const HISTORY_DEFAULTS = {
   minDegree: 0.3,
   /** An author with at least this many commits in the window works on the repository regularly (a drive-by contributor does not). */
   regularAuthorCommits: 10,
+  /**
+   * What happened in the last this many days before HEAD is recent. A rule
+   * that says of the history that something keeps happening (a file keeps
+   * needing fixes, changes often, changes with another; an author is still
+   * there) says it where it happened recently too: what the window holds
+   * from months ago and nothing since is what was, not what is.
+   */
+  recentDays: 90,
 } as const;
 
 /**

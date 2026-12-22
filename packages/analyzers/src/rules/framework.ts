@@ -425,6 +425,22 @@ export class FactIndex {
     return this.endpointDirs.has(p.dir) || deps.some((d) => SERVER_FRAMEWORKS.has(d.toLowerCase()) || d.startsWith('@remix-run/'));
   }
 
+  private recentFrom?: number;
+
+  /**
+   * Those of the given commits of the history (by their place in it) that
+   * were made in the last HISTORY_DEFAULTS.recentDays before HEAD: what is
+   * still going on. One definition of "recent" for every rule that reads
+   * history.
+   */
+  recent(commits: readonly number[]): number[] {
+    const history = this.facts.history;
+    if (!history) return [];
+    this.recentFrom ??= Date.parse(history.window.until) - HISTORY_DEFAULTS.recentDays * 86_400_000;
+    const from = this.recentFrom;
+    return commits.filter((i) => { const commit = history.commits[i]; return commit !== undefined && Date.parse(commit.at) >= from; });
+  }
+
   private hot?: number | null;
 
   /**
