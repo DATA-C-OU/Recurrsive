@@ -145,6 +145,12 @@ whose source was read cannot pass the gate. What does not depend on the
 language is read everywhere: credentials written in a file, manifests and
 lockfiles, CI, containers, migrations, documents and the git history.
 
+**Routes:** read where they are registered with Express, Fastify, Hono, Koa,
+Next.js, NestJS, Flask and FastAPI. A project that answers requests with
+Django, Nuxt, Astro or Remix is told that the rules about routes did not run
+on it; where some routes were read and others are registered with one of
+those, what the rules found is said to be part.
+
 ## Use it
 
 ### CLI

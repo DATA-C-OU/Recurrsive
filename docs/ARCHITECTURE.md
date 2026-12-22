@@ -293,7 +293,12 @@ to have been read (`code.importers.<ecosystem>`: the files in a language that
 can import what the rule reports, so a Python file that was not read does not
 stop a rule about TypeScript exports; or per package or document through
 `notAssessed`): where a Vue component was not read, an export it may use is
-not called unused. Coverage carries how much of the source was read (`code`),
+not called unused. A rule that concludes from the routes a project
+registers needs them read (`code.routes`): one table in the core
+(`frameworks.ts`) says of each web framework whether its routes are read,
+and in a project that answers requests with one whose routes are not
+(Django, Nuxt, Astro, Remix) the rule is reported as not run, or, where
+other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of
 which none was read. `check(facts, index)` returns hits, usually one per

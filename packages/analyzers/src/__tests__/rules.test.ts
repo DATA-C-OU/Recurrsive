@@ -8,6 +8,7 @@ import {
   FactIndex,
   isAskedFor,
   isOptIn,
+  needsOf,
   standingRules,
   hitToFinding,
   importCycles,
@@ -1300,3 +1301,30 @@ describe('corrected on first contact with code the rules had never run on', () =
     expect(hits[0]!.locations.map((l) => l.start_line)).toEqual([9]);
   });
 });
+
+describe('a rule that concludes from the routes a project registers says so', () => {
+  // These read the routes as one way among others to know what a server runs (its hooks, its async functions, the
+  // framework a package depends on): where routes are not read they still find what the other ways show
+  const ROUTES_AMONG_OTHER_EVIDENCE = new Set(['performance.blocking-work']);
+
+  it('every rule that reads the routes declares the need, so that a project whose routes are not read is not told it is clean', () => {
+    const route = { id: 'e1', method: 'POST', path: '/x', framework: 'express' as const, loc: { file: 'src/a.ts', line: 1, column: 1 }, hasValidation: false, readsBody: 'present' as const };
+    const readsRoutes: string[] = [];
+    for (const rule of allRules()) {
+      let touched = false;
+      const watched = new Proxy(facts({ files: [file('src/a.ts')], endpoints: [route], performance: [{ kind: 'blocking_call', detail: 'readFileSync', inAsync: true, loc: { file: 'src/a.ts', line: 2, column: 1 } }] }), {
+        get: (target, key, receiver) => { if (key === 'endpoints') touched = true; return Reflect.get(target, key, receiver) as unknown; },
+      });
+      try {
+        rule.check(watched, new FactIndex(watched));
+      } catch {
+        // a rule that needs more than these facts hold has still shown what it reads first
+      }
+      if (touched) readsRoutes.push(rule.id);
+    }
+    expect(readsRoutes.sort()).toEqual(['api.duplicate-route', 'api.mutating-endpoint-without-validation', 'api.spec-drift', 'performance.blocking-work']);
+    const undeclared = allRules().filter((rule) => readsRoutes.includes(rule.id) && !needsOf(rule).includes('code.routes') && !ROUTES_AMONG_OTHER_EVIDENCE.has(rule.id));
+    expect(undeclared.map((rule) => rule.id)).toEqual([]);
+  });
+});
+

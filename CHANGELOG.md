@@ -503,6 +503,15 @@ they remain in the git history.
 
 ### Fixed
 
+- A project whose routes are not read is told so. Django was recognized and
+  listed, and the rules about routes (a write route without validation, a
+  route registered twice, an API description out of step with the code)
+  "ran" on it and found nothing, which read as a clean result. One table now
+  says of each web framework whether its routes are read (Express, Fastify,
+  Hono, Koa, Next.js, NestJS, Flask, FastAPI: yes; Django, Nuxt, Astro,
+  Remix: not yet). In a project that answers requests with one of the latter
+  those rules are reported as not run, with the framework named; where other
+  routes were read, as having seen part.
 - An environment variable is reported once, and not when the project wrote it
   down. "Environment variables missing from the env example" listed every
   place a variable was read against one example file, whichever package the

@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { judgedPrecision } from '@recurrsive/core';
+import { frameworksWithRoutesRead, WEB_FRAMEWORKS } from '@recurrsive/core';
 import { allRules, ANALYZER_DEFINITIONS } from '../index.js';
 import { JUDGED } from '../rules/judged.js';
 
@@ -60,6 +61,17 @@ describe('how many rules the product says it has', () => {
     // The check is of something: the documents do state the counts
     expect(said.rules).toBeGreaterThan(5);
     expect(said.analyzers).toBeGreaterThan(2);
+  });
+
+  it('the README and the website name the frameworks whose routes are read, and those whose are not, as the table has them', () => {
+    const read = frameworksWithRoutesRead();
+    const notRead = WEB_FRAMEWORKS.filter((f) => f.routes === 'not_read').map((f) => f.name);
+    const unread = `${notRead.slice(0, -1).join(', ')} or ${notRead.at(-1)}`;
+    for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {
+      const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
+      expect(text, doc).toContain(`registered with ${read}.`);
+      expect(text, doc).toContain(`answers requests with ${unread}`);
+    }
   });
 
   it('each analyzer\'s count in the README\'s table and on the website\'s home page is the number of its rules', () => {

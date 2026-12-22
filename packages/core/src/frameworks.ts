@@ -1,0 +1,55 @@
+/**
+ * @module @recurrsive/core/frameworks
+ *
+ * The web frameworks an analysis names, and what it reads of each: whether
+ * the routes registered with it are read. One table, as for the languages
+ * (./languages.ts): a framework that is recognized and whose routes are not
+ * read is said, never passed over. A rule about routes finds none in a
+ * project that answers its requests through such a framework, which is not
+ * a clean result.
+ */
+
+/** A framework that answers HTTP requests, by the name an analysis gives it (`frameworks` in the facts). */
+export interface WebFramework {
+  id: string;
+  /** As a person writes it. */
+  name: string;
+  /** Whether the routes registered with it are read into the facts (`endpoints`). */
+  routes: 'read' | 'not_read';
+}
+
+export const WEB_FRAMEWORKS: readonly WebFramework[] = [
+  { id: 'express', name: 'Express', routes: 'read' },
+  { id: 'fastify', name: 'Fastify', routes: 'read' },
+  { id: 'hono', name: 'Hono', routes: 'read' },
+  { id: 'koa', name: 'Koa', routes: 'read' },
+  { id: 'next', name: 'Next.js', routes: 'read' },
+  { id: 'nestjs', name: 'NestJS', routes: 'read' },
+  { id: 'flask', name: 'Flask', routes: 'read' },
+  { id: 'fastapi', name: 'FastAPI', routes: 'read' },
+  // Recognized; their routes are declared in ways not read yet (a URL configuration, files by their place)
+  { id: 'django', name: 'Django', routes: 'not_read' },
+  { id: 'nuxt', name: 'Nuxt', routes: 'not_read' },
+  { id: 'astro', name: 'Astro', routes: 'not_read' },
+  { id: 'remix', name: 'Remix', routes: 'not_read' },
+];
+
+const BY_ID: ReadonlyMap<string, WebFramework> = new Map(WEB_FRAMEWORKS.map((f) => [f.id, f]));
+
+/** "A, B and C" of names. */
+const listed = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/** Of the frameworks a project uses, those that answer requests and whose routes are not read, by name. */
+export function frameworksWithUnreadRoutes(frameworks: readonly string[]): string[] {
+  return frameworks.flatMap((id) => (BY_ID.get(id)?.routes === 'not_read' ? [BY_ID.get(id)!.name] : [])).sort();
+}
+
+/** "Express, Fastify, … and FastAPI": the frameworks whose routes are read, as a sentence names them. */
+export function frameworksWithRoutesRead(): string {
+  return listed(WEB_FRAMEWORKS.filter((f) => f.routes === 'read').map((f) => f.name));
+}
+
+/** "Django and Nuxt" of framework names. */
+export function namedFrameworks(names: readonly string[]): string {
+  return listed(names);
+}
