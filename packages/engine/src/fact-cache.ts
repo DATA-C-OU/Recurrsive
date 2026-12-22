@@ -13,38 +13,11 @@
  */
 
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extractorVersion } from './code-version.js';
 import type { TsFileFacts } from './extract/typescript.js';
-
-let version: string | undefined;
-
-/**
- * The code a file's facts come from: every module of the extractors, of the
- * core they use, and the parser's version, hashed the first time a cache is
- * used (importing the engine reads nothing).
- */
-export function extractorVersion(): string {
-  version ??= hashOfExtraction();
-  return version;
-}
-
-function hashOfExtraction(): string {
-  const hash = createHash('sha256');
-  const add = (dir: string): void => {
-    for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()) {
-      if (/\.(js|ts)$/.test(name) && !name.endsWith('.d.ts')) hash.update(name).update(readFileSync(join(dir, name)));
-    }
-  };
-  add(join(dirname(fileURLToPath(import.meta.url)), 'extract'));
-  add(dirname(fileURLToPath(import.meta.resolve('@recurrsive/core'))));
-  hash.update(String((createRequire(import.meta.url)('typescript/package.json') as { version: string }).version));
-  return hash.digest('hex').slice(0, 16);
-}
 
 /** Facts as a cache file keeps them: as extracted, before anything across files was resolved, with the set of frameworks as a list. */
 type KeptFacts = Omit<TsFileFacts, 'frameworks'> & { frameworks: string[] };

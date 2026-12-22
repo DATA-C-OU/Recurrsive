@@ -23,6 +23,12 @@ export interface Project {
   /** An admin's choice for this project's lookup of known vulnerabilities; null or absent: the repository's configuration, then the workspace's setting. */
   lookupVulnerabilities?: boolean | null;
   lastAnalysis: string | null;
+  /**
+   * The latest analysis was made by another version of the engine than the
+   * server runs: what the project shows is what that version found, until it
+   * is analyzed again.
+   */
+  engineChanged: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -14,7 +14,7 @@
 import Link from 'next/link';
 import type { Coverage } from '@/lib/api';
 import { humanize, plural } from '@/lib/format';
-import { useProjectHref } from '@/lib/projects-context';
+import { useProjectHref, useProjects } from '@/lib/projects-context';
 
 const NOTE = 'rounded-lg border px-3 py-2 text-sm';
 const AMBER = `${NOTE} border-state-warning/30 bg-state-warning/10 text-state-warning`;
@@ -87,6 +87,25 @@ function NotAssessedNotice({ unjudged }: { unjudged: NonNullable<Coverage['not_a
         </p>
       ))}
     </div>
+  );
+}
+
+/** What a project analyzed by another version of the engine says about itself, in a few words (a list). */
+export const OTHER_ENGINE = 'by a different version of Recurrsive';
+
+/**
+ * Says that the project was analyzed by another version of the engine than
+ * the server runs, on every page of the project: what is listed is what that
+ * version reported, so a finding a rule no longer makes is still there, and
+ * one it makes now is not. Nothing when the analysis was made by this one.
+ */
+export function EngineChangedNotice() {
+  const { current } = useProjects();
+  if (!current?.engineChanged) return null;
+  return (
+    <p role="status" className={AMBER} data-testid="engine-changed">
+      This project was analyzed by a different version of Recurrsive. What is shown is what that version found: analyze it again to see what this one finds.
+    </p>
   );
 }
 
