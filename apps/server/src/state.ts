@@ -388,6 +388,22 @@ export async function repositoryHeads(repository: string): Promise<Map<string, s
   return headsFrom(stdout);
 }
 
+/**
+ * Whether a repository can be fetched as an analysis would fetch it, asked
+ * of the remote now: an analysis that waits its turn clones later, and what
+ * is wrong with its address is said when it is given.
+ * @throws with the reason a clone would give, or that the branch is not there.
+ */
+export async function assertFetchable(gitUrl: string, branch: string | null): Promise<void> {
+  let heads: Map<string, string>;
+  try {
+    heads = await repositoryHeads(gitUrl);
+  } catch (err) {
+    throw new Error(explainCloneFailure(gitUrl, err instanceof Error ? err.message : String(err)));
+  }
+  if (branch && !heads.has(`refs/heads/${branch}`)) throw new Error(`The repository has no branch "${branch}".`);
+}
+
 export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
   await assertReachableGitUrl(gitUrl);
 
@@ -946,6 +962,12 @@ export class ServerState {
       timestamp: this._analysisStatus.completedAt ?? nowISO(),
       data: { runId, durationMs: cache.durationMs, findingCount: cache.findings.length, opportunityCount: openCount(cache) },
     });
+  }
+
+  /** An analysis that could not start (its repository was not fetched when its turn came): a failed run, as one that ran and failed is. */
+  async recordNotStarted(startedAt: string, includeReasoning: boolean, err: unknown): Promise<void> {
+    const start = Date.parse(startedAt);
+    await this.recordFailure({ runId: generateId(), start, startedAt }, includeReasoning, err);
   }
 
   /** A run that failed changes nothing but the status and the history, which say that it failed and why. */

@@ -13,7 +13,7 @@ import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react
 import { buttonClass } from '@/components/button-class';
 import { Page, inputClass } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
-import { AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
+import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, placeInLine, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { useLiveApi } from '@/hooks/useApi';
 import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
@@ -96,12 +96,16 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
 function ProjectRow({
   project,
   canEdit,
-  analysisRunning,
+  analyzing,
+  ahead,
   onAnalysisStarted,
 }: {
   project: Project;
   canEdit: boolean;
-  analysisRunning: boolean;
+  /** This project is the one being analyzed now. */
+  analyzing: boolean;
+  /** How many analyses run before this project's, when one of it waits; null when none does. */
+  ahead: number | null;
   onAnalysisStarted: () => void;
 }) {
   const href = `/projects/${encodeURIComponent(project.slug)}`;
@@ -119,11 +123,16 @@ function ProjectRow({
           {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}${project.engineChanged ? ` · ${OTHER_ENGINE}` : ''}` : 'Not analyzed yet'}
           {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
+        {(analyzing || ahead !== null) && (
+          <p className="mt-0.5 text-xs text-state-info" data-testid="project-in-line">
+            {analyzing ? 'Being analyzed now.' : `Waits its turn to be analyzed. ${placeInLine(ahead ?? 0)}.`}
+          </p>
+        )}
       </div>
       {/* On a phone the actions take their own line under the project, which keeps the width for its name and address */}
       <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-9">
         {canEdit && (
-          <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analysisRunning} onStarted={onAnalysisStarted} size="sm" />
+          <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analyzing || ahead !== null} onStarted={onAnalysisStarted} size="sm" />
         )}
         <Link href={href} className={buttonClass('secondary', 'sm')} aria-label={`Open ${project.name}`}>
           Open
@@ -190,9 +199,9 @@ function FirstAnalysis() {
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://github.com/org/repo"
                 className={`${inputClass} min-w-0 flex-1`}
-                disabled={starting || status.running}
+                disabled={starting || status.busy}
               />
-              <button type="submit" disabled={starting || status.running || !url.trim()} className={buttonClass('primary')}>
+              <button type="submit" disabled={starting || status.busy || !url.trim()} className={buttonClass('primary')}>
                 <Play className="h-4 w-4" aria-hidden="true" />
                 {starting ? 'Cloning…' : 'Analyze'}
               </button>
@@ -263,7 +272,8 @@ export default function ProjectsPage() {
                   key={p.id}
                   project={p}
                   canEdit={canEdit}
-                  analysisRunning={queue.running}
+                  analyzing={queue.data?.running?.projectId === p.id}
+                  ahead={aheadIn(queue.data, p.id)}
                   onAnalysisStarted={() => { queue.reload(); reloadProjects(); }}
                 />
               ))}

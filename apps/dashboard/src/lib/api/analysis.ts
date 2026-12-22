@@ -102,8 +102,10 @@ export interface AnalysisStatus {
   startedAt: string | null;
   completedAt: string | null;
   error: string | null;
-  /** The project this status is about (null before its first analysis). */
+  /** The project this status is about (null while the server has none). */
   project_id: string | null;
+  /** An analysis of this project waits for its turn: how many run before it. Null when none waits. */
+  waiting: { ahead: number } | null;
   /** The analysis running on the server now, whichever project it is for. */
   running: { projectId: string; name: string; trigger: 'manual' | 'batch' | 'schedule' | 'push' } | null;
   /** Analyses waiting behind it. */
@@ -175,16 +177,17 @@ export interface CategoryCount {
 export interface AnalyzeStarted {
   message: string;
   status: AnalysisStatus;
-  /** The project the analysis belongs to (registered when its first analysis starts). */
+  /** The project the analysis belongs to (registered when its first analysis starts, or takes its place in the line). */
   project: { id: string; name: string; slug: string };
 }
 
 // ─── Analysis runs ───────────────────────────────────────────────────────────
 
-/** The workspace's analyses: the one running now (whichever project) and how many wait. */
+/** The workspace's analyses: the one running now (whichever project), how many wait, and the projects that wait, first in line first. */
 export interface AnalysisQueue {
   running: AnalysisStatus['running'];
   queued: number;
+  waiting: Array<{ projectId: string; name: string }>;
 }
 
 /** `GET /api/v1/analysis/status`: of the project shown, or of the project named. */

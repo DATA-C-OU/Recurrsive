@@ -3,8 +3,9 @@
  *
  * Starts `POST /api/v1/analyze` for a project and follows
  * `GET /api/v1/analysis/status` (of the project shown, or the one named)
- * until it finishes. The server runs one analysis at a time; when it is
- * analyzing another project, the status bar says so. The workspace's pages
+ * until it finishes. The server runs one analysis at a time: asked for while
+ * another runs, an analysis waits its turn, and the status bar says how many
+ * run before it. The workspace's pages
  * follow `GET /api/v1/analysis/queue`: what runs, for which project, and
  * what waits, without speaking for any one project.
  */
@@ -17,10 +18,19 @@ import { useLiveApi } from '@/hooks/useApi';
 import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueue, type AnalysisStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from '@/components/button-class';
+import { plural } from '@/lib/format';
 import { useProjects } from '@/lib/projects-context';
 
-const RUNNING = (s: AnalysisStatus | undefined) =>
-  !!s && ((s.phase !== 'idle' && s.phase !== 'complete' && s.phase !== 'error') || !!s.running);
+/** This project is being analyzed, or waits to be: asking for it again would change nothing. */
+const BUSY = (s: AnalysisStatus | undefined) =>
+  !!s && ((s.phase !== 'idle' && s.phase !== 'complete' && s.phase !== 'error') || !!s.waiting);
+/** Something is under way that this status will change with: this project's analysis, or the one it waits behind. */
+const RUNNING = (s: AnalysisStatus | undefined) => BUSY(s) || !!s?.running;
+
+/** "2 analyses run before it", "It is next". */
+export function placeInLine(ahead: number): string {
+  return ahead === 0 ? 'It is next' : `${plural(ahead, 'analysis runs', 'analyses run')} before it`;
+}
 
 /** Whether a repository string is a git URL rather than a path on the API server. */
 export function isGitUrl(repository: string): boolean {
@@ -43,7 +53,13 @@ export function useAnalysisStatus(project?: string) {
     const t = setTimeout(reload, 1500);
     return () => clearTimeout(t);
   }, [running, status.data, reload]);
-  return { ...status, running };
+  return { ...status, running, busy: BUSY(status.data) };
+}
+
+/** How many analyses run before a project's, from the workspace's queue; null when none of it waits. */
+export function aheadIn(queue: AnalysisQueue | undefined, projectId: string): number | null {
+  const at = queue?.waiting.findIndex((w) => w.projectId === projectId) ?? -1;
+  return at < 0 ? null : at + (queue?.running ? 1 : 0);
 }
 
 /** Poll the workspace's queue while something runs or waits; `settled` changes each time it empties. */
@@ -74,8 +90,10 @@ export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }
   if (!queue?.running) return null;
   return (
     <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      Analyzing {queue.running.name}{queue.queued > 0 ? ` (${queue.queued} more queued)` : ''}. One analysis runs at a time.
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      Analyzing {queue.running.name}.{' '}
+      {queue.queued > 0 && <>{plural(queue.queued, 'more waits its turn', 'more wait their turn')}{queue.waiting.length > 0 ? `: ${queue.waiting.map((w) => w.name).join(', ')}` : ''}. </>}
+      One analysis runs at a time.
     </p>
   );
 }
@@ -83,11 +101,19 @@ export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }
 export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefined }) {
   if (!status) return null;
   const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
+  if (status.waiting) {
+    return (
+      <p role="status" aria-live="polite" data-testid="analysis-waiting" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        Waiting for its turn to be analyzed{elsewhere ? `, behind ${elsewhere.name}` : ''}. {placeInLine(status.waiting.ahead)}; one analysis runs at a time.
+      </p>
+    );
+  }
   if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
     return (
       <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Analyzing {elsewhere.name}{status.queued > 0 ? ` (${status.queued} more queued)` : ''}. One analysis runs at a time.
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        Analyzing {elsewhere.name}{status.queued > 0 ? ` (${plural(status.queued, 'more waits its turn', 'more wait their turn')})` : ''}. One analysis runs at a time; asked for now, this project waits its turn.
       </p>
     );
   }
@@ -103,7 +129,7 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
   return (
     <div role="status" aria-live="polite" className="rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
       <div className="flex items-center gap-2">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
         <span>
           Analysis {status.phase}: {status.message} ({status.progress}%)
         </span>
@@ -157,7 +183,7 @@ export function AnalyzeButton({
   return (
     <span className="inline-flex flex-col gap-1">
       <button type="button" onClick={start} disabled={disabled || starting} className={buttonClass('primary', size)}>
-        {starting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+        {starting ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
         Analyze
       </button>
       {error && (

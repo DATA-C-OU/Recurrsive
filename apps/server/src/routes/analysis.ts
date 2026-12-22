@@ -9,7 +9,9 @@
 import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
+import { plural } from '@recurrsive/core';
 import { projects, projectState, HttpError } from '../project-states.js';
+import type { ProjectRecord } from '../project-records.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { reasoningRequestRefusal } from '../analysis-settings.js';
 import type { ServerState } from '../state.js';
@@ -29,22 +31,35 @@ interface AnalyzeBody {
  */
 /**
  * A project's analysis status as every route gives it: its own phase,
- * progress and error, the project, and what the server is running and has
+ * progress and error, the project, whether an analysis of it waits for its
+ * turn (and how many run before it), and what the server is running and has
  * queued now, whichever project that is for.
  */
-function statusOf(state: ServerState) {
-  return { ...state.getAnalysisStatus(), project_id: state.getProjectId(), running: projects.runningAnalysis(), queued: projects.queued() };
+function statusOf(state: ServerState, project: Pick<ProjectRecord, 'id' | 'repository' | 'branch'> | null) {
+  const ahead = project ? projects.aheadOf(project) : null;
+  return {
+    ...state.getAnalysisStatus(),
+    project_id: state.getProjectId() ?? project?.id ?? null,
+    waiting: ahead === null ? null : { ahead },
+    running: projects.runningAnalysis(),
+    queued: projects.queued(),
+  };
 }
+
+/** "2 analyses run before it", "it is next". */
+const placeInLine = (ahead: number): string => (ahead === 0 ? 'it is next' : `${plural(ahead, 'analysis runs', 'analyses run')} before it`);
 
 export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/analyze
    *
    * Analyze a git URL (cloned with the host's stored token when it has one)
-   * or an allowed local path. Answers 202 once the analysis has started, with
-   * the project it belongs to; progress comes over WebSocket and
-   * GET /api/v1/analysis/status?project=<id>. One analysis runs at a time: a
-   * second request gets 409. `include_reasoning: true` spends on the model:
+   * or an allowed local path. Answers 202 with the project it belongs to:
+   * once the analysis has started, or, while another runs or waits, once it
+   * has its place in the line (`status.waiting.ahead` analyses run before
+   * it). Progress comes over WebSocket and
+   * GET /api/v1/analysis/status?project=<id>. Asked again for the project
+   * being analyzed now, it answers 409. `include_reasoning: true` spends on the model:
    * it is refused (403) while the analysis setting `enable_reasoning` is off,
    * unless an admin asks; `false` is always accepted.
    */
@@ -68,18 +83,20 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
     const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role);
     if (refusal) return reply.status(403).send({ error: 'Forbidden', message: refusal, code: 'REASONING_OFF' });
     try {
-      const started = await projects.start({
+      const asked = await projects.ask({
         ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),
         ...(analyzers ? { analyzers } : {}), ...(include_reasoning !== undefined ? { includeReasoning: include_reasoning } : {}),
         trigger: 'manual',
       });
+      const project = 'started' in asked ? asked.started.project : asked.waiting.project;
+      const state = 'started' in asked ? asked.started.state : await projects.stateOf(project);
       return reply.status(202).send({
-        message: 'Analysis started',
-        project: { id: started.project.id, name: started.project.name, slug: started.project.slug },
-        status: statusOf(started.state),
+        message: 'started' in asked ? 'Analysis started' : `Analysis queued: ${placeInLine(asked.waiting.ahead)}.`,
+        project: { id: project.id, name: project.name, slug: project.slug },
+        status: statusOf(state, project),
         endpoints: {
-          status: `/api/v1/analysis/status?project=${started.project.id}`,
-          opportunities: `/api/v1/opportunities?project=${started.project.id}`,
+          status: `/api/v1/analysis/status?project=${project.id}`,
+          opportunities: `/api/v1/opportunities?project=${project.id}`,
         },
       });
     } catch (err) {
@@ -99,22 +116,24 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
    * GET /api/v1/analysis/queue
    *
    * The workspace's analyses: the one running now (whichever project it is
-   * for) and how many wait. About no project in particular.
+   * for), how many wait, and the projects that wait, first in line first.
+   * About no project in particular.
    */
   app.get('/api/v1/analysis/queue', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    return reply.send({ data: { running: projects.runningAnalysis(), queued: projects.queued() } });
+    return reply.send({ data: { running: projects.runningAnalysis(), queued: projects.queued(), waiting: await projects.waitingProjects() } });
   });
 
   /**
    * GET /api/v1/analysis/status
    *
-   * A project's analysis status (phase, progress, error), plus the analysis
-   * running on the server now, whichever project it is for.
+   * A project's analysis status (phase, progress, error, and its place in
+   * the line when an analysis of it waits), plus the analysis running on the
+   * server now, whichever project it is for.
    */
   app.get('/api/v1/analysis/status', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const state = await projectState(request);
+    const { record, state } = await projects.selected(request.projectSelector);
     return reply.send({
-      data: statusOf(state),
+      data: statusOf(state, record),
     });
   });
 

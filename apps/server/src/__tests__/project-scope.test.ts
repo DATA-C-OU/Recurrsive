@@ -73,15 +73,17 @@ afterAll(async () => {
 });
 
 describe('several projects on one server', () => {
-  it('runs one analysis at a time: a second request gets 409 and names the running one', async () => {
+  it('runs one analysis at a time: a second project waits its turn, and the one running is not started twice', async () => {
     const first = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dirA } });
     expect(first.statusCode, first.body).toBe(202);
     const second = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dirB } });
-    expect(second.statusCode).toBe(409);
-    expect(second.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
-    expect(second.json().message).toContain(first.json().project.name);
-    await analyze(dirA).catch(() => undefined); // wait for the first to finish
-    await waitWhile(() => projects.runningAnalysis(), 'projects.runningAnalysis()');
+    expect(second.statusCode, second.body).toBe(202);
+    expect(second.json()).toMatchObject({ message: 'Analysis queued: 1 analysis runs before it.', status: { waiting: { ahead: 1 } } });
+    const again = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dirA } });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
+    expect(again.json().message).toContain(first.json().project.name);
+    await waitWhile(() => projects.runningAnalysis() || projects.queued() > 0, 'projects.runningAnalysis() || projects.queued() > 0');
   });
 
   it('keeps each project\'s results apart, and asks which one when none is named', async () => {
@@ -105,7 +107,7 @@ describe('several projects on one server', () => {
     expect(unnamed.json().message).toContain(A.slug);
     expect(unnamed.json().message).toContain(B.slug);
     // The workspace's queue needs no project
-    expect((await get('/api/v1/analysis/queue')).json().data).toEqual({ running: null, queued: 0 });
+    expect((await get('/api/v1/analysis/queue')).json().data).toEqual({ running: null, queued: 0, waiting: [] });
 
     const unknown = await get('/api/v1/opportunities?project=nope');
     expect(unknown.statusCode).toBe(404);
@@ -154,8 +156,8 @@ describe('several projects on one server', () => {
 
     const timelineA = (await get(`/api/v1/timeline?project=${A.id}`)).json().data;
     const timelineB = (await get(`/api/v1/timeline?project=${B.id}`)).json().data;
-    expect(timelineA.snapshots.length).toBe(3); // the 409 test's run, then two
-    expect(timelineB.snapshots.length).toBe(1);
+    expect(timelineA.snapshots.length).toBe(3); // the first test's run, then two
+    expect(timelineB.snapshots.length).toBe(2); // the one that waited its turn in the first test, then one
   });
 
   it('exports the selected project, stores the content, applies filters and quotes CSV', async () => {
