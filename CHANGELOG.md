@@ -503,6 +503,20 @@ they remain in the git history.
 
 ### Fixed
 
+- Code that was not read is said, and never judged. A repository written in
+  Go or Java showed "14 of 14" security rules run, a health index near 100
+  and a passing gate, though no rule that reads code had read a line of it.
+  A rule now says what it reads: the repository (files as text, manifests,
+  history: 15 rules, which run whatever the language) or code, which needs
+  code that was read. Where none was, those rules are reported as not run
+  with the reason, their dimensions are not scored and the gate cannot pass.
+  Where some was, every surface says how many source files were not read and
+  in which languages, the health index is divided over the lines that were
+  read, and no rule says something is absent when an unread file could hold
+  it: a dependency only a Vue component imports was called unused, a package
+  with a known vulnerability "imported by no file", an export "used by
+  nothing". About thirty languages are now recognized as source (their size,
+  history and the credentials written in them are read).
 - A project says when another version of Recurrsive analyzed it. Its results
   were shown as current after an upgrade corrected the rules that made them:
   in production, a project analyzed the day before still led with a critical

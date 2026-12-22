@@ -13,12 +13,12 @@
  */
 
 import {
-  DEFAULT_GATE_RULES, SeveritySchema, plural,
+  DEFAULT_GATE_RULES, SeveritySchema, parsedLanguageNames, plural,
   type GateHit, type GateRuleSource, type GateRules, type GateRulesInForce, type GateThreshold, type GateVerdict, type Opportunity, type Severity,
 } from '@recurrsive/core';
-import { allRules } from '@recurrsive/analyzers';
+import { allRules, unreadByLanguage } from '@recurrsive/analyzers';
 import { isClosed, ruleOf } from '@recurrsive/opportunities';
-import { evidenceGaps, partialGaps, they, type AnalysisCoverage } from './coverage.js';
+import { evidenceGaps, namedRules, partialGaps, they, unreadCode, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
 const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
@@ -104,6 +104,11 @@ export function evaluateGate(input: GateInput): GateVerdict {
   if (unfinished.length > 0) {
     reasons.push(`The analysis is incomplete (${unfinished.join('; ')}), so it cannot be said to pass.`);
   }
+  // Source that is there and of which nothing was read: the gate judged none of the project's code
+  const code = input.coverage.code;
+  if (code && code.files > 0 && code.read === 0) {
+    reasons.push(`None of the project's ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()}), so it cannot be said to pass.`);
+  }
   if (inForce.problem) {
     reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);
   }
@@ -116,8 +121,10 @@ export function evaluateGate(input: GateInput): GateVerdict {
     : [];
   const unavailable = [...new Set(evidenceSkipped.filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
   if (unavailable.length > 0) {
-    notes.push(`The gate did not assess ${unavailable.join(', ')} because required evidence was unavailable; see analysis coverage.`);
+    notes.push(`The gate did not assess ${namedRules(unavailable)} because required evidence was unavailable; see analysis coverage.`);
   }
+  const unread = unreadCode(input.coverage);
+  if (unread) notes.push(`${unread}: the gate says nothing about them.`);
   // Ran on less than they read: what they found counts, what they did not find was not checked
   for (const [reason, rules] of partialGaps(input.coverage)) {
     notes.push(`The gate assessed ${rules.join(', ')}, but ${reason}: an opportunity ${they(rules)} did not find was not checked; see analysis coverage.`);

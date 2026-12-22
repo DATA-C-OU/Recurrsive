@@ -14,7 +14,7 @@ import { apiFetch, apiFetchBody } from './client';
 export interface Coverage {
   /** Whether the analysis recorded what it checked (one stored before that was kept did not). */
   recorded: boolean;
-  /** Every rule ran; null when not recorded. */
+  /** Every rule ran, over all of the project's source; null when not recorded. */
   complete: boolean | null;
   /** No analyzer failed, no required evidence was missing and no rule ran on part of it; null when not recorded. */
   conclusive: boolean | null;
@@ -30,6 +30,12 @@ export interface Coverage {
   not_assessed?: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
   asked: string[];
+  /**
+   * The project's source files, how many the rules that read code read, and
+   * those they did not by language; null when not recorded (absent from a
+   * server before it was reported).
+   */
+  code?: { files: number; read: number; unread: Record<string, number> } | null;
   /** Lines of product source code the analysis read; null when not recorded (absent from a server before it was reported). */
   product_lines?: number | null;
   /** All of it, in words. */

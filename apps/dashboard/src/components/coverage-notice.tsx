@@ -6,9 +6,10 @@
  * predates the record (nothing is known to add), except what the analysis
  * asked outside the repository (the lookup of known vulnerabilities), which
  * is said whenever it asked. It distinguishes analyzer
- * failures, missing rule evidence, rules that ran on part of their evidence
- * (a git history shorter than its window), and analyzers or rules left out on
- * purpose.
+ * failures, missing rule evidence (source in a language that is not read
+ * among it), rules that ran on part of their evidence (a git history shorter
+ * than its window), source files the rules that read code did not read, and
+ * analyzers or rules left out on purpose.
  */
 
 import Link from 'next/link';
@@ -58,15 +59,21 @@ function FailedNotice({ coverage }: { coverage: Coverage }) {
   );
 }
 
-/** Rules that could not run for want of evidence: their silence is not a fix. */
+/** Rules named under one reason: all of them when few, the first of them and how many more when many share it. */
+const RULES_NAMED = 4;
+
+/** Rules that could not run for want of evidence, each reason once with the rules it stopped: their silence is not a fix. */
 function SkippedNotice({ coverage }: { coverage: Coverage }) {
+  const byReason = new Map<string, string[]>();
+  for (const skip of coverage.evidence_skipped) byReason.set(skip.reason, [...(byReason.get(skip.reason) ?? []), skip.rule_id]);
   return (
     <div role="status" className={AMBER}>
       <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>
       <ul className="mt-1 list-disc pl-5">
-        {coverage.evidence_skipped.map((skip) => (
-          <li key={`${skip.rule_id}:${skip.need_id}`}>
-            <code>{skip.rule_id}</code>: {skip.reason}
+        {[...byReason].map(([reason, rules]) => (
+          <li key={reason}>
+            <code>{(rules.length > RULES_NAMED + 1 ? rules.slice(0, RULES_NAMED) : rules).join(', ')}</code>
+            {rules.length > RULES_NAMED + 1 ? ` and ${rules.length - RULES_NAMED} more` : ''}: {reason}
           </li>
         ))}
       </ul>
@@ -121,9 +128,11 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
   }
   if (coverage.failed.length > 0) return <FailedNotice coverage={coverage} />;
   if (coverage.evidence_skipped.length > 0) return <SkippedNotice coverage={coverage} />;
+  // every rule ran, over part of the project's source: the numbers are of the part that was read
+  const unread = coverage.code ? coverage.code.files - coverage.code.read : 0;
   return (
     <p role="status" className={AMBER}>
-      The numbers here are from the rules that ran. {coverage.summary}
+      The numbers here are from {unread > 0 && coverage.rules?.run === coverage.rules?.total ? 'the source files that were read' : 'the rules that ran'}. {coverage.summary}
     </p>
   );
 }

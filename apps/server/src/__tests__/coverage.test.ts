@@ -87,7 +87,7 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: expect.any(Number), summary: `All ${ALL_RULES} rules ran.`,
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: { files: expect.any(Number), read: expect.any(Number), unread: {} }, product_lines: expect.any(Number), summary: `All ${ALL_RULES} rules ran.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
     // The sample app is far below the 20,000 lines the scale is set for: its points are counted whole, and every point is on one scale

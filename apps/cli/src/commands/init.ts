@@ -15,8 +15,9 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig } from '@recurrsive/core';
-import { inventory, isCheckedCode, PARSED_LANGUAGES } from '@recurrsive/engine';
+import { isProgrammingLanguage, languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig } from '@recurrsive/core';
+import { unreadByLanguage } from '@recurrsive/analyzers';
+import { inventory, isCheckedCode } from '@recurrsive/engine';
 import { projectNameAt } from '../config/loader.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import {
@@ -36,17 +37,23 @@ import {
 // What an analysis will read here
 // ---------------------------------------------------------------------------
 
-const LANGUAGE_NAMES: Partial<Record<Language, string>> = { typescript: 'TypeScript', javascript: 'JavaScript', python: 'Python', go: 'Go' };
-const PARSED_NAMES = [...PARSED_LANGUAGES].map((l) => LANGUAGE_NAMES[l] ?? l);
-
 /** What `recurrsive analyze` will read in a directory, from the same inventory the analysis takes. */
 export interface ProjectSurvey {
   name: string;
   files: number;
   /** Files of code the rules check, per parsed language, most first. */
   checked: Array<[Language, number]>;
-  /** Go files: inventoried, their code not parsed. */
-  goFiles: number;
+  /** Source files whose code will not be read, per language: one Recurrsive does not parse, or a file too large to. */
+  unread: Record<string, number>;
+}
+
+/** The project's source files the rules that read code will not read, by language: what the analysis then says of its coverage. */
+function unread(entries: Awaited<ReturnType<typeof inventory>>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const e of entries) {
+    if (e.role === 'source' && isProgrammingLanguage(e.language) && !isCheckedCode(e)) counts[e.language] = (counts[e.language] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export async function surveyProject(dir: string): Promise<ProjectSurvey> {
@@ -57,7 +64,7 @@ export async function surveyProject(dir: string): Promise<ProjectSurvey> {
     name: projectNameAt(dir),
     files: entries.length,
     checked: [...checked.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
-    goFiles: entries.filter((e) => e.language === 'go').length,
+    unread: unread(entries),
   };
 }
 
@@ -66,16 +73,17 @@ function printSurvey(survey: ProjectSurvey): void {
   console.log(`  ${bold('Project:')}  ${cyan(survey.name)}`);
   console.log(`  ${bold('Files:')}    ${plural(survey.files, 'file')} (git-ignored files, node_modules and build output are not read)`);
   if (survey.checked.length > 0) {
-    const parts = survey.checked.map(([language, n]) => `${LANGUAGE_NAMES[language] ?? language} ${n}`);
+    const parts = survey.checked.map(([language, n]) => `${languageName(language)} ${n}`);
     console.log(`  ${bold('Code:')}     ${parts.join(', ')} ${dim('(files the code rules check; vendored and generated ones are not)')}`);
   }
   console.log('');
   if (survey.checked.length === 0) {
-    warning(`No ${PARSED_NAMES.join(', ')} code found here: the code rules will have nothing to check. ` +
-      'Manifests, lockfiles, CI, containers and docs are still read.');
+    warning(`No ${parsedLanguageNames()} code found here: the rules that read code will not run, and an analysis will say so. ` +
+      'Manifests, lockfiles, CI, containers, docs, the git history and credentials written in any file are still read.');
   }
-  if (survey.goFiles > 0) {
-    info(`${plural(survey.goFiles, 'Go file')}: Go code is not parsed (Recurrsive parses ${PARSED_NAMES.join(', ')}); go.mod dependencies are read.`);
+  const notRead = Object.values(survey.unread).reduce((n, count) => n + count, 0);
+  if (notRead > 0) {
+    info(`${plural(notRead, 'source file')} will not be read by the rules that read code (${unreadByLanguage(survey.unread)}): Recurrsive reads ${parsedLanguageNames()}.`);
   }
 }
 

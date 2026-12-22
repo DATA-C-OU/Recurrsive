@@ -61,6 +61,26 @@ describe('CoverageNotice', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says a reason many rules share once, naming a few of them and counting the rest', () => {
+    const reason = 'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python)';
+    const rules = Array.from({ length: 37 }, (_, i) => `security.rule-${String(i).padStart(2, '0')}`);
+    render(<CoverageNotice coverage={{
+      ...base, complete: false, conclusive: false, rules: { run: 14, total: 51 },
+      code: { files: 2, read: 0, unread: { go: 1, java: 1 } },
+      evidence_skipped: rules.map((rule_id) => ({ rule_id, need_id: 'code', state: 'unavailable' as const, reason })),
+      summary: `14 of 51 rules ran; ${reason}: ${rules.slice(0, 4).join(', ')} and 33 more.`,
+    }} />);
+    const note = screen.getByRole('status');
+    expect(note.querySelectorAll('li')).toHaveLength(1);
+    expect(note).toHaveTextContent(`security.rule-00, security.rule-01, security.rule-02, security.rule-03 and 33 more: ${reason}`);
+  });
+
+  it('says the numbers are of the source that was read when every rule ran over part of it', () => {
+    const summary = 'All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python).';
+    render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 51, total: 51 }, code: { files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } }, summary }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(`The numbers here are from the source files that were read. ${summary}`);
+  });
+
   it('says which rules ran on part of what they read, and that their silence was not a check', () => {
     render(<CoverageNotice coverage={{
       ...base,
