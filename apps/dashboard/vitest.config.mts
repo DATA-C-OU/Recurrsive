@@ -10,12 +10,13 @@ export default defineConfig({
     },
   },
   test: {
+    // One limit in every package (test-limits.test.ts holds them to it): tests do real work beside the whole build, and 5 s is reached there with nothing wrong
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     globals: true,
     environment: 'jsdom',
     include: ['src/**/__tests__/**/*.test.{ts,tsx}'],
     setupFiles: ['src/__tests__/setup.tsx'],
     css: false,
-    // Longer than a test waits for an element (setup.tsx), so what fails says what was missing
-    testTimeout: 30_000,
   },
 });

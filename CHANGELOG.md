@@ -503,6 +503,17 @@ they remain in the git history.
 
 ### Fixed
 
+- Fixing what an analysis showed, and analyzing again, is a fix. It answered
+  "1 no longer detected (not counted as a fix)" unless the opportunity had
+  been accepted first, which nobody does on a first run. An opportunity now
+  keeps the hash of every file it was found in; when its rule stops
+  reporting it and all of them changed (or are gone), it is validated and
+  says which files changed. With no change to its code it is still only "no
+  longer detected", as is anything a rule that reads the git history stops
+  reporting. `recurrsive opportunities --reopen <id>` undoes a decision made
+  by mistake, and the gate's hint no longer says a rejection made on one
+  machine clears CI: what reaches every checkout is a fix or a suppression
+  written in the repository.
 - A first `recurrsive analyze` writes `.recurrsive/.gitignore`, as `init`
   does: `git add` after a first analysis committed the graph database, and
   the getting-started page told people to ignore the whole directory, which

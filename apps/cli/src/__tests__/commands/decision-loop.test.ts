@@ -89,3 +89,47 @@ describe('decisions across analyze runs', () => {
     expect(gone.decision_reason).toMatch(/the rule has changed since the analysis before, so this does not show a fix\. Not counted as a fix\.$/);
   });
 });
+
+describe('without deciding anything first', () => {
+  let own: string;
+  let app: string;
+  const stored = async () => JSON.parse(await readFile(join(app, '.recurrsive', 'opportunities.json'), 'utf-8')) as Opportunity[];
+
+  beforeAll(async () => {
+    own = await mkdtemp(join(tmpdir(), 'recurrsive-first-'));
+    app = join(own, 'sample-app');
+    await cp(FIXTURE, app, { recursive: true });
+    expect((await run(app, 'analyze', app)).exitCode).toBe(0);
+  }, 60_000);
+  afterAll(async () => rm(own, { recursive: true, force: true }));
+
+  it('fixing what the analysis showed and analyzing again is a fix', async () => {
+    const before = (await stored()).find((o) => o.tags.includes('security.insecure-random-token'))!;
+    expect(before.status).toBe('proposed');
+    const server = join(app, 'src', 'server.ts');
+    await writeFile(server, (await readFile(server, 'utf-8')).replace('Math.random().toString(36)', 'crypto.randomUUID()'));
+
+    const second = await run(app, 'analyze', app);
+    expect(second.output).toMatch(/Since last run:.*1 validated \(fixed, confirmed by this run\)/);
+    expect(second.output).not.toContain('not counted as a fix');
+    const after = (await stored()).find((o) => o.id === before.id)!;
+    expect(after).toMatchObject({ status: 'validated', resolution: 'verified' });
+    expect(after.decision_reason).toMatch(/^Fixed on \d{4}-\d{2}-\d{2} \(1 → 0 occurrences\) before it was accepted: the rule no longer reports it, and src\/server\.ts changed since it did\.$/);
+  });
+
+  it('a rejection made by mistake is reopened, and the way to it is said where a closed one is decided again', async () => {
+    const open = (await stored()).find((o) => o.status === 'proposed')!;
+    const id = open.id.slice(0, 8);
+    expect((await run(app, 'opportunities', '--reject', id, '--reason', 'a mistake')).exitCode).toBe(0);
+
+    const refused = await run(app, 'opportunities', '--accept', id);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.output).toContain(`Allowed transitions: proposed. Reopen it first: recurrsive opportunities --reopen ${id}`);
+
+    const reopened = await run(app, 'opportunities', '--reopen', id);
+    expect(reopened.exitCode).toBe(0);
+    expect(reopened.output).toContain(`Reopened: ${open.title}`);
+    expect((await stored()).find((o) => o.id === open.id)!.status).toBe('proposed');
+    expect((await run(app, 'opportunities', '--accept', id)).exitCode).toBe(0);
+  });
+});

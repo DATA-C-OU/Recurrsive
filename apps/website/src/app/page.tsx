@@ -62,7 +62,7 @@ const STEPS = [
   {
     icon: CheckCircle2,
     title: 'Verify the outcome',
-    text: 'Accept, implement, re-analyze: an opportunity is validated only when its rule stops firing after a tracked change. Regressions reopen it; things that just disappear are not counted as fixes. Validated means the rule no longer finds it: whether the change is a good one is still a review\'s to say.',
+    text: 'Fix, then analyze again: an opportunity is validated when its rule stops reporting it after the code it was found in changed, or after you accepted it and worked on it. Regressions reopen it; what disappears with no change to its code is not counted as a fix. Validated means the rule no longer finds it: whether the change is a good one is still a review\'s to say.',
   },
 ];
 

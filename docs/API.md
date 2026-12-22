@@ -255,8 +255,12 @@ effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show. Each
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next
-analysis validates an implemented opportunity when its rule no longer fires,
-and reopens it as a regression if it fires again. `false_positive` goes with
+analysis validates an opportunity when its rule no longer reports it, after
+it was accepted or after the code of every file it was found in changed
+(`found_in` holds each file's content hash as of the analysis that built
+it), and reopens it as a regression if the rule reports it again. One that
+stops being reported with neither is archived with `resolution:
+"no_longer_detected"`. `false_positive` goes with
 `rejected` only: `true` lowers the rule's confidence for the project at the
 next analysis.
 

@@ -87,8 +87,8 @@ Not shown, and so not promised:
 - That the effort hours are right. They are each rule author's estimate, not
   compared with the time fixes took.
 - That "validated" means solved. It means the rule that found the problem no
-  longer does, after a tracked change; whether the change is a good one is a
-  review's to say.
+  longer does, after the code it was found in changed or after it was
+  accepted; whether the change is a good one is a review's to say.
 
 ## How it works
 
@@ -204,8 +204,13 @@ It reads the **open** opportunities: one at `high` or above fails it, one at
 `medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
 required evidence is unavailable is not treated as clean: it is left unassessed
 and named in the gate's notes. So only two things clear an open opportunity:
-a fix the next analysis verifies, or a recorded decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
-or a `recurrsive-ignore` comment). A repository states its own thresholds in
+a fix the next analysis checks (fix it and analyze again: nothing has to be
+accepted first), or a recorded decision with its reason. A decision lives
+where it was made: on a server it is everyone's; a suppression written in
+the repository (a `recurrsive-ignore` comment or a line of
+`.recurrsiveignore`) reaches every checkout, CI's included; one recorded
+with `recurrsive opportunities --reject <id> --reason …` stays in the
+checkout it was made in, and `--reopen <id>` undoes it. A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema
 does not know is an error, never ignored:

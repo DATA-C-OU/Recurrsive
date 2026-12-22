@@ -26,7 +26,7 @@ What makes it different, each part true today:
 | | What it means | Where it is |
 |---|---|---|
 | Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
-| Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
+| Verified outcomes | A fix counts when its rule stops reporting it after the code it was found in changed, or after it was accepted; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
@@ -111,8 +111,8 @@ Not shown, and so not promised anywhere:
 - **That the effort hours are right.** They are each rule author's estimate
   and have not been compared with the time fixes took.
 - **That "validated" means solved.** It means the rule that found the problem
-  no longer does, after a tracked change. Whether the change is a good one is
-  a review's to say.
+  no longer does, after the code it was found in changed or after it was
+  accepted. Whether the change is a good one is a review's to say.
 - **That anyone will pay.** The prices below are what similar tools charge,
   set against costs that were measured. No team has been asked for money,
   and none has used the product for free yet. They are a plan to test, not

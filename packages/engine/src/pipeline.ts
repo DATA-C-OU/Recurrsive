@@ -253,9 +253,11 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   findings.splice(0, findings.length, ...suppressed.findings);
 
   stage('opportunities', plural(findings.length, 'finding'));
+  // Each opportunity keeps what the files it was found in held: the next analysis tells from it whether the code there changed
+  const hashOf = new Map(facts.files.map((f) => [f.path, f.hash]));
   const opportunities = rankOpportunities(buildOpportunities(findings, {
     project: facts.name, now: startedAt, ...(options.estimators ? { estimators: options.estimators } : {}),
-  }));
+  })).map((o) => ({ ...o, found_in: foundIn(o.locations, hashOf) }));
 
   const completed = new Set(run);
   // Keep executions only for analyzers that completed: a partial analyzer failure
@@ -310,14 +312,36 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
 }
 
 /**
+ * The files of an opportunity's locations, each with the hash of its content now. A file that is not there (the
+ * README a rule says is missing is located where it would be) is recorded as holding nothing: writing it is a change.
+ */
+function foundIn(locations: ReadonlyArray<{ file?: string | undefined }>, hashOf: ReadonlyMap<string, string>): Record<string, string> {
+  const files = [...new Set(locations.flatMap((l) => (l.file !== undefined ? [l.file] : [])))].sort();
+  return Object.fromEntries(files.map((file) => [file, hashOf.get(file) ?? '']));
+}
+
+/** The rules that count commits in a window of the git history: what they reported leaves when the window moves, with no change to the code. */
+const LEAVE_WITH_TIME: ReadonlySet<string> = new Set(allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id));
+
+/**
  * What a run checked, as the comparison with the analysis before reads it, and
  * the locations it had suppressed by rule (kept for the next comparison): one
  * scope for every surface that keeps outcomes (the CLI, the server).
  */
-export function reconcileScopeOf(run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'>, suppressedBefore?: Readonly<Record<string, number>>): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
+export function reconcileScopeOf(
+  run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'> & { facts?: Pick<ProjectFacts, 'files'>; engineVersion?: string },
+  suppressedBefore?: Readonly<Record<string, number>>,
+  /** The engine that made the analysis before (its `engineVersion`); left out or null when that was not recorded. */
+  madeBefore?: string | null,
+): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
   const suppressedByRule = suppressedCounts(run.suppressions.applied);
   return {
     scope: {
+      // What each file holds now: with what an opportunity records of the files it was found in, whether its code changed
+      ...(run.facts ? { files: new Map(run.facts.files.map((f) => [f.path, { hash: f.hash, ours: f.role !== 'generated' && f.role !== 'vendored' }])) } : {}),
+      leaveWithTime: LEAVE_WITH_TIME,
+      // The two analyses compare as a before and an after of the code only when one engine made both
+      sameEngine: madeBefore != null && madeBefore === run.engineVersion,
       rulesRun: new Set(run.rulesRun),
       partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
       notAssessed: new Map((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, new Set(n.files)])),

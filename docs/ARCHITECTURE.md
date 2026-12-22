@@ -407,6 +407,16 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   changed rule (never "regressed"), one being worked on that no longer fires
   is not credited as a fix, and no progress is recorded. A change in how
   facts are extracted that a rule's words do not state is not seen this way.
+  An opportunity is validated when its rule stops reporting it after it was
+  accepted, and also when nobody had accepted it and the code changed: each
+  opportunity keeps the hash of every file it was found in (`found_in`; a
+  file a rule located where it was missing is kept as holding nothing), and
+  when all of them hold something else at the next analysis, or are gone,
+  the fix is credited and the opportunity says which files changed. With a
+  file of it as it was, it is only "no longer detected". The rules that
+  count commits in a window of the git history are never credited this way
+  (their findings leave when the window moves), nor is a file that was
+  relabeled as generated or vendored.
   `ruleFeedback` turns decisions into calibration counts.
 - `builder.ts` states an opportunity's problem as one statement per finding,
   a line each: the first five, then how many more (six findings are all

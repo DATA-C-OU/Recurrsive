@@ -62,7 +62,7 @@ describe('Overview: since the analysis before', () => {
     expect(items.map((i) => i.textContent)).toEqual([
       'Came back after a verified fix · SQL built from request input0 → 2 occurrences',
       'Fix verified · Outbound calls without a timeout3 → 0 occurrences',
-      'Gone without a decision recorded: not counted as a fix · rule.x1 → 0 occurrences',
+      'Gone with no change to its code and no decision recorded: not counted as a fix · rule.x1 → 0 occurrences',
     ]);
     expect(within(items[1]!).getByRole('link')).toHaveAttribute('href', `/projects/${PROJECT.slug}/opportunities/11111111-1111-5111-8111-111111111111`);
     // a fix nobody decided on is not verified: the page says how to have it verified next time

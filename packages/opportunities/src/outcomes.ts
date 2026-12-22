@@ -7,7 +7,10 @@
  * - decisions (status, reason, timestamps) carry over to the new run;
  * - an opportunity marked `implemented` (or accepted/in progress) whose rule
  *   no longer fires is `validated`, with the before/after occurrence counts
- *   recorded as its actual impact;
+ *   recorded as its actual impact; so is one nobody had accepted, when the
+ *   code of every file it was found in changed (or the file is gone): the
+ *   person who fixes the first thing the analysis showed, and analyzes
+ *   again, has fixed it;
  * - one that still fires keeps its status and records the progress made;
  * - a `validated` opportunity that fires again is reopened as a regression;
  * - an outcome compares two analyses made by the same rule. Where the rule
@@ -16,8 +19,10 @@
  *   opportunity that fires is reopened as found by the changed rule, never
  *   as a regression; one that was being worked on and no longer fires is
  *   not credited as a fix; and no progress is recorded;
- * - opportunities that disappear without having been worked on are reported
- *   as resolved (e.g. fixed outside the tracked flow) and kept for history;
+ * - opportunities that disappear without having been worked on and with no
+ *   change to the code they were found in (a change elsewhere, time passing
+ *   for a rule that counts commits in a window) are reported as no longer
+ *   detected and kept for history, never as fixed;
  * - an opportunity whose rule did not run (turned off, its analyzer not
  *   selected or failed, or required evidence unavailable) was not checked:
  *   it is carried over unchanged, never counted as fixed or gone; the same
@@ -34,10 +39,10 @@ import { plural } from '@recurrsive/core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
 
 /**
- * - validated: a tracked change (accepted → implemented) made the rule stop firing
+ * - validated: the rule stopped firing after a tracked change (accepted → implemented), or after the code it was found in changed
  * - progress: fewer occurrences than before a tracked change
  * - regressed: a validated opportunity fires again
- * - resolved_untracked: stopped firing without a tracked change, or under a rule that changed in between (archived as no longer detected; not counted as a fix)
+ * - resolved_untracked: stopped firing with neither a tracked change nor a change to the code it was found in, or under a rule that changed in between (archived as no longer detected; not counted as a fix)
  * - suppressed: every location that left was suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
@@ -60,6 +65,24 @@ export interface ReconcileScope {
   notAssessed?: ReadonlyMap<string, ReadonlySet<string>>;
   /** What each rule detects, as it states it now: said for the rules that found nothing this time, whose opportunities do not carry it. Omitted: not known, and every rule is taken as unchanged. */
   ruleBasis?: Readonly<Record<string, string>>;
+  /**
+   * This analysis's files by path: the hash of each one's content, and whether it is still the project's own
+   * to judge (not written by a tool or copied in). Compared with what an opportunity records of the files it
+   * was found in (`found_in`), it says whether the code at its place changed. Omitted: not known, and no
+   * code is taken to have changed.
+   */
+  files?: ReadonlyMap<string, { hash: string; ours: boolean }>;
+  /**
+   * Whether the analysis before was made by the same version of the engine. When it was not, what a rule no
+   * longer reports may be what the engine no longer reads the same way: nothing nobody had accepted is
+   * credited as a fix. Omitted: taken as the same.
+   */
+  sameEngine?: boolean;
+  /**
+   * Rules whose findings leave with time: they count commits in a window of the git history, which moves.
+   * Their silence shows no change to the code, whatever changed in the files meanwhile.
+   */
+  leaveWithTime?: ReadonlySet<string>;
   /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
   suppressed?: { before?: Readonly<Record<string, number>>; after: Readonly<Record<string, number>> };
 }
@@ -79,8 +102,9 @@ export interface Outcome {
  * An outcome's counts in words, the same on every surface: "11 → 0
  * occurrences (10 fixed, 1 suppressed in the repository)". The part in
  * brackets is said only when a suppression took locations out, so a count
- * that fell is never read as that many fixes. What left without a tracked
- * change is "no longer detected", never "fixed".
+ * that fell is never read as that many fixes. What left with neither a
+ * tracked change nor a change to its code is "no longer detected", never
+ * "fixed".
  */
 export function outcomeCounts(outcome: Pick<Outcome, 'kind' | 'before' | 'after' | 'suppressed'>): string {
   const counts = `${outcome.before} → ${plural(outcome.after, 'occurrence')}`;
@@ -100,6 +124,11 @@ const WORKED_ON: ReadonlySet<OpportunityStatus> = new Set(['accepted', 'in_progr
 /** The rule that found an opportunity (each rule's findings make one opportunity). */
 export function ruleOf(o: Opportunity): string {
   return o.tags?.[0] ?? o.reasoning.proposer.replace(/^rule:/, '');
+}
+
+/** The files a fix changed, named: all of them when few, the first and how many more when many. */
+function filesNamed(files: readonly string[]): string {
+  return files.length <= 3 ? files.join(', ') : `${files.slice(0, 2).join(', ')} and ${plural(files.length - 2, 'more file')}`;
 }
 
 function occurrences(o: Opportunity): number {
@@ -220,6 +249,27 @@ class Reconciliation {
     return { opportunity: { ...carried, actual_impact: impact(`Progress: ${outcomeCounts(outcome)}.`, before, after) }, outcome };
   }
 
+  /**
+   * Whether the code of every file an opportunity was found in is no longer what it was: changed, written where
+   * it was missing, or the file gone. Then the files, to name them. Nothing when it does not record its files,
+   * when this analysis does not say what its files hold, when another version of the engine made the analysis
+   * before, when its rule's findings leave with time, or when one of its files is as it was.
+   * A file a tool now writes, or that is now copied in, was not fixed: no rule reports there any more.
+   */
+  private codeChanged(old: Opportunity): string[] | undefined {
+    const now = this.scope.files;
+    if (!now || !old.found_in || this.scope.sameEngine === false || this.scope.leaveWithTime?.has(ruleOf(old))) return undefined;
+    const files = Object.keys(old.found_in).sort();
+    const changed = (file: string): boolean => {
+      const before = old.found_in![file];
+      const current = now.get(file);
+      // gone, when it was there (one a rule located where it was missing has not changed by still missing)
+      if (current === undefined) return before !== '';
+      return current.ours && current.hash !== before;
+    };
+    return files.length > 0 && files.every(changed) ? files : undefined;
+  }
+
   /** Whether one of its locations is in a file its rule could not judge this time: what left there was not fixed. */
   private leftUnjudged(old: Opportunity): boolean {
     const unjudged = this.scope.notAssessed?.get(ruleOf(old));
@@ -238,8 +288,11 @@ class Reconciliation {
     const hidden = this.suppressedOf(ruleOf(old), before);
     if (hidden > 0 && hidden === before) return this.suppressedAway(old, before);
     // Under a rule that changed, a count that fell to 0 does not show that anyone fixed anything
-    const changed = this.ruleChanged(old);
-    return WORKED_ON.has(old.status) && !changed ? this.verified(old, before, hidden) : this.gone(old, before, hidden, changed);
+    if (this.ruleChanged(old)) return this.gone(old, before, hidden, true);
+    if (WORKED_ON.has(old.status)) return this.verified(old, before, hidden);
+    // Nobody had accepted it: it is a fix when the code it was found in changed, and only gone when it did not
+    const files = this.codeChanged(old);
+    return files ? this.verified(old, before, hidden, files) : this.gone(old, before, hidden, false);
   }
 
   /** Every location that was there is suppressed in the repository: closed on purpose, not fixed. */
@@ -256,16 +309,24 @@ class Reconciliation {
     };
   }
 
-  /** A tracked change made the rule stop firing. */
-  private verified(old: Opportunity, before: number, hidden: number): Step {
+  /**
+   * The rule stopped firing after a tracked change, or (with `changedFiles`) after the code it was found in
+   * changed before anyone had accepted it: then the opportunity says so, since no decision of a person does.
+   */
+  private verified(old: Opportunity, before: number, hidden: number, changedFiles?: readonly string[]): Step {
     const outcome = this.outcome(old, 'validated', before, 0, hidden);
+    const counts = outcomeCounts(outcome);
     return {
-      opportunity: { ...old, status: 'validated', resolution: 'verified', validated_at: this.now, updated_at: this.now, actual_impact: impact(`Verified by re-analysis: ${outcomeCounts(outcome)}.`, before, 0) },
+      opportunity: {
+        ...old, status: 'validated', resolution: 'verified', validated_at: this.now, updated_at: this.now,
+        ...(changedFiles ? { decision_reason: `Fixed on ${this.day} (${counts}) before it was accepted: the rule no longer reports it, and ${filesNamed(changedFiles)} changed since it did.` } : {}),
+        actual_impact: impact(`Verified by re-analysis: ${counts}.`, before, 0),
+      },
       outcome,
     };
   }
 
-  /** It stopped firing and that shows no fix: nobody was working on it, or its rule changed. */
+  /** It stopped firing and that shows no fix: its rule changed, or nobody was working on it and the code it was found in did not change. */
   private gone(old: Opportunity, before: number, hidden: number, ruleChanged: boolean): Step {
     const outcome = this.outcome(old, 'resolved_untracked', before, 0, hidden);
     const counts = outcomeCounts(outcome);
@@ -277,7 +338,11 @@ class Reconciliation {
         updated_at: this.now,
         decision_reason: ruleChanged
           ? `No longer detected on ${this.day} (${counts}): the rule has changed since the analysis before, so this does not show a fix. Not counted as a fix.`
-          : `No longer detected on ${this.day} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
+          : old.found_in && this.scope.files && this.scope.sameEngine === false
+            ? `No longer detected on ${this.day} (${counts}): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.`
+            : old.found_in && this.scope.files
+              ? `No longer detected on ${this.day} (${counts}) with no change to all of the code it was found in: resolved by a change elsewhere, or with time. Not counted as a fix.`
+              : `No longer detected on ${this.day} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
       },
       outcome,
     };

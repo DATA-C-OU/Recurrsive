@@ -188,7 +188,7 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
     refuse(err instanceof Error ? err.message : String(err));
   }
   // Only rules that ran were checked, and a location suppressed in the repository is not a fix
-  const { scope } = reconcileScopeOf(run, previous.suppressedByRule);
+  const { scope } = reconcileScopeOf(run, previous.suppressedByRule, previous.engineVersion);
   const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, scope);
   const { stats } = run.facts;
   spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${formatDuration(run.durationMs)}`);
@@ -466,7 +466,7 @@ function printBrief(brief: ProjectBrief, opportunities: readonly Opportunity[]):
 }
 
 /** The previous run: its opportunities (with their decisions and the model's readings), its findings, its brief and its suppressed locations per rule, when there is one. */
-async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number> }> {
+async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number>; engineVersion: string | undefined }> {
   const read = async (file: string): Promise<unknown> => {
     try {
       return JSON.parse(await readFile(join(outputDir, file), 'utf-8'));
@@ -480,7 +480,7 @@ async function readPrevious(outputDir: string): Promise<{ opportunities: Opportu
   const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
   const suppressedByRule = suppressedCounts(summary?.suppressions?.applied ?? []);
   const findings = await read('findings.json');
-  return { opportunities: manager.list(), findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null, suppressedByRule };
+  return { opportunities: manager.list(), findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null, suppressedByRule, engineVersion: summary?.engine_version };
 }
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
