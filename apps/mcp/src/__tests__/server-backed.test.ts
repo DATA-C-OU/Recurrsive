@@ -305,10 +305,10 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
   it('list_projects returns the server\'s project record', async () => {
     const result = await toolJson('list_projects');
     expect(result.total).toBe(1);
-    expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall });
+    expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'createdAt', 'description', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+      ['branch', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
     );
   });
 

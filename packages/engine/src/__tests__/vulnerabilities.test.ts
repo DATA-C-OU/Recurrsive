@@ -260,7 +260,7 @@ describe('in an analysis', () => {
     expect(optIn).toBeGreaterThan(0);
     expect(run.coverage).toMatchObject({ rules: { run: every - optIn, total: every - optIn }, complete: true, evidenceSkipped: [], disabledRules: [] });
     // Every rule, and the size it measured (the health index's scale)
-    expect(run.coverage).toEqual({ ...fullCoverage(), productLines: expect.any(Number) });
+    expect(run.coverage).toEqual({ ...fullCoverage(), code: { files: 1, read: 1, unread: {} }, productLines: expect.any(Number) });
     expect(run.coverage.productLines).toBeGreaterThan(0);
     expect(describeCoverage(run.coverage)).toBe(`All ${every - optIn} rules ran.`);
     expect(isConclusive(run.coverage)).toBe(true);

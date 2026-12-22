@@ -25,7 +25,7 @@ import type {
 import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
@@ -36,6 +36,7 @@ import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities'
 import { extractFacts } from './facts.js';
 import type { ExtractOptions } from './facts.js';
 import { factsToGraph } from './graph.js';
+import { engineVersion } from './code-version.js';
 
 export type PipelineStage = 'extract' | 'graph' | 'analyze' | 'opportunities';
 
@@ -96,6 +97,8 @@ export interface AnalysisRun {
    * compares with this one, rule by rule, only where this has not changed.
    */
   ruleBasis: Record<string, string>;
+  /** The code that made these findings ({@link engineVersion}): whoever keeps the run can tell later whether the same code would make them. */
+  engineVersion: string;
   /** What this analysis checked: every number computed from its findings is read with it. */
   coverage: AnalysisCoverage;
   /** The gate rules in force for the project: its own, read from its repository, or the defaults. */
@@ -282,6 +285,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   });
   // Ran, and could not judge some files: a finding that leaves them was not fixed
   const ix = new FactIndex(facts);
+  const code = codeRead(facts);
   const notAssessed = rulesChecked.flatMap((rule) => {
     const unjudged = rule.notAssessed?.(facts, ix);
     return unjudged && unjudged.files.length > 0 ? [{ ruleId: rule.id, files: unjudged.files, reason: unjudged.reason }] : [];
@@ -291,12 +295,14 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
+    engineVersion: engineVersion(),
     coverage: coverageOf({
       analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
-      // The size the health index's points are divided over: the product code the rules judge
-      productLines: facts.files.reduce((n, f) => (ix.isProduct(f.path) ? n + f.lines : n), 0),
+      // How much of the project's source the rules that read code read, and its size: what the health index's points are divided over
+      code,
+      productLines: code.lines,
     }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },

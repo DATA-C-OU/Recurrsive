@@ -56,7 +56,10 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
         <p>
           It parses TypeScript, JavaScript and Python, builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
-          <code>analysis.json</code>, <code>graph.db</code> and a report. Add <code>.recurrsive/</code> to <code>.gitignore</code>.
+          <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
+          <code>.recurrsive/.gitignore</code>, which keeps those results out of git and leaves the project&apos;s configuration
+          (<code>.recurrsive/config.json</code>, below) to be committed. <code>recurrsive init</code> writes that configuration and says
+          what an analysis will read here.
         </p>
       </Section>
 

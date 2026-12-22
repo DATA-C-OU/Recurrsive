@@ -62,7 +62,7 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
  */
 
 import type { FastifyInstance } from 'fastify';
-import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredentials, isGitUrl, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredentials, isGitUrl, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -89,7 +89,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         .sort((a, b) => a.name.localeCompare(b.name));
 
       return reply.status(200).send({
-        data: list,
+        data: list.map(shown),
         total: list.length,
       });
     } catch (err) {
@@ -134,7 +134,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
-      return reply.status(200).send({ data: project });
+      return reply.status(200).send({ data: shown(project) });
     } catch (err) {
       return sendInternalError(request, reply, err, 'Failed to get project');
     }
@@ -229,7 +229,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       const project = newProjectRecord({ name: body.name, repository, branch, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
       await store.set('projects', project.id, project);
-      return reply.status(201).send({ data: project });
+      return reply.status(201).send({ data: shown(project) });
     } catch (err) {
       return sendInternalError(request, reply, err, 'Failed to create project');
     }
@@ -287,7 +287,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       };
 
       await store.set('projects', updated.id, updated);
-      return reply.status(200).send({ data: updated });
+      return reply.status(200).send({ data: shown(updated) });
     } catch (err) {
       return sendInternalError(request, reply, err, 'Failed to update project');
     }

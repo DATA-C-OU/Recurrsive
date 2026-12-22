@@ -45,7 +45,7 @@ import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, R
 import { gateOf, loadConfig } from '../config/loader.js';
 import { gateFailureLines } from '../local/gate-output.js';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { appendRunHistory, buildRunRecord, createProjectGraph, type AnalysisSummaryFile } from '../local/analysis-output.js';
+import { appendRunHistory, buildRunRecord, createProjectGraph, keepResultsOutOfGit, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
   banner, Spinner, success, error, warning, info, header, bold, cyan, dim, green, red, yellow, table, severityColor, severityBadge,
 } from '../output/terminal.js';
@@ -272,6 +272,7 @@ async function saveGraph(outputDir: string, run: Run, verbose: boolean): Promise
 function summaryOf({ run, open, reasoned, production }: Result, explained: boolean): AnalysisSummaryFile {
   const { facts, findings } = run;
   return {
+    engine_version: run.engineVersion,
     project: facts.name,
     commit: facts.commit,
     analyzed_at: run.startedAt,
@@ -309,6 +310,7 @@ async function persist(request: Request, opts: AnalyzeFlags, result: Result): Pr
   const { run, reasoned, open } = result;
   const { facts, findings } = run;
   await mkdir(join(outputDir, 'reports'), { recursive: true });
+  await keepResultsOutOfGit(outputDir);
   if (opts.graph) await saveGraph(outputDir, run, Boolean(opts.verbose));
 
   await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');

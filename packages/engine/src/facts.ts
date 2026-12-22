@@ -259,10 +259,16 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   inheritClientTimeouts(all);
 
   const named = namedByPath(entries, all.imports, manifestDirs);
+  // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error
+  const notParsed = new Set(parseErrors.map((e) => e.file));
+  const parsed = new Set(codeEntries.filter((e) => !notParsed.has(e.path)).map((e) => e.path));
   const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash, content }) => {
     const packageDir = packageDirOf(path);
     const namedBy = named.get(path);
-    return { path, language, role, bytes, lines, hash, ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...boundaryOf(language, content) };
+    return {
+      path, language, role, bytes, lines, hash, ...(parsed.has(path) ? { parsed: true as const } : {}),
+      ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...boundaryOf(language, content),
+    };
   });
   const languages: ProjectFacts['languages'] = {};
   for (const f of files) if (f.role === 'source' || f.role === 'test') languages[f.language] = (languages[f.language] ?? 0) + 1;

@@ -499,7 +499,7 @@ export default function UsersPage() {
               />
             )}
             <p className="text-xs text-text-secondary">
-              Accounts stored on the server. Built-in demo accounts (development only) are not listed.
+              Accounts stored on the server.
             </p>
             <DataView state={users} loadingLabel="Loading users…" isEmpty={isEmptyList} empty={<EmptyState title="No user accounts" description="Accounts appear here once they are created or an invitation is accepted." />}>
               {(list) => (

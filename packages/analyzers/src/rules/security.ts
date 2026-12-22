@@ -19,6 +19,7 @@ function dangerous(kind: DangerousCallFact['kind'][], filter: (d: DangerousCallF
 export const securityRules: Rule[] = [
   {
     id: 'security.hardcoded-credential',
+    reads: 'repository',
     title: 'Credentials committed to the repository',
     category: 'security',
     severity: 'critical',
@@ -166,6 +167,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.unpinned-ci-actions',
+    reads: 'repository',
     title: 'Third-party CI actions referenced by mutable tag',
     category: 'security',
     severity: 'medium',
@@ -182,6 +184,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.container-runs-as-root',
+    reads: 'repository',
     title: 'Container image runs as root',
     category: 'security',
     severity: 'medium',
@@ -196,6 +199,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.unpinned-base-image',
+    reads: 'repository',
     title: 'Container base image not pinned',
     category: 'security',
     severity: 'low',

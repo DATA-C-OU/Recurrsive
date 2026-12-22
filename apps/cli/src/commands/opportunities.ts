@@ -18,10 +18,12 @@ import { evidenceLines, plural } from '@recurrsive/core';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary } from '../local/analysis-output.js';
 import {
   header,
   success,
   error,
+  warning,
   info,
   bold,
   cyan,
@@ -403,6 +405,8 @@ export function registerOpportunitiesCommand(program: Command): void {
         process.exitCode = 1;
         return;
       }
+      const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
+      if (!opts.json && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
       if (opts.accept || opts.reject || opts.reopen) await decide(manager, opts, projectRoot, config.output.directory);
       else if (opts.detail) showDetail(manager, opts.detail);
       else listOpportunities(manager, opts);

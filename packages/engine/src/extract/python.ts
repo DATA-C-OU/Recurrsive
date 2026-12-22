@@ -9,6 +9,7 @@ import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { scanSecrets } from './secrets.js';
+import { bodyUse } from './python-input.js';
 
 const require = createRequire(import.meta.url);
 
@@ -240,9 +241,6 @@ const MAKES_ROUTER = /(^|\.)(FastAPI|APIRouter|Flask|Blueprint)$/;
 /** Whether a route or a router is made with `include_in_schema=False`: FastAPI leaves it out of the description it builds. */
 const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('include_in_schema')?.text === 'False';
 
-/** A parameter typed with a request model (FastAPI validates what it declares). */
-const TYPED_BODY = /:\s*[A-Z][A-Za-z0-9_]*(Model|Request|Body|Schema|In|Create|Update)\b/;
-
 /**
  * One Python file read for its facts: the syntax tree walked once, each kind
  * of node read by its own method. Cognitive complexity (Campbell, 2017) is
@@ -416,14 +414,13 @@ class PythonFile {
       const fwk = modules.some((v) => v.startsWith('fastapi')) ? 'fastapi' : modules.some((v) => v.startsWith('flask')) ? 'flask' : 'unknown';
       const hidden = saysNotInSchema(call) || made?.hidden;
       const params = fn.childForFieldName('parameters')?.text ?? '';
-      const typedBody = fwk === 'fastapi' && TYPED_BODY.test(params);
-      const readsBody = /request\.(json|form|get_json|data|body)\b|await request\.(json|body|form)\(/.test(pythonCodeText(fn)) || typedBody;
+      const body = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), fwk === 'fastapi' ? params : '');
       for (const method of this.routeMethods(m[2]!, call)) {
         this.out.endpoints.push({
           id: stableId('endpoint', this.path, method, route, fn.startIndex), method, path: route, framework: fwk, loc: this.loc(d), handler: `${this.path}#${q}`,
           router, ...(hidden ? { hidden } : {}),
-          readsBody: readsBody ? 'present' : 'absent',
-          hasValidation: fwk === 'fastapi' ? TYPED_BODY.test(params) : /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(decorated)),
+          readsBody: body.reads ? 'present' : 'absent',
+          hasValidation: body.checks || (fwk !== 'fastapi' && /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(decorated))),
         });
       }
       if (fwk !== 'unknown') this.out.frameworks.add(fwk);

@@ -20,6 +20,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { formatDateTime, humanize } from '@/lib/format';
+import { OTHER_ENGINE } from '@/components/coverage-notice';
 
 function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [name, setName] = useState('');
@@ -115,7 +116,7 @@ function ProjectRow({
           <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
         </p>
         <p className="mt-0.5 text-xs text-text-secondary">
-          {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}` : 'Not analyzed yet'}
+          {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}${project.engineChanged ? ` · ${OTHER_ENGINE}` : ''}` : 'Not analyzed yet'}
           {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
       </div>

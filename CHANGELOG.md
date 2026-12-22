@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 51 rules in 11 analyzers, each stating its detection precision and basis;
+- 52 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - A rule for waits and retries that give up without saying so
@@ -43,8 +43,8 @@ they remain in the git history.
   Each vulnerable version is reported at the line that sets it, with how the
   project reaches the package (which sets the severity) and the first version
   that fixes all its advisories, itself checked with the database. Off by
-  default; an analysis that did not ask counts 49 rules, and a lookup that
-  does not complete fails the gate.
+  default; an analysis that did not ask does not count the rule among its
+  rules, and a lookup that does not complete fails the gate.
 - What the website, the README and the strategy promise is what was measured:
   precision is quoted from the one audit there is (39 of 41 judged findings
   true, for 13 rules), with what is an estimate and what has not
@@ -514,6 +514,41 @@ they remain in the git history.
   by mistake, and the gate's hint no longer says a rejection made on one
   machine clears CI: what reaches every checkout is a fix or a suppression
   written in the repository.
+- A first `recurrsive analyze` writes `.recurrsive/.gitignore`, as `init`
+  does: `git add` after a first analysis committed the graph database, and
+  the getting-started page told people to ignore the whole directory, which
+  holds the configuration it then tells them to commit.
+- What the product says of itself: the README's first line and the CLI's
+  banner say "a check that the fix landed" (they still said "proof"); the
+  website's architecture page says 52 rules (it said 41), and the guard on
+  rule counts reads its diagram; the dashboard's Users page no longer speaks
+  of built-in demo accounts, which the server does not have.
+- Code that was not read is said, and never judged. A repository written in
+  Go or Java showed "14 of 14" security rules run, a health index near 100
+  and a passing gate, though no rule that reads code had read a line of it.
+  A rule now says what it reads: the repository (files as text, manifests,
+  history: 15 rules, which run whatever the language) or code, which needs
+  code that was read. Where none was, those rules are reported as not run
+  with the reason, their dimensions are not scored and the gate cannot pass.
+  Where some was, every surface says how many source files were not read and
+  in which languages, the health index is divided over the lines that were
+  read, and no rule says something is absent when an unread file could hold
+  it: a dependency only a Vue component imports was called unused, a package
+  with a known vulnerability "imported by no file", an export "used by
+  nothing". About thirty languages are now recognized as source (their size,
+  history and the credentials written in them are read).
+- A project says when another version of Recurrsive analyzed it. Its results
+  were shown as current after an upgrade corrected the rules that made them:
+  in production, a project analyzed the day before still led with a critical
+  finding the rules no longer make. Each analysis now records the code that
+  made its findings; the dashboard says so on every page of such a project,
+  and the API (`engineChanged`), `recurrsive projects`, the MCP resource and
+  the CLI's `health`, `gate` and `opportunities` say the same.
+- "Write endpoints without input validation" reads what a Python handler does
+  with the body: one that validates it with a schema, checks its fields by
+  hand, declares it as a form, or only passes its bytes on is no longer
+  reported. On litellm's proxy, 29 reported routes were 11 handlers and none
+  was unchecked; it reports none of them now.
 - A new rule, "Pages that call a browser function on the server", finds a page
   of Next.js's App Router that calls a function of a `'use client'` module:
   it builds and type-checks, and throws when it renders. Recurrsive's own

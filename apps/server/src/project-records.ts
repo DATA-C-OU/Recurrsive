@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import type { ProjectFacts } from '@recurrsive/core';
 import { generateId, nowISO } from '@recurrsive/core';
+import { engineVersion } from '@recurrsive/engine';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
 
@@ -33,8 +34,24 @@ export interface ProjectRecord {
    */
   lookupVulnerabilities?: boolean | null;
   lastAnalysis: string | null;
+  /**
+   * The code that made the latest analysis's findings (the engine's
+   * `engineVersion`); absent on a project analyzed before runs recorded it.
+   */
+  engineVersion?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A project as the API gives it: its record, and whether its latest analysis
+ * was made by another version of the engine than the one running. When it
+ * was, what the project shows is what that version found, and only a new
+ * analysis says what this one finds. A project analyzed before runs recorded
+ * their engine was made by another one.
+ */
+export function shown<P extends ProjectRecord>(project: P): P & { engineChanged: boolean } {
+  return { ...project, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion() };
 }
 
 export function slugify(name: string): string {
