@@ -470,6 +470,24 @@ describe('a reading', () => {
     expect(stretched(1000)).toBe(1000);
   }, 30_000);
 
+  it('stretches the watch by as much as the machine was slow, whatever the measure comes to', () => {
+    // a machine that gives the reader a third of the time: the watch is stretched three times, by a number that is no whole one
+    const reading = new Reading(undefined, () => performance.now() / 3);
+    const given: number[] = [];
+    const started = Date.now();
+    const read = (): string => {
+      given.push(stretched(1000));
+      // spins past its watch the first time, and reads the second
+      if (given.length === 1) while (Date.now() - started < 60_000) { /* held by the machine, not by the file */ }
+      return 'read';
+    };
+    expect(reading.file(file('routes.ts', 100), read, 'not read')).toBe('read');
+    expect(reading.notRead).toEqual([]);
+    expect(given).toHaveLength(2);
+    expect(given[1]).toBeGreaterThan(2500);
+    expect(given[1]).toBeLessThan(3500);
+  }, 30_000);
+
   it('reads it once more among the others too, and names it when the second reading fails', () => {
     const reading = new Reading();
     const asked: string[] = [];

@@ -82,7 +82,8 @@ function within<T>(ms: number, work: () => T): T {
   const made: T[] = [];
   Reflect.set(globalThis, SLOT, () => { made.push(work()); });
   try {
-    RUN.runInThisContext({ timeout: Math.max(1, ms) });
+    // The runtime takes whole milliseconds: a watch stretched by how slow the machine was is a fraction
+    RUN.runInThisContext({ timeout: Math.max(1, Math.ceil(ms)) });
   } finally {
     Reflect.set(globalThis, SLOT, outer);
   }
