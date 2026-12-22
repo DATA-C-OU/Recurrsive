@@ -28,7 +28,7 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
         <h3 id="top-opportunities-title" className="text-sm font-semibold text-text-primary">
           {title}
         </h3>
-        <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-accent-purple hover:underline">
+        <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-link">
           All opportunities
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>

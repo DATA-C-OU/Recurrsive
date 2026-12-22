@@ -113,7 +113,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   }
   const item = (i: BriefItem) => (
     <>
-      <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-accent-purple hover:underline">
+      <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-link">
         {i.title}
       </Link>
       <span className="ml-2 text-xs text-text-secondary">
@@ -161,7 +161,7 @@ const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = 
   { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-state-danger' },
   { kind: 'validated', label: 'Fix verified', tone: 'text-state-success' },
   { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-state-info' },
-  { kind: 'resolved_untracked', label: 'Gone without a decision recorded: not counted as a fix', tone: 'text-text-secondary' },
+  { kind: 'resolved_untracked', label: 'Gone with no change to its code and no decision recorded: not counted as a fix', tone: 'text-text-secondary' },
   { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
 ];
 
@@ -194,7 +194,7 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
               <li key={`${o.opportunityId}-${kind}-${i}`} className="text-sm">
                 <span className={`font-medium ${tone}`}>{label}</span>
                 <span className="text-text-secondary"> · </span>
-                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-accent-purple hover:underline">
+                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-link">
                   {titles.get(o.opportunityId) ?? o.ruleId}
                 </Link>
                 <span className="block text-xs text-text-secondary">{o.counts}</span>
@@ -243,7 +243,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
             <>
               {' '}at{' '}
               {commitLink ? (
-                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-accent-purple hover:underline">{lastRun.commit.slice(0, 7)}</a>
+                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-link">{lastRun.commit.slice(0, 7)}</a>
               ) : (
                 <code>{lastRun.commit.slice(0, 7)}</code>
               )}
@@ -351,7 +351,7 @@ function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => stri
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
       <SeverityBadge severity={hit.severity} />
-      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-accent-purple hover:underline">
+      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-link">
         {hit.title}
       </Link>
       {hit.stated_by !== 'project' && (
@@ -392,7 +392,7 @@ function GateSection({ g }: { g: Gate }) {
           </ul>
           {g.warnings.length > WARNINGS_SHOWN && (
             <p className="mt-2 text-xs text-text-secondary">
-              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-accent-purple hover:underline">open opportunities</Link>.
+              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-link">open opportunities</Link>.
             </p>
           )}
         </details>

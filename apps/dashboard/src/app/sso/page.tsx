@@ -3,7 +3,8 @@
 import { RoleField } from "@/components/role-field";
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Page, Section, buttonClass, inputClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";

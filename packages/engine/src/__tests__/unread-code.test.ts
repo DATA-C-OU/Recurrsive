@@ -1,0 +1,188 @@
+/**
+ * Code that was not read is said, never judged. A rule that reads code looks
+ * only at files in a language Recurrsive parses: in a project written in
+ * another one it finds nothing, which is not a clean result, and in a
+ * project of several it cannot say that something is absent when a file it
+ * did not read could hold it. The repositories here are real ones on disk,
+ * analyzed whole.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { AdvisoryFact } from '@recurrsive/core';
+import { allRules, needsOf } from '@recurrsive/analyzers';
+import { analyzeProject, describeCoverage, evaluateGate, unreadCode } from '../index.js';
+import type { AdvisorySource, AnalysisRun } from '../index.js';
+
+// Written in parts, as the other tests write one: a scanner that reads this file finds no key in it
+const KEY = ['AKIA', 'Q3EGUD7PSZT5XK4M'].join('');
+const GO = `package main
+
+import (
+	"database/sql"
+	"net/http"
+	"os/exec"
+)
+
+const accessKey = "${KEY}"
+
+func handler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		db.Query("SELECT * FROM users WHERE name = '" + name + "'")
+		exec.Command("sh", "-c", "echo "+name).Run()
+	}
+}
+
+func main() { http.HandleFunc("/users", handler(nil)); http.ListenAndServe(":8080", nil) }
+`;
+const JAVA = 'public class App {\n  public static void main(String[] a) throws Exception {\n    Runtime.getRuntime().exec("sh -c " + a[0]);\n  }\n}\n';
+
+const roots: string[] = [];
+async function repository(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'recurrsive-unread-'));
+  roots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+  return root;
+}
+afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
+
+const ruleOf = (run: AnalysisRun, id: string) => run.findings.filter((f) => f.metadata?.['rule_id'] === id);
+/** What an analysis skipped for want of code that was read (these repositories have no git history: the rules that read one are skipped for that). */
+const forCode = (run: AnalysisRun) => run.coverage.evidenceSkipped.filter((skip) => skip.needId.startsWith('code'));
+const READS_CODE = new Set(allRules().filter((rule) => needsOf(rule).includes('code')).map((rule) => rule.id));
+
+describe('a project none of whose code is in a language that is read', () => {
+  let run: AnalysisRun;
+  beforeAll(async () => {
+    run = await analyzeProject(await repository({ 'cmd/main.go': GO, 'src/main/java/App.java': JAVA, 'go.mod': 'module example.com/svc\n\ngo 1.22\n', 'README.md': '# svc\n' }));
+  });
+
+  it('knows the files as the project\'s source, in their languages', () => {
+    expect(run.facts.languages).toEqual({ go: 1, java: 1 });
+    expect(run.facts.files.filter((f) => f.role === 'source').map((f) => f.path).sort()).toEqual(['cmd/main.go', 'src/main/java/App.java']);
+    expect(run.facts.files.some((f) => f.parsed)).toBe(false);
+  });
+
+  it('says the rules that read code did not run, and why, once', () => {
+    const skipped = new Set(forCode(run).map((skip) => skip.ruleId));
+    expect([...skipped].sort()).toEqual([...READS_CODE].sort());
+    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set([
+      'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python)',
+    ]));
+    expect(run.coverage.code).toEqual({ files: 2, read: 0, unread: { go: 1, java: 1 } });
+    expect(run.coverage.complete).toBe(false);
+    expect(run.coverage.rules.run).toBeLessThanOrEqual(run.coverage.rules.total - READS_CODE.size);
+    // the sentence names a few rules and counts the rest: forty names say nothing more than the reason does
+    expect(describeCoverage(run.coverage)).toMatch(/^\d+ of \d+ rules ran; none of the 2 source files was read \(Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python\): [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more[;.]/);
+  });
+
+  it('still reads what is read whatever the language: a credential written in a file, the files\' size', () => {
+    expect(ruleOf(run, 'security.hardcoded-credential').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['cmd/main.go']);
+    expect(run.rulesRun).toEqual(expect.arrayContaining(['security.hardcoded-credential', 'docs.missing-readme', 'devex.no-tests', 'architecture.oversized-module']));
+  });
+
+  it('scores no dimension all of whose rules read code, and divides nothing over lines it did not read', () => {
+    expect(run.coverage.dimensions.ai).toEqual({ run: 0, total: run.coverage.dimensions.ai.total });
+    expect(run.coverage.productLines).toBe(0);
+  });
+
+  it('cannot be said to pass its gate, whatever is open', () => {
+    const verdict = evaluateGate({ opportunities: [], coverage: run.coverage });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.reasons).toEqual(['None of the project\'s 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python), so it cannot be said to pass.']);
+  });
+});
+
+describe('a repository with no code at all', () => {
+  it('says the rules that read code did not run, and passes its gate: there is no source it left unread', async () => {
+    const run = await analyzeProject(await repository({ 'README.md': '# notes\n', 'docs/guide.md': '# guide\n', 'deploy/values.yaml': 'replicas: 2\n' }));
+    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set(['no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript and Python)']));
+    expect(run.coverage.code).toEqual({ files: 0, read: 0, unread: {} });
+    expect(evaluateGate({ opportunities: [], coverage: run.coverage }).verdict).toBe('pass');
+  });
+});
+
+describe('a project of which some code is read and some is not', () => {
+  let run: AnalysisRun;
+  const advisories: AdvisoryFact[] = [
+    { id: 'GHSA-aaaa-bbbb-cccc', aliases: [], ecosystem: 'npm', package: 'vue', version: '3.4.0', severity: 'high', summary: 'Something is wrong', url: 'https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc', ranges: [{ introduced: '0' }] },
+  ];
+  const source: AdvisorySource = { name: 'stub', lookup: async (packages) => packages.flatMap((p) => advisories.filter((a) => a.package === p.name && a.version === p.version)) };
+
+  beforeAll(async () => {
+    run = await analyzeProject(await repository({
+      'package.json': JSON.stringify({ name: 'mixed', version: '1.0.0', private: true, scripts: { start: 'node src/server.js' }, dependencies: { express: '^4.19.0', vue: '^3.4.0' } }, null, 2),
+      'package-lock.json': JSON.stringify({ name: 'mixed', lockfileVersion: 3, packages: { '': { name: 'mixed', version: '1.0.0' }, 'node_modules/express': { version: '4.19.0' }, 'node_modules/vue': { version: '3.4.0' } } }, null, 2),
+      'README.md': '# mixed\n',
+      'openapi.yaml': 'openapi: 3.0.0\ninfo: { title: mixed, version: 1.0.0 }\npaths:\n  /run:\n    post: { responses: { "200": { description: ok } } }\n  /users:\n    get: { responses: { "200": { description: ok } } }\n',
+      'src/server.ts': "import express from 'express';\nimport { exec } from 'node:child_process';\nimport { helper } from './helper';\n\nconst app = express();\napp.post('/run', (req, res) => {\n  exec('ls ' + req.query.dir, () => res.send(helper()));\n});\napp.listen(3000);\n",
+      // `onlyTheViewUsesIt` is imported by the Vue file alone: no file that was read uses it
+      'src/helper.ts': "export function helper(): string { return 'ok'; }\nexport function onlyTheViewUsesIt(): number { return 1; }\n",
+      'web/App.vue': "<script setup lang=\"ts\">\nimport { ref } from 'vue';\nimport { onlyTheViewUsesIt } from '../src/helper';\nconst html = ref(String(onlyTheViewUsesIt()));\n</script>\n<template><div v-html=\"html\" @click=\"go\"></div><img src=\"a.png\"></template>\n",
+      'svc/main.go': GO,
+      'svc/App.java': JAVA,
+      'tests/helper.test.ts': "import { helper } from '../src/helper';\ntest('helper', () => { expect(helper()).toBe('ok'); });\n",
+    }), { vulnerabilities: source });
+  });
+
+  it('says how much of the source the rules that read code read, on every surface that says what was checked', () => {
+    expect(run.coverage.code).toEqual({ files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } });
+    expect(run.coverage.complete).toBe(false);
+    const said = '3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python)';
+    expect(unreadCode(run.coverage)).toBe(said);
+    expect(describeCoverage(run.coverage)).toContain(said);
+    expect(evaluateGate({ opportunities: [], coverage: run.coverage })).toMatchObject({ verdict: 'pass', notes: expect.arrayContaining([`${said}: the gate says nothing about them.`]) });
+  });
+
+  it('judges the code it read as before, over the lines it read', () => {
+    expect(ruleOf(run, 'security.shell-command-from-input').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['src/server.ts']);
+    const read = run.facts.files.filter((f) => f.role === 'source' && f.parsed);
+    expect(read.map((f) => f.path).sort()).toEqual(['src/helper.ts', 'src/server.ts']);
+    expect(run.coverage.productLines).toBe(read.reduce((n, f) => n + f.lines, 0));
+  });
+
+  it('reports nothing a rule that reads code would have to have read an unread file to know', () => {
+    const unread = new Set(run.facts.files.filter((f) => !f.parsed).map((f) => f.path));
+    const reported = run.findings.filter((f) => READS_CODE.has(String(f.metadata?.['rule_id'])))
+      .flatMap((f) => f.locations.map((l) => `${String(f.metadata?.['rule_id'])} at ${l.file}`))
+      .filter((at) => unread.has(at.split(' at ')[1]!) && !at.endsWith('package.json') && !at.endsWith('openapi.yaml'));
+    expect(reported).toEqual([]);
+  });
+
+  it('does not say nothing uses what an unread file may use: an export, a dependency, a described route', () => {
+    // the export only the Vue file imports
+    expect(ruleOf(run, 'architecture.unused-export')).toEqual([]);
+    expect(forCode(run)).toEqual([{ ruleId: 'architecture.unused-export', needId: 'code.importers', state: 'unavailable', reason: "1 file that can import the project's modules was not read (Vue 1)" }]);
+    // the dependency only the Vue file imports
+    expect(ruleOf(run, 'dependency.unused-runtime-dependency')).toEqual([]);
+    // the route only the Go service registers
+    expect(ruleOf(run, 'api.spec-drift')).toEqual([]);
+    expect(run.coverage.notAssessed).toEqual([
+      { ruleId: 'api.spec-drift', files: ['openapi.yaml'], reason: 'routes may be registered in source files that were not read (Go 1, Java 1, Vue 1), so an operation they describe is not said to have no route' },
+      { ruleId: 'dependency.unused-runtime-dependency', files: ['package.json'], reason: 'files of the package that may import its dependencies were not read (Vue 1)' },
+    ]);
+  });
+
+  it('does not call a vulnerable package unused when the code that may import it was not read', () => {
+    const [vue] = ruleOf(run, 'dependency.known-vulnerability');
+    expect(vue?.description).toContain('Here, whether the product imports it is not known: 1 source file that may was not read.');
+    expect(vue?.severity).toBe('high');
+    expect(vue?.metadata?.['data']).toMatchObject({ package: 'vue', reach: 'unread' });
+  });
+});
+
+describe('a rule says what it reads', () => {
+  it('every rule either needs code that was read or is given no fact that comes from reading code', () => {
+    // The compiler holds the second half (`RepositoryFacts`); this holds that the split covers every rule and is not empty on either side
+    const repository = allRules().filter((rule) => rule.reads === 'repository').map((rule) => rule.id);
+    expect(repository.length).toBeGreaterThan(0);
+    expect(READS_CODE.size + repository.length).toBe(allRules().length);
+    expect(repository.filter((id) => READS_CODE.has(id))).toEqual([]);
+  });
+});

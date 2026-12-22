@@ -18,7 +18,7 @@ import { plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';
-import { header, info, bold, cyan, dim, progressBar, table } from '../output/terminal.js';
+import { header, info, bold, cyan, dim, progressBar, table, yellow, warning } from '../output/terminal.js';
 
 /** Project as returned by the server. */
 interface Project {
@@ -33,6 +33,8 @@ interface Project {
   frameworks?: string[];
   healthScore: number | null;
   lastAnalysis: string | null;
+  /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
+  engineChanged?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,7 +87,7 @@ export function registerProjectsCommand(program: Command): void {
         dim(p.id.slice(0, 8)),
         health(p),
         cyan(p.language ?? '–'),
-        dim(p.lastAnalysis ?? 'never'),
+        dim(p.lastAnalysis ?? 'never') + (p.engineChanged ? yellow(' (by a different version)') : ''),
       ]);
       console.log(table(['Name', 'ID', 'Health', 'Language', 'Last Analysis'], rows));
       console.log('');
@@ -117,6 +119,7 @@ export function registerProjectsCommand(program: Command): void {
       if (p.frameworks?.length) info(`${bold('Frameworks:')}  ${p.frameworks.join(', ')}`);
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
+      if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
     });
 
   // ── projects health-compare ──────────────────────────────────────────

@@ -11,7 +11,8 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { OnThisPage, Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
@@ -281,7 +282,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         <>
           Applies to the next analysis{config.updated_at ? ` · last changed ${formatDateTime(config.updated_at)}` : ''}. Which analyzers and
           rules run is set on the{' '}
-          <Link href="/rules" className="text-accent-purple hover:underline">
+          <Link href="/rules" className="text-link">
             Rules
           </Link>{' '}
           page.

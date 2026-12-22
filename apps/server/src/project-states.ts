@@ -26,6 +26,8 @@ import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
+import { inBackground } from './background.js';
+import { INSTANCE } from './instance.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -62,6 +64,8 @@ export interface RunningAnalysis {
   trigger: AnalysisTrigger;
   startedAt: string;
   includeReasoning: boolean;
+  /** The server process that runs it (instance.ts): a restart closes it only once that process has stopped. */
+  instance?: string;
 }
 
 export interface StartedAnalysis {
@@ -120,6 +124,8 @@ export class ProjectStates {
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
   private waiting = 0;
+  /** Set once the server is closing: no analysis or graph write starts after it. */
+  private stopping = false;
   /** Analyzed paths of the analyses waiting for their turn. */
   private readonly waitingPaths = new Set<string>();
   private tail: Promise<void> = Promise.resolve();
@@ -163,12 +169,17 @@ export class ProjectStates {
     );
   }
 
-  /** The state of a project; an uninitialised one when it was never analyzed. */
+  /**
+   * The state of a project; an uninitialised one when nothing was ever
+   * recorded of its analyses. A project whose analyses all failed has them in
+   * its history, and opens with it: the failures are what there is to show.
+   */
   async stateOf(record: ProjectRecord): Promise<ServerState> {
     const analysedPath = analysedPathOfProject(record);
     const open = this.touch(analysedPath);
     if (open) return open;
-    if (!(await store.has('analysis_cache', analysedPath))) return new ServerState();
+    const recorded = (await store.has('analysis_cache', analysedPath)) || (await store.has('analysis_history', analysedPath));
+    if (!recorded) return new ServerState();
     return this.openState(analysedPath, record.name, record.repository);
   }
 
@@ -199,6 +210,7 @@ export class ProjectStates {
    * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed), 429 (queue full).
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
+    this.assertTaking();
     const repository = checkedRepository(request);
     if (request.trigger === 'manual' && (this.running || this.waiting > 0)) {
       const r = this.running;
@@ -208,11 +220,13 @@ export class ProjectStates {
     const release = await this.turnFor(target.analysedPath);
     let cloned: string | null = null;
     try {
+      // What waited its turn while the server began to close does not start
+      this.assertTaking();
       // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
       // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
       const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
-      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning });
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning, instance: INSTANCE });
       if (target.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         cloned = await cloneFor(target.gitUrl, branch);
@@ -224,9 +238,8 @@ export class ProjectStates {
       logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
       const clone = cloned;
-      const done = state.runAnalysis(request.analyzers, includeReasoning)
-        .then(() => undefined, (err: unknown) => logger.error(`Analysis of ${project.name} failed: ${err instanceof Error ? err.message : String(err)}`))
-        .finally(() => this.ended(analysedPath, clone, release));
+      const done = inBackground(`Analysis of ${project.name}`, () => state.runAnalysis(request.analyzers, includeReasoning)
+        .finally(() => this.ended(analysedPath, clone, release)));
       return { project, state, done };
     } catch (err) {
       await this.ended(target.analysedPath, cloned, release);
@@ -250,6 +263,49 @@ export class ProjectStates {
     this.waiting--;
     this.waitingPaths.delete(analysedPath);
     return release;
+  }
+
+  /**
+   * Write a knowledge graph outside an analysis (a snapshot import): as a
+   * person's analysis would, it is refused with 409 while an analysis runs or
+   * waits, and it takes the analyses' turn, so none starts writing the graph
+   * until it is done. The graph has one writer at a time.
+   *
+   * @throws {HttpError} 409 while an analysis runs or waits.
+   */
+  async writeOutsideAnalysis<T>(analysedPath: string, work: () => Promise<T>): Promise<T> {
+    this.assertTaking();
+    if (this.running || this.waiting > 0) {
+      const r = this.running;
+      throw new HttpError(409, r ? `An analysis of ${r.name} is writing a knowledge graph; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
+    }
+    const release = await this.turnFor(analysedPath);
+    try {
+      this.assertTaking();
+      return await work();
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * The server is closing: no analysis and no graph write starts from now on
+   * (each is refused with 503 SERVER_STOPPING, a queued one when its turn
+   * comes). What runs is stopped by the server's close, and records how it
+   * ended.
+   */
+  stopTaking(): void {
+    this.stopping = true;
+  }
+
+  /** Analyses start again (a server starting in a process where another closed). */
+  startTaking(): void {
+    this.stopping = false;
+  }
+
+  /** @throws {HttpError} 503 SERVER_STOPPING once the server is closing. */
+  private assertTaking(): void {
+    if (this.stopping) throw new HttpError(503, 'The server is stopping; run this again once it is back.', 'SERVER_STOPPING');
   }
 
   /** An analysis that had its turn ended: its clone goes, its record clears, and the next one runs. */

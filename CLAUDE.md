@@ -18,8 +18,9 @@ Before calling anything done, look at it as:
   limits and cost. What happens to existing data and users?
 - **Security and privacy**: who can do this, what leaks if it goes wrong,
   and what an attacker would try.
-- **Business**: what this means for the open-core boundary, pricing and
-  support, once those are decided (see "Open decisions" in docs/ROADMAP.md).
+- **Business**: what this means for what is open source, pricing and
+  support (decided in docs/STRATEGY.md; what still waits for the owner is in
+  docs/ROADMAP.md, "Waiting for the owner").
 
 A change that is correct in the code but wrong for the product is not done.
 
@@ -54,8 +55,8 @@ Codio). The owner designates the Master: one lead agent/session, independent of 
 vendor or coding environment. The Master reviews every change, merges,
 deploys and verifies. The role transfers only by explicit hand-off. AGENTS.md
 says how work is claimed, how a contribution is reviewed and how it lands.
-Before starting anything: fetch, and look at the branches that are not yet in
-`main`.
+Before starting anything: `node scripts/board.mjs`, which fetches and says
+what is in flight, on which branch, and what needs someone.
 
 ## Recurrsive improves Recurrsive
 

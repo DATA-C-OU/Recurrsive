@@ -15,6 +15,8 @@ import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { HttpError, projects } from '../project-states.js';
+import { inBackground } from '../background.js';
+import { INSTANCE } from '../instance.js';
 import type { ProjectRecord } from '../project-records.js';
 import {
   disablePushHook, projectsForPush, projectsOfRepository, pushHookInfo, recentDeliveries, recordDelivery, rotatePushSecret, updateDelivery,
@@ -88,7 +90,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
         at: nowISO(), event,
         repository: payload.repository?.full_name ?? payload.repository?.html_url ?? null,
         ref: payload.ref ?? null,
-        result: 'ignored', message: '', projects: [],
+        result: 'ignored', message: '', projects: [], instance: INSTANCE,
       };
 
       /** Record the delivery, then act (only the first time this delivery ID is seen). */
@@ -138,14 +140,12 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
             logger.warn(`Analysis after push to ${project.name} could not start: ${message}`);
             return `${project.name}: ${message}`;
           }));
-        void Promise.all(outcomes)
-          .then(async (results) => {
-            const failures = results.filter((r): r is string => r !== null);
-            await updateDelivery(failures.length > 0
-              ? { ...delivery, result: 'failed', message: `Analysis failed: ${failures.join('; ')}` }
-              : { ...delivery, result: 'analyzed', message: `Analyzed ${toQueue.map((p) => p.name).join(', ')}.` });
-          })
-          .catch((err: unknown) => logger.error(`Delivery ${delivery.id} could not be updated: ${err instanceof Error ? err.message : String(err)}`));
+        void inBackground(`Recording delivery ${delivery.id}`, async () => {
+          const failures = (await Promise.all(outcomes)).filter((r): r is string => r !== null);
+          await updateDelivery(failures.length > 0
+            ? { ...delivery, result: 'failed', message: `Analysis failed: ${failures.join('; ')}` }
+            : { ...delivery, result: 'analyzed', message: `Analyzed ${toQueue.map((p) => p.name).join(', ')}.` });
+        });
       });
     });
   });

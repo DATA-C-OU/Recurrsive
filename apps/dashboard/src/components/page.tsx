@@ -14,6 +14,8 @@ import clsx from 'clsx';
 import Header from './header';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
+import { buttonClass } from '@/components/button-class';
+import { EngineChangedNotice } from '@/components/coverage-notice';
 
 /**
  * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
@@ -75,7 +77,10 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>{children}</div>
+      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>
+        <EngineChangedNotice />
+        {children}
+      </div>
     </div>
   );
 }
@@ -122,7 +127,7 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
     <nav aria-label="On this page" className="glass-card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
       <span className="text-xs text-text-secondary">On this page</span>
       {items.map((i) => (
-        <a key={i.id} href={`#${i.id}`} className="text-accent-purple hover:underline">
+        <a key={i.id} href={`#${i.id}`} className="text-link">
           {i.label}
         </a>
       ))}
@@ -146,21 +151,6 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
     </Link>
   ) : (
     <div className="glass-card p-4">{body}</div>
-  );
-}
-
-const BUTTON_STYLES = {
-  primary: 'bg-accent-purple text-text-inverse hover:bg-accent-purple-hover border border-accent-purple',
-  secondary: 'bg-card text-text-primary hover:bg-card-hover border border-border',
-  danger: 'bg-state-danger/10 text-state-danger hover:bg-state-danger/15 border border-state-danger/30',
-} as const;
-
-export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', size: 'sm' | 'md' = 'md'): string {
-  return clsx(
-    // Disabled looks disabled whatever its variant: a neutral fill, not a fainter primary that still reads as the action
-    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-card disabled:text-text-muted',
-    size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
-    BUTTON_STYLES[variant],
   );
 }
 

@@ -188,3 +188,15 @@ export {
   HISTORY_DEFAULTS,
   COMMON_METHODS,
 } from './constants/index.js';
+
+// ─── Languages ───────────────────────────────────────────────────────────────
+
+export {
+  PROGRAMMING_LANGUAGES,
+  PARSED_LANGUAGES,
+  PROGRAMMING_LANGUAGE_BY_EXTENSION,
+  isProgrammingLanguage,
+  languageName,
+  parsedLanguageNames,
+  type ProgrammingLanguageId,
+} from './languages.js';

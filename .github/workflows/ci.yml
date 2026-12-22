@@ -84,3 +84,51 @@ jobs:
         with:
           name: recurrsive-sarif
           path: recurrsive.sarif
+
+  # Every page of the dashboard and the website in a real browser (scripts/ui-check.mjs): the server, the dashboard
+  # and the website started from their builds as production runs them, set up as a person sets them up, and swept
+  # at 1440 and 390 for WCAG 2.1 AA, sideways scroll, console errors and failed requests. Color contrast and layout
+  # are seen only by a browser: on 2026-12-18 the website's primary buttons reached main unreadable (2.4:1) with CI
+  # green, and were found in production.
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ""
+      GH_TOKEN: ""
+      CI: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # The browser of the Playwright version the workspace pins, with what it needs from the system
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Every page, in a browser
+        env:
+          UI_CHECK_OUT: ${{ runner.temp }}/ui-check
+        run: node scripts/ui-check.mjs
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-check
+          path: ${{ runner.temp }}/ui-check
+          retention-days: 7
+
+  # Each production image built as EasyPanel builds it (docker/Dockerfile*): an image that cannot be built is
+  # found on its pull request, not at deploy time. On 2026-12-18 both frontends' images had failed to build for
+  # five days (their Dockerfiles did not copy the shared brand tokens their stylesheets import) with CI green.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [docker/Dockerfile, docker/Dockerfile.dashboard, docker/Dockerfile.website]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build --file ${{ matrix.dockerfile }} --build-arg GIT_SHA=${{ github.sha }} .

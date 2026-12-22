@@ -10,6 +10,8 @@
  * @packageDocumentation
  */
 
+import type { ProgrammingLanguageId } from '../languages.js';
+
 /** Where a fact was observed. Lines and columns are 1-based. */
 export interface FactLocation {
   /** Repository-relative POSIX path. */
@@ -36,11 +38,13 @@ export type FileRole =
   | 'migration'
   | 'asset';
 
+/**
+ * What a file is written in: a programming language (those Recurrsive reads
+ * and those it only recognizes, `PROGRAMMING_LANGUAGES`), or another kind of
+ * text.
+ */
 export type Language =
-  | 'typescript'
-  | 'javascript'
-  | 'python'
-  | 'go'
+  | ProgrammingLanguageId
   | 'sql'
   | 'markdown'
   | 'json'
@@ -58,8 +62,22 @@ export interface FileFact {
   lines: number;
   /** SHA-256 of the content (hex), for incremental analysis. */
   hash: string;
+  /**
+   * Its code was read: it is the project's own, in a language Recurrsive
+   * parses and within the size a file is parsed at, so the facts the rules
+   * that read code check were extracted from it. Absent on every other file:
+   * what such a rule does not report there, it did not look for.
+   */
+  parsed?: true;
   /** Workspace package (manifest directory) the file belongs to, if any. */
   packageDir?: string;
+  /**
+   * The side of React's server and client boundary the module declares by the
+   * directive it starts with: `'use client'` runs in the browser, and the
+   * server holds references to what it exports; `'use server'` exports
+   * functions the browser calls on the server. Absent when it declares none.
+   */
+  boundary?: 'client' | 'server';
   /**
    * A file that names this one by its path, other than by importing it: a
    * manifest script (`tsx src/seed.ts`), a container or CI command, an entry
@@ -172,6 +190,17 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /**
+   * What the route is registered on: the application, router or controller as
+   * the file names it, with the line that binds the name (`users@3`), so two
+   * routers that each answer `/` are two routes. Absent when it is not a name.
+   */
+  router?: string;
+  /**
+   * The code keeps the route out of the API's description
+   * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
+   */
+  hidden?: true;
   /** A request-schema or validator was attached to the route definition. */
   hasValidation: boolean;
   /** The handler consumes a request body (unknown when the handler is defined elsewhere). */
@@ -302,6 +331,8 @@ export interface SecretFact {
   /** Redacted preview: first 4 characters and length only. */
   preview: string;
   loc: FactLocation;
+  /** Written in test code inside a source file (a Rust `#[cfg(test)]` item): a test's fixture, as one in a test file is. */
+  inTest?: true;
 }
 
 export type DangerousKind =

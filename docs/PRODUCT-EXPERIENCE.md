@@ -171,7 +171,7 @@ Use only server-supported transitions and values. The interface should show the 
 - **Validated by rule:** the rule no longer reports the tracked issue after a later analysis.
 - **Progress:** some, but not all, locations changed as measured by the rule.
 - **Regressed:** a later analysis reports it again.
-- **No longer detected / untracked disappearance:** it disappeared without a tracked change or cannot be attributed as a fix.
+- **No longer detected / untracked disappearance:** it disappeared with no change to the code it was found in and without having been accepted, or cannot be attributed as a fix.
 - **Not comparable:** required evidence is unavailable or the analysis is not comparable.
 
 Never label all disappearance as a fix, and never state that an analysis has proven the overall quality of a change.

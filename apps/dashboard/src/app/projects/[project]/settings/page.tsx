@@ -10,7 +10,8 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, MoveRight, Trash2 } from 'lucide-react';
-import { Page, Section, Stat, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Page, Section, Stat, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import { deleteProject, getConfig, getSchedules, moveProject, setProjectLookup } from '@/lib/api';
@@ -262,7 +263,7 @@ export default function ProjectSettingsPage() {
           }}
         </DataView>
         <p className="mt-3 text-xs text-text-secondary">
-          All schedules, for every project: <Link href="/scheduling" className="text-accent-purple hover:underline">Schedules</Link>.
+          All schedules, for every project: <Link href="/scheduling" className="text-link">Schedules</Link>.
         </p>
       </Section>
 

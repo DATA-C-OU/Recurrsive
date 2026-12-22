@@ -230,7 +230,10 @@ function madeFrom(value: ts.Expression): string | undefined {
  * name is not yet set, which the branch sets (`if (!ready) { …; ready = true
  * }`); or its function returns what it keeps before reaching it (`if (held)
  * return held;`, `if (this.db) return this.db;`, `if (x !== undefined)
- * return x;`).
+ * return x;`), or returns while a flag is set that it sets itself and never
+ * clears (`if (this.loaded) return; …; this.loaded = true`). A guard the
+ * function clears again (`busy = false`) keeps out a second caller while it
+ * runs, not the next one: what it guards runs every time.
  */
 export function runsOnce(call: ts.Node, fn: ts.Node | undefined): boolean {
   for (let n: ts.Node = call; n.parent; n = n.parent) {
@@ -243,9 +246,39 @@ export function runsOnce(call: ts.Node, fn: ts.Node | undefined): boolean {
   if (!body) return false;
   for (const st of body.statements) {
     if (st.end > call.getStart()) break;
-    if (ts.isIfStatement(st) && returnsWhatItChecks(st)) return true;
+    if (ts.isIfStatement(st) && (returnsWhatItChecks(st) || returnsWhileItsFlagIsSet(st, body))) return true;
   }
   return false;
+}
+
+/** The statement a branch is when it only returns: `return …;` or `{ return …; }`. */
+function onlyReturn(then: ts.Statement): ts.ReturnStatement | undefined {
+  if (ts.isReturnStatement(then)) return then;
+  return ts.isBlock(then) && then.statements.length === 1 && ts.isReturnStatement(then.statements[0]!) ? then.statements[0] : undefined;
+}
+
+/** What a flag is cleared with: `false`, `null`, `undefined`, `0`, `''`. */
+function clears(e: ts.Expression): boolean {
+  return e.kind === ts.SyntaxKind.FalseKeyword || e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined')
+    || (ts.isNumericLiteral(e) && Number(e.text) === 0) || (ts.isStringLiteralLike(e) && e.text === '') || ts.isVoidExpression(e);
+}
+
+/** `if (done) return;` in a function that sets `done` and never clears it: once it has run, it returns before anything after. */
+function returnsWhileItsFlagIsSet(st: ts.IfStatement, body: ts.Block): boolean {
+  const flag = onlyReturn(st.thenStatement) && plainChain(st.expression);
+  if (!flag) return false;
+  let sets = false;
+  let cleared = false;
+  const visit = (n: ts.Node): void => {
+    if (ts.isFunctionLike(n)) return;
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && plainChain(n.left) === flag) {
+      if (clears(n.right)) cleared = true;
+      else sets = true;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(body);
+  return sets && !cleared;
 }
 
 /** `if (!x) { …; x = … }` and its forms (`x === undefined`, `x == null`): the branch runs while the name is unset, and sets it. */
@@ -268,8 +301,7 @@ function setsWhatIsUnset(st: ts.IfStatement): boolean {
 
 /** `if (x) return x;` and its forms: the branch returns the very name the condition found set. */
 function returnsWhatItChecks(st: ts.IfStatement): boolean {
-  const then = st.thenStatement;
-  const ret = ts.isReturnStatement(then) ? then : ts.isBlock(then) && then.statements.length === 1 && ts.isReturnStatement(then.statements[0]!) ? then.statements[0] : undefined;
+  const ret = onlyReturn(st.thenStatement);
   if (!ret?.expression) return false;
   let cond = st.expression;
   if (ts.isBinaryExpression(cond) && [ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(cond.operatorToken.kind)

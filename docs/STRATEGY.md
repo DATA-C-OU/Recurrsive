@@ -30,13 +30,13 @@ What makes it different, each part true today:
 | | What it means | Where it is |
 |---|---|---|
 | Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
-| Verified outcomes | A fix counts when its rule stops firing after a tracked change; regressions reopen; what merely disappears is not counted | the outcome loop |
+| Verified outcomes | A fix counts when its rule stops reporting it after the code it was found in changed, or after it was accepted; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
 | One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
 
-For teams shipping AI features: 7 of the 51 rules are about calls to language
+For teams shipping AI features: 7 of the 52 rules are about calls to language
 models (timeouts, output limits, unvalidated structured output, retired and
 hard-coded models, observability, unhandled failures), and the AI spend a
 deployment reports is read from its metrics.
@@ -44,7 +44,7 @@ deployment reports is read from its metrics.
 ### Where it fits next to other tools
 
 Broad scanners (SonarQube, Semgrep, DeepSource, Codacy) find many kinds of
-issues across many languages. Recurrsive has 51 rules for three languages; it
+issues across many languages. Recurrsive has 52 rules for three languages; it
 ranks what it finds, explains it, and verifies the fix, and it reads production
 metrics. It complements a linter or SAST tool, it does not replace one.
 Behavioural analysis from git history is CodeScene's field. Recurrsive reads a
@@ -87,12 +87,12 @@ Shown, by something that ran:
   they still flag there 39 of 41 are true: the corrections held, which is
   not what to expect on new code
   (`node scripts/precision.mjs`, `evaluation/precision/results.json`).
-  For 25 of the 51 rules the precision a finding shows is its author's
+  For 25 of the 52 rules the precision a finding shows is its author's
   estimate brought to what reviewers judged of the rule's findings; for the
-  other 26 it is the author's estimate alone, and each finding says which. A third of what is
+  other 27 it is the author's estimate alone, and each finding says which. A third of what is
   reported is debatable: true as written, and a matter of judgement whether
-  it is a problem. What it misses is not measured: of 8 known misses in the
-  first corpus, 3 are still missed.
+  it is a problem. What it misses is not measured: of 9 known misses (8 in
+  the first corpus, 1 that Recurrsive had in itself), 3 are still missed.
 - **It is fast and gives the same answer for the same commit.** 0.7 to 10 s
   for 320 to 3,436 files, on four repositories (12 December 2026).
 - **It condenses.** On those four, 23 to 539 findings became 3 to 20
@@ -115,8 +115,8 @@ Not shown, and so not promised anywhere:
 - **That the effort hours are right.** They are each rule author's estimate
   and have not been compared with the time fixes took.
 - **That "validated" means solved.** It means the rule that found the problem
-  no longer does, after a tracked change. Whether the change is a good one is
-  a review's to say.
+  no longer does, after the code it was found in changed or after it was
+  accepted. Whether the change is a good one is a review's to say.
 - **That anyone will pay.** The prices below are what similar tools charge,
   set against costs that were measured. No team has been asked for money,
   and none has used the product for free yet. They are a plan to test, not
@@ -128,7 +128,7 @@ show replaces this list.
 
 ## Open source
 
-**Everything in this repository is and stays Apache-2.0**: the engine, the 51
+**Everything in this repository is and stays Apache-2.0**: the engine, the 52
 rules, the CLI, the GitHub Action, the MCP server, the API server and the
 dashboard, including SAML SSO, roles, API keys, the audit trail, scheduled
 reports, webhooks, private repositories and production metrics.
@@ -175,7 +175,7 @@ Why these numbers:
   (free up to 10), DeepSource about $24 per seat billed yearly (public pricing
   pages, December 2026). Recurrsive is priced below the broad scanners because
   it complements them. What those tools charge says what the market's unit and
-  range are; it does not say that Recurrsive, with 51 rules, three languages
+  range are; it does not say that Recurrsive, with 52 rules, three languages
   and no users yet, is worth the same. The price is to be tested with the
   first teams that self-host, and lowered or dropped if what they get from it
   does not carry it.

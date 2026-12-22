@@ -36,9 +36,9 @@ export interface AnalyticsSummary {
   successful_runs: number;
   total_findings: number;
   open_opportunities: number;
-  /** Tracked changes verified by re-analysis. */
+  /** Fixes checked by re-analysis: the rule stopped reporting them after a tracked change, or after the code they were found in changed. */
   opportunities_validated: number;
-  /** Stopped firing without a tracked change, or under a rule that changed (not counted as fixes). */
+  /** Stopped firing with neither, or under a rule that changed (not counted as fixes). */
   no_longer_detected: number;
   regressions: number;
   health_score: number | null;

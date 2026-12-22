@@ -26,6 +26,8 @@ export interface ProjectRecord {
   /** Health score of the latest analysis; null before one. */
   healthScore: number | null;
   lastAnalysis: string | null;
+  /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
+  engineChanged?: boolean;
   createdAt: string;
   updatedAt: string;
 }

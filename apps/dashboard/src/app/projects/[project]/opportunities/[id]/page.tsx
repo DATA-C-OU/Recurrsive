@@ -21,7 +21,7 @@ export default function OpportunityPage() {
     <Page
       title="Opportunity"
       actions={
-        <Link href={href("/opportunities")} className="inline-flex items-center gap-1.5 text-sm text-accent-purple hover:underline">
+        <Link href={href("/opportunities")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           All opportunities
         </Link>

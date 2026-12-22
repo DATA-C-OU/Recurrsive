@@ -60,6 +60,7 @@ export const reliabilityRules: Rule[] = [
   },
   {
     id: 'reliability.defect-prone-file',
+    reads: 'repository',
     needs: ['git.history'],
     title: 'Files that keep needing fixes',
     category: 'reliability',
@@ -81,7 +82,8 @@ export const reliabilityRules: Rule[] = [
           key: path,
           message: `${path} was changed by ${plural(f.fixes, 'fix commit')} among its ${plural(f.commits, 'commit')} ${sinceText(history)}${untested(ix, path)}.`,
           locations: [wholeFile(path, ix.files.get(path)?.lines)],
-          data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.reachedByTests(path), window: history.window },
+          // of a file whose code was not read, whether a test reaches it is not known
+          data: { fixes: f.fixes, commits: f.commits, reached_by_tests: ix.isRead(path) ? ix.reachedByTests(path) : null, window: history.window },
           history: [commitEvidence(history, path, fixes, (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
           // Fix commits leave only with time: no change to the code makes the next analysis stop counting them
           verification: `${path}: the rule counts the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once enough of the ${plural(fixes.length, 'fix commit')} counted now have left that window without new ones taking their place${newest ? `, and every one of them has by ${dayAfter(newest, windowDays(history))}` : ''}.`,
@@ -114,7 +116,7 @@ export const performanceRules: Rule[] = [
     category: 'performance',
     severity: 'medium',
     precision: 0.8,
-    basis: 'TypeScript and JavaScript: a call that holds the thread until it is done (a synchronous API of the runtime or a package, named with a `Sync` ending by Node\'s convention; the parse and compile entry points of the TypeScript compiler, Babel, Acorn and Esprima; xlsx\'s readers and writers), in a function that a route\'s handler or a request hook (a not-found or error handler, a per-request hook, middleware) reaches through the call graph; the calls that lead there are shown. Not when it runs once per process, at first use (its function returns what it keeps before it, or it makes the value of `x ??= …`). Python: open(), os.listdir, os.path.exists or time.sleep inside an async function of a package that serves requests. Never at a module\'s top level (it runs once, at load), never in browser code',
+    basis: 'TypeScript and JavaScript: a call that holds the thread until it is done (a synchronous API of the runtime or a package, named with a `Sync` ending by Node\'s convention; the parse and compile entry points of the TypeScript compiler, Babel, Acorn and Esprima; xlsx\'s readers and writers), in a function that a route\'s handler or a request hook (a not-found or error handler, a per-request hook, middleware) reaches through the call graph; the calls that lead there are shown. Not when it runs once per process, at first use (its function returns what it keeps before it, or returns while a flag it sets and never clears is set, or it makes the value of `x ??= …`). Python: open(), os.listdir, os.path.exists or time.sleep inside an async function of a package that serves requests. Never at a module\'s top level (it runs once, at load), never in browser code',
     rationale: 'A server answers its requests on one thread. While a synchronous call reads a file, waits for a process or compiles code, every other request waits too: the server looks down to its health check and its users for as long as the call takes, and the time grows with the input.',
     fix: 'Take the work off the thread that answers requests: the asynchronous API (fs/promises, execFile with a promise, zlib\'s and crypto\'s callback forms), a worker thread for CPU work (a compiler, a key derivation, a large parse), or a job queue; or do it once at startup.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
@@ -282,9 +284,12 @@ const STRONG_COUPLING = 0.5;
 
 const day = (iso: string): string => iso.slice(0, 10);
 
-/** "; no test reaches it through imports", when the repository has tests and none imports this file, directly or through others. */
+/**
+ * "; no test reaches it through imports", when the repository has tests and none imports this file, directly or
+ * through others. Nothing of a file whose code was not read: its imports, and what imports it, are not known.
+ */
 function untested(ix: FactIndex, path: string): string {
-  return ix.hasTests && !ix.reachedByTests(path) ? '; no test reaches it through imports' : '';
+  return ix.hasTests && ix.isRead(path) && !ix.reachedByTests(path) ? '; no test reaches it through imports' : '';
 }
 
 /** A file with fewer commits says nothing about who knows it. */
@@ -489,6 +494,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.oversized-module',
+    reads: 'repository',
     title: 'Oversized source files',
     category: 'architecture',
     severity: 'low',
@@ -503,6 +509,8 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.unused-export',
+    // "Nothing uses it" is said only when every file that could was read
+    needs: ['code.importers'],
     title: 'Exported code nothing uses',
     category: 'architecture',
     severity: 'low',

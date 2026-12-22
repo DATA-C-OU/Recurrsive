@@ -15,14 +15,18 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import ts from 'typescript';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
-import { batchProcess } from '@recurrsive/core';
+import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION } from '@recurrsive/core';
 
 const exec = promisify(execFile);
 
 /** Files above this size are inventoried but not parsed. */
 export const MAX_PARSE_BYTES = 1_000_000;
-/** A lockfile is read up to this size: a large repository's runs to several megabytes, and its peers are read from it. */
-export const MAX_LOCKFILE_BYTES = 32_000_000;
+/**
+ * A document read as data, a lockfile or an API description, is read up to
+ * this size: a large project's runs to several megabytes, and a fact read
+ * from it (a peer, an operation) cannot be read from part of it.
+ */
+const MAX_DATA_BYTES = 32_000_000;
 
 const ALWAYS_IGNORED_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', 'coverage',
@@ -30,11 +34,9 @@ const ALWAYS_IGNORED_DIRS = new Set([
   '.recurrsive', '.svelte-kit', '.vercel', '.output', 'bower_components',
 ]);
 
+/** The language an extension says a file is in: a programming language (the core's table), or another kind of text. */
 const EXT_LANGUAGE: Record<string, Language> = {
-  '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
-  '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
-  '.py': 'python', '.pyi': 'python',
-  '.go': 'go',
+  ...Object.fromEntries(PROGRAMMING_LANGUAGE_BY_EXTENSION),
   '.sql': 'sql',
   '.md': 'markdown', '.mdx': 'markdown', '.rst': 'markdown', '.txt': 'other',
   '.json': 'json', '.jsonc': 'json',
@@ -49,19 +51,18 @@ const BINARY_EXT = new Set([
   '.dylib', '.dll', '.exe', '.bin', '.jar', '.class', '.pyc', '.db', '.sqlite', '.lockb',
 ]);
 
-const CODE_LANGS = new Set<Language>(['typescript', 'javascript', 'python', 'go']);
-
 /**
- * The languages whose code is parsed and checked by the code rules. A file in
- * another language is inventoried (counted, its manifests, CI, containers and
- * docs read as project facts) but its code is not read.
+ * The languages whose code is parsed and checked by the rules that read code
+ * are the core's `PARSED_LANGUAGES`. A file in another programming language
+ * is the project's source all the same: it has a role, a size and a history,
+ * and what is written in it as text (a credential) is read; its code is not.
  */
-export const PARSED_LANGUAGES: ReadonlySet<Language> = new Set<Language>(['typescript', 'javascript', 'python']);
+export { PARSED_LANGUAGES };
 
 export interface InventoryEntry extends FileFact {
   /** Absolute path on disk. */
   absPath: string;
-  /** Content for text files within MAX_PARSE_BYTES (a lockfile within MAX_LOCKFILE_BYTES); undefined otherwise. */
+  /** Content for text files within MAX_PARSE_BYTES (a lockfile or an API description within MAX_DATA_BYTES); undefined otherwise. */
   content?: string;
 }
 
@@ -74,7 +75,8 @@ export function languageOf(path: string): Language {
 }
 
 const TEST_PATTERNS = [
-  /(^|\/)(__tests__|tests?|spec|specs|e2e|cypress|playwright|integration-tests)\//i,
+  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), and a model's evaluations (`evals`)
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
   /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
   /(^|\/)test_[^/]+\.py$/i,
   /_test\.(py|go)$/i,
@@ -100,6 +102,11 @@ const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i]
 const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
 const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
+/** An OpenAPI or Swagger document, by its name (`openapi.yaml`, `swagger.json`, `immich-openapi-specs.json`). */
+const API_DESCRIPTION = /(^|\/)[^/]*(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
+
+/** How much of a file is read, by what it is read as: a document of facts whole, anything else within MAX_PARSE_BYTES. */
+const readLimit = (path: string): number => ([LOCKFILE, API_DESCRIPTION].some((data) => data.test(path)) ? MAX_DATA_BYTES : MAX_PARSE_BYTES);
 
 /** Files whose directory is a package root: a manifest makes it one. */
 const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
@@ -262,15 +269,15 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   if (TEST_PATTERNS.some((p) => p.test(path))) return 'test';
   if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
-  if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || CODE_LANGS.has(language))) return 'migration';
+  if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || isProgrammingLanguage(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
   // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place
-  if (CODE_LANGS.has(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
-  if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !CODE_LANGS.has(language)) return 'docs';
-  if (CODE_LANGS.has(language) && isScriptPath(path, packageRoots)) return 'script';
+  if (isProgrammingLanguage(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
+  if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
+  if (isProgrammingLanguage(language) && isScriptPath(path, packageRoots)) return 'script';
   if (language === 'shell') return 'script';
   // What would be the project's source, and its own linter is told to skip, is not its code to maintain
-  if (CODE_LANGS.has(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
+  if (isProgrammingLanguage(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
   if (language === 'json' || language === 'yaml' || language === 'toml') return 'config';
   return 'asset';
 }
@@ -355,7 +362,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       let content: string | undefined;
       let hash = '';
       let lines = 0;
-      if (!BINARY_EXT.has(ext) && size <= (LOCKFILE.test(path) ? MAX_LOCKFILE_BYTES : MAX_PARSE_BYTES)) {
+      if (!BINARY_EXT.has(ext) && size <= readLimit(path)) {
         const buf = await readFile(absPath);
         hash = createHash('sha256').update(buf).digest('hex');
         if (!buf.subarray(0, 8000).includes(0)) {

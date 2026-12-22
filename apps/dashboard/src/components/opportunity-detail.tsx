@@ -41,7 +41,8 @@ import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } fr
 import { SeverityBadge } from './category-badge';
 import { OpportunityStatusBadge } from './opportunity-status-badge';
 import { Inline } from './inline';
-import { buttonClass, inputClass } from './page';
+import { buttonClass } from '@/components/button-class';
+import { inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */
@@ -242,7 +243,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
       {opportunity.issue && (
         <p className="mt-2 text-xs text-text-secondary" data-testid="issue-link">
           Tracked as{' '}
-          <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-accent-purple hover:underline">
+          <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
             issue #{opportunity.issue.number}
           </a>{' '}
           ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
@@ -324,7 +325,7 @@ const STATUS_NAME: Record<OpportunityStatus, string> = {
 };
 
 const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = {
-  verified: 'Verified by re-analysis after a tracked change',
+  verified: 'Verified by re-analysis: the rule no longer reports it',
   no_longer_detected: 'No longer detected (not counted as a fix)',
   suppressed: 'Suppressed in the repository (accepted on purpose, not counted as a fix)',
 };
@@ -714,7 +715,7 @@ export default function OpportunityDetail({
             {o.related.map((id, i) => (
               <span key={id}>
                 {i > 0 && ', '}
-                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-accent-purple hover:underline">
+                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-link">
                   {id.slice(0, 8)}
                 </Link>
               </span>

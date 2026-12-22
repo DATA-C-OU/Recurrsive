@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
 import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
-import { Page, Section, buttonClass, inputClass } from '@/components/page';
+import { buttonClass } from '@/components/button-class';
+import { Page, Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { RoleField } from '@/components/role-field';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
@@ -498,7 +499,7 @@ export default function UsersPage() {
               />
             )}
             <p className="text-xs text-text-secondary">
-              Accounts stored on the server. Built-in demo accounts (development only) are not listed.
+              Accounts stored on the server.
             </p>
             <DataView state={users} loadingLabel="Loading users…" isEmpty={isEmptyList} empty={<EmptyState title="No user accounts" description="Accounts appear here once they are created or an invitation is accepted." />}>
               {(list) => (

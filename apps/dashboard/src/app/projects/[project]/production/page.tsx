@@ -11,7 +11,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
-import { Page, Section, Stat, buttonClass, inputClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Section, Stat, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
@@ -215,7 +216,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
           <li>Other impacts stay unquantified: aggregate metrics cannot be attributed to the code locations a finding names.</li>
         </ul>
         <p className="mt-3 text-sm">
-          <Link href={href("/opportunities")} className="text-accent-purple underline-offset-2 hover:underline">See the opportunities</Link>
+          <Link href={href("/opportunities")} className="text-link">See the opportunities</Link>
         </p>
       </Section>
 

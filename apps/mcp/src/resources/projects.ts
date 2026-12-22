@@ -51,7 +51,7 @@ export function registerProjectResources(server: McpServer): void {
         '| --- | --- | --- | --- | --- | --- |',
       );
       for (const p of projects) {
-        lines.push(`| ${cell(p.name)} | ${cell(p.repository)} | ${cell(p.language)} | ${cell(p.frameworks.join(', '))} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')} |`);
+        lines.push(`| ${cell(p.name)} | ${cell(p.repository)} | ${cell(p.language)} | ${cell(p.frameworks.join(', '))} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')}${p.engineChanged ? ' (by a different version of Recurrsive: analyze again)' : ''} |`);
       }
       return markdown(uri, lines);
     },

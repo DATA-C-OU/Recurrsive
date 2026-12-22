@@ -12,7 +12,7 @@
  */
 
 import { createServer } from './index.js';
-import { recoverAfterRestart } from './boot-recovery.js';
+import { recoverAsLeasesLapse } from './boot-recovery.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
@@ -24,12 +24,10 @@ async function main(): Promise<void> {
     logger: true,
   });
 
-  // Close what the restart interrupted (runs, batches, clones) before anything new starts
-  try {
-    await recoverAfterRestart();
-  } catch (err) {
-    app.log.warn(`Could not close the work the restart interrupted: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  // Close what a stopped server left open (runs, batches, clones): now for a process that has stopped, and for one
+  // still running as a rollout replaces it, once its lease lapses
+  const stopRecovery = recoverAsLeasesLapse((err) => app.log.warn(`Could not close the work a restart interrupted: ${err instanceof Error ? err.message : String(err)}`));
+  app.addHook('preClose', async () => { stopRecovery(); });
 
   // Handle graceful shutdown
   const shutdown = async (signal: string): Promise<void> => {

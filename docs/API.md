@@ -79,12 +79,26 @@ gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
 their turn, at most `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20):
 beyond, a batch, a schedule's run that re-analyses or a push is refused with
 `429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
-is recorded as failed with `error: "Refused: …"`. A clone larger than
+is recorded as failed with `error: "Refused: …"`. A server that is stopping
+starts no analysis and no snapshot import (`503 { code: 'SERVER_STOPPING' }`;
+one waiting its turn is refused when the turn comes), and the one running is
+recorded as interrupted. A clone larger than
 `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
 `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
 removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
 limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
+
+A project also says whether its latest analysis was made by another version
+of the engine than the server runs (`engineChanged`): each analysis records
+the code that made its findings (`engineVersion`, a hash of the engine, the
+rules and the builder of opportunities as built; also on each run of
+`/api/v1/analysis/history`), and the server compares it with its own. When it
+is `true`, what the project shows is what that version found: a finding a
+rule no longer makes is still listed until the project is analyzed again. The
+dashboard says so on every page of the project, `recurrsive projects` and the
+MCP resource beside the date, and the CLI's `health`, `gate` and
+`opportunities` for a saved analysis.
 
 A project's repository can move: it is renamed, transferred to another owner,
 or its directory is moved. `PUT /api/v1/projects/:id` with the new
@@ -125,12 +139,18 @@ Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score
 (`dimensions`, with `dimension_details`) and `coverage`: `{ recorded,
 complete, conclusive, rules: { run, total }, failed, not_run,
-disabled_rules, evidence_skipped, evidence_partial, asked, not_assessed, product_lines, summary }`.
+disabled_rules, evidence_skipped, evidence_partial, asked, not_assessed, code, product_lines, summary }`.
+`code` is `{ files, read, unread }`: the project's source files (product code
+in a programming language), how many of them the rules that read code read,
+and those they did not by language (one Recurrsive does not parse, or a file
+it could not). `complete` is true only when every rule ran and all of the
+source was read; with none of it read, the rules that read code are in
+`evidence_skipped` and the gate cannot pass.
 The index is `100 × e^(−points / (200 × size))` (`formula` says it in one
 sentence): each finding adds severity points, and `size` (in the response) is
 the product code in units of 20,000 lines, at least 1, from `product_lines`
 (the lines of product source the analysis read: not tests, fixtures, scripts,
-generated or vendored files). A project of up to 20,000 lines is counted
+generated or vendored files, nor files in a language that is not parsed). A project of up to 20,000 lines is counted
 whole; a larger one is judged by how dense its findings are, so its index can
 move as it improves. A dimension scores `100 × e^(−findings / (10 × size))`.
 `previous_score` and `change` compare with the previous run only when both
@@ -211,8 +231,10 @@ is a file each of them imports. `POST /api/v1/snapshots/import` takes at most
 200,000 entities and 200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }`
 beyond), checks every record against the graph's schema (`400` naming the
 first that does not match; nothing is written) and writes them in one
-transaction, whole or not at all; while an analysis of the project runs, which
-writes the graph itself, it is refused (`409 { code: 'ANALYSIS_RUNNING' }`).
+transaction, whole or not at all, by a worker thread when the graph is a file
+(the server keeps answering meanwhile). The graph has one writer at a time:
+while an analysis runs or waits, as a person's analysis would be, the import is
+refused (`409 { code: 'ANALYSIS_RUNNING' }`), and none starts until it is done.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after
@@ -233,8 +255,12 @@ effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show. Each
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next
-analysis validates an implemented opportunity when its rule no longer fires,
-and reopens it as a regression if it fires again. `false_positive` goes with
+analysis validates an opportunity when its rule no longer reports it, after
+it was accepted or after the code of every file it was found in changed
+(`found_in` holds each file's content hash as of the analysis that built
+it), and reopens it as a regression if the rule reports it again. One that
+stops being reported with neither is archived with `resolution:
+"no_longer_detected"`. `false_positive` goes with
 `rejected` only: `true` lowers the rule's confidence for the project at the
 next analysis.
 

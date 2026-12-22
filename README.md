@@ -2,13 +2,13 @@
 
 [recurrsive.com](https://recurrsive.com)
 
-**What to fix first, with the evidence, and proof that the fix landed.** For
+**What to fix first, with the evidence, and a check that the fix landed.** For
 TypeScript, JavaScript and Python teams, sharpest for teams shipping features
 that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan. A product of DATA C.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-51 evidence-based rules and turns what it finds into a short, ranked list of
+52 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -61,11 +61,11 @@ Shown, by something that ran:
   of them this repository) it was 39 of 66 when first reviewed; the rules
   were then corrected on those very findings, and of what they still flag
   there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. For 25 of the 51 rules the precision a finding shows is
+  to expect on new code. For 25 of the 52 rules the precision a finding shows is
   its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 26 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 8 known misses in the first
-  corpus, 3 are still missed. (A miss counts as caught only when a rule
+  other 27 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 9 known misses (8 in the first
+  corpus, 1 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first
   figures do not move when a rule is corrected later
@@ -87,13 +87,13 @@ Not shown, and so not promised:
 - That the effort hours are right. They are each rule author's estimate, not
   compared with the time fixes took.
 - That "validated" means solved. It means the rule that found the problem no
-  longer does, after a tracked change; whether the change is a good one is a
-  review's to say.
+  longer does, after the code it was found in changed or after it was
+  accepted; whether the change is a good one is a review's to say.
 
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 52 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -123,7 +123,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules 
 | --- | --- | --- |
 | AI systems | 7 | LLM calls without timeout or output cap, unvalidated JSON output, retired models, no observability |
 | Security | 12 | request data followed into a URL the server fetches (SSRF) or a query through a client that bypasses row-level security (IDOR), committed credentials, SQL/shell/HTML built from input, `eval`, TLS verification off, unpinned CI actions and base images, root containers |
-| Reliability | 4 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors, waits and retries that give up without saying so |
+| Reliability | 5 | files that keep needing fixes (from git history), outbound HTTP without timeout, swallowed errors, waits and retries that give up without saying so, Next.js pages that call a browser function on the server |
 | Performance | 2 | independent awaits in loops, blocking work (synchronous I/O, compilers, key derivation) that a route or request hook reaches, with the calls that lead there |
 | Architecture | 7 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules, exported code nothing uses |
 | Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
@@ -136,8 +136,14 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 51 rules 
 The full catalog, with each rule's precision, basis, rationale and fix, is served
 at `GET /api/v1/rules`. Rules can be disabled per deployment.
 
-**Languages:** TypeScript, JavaScript and Python. Other languages are inventoried
-but not parsed.
+**Languages:** TypeScript, JavaScript and Python are read. Source in another
+programming language (Go, Java, C#, Rust, Vue and Svelte components and the
+rest of a list of about thirty) is recognized and not read: an analysis says
+how many source files the rules that read code did not read, those rules say
+nothing is absent where an unread file could hold it, and a project none of
+whose source was read cannot pass the gate. What does not depend on the
+language is read everywhere: credentials written in a file, manifests and
+lockfiles, CI, containers, migrations, documents and the git history.
 
 ## Use it
 
@@ -198,8 +204,13 @@ It reads the **open** opportunities: one at `high` or above fails it, one at
 `medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
 required evidence is unavailable is not treated as clean: it is left unassessed
 and named in the gate's notes. So only two things clear an open opportunity:
-a fix the next analysis verifies, or a recorded decision with its reason (`recurrsive opportunities --reject <id> --reason …`,
-or a `recurrsive-ignore` comment). A repository states its own thresholds in
+a fix the next analysis checks (fix it and analyze again: nothing has to be
+accepted first), or a recorded decision with its reason. A decision lives
+where it was made: on a server it is everyone's; a suppression written in
+the repository (a `recurrsive-ignore` comment or a line of
+`.recurrsiveignore`) reaches every checkout, CI's included; one recorded
+with `recurrsive opportunities --reject <id> --reason …` stays in the
+checkout it was made in, and `--reopen <id>` undoes it. A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema
 does not know is an error, never ignored:
@@ -293,7 +304,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 51 rules |
+| `packages/analyzers` | The rule framework and the 52 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph and tested query builders |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

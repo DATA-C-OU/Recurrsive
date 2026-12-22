@@ -14,18 +14,54 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readFile, appendFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, appendFile, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import type { Finding, GateRulesInForce, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
-import type { AnalysisCoverage } from '@recurrsive/engine';
+import { engineVersion, type AnalysisCoverage } from '@recurrsive/engine';
 import type { ReportInput } from '@recurrsive/presentation';
+
+/**
+ * Keeps what an analysis writes in a project's `.recurrsive/` out of its git
+ * history, and the configuration in it: results, reports, the graph and the
+ * run history are this machine's; `config.json` is the project's (the gate's
+ * rules among it) and is committed with the code. Written the first time
+ * anything is written there, by `init` or by an analysis, so `git add` after
+ * a first analysis commits no database. Returns the file's path when it was
+ * written; nothing when one is there, or the results go to another directory.
+ */
+export async function keepResultsOutOfGit(outputDir: string): Promise<string | undefined> {
+  const path = join(outputDir, '.gitignore');
+  if (basename(outputDir) !== '.recurrsive' || existsSync(path)) return undefined;
+  await writeFile(path, [
+    '# Recurrsive writes its results here; the configuration is the project\'s and is committed',
+    '*',
+    '!.gitignore',
+    '!config.json',
+    '!config.yaml',
+    '!config.yml',
+    '',
+  ].join('\n'), 'utf-8');
+  return path;
+}
 
 /** Severities from most to least severe. */
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+
+/** What a saved analysis made by another version of the engine than the installed one says before it is shown. */
+export const OTHER_ENGINE_NOTE = 'This analysis was made by a different version of Recurrsive: what follows is what that version found. Run `recurrsive analyze` to see what this one finds.';
+
+/**
+ * Whether a saved analysis was made by another version of the engine: its
+ * findings come from other code than the installed one, so a finding a rule
+ * no longer makes is still listed. One written before analyses recorded it was.
+ */
+export function madeByAnotherEngine(summary: Pick<AnalysisSummaryFile, 'engine_version'>): boolean {
+  return summary.engine_version !== engineVersion();
+}
 
 /** Contents of `analysis.json`. */
 export interface AnalysisSummaryFile {
@@ -45,6 +81,8 @@ export interface AnalysisSummaryFile {
   ai_providers: string[];
   graph: { entities: number; relationships: number };
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
+  /** The code that made the findings (the engine's `engineVersion`); absent in a summary written before it was recorded. */
+  engine_version?: string;
   /** What the analysis checked. Read through `storedCoverage`: a summary written before it was recorded has none. */
   coverage?: AnalysisCoverage;
   counts: { findings: number; opportunities: number };

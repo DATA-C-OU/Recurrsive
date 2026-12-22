@@ -18,10 +18,12 @@ import { evidenceLines, plural } from '@recurrsive/core';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary } from '../local/analysis-output.js';
 import {
   header,
   success,
   error,
+  warning,
   info,
   bold,
   cyan,
@@ -275,6 +277,7 @@ interface OpportunitiesOptions {
   detail?: string;
   accept?: string;
   reject?: string;
+  reopen?: string;
   reason?: string;
   falsePositive?: boolean;
   json?: boolean;
@@ -289,9 +292,11 @@ function resolveId(manager: OpportunityManager, ref: string): string | undefined
   return undefined;
 }
 
-/** --accept or --reject: the decision recorded, with its reason. */
+/** --accept, --reject or --reopen: the decision recorded, with its reason. A decision made by mistake is undone by reopening. */
 async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, projectRoot: string, outputDir: string): Promise<void> {
-  const [ref, status, verb] = opts.accept ? [opts.accept, 'accepted', 'Accepted'] as const : [opts.reject!, 'rejected', 'Rejected'] as const;
+  const [ref, status, verb] = opts.accept ? [opts.accept, 'accepted', 'Accepted'] as const
+    : opts.reject ? [opts.reject, 'rejected', 'Rejected'] as const
+      : [opts.reopen!, 'proposed', 'Reopened'] as const;
   const id = resolveId(manager, ref);
   if (!id) return;
   try {
@@ -299,7 +304,9 @@ async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, p
     await saveOpportunities(manager, projectRoot, outputDir);
     success(`${verb}: ${bold(opp.title)}`);
   } catch (err: unknown) {
-    error(err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
+    // A closed opportunity is opened again before it is decided anew: said, so the way out is not a guess
+    error(/Allowed transitions: proposed$/.test(message) ? `${message}. Reopen it first: recurrsive opportunities --reopen ${ref}` : message);
     process.exitCode = 1;
   }
 }
@@ -375,7 +382,8 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--detail <id>', 'Show full detail for an opportunity')
     .option('--accept <id>', 'Accept an opportunity')
     .option('--reject <id>', 'Reject an opportunity')
-    .option('--reason <reason>', 'Reason for accept/reject')
+    .option('--reopen <id>', 'Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate')
+    .option('--reason <reason>', 'Reason for the decision')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
     .action(async (opts: OpportunitiesOptions) => {
@@ -397,7 +405,9 @@ export function registerOpportunitiesCommand(program: Command): void {
         process.exitCode = 1;
         return;
       }
-      if (opts.accept || opts.reject) await decide(manager, opts, projectRoot, config.output.directory);
+      const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
+      if (!opts.json && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
+      if (opts.accept || opts.reject || opts.reopen) await decide(manager, opts, projectRoot, config.output.directory);
       else if (opts.detail) showDetail(manager, opts.detail);
       else listOpportunities(manager, opts);
     });

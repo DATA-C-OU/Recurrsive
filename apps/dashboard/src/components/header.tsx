@@ -225,7 +225,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 />
                 {user && (
                   <span className="hidden flex-col items-start lg:flex">
-                    <span className="text-xs font-medium text-text-primary">{name}</span>
+                    {/* Name, a space, role: the words it shows are read as words, "ana admin", and so are part of its name (WCAG 2.5.3) */}
+                    <span className="text-xs font-medium text-text-primary">{name}</span>{' '}
                     <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${ROLE_STYLES[user.role] ?? ROLE_STYLES.viewer}`}>
                       {user.role}
                     </span>

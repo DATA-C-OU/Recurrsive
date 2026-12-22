@@ -202,7 +202,8 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
 
 .btn-primary {
   background: var(--gradient-brand);
-  color: white;
+  /* The brand is a light violet: text on a brand fill is the inverse text, as the dashboard's primary action */
+  color: var(--rc-text-inverse);
   box-shadow: var(--rc-shadow-sm);
 }
 

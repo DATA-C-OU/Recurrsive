@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Page, Stat, buttonClass } from "@/components/page";
+import { buttonClass } from "@/components/button-class";
+import { Page, Stat } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
@@ -143,7 +144,7 @@ export default function FindingsPage() {
                         {opportunity && (
                           <Link
                             href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)}
-                            className="relative z-10 text-accent-purple hover:underline"
+                            className="relative z-10 text-link"
                           >
                             Opportunity: {opportunity.title}
                           </Link>

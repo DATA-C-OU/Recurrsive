@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 51 rules in 11 analyzers, each stating its detection precision and basis;
+- 52 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - A rule for waits and retries that give up without saying so
@@ -43,8 +43,8 @@ they remain in the git history.
   Each vulnerable version is reported at the line that sets it, with how the
   project reaches the package (which sets the severity) and the first version
   that fixes all its advisories, itself checked with the database. Off by
-  default; an analysis that did not ask counts 49 rules, and a lookup that
-  does not complete fails the gate.
+  default; an analysis that did not ask does not count the rule among its
+  rules, and a lookup that does not complete fails the gate.
 - What the website, the README and the strategy promise is what was measured:
   precision is quoted from the one audit there is (39 of 41 judged findings
   true, for 13 rules), with what is an estimate and what has not
@@ -502,6 +502,171 @@ they remain in the git history.
   as the documentation says.
 
 ### Fixed
+
+- Fixing what an analysis showed, and analyzing again, is a fix. It answered
+  "1 no longer detected (not counted as a fix)" unless the opportunity had
+  been accepted first, which nobody does on a first run. An opportunity now
+  keeps the hash of every file it was found in; when its rule stops
+  reporting it and all of them changed (or are gone), it is validated and
+  says which files changed. With no change to its code it is still only "no
+  longer detected", as is anything a rule that reads the git history stops
+  reporting. `recurrsive opportunities --reopen <id>` undoes a decision made
+  by mistake, and the gate's hint no longer says a rejection made on one
+  machine clears CI: what reaches every checkout is a fix or a suppression
+  written in the repository.
+- A first `recurrsive analyze` writes `.recurrsive/.gitignore`, as `init`
+  does: `git add` after a first analysis committed the graph database, and
+  the getting-started page told people to ignore the whole directory, which
+  holds the configuration it then tells them to commit.
+- What the product says of itself: the README's first line and the CLI's
+  banner say "a check that the fix landed" (they still said "proof"); the
+  website's architecture page says 52 rules (it said 41), and the guard on
+  rule counts reads its diagram; the dashboard's Users page no longer speaks
+  of built-in demo accounts, which the server does not have.
+- Code that was not read is said, and never judged. A repository written in
+  Go or Java showed "14 of 14" security rules run, a health index near 100
+  and a passing gate, though no rule that reads code had read a line of it.
+  A rule now says what it reads: the repository (files as text, manifests,
+  history: 15 rules, which run whatever the language) or code, which needs
+  code that was read. Where none was, those rules are reported as not run
+  with the reason, their dimensions are not scored and the gate cannot pass.
+  Where some was, every surface says how many source files were not read and
+  in which languages, the health index is divided over the lines that were
+  read, and no rule says something is absent when an unread file could hold
+  it: a dependency only a Vue component imports was called unused, a package
+  with a known vulnerability "imported by no file", an export "used by
+  nothing". About thirty languages are now recognized as source (their size,
+  history and the credentials written in them are read).
+- A project says when another version of Recurrsive analyzed it. Its results
+  were shown as current after an upgrade corrected the rules that made them:
+  in production, a project analyzed the day before still led with a critical
+  finding the rules no longer make. Each analysis now records the code that
+  made its findings; the dashboard says so on every page of such a project,
+  and the API (`engineChanged`), `recurrsive projects`, the MCP resource and
+  the CLI's `health`, `gate` and `opportunities` say the same.
+- "Write endpoints without input validation" reads what a Python handler does
+  with the body: one that validates it with a schema, checks its fields by
+  hand, declares it as a form, or only passes its bytes on is no longer
+  reported. On litellm's proxy, 29 reported routes were 11 handlers and none
+  was unchecked; it reports none of them now.
+- A new rule, "Pages that call a browser function on the server", finds a page
+  of Next.js's App Router that calls a function of a `'use client'` module:
+  it builds and type-checks, and throws when it renders. Recurrsive's own
+  "not found" page did, and nothing it had could see it (52 rules now).
+- In a repository of several services, "API description out of sync with the
+  code" compares a description with the service it describes: another
+  service's routes are no longer missing from it.
+- Directories named for end-to-end tests (`e2e-auth-server`, `web-e2e`) are
+  read as tests, so a key made for them is not a committed credential.
+- The frameworks an analysis names are those of the project's own code: one
+  used only by its tests, fixtures or examples is no longer listed (Recurrsive
+  listed `flask`, from a test fixture, among its own).
+- `jsdom`, which only the tests use, is updated to a version without the
+  vulnerable `parse5` 7 (GHSA-wp8c-jm64-5g84); Recurrsive's own analysis found it.
+- "API description out of sync with the code" asks for the work there is. Where
+  the framework builds the description from the routes (FastAPI, or a package
+  such as `@nestjs/swagger`), a copy that is out of date is one file to
+  generate again, not a page per route; routes the code hides from the
+  description are not missing from it; and a document that describes another
+  API is not compared. On litellm it asked for 1127 routes to be documented.
+- NestJS routes are read by what the decorators are, so a controller that also
+  imports express's `Response` is no longer skipped (Immich: 202 routes read
+  before, 332 now), and paths given as a list, an object or a constant are read.
+- "Same route registered twice" compares routes of the same router, so two
+  routers in one file that each answer `/` are no longer reported. FastAPI and
+  Flask routers are read whatever they are called, with their own prefix.
+- OpenAPI documents over 1 MB are read, and so are those that state their
+  version after their components.
+- "Credentials committed to the repository" reports keys, not their shapes: a
+  PEM header without key material (a constant, a form's placeholder, a
+  parser's test), a provider's documented example key (`AKIA…EXAMPLE`), a
+  synthetic token (`ghp_aaaa…`), a sentinel value (`__flat_cost__`) and a key
+  inside a Rust `#[cfg(test)]` item are no longer reported. On litellm, where
+  it was the critical top opportunity, its 25 locations were none of them a
+  credential; it now reports none.
+- "Security tokens generated with Math.random()" reads a name by the word it
+  ends with: `tokensIn` and `maxTokens` count a model's tokens and are no
+  longer reported (4 of cline's 5). Directories of tests named for it
+  (`smoke-tests`, `unit_tests`) and a model's evaluations (`evals`) are read
+  as tests.
+- A project whose analyses all failed shows them: its history was empty, and
+  so was what it said about why, once the server that ran them had restarted
+  (a project's state opened only after an analysis of it had finished).
+- The dashboard's "There is no page here" page renders. It called a function
+  the browser owns while rendering on the server, so it failed, and since
+  Next.js prepares it with every request, each page view logged the error. The
+  browser check in CI now also fails when a server it runs logs an error.
+- The account button says, in the name assistive technology reads, the words
+  it shows: the person's name and role were drawn with nothing between them,
+  so a person who says what they see ("admin admin") could not reach it by
+  voice (WCAG 2.5.3, Label in Name). Found by the new browser check every pull
+  request now runs on every page of the dashboard and the website.
+
+- A new server no longer closes as interrupted the work of the server it
+  replaces while that one still runs. A rollout starts the new server first
+  (EasyPanel restarts and deploys start-first): in production a restart's new
+  server closed an analysis the old one finished two seconds later. Each
+  server process holds a lease in the store, the work it records names it,
+  and what it leaves open is closed once its lease has lapsed.
+
+- A server that stops (a deploy, a restart) while an analysis runs stops it
+  and records it as interrupted before its stores close, instead of letting
+  it finish and fail writing to a closed store; it starts nothing new while
+  it stops (`503 SERVER_STOPPING`). What it cannot close in 5 s, the next
+  boot closes as before.
+- `POST /api/v1/analyze` names a refusal by its HTTP status (`Service
+  Unavailable` for a server that is stopping), where a status it did not list
+  was called "Bad Request".
+
+- Routes are read wherever a framework's router registers them, whatever
+  their path: a router is known by where it is made (`new Router()` of
+  `@koa/router`, `express.Router()`, `new Hono()`), not by its name or by a
+  path that starts with `/`. Outline's API, registered as
+  `router.post("documents.list", …)`, went from 21 routes read to 258.
+- A handler that answers with `ctx.body = …` (Koa) or `c.body(…)` (Hono) no
+  longer counts as reading the request's body, so its route is no longer
+  reported as a write endpoint without validation.
+- The call graph no longer follows a member a class inherits
+  (`Model.build(…)`, `this.build(…)`) to a function of the same name
+  elsewhere in the project; it is followed to methods only.
+- `performance.blocking-work` no longer reports work its function guards
+  with a flag it sets once it has run (`if (this.loaded) return; …;
+  this.loaded = true`), as Outline's plugin loader does: it runs once per
+  process. A guard the function clears again (`busy = false`) still counts,
+  since what it guards runs on every call.
+- A snapshot import no longer stops the server while it writes. Up to 200,000
+  entities and 200,000 relationships were written in one transaction on the
+  thread that answers every request (the knowledge graph's SQLite driver runs
+  on its caller's thread); a test measured it holding that thread for 3.6 s
+  of a 3.6 s import of 60,000 entities. A worker thread now writes it, as an
+  analysis's graph is written; the same import holds the thread for at most
+  0.6 s (reading the request's body). The import takes the analyses' turn:
+  refused while one runs or waits, and none starts until it is done.
+
+- In the dashboard, a link inside a sentence is underlined: with the shared
+  brand colors it was told from the text around it by color alone, which a
+  reader who does not see the difference cannot do. Every such link uses one
+  style. An error's status code is legible on its red background.
+
+- An analysis of a project that has a debated reading no longer fails while
+  that debate is checked again. The reasoning step had loaded only the
+  project's code, while a debate's search for where a name is mentioned reads
+  every file (a lockfile, an example environment file), so the analysis
+  stopped with "… was asked for before it was read from the checkout". The
+  step now loads every file a lookup can search, from the one function that
+  says which those are.
+
+- `data.object-reconstruction-drops-fields` missed the defect it was written
+  for: it resolved a variable by its spelling anywhere in the file, so a
+  parameter of the same name in another function hid the record being copied.
+  A name is now read through the binding it refers to where it is written, by
+  the language's scopes, and that same reading tells whether a name holds text
+  written in the file. The rule reports the defect on the code from before it
+  was fixed, kept as one of the corpus's known misses.
+
+- The website's primary buttons are readable again: since the shared brand
+  colors, their white text sat on a light violet at about 2.4:1. Text on a
+  brand fill is now the inverse (dark) text, as in the dashboard.
 
 - A project follows its repository when it moves. A repository renamed or
   transferred kept being analysed through its old address, but pushes to the

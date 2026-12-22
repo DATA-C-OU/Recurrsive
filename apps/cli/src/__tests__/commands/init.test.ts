@@ -28,6 +28,27 @@ afterEach(async () => {
 });
 
 describe('recurrsive init', () => {
+  it('a first analysis writes the same .gitignore, so what it writes is not committed and the configuration is', async () => {
+    await put('package.json', JSON.stringify({ name: 'shop-api' }));
+    await put('src/index.ts', 'export const answer = 42;\n');
+
+    expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
+    const ignore = await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8');
+    expect(ignore.split('\n')).toEqual(expect.arrayContaining(['*', '!.gitignore', '!config.json']));
+    // `init` afterwards finds it there and keeps it
+    expect((await run(dir, 'init', dir)).output).not.toContain('.gitignore');
+  });
+
+  it('writes no .gitignore into a results directory the project chose itself', async () => {
+    await put('package.json', JSON.stringify({ name: 'shop-api' }));
+    await put('src/index.ts', 'export const answer = 42;\n');
+    await put('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'shop-api' }, output: { directory: 'analysis' } }));
+
+    expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
+    expect(existsSync(join(dir, 'analysis', 'findings.json'))).toBe(true);
+    expect(existsSync(join(dir, 'analysis', '.gitignore'))).toBe(false);
+  });
+
   it('writes the config the loader reads, the reports directory and a .gitignore that keeps the config', async () => {
     await put('package.json', JSON.stringify({ name: 'shop-api', dependencies: { 'next-auth': '4.0.0' } }));
     await put('src/index.ts', 'export const answer = 42;\n');
@@ -65,17 +86,17 @@ describe('recurrsive init', () => {
     const survey = await surveyProject(dir);
     expect(survey.name).toBe('mixed');
     expect(survey.checked).toEqual([['typescript', 2], ['javascript', 1], ['python', 1]]);
-    expect(survey.goFiles).toBe(0);
+    expect(survey.unread).toEqual({});
   });
 
-  it('says when there is no code it can check, and that Go code is not parsed', async () => {
+  it('says when there is no code it can check, and which source files it will not read', async () => {
     await put('go.mod', 'module example.com/svc\n\ngo 1.22\n');
     await put('main.go', 'package main\n\nfunc main() {}\n');
 
     const { output, exitCode } = await run(dir, 'init', dir);
     expect(exitCode).toBe(0);
-    expect(output).toContain('No TypeScript, JavaScript, Python code found here');
-    expect(output).toContain('1 Go file: Go code is not parsed');
+    expect(output).toContain('No TypeScript, JavaScript and Python code found here: the rules that read code will not run, and an analysis will say so.');
+    expect(output).toContain('1 source file will not be read by the rules that read code (Go 1): Recurrsive reads TypeScript, JavaScript and Python.');
     expect(output).not.toMatch(/Code:/);
     // No package.json: the directory names the project
     const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));

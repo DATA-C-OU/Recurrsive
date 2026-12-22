@@ -161,6 +161,8 @@ export interface SuccessfulRun extends AnalysisRun {
   suppressed: number;
   /** What the run checked (see `AnalysisCache.coverage`). */
   coverage?: AnalysisCoverage;
+  /** The code that made the run's findings (the engine's `engineVersion`); absent on a run from before it was recorded. */
+  engineVersion?: string;
 }
 
 /** A run that did not complete, and why. */
@@ -176,6 +178,8 @@ export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
+  /** The engine that made this analysis (its `engineVersion`); absent on one cached before it was kept. */
+  engineVersion?: string;
   /** Raw findings from analyzers. */
   findings: Finding[];
   /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
@@ -802,7 +806,7 @@ export class ServerState {
    * and suppressed locations are not fixes. Each outcome goes to the ledger.
    */
   private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
-    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {});
+    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
     const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), scope);
     for (const outcome of reconciled.outcomes) {
       if (outcome.kind === 'new') continue;
@@ -853,6 +857,7 @@ export class ServerState {
       ...(read.brief ? { brief: read.brief } : {}),
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
+      engineVersion: run.engineVersion,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
       stats: run.facts.stats,
       coverage: run.coverage,
@@ -903,6 +908,7 @@ export class ServerState {
       ...(production ? { production } : {}),
       suppressed: run.suppressions.applied.length,
       coverage: run.coverage,
+      engineVersion: run.engineVersion,
       explanations: this.lastExplanation,
       includeReasoning,
       status: 'success',
@@ -916,7 +922,7 @@ export class ServerState {
 
     // Record the result on the project
     try {
-      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, updatedAt: completedAt });
+      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, engineVersion: run.engineVersion, updatedAt: completedAt });
     } catch (err) {
       logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -992,6 +998,18 @@ export class ServerState {
    * @returns The extended graph client.
    * @throws {Error} If the server has not been initialized.
    */
+  /** The path analyzed for this project (its clone or its directory): what the analyses' queue knows it by. */
+  get analysedPath(): string {
+    this.assertInitialized();
+    return this.projectPath!;
+  }
+
+  /** Where the project's knowledge graph is: its file, which a worker can write, or the graph this thread holds in memory. */
+  graphLocation(): { file: string } | { client: ExtendedGraphClient } {
+    const file = this.projectPath ? projectGraphPath(this.projectPath) : ':memory:';
+    return file === ':memory:' ? { client: this.getGraph() } : { file };
+  }
+
   getGraph(): ExtendedGraphClient {
     this.assertInitialized();
     return this.graphClient!;

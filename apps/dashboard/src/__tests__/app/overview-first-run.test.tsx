@@ -56,7 +56,7 @@ describe('Projects on first run', () => {
     });
     // progress is shown, then the new project opens when the run completes
     await screen.findByRole('progressbar', { name: 'Analysis progress' });
-    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/projects/repo'), { timeout: 8000 });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/projects/repo'));
   });
 
   it('tells viewers who runs the first analysis', async () => {

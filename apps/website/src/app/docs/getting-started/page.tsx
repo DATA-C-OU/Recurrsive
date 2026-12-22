@@ -56,7 +56,10 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
         <p>
           It parses TypeScript, JavaScript and Python, builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
-          <code>analysis.json</code>, <code>graph.db</code> and a report. Add <code>.recurrsive/</code> to <code>.gitignore</code>.
+          <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
+          <code>.recurrsive/.gitignore</code>, which keeps those results out of git and leaves the project&apos;s configuration
+          (<code>.recurrsive/config.json</code>, below) to be committed. <code>recurrsive init</code> writes that configuration and says
+          what an analysis will read here.
         </p>
       </Section>
 
@@ -91,9 +94,10 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         <p>
           <code>gate: true</code> fails the job when the repository&apos;s gate fails (the CLI&apos;s <code>analyze --gate</code>, exit
           code 2). The gate reads the open opportunities: one at <code>high</code> or above fails it, one at <code>medium</code> warns,
-          and an analysis in which an analyzer failed cannot pass. A fix the next analysis verifies clears it, and so does a recorded
-          decision (<code>recurrsive opportunities --reject &lt;id&gt; --reason …</code>, or a <code>recurrsive-ignore</code> comment
-          with its reason). <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
+          and an analysis in which an analyzer failed cannot pass. A fix the next analysis checks clears it, and so does a suppression
+          written in the repository with its reason (a <code>recurrsive-ignore</code> comment, or a line of{' '}
+          <code>.recurrsiveignore</code>). A decision recorded with <code>recurrsive opportunities --reject</code> stays in the checkout
+          it was made in, so CI does not have it; a decision made on a server is everyone&apos;s. <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
           the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate</code>) give the same one.
         </p>
         <p>

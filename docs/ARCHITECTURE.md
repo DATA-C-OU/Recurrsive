@@ -37,7 +37,11 @@ project's graph file itself, through its own SQLite connection (the graph is
 in WAL mode, so the server's reads never wait on it, and a snapshot import is
 refused while an analysis runs: one writer at a time). Written on the
 server's thread, the graph of a 3,436-file repository held it for 16 s in
-production. What the worker needs from outside the process (the lookup of
+production. A snapshot import is written the same way, by its own worker
+(`graph-import-worker.ts`), taking the analyses' turn so neither writes over
+the other. Both run through one primitive, `worker-job.ts` (`runOnWorker`):
+one job per worker thread, given its data when it starts, ending with its
+result or why it failed. What the worker needs from outside the process (the lookup of
 known vulnerabilities) it asks the server's thread for, which does all such
 network I/O. Progress and the result come back as messages
 (`analysis-messages.ts`, the one contract both sides are typed by); the
@@ -54,12 +58,23 @@ role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
 is `generated`, whatever its name.
 
+A file's language comes from one table (`core/src/languages.ts`): the three
+whose code is parsed (TypeScript, JavaScript, Python) and about thirty that
+are recognized by an extension only one of them uses (Go, Java, C#, Rust,
+Vue and Svelte components and others). A file in a recognized language is
+the project's source like any other: it has a role, a size and a history,
+and what is written in it as text is read. Its code is not, and each file's
+facts say whether it was (`parsed`: its language is parsed, it is the
+project's own, it is within the size a file is parsed at and it parsed
+without an error).
+
 ### Extraction (`engine/src/extract/`)
 
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
   extracts symbols and complexity, imports (resolved, including tsconfig path
   aliases), HTTP endpoints (Fastify, Express, Hono, Koa, Nest, Next route
-  handlers) with whether they validate input, outbound calls with whether they
+  handlers; a router known by where it is made, whatever its name or its
+  path) with whether they read and validate the request's body, outbound calls with whether they
   time out, LLM clients and calls (model, output cap, timeout, handling, schema
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
@@ -111,10 +126,10 @@ is `generated`, whatever its name.
   first from every route's handler and request hook. On this repository 66%
   of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
   files) 60% and 0.4 s. It says what is reached, never that something is not.
-- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
+- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types, and reads each name through the binding it refers to where it is written (`declarationOf`), so a variable of the same spelling in another function neither hides the source nor stands in for it; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
 - `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
   another, and whether a loop bounded by a count of tries says when it ran
-  out. `ts-syntax.ts`: the few readings of syntax these files share.
+  out. `ts-syntax.ts`: the few readings of syntax these files share, among them `declarationOf`, the binding a name refers to where it is written, by the language's scopes.
 - `named-paths.ts`: the files something names by their path other than by
   importing them, which is how a file is run or loaded when no import shows
   it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as
@@ -254,7 +269,21 @@ SQLite is the only graph store. The server keeps it at
 
 A rule (`rules/framework.ts`) declares an ID, severity, **precision and its
 basis**, rationale, fix, effort model and, optionally, the runtime data that
-would quantify its impact. `check(facts, index)` returns hits, usually one per
+would quantify its impact. It also says what it reads. A rule that reads the
+repository (`reads: 'repository'`: credentials, manifests, lockfiles, CI,
+containers, migrations, documents, file size, fix commits) runs whatever
+language the project is written in, and is given no fact extracted from code:
+the type of its `check` leaves them out, so the compiler refuses one that
+asks. Every other rule needs code that was read (the evidence need `code`):
+in a project none of whose code is in a parsed language it does not run, and
+coverage says so with the reason. A rule that concludes from absence across
+files ("nothing imports it") also needs every file that could hold the thing
+to have been read (`code.importers`, or per package or document through
+`notAssessed`): where a Vue component was not read, an export it may use is
+not called unused. Coverage carries how much of the source was read (`code`),
+an analysis is complete only when all of it was, the health index divides
+over the lines that were, and the gate cannot pass a project with source of
+which none was read. `check(facts, index)` returns hits, usually one per
 file. `RuleAnalyzer` turns hits into schema-valid findings with deterministic
 IDs and:
 
@@ -275,7 +304,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 51 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 52 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known
@@ -378,6 +407,16 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   changed rule (never "regressed"), one being worked on that no longer fires
   is not credited as a fix, and no progress is recorded. A change in how
   facts are extracted that a rule's words do not state is not seen this way.
+  An opportunity is validated when its rule stops reporting it after it was
+  accepted, and also when nobody had accepted it and the code changed: each
+  opportunity keeps the hash of every file it was found in (`found_in`; a
+  file a rule located where it was missing is kept as holding nothing), and
+  when all of them hold something else at the next analysis, or are gone,
+  the fix is credited and the opportunity says which files changed. With a
+  file of it as it was, it is only "no longer detected". The rules that
+  count commits in a window of the git history are never credited this way
+  (their findings leave when the window moves), nor is a file that was
+  relabeled as generated or vendored.
   `ruleFeedback` turns decisions into calibration counts.
 - `builder.ts` states an opportunity's problem as one statement per finding,
   a line each: the first five, then how many more (six findings are all
@@ -677,8 +716,18 @@ Fastify 5. `createServer()` in `src/index.ts`:
   beyond, checked and counted with nothing awaited between). A batch entry
   whose turn finds the queue full is recorded as refused, with why. The
   analysis running is recorded when its turn comes (`running_analyses`) and
-  cleared when it ends; at boot, `boot-recovery.ts` closes a record left by a
-  restart as a failed run in the project's history, with the schedule runs,
+  cleared when it ends. Work the server does after answering (an analysis, a
+  batch, a push's delivery, a schedule's run) runs through `background.ts`,
+  which tracks it to its end; a closing server (`preClose` in `index.ts`)
+  starts nothing new (`503 SERVER_STOPPING`), stops the jobs running on
+  workers (`stopJobs` in `worker-job.ts`) and waits up to 5 s for that work to
+  record how it ended, before its stores close. Each process holds a lease in
+  the store (`instance.ts`, renewed every 15 s, lapsed after 60 s, given up
+  on close), and the work it records names it (`instance`). At boot, and
+  again as another process's lease lapses, `boot-recovery.ts` closes what a
+  process whose lease has lapsed left open (a crash, a kill, a reasoning step
+  still waiting on its model) as a failed run in the project's history, with
+  the schedule runs,
   batches and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).

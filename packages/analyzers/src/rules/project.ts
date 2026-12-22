@@ -3,10 +3,10 @@
  * data migrations, accessibility and API contracts.
  */
 
-import { inVersionRanges, plural, versionBefore } from '@recurrsive/core';
-import type { AdvisoryFact, EndpointFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
-import type { FactIndex, Rule, RuleHit } from './framework.js';
-import { dependencyLoc, fileLoc, perFile, SERVER_FRAMEWORKS, wholeFile } from './framework.js';
+import { inVersionRanges, isProgrammingLanguage, plural, versionBefore } from '@recurrsive/core';
+import type { AdvisoryFact, EndpointFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
+import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
+import { byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
 import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
@@ -25,8 +25,13 @@ function declaredIn(chain: PackageFact[], name: string): boolean {
 const normalizePath = (p: string): string =>
   p.replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
 
+/** The project's product source whose code was not read, in any language: what a rule does not see in the code that was read may be there. */
+function unreadSource(facts: Pick<ProjectFacts, 'files'>): FileFact[] {
+  return facts.files.filter((f) => f.role === 'source' && !f.parsed && isProgrammingLanguage(f.language));
+}
+
 /** A package published for others to depend on (a library), rather than an application that is deployed. */
-function isPublishedLibrary(p: PackageFact, facts: ProjectFacts): boolean {
+function isPublishedLibrary(p: PackageFact, facts: RepositoryFacts): boolean {
   if (p.private || !p.name || !p.version) return false;
   if (facts.containers.length > 0 || 'start' in p.scripts) return false;
   const deps = Object.keys(p.dependencies).map((d) => d.toLowerCase());
@@ -37,7 +42,7 @@ function isPublishedLibrary(p: PackageFact, facts: ProjectFacts): boolean {
 const RECENT_MIGRATION_DAYS = 30;
 
 /** Whether git history shows a migration was added long before HEAD (or before the window read), so it has been applied. */
-function appliedLongAgo(facts: ProjectFacts, path: string): boolean {
+function appliedLongAgo(facts: RepositoryFacts, path: string): boolean {
   const history = facts.history;
   if (!history || history.window.truncated) return false; // without the whole window, when it was added is not known
   if (history.uncommitted.includes(path)) return false; // new: not applied anywhere yet
@@ -78,7 +83,7 @@ const IMPORTERS_LISTED = 10;
 /** A Python distribution's name as the index compares names (PEP 503). */
 const pythonName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
 
-type Reach = 'product' | 'tests' | 'declared' | 'transitive';
+type Reach = 'product' | 'tests' | 'declared' | 'transitive' | 'unread';
 
 /**
  * How a project reaches an installed package version, and where the version
@@ -86,15 +91,19 @@ type Reach = 'product' | 'tests' | 'declared' | 'transitive';
  * counts: in a repository with two lockfiles, the workspace that installs
  * another version of the package neither reaches this one nor has it to fix.
  */
-function reachOf(facts: ProjectFacts, ix: FactIndex, { ecosystem, package: name, version }: AdvisoryFact) {
+function reachOf(facts: RepositoryFacts, ix: FactIndex, { ecosystem, package: name, version }: AdvisoryFact) {
   const named = (other: string): boolean => (ecosystem === 'pypi' ? pythonName(other) === pythonName(name) : other === name);
   const pins = facts.lockedPackages.filter((l) => l.ecosystem === ecosystem && l.name === name && l.version === version);
   const lockfiles = new Set(pins.map((l) => l.lockfile));
   const governed = (p: PackageFact | undefined): boolean => p?.lockfile === undefined || lockfiles.has(p.lockfile);
-  const imports = facts.imports.filter((i) => i.packageName !== undefined && named(i.packageName) && governed(ix.packageOf(i.file)));
+  // The rule reads the lockfile whatever the code is written in; the imports say more where code was read, and nothing where it was not
+  const imports = ix.facts.imports.filter((i) => i.packageName !== undefined && named(i.packageName) && governed(ix.packageOf(i.file)));
+  const unread = unreadFiles(facts, IMPORTING_LANGUAGES[ecosystem]).filter((f) => f.role === 'source' && governed(ix.packageOf(f.path))).length;
   const productFiles = [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
   const declaring = facts.packages.filter((p) => p.ecosystem === ecosystem && governed(p) && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named));
   const [reach, said]: [Reach, string] = productFiles.length > 0 ? ['product', `the product imports it in ${plural(productFiles.length, 'file')}`]
+    // code that may import it was not read: whether the product uses it is not known, and is not said to be unused
+    : unread > 0 ? ['unread', `whether the product imports it is not known: ${plural(unread, 'source file')} that may ${unread === 1 ? 'was' : 'were'} not read`]
     : imports.length > 0 ? ['tests', 'only tests and tooling import it']
       : declaring.length > 0 ? ['declared', 'it is declared, and no file imports it']
         : ['transitive', 'it is installed for another package: nothing here declares or imports it'];
@@ -133,7 +142,7 @@ function fixOf(advisories: readonly AdvisoryFact[], installed: string, remedy: {
  * to be vulnerable: what is wrong with it, the version that fixes it, and
  * how the project reaches the package, which decides how much it matters.
  */
-function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
+function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] {
   const installed = new Map<string, AdvisoryFact[]>();
   for (const advisory of facts.vulnerabilities?.advisories ?? []) {
     const key = `${advisory.ecosystem}:${advisory.package}@${advisory.version}`;
@@ -152,7 +161,7 @@ function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
       key,
       message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.`,
       locations,
-      severity: reach === 'product' ? worst : STEP_DOWN[worst],
+      severity: reach === 'product' || reach === 'unread' ? worst : STEP_DOWN[worst],
       problems: 1, // one package to upgrade, however many advisories it closes
       data: {
         package: name, version, ecosystem, reach, ...(fix.version ? { fixed_in: fix.version } : {}),
@@ -166,6 +175,7 @@ function knownVulnerabilities(facts: ProjectFacts, ix: FactIndex): RuleHit[] {
 export const dependencyRules: Rule[] = [
   {
     id: 'dependency.known-vulnerability',
+    reads: 'repository',
     needs: ['vulnerabilities.lookup'],
     title: 'Installed packages with known vulnerabilities',
     category: 'security',
@@ -228,6 +238,13 @@ export const dependencyRules: Rule[] = [
     rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
     fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
+    // A package with a file that was not read may import its dependencies there: nothing is said of what it does not use
+    notAssessed: (facts) => {
+      const files = facts.packages.filter((p) => p.ecosystem === 'npm' && !p.isWorkspaceRoot && unreadFiles(facts, IMPORTING_LANGUAGES.npm, p.dir).length > 0).map((p) => p.manifest).sort();
+      return files.length > 0
+        ? { files, reason: `files of the package that may import its dependencies were not read (${byLanguage(unreadFiles(facts, IMPORTING_LANGUAGES.npm))})` }
+        : undefined;
+    },
     check: (facts, ix) => {
       const used = new Map<string, Set<string>>();
       for (const imp of facts.imports) {
@@ -246,7 +263,7 @@ export const dependencyRules: Rule[] = [
       }
       const hits: RuleHit[] = [];
       for (const p of facts.packages) {
-        if (p.ecosystem !== 'npm' || p.isWorkspaceRoot) continue;
+        if (p.ecosystem !== 'npm' || p.isWorkspaceRoot || unreadFiles(facts, IMPORTING_LANGUAGES.npm, p.dir).length > 0) continue;
         const u = used.get(p.dir) ?? new Set<string>();
         const scripts = Object.values(p.scripts).join(' ');
         // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
@@ -263,6 +280,7 @@ export const dependencyRules: Rule[] = [
   },
   {
     id: 'dependency.version-drift',
+    reads: 'repository',
     title: 'Same dependency at different versions across packages',
     category: 'developer_experience',
     severity: 'low',
@@ -310,6 +328,7 @@ export const dependencyRules: Rule[] = [
   },
   {
     id: 'dependency.missing-lockfile',
+    reads: 'repository',
     title: 'Dependencies without a lockfile',
     category: 'security',
     severity: 'medium',
@@ -332,9 +351,80 @@ export const dependencyRules: Rule[] = [
  */
 const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$/i;
 
+/** A path that is only the root: a router's or a controller's own, mounted elsewhere, so it does not say which route it is. */
+const UNPLACED = /^\/$/;
+
+/** Whether two normalized paths name one route: equal, or one is the other without the prefix it is mounted under. */
+const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
+
+const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageOf(route.loc.file)?.dir ?? '';
+
+/**
+ * The packages a description is of: those with the route that answers an
+ * operation best, the one whose path agrees with it the furthest. A second
+ * service of the repository has a route that ends like an operation
+ * (`/ping`, where the document says `/server/ping`), and is not described
+ * by it when the first one has that operation's own route.
+ */
+function describedPackages(ops: ReadonlyArray<{ method: string; norm: string }>, code: EndpointFact[], ix: FactIndex): Set<string> {
+  const described = new Set<string>();
+  for (const op of ops) {
+    const agreeing = code
+      .map((route) => ({ route, path: normalizePath(route.path) }))
+      .filter(({ route, path }) => route.method === op.method && !UNPLACED.test(path) && matches(op.norm, path))
+      .map(({ route, path }) => ({ route, agrees: Math.min(op.norm.length, path.length) }));
+    const best = Math.max(...agreeing.map((a) => a.agrees));
+    for (const { route, agrees } of agreeing) if (agrees === best) described.add(packageDirOf(route, ix));
+  }
+  return described;
+}
+
+/**
+ * What builds an API's OpenAPI description from its routes, per route
+ * framework: FastAPI itself (it serves the description at /openapi.json
+ * unless told not to), the others through a package that is one of the
+ * project's dependencies. Where it does, a description checked into the
+ * repository is a copy of what the code generates: out of date, it is one
+ * file to generate again, not a page to write per route.
+ */
+const DESCRIPTION_BUILDERS: Readonly<Partial<Record<EndpointFact['framework'], readonly string[]>>> = {
+  fastapi: [],
+  nestjs: ['@nestjs/swagger'],
+  fastify: ['@fastify/swagger'],
+  hono: ['@hono/zod-openapi', 'hono-openapi'],
+  express: ['tsoa'],
+  koa: ['tsoa'],
+  django: ['drf-spectacular', 'drf-yasg'],
+  flask: ['flask-smorest', 'apiflask', 'flask-openapi3', 'spectree'],
+};
+
+const FRAMEWORK_NAMES: Readonly<Partial<Record<EndpointFact['framework'], string>>> = { fastapi: 'FastAPI' };
+
+/** A dependency's name as its registry compares it (PEP 503 for Python: `Flask_Smorest` is `flask-smorest`). */
+const registryName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
+
+/**
+ * What builds the description of these routes from them (`FastAPI`,
+ * `@nestjs/swagger`), when one thing does for every route; undefined when
+ * any route's description is written by hand.
+ */
+function descriptionBuilder(routes: EndpointFact[], packages: PackageFact[]): string | undefined {
+  const declared = new Set(packages.flatMap((p) => [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].map(registryName)));
+  const builders = new Set<string>();
+  for (const route of routes) {
+    const packagesThatBuild = DESCRIPTION_BUILDERS[route.framework];
+    if (!packagesThatBuild) return undefined;
+    const builder = packagesThatBuild.length === 0 ? FRAMEWORK_NAMES[route.framework] : packagesThatBuild.find((p) => declared.has(registryName(p)));
+    if (!builder) return undefined;
+    builders.add(builder);
+  }
+  return builders.size === 1 ? [...builders][0] : undefined;
+}
+
 export const docsRules: Rule[] = [
   {
     id: 'docs.missing-readme',
+    reads: 'repository',
     title: 'No README at the repository root',
     category: 'documentation',
     severity: 'medium',
@@ -347,6 +437,7 @@ export const docsRules: Rule[] = [
   },
   {
     id: 'docs.missing-security-policy',
+    reads: 'repository',
     title: 'No security policy',
     category: 'documentation',
     severity: 'low',
@@ -396,6 +487,7 @@ export const docsRules: Rule[] = [
 export const devexRules: Rule[] = [
   {
     id: 'devex.no-ci',
+    reads: 'repository',
     title: 'No continuous integration',
     category: 'developer_experience',
     severity: 'medium',
@@ -408,6 +500,7 @@ export const devexRules: Rule[] = [
   },
   {
     id: 'devex.no-tests',
+    reads: 'repository',
     title: 'No automated tests',
     category: 'reliability',
     severity: 'high',
@@ -420,6 +513,7 @@ export const devexRules: Rule[] = [
   },
   {
     id: 'devex.ci-skips-tests',
+    reads: 'repository',
     title: 'CI does not run the tests',
     category: 'reliability',
     severity: 'medium',
@@ -455,6 +549,7 @@ export const dataRules: Rule[] = [
   },
   {
     id: 'data.destructive-migration',
+    reads: 'repository',
     title: 'Destructive schema migrations',
     category: 'data',
     severity: 'low',
@@ -517,7 +612,7 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced',
+    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced. Python: the handler takes values from the body (JSON, a form, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit',
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
@@ -532,17 +627,22 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once in the same file',
+    basis: 'Identical method + path registered more than once on the same application, router or controller in a file',
     rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
-      const seen = new Map<string, EndpointFact[]>();
+      // Two routers that each answer `/` are mounted apart: a route is registered twice only on the same one
+      const seen = new Map<string, Map<string, EndpointFact[]>>();
       for (const e of facts.endpoints.filter((x) => ix.isProduct(x.loc.file))) {
         const k = `${e.loc.file}|${e.method}|${e.path}`;
-        seen.set(k, [...(seen.get(k) ?? []), e]);
+        const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
+        on.set(e.router ?? '', [...(on.get(e.router ?? '') ?? []), e]);
       }
-      return [...seen.entries()].filter(([, l]) => l.length > 1).map(([k, l]) => ({ key: k, message: `${l[0]!.method} ${l[0]!.path} is registered ${l.length} times in ${l[0]!.loc.file}.`, locations: l.map((e) => e.loc) }));
+      return [...seen].flatMap(([key, on]) => {
+        const twice = [...on.values()].filter((l) => l.length > 1).flat();
+        return twice.length === 0 ? [] : [{ key, message: `${twice[0]!.method} ${twice[0]!.path} is registered ${twice.length} times in ${twice[0]!.loc.file}.`, locations: twice.map((e) => e.loc) }];
+      });
     },
   },
   {
@@ -551,22 +651,50 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations)',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path is set elsewhere, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
+    // Routes may be registered in source that was not read: an operation without a route in the code that was is not said to have none
+    notAssessed: (facts) => {
+      const unread = unreadSource(facts);
+      return unread.length > 0 && facts.apiSpecs.length > 0
+        ? { files: facts.apiSpecs.map((s) => s.path).sort(), reason: `routes may be registered in source files that were not read (${byLanguage(unread)}), so an operation they describe is not said to have no route` }
+        : undefined;
+    },
     check: (facts, ix) => {
-      if (facts.apiSpecs.length === 0) return [];
-      const ops = facts.apiSpecs.flatMap((s) => s.operations.map((o) => ({ ...o, norm: normalizePath(o.path), spec: s.path })));
       const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL' && !SITE_FILE.test(e.path));
-      const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
-      const undocumented = code.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
-      const stale = ops.filter((o) => !code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path))));
+      const isRoute = (o: { method: string; norm: string }): boolean => code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path)));
+      // Each document is compared only when it describes this code: at least one of its operations is a route here
+      const specs = facts.apiSpecs
+        .map((s) => ({ path: s.path, ops: s.operations.map((o) => ({ ...o, norm: normalizePath(o.path) })) }))
+        .filter((s) => s.ops.some(isRoute));
+      if (specs.length === 0) return [];
+      const ops = specs.flatMap((s) => s.ops);
+      // A route the code keeps out of the description is not missing from it, nor is one whose path does not say where it is
+      const packages = describedPackages(ops, code, ix);
+      const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)));
+      const undocumented = described.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
+      // Such a route may answer a documented operation: only operations they are too few to answer are without a route
+      const noRouteSeen = ops.filter((o) => !isRoute(o));
+      const unplaced = (method: string): number => code.filter((e) => e.method === method && UNPLACED.test(normalizePath(e.path))).length;
+      const stale = unreadSource(facts).length > 0 ? [] : noRouteSeen.filter((o) => noRouteSeen.filter((x) => x.method === o.method).length > unplaced(o.method));
       if (undocumented.length === 0 && stale.length === 0) return [];
+      const names = specs.map((s) => s.path).join(', ');
+      const builder = descriptionBuilder(code.filter((e) => packages.has(packageDirOf(e, ix))), facts.packages);
+      const copies = specs.length === 1 ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
+      const them = specs.length === 1 ? 'it' : 'them';
+      const counts = [
+        ...(undocumented.length > 0 ? [`${undocumented.length} of ${described.length} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
+        ...(stale.length > 0 ? [`${plural(stale.length, 'operation')} ${builder ? (them === 'it' ? 'it documents' : 'they document') : `documented in ${names}`} ${stale.length === 1 ? 'has' : 'have'} no route`] : []),
+      ].join(', and ');
       return [{
-        key: facts.apiSpecs.map((s) => s.path).join('|'),
-        message: `${undocumented.length} of ${code.length} routes in code are missing from ${facts.apiSpecs.map((s) => s.path).join(', ')}, and ${plural(stale.length, 'documented operation')} ${stale.length === 1 ? 'has' : 'have'} no route.`,
-        locations: [...undocumented.map((e) => e.loc), ...facts.apiSpecs.map((s) => fileLoc(s.path))],
+        key: specs.map((s) => s.path).join('|'),
+        message: builder
+          ? `${builder} builds this API's description from its routes, and ${copies} out of date: ${counts}. Generate it from the app again and check it in CI, or delete it if nothing reads it.`
+          : `${counts}.`,
+        // A copy the code generates is one file to generate again; a description written by hand is a page per route
+        locations: builder ? specs.map((s) => fileLoc(s.path)) : [...undocumented.map((e) => e.loc), ...specs.map((s) => fileLoc(s.path))],
         data: { undocumented: undocumented.slice(0, 50).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, 50).map((o) => `${o.method} ${o.path}`) },
       }];
     },

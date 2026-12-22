@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
 import { projects, projectState, HttpError } from '../project-states.js';
@@ -84,7 +85,8 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
     } catch (err) {
       if (err instanceof HttpError) {
         return reply.status(err.statusCode).send({
-          error: err.statusCode === 409 ? 'Conflict' : err.statusCode === 403 ? 'Forbidden' : err.statusCode === 422 ? 'Clone failed' : 'Bad Request',
+          // HTTP's name for the status (a server stopping: Service Unavailable), a clone that failed said as such
+          error: err.statusCode === 422 ? 'Clone failed' : (STATUS_CODES[err.statusCode] ?? 'Error'),
           message: err.message,
           ...(err.code ? { code: err.code } : {}),
         });

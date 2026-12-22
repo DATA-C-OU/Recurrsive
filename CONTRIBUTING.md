@@ -258,9 +258,9 @@ describe('MyAnalyzer', () => {
 ## Pull Request Process
 
 How work is claimed, reviewed and merged when several contributors and agents
-build at once is in [AGENTS.md](AGENTS.md). In short: fetch and look at the
-branches in flight before starting, push your branch at its first commit, and
-the Master reviews and merges.
+build at once is in [AGENTS.md](AGENTS.md). In short: run `node
+scripts/board.mjs` before starting (it fetches and says what is in flight),
+push your branch at its first commit, and the Master reviews and merges.
 
 ### Before Submitting
 
@@ -273,6 +273,13 @@ the Master reviews and merges.
 4. **Run the whole gate**, the one CI runs:
    ```bash
    pnpm turbo run build typecheck lint test
+   ```
+   A change to anything a person sees (the dashboard, the website, the brand
+   tokens) is also checked in a browser, as CI's `pages` job checks every pull
+   request: every page of both, swept for WCAG 2.1 AA, sideways scroll, console
+   errors and failed requests, after `pnpm build`:
+   ```bash
+   node scripts/ui-check.mjs
    ```
 5. **Update documentation** if you changed public APIs
 

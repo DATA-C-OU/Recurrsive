@@ -10,8 +10,9 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
-import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal, type GraphSnapshot } from '@recurrsive/graph';
-import { projectState } from '../project-states.js';
+import { exportGraphSnapshot, isSnapshotRefusal, type GraphSnapshot } from '@recurrsive/graph';
+import { HttpError, projects, projectState } from '../project-states.js';
+import { importSnapshot } from '../graph-import.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
 
@@ -93,14 +94,11 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
       return sendNoAnalysis(reply);
     }
 
-    // The graph has one writer at a time: an analysis's worker writes it while the analysis runs
-    if (state.analysisRunning) {
-      return reply.status(409).send({ error: 'Conflict', message: 'An analysis of this project is writing its knowledge graph; import the snapshot when it finishes.', code: 'ANALYSIS_RUNNING' });
-    }
-
     try {
-      // Checked whole (its lists, their size, every record against the graph's schema), then written in one transaction
-      const result = await importGraphSnapshot(state.getGraph(), request.body);
+      // Checked whole (its lists, their size, every record against the graph's schema), then written in one transaction:
+      // by a worker when the graph is a file, so the server keeps answering while it writes. The graph has one writer at
+      // a time: refused while an analysis runs or waits, and none starts until the import is done
+      const result = await projects.writeOutsideAnalysis(state.analysedPath, () => importSnapshot(state.graphLocation(), request.body));
       if (isSnapshotRefusal(result)) {
         return result.code === 'too_large'
           ? reply.status(413).send({ error: 'Payload Too Large', message: result.message, code: 'SNAPSHOT_TOO_LARGE' })
@@ -118,6 +116,7 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
         },
       });
     } catch (err) {
+      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Conflict', message: err.message, code: err.code });
       return sendInternalError(request, reply, err, 'Failed to import snapshot');
     }
   });
