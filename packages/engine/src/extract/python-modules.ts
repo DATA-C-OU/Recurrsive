@@ -14,7 +14,7 @@ function partsOf(path: string): string[] {
 }
 
 /** How many leading directories two paths share. */
-function sharedDirectories(a: string, b: string): number {
+export function sharedDirectories(a: string, b: string): number {
   const x = a.split('/').slice(0, -1);
   const y = b.split('/').slice(0, -1);
   let n = 0;

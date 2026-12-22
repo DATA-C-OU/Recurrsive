@@ -186,7 +186,10 @@ without an error).
   that is not part of a package (`resolveImports` in `facts.ts`; an import
   of the project's own code then counts as relative, as one through a
   TypeScript path alias does). `from pkg import a, b` is an import of each
-  module it loads.
+  module it loads. What Django loads by a name the code writes is an import
+  too (`django.ts`, `loads`): a module taken in with `include('app.urls')`,
+  and the project's URL configuration for a test that asks its test client
+  for a URL.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.

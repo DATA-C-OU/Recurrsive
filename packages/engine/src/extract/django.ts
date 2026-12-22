@@ -14,8 +14,8 @@
  */
 
 import { stableId } from '@recurrsive/core';
-import type { EndpointFact, FactLocation, Presence } from '@recurrsive/core';
-import { PythonModules } from './python-modules.js';
+import type { EndpointFact, FactLocation, ImportFact, Presence } from '@recurrsive/core';
+import { PythonModules, sharedDirectories } from './python-modules.js';
 import { HTTP_METHODS, VIEWSET_ACTIONS } from './python-django.js';
 import type { PyRef, UrlEntry, UrlListFact, ViewFact, ViewHandler } from './python-django.js';
 
@@ -108,15 +108,54 @@ class DjangoProject {
     }
   }
 
-  endpoints(): EndpointFact[] {
+  /** Every list of the repository, and those Django starts at. */
+  private roots(): { all: UrlListFact[]; roots: UrlListFact[] } {
     const all = [...this.lists.values()].flatMap((ofFile) => [...ofFile.values()]);
     const mounted = new Set<UrlListFact>();
     for (const list of all) for (const entry of list.entries) for (const inner of this.listsOf(entry, list)) mounted.add(inner);
     // Django starts at a `urlpatterns` no other list takes in; a router nothing takes in is still its viewsets' routes
     const roots = all.filter((list) => !mounted.has(list) && (list.name === 'urlpatterns' || list.router))
       .sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
-    for (const root of roots) this.walk(root, '', root.router?.trailingSlash ?? true, []);
+    return { all, roots };
+  }
+
+  endpoints(): EndpointFact[] {
+    for (const root of this.roots().roots) this.walk(root, '', root.router?.trailingSlash ?? true, []);
     return [...this.out.values()];
+  }
+
+  /**
+   * What Django loads by a name the code writes, as the imports they are
+   * when the project runs: `include('app.urls')` loads that module from the
+   * list that includes it, and a test that asks the test client for a URL
+   * goes through the project's URL configuration, which no `import` in the
+   * test says. Without them the views a test exercises through requests
+   * look as if no test reached them. Each is made when a URL is first
+   * resolved, not when a module is loaded, and so makes no import cycle.
+   */
+  loads(requestingTests: readonly string[]): ImportFact[] {
+    const { all, roots } = this.roots();
+    const loaded = (from: string, to: string, specifier: string, loc: FactLocation): ImportFact => (
+      { file: from, specifier, kind: 'relative', resolved: to, typeOnly: false, dynamic: true, loc }
+    );
+    const out: ImportFact[] = [];
+    for (const list of all) {
+      for (const entry of list.entries) {
+        const target = entry.target;
+        if (target.kind !== 'module' && target.kind !== 'ref') continue;
+        for (const inner of this.listsOf(entry, list)) {
+          if (inner.file !== list.file) out.push(loaded(list.file, inner.file, target.kind === 'module' ? target.module : dottedOf(target.ref), entry.loc));
+        }
+      }
+    }
+    // A test's requests go to the project it is in: the URL configuration nearest to it
+    const configurations = [...new Set(roots.filter((list) => list.name === 'urlpatterns').map((list) => list.file))];
+    for (const test of requestingTests) {
+      const near = configurations.map((file) => ({ file, shared: sharedDirectories(file, test) }));
+      const nearest = Math.max(...near.map((c) => c.shared));
+      for (const { file } of near.filter((c) => c.shared === nearest)) out.push(loaded(test, file, 'ROOT_URLCONF', { file: test, line: 1, column: 1 }));
+    }
+    return out;
   }
 
   // ── Names across files ─────────────────────────────────────────────────
@@ -331,11 +370,21 @@ class DjangoProject {
   }
 }
 
+/** How a test asks a running Django project for a URL: its test client, the REST framework's, or a request made by hand. */
+const ASKS_FOR_A_URL = /\bself\.client\.(?:get|post|put|patch|delete|head|options)\(|\b(?:Client|APIClient|AsyncClient|RequestFactory|APIRequestFactory)\(/;
+
 /**
- * The endpoints of the Django projects in a repository.
+ * The routes of the Django projects in a repository, and what Django loads
+ * by name when they run.
  *
  * @param sources The repository's Python files that were read, by path: module names are resolved among them.
+ * @param tests Those of them that are tests.
  */
-export function djangoEndpoints(lists: readonly UrlListFact[], views: readonly ViewFact[], sources: ReadonlyMap<string, string>): EndpointFact[] {
-  return lists.length === 0 ? [] : new DjangoProject(lists, views, sources).endpoints();
+export function djangoRoutes(
+  lists: readonly UrlListFact[], views: readonly ViewFact[], sources: ReadonlyMap<string, string>, tests: ReadonlySet<string>,
+): { endpoints: EndpointFact[]; loads: ImportFact[] } {
+  if (lists.length === 0) return { endpoints: [], loads: [] };
+  const project = new DjangoProject(lists, views, sources);
+  const requesting = [...tests].filter((test) => ASKS_FOR_A_URL.test(sources.get(test) ?? '')).sort();
+  return { endpoints: project.endpoints(), loads: project.loads(requesting) };
 }

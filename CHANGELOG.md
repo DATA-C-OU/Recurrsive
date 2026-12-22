@@ -515,6 +515,10 @@ they remain in the git history.
   `from pkg import a, b` loads the modules `pkg.a` and `pkg.b` where they
   are modules. An import for the type checker alone (`if TYPE_CHECKING:`)
   and one written inside a function are said to be so, and make no cycle.
+  What Django loads by a name counts as loaded: a module a URL
+  configuration includes, and the URL configuration for a test that asks
+  its client for a URL, so a view tested through requests is not said to be
+  reached by no test.
 - A package of the product called `test` is the product's. A directory
   named `test` or `tests` was a directory of tests whatever it held, so an
   application whose subject is testing (a "Test" object, with its models,

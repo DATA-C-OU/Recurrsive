@@ -22,7 +22,7 @@ import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
-import { djangoEndpoints } from './extract/django.js';
+import { djangoRoutes } from './extract/django.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
@@ -305,7 +305,10 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   resolveImports(all.imports, entries, extractPathAliasMappings(entries), workspaceNames);
   inheritClientTimeouts(all);
   // Django names a route in one module and what answers it in another
-  all.endpoints.push(...djangoEndpoints(all.urlLists, all.views, new Map(codeEntries.filter((e) => e.language === 'python').map((e) => [e.path, e.content!]))));
+  const pythonFiles = codeEntries.filter((e) => e.language === 'python');
+  const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
+  all.endpoints.push(...django.endpoints);
+  all.imports.push(...django.loads);
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error

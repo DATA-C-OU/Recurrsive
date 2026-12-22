@@ -134,3 +134,41 @@ describe('what the import graph of a Python project says', () => {
     expect(edges(run)).toContain('tests/test_orders.py > shop/orders.py');
   });
 });
+
+describe('what Django loads by a name the code writes', () => {
+  it('counts as loaded: a module a URL configuration includes, and the URL configuration a test asks through its client', async () => {
+    const run = await analyzed({
+      'requirements.txt': 'django==5.1\n',
+      'shop/__init__.py': '',
+      'shop/settings.py': lines("ROOT_URLCONF = 'shop.urls'"),
+      'shop/urls.py': lines('from django.urls import include, path', '', 'urlpatterns = [', "    path('orders/', include('orders.urls')),", ']'),
+      'orders/__init__.py': '',
+      'orders/urls.py': lines('from django.urls import path', '', 'from orders import views', '', 'urlpatterns = [', "    path('', views.orders),", ']'),
+      'orders/views.py': lines('from orders.pricing import total', '', '', 'def orders(request):', '    return total([])'),
+      'orders/pricing.py': lines('def total(items):', '    return sum(items)'),
+      'orders/reports.py': lines('def monthly():', '    return []'),
+      // The test asks for a URL: no import of its own leads to the view
+      'orders/tests/__init__.py': '',
+      'orders/tests/test_orders.py': lines(
+        'from django.test import TestCase',
+        '',
+        '',
+        'class OrdersTest(TestCase):',
+        '    def test_list(self):',
+        "        self.assertEqual(self.client.get('/orders/').status_code, 200)",
+      ),
+    });
+    expect(edges(run)).toEqual([
+      'orders/tests/test_orders.py > shop/urls.py',
+      'orders/urls.py > orders/views.py',
+      'orders/views.py > orders/pricing.py',
+      'shop/urls.py > orders/urls.py',
+    ]);
+    // Made when a URL is resolved, not when a module is loaded: none of them can close an import cycle
+    const how = (file: string, target: string) => run.facts.imports.find((i) => i.file === file && i.resolved === target);
+    expect(how('shop/urls.py', 'orders/urls.py')).toMatchObject({ dynamic: true, typeOnly: false });
+    expect(how('orders/tests/test_orders.py', 'shop/urls.py')).toMatchObject({ dynamic: true });
+    expect(cycles(run)).toEqual([]);
+  });
+});
+
