@@ -79,7 +79,7 @@ function printSurvey(survey: ProjectSurvey): void {
   }
   console.log('');
   if (survey.checked.length === 0) {
-    warning(`No ${parsedLanguageNames()} code found here: the rules that read code will not run, and an analysis will say so. ` +
+    warning(`No code that Recurrsive reads was found here (it reads ${parsedLanguageNames()}): the rules that read code will not run, and an analysis will say so. ` +
       'Manifests, lockfiles, CI, containers, docs, the git history and credentials written in any file are still read.');
   }
   const notRead = Object.values(survey.unread).reduce((n, count) => n + count, 0);

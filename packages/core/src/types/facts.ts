@@ -79,6 +79,16 @@ export interface FileFact {
    */
   boundary?: 'client' | 'server';
   /**
+   * The code a component file holds, where the file is a Vue, a Svelte or an
+   * Astro component whose code was read: each run of lines from its first to
+   * its last (counted from 1), with the side it runs on. A script element is
+   * sent to the browser (`client`); an Astro component's frontmatter runs on
+   * the server alone. The rest of the file is markup and styles, which are
+   * not read. Empty when the component holds no code; absent on any other
+   * file.
+   */
+  codeLines?: Array<{ first: number; last: number; side: 'client' | 'server' }>;
+  /**
    * A file that names this one by its path, other than by importing it: a
    * manifest script (`tsx src/seed.ts`), a container or CI command, an entry
    * of a tool's configuration, a path written in code

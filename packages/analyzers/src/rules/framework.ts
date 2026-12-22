@@ -20,6 +20,7 @@ import type {
   FileRole,
   Finding,
   OpportunityCategory,
+  OutboundCallFact,
   HistoryEvidence,
   HistoryFact,
   PackageFact,
@@ -156,7 +157,8 @@ export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
     code.files++;
     if (file.parsed) {
       code.read++;
-      code.lines += file.lines;
+      // Of a component, the lines that are code: its markup and styles are not read
+      code.lines += file.codeLines ? file.codeLines.reduce((n, run) => n + run.last - run.first + 1, 0) : file.lines;
     } else {
       code.unread[file.language] = (code.unread[file.language] ?? 0) + 1;
     }
@@ -319,14 +321,108 @@ export class FactIndex {
     return out;
   }
 
-  /** Browser-side package: depends on a UI framework and on no server framework. */
-  isClientCode(file: string): boolean {
+  /**
+   * Whether the code at a place runs in a browser. The place says so itself
+   * where it can: a component's script elements are the browser's and an
+   * Astro component's frontmatter is the server's; a module that starts
+   * with `'use client'` is, one that starts with `'use server'` is not; a
+   * file named `.client.` or `.server.` (or under such a directory) is what
+   * its name says, as the frameworks that split a module by side name it.
+   * A module that says nothing is the browser's when only browser code
+   * loads it. Failing all of that, its package says: one that depends on a
+   * UI framework and neither answers requests nor holds a database client.
+   * Code of a package that does both (a Next.js, Nuxt or SvelteKit
+   * application) is taken as the server's unless something above says
+   * otherwise.
+   */
+  isClientCode(at: { file: string; line: number }): boolean {
+    const said = this.sideSaid(at.file, at.line);
+    if (said) return said === 'client';
+    if (this.browserOnly().has(at.file)) return true;
+    const p = this.packageOf(at.file);
+    if (!p) return /\.(tsx|jsx)$/.test(at.file);
+    const deps = Object.keys({ ...p.dependencies, ...p.devDependencies });
+    return deps.some((d) => UI_FRAMEWORKS.has(d)) && !this.answersRequests(p, deps) && !deps.some((d) => DATABASE_CLIENTS.has(d));
+  }
+
+  /**
+   * Whether a browser makes an outbound call: its place is browser code, or
+   * it is a `fetch` of a path with no host (`/api/session`). A server's
+   * fetch refuses such an address; a browser resolves it against the page,
+   * and so does the fetch a framework hands a page's loader, to the
+   * application's own address in both cases. Other clients are left to
+   * their place: one made with a base address sends a path anywhere.
+   */
+  isBrowserCall(call: Pick<OutboundCallFact, 'api' | 'target' | 'loc'>): boolean {
+    return this.isClientCode(call.loc) || (call.api === 'fetch' && call.target !== undefined && /^\/(?!\/)/.test(call.target));
+  }
+
+  /** The side a place says it runs on by itself: its component's layout, its module's directive, its file's name. */
+  private sideSaid(file: string, line: number): 'client' | 'server' | undefined {
+    const fact = this.files.get(file);
+    if (fact?.codeLines) return fact.codeLines.some((run) => run.side === 'client' && line >= run.first && line <= run.last) ? 'client' : 'server';
+    return fact?.boundary ?? this.sideInName(file);
+  }
+
+  /** The side a file's name gives it. A server's own client of another service is named so too (`billing.client.ts`): `client` counts where a UI is built. */
+  private sideInName(file: string): 'client' | 'server' | undefined {
+    const match = SIDE_IN_NAME.exec(file);
+    const named = match?.[1] ?? match?.[2];
+    if (named !== 'client') return named === 'server' ? 'server' : undefined;
     const p = this.packageOf(file);
-    if (!p) return /\.(tsx|jsx)$/.test(file);
-    const deps = { ...p.dependencies, ...p.devDependencies };
-    const ui = ['react', 'react-dom', 'vue', 'svelte', '@angular/core', 'solid-js', 'preact'].some((d) => d in deps);
-    const server = ['fastify', 'express', 'hono', 'koa', '@nestjs/core', 'next', 'pg', 'postgres', '@prisma/client'].some((d) => d in deps);
-    return ui && !server;
+    return p && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some((d) => UI_FRAMEWORKS.has(d)) ? 'client' : undefined;
+  }
+
+  private browser?: Set<string>;
+
+  /**
+   * The modules only a browser loads: those that say nothing of their side,
+   * that browser code imports (directly or through others like them), and
+   * that nothing else reaches. What else there is: a place that says it is
+   * the server's, and a module nothing imports (a route, an entry point, a
+   * configuration), with all they import in turn. A module both sides load
+   * is not the browser's alone. Imports for types load nothing, and what
+   * only tests, fixtures and examples import says nothing of a side.
+   */
+  private browserOnly(): Set<string> {
+    if (this.browser) return this.browser;
+    const beside = (file: string): boolean => { const role = this.role(file); return role === 'test' || role === 'fixture' || role === 'example'; };
+    const says = (file: string): boolean => { const fact = this.files.get(file); return fact?.codeLines !== undefined || fact?.boundary !== undefined || this.sideInName(file) !== undefined; };
+    const fromBrowser: string[] = [];
+    const fromElsewhere: string[] = [];
+    /** What each module that says nothing imports: followed from whichever side reaches the module. */
+    const onward = new Map<string, string[]>();
+    const imported = new Set<string>();
+    for (const imp of this.facts.imports) {
+      if (!imp.resolved || imp.typeOnly || beside(imp.file)) continue;
+      imported.add(imp.resolved);
+      if (!says(imp.file)) addUnder(onward, imp.file, imp.resolved);
+      else (this.sideSaid(imp.file, imp.loc.line) === 'client' ? fromBrowser : fromElsewhere).push(imp.resolved);
+    }
+    // A module nothing imports is where the other side starts: a route, an entry point, a configuration
+    for (const file of onward.keys()) if (!imported.has(file)) fromElsewhere.push(file);
+    /** Every module that says nothing of its side and is reached from the given ones. */
+    const reach = (starts: readonly string[]): Set<string> => {
+      const reached = new Set<string>();
+      const pending = [...starts];
+      for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+        if (reached.has(file) || says(file)) continue;
+        reached.add(file);
+        for (const next of onward.get(file) ?? []) pending.push(next);
+      }
+      return reached;
+    };
+    const elsewhere = reach(fromElsewhere);
+    this.browser = new Set([...reach(fromBrowser)].filter((file) => !elsewhere.has(file)));
+    return this.browser;
+  }
+
+  private endpointDirs?: Set<string>;
+
+  /** Whether a package answers requests: a route is read in it, or one of the given dependencies is a server framework. */
+  private answersRequests(p: PackageFact, deps: readonly string[]): boolean {
+    this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
+    return this.endpointDirs.has(p.dir) || deps.some((d) => SERVER_FRAMEWORKS.has(d.toLowerCase()) || d.startsWith('@remix-run/'));
   }
 
   private hot?: number | null;
@@ -407,8 +503,6 @@ export class FactIndex {
     return this.symbols.get(qualifiedName);
   }
 
-  private endpointDirs?: Set<string>;
-
   /**
    * The file's package handles concurrent requests: it registers HTTP
    * endpoints, or depends on a server framework. Blocking calls only cost
@@ -417,17 +511,23 @@ export class FactIndex {
   servesRequests(file: string): boolean {
     const p = this.packageOf(file);
     if (!p) return true; // no manifest: cannot tell, assume it may serve requests
-    this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
-    if (this.endpointDirs.has(p.dir)) return true;
-    const deps = Object.keys(p.dependencies).map((d) => d.toLowerCase());
-    return deps.some((d) => SERVER_FRAMEWORKS.has(d) || d.startsWith('@remix-run/'));
+    return this.answersRequests(p, Object.keys(p.dependencies));
   }
 }
+
+/** A file's side in its name, as Remix, React Router, SvelteKit and Nuxt write it: `x.client.ts`, `x.server.ts`, a `.client/` or `.server/` directory. */
+const SIDE_IN_NAME = /(?:^|\/)(?:[^/]+\.(client|server)\.[^/.]+|\.(client|server)\/.*)$/;
+
+/** Packages a browser's interface is built with. */
+const UI_FRAMEWORKS: ReadonlySet<string> = new Set(['react', 'react-dom', 'vue', 'svelte', '@angular/core', 'solid-js', 'preact']);
+
+/** Database clients no browser runs: a package that holds one is a server's. */
+const DATABASE_CLIENTS: ReadonlySet<string> = new Set(['pg', 'postgres', '@prisma/client']);
 
 export const SERVER_FRAMEWORKS = new Set([
   // JavaScript / TypeScript
   'fastify', 'express', 'hono', 'koa', '@hapi/hapi', '@nestjs/core', 'next', 'restify', 'polka', 'h3', 'nitropack',
-  '@sveltejs/kit', 'nuxt', '@apollo/server', 'graphql-yoga', 'ws', 'socket.io', '@trpc/server', 'elysia',
+  '@sveltejs/kit', 'nuxt', '@solidjs/start', '@react-router/node', '@react-router/serve', '@apollo/server', 'graphql-yoga', 'ws', 'socket.io', '@trpc/server', 'elysia',
   // Python
   'fastapi', 'flask', 'django', 'starlette', 'aiohttp', 'sanic', 'tornado', 'quart', 'litestar', 'uvicorn', 'gunicorn',
 ]);

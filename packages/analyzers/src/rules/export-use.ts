@@ -36,8 +36,11 @@ const LOADED_BY_CONVENTION = new RegExp([
 /** A TypeScript or JavaScript file that can be imported (a declaration file declares, and is not one). */
 const SCRIPT_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
 
-/** Files that import TypeScript and JavaScript modules and whose imports are not read: a component in one of them may be the only user of an export. */
-const IMPORTS_NOT_READ = /\.(vue|svelte|astro|mdx|marko)$/;
+/** Files that import TypeScript and JavaScript modules and whose imports are not read: one of them may be the only user of an export. */
+const IMPORTS_NOT_READ = /\.(mdx|marko)$/;
+
+/** Tools that import names into a project's code with no import written there: an export that no import names may be in use. */
+const IMPORTS_BY_ITSELF: ReadonlySet<string> = new Set(['nuxt', 'unplugin-auto-import']);
 
 /**
  * What a framework loads by its place in the package that depends on it,
@@ -52,6 +55,9 @@ const LOADED_BY_PLACE: ReadonlyArray<{ dependency: string; directories?: readonl
   { dependency: '@react-router/dev', files: ['app/root', 'app/routes', 'app/entry.client', 'app/entry.server'] },
   { dependency: '@remix-run/dev', files: ['app/root', 'app/routes', 'app/entry.client', 'app/entry.server'] },
   { dependency: '@solidjs/start', files: ['src/app', 'src/entry-client', 'src/entry-server', 'src/middleware'] },
+  // Beside their routes: the hooks, the parameter matchers and the service worker; the actions and the content collections
+  { dependency: '@sveltejs/kit', directories: ['src/params'], files: ['src/hooks', 'src/hooks.server', 'src/hooks.client', 'src/service-worker', 'src/service-worker/index'] },
+  { dependency: 'astro', directories: ['src/actions'], files: ['src/content/config', 'src/middleware/index'] },
 ];
 
 /**
@@ -84,6 +90,8 @@ export class ExportUse {
   private readonly rooted = new Set<string>();
   /** Directories whose every export counts as used: a package imported under a path that could not be followed, or one anyone outside may import from freely. */
   private readonly open: string[] = [];
+  /** Packages (by directory) whose imports are not all written where they are read, each with why: nothing there is said to be unused. */
+  private readonly unknown = new Map<string, string>();
   private readonly packages: Map<string, PackageFact>;
 
   private readonly packageDirOf: Map<string, string>;
@@ -107,6 +115,9 @@ export class ExportUse {
       addUnder(byLocal, e.local, e);
     }
     for (const p of facts.packages) {
+      if (p.ecosystem === 'npm' && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some((d) => IMPORTS_BY_ITSELF.has(d))) {
+        this.unknown.set(p.dir, 'their package is built with a tool that imports names by itself (Nuxt, unplugin-auto-import), so an export that no import names may be in use');
+      }
       for (const framework of LOADED_BY_PLACE) {
         if (p.dependencies[framework.dependency] === undefined && p.devDependencies[framework.dependency] === undefined) continue;
         const under = p.dir ? `${p.dir}/` : '';
@@ -145,11 +156,11 @@ export class ExportUse {
     return followed;
   }
 
-  /** What the files themselves say: one something names by its path; a package with components whose imports are not read. */
+  /** What the files themselves say: one something names by its path; a package with files whose imports are not read. */
   private readFiles(files: ProjectFacts['files']): void {
     for (const f of files) {
-      // Single-file components or MDX: what they import is not known, so nothing in their package is said to be unused
-      if (IMPORTS_NOT_READ.test(f.path)) this.open.push(f.packageDir ?? '');
+      // MDX or Marko: what they import is not known, so nothing in their package is said to be unused
+      if (IMPORTS_NOT_READ.test(f.path) && !this.unknown.has(f.packageDir ?? '')) this.unknown.set(f.packageDir ?? '', 'their package holds MDX or Marko files, whose imports are not read');
       if (f.namedBy !== undefined) this.named.add(f.path);
     }
   }
@@ -308,7 +319,16 @@ export class ExportUse {
 
   /** Whether everything the file exports counts as used whatever imports it: a framework loads it, or its package is open to the outside. */
   usedFromOutside(file: string): boolean {
-    return this.loadedByConvention(file) || this.open.some((dir) => dir === '' || file.startsWith(`${dir}/`));
+    return this.loadedByConvention(file) || this.open.some((dir) => dir === '' || file.startsWith(`${dir}/`)) || this.notKnown(file) !== undefined;
+  }
+
+  /**
+   * Why nothing can be said of what a file exports: its package's imports
+   * are not all written where they are read. Undefined when they are.
+   */
+  notKnown(file: string): string | undefined {
+    for (const [dir, why] of this.unknown) if (dir === '' || file.startsWith(`${dir}/`)) return why;
+    return undefined;
   }
 
   /** Whether a framework or a tool loads the file by its place, whatever imports it. */

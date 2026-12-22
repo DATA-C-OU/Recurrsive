@@ -203,6 +203,7 @@ export {
   PROGRAMMING_LANGUAGE_BY_EXTENSION,
   isProgrammingLanguage,
   languageName,
+  COMPONENT_LANGUAGES,
   parsedLanguageNames,
   type ProgrammingLanguageId,
 } from './languages.js';
