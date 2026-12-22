@@ -11,6 +11,7 @@ import type {
   LlmProvider,
   Presence,
   ProjectFacts,
+  PackageFact,
 } from '@recurrsive/core';
 import { turn, appendAll } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
@@ -65,16 +66,23 @@ function withoutQuery(specifier: string): string {
 
 function resolveRelative(imp: ImportFact, files: Set<string>, language: Language): string | undefined {
   if (!imp.resolved) return undefined;
-  const base = language === 'python' ? imp.resolved : withoutQuery(imp.resolved);
   if (language === 'python') {
-    for (const c of [`${base}.py`, `${base}/__init__.py`, base]) if (files.has(c)) return c;
+    for (const c of [`${imp.resolved}.py`, `${imp.resolved}/__init__.py`, imp.resolved]) if (files.has(c)) return c;
     return undefined;
   }
-  if (files.has(base)) return base;
-  // NodeNext ESM: `./x.js` refers to `./x.ts`
+  // The path as files are named: without what a bundler is asked of it, and without the slash a directory is written with
+  const named = withoutQuery(imp.resolved);
+  const base = named.endsWith('/') && named.length > 1 ? named.slice(0, -1) : named;
+  // `.`, `..` and a specifier that ends with a slash name a directory: its index, never the file beside it of the same name
+  const directory = /(^|\/)\.{1,2}$|\/$/.test(withoutQuery(imp.specifier));
   const stripped = base.replace(/\.(m|c)?jsx?$/, '');
-  for (const ext of TS_EXTS) if (files.has(`${stripped}${ext}`)) return `${stripped}${ext}`;
+  if (!directory) {
+    if (files.has(base)) return base;
+    // NodeNext ESM: `./x.js` refers to `./x.ts`
+    for (const ext of TS_EXTS) if (files.has(`${stripped}${ext}`)) return `${stripped}${ext}`;
+  }
   for (const ext of TS_EXTS) if (files.has(`${base}/index${ext}`)) return `${base}/index${ext}`;
+  if (directory) return undefined;
   // A module written per platform only: the import names every variant; the first stands for them (export use follows the others)
   for (const platform of PLATFORMS) for (const ext of TS_EXTS) if (files.has(`${stripped}.${platform}${ext}`)) return `${stripped}.${platform}${ext}`;
   return undefined;
@@ -177,6 +185,38 @@ async function secretsOutsideCode(entries: readonly InventoryEntry[], code: Read
   const { scanSecrets } = await import('./extract/secrets.js');
   const scanned = entries.filter((e) => e.content !== undefined && !code.has(e) && e.role !== 'vendored' && e.role !== 'generated' && !/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path));
   return reading.each(scanned, (some) => some.flatMap((e) => scanSecrets(e.path, e.content!)));
+}
+
+/**
+ * The frameworks the npm manifests above a file declare (its package's, and
+ * those of the directories around it up to the repository's own: a
+ * workspace's root often holds what its applications are built with).
+ * Undefined for a file with no manifest above it, and for one whose nearest
+ * `package.json` is not read as a package of the project (a fixture's, an
+ * example's): what it declares is then not known, which is not "nothing".
+ */
+function frameworksDeclaredAbove(packages: readonly PackageFact[], files: readonly string[]): (file: string) => ReadonlySet<string> | undefined {
+  const declaredIn = new Map<string, Set<string>>();
+  for (const p of packages) {
+    if (p.ecosystem !== 'npm') continue;
+    const declared = declaredIn.get(p.dir) ?? new Set<string>();
+    for (const dep of [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)]) {
+      const framework = frameworkOfPackage(dep);
+      if (framework !== undefined) declared.add(framework);
+    }
+    declaredIn.set(p.dir, declared);
+  }
+  const notRead = new Set(files.filter((f) => f === 'package.json' || f.endsWith('/package.json')).map((f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '')).filter((dir) => !declaredIn.has(dir)));
+  const above = new Map<string, ReadonlySet<string> | undefined>();
+  const of = (dir: string): ReadonlySet<string> | undefined => {
+    if (above.has(dir)) return above.get(dir);
+    const own = declaredIn.get(dir);
+    const around = notRead.has(dir) || dir === '' ? undefined : of(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '');
+    const all = notRead.has(dir) ? undefined : own && around ? new Set([...own, ...around]) : own ?? around;
+    above.set(dir, all);
+    return all;
+  };
+  return (file) => of(file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '');
 }
 
 /** What an import names, once every file is known: a file of the repository, a workspace package, or a package from outside. */
@@ -340,6 +380,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const manifestDirs = [...new Set(packages.map((p) => p.dir))].sort((a, b) => b.length - a.length);
   const packageDirOf = (path: string): string | undefined =>
     manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
+  const frameworksDeclaredFor = frameworksDeclaredAbove(packages, entries.map((e) => e.path));
 
   const codeEntries = entries.filter(isCode);
   const all = await extractCode(codeEntries, options.cache, reading);
@@ -362,7 +403,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // A URL configuration whose routes were not all read is named with the files that were not read, and why
   appendAll(reading.notRead, django.unread);
   // Next.js, Nuxt, Astro and Remix name a route by its file's place, read from the package the file is in
-  appendAll(all.endpoints, placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf }));
+  appendAll(all.endpoints, placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf, frameworksDeclaredFor }));
   // The routes past as many as a project is read to have are left out, and the file they start in is named
   const firstLeftOut = all.endpoints[MAX_ROUTES];
   if (firstLeftOut) {

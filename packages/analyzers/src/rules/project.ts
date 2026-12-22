@@ -895,7 +895,7 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too',
+    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version',
     rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -906,7 +906,8 @@ export const apiRules: Rule[] = [
         const k = `${e.loc.file}|${e.method}|${e.path}`;
         const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
         // Two regular expressions that read as one path are one route only when they are the same expression
-        const where = `${e.router ?? ''}|${e.pattern ?? ''}`;
+        // nor are two versions of one path
+        const where = `${e.router ?? ''}|${e.pattern ?? ''}|${e.version ?? ''}`;
         addUnder(on, where, e);
       }
       return [...seen].flatMap(([key, on]) => {

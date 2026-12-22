@@ -16,7 +16,7 @@
 import { plural } from '@recurrsive/core';
 import ignore from 'ignore';
 import ts from 'typescript';
-import { parseSource } from './extract/ts-parse.js';
+import { parseSource, scriptKindOf } from './extract/ts-parse.js';
 import { isMatchable, MAX_DOUBLE_STARS } from './extract/patterns.js';
 import type { Finding, InvalidSuppressionFact, SuppressionFact } from '@recurrsive/core';
 
@@ -43,8 +43,7 @@ const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
  * (a test's fixture, a code generator). Parsed only when a line holds a marker.
  */
 function literalSpans(file: string, content: string): Array<[number, number]> {
-  const kind = /x$/i.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const source = parseSource(file, content, false, kind);
+  const source = parseSource(file, content, false, scriptKindOf(file));
   const spans: Array<[number, number]> = [];
   const visit = (node: ts.Node): void => {
     if (

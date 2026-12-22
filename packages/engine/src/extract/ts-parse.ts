@@ -35,6 +35,14 @@ function deeperThan(root: ts.Node, most: number): boolean {
   return false;
 }
 
+/** How a file is parsed, by its name: with JSX or without, as TypeScript or as JavaScript. */
+export function scriptKindOf(path: string): ts.ScriptKind {
+  if (/\.tsx$/i.test(path)) return ts.ScriptKind.TSX;
+  if (/\.jsx$/i.test(path)) return ts.ScriptKind.JSX;
+  if (/\.[cm]?js$/i.test(path)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
+
 /** The parser forgets a parse it did not finish: a parse that ends leaves nothing behind for the next. */
 export function forgetTypeScriptParse(): void {
   try {

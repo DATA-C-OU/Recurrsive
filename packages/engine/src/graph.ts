@@ -129,6 +129,7 @@ class GraphBuilder {
     for (const e of this.facts.endpoints) {
       const id = this.entity('endpoint', `${e.method} ${e.path} @ ${e.loc.file}:${e.loc.line}`, routeName(e), {
         method: e.method, path: e.path, framework: e.framework, has_validation: e.hasValidation, reads_body: e.readsBody,
+        ...(e.version ? { version: e.version } : {}),
       }, { source_location: { file: e.loc.file, start_line: e.loc.line } });
       const fileId = this.fileIds.get(e.loc.file);
       if (fileId) this.relate('contains', fileId, id);

@@ -63,9 +63,12 @@ export function namedFrameworks(names: readonly string[]): string {
 /**
  * A route as a person reads it: `POST /orders`, and `/orders (any method)`
  * for one registered without naming a method (`ALL` in the facts: a Django
- * view no decorator restricts, a Next.js pages handler, a Remix action). One
- * way to name a route, on every surface.
+ * view no decorator restricts, a Next.js pages handler, a Remix action), and
+ * with its version where the code gives it one (`GET /cats (version 2)`: two
+ * versions of one path are two routes). One way to name a route, on every
+ * surface.
  */
-export function routeName(route: { method: string; path: string }): string {
-  return route.method === 'ALL' ? `${route.path} (any method)` : `${route.method} ${route.path}`;
+export function routeName(route: { method: string; path: string; version?: string }): string {
+  const name = route.method === 'ALL' ? `${route.path} (any method)` : `${route.method} ${route.path}`;
+  return route.version ? `${name} (version ${route.version})` : name;
 }

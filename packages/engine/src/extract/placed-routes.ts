@@ -16,18 +16,23 @@
 import ts from 'typescript';
 import { stableId } from '@recurrsive/core';
 import type { EndpointFact, ExportFact, FactLocation, HttpFramework, ImportFact, Presence, SymbolFact } from '@recurrsive/core';
-import { checksWhatItReads, handsBodyTo, takesFromBody, type HandedTo } from './ts-input.js';
-import { checksInput } from './ts-routes.js';
+import { checksInput, checksWhatItReads, handsBodyTo, takesFromBody, type HandedTo } from './ts-input.js';
 import { unwrap } from './ts-syntax.js';
 import { withoutSlashes } from './patterns.js';
+import { parseSource, scriptKindOf } from './ts-parse.js';
 
 // ── What a file offers ───────────────────────────────────────────────────
+
+/** What code does with the request's body: whether it takes something from it, whether anything checks it, and what it hands it to unchecked. */
+type BodyReading = Pick<RouteModuleFact, 'readsBody' | 'hasValidation' | 'handsBodyTo'>;
 
 /** An export a convention reads: where it is written, and the function it is when one is written in the file. */
 interface HandlerExport {
   name: string;
   loc: FactLocation;
   handler?: string;
+  /** What this handler does with the body, in a module that holds other handlers too: read without what the others are. */
+  body?: BodyReading;
   /** The module it is passed on from, and its name there (`export { action } from './editor.server'`): its code is in that module. */
   from?: { specifier: string; name: string };
 }
@@ -131,11 +136,42 @@ function defaultExportOf(sf: ts.SourceFile): ts.Node | undefined {
  * the body and nothing checks it, what it hands it to (a function that
  * checks what it is handed is one call away).
  */
-function bodyOf(sf: ts.SourceFile, code: string): Pick<RouteModuleFact, 'readsBody' | 'hasValidation' | 'handsBodyTo'> {
+function bodyOf(sf: ts.SourceFile): BodyReading {
   const readsBody: Presence = takesFromBody(sf, 'unknown') ? 'present' : 'absent';
-  const hasValidation = checksInput(code) || checksWhatItReads(sf, 'unknown');
+  const hasValidation = checksInput(sf) || checksWhatItReads(sf, 'unknown');
   const handed = readsBody === 'present' && !hasValidation ? handsBodyTo(sf, 'unknown') : [];
   return { readsBody, hasValidation, ...(handed.length > 0 ? { handsBodyTo: handed } : {}) };
+}
+
+/**
+ * A module as one of its handlers has it: the same text with what the other
+ * handlers are blanked, each place where it was. A module that answers GET
+ * and POST is not one piece of code: the check GET makes of its query says
+ * nothing of the body POST takes, and the body POST takes is not GET's.
+ * What the handlers share (a schema, a helper) stays, for each of them.
+ */
+function withoutOthers(sf: ts.SourceFile, others: readonly ts.Node[]): ts.SourceFile {
+  const spans = others.map((node) => ({ from: node.getStart(sf), to: node.getEnd() })).sort((a, b) => a.from - b.from);
+  const parts: string[] = [];
+  let at = 0;
+  for (const span of spans) {
+    if (span.from < at) continue;
+    parts.push(sf.text.slice(at, span.from), sf.text.slice(span.from, span.to).replace(/[^\r\n]/g, ' '));
+    at = span.to;
+  }
+  parts.push(sf.text.slice(at));
+  return parseSource(sf.fileName, parts.join(''), true, scriptKindOf(sf.fileName));
+}
+
+/** What each handler of a module that holds several does with the body, by the export's name; none for a module of one handler, read whole. */
+function bodiesOf(sf: ts.SourceFile, handlers: ReadonlyMap<string, ts.Node>): Map<string, BodyReading> {
+  const bodies = new Map<string, BodyReading>();
+  for (const [name, own] of handlers) {
+    const others = [...new Set(handlers.values())].filter((node) => node !== own);
+    if (others.length === 0) continue;
+    bodies.set(name, bodyOf(withoutOthers(sf, others)));
+  }
+  return bodies;
 }
 
 /**
@@ -148,16 +184,25 @@ export function routeModuleOf(
   sf: ts.SourceFile,
   path: string,
   own: { exports: readonly ExportFact[]; imports: readonly ImportFact[]; symbols: readonly SymbolFact[] },
-  read: { code: string; loc: (node: ts.Node) => FactLocation; defaultHandler?: string },
+  read: { loc: (node: ts.Node) => FactLocation; defaultHandler?: string },
 ): RouteModuleFact | undefined {
   if (!CODE_FILE.test(path)) return undefined;
   const atTop = (name: string): SymbolFact | undefined => own.symbols.find((s) => s.name === name && !s.qualifiedName.slice(s.qualifiedName.indexOf('#') + 1).includes('.'));
-  const written: HandlerExport[] = own.exports.filter((e) => READ_EXPORTS.has(e.name)).map((e) => {
+  const readExports = own.exports.filter((e) => READ_EXPORTS.has(e.name));
+  /** What each handler is in the file: the function, or whatever its name is bound to (SvelteKit's `actions` is an object of them). */
+  const valueOf = (local: string): ts.Node | undefined => {
+    const named = boundAtTop(sf, local);
+    return named && ts.isIdentifier(named) ? (boundAtTop(sf, named.text) ?? named) : named;
+  };
+  const values = new Map(readExports.flatMap((e) => { const value = valueOf(e.local ?? e.name); return value ? [[e.name, value] as const] : []; }));
+  const bodies = bodiesOf(sf, values);
+  const written: HandlerExport[] = readExports.map((e) => {
     const local = e.local ?? e.name;
     // An export that only names a function of the file is that function: `export const GET = handler`
     const named = boundAtTop(sf, local);
     const symbol = atTop(local) ?? (named && ts.isIdentifier(named) ? atTop(named.text) : undefined);
-    return { name: e.name, loc: e.loc, ...(symbol ? { handler: symbol.qualifiedName } : {}) };
+    const body = bodies.get(e.name);
+    return { name: e.name, loc: e.loc, ...(symbol ? { handler: symbol.qualifiedName } : {}), ...(body ? { body } : {}) };
   });
   const passedOn: HandlerExport[] = own.imports.flatMap((i) => Object.entries(i.reexport ?? {})
     .filter(([as]) => READ_EXPORTS.has(as))
@@ -181,7 +226,7 @@ export function routeModuleOf(
         takesEvent: takesEvent(made),
       },
     } : {}),
-    ...bodyOf(sf, read.code),
+    ...bodyOf(sf),
   };
 }
 
@@ -500,6 +545,17 @@ function claimedRoots(files: readonly string[], packageDirOf: (path: string) => 
 /** The conventions read, in the order a module is offered to them: the first that names its place and finds a handler in it is the module's. */
 const CONVENTIONS: readonly Convention[] = [nextApp, nextPages, nitro, astro, remix, svelteServer, sveltePage, solidStart];
 
+/**
+ * What a project built with each framework declares among its dependencies,
+ * as `frameworkOfPackage` names it. A file's place is a framework's
+ * convention only in such a project: an Express application keeps its
+ * routers under `server/routes` too, and one of them is not Nuxt's route
+ * for taking an `event` somewhere in it.
+ */
+const DECLARED_AS: Readonly<Partial<Record<HttpFramework, readonly string[]>>> = {
+  nextjs: ['next'], nuxt: ['nuxt', 'nitro'], astro: ['astro'], remix: ['remix', 'react-router'], sveltekit: ['sveltekit'], 'solid-start': ['solid-start'],
+};
+
 // ── The join ─────────────────────────────────────────────────────────────
 
 const dirOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
@@ -543,11 +599,16 @@ class PlacedEndpoints {
   }
 
   private answered(module: RouteModuleFact, answer: Answer): Answered {
-    if (!answer.from) return { ...(answer.handler ? { handler: answer.handler } : {}), at: answer.loc, elsewhere: false, readsBody: module.readsBody, hasValidation: module.hasValidation, ...(module.handsBodyTo ? { handsBodyTo: module.handsBodyTo } : {}) };
+    // What a handler does with the body: its own reading in a module of several handlers, else the module's
+    const bodyBy = (written: { body?: BodyReading }, of: RouteModuleFact): BodyReading => {
+      const { readsBody, hasValidation, handsBodyTo: handed } = written.body ?? of;
+      return { readsBody, hasValidation, ...(handed ? { handsBodyTo: handed } : {}) };
+    };
+    if (!answer.from) return { ...(answer.handler ? { handler: answer.handler } : {}), at: answer.loc, elsewhere: false, ...bodyBy(answer, module) };
     const source = this.byFile.get(this.passedOnFrom.get(`${module.file}\n${answer.from.specifier}`) ?? '');
     const written = source?.exports.find((e) => e.name === answer.from!.name && !e.from);
     if (!source || !written) return { at: answer.loc, elsewhere: false, readsBody: 'unknown', hasValidation: false };
-    return { ...(written.handler ? { handler: written.handler } : {}), at: written.loc, elsewhere: true, readsBody: source.readsBody, hasValidation: source.hasValidation, ...(source.handsBodyTo ? { handsBodyTo: source.handsBodyTo } : {}) };
+    return { ...(written.handler ? { handler: written.handler } : {}), at: written.loc, elsewhere: true, ...bodyBy(written, source) };
   }
 
   /** A route a module answers: located where a list names it when one does, else at the export. */
@@ -586,15 +647,19 @@ function addListed(configs: readonly RouteConfigFact[], into: PlacedEndpoints): 
 interface Roots {
   listedOnly: ReadonlySet<string>;
   claimed: ReadonlyMap<string, HttpFramework>;
+  /** The frameworks the manifests above a file declare; undefined when no manifest is above it, and nothing says what the project is built with. */
+  declaredFor: (file: string) => ReadonlySet<string> | undefined;
 }
 
 /** The route a module's place names, by the first convention that names it and finds a handler in the module. */
 function addPlaced(module: RouteModuleFact, packageDir: string, roots: Roots, into: PlacedEndpoints): void {
   const path = packageDir === '' ? module.file : module.file.slice(packageDir.length + 1);
+  const declared = roots.declaredFor(module.file);
   for (const convention of CONVENTIONS) {
     const place = convention.place(path);
     const root = place ? inDir(packageDir, place.root) : '';
     if (!place || roots.listedOnly.has(root) || (roots.claimed.get(root) ?? convention.framework) !== convention.framework) continue;
+    if (declared && !(DECLARED_AS[convention.framework] ?? []).some((framework) => declared.has(framework))) continue;
     const answers = convention.answers(module, place);
     if (answers.length === 0) continue;
     for (const answer of answers) into.add(module, convention.framework, place.url, answer);
@@ -611,13 +676,15 @@ function addPlaced(module: RouteModuleFact, packageDir: string, roots: Roots, in
  * `routes` directory is a route only when the list names it. A handler a
  * module passes on from another (`export { action } from './editor.server'`)
  * is read where it is written. `files` are the repository's, by path: some
- * say by their names whose a directory of routes is.
+ * say by their names whose a directory of routes is. A convention is read
+ * only where a manifest above the file declares its framework, or where no
+ * manifest is above it at all.
  */
 export function placedRoutes(
   modules: readonly RouteModuleFact[],
   configs: readonly RouteConfigFact[],
   imports: readonly ImportFact[],
-  project: { files: readonly string[]; packageDirOf: (path: string) => string | undefined },
+  project: { files: readonly string[]; packageDirOf: (path: string) => string | undefined; frameworksDeclaredFor?: (file: string) => ReadonlySet<string> | undefined },
 ): EndpointFact[] {
   const into = new PlacedEndpoints(modules, imports);
   const listed = addListed(configs, into);
@@ -625,6 +692,8 @@ export function placedRoutes(
     // The directories whose routes a configuration lists without reading their places
     listedOnly: new Set(configs.filter((c) => !c.byPlace).map((c) => inDir(dirOf(c.file), 'routes'))),
     claimed: claimedRoots(project.files, project.packageDirOf),
+    // Without the manifests, nothing says what the project is built with: a place is read as the convention it could be
+    declaredFor: project.frameworksDeclaredFor ?? (() => undefined),
   };
   for (const module of modules) if (!listed.has(module.file)) addPlaced(module, project.packageDirOf(module.file) ?? '', roots, into);
   return into.endpoints;

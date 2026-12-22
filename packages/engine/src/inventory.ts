@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import { parseConfigText } from './extract/ts-parse.js';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
-import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
+import { addUnder, batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
 import { isMatchable } from './extract/patterns.js';
 import { Reading } from './reading.js';
 
@@ -87,6 +87,8 @@ const TEST_PATTERNS = [
   // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), and a model's evaluations (`evals`)
   /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
   /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
+  // What tests are set up and written with, kept beside the source by convention (Testing Library's `test-utils`, Create React App's `setupTests`, a runner's setup file)
+  /(^|\/)(test[-_.]?(utils?|helpers?|setup)|setup[-_.]?tests?|(jest|vitest|mocha|playwright|cypress)[-_.]setup)\.[cm]?[jt]sx?$/i,
   /(^|\/)test_[^/]+\.py$/i,
   /_test\.(py|go)$/i,
   /(^|\/)conftest\.py$/i,
@@ -338,7 +340,55 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
     }
   }
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), productPackages: productPackagesNamedForTests(paths, await collectedBy(root, paths, reading)) };
+  const productPackages = productPackagesNamedForTests(paths, await collectedBy(root, paths, reading));
+  for (const dir of await specificationsOfTheProduct(root, paths, reading)) productPackages.add(dir);
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), productPackages };
+}
+
+/** A file a test runner collects by its name, in any language: `x.spec.ts`, `x.test.js`, Jasmine's `xSpec.js`, RSpec's `x_spec.rb`. */
+const NAMED_AS_TEST = /(spec|test)s?\.[A-Za-z0-9]+$/i;
+/** What a test is written with: a runner's functions called, or one of its packages imported. */
+const WRITTEN_AS_TEST = /\b(describe|it|test|expect|beforeEach|afterEach|beforeAll|afterAll)\s*(\.\w+\s*)?\(|from\s+['"](vitest|@jest\/globals|mocha|chai|node:test|@playwright\/test)['"]|require\(\s*['"](mocha|chai|node:test)['"]\s*\)/;
+/** How many files of a directory are read to see whether tests are written in it. */
+const FILES_READ_FOR_TESTS = 20;
+
+/**
+ * The directories called `spec` or `specs` that are the product's: the word
+ * names a runner's tests (Jasmine, RSpec) and a specification alike
+ * (`packages/spec`, `src/spec/routes.ts`). Tests are told by what a runner
+ * collects (a file named for a test) or by what they are written with (a
+ * runner's `describe` and `it`); a directory of JavaScript or TypeScript
+ * that holds neither is not one of tests. One that holds code in another
+ * language is left as its name says.
+ */
+async function specificationsOfTheProduct(root: string, paths: readonly string[], reading: Reading): Promise<Set<string>> {
+  const code = new Map<string, string[]>();
+  const tests = new Set<string>();
+  for (const p of paths) {
+    const at = /(^|\/)specs?\//i.exec(p);
+    if (!at) continue;
+    const dir = p.slice(0, at.index + at[0].length - 1);
+    // Tests by a file's name, and a directory with code in a language whose tests are not read here, which stays what its name says
+    if (NAMED_AS_TEST.test(p) || /(^|\/)__tests__\//.test(p) || (isProgrammingLanguage(languageOf(p)) && !/\.[cm]?[jt]sx?$/.test(p))) tests.add(dir);
+    else if (/\.[cm]?[jt]sx?$/.test(p)) addUnder(code, dir, p);
+  }
+  const product = new Set<string>();
+  for (const [dir, files] of code) {
+    if (tests.has(dir)) continue;
+    let written = false;
+    for (const file of files.slice(0, FILES_READ_FOR_TESTS)) {
+      let content: string;
+      try {
+        content = await readFile(join(root, file), 'utf8');
+      } catch {
+        continue; // unreadable: it says nothing
+      }
+      written = reading.file({ path: file, bytes: Buffer.byteLength(content) }, () => WRITTEN_AS_TEST.test(content), false);
+      if (written) break;
+    }
+    if (!written) product.add(dir);
+  }
+  return product;
 }
 
 /** The entries of a JSON value at a dotted path that are strings (`files.includes` of a Biome configuration). */
@@ -407,10 +457,43 @@ function withoutProductPackageName(path: string, productPackages: ReadonlySet<st
   return parts.join('/');
 }
 
+const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated/i;
+/** How a comment starts a line in the languages read, and how a line inside a block comment goes on. */
+const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--|<!--|;|%)/;
+/** The triple quotes a text starts a line with, as a Python module's docstring does. */
+const TRIPLE_QUOTES = /^\s*("""|''')/;
+
+/**
+ * Whether the start of a file says a tool wrote it. In code, the banner is
+ * a comment (a line of one, a block, or the text in triple quotes a Python
+ * module starts with): a generator holds the banner it writes in a string,
+ * and is the project's own source. In data, which has no comments to tell,
+ * it is the banner anywhere in the start.
+ */
+function saysGenerated(head: string, language: Language): boolean {
+  if (!GENERATED_BANNER.test(head)) return false;
+  if (!isProgrammingLanguage(language)) return true;
+  // What ends the comment a line is inside: a block comment's end, or the triple quotes of a text that starts a line (a module's docstring)
+  let until: string | undefined;
+  for (const line of head.split('\n')) {
+    const quotes = until === undefined ? TRIPLE_QUOTES.exec(line)?.[1] : undefined;
+    if ((until !== undefined || quotes !== undefined || COMMENT_LINE.test(line)) && GENERATED_BANNER.test(line)) return true;
+    if (until !== undefined) {
+      if (line.includes(until)) until = undefined;
+    } else if (quotes !== undefined) {
+      if (line.indexOf(quotes, line.indexOf(quotes) + quotes.length) < 0) until = quotes;
+    } else {
+      const opens = line.lastIndexOf('/*');
+      if (opens >= 0 && line.indexOf('*/', opens + 2) < 0) until = '*/';
+    }
+  }
+  return false;
+}
+
 export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
   const { packageRoots } = layout;
   if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
-  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)
+  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || saysGenerated(head, language)
     || isMinified(language, shape)) {
     return 'generated';
   }
