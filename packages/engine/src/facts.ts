@@ -22,6 +22,7 @@ import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
+import { djangoEndpoints } from './extract/django.js';
 import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
@@ -49,7 +50,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
   };
 }
 
@@ -268,6 +269,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
   resolveImports(all.imports, entries, extractPathAliasMappings(entries), workspaceNames);
   inheritClientTimeouts(all);
+  // Django names a route in one module and what answers it in another
+  all.endpoints.push(...djangoEndpoints(all.urlLists, all.views, new Map(codeEntries.filter((e) => e.language === 'python').map((e) => [e.path, e.content!]))));
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error

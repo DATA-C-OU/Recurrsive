@@ -27,8 +27,8 @@ export const WEB_FRAMEWORKS: readonly WebFramework[] = [
   { id: 'nestjs', name: 'NestJS', routes: 'read' },
   { id: 'flask', name: 'Flask', routes: 'read' },
   { id: 'fastapi', name: 'FastAPI', routes: 'read' },
-  // Recognized; their routes are declared in ways not read yet (a URL configuration, files by their place)
-  { id: 'django', name: 'Django', routes: 'not_read' },
+  { id: 'django', name: 'Django', routes: 'read' },
+  // Recognized; their routes are files named by their place, which is not read yet
   { id: 'nuxt', name: 'Nuxt', routes: 'not_read' },
   { id: 'astro', name: 'Astro', routes: 'not_read' },
   { id: 'remix', name: 'Remix', routes: 'not_read' },

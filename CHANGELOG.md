@@ -503,6 +503,38 @@ they remain in the git history.
 
 ### Fixed
 
+- A Django project's routes are read. Django was recognized and its routes
+  were not: the rules about routes said they had not run on it. The URL
+  configuration is now followed from each `urlpatterns` through every
+  `include()` (a module named by a string, a list written in place, a list
+  another module exports), and each pattern is joined to the view another
+  module defines: a function with the methods a decorator restricts it to,
+  a class with the methods it and its base classes define, the classes of
+  Django and of the REST framework known by name. A viewset registered on a
+  router has the routes the router makes of its actions, extra actions
+  included, also when a function in another module does the registering.
+  A view no decorator restricts answers every method, and is listed as
+  `ALL`. On two projects read whole: 148 of 149 patterns that name a view
+  give a route in one (the other is Django's own admin), 509 of 526 in the
+  other, where the rest are named below.
+- A write without validation is reported where the handler is written, and
+  once. A view several routes lead to (the same list under `api/v1/` and
+  `api/v2/`) was one finding per route at the line of the URL configuration;
+  it is one, at the view, naming one route and how many others.
+- A Python handler that only asks about the body is not said to read it, and
+  more of what checks it is seen. A view that tests whether a field is there
+  (`"confirm" in request.POST`) or is a given value takes nothing from the
+  body. A form or a serializer made of the body and asked `is_valid()` is a
+  check (also when the call that makes it runs over several lines, or the
+  forms are asked one by one in a loop), as is a value held against a list
+  of allowed ones, a function named `is_valid_…`, a pattern the value has to
+  match, and a number made of it.
+- A route registered for every method answers a write, and an operation of
+  the API's description. A handler registered that way that reads the body
+  unchecked was never reported, and an operation it answers was said to
+  have no route.
+- A route's parameters written `<int:id>` (Flask, Django) are compared with
+  an API description's like the other ways of writing them.
 - Python is read in less than half the time, and the same way every time.
   The extractor passes over a function several times, and each pass asked
   the parser for its nodes again, across the boundary to native code: on a

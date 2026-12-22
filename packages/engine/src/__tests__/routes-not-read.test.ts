@@ -2,8 +2,9 @@
  * A rule about routes finds none in a project that answers its requests
  * through a framework whose routes Recurrsive does not read, which is not a
  * clean result: the rule is said not to have run, with the framework named.
- * Django was detected and listed, and three rules about its routes "ran"
- * and found nothing. Real repositories on disk, analyzed whole.
+ * (Django was the first such framework found: detected and listed, three
+ * rules about its routes "ran" and found nothing. Its routes are read since;
+ * ./django-routes.test.ts.) Real repositories on disk, analyzed whole.
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -27,11 +28,10 @@ async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
   return analyzeProject(root, { gitHistory: false });
 }
 
-const DJANGO = {
-  'requirements.txt': 'django==5.1\n',
-  'manage.py': "import os\nimport sys\n\nif __name__ == '__main__':\n    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'shop.settings')\n    from django.core.management import execute_from_command_line\n    execute_from_command_line(sys.argv)\n",
-  'shop/urls.py': "from django.urls import path\n\nfrom . import views\n\nurlpatterns = [\n    path('orders/', views.create_order),\n    path('orders/', views.create_order),\n]\n",
-  'shop/views.py': "import json\n\nfrom django.http import JsonResponse\n\n\ndef create_order(request):\n    order = json.loads(request.body)\n    return JsonResponse(order)\n",
+const NUXT = {
+  'package.json': JSON.stringify({ name: 'shop', private: true, dependencies: { nuxt: '^3.13.0' } }),
+  'nuxt.config.ts': "export default defineNuxtConfig({ devtools: { enabled: false } });\n",
+  'server/api/orders.post.ts': "export default defineEventHandler(async (event) => {\n  const order = await readBody(event);\n  return order;\n});\n",
 };
 const FASTAPI = {
   'api/main.py': "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get('/health')\ndef health():\n    return {'ok': True}\n",
@@ -41,22 +41,22 @@ const forRoutes = <T extends { needId: string }>(entries: readonly T[]): T[] => 
 
 describe('a project that answers requests with a framework whose routes are not read', () => {
   it('is told the rules about routes did not run, and why, where it was told they found nothing', async () => {
-    const run = await analyzed(DJANGO);
-    expect(run.facts.frameworks).toContain('django');
+    const run = await analyzed(NUXT);
+    expect(run.facts.frameworks).toContain('nuxt');
     expect(run.facts.endpoints).toEqual([]);
-    const reason = 'the project answers requests with Django, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask and FastAPI)';
+    const reason = 'the project answers requests with Nuxt, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI and Django)';
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', state: 'unavailable', reason })));
     expect(run.coverage.complete).toBe(false);
     expect(describeCoverage(run.coverage)).toContain(reason);
     // the code itself was read: what does not depend on routes is still judged
-    expect(run.coverage.code).toMatchObject({ files: 3, read: 3, unread: {} });
+    expect(run.coverage.code).toMatchObject({ files: 1, read: 1, unread: {} });
   });
 
   it('says of a project with routes that were read and a framework whose routes were not, that the rules saw part', async () => {
-    const run = await analyzed({ ...DJANGO, ...FASTAPI, 'requirements.txt': 'django==5.1\nfastapi==0.115.0\n' });
+    const run = await analyzed({ ...NUXT, ...FASTAPI, 'requirements.txt': 'fastapi==0.115.0\n' });
     expect(run.facts.endpoints.map((e) => `${e.method} ${e.path}`)).toEqual(['GET /health']);
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual([]);
-    expect(forRoutes(run.coverage.evidencePartial)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', reason: 'the routes registered with Django were not read' })));
+    expect(forRoutes(run.coverage.evidencePartial)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', reason: 'the routes registered with Nuxt were not read' })));
   });
 
   it('says nothing of the kind where the routes are read, or where nothing answers requests', async () => {
@@ -70,6 +70,6 @@ describe('a project that answers requests with a framework whose routes are not 
 describe('the table of web frameworks', () => {
   it('names each once, and says in one sentence whose routes are read', () => {
     expect(new Set(WEB_FRAMEWORKS.map((f) => f.id)).size).toBe(WEB_FRAMEWORKS.length);
-    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask and FastAPI');
+    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI and Django');
   });
 });

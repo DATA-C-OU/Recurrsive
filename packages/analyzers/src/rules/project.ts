@@ -6,7 +6,7 @@
 import { inVersionRanges, isProgrammingLanguage, plural, versionBefore } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
-import { byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
+import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
 import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
@@ -22,8 +22,9 @@ function declaredIn(chain: PackageFact[], name: string): boolean {
     || `@types/${name.replace(/^@/, '').replace('/', '__')}` in p.devDependencies);
 }
 
+/** A route's path with its parameters, however the framework writes them (`:id`, `{id}`, `[id]`, `<int:id>`), as one sign. */
 const normalizePath = (p: string): string =>
-  p.replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
+  p.replace(/<[^<>/]+>/g, '{}').replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
 
 /** The project's product source whose code was not read, in any language: what a rule does not see in the code that was read may be there. */
 function unreadSource(facts: Pick<ProjectFacts, 'files'>): FileFact[] {
@@ -648,6 +649,27 @@ export const uxRules: Rule[] = [
   },
 ];
 
+const WRITES = ['POST', 'PUT', 'PATCH'];
+
+/**
+ * The handlers that take a write's body without checking it, each once and
+ * where it is written: a route registered in one module and answered in
+ * another (a Django view) is reported at the view, and a view several routes
+ * lead to is one thing to fix.
+ */
+function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact & { alsoAt: number }> {
+  const byHandler = new Map<string, EndpointFact & { alsoAt: number }>();
+  for (const e of facts.endpoints) {
+    const loc = e.handlerLoc ?? e.loc;
+    if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(loc.file)) continue;
+    const key = e.handlerLoc ? `${loc.file}:${loc.line}` : e.id;
+    const seen = byHandler.get(key);
+    if (seen) seen.alsoAt++;
+    else byHandler.set(key, { ...e, loc, alsoAt: 0 });
+  }
+  return [...byHandler.values()];
+}
+
 export const apiRules: Rule[] = [
   {
     id: 'api.mutating-endpoint-without-validation',
@@ -657,13 +679,13 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced. Python: the handler takes values from the body (JSON, a form, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit',
+    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a form or a serializer asked whether it is valid, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. Django: a view is read where it is written, whichever module registers its route, and reported once however many routes lead to it; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      facts.endpoints.filter((e) => ['POST', 'PUT', 'PATCH'].includes(e.method) && !e.hasValidation && e.readsBody === 'present' && ix.isProduct(e.loc.file)),
-      (file, l) => `${plural(l.length, 'write endpoint')} in ${file} ${l.length === 1 ? 'has' : 'have'} no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
+      uncheckedWrites(facts, ix),
+      (file, l) => `${plural(l.length, 'write endpoint')} in ${file} ${l.length === 1 ? 'has' : 'have'} no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}${e.alsoAt > 0 ? ` (and ${plural(e.alsoAt, 'other route')} it answers)` : ''}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
     ),
   },
   {
@@ -674,8 +696,8 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once on the same application, router or controller in a file',
-    rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono), so one handler is dead code that looks live.',
+    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file',
+    rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
@@ -712,8 +734,10 @@ export const apiRules: Rule[] = [
         : undefined;
     },
     check: (facts, ix) => {
-      const code = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && e.method !== 'ALL' && !SITE_FILE.test(e.path));
-      const isRoute = (o: { method: string; norm: string }): boolean => code.some((e) => e.method === o.method && matches(o.norm, normalizePath(e.path)));
+      const routes = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && !SITE_FILE.test(e.path));
+      // A route registered for every method answers any operation on its path; it is not itself an operation to document
+      const code = routes.filter((e) => e.method !== 'ALL');
+      const isRoute = (o: { method: string; norm: string }): boolean => routes.some((e) => answers(e, o.method) && matches(o.norm, normalizePath(e.path)));
       // Each document is compared only when it describes this code: at least one of its operations is a route here
       const specs = facts.apiSpecs
         .map((s) => ({ path: s.path, ops: s.operations.map((o) => ({ ...o, norm: normalizePath(o.path) })) }))

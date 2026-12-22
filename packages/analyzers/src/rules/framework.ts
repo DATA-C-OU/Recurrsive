@@ -12,6 +12,7 @@ import type {
   Analyzer,
   AnalysisContext,
   Ecosystem,
+  EndpointFact,
   Evidence,
   EvidenceRequirementResult,
   FactLocation,
@@ -436,6 +437,13 @@ export function perFile<T extends { loc: FactLocation }>(
 }
 
 export const fileLoc = (file: string, line = 1): FactLocation => ({ file, line, column: 1 });
+
+/**
+ * Whether a route answers a method: registered for it, or for every method
+ * (`ALL`: a Django view no decorator restricts, a Next.js pages handler, a
+ * route registered without one).
+ */
+export const answers = (route: Pick<EndpointFact, 'method'>, method: string): boolean => route.method === method || route.method === 'ALL';
 
 /**
  * A finding about a file as a whole: its first line to its last, so that
