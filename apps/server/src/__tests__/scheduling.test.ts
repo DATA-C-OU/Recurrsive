@@ -49,7 +49,7 @@ async function runNow(scheduleId: string): Promise<{ id: string; status: string;
   expect(res.statusCode, res.body).toBe(202);
   expect(res.json().data.status).toBe('generating');
   return await eventually(async () => {
-    const runs = (await app.inject({ method: 'GET', url: `/api/v1/schedules/${scheduleId}/runs`, headers: auth })).json().data;
+    const runs = (await app.inject({ method: 'GET', url: '/api/v1/schedules/history', headers: auth })).json().data;
     const run = runs.find((r: { id: string }) => r.id === res.json().data.id);
     if (run && run.status !== 'generating') return run;
   }, 'the run to finish');
@@ -111,7 +111,7 @@ describe('scheduled reports', () => {
     expect(run).toMatchObject({ status: 'failed', files: [], project: { id: project.id, name: 'never analyzed' } });
     expect(run.error).toMatch(/has not been analyzed yet/);
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
-    expect((await app.inject({ method: 'GET', url: `/api/v1/schedules/${reportOnly.id}`, headers: auth })).statusCode).toBe(404);
+    expect(((await app.inject({ method: 'GET', url: '/api/v1/schedules', headers: auth })).json().data as Array<{ id: string }>).some((x) => x.id === reportOnly.id)).toBe(false);
   });
 
   it('writes the one report of its project in every requested format, and serves the files', async () => {
@@ -204,7 +204,7 @@ describe('scheduled reports', () => {
 
     const started = await runDueSchedules();
     expect(started).toBeGreaterThanOrEqual(1);
-    const after = (await app.inject({ method: 'GET', url: `/api/v1/schedules/${created.id}`, headers: auth })).json().data;
+    const after = ((await app.inject({ method: 'GET', url: '/api/v1/schedules', headers: auth })).json().data as Array<{ id: string; totalRuns: number; nextRunAt: string }>).find((x) => x.id === created.id)!;
     expect(after.totalRuns).toBe(1);
     expect(Date.parse(after.nextRunAt)).toBeGreaterThan(Date.now());
     expect(await runDueSchedules()).toBe(0);

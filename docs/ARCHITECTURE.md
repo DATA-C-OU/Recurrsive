@@ -431,6 +431,14 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   (their findings leave when the window moves), nor is a file that was
   relabeled as generated or vendored.
   `ruleFeedback` turns decisions into calibration counts.
+  What an analysis is compared with is read in one place
+  (`engine/src/stored-analysis.ts`): the record `recurrsive analyze` keeps in
+  a project's directory (its opportunities with their decisions, what each
+  rule had suppressed, the engine that made it). The CLI and the local MCP
+  tools both read it there, so a decision recorded in a directory holds for
+  whichever of them analyzes it next; the MCP tools, which keep nothing on
+  disk, compare with their session's previous analysis when a directory has
+  no record.
 - `builder.ts` states an opportunity's problem as one statement per finding,
   a line each: the first five, then how many more (six findings are all
   stated: a line saying "and 1 more" would take the place of the statement
