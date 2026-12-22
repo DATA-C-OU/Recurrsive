@@ -8,7 +8,7 @@ import ts from 'typescript';
 import { bindingNames, rootIdentifier } from './ts-syntax.js';
 
 /** A name that holds one connection or transaction: its queries run one at a time, in order, whatever the caller does. */
-const SHARED_CONNECTION = /^(client|conn|connection|db|tx|trx|transaction|session|em|manager|queryRunner)$/i;
+export const SHARED_CONNECTION = /^(client|conn|connection|db|tx|trx|transaction|session|em|manager|queryRunner)$/i;
 /** A call that runs a callback inside a transaction or on one connection: the callback's parameters are that connection. */
 const RUNS_ON_CONNECTION = /(transaction|withTenant|withClient|withConnection|withTx|inTx|serializable)$/i;
 /** Methods that change a collection in place: an iteration that calls one on an outer collection depends on the ones before. */
@@ -87,7 +87,7 @@ export function awaitsIterationWork(loop: ts.IterationStatement): boolean {
 
 /**
  * True when no iteration depends on the previous one: the body has no
- * break/return/continue, assigns no variable declared outside the loop and
+ * break/return/continue and yields nothing, assigns no variable declared outside the loop and
  * changes no outer collection in place (array `.push` of results is
  * allowed), its awaited calls do not share one connection or transaction
  * (a client, a `tx`, the connection a transaction callback was handed:
@@ -99,7 +99,8 @@ export function iterationsIndependent(loop: ts.IterationStatement): boolean {
   let independent = true;
   const check = (n: ts.Node): void => {
     if (!independent || ts.isFunctionLike(n)) return;
-    if (ts.isBreakStatement(n) || ts.isContinueStatement(n) || ts.isReturnStatement(n)) {
+    // A loop that yields hands each result to its consumer in order, when the consumer asks: a generator is not a batch
+    if (ts.isBreakStatement(n) || ts.isContinueStatement(n) || ts.isReturnStatement(n) || ts.isYieldExpression(n)) {
       independent = false;
       return;
     }

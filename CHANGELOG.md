@@ -537,6 +537,14 @@ they remain in the git history.
   (found on Recurrsive itself, on the turn above). It now reports a loop that
   awaits work of its iterations: an await whose value is used, or that is
   given something the iteration binds. In TypeScript, JavaScript and Python.
+- The same rule reads a Python loop as it reads a TypeScript one. In Python
+  it reported every loop with an await, `while` loops included: one that
+  polls until something is ready, one that pages with a cursor, one that
+  writes on a single connection. It now asks of a Python `for` loop what it
+  asks of a TypeScript one (no `break`, `continue` or `return`, no write to
+  an outer name, no shared connection, no batching already), and in both
+  languages a loop that `yield`s is not reported. On a project of 10,494
+  Python files it reported 875 loops and now reports 261.
 - Fixing what an analysis showed, and analyzing again, is a fix. It answered
   "1 no longer detected (not counted as a fix)" unless the opportunity had
   been accepted first, which nobody does on a first run. An opportunity now

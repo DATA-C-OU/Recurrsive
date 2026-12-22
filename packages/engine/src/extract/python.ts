@@ -8,6 +8,7 @@ import { stableId } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
+import { awaitsParallelWork } from './python-loops.js';
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
 
@@ -300,7 +301,6 @@ class PythonFile {
       case 'try_statement':
         return this.tryStatement(n);
       case 'for_statement':
-      case 'while_statement':
         this.loop(n);
         break;
       case 'call':
@@ -455,31 +455,9 @@ class PythonFile {
     return !commented && (stmts.length === 0 || (stmts.length === 1 && stmts[0]!.type === 'pass_statement'));
   }
 
-  /**
-   * A loop that awaits work of its iterations: an await whose value is used,
-   * or that is given a name the iteration binds (the loop's targets, what its
-   * body assigns). One that takes nothing from the iteration and gives
-   * nothing back (`await asyncio.sleep(0)`) is a wait between iterations.
-   * The Python reading of `awaitsIterationWork` in ./ts-loops.ts.
-   */
+  /** A `for` loop whose awaited work could run together (./python-loops.ts). */
   private loop(n: TSNode): void {
-    const body = n.childForFieldName('body');
-    const inner = (x: TSNode): boolean => x.type === 'function_definition' || x.type === 'lambda';
-    const identifiers = (x: TSNode | null): string[] => (!x ? [] : x.type === 'identifier' ? [x.text] : x.namedChildren.flatMap(identifiers));
-    const bound = new Set(identifiers(n.childForFieldName('left')));
-    const binds = (x: TSNode): void => {
-      if (inner(x)) return;
-      if (x.type === 'assignment' || x.type === 'augmented_assignment' || x.type === 'for_statement') identifiers(x.childForFieldName('left')).forEach((name) => bound.add(name));
-      if (x.type === 'named_expression') identifiers(x.childForFieldName('name')).forEach((name) => bound.add(name));
-      if (x.type === 'as_pattern') identifiers(x.childForFieldName('alias')).forEach((name) => bound.add(name));
-      x.namedChildren.forEach(binds);
-    };
-    if (body) binds(body);
-    const mentions = (x: TSNode): boolean => (x.type === 'identifier' && bound.has(x.text) && !(x.parent?.type === 'attribute' && x.parent.childForFieldName('attribute')?.startIndex === x.startIndex))
-      || (!inner(x) && x.namedChildren.some(mentions));
-    const hasAwait = (x: TSNode): boolean => (x.type === 'await' && (x.parent?.type !== 'expression_statement' || mentions(x)))
-      || (!inner(x) && x.namedChildren.some(hasAwait));
-    if (body && hasAwait(body) && !n.text.startsWith('async for')) {
+    if (awaitsParallelWork(n)) {
       this.out.performance.push({ kind: 'await_in_loop', detail: n.text.split('\n')[0]!.slice(0, 80), loc: this.loc(n), ...this.enclosing() });
     }
   }
