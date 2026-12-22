@@ -153,7 +153,13 @@ without an error).
   and data files are not read. Each file so named carries the first file
   that names it (`FileFact.namedBy`); 28 ms on this repository and on
   WeRhythm (1.6% and 0.5% of extraction).
-- `python.ts`: tree-sitter for the Python equivalents.
+- `python.ts`: tree-sitter for the Python equivalents. The parser's tree is
+  walked once, with its cursor, into plain nodes (`python-tree.ts`), and
+  every pass of the extractor reads those. Asking the parser's own nodes
+  again on each pass was most of the time spent on a Python file, and two of
+  them for one place in a file are not always the same object (its cache of
+  nodes is emptied by the garbage collector), so a comparison of nodes gave
+  different facts on different runs. A plain node is made once.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.

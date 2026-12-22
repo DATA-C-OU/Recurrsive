@@ -503,6 +503,18 @@ they remain in the git history.
 
 ### Fixed
 
+- Python is read in less than half the time, and the same way every time.
+  The extractor passes over a function several times, and each pass asked
+  the parser for its nodes again, across the boundary to native code: on a
+  file of 56,000 statements the parse was 0.35 s of 2.8 s. The parser's tree
+  is now walked once into plain nodes that every pass reads. On a
+  repository of 10,494 Python files the whole reading of facts takes 123 s
+  where it took 277 s. It also ends a difference between runs: the parser
+  hands the same place in a file out as two different objects once the
+  garbage collector has emptied its cache, so a comparison of two nodes
+  could fail for the node itself, and what a `try` holds was then read
+  twice (one file gave 55 imports on one run and 48 on another). A plain
+  node is made once: four readings of that repository give the same facts.
 - A project whose routes are not read is told so. Django was recognized and
   listed, and the rules about routes (a write route without validation, a
   route registered twice, an API description out of step with the code)
