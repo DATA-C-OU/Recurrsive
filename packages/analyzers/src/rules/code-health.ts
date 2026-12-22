@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES } from '@recurrsive/core';
+import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -126,7 +126,7 @@ export const performanceRules: Rule[] = [
       if (blocking.length === 0) return [];
       const graph = ix.callGraph;
       const entries: Array<{ label: string; handler?: string; loc: FactLocation }> = [
-        ...facts.endpoints.map((e) => ({ label: `${e.method} ${e.path}`, handler: e.handler, loc: e.loc })),
+        ...facts.endpoints.map((e) => ({ label: routeName(e), handler: e.handler, loc: e.loc })),
         ...facts.requestHooks.map((h) => ({ label: h.hook, handler: h.handler, loc: h.loc })),
       ];
       const starts = graph.startsOf(entries);

@@ -439,14 +439,18 @@ describe('what the rules say of a Django project\'s routes', () => {
   it('reports a view that takes a body unchecked once, where the view is written, however many routes lead to it', async () => {
     const run = await analyzed(SHOP);
     expect(findings(run, 'api.mutating-endpoint-without-validation')).toEqual([
-      '1 write endpoint in shop/views.py has no visible validation: ALL /api/v1/orders/ (and 1 other route it answers).',
+      '1 write endpoint in shop/views.py has no visible validation: /api/v1/orders/ (any method) (and 1 other route it answers).',
     ]);
+    // What to do is said in Django's terms, not in those of every framework the rule knows
+    expect(found(run, 'api.mutating-endpoint-without-validation')[0]!.suggested_fix).toBe(
+      'Declare what each body may hold and refuse a request that does not fit: in Django, a form, or a REST framework serializer, made of the body and asked `is_valid()` before its values are used. Take only the fields the handler means to accept.',
+    );
     expect(found(run, 'api.mutating-endpoint-without-validation')[0]!.locations).toMatchObject([{ file: 'shop/views.py', start_line: 9 }]);
   });
 
   it('reports a pattern written twice in one list, which Django answers with the first', async () => {
     const run = await analyzed(SHOP);
-    expect(findings(run, 'api.duplicate-route')).toEqual(['ALL /health/ is registered 2 times in shop/urls.py.']);
+    expect(findings(run, 'api.duplicate-route')).toEqual(['/health/ (any method) is registered 2 times in shop/urls.py.']);
   });
 
   it('does not take two lists bound to one name under a condition, or a route given a second name, for a pattern written twice', async () => {

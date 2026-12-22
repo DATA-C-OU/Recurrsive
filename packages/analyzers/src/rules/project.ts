@@ -3,7 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
-import { inVersionRanges, isProgrammingLanguage, plural, versionBefore } from '@recurrsive/core';
+import { inVersionRanges, isProgrammingLanguage, plural, routeName, versionBefore } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
@@ -670,6 +670,27 @@ function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact
   return [...byHandler.values()];
 }
 
+/** How a body is declared and checked, in each framework's own terms. */
+const BODY_CHECK: Readonly<Record<EndpointFact['framework'], string>> = {
+  fastify: 'in Fastify, a `schema` on the route',
+  express: 'in Express, a schema (zod, valibot) the handler or a middleware parses the body with',
+  koa: 'in Koa, a schema (zod, valibot) the handler or a middleware parses the body with',
+  hono: 'in Hono, a validator on the route (`zValidator`)',
+  nextjs: 'in Next.js, a schema (zod, valibot) the handler parses the body with before it uses it',
+  nestjs: 'in NestJS, a DTO class with `ValidationPipe`',
+  flask: 'in Flask, a schema (marshmallow, pydantic) or a form that is validated before its values are used',
+  fastapi: 'in FastAPI, a pydantic model as the parameter the body is read into',
+  django: 'in Django, a form, or a REST framework serializer, made of the body and asked `is_valid()` before its values are used',
+  unknown: 'a schema the handler parses the body with before it uses it',
+};
+
+/** What to do about the handlers reported, in the terms of the frameworks they are written with. */
+function howToCheckABody(reported: readonly EndpointFact[]): string {
+  const frameworks = [...new Set(reported.map((e) => e.framework))].sort();
+  const ways = frameworks.map((framework) => BODY_CHECK[framework]);
+  return `Declare what each body may hold and refuse a request that does not fit: ${ways.join('; ')}. Take only the fields the handler means to accept.`;
+}
+
 export const apiRules: Rule[] = [
   {
     id: 'api.mutating-endpoint-without-validation',
@@ -683,10 +704,15 @@ export const apiRules: Rule[] = [
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
-    check: (facts, ix) => perFile(
-      uncheckedWrites(facts, ix),
-      (file, l) => `${plural(l.length, 'write endpoint')} in ${file} ${l.length === 1 ? 'has' : 'have'} no visible validation: ${l.slice(0, 6).map((e) => `${e.method} ${e.path}${e.alsoAt > 0 ? ` (and ${plural(e.alsoAt, 'other route')} it answers)` : ''}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
-    ),
+    check: (facts, ix) => {
+      const unchecked = uncheckedWrites(facts, ix);
+      const fix = howToCheckABody(unchecked);
+      return perFile(
+        unchecked,
+        (file, l) => `${plural(l.length, 'write endpoint')} in ${file} ${l.length === 1 ? 'has' : 'have'} no visible validation: ${l.slice(0, 6).map((e) => `${routeName(e)}${e.alsoAt > 0 ? ` (and ${plural(e.alsoAt, 'other route')} it answers)` : ''}`).join(', ')}${l.length > 6 ? ', …' : ''}.`,
+        () => ({ fix }),
+      );
+    },
   },
   {
     id: 'api.duplicate-route',
@@ -710,7 +736,7 @@ export const apiRules: Rule[] = [
       }
       return [...seen].flatMap(([key, on]) => {
         const twice = [...on.values()].filter((l) => l.length > 1).flat();
-        return twice.length === 0 ? [] : [{ key, message: `${twice[0]!.method} ${twice[0]!.path} is registered ${twice.length} times in ${twice[0]!.loc.file}.`, locations: twice.map((e) => e.loc) }];
+        return twice.length === 0 ? [] : [{ key, message: `${routeName(twice[0]!)} is registered ${twice.length} times in ${twice[0]!.loc.file}.`, locations: twice.map((e) => e.loc) }];
       });
     },
   },

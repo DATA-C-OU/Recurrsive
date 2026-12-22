@@ -53,3 +53,13 @@ export function frameworksWithRoutesRead(): string {
 export function namedFrameworks(names: readonly string[]): string {
   return listed(names);
 }
+
+/**
+ * A route as a person reads it: `POST /orders`, and `/orders (any method)`
+ * for one registered for every method (`ALL` in the facts: a Django view no
+ * decorator restricts, a Next.js pages handler). One way to name a route, on
+ * every surface.
+ */
+export function routeName(route: { method: string; path: string }): string {
+  return route.method === 'ALL' ? `${route.path} (any method)` : `${route.method} ${route.path}`;
+}
