@@ -28,6 +28,27 @@ afterEach(async () => {
 });
 
 describe('recurrsive init', () => {
+  it('a first analysis writes the same .gitignore, so what it writes is not committed and the configuration is', async () => {
+    await put('package.json', JSON.stringify({ name: 'shop-api' }));
+    await put('src/index.ts', 'export const answer = 42;\n');
+
+    expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
+    const ignore = await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8');
+    expect(ignore.split('\n')).toEqual(expect.arrayContaining(['*', '!.gitignore', '!config.json']));
+    // `init` afterwards finds it there and keeps it
+    expect((await run(dir, 'init', dir)).output).not.toContain('.gitignore');
+  });
+
+  it('writes no .gitignore into a results directory the project chose itself', async () => {
+    await put('package.json', JSON.stringify({ name: 'shop-api' }));
+    await put('src/index.ts', 'export const answer = 42;\n');
+    await put('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'shop-api' }, output: { directory: 'analysis' } }));
+
+    expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
+    expect(existsSync(join(dir, 'analysis', 'findings.json'))).toBe(true);
+    expect(existsSync(join(dir, 'analysis', '.gitignore'))).toBe(false);
+  });
+
   it('writes the config the loader reads, the reports directory and a .gitignore that keeps the config', async () => {
     await put('package.json', JSON.stringify({ name: 'shop-api', dependencies: { 'next-auth': '4.0.0' } }));
     await put('src/index.ts', 'export const answer = 42;\n');

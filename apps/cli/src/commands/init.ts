@@ -19,6 +19,7 @@ import { isProgrammingLanguage, languageName, parsedLanguageNames, plural, Recur
 import { unreadByLanguage } from '@recurrsive/analyzers';
 import { inventory, isCheckedCode } from '@recurrsive/engine';
 import { projectNameAt } from '../config/loader.js';
+import { keepResultsOutOfGit } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import {
   banner,
@@ -150,23 +151,8 @@ export function registerInitCommand(program: Command): void {
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
       success(`Created ${dim(configPath)}`);
 
-      // Write .gitignore for .recurrsive
-      const gitignorePath = join(recurrsiveDir, '.gitignore');
-      if (!existsSync(gitignorePath)) {
-        // What an analysis writes here is this machine's (results, reports, the graph, the run history);
-        // the configuration is the project's, the gate's rules among it, and is kept with the code
-        const gitignoreContent = [
-          '# Recurrsive writes its results here; the configuration is the project\'s and is committed',
-          '*',
-          '!.gitignore',
-          '!config.json',
-          '!config.yaml',
-          '!config.yml',
-          '',
-        ].join('\n');
-        await writeFile(gitignorePath, gitignoreContent, 'utf-8');
-        success(`Created ${dim(gitignorePath)}`);
-      }
+      const gitignorePath = await keepResultsOutOfGit(recurrsiveDir);
+      if (gitignorePath) success(`Created ${dim(gitignorePath)}`);
 
       // Print next steps
       header('Next Steps');

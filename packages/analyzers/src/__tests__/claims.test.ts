@@ -52,6 +52,8 @@ describe('how many rules the product says it has', () => {
       // "48 rules", "48 evidence-based rules", "7 of the 48 rules", and the website's figure beside its label
       for (const m of text.matchAll(/\b(\d+)\s+(?:evidence-based\s+)?rules\b/g)) check(m, 'rules');
       for (const m of text.matchAll(/value: '(\d+)', label: 'evidence-based rules/g)) check(m, 'rules');
+      // the pipeline drawn as a row of stages, each with its figure beneath: the one under "rules" follows the graph's "(SQLite)"
+      for (const m of text.matchAll(/\(SQLite\)\s+\((\d+)\)/g)) check(m, 'rules');
       for (const m of text.matchAll(/\b(\d+)\s+analyzers\b/g)) check(m, 'analyzers');
     }
     expect(wrong).toEqual([]);
