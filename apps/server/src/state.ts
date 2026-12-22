@@ -161,6 +161,8 @@ export interface SuccessfulRun extends AnalysisRun {
   suppressed: number;
   /** What the run checked (see `AnalysisCache.coverage`). */
   coverage?: AnalysisCoverage;
+  /** The code that made the run's findings (the engine's `engineVersion`); absent on a run from before it was recorded. */
+  engineVersion?: string;
 }
 
 /** A run that did not complete, and why. */
@@ -903,6 +905,7 @@ export class ServerState {
       ...(production ? { production } : {}),
       suppressed: run.suppressions.applied.length,
       coverage: run.coverage,
+      engineVersion: run.engineVersion,
       explanations: this.lastExplanation,
       includeReasoning,
       status: 'success',
@@ -916,7 +919,7 @@ export class ServerState {
 
     // Record the result on the project
     try {
-      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, updatedAt: completedAt });
+      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, engineVersion: run.engineVersion, updatedAt: completedAt });
     } catch (err) {
       logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
     }

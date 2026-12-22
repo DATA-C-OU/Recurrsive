@@ -272,6 +272,7 @@ async function saveGraph(outputDir: string, run: Run, verbose: boolean): Promise
 function summaryOf({ run, open, reasoned, production }: Result, explained: boolean): AnalysisSummaryFile {
   const { facts, findings } = run;
   return {
+    engine_version: run.engineVersion,
     project: facts.name,
     commit: facts.commit,
     analyzed_at: run.startedAt,

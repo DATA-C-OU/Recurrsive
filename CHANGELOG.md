@@ -503,6 +503,13 @@ they remain in the git history.
 
 ### Fixed
 
+- A project says when another version of Recurrsive analyzed it. Its results
+  were shown as current after an upgrade corrected the rules that made them:
+  in production, a project analyzed the day before still led with a critical
+  finding the rules no longer make. Each analysis now records the code that
+  made its findings; the dashboard says so on every page of such a project,
+  and the API (`engineChanged`), `recurrsive projects`, the MCP resource and
+  the CLI's `health`, `gate` and `opportunities` say the same.
 - A new rule, "Pages that call a browser function on the server", finds a page
   of Next.js's App Router that calls a function of a `'use client'` module:
   it builds and type-checks, and throws when it renders. Recurrsive's own
