@@ -12,10 +12,10 @@
 
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { OpportunityManager } from '@recurrsive/opportunities';
+import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -37,8 +37,17 @@ const logger = createLogger({ context: { component: 'mcp:state' } });
 export interface AnalysisCache {
   /** Raw findings from analyzers. */
   findings: Finding[];
-  /** Ranked opportunities from the deterministic pipeline (with explanations when asked for). */
+  /** Ranked opportunities from the deterministic pipeline (with explanations when asked for), with the decisions and outcomes the analysis before leaves them. */
   opportunities: Opportunity[];
+  /**
+   * What this analysis shows against the one before: what was fixed, what came back, what is new. With where the
+   * one before was read: the record `recurrsive analyze` keeps in the project's directory, or this session's own
+   * previous analysis. Absent when there was none to compare with.
+   */
+  since?: { outcomes: Outcome[]; before: 'directory' | 'session' };
+  /** The engine that made this analysis (its `engineVersion`), and the locations each rule had suppressed: what the next one compares with. */
+  engineVersion?: string;
+  suppressedByRule?: Record<string, number>;
   /** What the reasoning step did (explanations, the debate on their verdicts, the brief), when it was asked for. */
   explanations?: ReasoningRecord;
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
@@ -154,9 +163,10 @@ export class ServerState {
     };
 
     const analysisResult = { findings: run.findings };
+    const { compared, since, suppressedByRule } = await this.compareWithBefore(run);
     // What the model wrote for the previous run carries over while what it describes is unchanged (reasonOverAnalysis drops the rest)
     const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
-    const carried = run.opportunities.map((o) => (previous.has(o.id) ? { ...o, explanation: previous.get(o.id)! } : o));
+    const carried = compared.map((o) => (previous.has(o.id) && !o.explanation ? { ...o, explanation: previous.get(o.id)! } : o));
     const index = healthIndex(run.findings, run.coverage);
     const llm = includeReasoning ? llmFromEnvironment() : null;
     if (includeReasoning && !llm) {
@@ -195,6 +205,9 @@ export class ServerState {
     const cache: AnalysisCache = {
       findings: analysisResult.findings,
       opportunities,
+      ...(since ? { since } : {}),
+      engineVersion: run.engineVersion,
+      suppressedByRule,
       ...(explanations ? { explanations } : {}),
       ...(brief ? { brief } : {}),
       suppressions: {
@@ -316,6 +329,26 @@ export class ServerState {
     this.projectInfo = null;
     this.analysisCache = null;
     logger.info('Server state disposed');
+  }
+
+  /**
+   * The run's opportunities as the analysis before leaves them (its decisions carried over, what was fixed since
+   * validated), and what changed since. The analysis before is the record the CLI keeps in the project's directory,
+   * which holds the decisions made there (one record of a directory, whoever analyzes it next); without one, this
+   * session's own previous analysis; with neither, the run stands as it is.
+   */
+  private async compareWithBefore(run: Awaited<ReturnType<typeof analyzeProject>>): Promise<{ compared: Opportunity[]; since?: NonNullable<AnalysisCache['since']>; suppressedByRule: Record<string, number> }> {
+    const stored = await readStoredAnalysis(await outputDirectoryOf(this.projectPath!));
+    const session = this.analysisCache;
+    const before = stored
+      ? { ...stored, from: 'directory' as const }
+      : session
+        ? { opportunities: session.opportunities, suppressedByRule: session.suppressedByRule ?? {}, engineVersion: session.engineVersion, from: 'session' as const }
+        : null;
+    const { scope, suppressedByRule } = reconcileScopeOf(run, before?.suppressedByRule, before?.engineVersion);
+    if (!before) return { compared: run.opportunities, suppressedByRule };
+    const reconciled = reconcileOpportunities(before.opportunities, run.opportunities, run.startedAt, scope);
+    return { compared: rankOpportunities(reconciled.opportunities), since: { outcomes: reconciled.outcomes, before: before.from }, suppressedByRule };
   }
 
   /**
