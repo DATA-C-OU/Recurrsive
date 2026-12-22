@@ -13,7 +13,7 @@ import { placedRoutes } from '../extract/placed-routes.js';
 /** The routes a file's place names: a Next.js route file's are joined from what the file offers. */
 const placed = (file: string, source: string) => {
   const facts = extractTypeScript(file, source);
-  return placedRoutes(facts.routeModules, facts.routeConfigs, facts.imports, () => undefined);
+  return placedRoutes(facts.routeModules, facts.routeConfigs, facts.imports, { files: [file], packageDirOf: () => undefined });
 };
 
 const validated = (source: string, file = 'src/server.ts') =>

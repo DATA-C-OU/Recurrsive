@@ -1,6 +1,7 @@
 /**
- * Routes named by where their files are: Next.js, Nuxt, Astro, Remix and
- * React Router, each read from a repository on disk and analyzed whole. The
+ * Routes named by where their files are: Next.js, Nuxt, Astro, Remix, React
+ * Router, SvelteKit and SolidStart, each read from a repository on disk and
+ * analyzed whole. The
  * place gives the URL, what the file exports gives the methods, and where
  * an application lists its routes in `app/routes.ts` the list names the URL.
  * Then what the rule about unchecked input says of them.
@@ -253,5 +254,64 @@ describe("React Router's routes", () => {
       'app/routes/concerts.$city.tsx': LOADER,
     });
     expect(routes(run)).toEqual(['GET /concerts/:city', 'GET /health']);
+  });
+});
+
+describe("SvelteKit's routes", () => {
+  it('are the +server modules and the +page.server modules under src/routes, named by their folders', async () => {
+    const run = await analyzed({
+      'package.json': manifest({ '@sveltejs/kit': '^2.8.0' }),
+      'src/routes/api/orders/+server.ts': lines(
+        "import { json } from '@sveltejs/kit';",
+        'export const GET = async () => json([]);',
+        'export async function POST({ request }: { request: Request }) {',
+        '  const order = await request.json();',
+        '  return json(await save(order));',
+        '}',
+        'declare function save(x: unknown): Promise<unknown>;',
+      ),
+      'src/routes/(shop)/orders/[id=integer]/+server.ts': 'export const DELETE = () => new Response(null);\n',
+      'src/routes/files/[...path]/+server.ts': 'export const fallback = () => new Response(null);\n',
+      'src/routes/login/+page.server.ts': lines(
+        'export function load() { return {}; }',
+        'export const actions = {',
+        '  default: async ({ request }: { request: Request }) => {',
+        '    const form = await request.formData();',
+        "    return signIn(form.get('email'), form.get('password'));",
+        '  },',
+        '};',
+        'declare function signIn(...x: unknown[]): Promise<unknown>;',
+      ),
+      // No route of its own: a layout's load, a page's universal load, and a module beside a route, whatever it exports
+      'src/routes/+layout.server.ts': 'export function load() { return {}; }\n',
+      'src/routes/login/+page.ts': 'export function load() { return {}; }\n',
+      'src/routes/api/orders/shared.ts': 'export function GET() { return 1; }\n',
+      'src/lib/server/orders.ts': 'export function load() { return []; }\n',
+    });
+    expect(run.facts.frameworks).toContain('sveltekit');
+    expect(routes(run)).toEqual(['ALL /files/[...path]', 'DELETE /orders/[id]', 'GET /api/orders', 'GET /login', 'POST /api/orders', 'POST /login']);
+    expect(route(run, 'POST', '/login')).toMatchObject({ framework: 'sveltekit', readsBody: 'present', hasValidation: false });
+    expect(run.facts.endpoints.every((e) => e.framework === 'sveltekit')).toBe(true);
+    expect(unchecked(run)).toEqual([
+      '1 write endpoint in src/routes/api/orders/+server.ts has no visible validation: POST /api/orders.',
+      '1 write endpoint in src/routes/login/+page.server.ts has no visible validation: POST /login.',
+    ]);
+  });
+});
+
+describe("SolidStart's API routes", () => {
+  it('are the modules under src/routes that export a function named for a method', async () => {
+    const run = await analyzed({
+      'package.json': manifest({ '@solidjs/start': '^1.1.0', 'solid-js': '^1.9.0' }),
+      'src/routes/api/hello/[name].ts': 'export function GET() { return new Response(null); }\n',
+      'src/routes/(admin)/users(details)/index.ts': lines('export function GET() { return new Response(null); }', 'export function DELETE() { return new Response(null); }'),
+      'src/routes/[...404].tsx': 'export function GET() { return new Response(null, { status: 404 }); }\nexport default function NotFound() { return null; }\n',
+      // No route: a page that exports no method, and a test beside the routes
+      'src/routes/about.tsx': 'export default function About() { return null; }\n',
+      'src/routes/api/hello/[name].test.ts': 'export function GET() { return new Response(null); }\n',
+    });
+    expect(run.facts.frameworks).toContain('solid-start');
+    expect(routes(run)).toEqual(['DELETE /users', 'GET /[...404]', 'GET /api/hello/[name]', 'GET /users']);
+    expect(run.facts.endpoints.every((e) => e.framework === 'solid-start')).toBe(true);
   });
 });

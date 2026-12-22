@@ -4,9 +4,9 @@
  * clean result: the rule is said not to have run, with the framework named.
  * (Django was the first such framework found: detected and listed, three
  * rules about its routes "ran" and found nothing. Its routes are read since,
- * ./django-routes.test.ts, as are those Nuxt, Astro, Remix and React Router
- * name by their files' places, ./placed-routes.test.ts.) Real repositories
- * on disk, analyzed whole.
+ * ./django-routes.test.ts, as are those Nuxt, Astro, Remix, React Router,
+ * SvelteKit and SolidStart name by their files' places,
+ * ./placed-routes.test.ts.) Real repositories on disk, analyzed whole.
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -30,10 +30,9 @@ async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
   return analyzeProject(root, { gitHistory: false });
 }
 
-const SVELTEKIT = {
-  'package.json': JSON.stringify({ name: 'shop', private: true, dependencies: { '@sveltejs/kit': '^2.8.0' } }),
-  'svelte.config.js': "export default { kit: {} };\n",
-  'src/routes/api/orders/+server.ts': "export async function POST({ request }) {\n  const order = await request.json();\n  return new Response(JSON.stringify(order));\n}\n",
+const FALCON = {
+  'requirements.txt': 'falcon==4.0.2\n',
+  'shop/app.py': "import falcon\n\n\nclass Orders:\n    def on_post(self, req, resp):\n        resp.media = req.get_media()\n\n\napp = falcon.App()\napp.add_route('/orders', Orders())\n",
 };
 const FASTAPI = {
   'api/main.py': "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get('/health')\ndef health():\n    return {'ok': True}\n",
@@ -43,10 +42,10 @@ const forRoutes = <T extends { needId: string }>(entries: readonly T[]): T[] => 
 
 describe('a project that answers requests with a framework whose routes are not read', () => {
   it('is told the rules about routes did not run, and why, where it was told they found nothing', async () => {
-    const run = await analyzed(SVELTEKIT);
-    expect(run.facts.frameworks).toContain('sveltekit');
+    const run = await analyzed(FALCON);
+    expect(run.facts.frameworks).toContain('falcon');
     expect(run.facts.endpoints).toEqual([]);
-    const reason = 'the project answers requests with SvelteKit, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix and React Router)';
+    const reason = 'the project answers requests with Falcon, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart)';
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', state: 'unavailable', reason })));
     expect(run.coverage.complete).toBe(false);
     expect(describeCoverage(run.coverage)).toContain(reason);
@@ -55,10 +54,10 @@ describe('a project that answers requests with a framework whose routes are not 
   });
 
   it('says of a project with routes that were read and a framework whose routes were not, that the rules saw part', async () => {
-    const run = await analyzed({ ...SVELTEKIT, ...FASTAPI, 'requirements.txt': 'fastapi==0.115.0\n' });
+    const run = await analyzed({ ...FALCON, ...FASTAPI, 'requirements.txt': 'falcon==4.0.2\nfastapi==0.115.0\n' });
     expect(run.facts.endpoints.map((e) => `${e.method} ${e.path}`)).toEqual(['GET /health']);
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual([]);
-    expect(forRoutes(run.coverage.evidencePartial)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', reason: 'the routes registered with SvelteKit were not read' })));
+    expect(forRoutes(run.coverage.evidencePartial)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', reason: 'the routes registered with Falcon were not read' })));
   });
 
   it('says nothing of the kind where the routes are read, or where nothing answers requests', async () => {
@@ -72,6 +71,6 @@ describe('a project that answers requests with a framework whose routes are not 
 describe('the table of web frameworks', () => {
   it('names each once, and says in one sentence whose routes are read', () => {
     expect(new Set(WEB_FRAMEWORKS.map((f) => f.id)).size).toBe(WEB_FRAMEWORKS.length);
-    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix and React Router');
+    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart');
   });
 });
