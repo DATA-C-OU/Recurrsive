@@ -612,7 +612,7 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced',
+    basis: 'POST/PUT/PATCH route whose inline handler reads the request body, with no schema option, no validation middleware and no parse/validate call in the handler; validation in called functions is not traced. Python: the handler takes values from the body (JSON, a form, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit',
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

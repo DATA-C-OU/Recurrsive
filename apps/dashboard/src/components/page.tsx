@@ -15,6 +15,7 @@ import Header from './header';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
+import { EngineChangedNotice } from '@/components/coverage-notice';
 
 /**
  * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
@@ -76,7 +77,10 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>{children}</div>
+      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>
+        <EngineChangedNotice />
+        {children}
+      </div>
     </div>
   );
 }

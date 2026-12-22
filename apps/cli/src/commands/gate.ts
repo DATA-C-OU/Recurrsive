@@ -16,7 +16,7 @@ import type { Command } from 'commander';
 import { SeveritySchema, plural, type Severity } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage, withFailOn } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
-import { loadOpportunityManager, outputDirOf, readAnalysisSummary } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary } from '../local/analysis-output.js';
 import { gateFailureLines, gateHitLine } from '../local/gate-output.js';
 import { banner, dim, error, green, header, info, success, warning, yellow } from '../output/terminal.js';
 
@@ -57,6 +57,7 @@ export function registerGateCommand(program: Command): void {
         console.log(JSON.stringify(verdict, null, 2));
       } else {
         header('Gate');
+        if (madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
         info(dim(describeGateRules(inForce)));
         info(dim(`Judging the ${verdict.open} open of the ${plural(manager.list().length, 'opportunity', 'opportunities')} of the analysis of ${summary.analyzed_at}.`));
         for (const note of verdict.notes) warning(note);

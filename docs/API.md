@@ -89,6 +89,17 @@ removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
 limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
 recorded about it, its exports, schedules and their reports included.
 
+A project also says whether its latest analysis was made by another version
+of the engine than the server runs (`engineChanged`): each analysis records
+the code that made its findings (`engineVersion`, a hash of the engine, the
+rules and the builder of opportunities as built; also on each run of
+`/api/v1/analysis/history`), and the server compares it with its own. When it
+is `true`, what the project shows is what that version found: a finding a
+rule no longer makes is still listed until the project is analyzed again. The
+dashboard says so on every page of the project, `recurrsive projects` and the
+MCP resource beside the date, and the CLI's `health`, `gate` and
+`opportunities` for a saved analysis.
+
 A project's repository can move: it is renamed, transferred to another owner,
 or its directory is moved. `PUT /api/v1/projects/:id` with the new
 `repository` (admin) files the project under the new address and keeps

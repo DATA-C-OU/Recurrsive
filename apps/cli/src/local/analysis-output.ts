@@ -21,11 +21,23 @@ import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
-import type { AnalysisCoverage } from '@recurrsive/engine';
+import { engineVersion, type AnalysisCoverage } from '@recurrsive/engine';
 import type { ReportInput } from '@recurrsive/presentation';
 
 /** Severities from most to least severe. */
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+
+/** What a saved analysis made by another version of the engine than the installed one says before it is shown. */
+export const OTHER_ENGINE_NOTE = 'This analysis was made by a different version of Recurrsive: what follows is what that version found. Run `recurrsive analyze` to see what this one finds.';
+
+/**
+ * Whether a saved analysis was made by another version of the engine: its
+ * findings come from other code than the installed one, so a finding a rule
+ * no longer makes is still listed. One written before analyses recorded it was.
+ */
+export function madeByAnotherEngine(summary: Pick<AnalysisSummaryFile, 'engine_version'>): boolean {
+  return summary.engine_version !== engineVersion();
+}
 
 /** Contents of `analysis.json`. */
 export interface AnalysisSummaryFile {
@@ -45,6 +57,8 @@ export interface AnalysisSummaryFile {
   ai_providers: string[];
   graph: { entities: number; relationships: number };
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
+  /** The code that made the findings (the engine's `engineVersion`); absent in a summary written before it was recorded. */
+  engine_version?: string;
   /** What the analysis checked. Read through `storedCoverage`: a summary written before it was recorded has none. */
   coverage?: AnalysisCoverage;
   counts: { findings: number; opportunities: number };

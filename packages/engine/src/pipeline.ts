@@ -36,6 +36,7 @@ import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities'
 import { extractFacts } from './facts.js';
 import type { ExtractOptions } from './facts.js';
 import { factsToGraph } from './graph.js';
+import { engineVersion } from './code-version.js';
 
 export type PipelineStage = 'extract' | 'graph' | 'analyze' | 'opportunities';
 
@@ -96,6 +97,8 @@ export interface AnalysisRun {
    * compares with this one, rule by rule, only where this has not changed.
    */
   ruleBasis: Record<string, string>;
+  /** The code that made these findings ({@link engineVersion}): whoever keeps the run can tell later whether the same code would make them. */
+  engineVersion: string;
   /** What this analysis checked: every number computed from its findings is read with it. */
   coverage: AnalysisCoverage;
   /** The gate rules in force for the project: its own, read from its repository, or the defaults. */
@@ -290,6 +293,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     analyzers: { run, failed },
     rulesRun,
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
+    engineVersion: engineVersion(),
     coverage: coverageOf({
       analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
