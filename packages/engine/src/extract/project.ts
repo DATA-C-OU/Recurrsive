@@ -9,7 +9,7 @@ import ts from 'typescript';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
-import { inTextOrder, appendAll, largest } from '@recurrsive/core';
+import { inTextOrder, appendAll } from '@recurrsive/core';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
   'pnpm-lock.yaml': 'npm', 'package-lock.json': 'npm', 'yarn.lock': 'npm', 'bun.lockb': 'npm', 'bun.lock': 'npm',
@@ -562,17 +562,87 @@ export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
   return out;
 }
 
-/** Prefixes of tsconfig/jsconfig `paths` aliases (`@/*` → `@/`), so they are not mistaken for packages. */
-/** A tsconfig/jsconfig `paths` entry: in the config's directory, `pattern` (`@/*`) maps to repository paths (`src/*`). */
+/**
+ * A name a project gives to a place in it, for its imports: in the directory
+ * of what defines it, `pattern` (`@/*`, `#app/*`, `$lib/*`) names repository
+ * paths (`src/*`), the first that holds a file being the one meant. Three
+ * things define such names, and an import is read the same way whichever
+ * did: a tsconfig or jsconfig (`paths`), a package.json (`imports`, Node's
+ * own names, each starting with `#`), and a framework for every project
+ * built with it (SvelteKit's `$lib`, Nuxt's `~` and `~~`).
+ */
 export interface PathAlias {
-  /** The directory of the config that declares it ('' at the root). */
+  /** The directory of what defines it ('' at the root). */
   dir: string;
   pattern: string;
   targets: string[];
 }
 
-/** Every `paths` mapping of every tsconfig/jsconfig, its targets resolved against `baseUrl` (or the config's directory). */
+/** Every name the repository's configurations, manifests and frameworks define for places in it. */
 export function extractPathAliasMappings(files: InventoryEntry[]): PathAlias[] {
+  return [...configuredPaths(files), ...manifestNames(files)];
+}
+
+/**
+ * The names a framework defines in every project built with it, by the
+ * package that brings the framework: each as a pattern and where it leads
+ * from the project's directory. Nuxt's source directory is `app` in a
+ * project laid out for version 4 and the project's own directory before:
+ * both are given, and the one that holds the file is the one meant.
+ */
+const FRAMEWORK_NAMES: Readonly<Record<string, ReadonlyArray<{ pattern: string; targets: readonly string[] }>>> = {
+  '@sveltejs/kit': [
+    { pattern: '$lib', targets: ['src/lib'] },
+    { pattern: '$lib/*', targets: ['src/lib/*'] },
+  ],
+  nuxt: [
+    { pattern: '~/*', targets: ['app/*', '*'] },
+    { pattern: '@/*', targets: ['app/*', '*'] },
+    { pattern: '~~/*', targets: ['*'] },
+    { pattern: '@@/*', targets: ['*'] },
+    { pattern: '#shared/*', targets: ['shared/*'] },
+    { pattern: '#server/*', targets: ['server/*'] },
+  ],
+};
+
+/** A manifest's `imports` and the names of the frameworks it depends on, as names for places under its directory. */
+function manifestNames(files: InventoryEntry[]): PathAlias[] {
+  const out: PathAlias[] = [];
+  for (const f of files) {
+    if (f.content === undefined || !/(^|\/)package\.json$/.test(f.path)) continue;
+    let json: unknown;
+    try {
+      json = JSON.parse(f.content);
+    } catch {
+      continue; // not a manifest that can be read: it defines nothing
+    }
+    if (!json || typeof json !== 'object') continue;
+    const manifest = json as Record<string, unknown>;
+    const dir = dirOf(f.path);
+    const under = (target: string): string => posix.normalize(posix.join(dir || '.', target));
+    // Node's own names: each key starts with `#`, and leads to a file of the package (or to another package, which is none of these)
+    const imports = manifest['imports'];
+    if (imports && typeof imports === 'object' && !Array.isArray(imports)) {
+      for (const [pattern, value] of Object.entries(imports)) {
+        if (!pattern.startsWith('#')) continue;
+        const inside = exportTargets(value).filter((target) => target.startsWith('./')).map((target) => target.slice(2));
+        // A name that leads into what a build writes leads to the source it is built from
+        const targets = inside.flatMap((target) => (BUILD_DIRS.test(target) ? [target, target.replace(BUILD_DIRS, 'src/'), target.replace(BUILD_DIRS, '')] : [target])).map(under);
+        if (targets.length > 0) out.push({ dir, pattern, targets: [...new Set(targets)] });
+      }
+    }
+    const depends = (name: string): boolean => ['dependencies', 'devDependencies', 'peerDependencies']
+      .some((kind) => { const declared = manifest[kind]; return declared !== null && typeof declared === 'object' && Object.hasOwn(declared, name); });
+    for (const [framework, names] of Object.entries(FRAMEWORK_NAMES)) {
+      if (!depends(framework)) continue;
+      for (const { pattern, targets } of names) out.push({ dir, pattern, targets: targets.map(under) });
+    }
+  }
+  return out;
+}
+
+/** Every `paths` mapping of every tsconfig/jsconfig, its targets resolved against `baseUrl` (or the config's directory). */
+function configuredPaths(files: InventoryEntry[]): PathAlias[] {
   const out: PathAlias[] = [];
   for (const f of files) {
     if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
@@ -694,26 +764,38 @@ export function extractEnvironmentSetByContainers(files: InventoryEntry[]): EnvV
   return out;
 }
 
+/** How each defined name starts (`@/*` → `@/`), so that an import written with one is not taken for a package's. */
 export function extractPathAliases(files: InventoryEntry[]): string[] {
   return [...new Set(extractPathAliasMappings(files).map((a) => a.pattern.replace(/\*$/, '')))].sort();
 }
 
+/** What of an import's specifier a name's `*` stands for, when the name is that import's; undefined when it is not. */
+function namedBy(pattern: string, specifier: string): string | undefined {
+  const star = pattern.indexOf('*');
+  if (star < 0) return specifier === pattern ? '' : undefined;
+  const before = pattern.slice(0, star);
+  const after = pattern.slice(star + 1);
+  if (specifier.length < before.length + after.length || !specifier.startsWith(before) || !specifier.endsWith(after)) return undefined;
+  return specifier.slice(star, specifier.length - after.length);
+}
+
 /**
- * The repository path an aliased import points at, before extensions are
- * tried (`@/lib/x` → `lib/x`), by the nearest config that declares a
- * matching pattern; undefined when none matches.
+ * The repository paths an import written with a defined name points at,
+ * before extensions are tried (`@/lib/x` → `lib/x`): by what defines a
+ * matching name nearest the importing file, and there by the name that
+ * says the most of the specifier (`#app/utils/*` before `#app/*`); none
+ * when no name matches. A tsconfig in a package that defines other names
+ * does not hide the `#app/*` its manifest, or the root's, defines.
  */
 export function aliasTarget(aliases: readonly PathAlias[], file: string, specifier: string): string[] {
-  const applicable = aliases.filter((a) => a.dir === '' || file.startsWith(`${a.dir}/`));
-  const nearest = largest(applicable.map((a) => a.dir.length), -1);
-  for (const alias of applicable.filter((a) => a.dir.length === nearest)) {
-    const star = alias.pattern.indexOf('*');
-    let rest: string | undefined;
-    if (star < 0) rest = specifier === alias.pattern ? '' : undefined;
-    else if (specifier.startsWith(alias.pattern.slice(0, star)) && specifier.endsWith(alias.pattern.slice(star + 1))) {
-      rest = specifier.slice(star, specifier.length - (alias.pattern.length - star - 1));
-    }
-    if (rest !== undefined) return alias.targets.map((t) => posix.normalize(t.replace('*', rest!))).filter((t) => !t.startsWith('../'));
+  let best: { alias: PathAlias; rest: string } | undefined;
+  for (const alias of aliases) {
+    if (alias.dir !== '' && !file.startsWith(`${alias.dir}/`)) continue;
+    const rest = namedBy(alias.pattern, specifier);
+    if (rest === undefined) continue;
+    if (!best || alias.dir.length > best.alias.dir.length || (alias.dir.length === best.alias.dir.length && rest.length < best.rest.length)) best = { alias, rest };
   }
-  return [];
+  if (!best) return [];
+  const { alias, rest } = best;
+  return alias.targets.map((t) => posix.normalize(t.replaceAll('*', rest))).filter((t) => !t.startsWith('../'));
 }

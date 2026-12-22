@@ -48,7 +48,7 @@ import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
 import { extractNest } from './ts-nest.js';
-import { frameworkOfPackage, packageNameOf } from './frameworks.js';
+import { frameworkOfPackage, isPackageName, packageNameOf } from './frameworks.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -614,7 +614,8 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       file: path, specifier: spec, kind, typeOnly, dynamic, names, loc: loc(node),
       ...(reexport ? { reexport } : {}),
       ...(bindings && Object.keys(bindings).length > 0 ? { bindings } : {}),
-      ...(kind === 'package' ? { packageName: packageNameOf(spec) } : {}),
+      // A name no package can have is one the project, its framework or its bundler defines: it names no dependency
+      ...(kind === 'package' && isPackageName(packageNameOf(spec)) ? { packageName: packageNameOf(spec) } : {}),
       ...(resolved ? { resolved } : {}),
     });
   };

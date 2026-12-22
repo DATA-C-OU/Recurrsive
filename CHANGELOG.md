@@ -503,6 +503,19 @@ they remain in the git history.
 
 ### Fixed
 
+- An import written with a name the project defines is joined to the file
+  it names, whatever defined the name. Only a tsconfig's `paths` were read.
+  A package.json's `imports` (Node's own names, `#app/*`) and the names a
+  framework defines in every project built with it (SvelteKit's `$lib`,
+  Nuxt's `~`, `~~`, `#shared` and `#server`) are read the same way now, so
+  such imports are in the import graph and what they use is in use: on a
+  project that names its own code `#app/…`, none of 344 imports was joined
+  and 52 exports were reported as used by nothing, 38 of them wrongly. A
+  specifier no package can be called by (`~~/x`, `#app/x`, `virtual:pwa`)
+  is never reported as a package the manifest does not declare. The files
+  React Router, Remix and SolidStart start from by their place (`app/root`,
+  `app/routes`, the entries; `src/app`, `src/entry-server`) are in use
+  though nothing imports them.
 - Reading a repository ends, whatever the repository holds, and what was
   not read is said. An analysis reads code nobody here wrote, on a server
   where other analyses wait behind it. A review of the Python and Django

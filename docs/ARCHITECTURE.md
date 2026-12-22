@@ -85,8 +85,8 @@ without an error).
 ### Extraction (`engine/src/extract/`)
 
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
-  extracts symbols and complexity, imports (resolved, including tsconfig path
-  aliases), HTTP endpoints (Fastify, Express, Hono, Koa, Nest, Next route
+  extracts symbols and complexity, imports (resolved, including those
+  written with a name the project defines: below, `project.ts`), HTTP endpoints (Fastify, Express, Hono, Koa, Nest, Next route
   handlers; a router known by where it is made, whatever its name or its
   path) with whether they read and validate the request's body, outbound calls with whether they
   time out, LLM clients and calls (model, output cap, timeout, handling, schema
@@ -267,7 +267,19 @@ without an error).
   exposes: `main`, `exports` and `bin` mapped from the build output to the
   source it is built from), docs (README, security policy, ADRs, env
   examples), CI workflows (with script expansion and action pinning),
-  Dockerfiles, migrations and OpenAPI documents.
+  Dockerfiles, migrations and OpenAPI documents. And the names a project
+  gives to places in it, for its imports, from the three things that define
+  them (`extractPathAliasMappings`): a tsconfig or jsconfig (`paths`), a
+  package.json (`imports`, Node's own names, each starting with `#`, with a
+  target in a build directory followed to its source), and a framework for
+  every project built with it (SvelteKit's `$lib`; Nuxt's `~` and `@` for
+  its source directory, `~~` and `@@` for the project, `#shared` and
+  `#server`). An import is read the same way whichever defined its name
+  (`aliasTarget`: by what defines a matching name nearest the importing
+  file), and what a bundler is asked of a module after `?` is not part of
+  its name. A specifier no package can be called by (`#app/x`, `~~/x`,
+  `$app/stores`, `virtual:pwa`) carries no package name, so nothing takes
+  it for a dependency.
 - `history.ts`: one `git log` over the year before HEAD's own commit time (so
   the same commit gives the same history; the analyzed directory's own commits
   and paths when it is part of a larger repository; at most 3,000 commits, merges left
