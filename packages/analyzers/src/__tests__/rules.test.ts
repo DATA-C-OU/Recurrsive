@@ -1205,6 +1205,52 @@ describe('corrected on first contact with code the rules had never run on', () =
     expect(inTest[0]!.description).toContain('IGNORE_IP');
   });
 
+  it('reports a variable once, where it is first read, and not one the project\'s documents or deployment files name', async () => {
+    const RULE = 'docs.undocumented-env-vars';
+    const read = (name: string, f: string, line: number) => ({ name, hasDefault: false, loc: { file: f, line } });
+    const base = {
+      files: [file('src/a.ts'), file('src/b.ts')],
+      docs: [{ kind: 'env_example' as const, path: '.env.example', keys: ['DATABASE_URL'] }],
+    };
+    // read in five places: one entry, at the first
+    const many = await found({ ...base, envVars: [read('SMTP_URL', 'src/b.ts', 9), read('SMTP_URL', 'src/a.ts', 40), read('SMTP_URL', 'src/a.ts', 12), read('SMTP_URL', 'src/b.ts', 3), read('DATABASE_URL', 'src/a.ts', 2)] }, RULE);
+    expect(many).toHaveLength(1);
+    expect(many[0]!.description).toContain('1 variable read in code is in no document and not in .env.example: SMTP_URL.');
+    expect(many[0]!.locations).toEqual([expect.objectContaining({ file: 'src/a.ts', start_line: 12 })]);
+    // named in a document, or in a deployment's configuration: written down
+    const documented = { ...base, docs: [...base.docs, { kind: 'env_reference' as const, path: 'docs/configuration.md', keys: ['SMTP_URL'] }, { kind: 'env_reference' as const, path: 'deploy/compose.yaml', keys: ['QUEUE_URL'] }] };
+    expect(await found({ ...documented, envVars: [read('SMTP_URL', 'src/a.ts', 12), read('QUEUE_URL', 'src/b.ts', 3)] }, RULE)).toEqual([]);
+    // with no example at all, a document that names them is their account; unnamed, three are a configuration nobody wrote down
+    const noExample = { files: base.files, docs: [{ kind: 'env_reference' as const, path: 'README.md', keys: ['A_URL'] }] };
+    expect(await found({ ...noExample, envVars: [read('A_URL', 'src/a.ts', 1), read('B_URL', 'src/a.ts', 2), read('C_URL', 'src/a.ts', 3)] }, RULE)).toEqual([]);
+    const unnamed = await found({ ...noExample, envVars: [read('A_URL', 'src/a.ts', 1), read('B_URL', 'src/a.ts', 2), read('C_URL', 'src/a.ts', 3), read('D_URL', 'src/b.ts', 4)] }, RULE);
+    expect(unnamed[0]!.description).toContain('3 environment variables read are written down nowhere (no .env example, no document that names them): B_URL, C_URL, D_URL.');
+    expect(unnamed[0]!.locations).toHaveLength(3);
+  });
+
+  it('holds an env example to the package it is in, and to those under it', async () => {
+    const RULE = 'docs.undocumented-env-vars';
+    const read = (name: string, f: string) => ({ name, hasDefault: false, loc: at(f) });
+    const pkg = (dir: string, name: string) => ({
+      name, dir, manifest: dir ? `${dir}/package.json` : 'package.json', ecosystem: 'npm' as const, isWorkspaceRoot: dir === '', private: true,
+      dependencies: {}, devDependencies: {}, peerDependencies: {}, scripts: {},
+    });
+    const repo = {
+      files: [file('apps/web/src/page.ts', 'source', 'apps/web'), file('apps/api/src/server.ts', 'source', 'apps/api')],
+      packages: [pkg('', 'root'), pkg('apps/web', 'web'), pkg('apps/api', 'api')],
+      envVars: [read('WEB_URL', 'apps/web/src/page.ts'), read('WEB_KEY', 'apps/web/src/page.ts'), read('API_ONE', 'apps/api/src/server.ts'), read('API_TWO', 'apps/api/src/server.ts'), read('API_THREE', 'apps/api/src/server.ts')],
+    };
+    // the web app's example says nothing of the api's variables: they are said of the api, which has none
+    const own = await found({ ...repo, docs: [{ kind: 'env_example' as const, path: 'apps/web/.env.example', keys: ['WEB_URL'] }] }, RULE);
+    expect(own.map((f) => f.description.split('\n')[0])).toEqual([
+      '3 environment variables read in apps/api are written down nowhere (no .env example, no document that names them): API_ONE, API_THREE, API_TWO.',
+      '1 variable read in apps/web is in no document and not in apps/web/.env.example: WEB_KEY.',
+    ]);
+    // an example at the root speaks for every package
+    const root = await found({ ...repo, docs: [{ kind: 'env_example' as const, path: '.env.example', keys: ['WEB_URL', 'WEB_KEY', 'API_ONE', 'API_TWO'] }] }, RULE);
+    expect(root.map((f) => f.description.split('\n')[0])).toEqual(['1 variable read in apps/api is in no document and not in .env.example: API_THREE.']);
+  });
+
   it('knows a model call is observed when OpenTelemetry instruments it, or the call turns the SDK\'s telemetry on', async () => {
     const RULE = 'ai.no-llm-observability';
     const files = [file('src/ask.ts')];

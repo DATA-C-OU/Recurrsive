@@ -375,6 +375,31 @@ export function pointsToSecurityPolicy(readme: string): boolean {
   return false;
 }
 
+/** A file people read to configure the project: a document, or a deployment's configuration (not a CI workflow, which configures CI). */
+function saysHowToConfigure(f: InventoryEntry): boolean {
+  if (f.content === undefined) return false;
+  if (f.role === 'docs') return true;
+  return f.role === 'config' && (f.language === 'yaml' || f.language === 'toml' || f.language === 'json') && !f.path.startsWith('.github/');
+}
+
+/**
+ * Where the environment variables the code reads are written down outside an
+ * env example: each document or deployment configuration that names one,
+ * with the names it holds. A variable named in the project's documents is
+ * not one that nobody was told about. Only names the code reads are kept.
+ */
+export function extractEnvReferences(files: readonly InventoryEntry[], read: ReadonlySet<string>): DocFact[] {
+  if (read.size === 0) return [];
+  const out: DocFact[] = [];
+  for (const f of files) {
+    if (!saysHowToConfigure(f)) continue;
+    const named = new Set<string>();
+    for (const word of f.content!.matchAll(/[A-Za-z_][A-Za-z0-9_]{2,}/g)) if (read.has(word[0])) named.add(word[0]);
+    if (named.size > 0) out.push({ kind: 'env_reference', path: f.path, keys: [...named].sort() });
+  }
+  return out;
+}
+
 export function extractDocs(files: InventoryEntry[]): DocFact[] {
   const out: DocFact[] = [];
   for (const f of files) {
