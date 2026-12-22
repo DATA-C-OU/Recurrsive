@@ -21,7 +21,7 @@ import type {
   Severity,
   ValidationPlan,
 } from '@recurrsive/core';
-import { stableId, nowISO, plural } from '@recurrsive/core';
+import { addUnder, stableId, nowISO, plural } from '@recurrsive/core';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -138,7 +138,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
   const groups = new Map<string, Finding[]>();
   for (const f of findings) {
     const id = meta(f).rule_id;
-    groups.set(id, [...(groups.get(id) ?? []), f]);
+    addUnder(groups, id, f);
   }
 
   const out: Opportunity[] = [];

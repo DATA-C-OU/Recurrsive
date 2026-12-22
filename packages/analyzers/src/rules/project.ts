@@ -3,7 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
-import { inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
+import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
@@ -77,25 +77,52 @@ function appliedLongAgo(facts: RepositoryFacts, path: string): boolean {
 }
 
 /**
+ * How long a version range is read as one. Two ranges are held against each
+ * other alternative by alternative: one of two thousand (`^1 || ^2 || …`,
+ * 46 KB in a manifest) took 103 s against its like. The ranges manifests
+ * declare are a few dozen characters; a longer one is not compared, and
+ * nothing is said of it.
+ */
+const MAX_RANGE_LENGTH = 256;
+
+/** A version range as the comparison reads it, read once per text: undefined when it is not one, or longer than a range is. */
+const rangesRead = new Map<string, semver.Range | undefined>();
+function rangeOf(text: string): semver.Range | undefined {
+  if (text.length > MAX_RANGE_LENGTH) return undefined;
+  if (rangesRead.has(text)) return rangesRead.get(text);
+  let range: semver.Range | undefined;
+  try {
+    range = new semver.Range(text);
+  } catch {
+    range = undefined;
+  }
+  // As many as one large repository declares: past that the first ones are let go, to be read again if asked for
+  if (rangesRead.size >= 10_000) rangesRead.clear();
+  rangesRead.set(text, range);
+  return range;
+}
+
+/**
  * Whether the packages on an older range of `dep` are held there: each of
  * them has, in its lockfile, an installed package whose peer range for `dep`
  * leaves out the newest declared range. Then aligning means waiting for
  * those packages, and this says which.
  */
 function alignmentBlockers(dep: string, declared: string[], packagesOn: (range: string) => Array<PackageFact | undefined>): { newest: string; by: Array<{ by: string; range: string }> } | undefined {
-  const valid = declared.map((r) => ({ r, min: semver.validRange(r) ? semver.minVersion(r) : null })).filter((x): x is { r: string; min: semver.SemVer } => x.min !== null);
+  const valid = declared.map((r) => ({ r, range: rangeOf(r) })).map(({ r, range }) => ({ r, range, min: range ? semver.minVersion(range) : null }))
+    .filter((x): x is { r: string; range: semver.Range; min: semver.SemVer } => x.range !== undefined && x.min !== null);
   if (valid.length !== declared.length) return undefined;
-  const newest = valid.reduce((a, b) => (semver.gt(b.min, a.min) ? b : a)).r;
-  const older = declared.filter((r) => !semver.intersects(r, newest));
+  const newest = valid.reduce((a, b) => (semver.gt(b.min, a.min) ? b : a));
+  const older = valid.filter((x) => !x.range.intersects(newest.range)).map((x) => x.r);
   const by = new Map<string, { by: string; range: string }>();
   for (const range of older) {
     for (const pkg of packagesOn(range)) {
-      const blocking = (pkg?.peerConstraints?.[dep] ?? []).filter((c) => semver.validRange(c.range) && !semver.intersects(c.range, newest));
+      const blocking = (pkg?.peerConstraints?.[dep] ?? []).filter((c) => { const asked = rangeOf(c.range); return asked !== undefined && !asked.intersects(newest.range); });
       if (blocking.length === 0) return undefined; // this one could move: it is drift to fix
       for (const b of blocking) by.set(b.by, b);
     }
   }
-  return by.size > 0 ? { newest, by: [...by.values()] } : undefined;
+  return by.size > 0 ? { newest: newest.r, by: [...by.values()] } : undefined;
 }
 
 /** One step less severe: what a vulnerability is when nothing of the product reaches the package that has it. */
@@ -171,7 +198,7 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
   const installed = new Map<string, AdvisoryFact[]>();
   for (const advisory of facts.vulnerabilities?.advisories ?? []) {
     const key = `${advisory.ecosystem}:${advisory.package}@${advisory.version}`;
-    installed.set(key, [...(installed.get(key) ?? []), advisory]);
+    addUnder(installed, key, advisory);
   }
   return [...installed].flatMap(([key, advisories]): RuleHit[] => {
     const { ecosystem, package: name, version } = advisories[0]!;
@@ -225,13 +252,19 @@ export const dependencyRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
     check: (facts, ix) => {
       if (!facts.packages.some((p) => p.ecosystem === 'npm')) return [];
-      const aliases = facts.pathAliases;
+      // Whether a specifier begins with a name the project defines, asked of the names by the specifier's own beginnings, not of each name in turn
+      const beginnings = new Set(facts.pathAliases.filter((a) => a));
+      const longest = largest([...beginnings].map((a) => a.length), 0);
+      const writtenWithDefinedName = (specifier: string): boolean => {
+        for (let length = 1; length <= Math.min(specifier.length, longest); length++) if (beginnings.has(specifier.slice(0, length))) return true;
+        return false;
+      };
       const missing = new Map<string, { pkg: string; locs: typeof facts.imports }>();
       for (const imp of facts.imports) {
         if ((imp.kind !== 'package' && imp.kind !== 'workspace') || imp.typeOnly || !imp.packageName) continue;
         if (!ix.isProduct(imp.file) || ix.files.get(imp.file)?.language === 'python') continue;
         // An import carries a package's name only when its specifier can be one: `~~/x`, `#app/x`, `$lib/x` and `virtual:x` name no package
-        if (aliases.some((a) => a && imp.specifier.startsWith(a))) continue;
+        if (writtenWithDefinedName(imp.specifier)) continue;
         const chain = ix.manifestChain(imp.file);
         if (chain.length === 0 || declaredIn(chain, imp.packageName)) continue;
         if (chain[0]!.name === imp.packageName) continue; // self-reference
@@ -244,7 +277,7 @@ export const dependencyRules: Rule[] = [
       const byManifest = new Map<string, Array<{ pkg: string; locs: typeof facts.imports }>>();
       for (const [key, v] of missing) {
         const manifest = key.slice(0, key.lastIndexOf(':'));
-        byManifest.set(manifest, [...(byManifest.get(manifest) ?? []), v]);
+        addUnder(byManifest, manifest, v);
       }
       return [...byManifest.entries()].map(([manifest, list]) => ({
         key: manifest,
@@ -322,15 +355,17 @@ export const dependencyRules: Rule[] = [
         for (const [d, r] of Object.entries({ ...p.dependencies, ...p.devDependencies })) {
           if (/^(workspace:|catalog:|\*|link:|file:)/.test(r)) continue;
           const m = ranges.get(d) ?? new Map<string, string[]>();
-          m.set(r, [...(m.get(r) ?? []), p.manifest]);
+          addUnder(m, r, p.manifest);
           ranges.set(d, m);
         }
       }
       // Two ranges drift when no version satisfies both: ^3.23.0 and ^3.24.0 share 3.24.x and are one choice, ^9 and ^10 are two
       const apart = (a: string, b: string): boolean => {
-        const ra = semver.validRange(a);
-        const rb = semver.validRange(b);
-        return ra && rb ? !semver.intersects(ra, rb) : a !== b;
+        // A range too long to be read as one is not known to be apart from another
+        if (a.length > MAX_RANGE_LENGTH || b.length > MAX_RANGE_LENGTH) return false;
+        const ra = rangeOf(a);
+        const rb = rangeOf(b);
+        return ra && rb ? !ra.intersects(rb) : a !== b;
       };
       return [...ranges.entries()].flatMap(([dep, m]) => {
         const declared = [...m.keys()];
@@ -383,45 +418,88 @@ const UNPLACED = /^\/$/;
 /** Whether two normalized paths name one route: equal, or one is the other without the prefix it is mounted under. */
 const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
 
+/** The paths kept that end the same way: by the segment before, those that end here, and those too long to be kept segment by segment. */
+interface Ending<T> {
+  before: Map<string, Ending<T>>;
+  here: T[];
+  longer: Array<{ path: string; item: T }>;
+}
+
+/** How many segments of a path, from its last, the paths are kept by: a route has a dozen at most; one made of a hundred thousand slashes is kept by these and held against the paths that share them. */
+const SEGMENTS_KEPT = 32;
+
 /**
  * Things kept by their normalized paths, to be found by the paths that
  * name the same route ({@link matches}) without holding each path against
  * every other: four thousand routes and four thousand operations were
- * sixteen million comparisons, three times over. Two paths of which one
- * ends with the other end with the same last segment, so a path is looked
- * for among those that share its own; one with no slash at all (a route
- * registered without its leading one) can end anywhere, and is held
+ * sixteen million comparisons, three times over, and twenty thousand that
+ * all end in an id still were when paths were kept by their last segment
+ * alone. Two paths of which one ends with the other share their segments
+ * from the last on, so the paths are kept by those, the last first: the
+ * ones a path ends with are passed on the way down its own segments, and
+ * the ones that end with it are all that is kept below where its segments
+ * run out. A path that does not begin with a slash (a route registered
+ * without its leading one) can end anywhere in a segment, and is held
  * against all.
  */
 class ByPath<T> {
   private readonly all: Array<{ path: string; item: T }> = [];
-  private readonly bySegment = new Map<string, Array<{ path: string; item: T }>>();
-  private readonly withoutSlash: Array<{ path: string; item: T }> = [];
+  private readonly rooted: Ending<T> = { before: new Map(), here: [], longer: [] };
+  private readonly unrooted: Array<{ path: string; item: T }> = [];
+
+  /** A rooted path's segments, the last first. */
+  private static segments(path: string): string[] {
+    return path.slice(1).split('/').reverse();
+  }
 
   add(path: string, item: T): this {
     const kept = { path, item };
     this.all.push(kept);
-    const slash = path.lastIndexOf('/');
-    if (slash < 0) this.withoutSlash.push(kept);
-    else {
-      const segment = path.slice(slash + 1);
-      const sharing = this.bySegment.get(segment);
-      if (sharing) sharing.push(kept);
-      else this.bySegment.set(segment, [kept]);
+    if (!path.startsWith('/')) {
+      this.unrooted.push(kept);
+      return this;
     }
+    const segments = ByPath.segments(path);
+    let at = this.rooted;
+    for (const segment of segments.slice(0, SEGMENTS_KEPT)) {
+      let before = at.before.get(segment);
+      if (!before) at.before.set(segment, before = { before: new Map(), here: [], longer: [] });
+      at = before;
+    }
+    if (segments.length > SEGMENTS_KEPT) at.longer.push(kept);
+    else at.here.push(item);
     return this;
   }
 
   /** Everything kept under a path that names the same route as this one. */
   matching(path: string): T[] {
-    const slash = path.lastIndexOf('/');
     const found: T[] = [];
-    if (slash < 0) {
+    if (!path.startsWith('/')) {
       for (const kept of this.all) if (matches(path, kept.path)) found.push(kept.item);
       return found;
     }
-    for (const kept of this.bySegment.get(path.slice(slash + 1)) ?? []) if (matches(path, kept.path)) found.push(kept.item);
-    for (const kept of this.withoutSlash) if (matches(path, kept.path)) found.push(kept.item);
+    const segments = ByPath.segments(path);
+    let at: Ending<T> | undefined = this.rooted;
+    for (const segment of segments.slice(0, SEGMENTS_KEPT)) {
+      // What ends here is a path this one ends with
+      appendAll(found, at.here);
+      at = at.before.get(segment);
+      if (!at) break;
+    }
+    if (at && segments.length > SEGMENTS_KEPT) {
+      // Longer than the paths are kept by: what shares these segments is held against it whole
+      appendAll(found, at.here);
+      for (const kept of at.longer) if (matches(path, kept.path)) found.push(kept.item);
+    } else if (at) {
+      // Everything kept from here on ends with this path, itself included
+      const below = [at];
+      for (let ending = below.pop(); ending; ending = below.pop()) {
+        appendAll(found, ending.here);
+        for (const kept of ending.longer) found.push(kept.item);
+        for (const before of ending.before.values()) below.push(before);
+      }
+    }
+    for (const kept of this.unrooted) if (matches(path, kept.path)) found.push(kept.item);
     return found;
   }
 }
@@ -829,7 +907,7 @@ export const apiRules: Rule[] = [
         const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
         // Two regular expressions that read as one path are one route only when they are the same expression
         const where = `${e.router ?? ''}|${e.pattern ?? ''}`;
-        on.set(where, [...(on.get(where) ?? []), e]);
+        addUnder(on, where, e);
       }
       return [...seen].flatMap(([key, on]) => {
         const twice = [...on.values()].filter((l) => l.length > 1).flat();

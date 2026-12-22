@@ -19,6 +19,7 @@ import type { EndpointFact, ExportFact, FactLocation, HttpFramework, ImportFact,
 import { checksWhatItReads, handsBodyTo, takesFromBody, type HandedTo } from './ts-input.js';
 import { checksInput } from './ts-routes.js';
 import { unwrap } from './ts-syntax.js';
+import { withoutSlashes } from './patterns.js';
 
 // ── What a file offers ───────────────────────────────────────────────────
 
@@ -190,7 +191,7 @@ const ROUTE_CONFIG_FILE = /(^|\/)app\/routes\.[cm]?[jt]s$/;
 /** Functions that give the routes of a directory by their files' places: `flatRoutes()`, `autoRoutes()`. */
 const READS_PLACES = /^(flat|auto|hybrid)Routes$/;
 
-const joined = (prefix: string, part: string): string => [prefix, part.replace(/^\/+|\/+$/g, '')].filter((p) => p !== '').join('/');
+const joined = (prefix: string, part: string): string => [prefix, withoutSlashes(part)].filter((p) => p !== '').join('/');
 const textOf = (node: ts.Node | undefined): string | undefined => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined);
 
 /**

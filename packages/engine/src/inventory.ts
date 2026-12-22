@@ -13,9 +13,11 @@ import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
-import ts from 'typescript';
+import { parseConfigText } from './extract/ts-parse.js';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
 import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
+import { isMatchable } from './extract/patterns.js';
+import { Reading } from './reading.js';
 
 const exec = promisify(execFile);
 
@@ -267,7 +269,7 @@ export function fitsPattern(name: string, pattern: string): boolean {
 }
 
 /** The names each test runner's configuration of a repository says tests are collected by, with the directory it speaks for. */
-async function collectedBy(root: string, paths: readonly string[]): Promise<Array<{ dir: string; names: string[] }>> {
+async function collectedBy(root: string, paths: readonly string[], reading: Reading): Promise<Array<{ dir: string; names: string[] }>> {
   const collected: Array<{ dir: string; names: string[] }> = [];
   for (const file of paths.filter((p) => RUNNER_CONFIGURATION.test(p))) {
     let content: string;
@@ -276,7 +278,7 @@ async function collectedBy(root: string, paths: readonly string[]): Promise<Arra
     } catch {
       continue; // unreadable: the runner's own names stand
     }
-    const names = collectedNames(content);
+    const names = reading.file({ path: file, bytes: content.length }, () => collectedNames(content), []);
     if (names.length > 0) collected.push({ dir: posix.dirname(file) === '.' ? '' : posix.dirname(file), names });
   }
   return collected;
@@ -313,14 +315,17 @@ function productPackagesNamedForTests(paths: readonly string[], collected: Reado
 }
 
 /** The layout of a repository from its file list and its package manifests' scripts. */
-export async function layoutOf(root: string, paths: readonly string[]): Promise<RepositoryLayout> {
+export async function layoutOf(root: string, paths: readonly string[], reading: Reading = new Reading()): Promise<RepositoryLayout> {
   const packageRoots = packageRootsOf(paths);
   const listed = new Set(paths);
   const generated = new Set<string>();
   for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
     let parsed: unknown;
+    let bytes = 0;
     try {
-      parsed = JSON.parse(await readFile(join(root, manifest), 'utf8'));
+      const text = await readFile(join(root, manifest), 'utf8');
+      bytes = text.length;
+      parsed = JSON.parse(text);
     } catch {
       continue; // unreadable or not JSON: the manifest's own finding, not the layout's
     }
@@ -328,12 +333,12 @@ export async function layoutOf(root: string, paths: readonly string[]): Promise<
     if (!scripts || typeof scripts !== 'object') continue;
     const commands = Object.fromEntries(Object.entries(scripts).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const dir = posix.dirname(manifest) === '.' ? '' : posix.dirname(manifest);
-    for (const out of scriptOutputs(commands, dir)) {
+    for (const out of reading.file({ path: manifest, bytes }, () => scriptOutputs(commands, dir), [])) {
       if (listed.has(out.path)) generated.add(out.path);
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
     }
   }
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths), productPackages: productPackagesNamedForTests(paths, await collectedBy(root, paths)) };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), productPackages: productPackagesNamedForTests(paths, await collectedBy(root, paths, reading)) };
 }
 
 /** The entries of a JSON value at a dotted path that are strings (`files.includes` of a Biome configuration). */
@@ -351,21 +356,23 @@ function stringsAt(value: unknown, path: string): string[] {
  */
 export function linterExclusions(file: string, content: string): string[] {
   if (/(^|\/)\.eslintignore$/.test(file)) {
-    return content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+    return content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#') && isMatchable(l));
   }
   // Biome's configuration is JSON with comments and trailing commas: TypeScript's reader takes both
-  const parsed: unknown = ts.parseConfigFileTextToJson(file, content).config;
+  const parsed = parseConfigText(file, content);
   const negated = [...stringsAt(parsed, 'files.includes'), ...stringsAt(parsed, 'linter.includes')]
     .filter((g) => g.startsWith('!')).map((g) => g.replace(/^!+/, ''));
   const ignored = [...stringsAt(parsed, 'files.ignore'), ...stringsAt(parsed, 'linter.ignore')];
-  return [...negated, ...ignored].filter((g) => g !== '').map((g) => (g.startsWith('**') || g.startsWith('/') ? g : `/${g}`));
+  return [...negated, ...ignored].filter((g) => g !== '' && isMatchable(g)).map((g) => (g.startsWith('**') || g.startsWith('/') ? g : `/${g}`));
 }
 
 const LINTER_CONFIGURATION = /(^|\/)(biome\.jsonc?|\.eslintignore)$/;
 
 /** The files a repository's linter configurations tell the linter to skip. */
-async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<string>> {
+async function notLintedOf(root: string, paths: readonly string[], reading: Reading): Promise<Set<string>> {
   const skipped = new Set<string>();
+  // Each pattern is held against every path: the time a configuration is given is by how much there is to match
+  const pathBytes = paths.reduce((bytes, path) => bytes + path.length, 0);
   for (const file of paths.filter((p) => LINTER_CONFIGURATION.test(p))) {
     let content: string;
     try {
@@ -373,13 +380,14 @@ async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<
     } catch {
       continue; // unreadable: nothing is known to be skipped
     }
-    const patterns = linterExclusions(file, content);
-    if (patterns.length === 0) continue;
     const dir = posix.dirname(file) === '.' ? '' : `${posix.dirname(file)}/`;
-    const matcher = ignore().add(patterns);
-    for (const path of paths) {
-      if (path.startsWith(dir) && path !== file && matcher.ignores(path.slice(dir.length))) skipped.add(path);
-    }
+    const here = reading.file({ path: file, bytes: content.length + pathBytes }, () => {
+      const patterns = linterExclusions(file, content);
+      if (patterns.length === 0) return [];
+      const matcher = ignore().add(patterns);
+      return paths.filter((path) => path.startsWith(dir) && path !== file && matcher.ignores(path.slice(dir.length)));
+    }, []);
+    for (const path of here) skipped.add(path);
   }
   return skipped;
 }
@@ -504,13 +512,13 @@ async function measure(absPath: string): Promise<{ hash: string; lines: number; 
  * Directories that are never source (node_modules, dist, …) are excluded
  * even when not git-ignored.
  */
-export async function inventory(root: string): Promise<InventoryEntry[]> {
+export async function inventory(root: string, reading: Reading = new Reading()): Promise<InventoryEntry[]> {
   const listed = (await gitFiles(root)) ?? (await walk(root));
   const paths = listed
     .filter((p) => !p.split('/').some((seg) => ALWAYS_IGNORED_DIRS.has(seg)))
     .sort();
 
-  const layout = await layoutOf(root, paths);
+  const layout = await layoutOf(root, paths, reading);
   const entries: InventoryEntry[] = [];
   // A few files at a time: a large repository must not open every file at once (EMFILE) or hold them all mid-read
   await batchProcess(

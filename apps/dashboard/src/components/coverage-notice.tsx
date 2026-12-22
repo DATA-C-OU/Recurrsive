@@ -65,7 +65,11 @@ const RULES_NAMED = 4;
 /** Rules that could not run for want of evidence, each reason once with the rules it stopped: their silence is not a fix. */
 function SkippedNotice({ coverage }: { coverage: Coverage }) {
   const byReason = new Map<string, string[]>();
-  for (const skip of coverage.evidence_skipped) byReason.set(skip.reason, [...(byReason.get(skip.reason) ?? []), skip.rule_id]);
+  for (const skip of coverage.evidence_skipped) {
+    const rules = byReason.get(skip.reason);
+    if (rules) rules.push(skip.rule_id);
+    else byReason.set(skip.reason, [skip.rule_id]);
+  }
   return (
     <div role="status" className={AMBER}>
       <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>

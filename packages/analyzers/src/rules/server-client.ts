@@ -5,7 +5,7 @@
  */
 
 import type { CallFact, ImportFact, ProjectFacts } from '@recurrsive/core';
-import { plural } from '@recurrsive/core';
+import { addUnder, plural } from '@recurrsive/core';
 import type { FactIndex, Rule } from './framework.js';
 import { perFile } from './framework.js';
 
@@ -59,7 +59,7 @@ function renderedOnServer(imports: ReadonlyMap<string, ImportFact[]>, ix: FactIn
 export function boundaryCrossings(facts: ProjectFacts, ix: FactIndex): Crossing[] {
   if (![...ix.files.values()].some((f) => f.boundary === 'client')) return [];
   const imports = new Map<string, ImportFact[]>();
-  for (const imp of facts.imports) imports.set(imp.file, [...(imports.get(imp.file) ?? []), imp]);
+  for (const imp of facts.imports) addUnder(imports, imp.file, imp);
   const rendered = renderedOnServer(imports, ix);
   return facts.calls.flatMap((call) => {
     const at = rendered.get(call.loc.file);

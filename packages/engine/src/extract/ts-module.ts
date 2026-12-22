@@ -5,6 +5,7 @@
  * them itself. Syntax only, as the rest of the extractor.
  */
 
+import { addUnder } from '@recurrsive/core';
 import ts from 'typescript';
 import type { ExportFact, ExportKind } from '@recurrsive/core';
 import { bindingNames, hasModifier } from './ts-syntax.js';
@@ -207,8 +208,16 @@ interface ModuleNames {
   locals: Map<string, { kind: ExportKind; node: ts.Node }>;
   /** Each export: the name it has outside, the local name behind it when there is one, and where it is written. */
   exported: Array<{ name: string; local?: string; kind?: ExportKind; node: ts.Node }>;
+  /** The names exported so far, for asking whether one is without reading the list. */
+  exportedNames: Set<string>;
   /** Statements whose identifiers are not uses: `export { a }`, `export default a`. */
   exportStatements: ts.Node[];
+}
+
+/** Records one export of a module. */
+function exportAs(into: ModuleNames, entry: ModuleNames['exported'][number]): void {
+  into.exported.push(entry);
+  into.exportedNames.add(entry.name);
 }
 
 type NamedDeclaration = ts.FunctionDeclaration | ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.EnumDeclaration | ts.ModuleDeclaration;
@@ -223,7 +232,7 @@ function variableNames(st: ts.VariableStatement, into: ModuleNames): void {
     const kind = ts.isIdentifier(d.name) ? exportKindOf(d) : 'value';
     for (const name of bindingNames(d.name)) {
       into.locals.set(name, { kind, node: d });
-      if (isExport) into.exported.push({ name, local: name, kind, node: d });
+      if (isExport) exportAs(into, { name, local: name, kind, node: d });
     }
   }
 }
@@ -236,15 +245,15 @@ function declarationName(st: NamedDeclaration, into: ModuleNames): void {
   if (name && !into.locals.has(name)) into.locals.set(name, { kind, node: st });
   if (!hasModifier(st, ts.SyntaxKind.ExportKeyword)) return;
   const outside = hasModifier(st, ts.SyntaxKind.DefaultKeyword) ? 'default' : name;
-  if (!outside || into.exported.some((e) => e.name === outside)) return;
-  into.exported.push({ name: outside, ...(name ? { local: name } : {}), kind, node: st });
+  if (!outside || into.exportedNames.has(outside)) return;
+  exportAs(into, { name: outside, ...(name ? { local: name } : {}), kind, node: st });
 }
 
 /** `export default <expression>;` and `export = <expression>`. */
 function assignedExport(st: ts.ExportAssignment, into: ModuleNames): void {
   into.exportStatements.push(st);
   const local = ts.isIdentifier(st.expression) ? st.expression.text : undefined;
-  into.exported.push({ name: 'default', ...(local ? { local } : { kind: 'value' as const }), node: st });
+  exportAs(into, { name: 'default', ...(local ? { local } : { kind: 'value' as const }), node: st });
 }
 
 /** `export { a, b as c }` of the module's own names (`export … from` is an import, read elsewhere). */
@@ -252,12 +261,12 @@ function listedExports(st: ts.ExportDeclaration, into: ModuleNames): void {
   if (st.moduleSpecifier || !st.exportClause || !ts.isNamedExports(st.exportClause)) return;
   into.exportStatements.push(st);
   for (const el of st.exportClause.elements) {
-    into.exported.push({ name: el.name.text, local: (el.propertyName ?? el.name).text, ...(st.isTypeOnly || el.isTypeOnly ? { kind: 'type' as const } : {}), node: el });
+    exportAs(into, { name: el.name.text, local: (el.propertyName ?? el.name).text, ...(st.isTypeOnly || el.isTypeOnly ? { kind: 'type' as const } : {}), node: el });
   }
 }
 
 function moduleNames(sf: ts.SourceFile): ModuleNames {
-  const names: ModuleNames = { locals: new Map(), exported: [], exportStatements: [] };
+  const names: ModuleNames = { locals: new Map(), exported: [], exportedNames: new Set(), exportStatements: [] };
   for (const st of sf.statements) {
     if (ts.isVariableStatement(st)) variableNames(st, names);
     else if (isNamedDeclaration(st)) declarationName(st, names);
@@ -272,7 +281,7 @@ function positionsOf(sf: ts.SourceFile, names: ReadonlySet<string>): Map<string,
   const written = new Map<string, number[]>();
   if (names.size === 0) return written;
   const walk = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && names.has(node.text)) written.set(node.text, [...(written.get(node.text) ?? []), node.getStart(sf)]);
+    if (ts.isIdentifier(node) && names.has(node.text)) addUnder(written, node.text, node.getStart(sf));
     ts.forEachChild(node, walk);
   };
   walk(sf);
@@ -292,13 +301,26 @@ export function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
   if (exported.length === 0) return [];
   const written = positionsOf(sf, new Set(exported.flatMap((e) => (e.local ? [e.local] : []))));
   const inside = (pos: number, node: ts.Node): boolean => pos >= node.getStart(sf) && pos < node.getEnd();
+  // An overloaded function is declared several times under one name: all of them are its declaration
+  const declared = new Map<string, ts.Statement[]>();
+  for (const st of sf.statements) if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) addUnder(declared, st.name.text, st);
+  // The statements that export stand one after another in the file: the one a place is in, if any, is the last that starts at or before it
+  const exporting = exportStatements.map((st) => ({ from: st.getStart(sf), to: st.getEnd() }));
+  const inExportStatement = (pos: number): boolean => {
+    let low = 0;
+    let high = exporting.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (exporting[mid]!.from <= pos) low = mid + 1;
+      else high = mid;
+    }
+    return low > 0 && pos < exporting[low - 1]!.to;
+  };
 
   return exported.map((e) => {
     const local = e.local ? locals.get(e.local) : undefined;
-    // An overloaded function is declared several times under one name: all of them are its declaration
-    const declarations = e.local ? sf.statements.filter((st) => (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === e.local) : [];
-    const own = [...(local ? [local.node] : []), ...declarations, ...exportStatements];
-    const usedLocally = !!e.local && (written.get(e.local) ?? []).some((pos) => !own.some((node) => inside(pos, node)));
+    const own = [...(local ? [local.node] : []), ...(e.local ? declared.get(e.local) ?? [] : [])];
+    const usedLocally = !!e.local && (written.get(e.local) ?? []).some((pos) => !inExportStatement(pos) && !own.some((node) => inside(pos, node)));
     const at = sf.getLineAndCharacterOfPosition((local?.node ?? e.node).getStart(sf));
     return {
       file: path,

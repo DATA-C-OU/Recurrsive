@@ -16,10 +16,14 @@
 import { plural } from '@recurrsive/core';
 import ignore from 'ignore';
 import ts from 'typescript';
+import { parseSource } from './extract/ts-parse.js';
+import { isMatchable, MAX_DOUBLE_STARS } from './extract/patterns.js';
 import type { Finding, InvalidSuppressionFact, SuppressionFact } from '@recurrsive/core';
 
 export const IGNORE_FILE = '.recurrsiveignore';
 
+/** The word every suppression written in a comment holds: a file without it holds none. */
+export const SUPPRESSION_MARKER = 'recurrsive-ignore';
 /** The marker, right after a comment opener (so a mention in a string or a document is not one). */
 const MARKER = /(?:^|\s)(\/\/+|#+|\/\*+|\*|<!--|--)[ \t]*recurrsive-ignore\b/;
 const RULES = /^([a-z0-9_.*-]+(?:\s*,\s*[a-z0-9_.*-]+)*)$/i;
@@ -40,7 +44,7 @@ const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
  */
 function literalSpans(file: string, content: string): Array<[number, number]> {
   const kind = /x$/i.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, false, kind);
+  const source = parseSource(file, content, false, kind);
   const spans: Array<[number, number]> = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -73,7 +77,9 @@ export function extractInlineSuppressions(file: string, content: string): { supp
       if (spans.some(([start, end]) => offset >= start && offset < end)) return;
     }
     const loc = { file, line: i + 1, column: at.index + 1 };
-    const body = text.slice(at.index + at[0].length).replace(/\s*(\*\/|-->)\s*$/, '');
+    // What closes the comment is not part of what it says (read from the end: as a pattern it tried every run of spaces in the line)
+    const said = text.slice(at.index + at[0].length).trimEnd();
+    const body = said.endsWith('*/') ? said.slice(0, -2).trimEnd() : said.endsWith('-->') ? said.slice(0, -3).trimEnd() : said;
     const sep = body.indexOf(' -- ');
     const reason = sep >= 0 ? body.slice(sep + 4).trim() : '';
     const rules = parseRules(sep >= 0 ? body.slice(0, sep) : body);
@@ -108,6 +114,7 @@ export function parseIgnoreFile(content: string): { suppressions: SuppressionFac
     const rules = ruleText ? parseRules(ruleText) : null;
     if (!rules || !pattern || rest.length > 0) return void invalid.push({ loc, text: line.slice(0, 200), problem: 'Write <rule-id> <path pattern> -- <reason>.' });
     if (!reason) return void invalid.push({ loc, text: line.slice(0, 200), problem: 'Give the reason after " -- ": a suppression without one is not applied.' });
+    if (!isMatchable(pattern)) return void invalid.push({ loc, text: line.slice(0, 200), problem: `Write the path pattern with at most ${MAX_DOUBLE_STARS} \`**\`: one with more is not applied.` });
     suppressions.push({ rules, reason, loc, scope: { kind: 'path', pattern } });
   });
   return { suppressions, invalid };

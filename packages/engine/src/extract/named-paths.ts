@@ -5,10 +5,12 @@
  * is not one "nothing uses", whatever the import graph says.
  */
 
+import { addUnder } from '@recurrsive/core';
 import { posix } from 'node:path';
 import type { ImportFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { manifestSource } from './project.js';
+import { Reading } from '../reading.js';
 
 /** Files that say what to run or load, by name: manifests, tool and build configuration, CI. */
 const SAYS_WHAT_RUNS = new RegExp([
@@ -21,7 +23,7 @@ const SAYS_WHAT_RUNS = new RegExp([
 ].join('|'));
 
 /** A path to a JavaScript or TypeScript file, as it stands in a command or a configuration value. */
-const PATH_TOKEN = /(?<![\w@.\-/])((?:\.{1,2}\/)*(?:[\w@.-]+\/)*[\w@.-]+\.[cm]?[jt]sx?)(?![\w])/g;
+const PATH_TOKEN = /(?<![\w@.\-/])((?:[\w@.-]+\/)*[\w@.-]+\.[cm]?[jt]sx?)(?![\w])/g;
 /**
  * A path written without its extension, as configuration names what to load:
  * a function's handler (`src/handlers/order.create`, `app.lambdaHandler`:
@@ -46,7 +48,7 @@ function filesByStem(paths: ReadonlySet<string>): Map<string, string[]> {
   const byStem = new Map<string, string[]>();
   for (const path of paths) {
     const m = /([^/]+?)\.[cm]?[jt]sx?$/.exec(path);
-    if (m && !/\.d\.[cm]?ts$/.test(path)) byStem.set(m[1]!, [...(byStem.get(m[1]!) ?? []), path]);
+    if (m && !/\.d\.[cm]?ts$/.test(path)) addUnder(byStem, m[1]!, path);
   }
   return byStem;
 }
@@ -100,7 +102,7 @@ function pathsNamedIn(e: InventoryEntry, imported: ReadonlySet<string> | undefin
  * For each script file something names by its path: the first file (by
  * path) that names it.
  */
-export function namedByPath(entries: readonly InventoryEntry[], imports: readonly ImportFact[], packageDirs: readonly string[]): Map<string, string> {
+export function namedByPath(entries: readonly InventoryEntry[], imports: readonly ImportFact[], packageDirs: readonly string[], reading: Reading = new Reading()): Map<string, string> {
   const paths = new Set(entries.map((e) => e.path));
   /** Longest first, so the first directory that holds a path is its package. */
   const dirs = [...new Set([...packageDirs, ''])].sort((a, b) => b.length - a.length);
@@ -110,10 +112,12 @@ export function namedByPath(entries: readonly InventoryEntry[], imports: readonl
   for (const imp of imports) imported.set(imp.file, (imported.get(imp.file) ?? new Set()).add(imp.specifier));
 
   const named = new Map<string, string>();
-  for (const e of entries) {
+  // What each file names is read from its text, file by file: a file that cannot be read names nothing
+  const written = reading.each(entries, (some) => some.map((e) => ({ e, names: [...pathsNamedIn(e, imported.get(e.path))] })));
+  for (const { e, names } of written) {
     const dir = posix.dirname(e.path) === '.' ? '' : posix.dirname(e.path);
     const bases = [...new Set([dir, packageOf(e.path), ''])];
-    for (const readings of pathsNamedIn(e, imported.get(e.path))) {
+    for (const readings of names) {
       const target = readings.map((written) => fileNamed(written, bases)).find((file) => file !== undefined);
       // Only what can be imported matters to a reader of this: script files
       if (!target || target === e.path || !/\.[cm]?[jt]sx?$/.test(target)) continue;

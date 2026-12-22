@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
+import { addUnder, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -215,8 +215,10 @@ function shortestCycle(graph: ReadonlyMap<string, ReadonlySet<string>>, componen
       }
     }
     if (last === undefined) continue;
+    // Walked back from the end and turned round once: putting each module in front moves every one already there
     const path = [last];
-    while (path[0] !== start) path.unshift(cameFrom.get(path[0]!)!);
+    for (let at = last; at !== start;) path.push(at = cameFrom.get(at)!);
+    path.reverse();
     if (best.length === 0 || path.length < best.length) best = path;
     if (best.length === 2) break; // two modules importing each other: none is shorter
   }
@@ -559,7 +561,7 @@ export const architectureRules: Rule[] = [
         (e.kind === 'function' || e.kind === 'class') && !e.usedLocally && ix.isProduct(e.file)
         && use.moduleInUse(e.file) && !use.usedFromOutside(e.file) && !use.usersOf(e).product);
       const byFile = new Map<string, typeof unused>();
-      for (const e of unused) byFile.set(e.file, [...(byFile.get(e.file) ?? []), e]);
+      for (const e of unused) addUnder(byFile, e.file, e);
       for (const [file, list] of byFile) {
         const tests = new Set(list.flatMap((e) => [...use.usersOf(e).tests]));
         const names = listed(list.map(named));

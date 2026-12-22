@@ -26,7 +26,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
+import { addUnder, HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { ExportUse } from './export-use.js';
@@ -361,7 +361,7 @@ export class FactIndex {
     if (this.tested) return this.tested;
     const edges = new Map<string, string[]>();
     for (const imp of this.facts.imports) {
-      if (imp.resolved && !imp.typeOnly) edges.set(imp.file, [...(edges.get(imp.file) ?? []), imp.resolved]);
+      if (imp.resolved && !imp.typeOnly) addUnder(edges, imp.file, imp.resolved);
     }
     const reached = new Set<string>();
     const pending = this.facts.files.filter((f) => f.role === 'test').map((f) => f.path);
@@ -441,7 +441,7 @@ export function perFile<T extends { loc: FactLocation }>(
   extra?: (file: string, items: T[]) => Partial<RuleHit>,
 ): RuleHit[] {
   const byFile = new Map<string, T[]>();
-  for (const it of items) byFile.set(it.loc.file, [...(byFile.get(it.loc.file) ?? []), it]);
+  for (const it of items) addUnder(byFile, it.loc.file, it);
   return [...byFile.entries()].map(([file, list]) => ({
     key: file,
     message: message(file, list),

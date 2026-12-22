@@ -13,7 +13,7 @@
  * a source is anything that answers `lookup`, which is what tests replace.
  */
 
-import { appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
+import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, LockedPackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
@@ -207,7 +207,7 @@ const REMEDY_ROUNDS = 3;
 async function remediesOf(advisories: readonly AdvisoryFact[], source: AdvisorySource): Promise<NonNullable<VulnerabilityLookup['remedies']>> {
   const remedies: NonNullable<VulnerabilityLookup['remedies']> = {};
   let open = new Map<string, AdvisoryFact[]>();
-  for (const advisory of advisories) open.set(keyOf(advisory), [...(open.get(keyOf(advisory)) ?? []), advisory]);
+  for (const advisory of advisories) addUnder(open, keyOf(advisory), advisory);
   for (let round = 0; open.size > 0; round++) {
     const candidates = [...open].flatMap(([key, known]) => {
       const installed = known[0]!;

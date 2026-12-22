@@ -59,7 +59,8 @@ function npmLock(content: string): LockedPackage[] {
   const lock: unknown = JSON.parse(content);
   const packages = lock && typeof lock === 'object' && 'packages' in lock ? lock.packages : undefined;
   if (!packages || typeof packages !== 'object') return out;
-  const lines = linesOf(content, /^\s*"([^"]*node_modules\/[^"]+)":\s*\{/);
+  // Every key that opens an object, the packages' among them: asked for by a package's own key below
+  const lines = linesOf(content, /^\s*"([^"]+)":\s*\{/);
   for (const [key, entry] of Object.entries(packages)) {
     const at = key.lastIndexOf('node_modules/');
     if (at < 0 || !entry || typeof entry !== 'object') continue;
@@ -177,7 +178,7 @@ function pinnedRequirements(content: string): LockedPackage[] {
   const out: LockedPackage[] = [];
   content.split('\n').forEach((raw, i) => {
     // the version runs to a space, a marker, a comment or the end: `1.*` is a pattern, not a version
-    const pin = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)(?=\s|;|#|\\|$)/.exec(raw);
+    const pin = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\]\s*)?==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)(?=\s|;|#|\\|$)/.exec(raw);
     if (pin) out.push({ name: pythonPackageName(pin[1]!), version: pin[2]!, peers: {}, line: i + 1 });
   });
   return out;

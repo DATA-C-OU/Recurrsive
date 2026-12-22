@@ -132,7 +132,7 @@ export function readsRequestBody(node: ts.Node, framework: HttpFramework): boole
 /** Whether code calls a schema's own check (`schema.parse(x)`, `validateBody(x)`, h3's `readValidatedBody(event, check)`), a format's reader not counting. */
 export function checksInput(code: string): boolean {
   const withoutFormats = code.replace(/\b(JSON|qs|querystring|url|URL|cookie|yaml|YAML)\.parse\s*\(/g, '(');
-  return /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(|\breadValidatedBody\s*\(/.test(withoutFormats);
+  return /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|(?<![A-Za-z0-9])assert[A-Z]\w*\s*\(|\breadValidatedBody\s*\(/.test(withoutFormats);
 }
 
 /**

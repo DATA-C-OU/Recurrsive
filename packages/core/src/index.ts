@@ -168,6 +168,7 @@ export {
   turn,
   inListingOrder,
   inTextOrder,
+  addUnder,
   appendAll,
   largest,
 } from './utils/index.js';

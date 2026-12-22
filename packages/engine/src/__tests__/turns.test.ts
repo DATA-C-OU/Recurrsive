@@ -42,15 +42,15 @@ async function turnsWhileReading(files: Record<string, string>): Promise<{ read:
 }
 
 describe('reading code gives the runtime a turn', () => {
-  it('every twenty files of the project\'s own code, in either parser\'s language', async () => {
+  it('between each twenty files of the project\'s own code and the next, in either parser\'s language', async () => {
     const python = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`pkg/module_${i}.py`, `def step_${i}(value):\n    return value + ${i}\n`]));
-    expect(await turnsWhileReading(python)).toEqual({ read: 100, turns: 5 });
+    expect(await turnsWhileReading(python)).toEqual({ read: 100, turns: 4 });
     const typescript = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/module-${i}.ts`, `export const step${i} = (value: number): number => value + ${i};\n`]));
-    expect(await turnsWhileReading(typescript)).toEqual({ read: 60, turns: 3 });
+    expect(await turnsWhileReading(typescript)).toEqual({ read: 60, turns: 2 });
   });
 
   it('and of the code it builds with and does not maintain', async () => {
     const vendored = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`vendor/lib/module_${i}.py`, `import os\n\ndef step_${i}(value):\n    return value + ${i}\n`]));
-    expect(await turnsWhileReading(vendored)).toEqual({ read: 40, turns: 2 });
+    expect(await turnsWhileReading(vendored)).toEqual({ read: 40, turns: 1 });
   });
 });
