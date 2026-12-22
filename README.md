@@ -136,8 +136,14 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 52 rules 
 The full catalog, with each rule's precision, basis, rationale and fix, is served
 at `GET /api/v1/rules`. Rules can be disabled per deployment.
 
-**Languages:** TypeScript, JavaScript and Python. Other languages are inventoried
-but not parsed.
+**Languages:** TypeScript, JavaScript and Python are read. Source in another
+programming language (Go, Java, C#, Rust, Vue and Svelte components and the
+rest of a list of about thirty) is recognized and not read: an analysis says
+how many source files the rules that read code did not read, those rules say
+nothing is absent where an unread file could hold it, and a project none of
+whose source was read cannot pass the gate. What does not depend on the
+language is read everywhere: credentials written in a file, manifests and
+lockfiles, CI, containers, migrations, documents and the git history.
 
 ## Use it
 

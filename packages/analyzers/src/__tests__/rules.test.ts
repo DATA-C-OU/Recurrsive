@@ -27,7 +27,7 @@ function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
 }
 
 const file = (path: string, role: 'source' | 'test' | 'fixture' = 'source', packageDir = '') =>
-  ({ path, role, language: 'typescript' as const, bytes: 1, lines: 1, hash: 'x', packageDir });
+  ({ path, role, language: 'typescript' as const, bytes: 1, lines: 1, hash: 'x', parsed: true as const, packageDir });
 
 function ctx(f: ProjectFacts): AnalysisContext {
   return {

@@ -196,7 +196,7 @@ describe('analysis coverage', () => {
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], product_lines: null, summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

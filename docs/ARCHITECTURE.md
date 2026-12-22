@@ -58,6 +58,16 @@ role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
 is `generated`, whatever its name.
 
+A file's language comes from one table (`core/src/languages.ts`): the three
+whose code is parsed (TypeScript, JavaScript, Python) and about thirty that
+are recognized by an extension only one of them uses (Go, Java, C#, Rust,
+Vue and Svelte components and others). A file in a recognized language is
+the project's source like any other: it has a role, a size and a history,
+and what is written in it as text is read. Its code is not, and each file's
+facts say whether it was (`parsed`: its language is parsed, it is the
+project's own, it is within the size a file is parsed at and it parsed
+without an error).
+
 ### Extraction (`engine/src/extract/`)
 
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
@@ -259,7 +269,21 @@ SQLite is the only graph store. The server keeps it at
 
 A rule (`rules/framework.ts`) declares an ID, severity, **precision and its
 basis**, rationale, fix, effort model and, optionally, the runtime data that
-would quantify its impact. `check(facts, index)` returns hits, usually one per
+would quantify its impact. It also says what it reads. A rule that reads the
+repository (`reads: 'repository'`: credentials, manifests, lockfiles, CI,
+containers, migrations, documents, file size, fix commits) runs whatever
+language the project is written in, and is given no fact extracted from code:
+the type of its `check` leaves them out, so the compiler refuses one that
+asks. Every other rule needs code that was read (the evidence need `code`):
+in a project none of whose code is in a parsed language it does not run, and
+coverage says so with the reason. A rule that concludes from absence across
+files ("nothing imports it") also needs every file that could hold the thing
+to have been read (`code.importers`, or per package or document through
+`notAssessed`): where a Vue component was not read, an export it may use is
+not called unused. Coverage carries how much of the source was read (`code`),
+an analysis is complete only when all of it was, the health index divides
+over the lines that were, and the gate cannot pass a project with source of
+which none was read. `check(facts, index)` returns hits, usually one per
 file. `RuleAnalyzer` turns hits into schema-valid findings with deterministic
 IDs and:
 

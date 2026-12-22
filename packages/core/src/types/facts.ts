@@ -10,6 +10,8 @@
  * @packageDocumentation
  */
 
+import type { ProgrammingLanguageId } from '../languages.js';
+
 /** Where a fact was observed. Lines and columns are 1-based. */
 export interface FactLocation {
   /** Repository-relative POSIX path. */
@@ -36,11 +38,13 @@ export type FileRole =
   | 'migration'
   | 'asset';
 
+/**
+ * What a file is written in: a programming language (those Recurrsive reads
+ * and those it only recognizes, `PROGRAMMING_LANGUAGES`), or another kind of
+ * text.
+ */
 export type Language =
-  | 'typescript'
-  | 'javascript'
-  | 'python'
-  | 'go'
+  | ProgrammingLanguageId
   | 'sql'
   | 'markdown'
   | 'json'
@@ -58,6 +62,13 @@ export interface FileFact {
   lines: number;
   /** SHA-256 of the content (hex), for incremental analysis. */
   hash: string;
+  /**
+   * Its code was read: it is the project's own, in a language Recurrsive
+   * parses and within the size a file is parsed at, so the facts the rules
+   * that read code check were extracted from it. Absent on every other file:
+   * what such a rule does not report there, it did not look for.
+   */
+  parsed?: true;
   /** Workspace package (manifest directory) the file belongs to, if any. */
   packageDir?: string;
   /**
