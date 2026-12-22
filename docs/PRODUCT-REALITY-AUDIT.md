@@ -100,7 +100,7 @@ The connector package is substantial: provider-specific adapters, a shipped-mani
 
 ### Portfolio decision
 
-**WeRhythm maps to Recurrsive Rhythms as the current product implementation.** Its process-level meaning and product surfaces should remain in WeRhythm's domain. The suite decision does not authorize a repository rename, brand replacement or schema migration.
+**WeRhythm maps to Neursive Rhythms as the current product implementation.** Its process-level meaning and product surfaces should remain in WeRhythm's domain. The suite decision does not authorize a repository rename, brand replacement or schema migration.
 
 Its current `packages/connectors` is not a drop-in standalone Connectors product. It depends on WeRhythm's:
 - capability vocabulary and canonical fact model;
