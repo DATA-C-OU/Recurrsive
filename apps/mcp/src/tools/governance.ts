@@ -167,7 +167,8 @@ export function registerGovernanceTools(server: McpServer): void {
     'Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
     'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
     'the thresholds are the project\'s own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). ' +
-    'Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason.',
+    'Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; ' +
+    'a decision `recurrsive opportunities` recorded in the project\'s directory counts here as it does for `recurrsive gate`.',
     {},
     async () => {
       if (!state.isInitialized()) return noAnalysisResult();

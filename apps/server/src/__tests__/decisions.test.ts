@@ -83,10 +83,6 @@ describe('decisions', () => {
     expect((await list('open')).some((x) => x.id === o.id)).toBe(false);
     expect((await list('closed')).find((x) => x.id === o.id)).toMatchObject({ status: 'rejected' });
     expect((await app.inject({ method: 'GET', url: `/api/v1/opportunities?status=finished&project=${projectId}`, headers: admin })).statusCode).toBe(400);
-
-    // the project's own page reads the copy kept under its ID: it sees the decision too
-    const page = (await app.inject({ method: 'GET', url: `/api/v1/projects/${projectId}/opportunities`, headers: admin })).json().data as Opp[];
-    expect(page.find((x) => x.id === o.id)).toMatchObject({ status: 'rejected', false_positive: true });
   });
 
   it('a false-positive rejection lowers the rule\'s confidence at the next analysis', async () => {

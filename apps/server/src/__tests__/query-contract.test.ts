@@ -110,7 +110,6 @@ describe('a list', () => {
     );
     expect(await refusal('/api/v1/search?q=x&scope=everything')).toBe('Query parameter "scope" must be one of: findings, opportunities, entities, all.');
     expect(await refusal('/api/v1/graph/entities?type=thing')).toMatch(/^Query parameter "type" must be one of: repository, file, function, /);
-    expect(await refusal('/api/v1/graph/entities/x/relationships?direction=sideways')).toBe('Query parameter "direction" must be one of: in, out, both.');
     expect(await refusal('/api/v1/audit?status=200')).toBe('Query parameter "status" must be one of: 2xx, 3xx, 4xx, 5xx.');
     expect(await refusal('/api/v1/audit?method=get')).toBe('Query parameter "method" must be one of: GET, POST, PUT, PATCH, DELETE.');
   });

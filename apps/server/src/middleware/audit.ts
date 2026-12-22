@@ -88,20 +88,6 @@ export interface AuditEventFilter {
   offset?: number;
 }
 
-/** Aggregated audit statistics. */
-export interface AuditStats {
-  /** Total number of audit events in the buffer. */
-  total: number;
-  /** Event count grouped by action. */
-  byAction: Record<string, number>;
-  /** Event count grouped by user ID. */
-  byUser: Record<string, number>;
-  /** Event count grouped by status code group. */
-  byStatusGroup: Record<string, number>;
-  /** Last 10 error events (4xx/5xx). */
-  recentErrors: AuditEvent[];
-}
-
 // ---------------------------------------------------------------------------
 // In-memory circular buffer
 // ---------------------------------------------------------------------------
@@ -419,46 +405,6 @@ export async function getAuditEvents(filters?: AuditEventFilter): Promise<{
   events = events.slice(offset, offset + limit);
 
   return { events, total };
-}
-
-/**
- * Compute aggregated audit statistics.
- *
- * @returns An {@link AuditStats} object with totals, breakdowns, and recent errors.
- */
-export async function getAuditStats(): Promise<AuditStats> {
-  const byAction: Record<string, number> = {};
-  const byUser: Record<string, number> = {};
-  const byStatusGroup: Record<string, number> = {};
-  const errors: AuditEvent[] = [];
-
-  const allEvents = (await loadEvents()).reverse(); // oldest first
-
-  for (const event of allEvents) {
-    // By action
-    byAction[event.action] = (byAction[event.action] ?? 0) + 1;
-
-    // By user
-    const userKey = event.userId ?? 'anonymous';
-    byUser[userKey] = (byUser[userKey] ?? 0) + 1;
-
-    // By status group
-    const group = statusGroup(event.statusCode);
-    byStatusGroup[group] = (byStatusGroup[group] ?? 0) + 1;
-
-    // Collect errors
-    if (event.statusCode >= 400) {
-      errors.push(event);
-    }
-  }
-
-  return {
-    total: allEvents.length,
-    byAction,
-    byUser,
-    byStatusGroup,
-    recentErrors: errors.slice(-10).reverse(),
-  };
 }
 
 /**
