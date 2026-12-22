@@ -178,6 +178,14 @@ describe('a fix made before anyone accepted the opportunity', () => {
     expect(reconcileOpportunities([found('a', 1)], [], T1, { ...changed, notAssessed: new Map([['a', new Set(['src/0.ts'])]]) }).opportunities[0]!.status).toBe('proposed');
   });
 
+  it('is not a fix when another version of the engine made the analysis before: what it no longer reports may be what it no longer reads', () => {
+    const r = reconcileOpportunities([found('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }), sameEngine: false });
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (1 → 0 occurrences): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.');
+    // one that was accepted is judged as before: by what its rule says it detects
+    expect(reconcileOpportunities([found('a', 1, 'accepted')], [], T1, { files: files({ 'src/0.ts': 'changed' }), sameEngine: false }).opportunities[0]!.status).toBe('validated');
+  });
+
   it('is not claimed of an opportunity that does not record its files, or by an analysis that does not say what its files hold', () => {
     const unrecorded = reconcileOpportunities([opp('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }) });
     expect(unrecorded.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (1 → 0 occurrences) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.');

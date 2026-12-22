@@ -178,6 +178,8 @@ export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
+  /** The engine that made this analysis (its `engineVersion`); absent on one cached before it was kept. */
+  engineVersion?: string;
   /** Raw findings from analyzers. */
   findings: Finding[];
   /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
@@ -804,7 +806,7 @@ export class ServerState {
    * and suppressed locations are not fixes. Each outcome goes to the ledger.
    */
   private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
-    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {});
+    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
     const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), scope);
     for (const outcome of reconciled.outcomes) {
       if (outcome.kind === 'new') continue;
@@ -855,6 +857,7 @@ export class ServerState {
       ...(read.brief ? { brief: read.brief } : {}),
       analyzedAt: nowISO(),
       durationMs: Date.now() - start,
+      engineVersion: run.engineVersion,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
       stats: run.facts.stats,
       coverage: run.coverage,

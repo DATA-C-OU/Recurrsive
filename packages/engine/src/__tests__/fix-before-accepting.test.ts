@@ -32,7 +32,7 @@ describe('fixing what an analysis showed, and analyzing again', () => {
   });
   afterAll(async () => rm(root, { recursive: true, force: true }));
 
-  const compare = (before: AnalysisRun, after: AnalysisRun) => reconcileOpportunities(before.opportunities, after.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(after).scope);
+  const compare = (before: AnalysisRun, after: AnalysisRun) => reconcileOpportunities(before.opportunities, after.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(after, undefined, before.engineVersion).scope);
 
   it('every opportunity records what the files it was found in held', () => {
     const shell = first.opportunities.find((o) => ruleOf(o) === RULE)!;
@@ -53,6 +53,12 @@ describe('fixing what an analysis showed, and analyzing again', () => {
     expect(shell).toMatchObject({ status: 'validated', resolution: 'verified' });
     expect(shell.decision_reason).toBe('Fixed on 2026-12-22 (1 → 0 occurrences) before it was accepted: the rule no longer reports it, and src/server.ts changed since it did.');
     expect(outcomes.filter((o) => o.ruleId === RULE)).toEqual([{ opportunityId: shell.id, ruleId: RULE, kind: 'validated', before: 1, after: 0, at: '2026-12-22T00:00:00.000Z' }]);
+    // Another version of the engine made the analysis before, or which one did was not recorded: what it no longer reports shows no fix
+    for (const madeBefore of ['an-earlier-engine', null]) {
+      const other = reconcileOpportunities(first.opportunities, second.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(second, undefined, madeBefore).scope).opportunities.find((o) => ruleOf(o) === RULE)!;
+      expect(other).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+      expect(other.decision_reason).toBe('No longer detected on 2026-12-22 (1 → 0 occurrences): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.');
+    }
     await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
   });
 

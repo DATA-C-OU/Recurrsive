@@ -73,6 +73,12 @@ export interface ReconcileScope {
    */
   files?: ReadonlyMap<string, { hash: string; ours: boolean }>;
   /**
+   * Whether the analysis before was made by the same version of the engine. When it was not, what a rule no
+   * longer reports may be what the engine no longer reads the same way: nothing nobody had accepted is
+   * credited as a fix. Omitted: taken as the same.
+   */
+  sameEngine?: boolean;
+  /**
    * Rules whose findings leave with time: they count commits in a window of the git history, which moves.
    * Their silence shows no change to the code, whatever changed in the files meanwhile.
    */
@@ -245,13 +251,14 @@ class Reconciliation {
 
   /**
    * Whether the code of every file an opportunity was found in is no longer what it was: changed, written where
-   * it was missing, or the file gone. Then the files, to name them. Nothing when it does not record its files, when this analysis does not
-   * say what its files hold, when its rule's findings leave with time, or when one of its files is as it was.
+   * it was missing, or the file gone. Then the files, to name them. Nothing when it does not record its files,
+   * when this analysis does not say what its files hold, when another version of the engine made the analysis
+   * before, when its rule's findings leave with time, or when one of its files is as it was.
    * A file a tool now writes, or that is now copied in, was not fixed: no rule reports there any more.
    */
   private codeChanged(old: Opportunity): string[] | undefined {
     const now = this.scope.files;
-    if (!now || !old.found_in || this.scope.leaveWithTime?.has(ruleOf(old))) return undefined;
+    if (!now || !old.found_in || this.scope.sameEngine === false || this.scope.leaveWithTime?.has(ruleOf(old))) return undefined;
     const files = Object.keys(old.found_in).sort();
     const changed = (file: string): boolean => {
       const before = old.found_in![file];
@@ -331,9 +338,11 @@ class Reconciliation {
         updated_at: this.now,
         decision_reason: ruleChanged
           ? `No longer detected on ${this.day} (${counts}): the rule has changed since the analysis before, so this does not show a fix. Not counted as a fix.`
-          : old.found_in && this.scope.files
-            ? `No longer detected on ${this.day} (${counts}) with no change to all of the code it was found in: resolved by a change elsewhere, or with time. Not counted as a fix.`
-            : `No longer detected on ${this.day} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
+          : old.found_in && this.scope.files && this.scope.sameEngine === false
+            ? `No longer detected on ${this.day} (${counts}): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.`
+            : old.found_in && this.scope.files
+              ? `No longer detected on ${this.day} (${counts}) with no change to all of the code it was found in: resolved by a change elsewhere, or with time. Not counted as a fix.`
+              : `No longer detected on ${this.day} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
       },
       outcome,
     };

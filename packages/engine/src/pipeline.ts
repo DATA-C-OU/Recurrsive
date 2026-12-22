@@ -328,13 +328,20 @@ const LEAVE_WITH_TIME: ReadonlySet<string> = new Set(allRules().filter((rule) =>
  * the locations it had suppressed by rule (kept for the next comparison): one
  * scope for every surface that keeps outcomes (the CLI, the server).
  */
-export function reconcileScopeOf(run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'> & { facts?: Pick<ProjectFacts, 'files'> }, suppressedBefore?: Readonly<Record<string, number>>): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
+export function reconcileScopeOf(
+  run: Pick<AnalysisRun, 'rulesRun' | 'ruleBasis' | 'coverage' | 'suppressions'> & { facts?: Pick<ProjectFacts, 'files'>; engineVersion?: string },
+  suppressedBefore?: Readonly<Record<string, number>>,
+  /** The engine that made the analysis before (its `engineVersion`); left out or null when that was not recorded. */
+  madeBefore?: string | null,
+): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
   const suppressedByRule = suppressedCounts(run.suppressions.applied);
   return {
     scope: {
       // What each file holds now: with what an opportunity records of the files it was found in, whether its code changed
       ...(run.facts ? { files: new Map(run.facts.files.map((f) => [f.path, { hash: f.hash, ours: f.role !== 'generated' && f.role !== 'vendored' }])) } : {}),
       leaveWithTime: LEAVE_WITH_TIME,
+      // The two analyses compare as a before and an after of the code only when one engine made both
+      sameEngine: madeBefore != null && madeBefore === run.engineVersion,
       rulesRun: new Set(run.rulesRun),
       partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
       notAssessed: new Map((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, new Set(n.files)])),
