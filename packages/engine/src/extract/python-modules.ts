@@ -66,14 +66,22 @@ export class PythonModules {
     return best.near === next.near && best.extra === next.extra ? undefined : best.path;
   }
 
+  /** Whether a directory, or one above it, is a package: Python is not started inside one. */
+  private partOfAPackage(dir: string): boolean {
+    const parts = dir.split('/');
+    return parts.some((_, i) => this.paths.has(`${parts.slice(0, i + 1).join('/')}/__init__.py`));
+  }
+
   /**
    * The file an `import` of a module name loads, from the file that writes
    * it. Stricter than `resolve`: Python finds a module from the directories
    * it is started with, so the file has to be reachable that way from the
    * importing file: the name counted from the repository's root, or from a
-   * directory above the importing file that is not itself a package. A
-   * module of another project in the repository, or a script that happens
-   * to share a library's name, is not what is imported.
+   * directory above the importing file that is not part of a package
+   * (neither it nor a directory above it has an `__init__.py`). A module of
+   * another project in the repository, a script that shares a library's
+   * name, or the module beside a file inside a package (`import jwt` next
+   * to a `jwt.py` is the library) is not what is imported.
    */
   imported(module: string, from: string): string | undefined {
     if (module.startsWith('.')) return this.relative(module, from);
@@ -82,7 +90,7 @@ export class PythonModules {
       if (parts.length < wanted.length || !wanted.every((part, i) => parts[parts.length - wanted.length + i] === part)) return false;
       const root = parts.slice(0, parts.length - wanted.length).join('/');
       if (root === '') return true;
-      return from.startsWith(`${root}/`) && !this.paths.has(`${root}/__init__.py`) && path !== from;
+      return from.startsWith(`${root}/`) && !this.partOfAPackage(root) && path !== from;
     });
     if (reachable.length <= 1) return reachable[0]?.path;
     // Several directories above the file could each be where Python starts: the nearest one is

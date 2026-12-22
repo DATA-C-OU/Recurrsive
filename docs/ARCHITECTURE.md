@@ -178,6 +178,15 @@ without an error).
   makes of its actions. An endpoint is located where its pattern is
   written and carries where its handler is (`handlerLoc`). A view no
   decorator restricts answers every method (`ALL`).
+- `python-modules.ts`: which file of the repository a Python module name
+  is. Python finds a module from the directories it is started with, which
+  a repository does not say, so a name is looked up by its end. An `import`
+  is joined to a file reachable that way from the importing file: the name
+  counted from the repository's root, or from a directory above the file
+  that is not part of a package (`resolveImports` in `facts.ts`; an import
+  of the project's own code then counts as relative, as one through a
+  TypeScript path alias does). `from pkg import a, b` is an import of each
+  module it loads.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.

@@ -55,6 +55,9 @@ describe('a Python import', () => {
       'app/services/billing.py': lines('def charge(order):', '    return order', '', '', 'def refund(order):', '    return order'),
       // A script that shares a library's name is not what `import requests` loads from another directory
       'tools/requests.py': lines('def get(url):', '    return url'),
+      // Nor is the module beside a file inside a package: `import jwt` next to `jwt.py` is the library
+      'app/auth/jwt.py': lines('def read(token):', '    return token'),
+      'app/auth/keys.py': lines('import jwt', '', '', 'def decode(token):', '    return jwt.decode(token)'),
     });
     expect(edges(run)).toEqual([
       'app/main.py > app/helpers.py',
@@ -68,6 +71,7 @@ describe('a Python import', () => {
     const others = run.facts.imports.filter((i) => i.file === 'app/main.py' && !i.resolved).map((i) => `${i.specifier}: ${i.kind}`);
     expect(others).toEqual(['json: builtin', 'requests: package']);
     expect(run.facts.imports.find((i) => i.specifier === 'requests')).toMatchObject({ packageName: 'requests' });
+    expect(run.facts.imports.find((i) => i.file === 'app/auth/keys.py')).toMatchObject({ kind: 'package', packageName: 'jwt' });
     expect(run.facts.imports.find((i) => i.specifier === 'app.models')).not.toHaveProperty('packageName');
   });
 
