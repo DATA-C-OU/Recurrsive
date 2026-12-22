@@ -219,7 +219,9 @@ describe('what a rule waits for is the code that could hold what it reports', ()
   });
 
   it('reads a module a person wrote that is larger than a megabyte, and reports what is in it', async () => {
-    const filler = Array.from({ length: 30_000 }, (_, i) => `def step_${i}(value):\n    return value + ${i}\n`).join('\n');
+    // A few hundred long functions, not tens of thousands of short ones: what is under test is the file's size, and every function is an entity to store
+    const body = Array.from({ length: 140 }, (_, line) => `    value = value + ${line}`).join('\n');
+    const filler = Array.from({ length: 400 }, (_, i) => `def step_${i}(value):\n${body}\n    return value\n`).join('\n');
     const source = `import subprocess\nfrom flask import Flask, request\n\napp = Flask(__name__)\n\n${filler}\n@app.route('/run', methods=['POST'])\ndef run():\n    return subprocess.check_output('ls ' + request.args['dir'], shell=True)\n`;
     expect(source.length).toBeGreaterThan(1_000_000);
     const run = await analyzeProject(await repository({ 'requirements.txt': 'flask==3.0.0\n', 'app/server.py': source }));
