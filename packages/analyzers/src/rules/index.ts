@@ -10,6 +10,7 @@ import type { Rule } from './framework.js';
 import { aiRules } from './ai.js';
 import { securityRules } from './security.js';
 import { reliabilityRules, performanceRules, architectureRules } from './code-health.js';
+import { boundaryRules } from './server-client.js';
 import { dependencyRules, docsRules, devexRules, dataRules, uxRules, apiRules } from './project.js';
 
 /**
@@ -25,7 +26,7 @@ function asJudged(rule: Rule): Rule {
 const DEFINED: Array<{ id: string; name: string; description: string; rules: Rule[] }> = [
   { id: 'ai', name: 'AI Systems', description: 'How the code calls language models: timeouts, output caps, validation, observability, retired models.', rules: aiRules },
   { id: 'security', name: 'Security', description: 'Committed credentials, injection sinks, TLS, CI supply chain and container hardening.', rules: securityRules },
-  { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls and swallowed errors.', rules: reliabilityRules },
+  { id: 'reliability', name: 'Reliability', description: 'Timeouts on outbound calls, swallowed errors, and pages that fail when the server renders them.', rules: [...reliabilityRules, ...boundaryRules] },
   { id: 'performance', name: 'Performance', description: 'Sequential awaits and blocking I/O on the event loop.', rules: performanceRules },
   { id: 'architecture', name: 'Architecture', description: 'Hotspots and change coupling from git history, import cycles, complex functions, oversized modules and exported code nothing uses.', rules: architectureRules },
   { id: 'dependency', name: 'Dependencies', description: 'Undeclared, unused and drifting dependencies; lockfiles; installed versions with known vulnerabilities, when the analysis asks for the lookup.', rules: dependencyRules },

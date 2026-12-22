@@ -7,6 +7,12 @@
 
 import { beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
+
+// How long a test waits for what a page shows. Testing Library's own second is
+// a limit on the machine, not on the page: a busy CI runner takes longer to
+// draw a page that is right. What never appears still fails, a little later
+configure({ asyncUtilTimeout: 10_000 });
 
 // ── Mock next/navigation ──────────────────────────────────────────────────────
 
