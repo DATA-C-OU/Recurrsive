@@ -510,6 +510,11 @@ they remain in the git history.
   made its findings; the dashboard says so on every page of such a project,
   and the API (`engineChanged`), `recurrsive projects`, the MCP resource and
   the CLI's `health`, `gate` and `opportunities` say the same.
+- "Write endpoints without input validation" reads what a Python handler does
+  with the body: one that validates it with a schema, checks its fields by
+  hand, declares it as a form, or only passes its bytes on is no longer
+  reported. On litellm's proxy, 29 reported routes were 11 handlers and none
+  was unchecked; it reports none of them now.
 - A new rule, "Pages that call a browser function on the server", finds a page
   of Next.js's App Router that calls a function of a `'use client'` module:
   it builds and type-checks, and throws when it renders. Recurrsive's own
