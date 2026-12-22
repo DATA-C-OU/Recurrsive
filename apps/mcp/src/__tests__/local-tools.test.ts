@@ -388,3 +388,25 @@ describe('what an analysis checked', () => {
   }, 120_000);
 });
 
+
+describe('a project whose code is not read', () => {
+  it('analyze_project says once why the rules that read code did not run, however many they are', async () => {
+    const go = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-go-'));
+    try {
+      await mkdir(join(go, 'cmd'));
+      await writeFile(join(go, 'cmd', 'main.go'), 'package main\n\nfunc main() {}\n');
+      await writeFile(join(go, 'go.mod'), 'module example.com/svc\n\ngo 1.22\n');
+      const { text, isError } = await callTool('analyze_project', { path: go });
+      expect(isError, text).toBe(false);
+      const reason = 'none of the 1 source file was read (Go 1; Recurrsive reads TypeScript, JavaScript and Python)';
+      const said = text.split('\n').filter((line) => line.startsWith('- ') && line.includes(reason));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(/^- [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more: none of the 1 source file was read/);
+      const gate = JSON.parse((await callTool('check_gate')).text) as GateVerdict;
+      expect(gate.verdict).toBe('fail');
+      expect(gate.reasons.join(' ')).toContain("None of the project's 1 source file was read");
+    } finally {
+      await rm(go, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

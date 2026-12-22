@@ -46,7 +46,6 @@ import {
   classifyAction,
   extractResource,
   getAuditEvents,
-  getAuditStats,
   clearAuditEvents,
   getAuditBuffer,
 } from '../middleware/audit.js';
@@ -439,7 +438,7 @@ describe('Audit buffer — circular buffer behavior', () => {
     // The change is the oldest event of all, and still there
     expect(all.events.some((e) => e.method === 'PATCH')).toBe(true);
     expect((await getAuditEvents({ action: 'read' })).events.every((e) => e.method === 'GET')).toBe(true);
-    expect((await getAuditStats()).byAction['write']).toBe(1);
+    expect((await getAuditEvents({ action: 'write' })).total).toBe(1);
   });
 
   it('lists only the changes, or only the reads, when asked', async () => {
@@ -542,81 +541,8 @@ describe('getAuditEvents — filtering', () => {
 // Stats tests
 // ---------------------------------------------------------------------------
 
-describe('getAuditStats — aggregation', () => {
-  let app: FastifyInstance;
-
-  beforeAll(async () => {
-    app = Fastify({ logger: false });
-    registerAuditMiddleware(app);
-
-    app.get('/api/v1/opportunities', async (_request, reply) => reply.send({}));
-    app.post('/api/v1/analyze', async (_request, reply) => reply.status(202).send({}));
-    app.get('/api/v1/error', async (_request, reply) => reply.status(500).send({}));
-    app.get('/api/v1/notfound', async (_request, reply) => reply.status(404).send({}));
-
-    await app.ready();
-  });
-
-  afterAll (async () => {
-    await app.close();
-  });
-
-  beforeEach (async () => {
-    await clearAuditEvents();
-  });
-
-  it ('returns correct total', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'POST', url: '/api/v1/analyze' });
-
-    const stats = await getAuditStats();
-    expect(stats.total).toBe(2);
-  });
-
-  it ('groups by action correctly', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'POST', url: '/api/v1/analyze' });
-
-    const stats = await getAuditStats();
-    expect(stats.byAction['read']).toBe(2);
-    expect(stats.byAction['write']).toBe(1);
-  });
-
-  it ('groups by status correctly', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'GET', url: '/api/v1/error' });
-    await app.inject({ method: 'GET', url: '/api/v1/notfound' });
-
-    const stats = await getAuditStats();
-    expect(stats.byStatusGroup['2xx']).toBe(1);
-    expect(stats.byStatusGroup['5xx']).toBe(1);
-    expect(stats.byStatusGroup['4xx']).toBe(1);
-  });
-
-  it ('includes recent errors', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'GET', url: '/api/v1/error' });
-    await app.inject({ method: 'GET', url: '/api/v1/notfound' });
-
-    const stats = await getAuditStats();
-    expect(stats.recentErrors).toHaveLength(2);
-    // Recent errors should include the 404 and 500
-    const errorCodes = stats.recentErrors.map((e) => e.statusCode);
-    expect(errorCodes).toContain(404);
-    expect(errorCodes).toContain(500);
-  });
-
-  it ('counts anonymous users under "anonymous" key', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-
-    const stats = await getAuditStats();
-    expect(stats.byUser['anonymous']).toBe(1);
-  });
-});
-
 // ---------------------------------------------------------------------------
-// Route tests — GET /api/v1/audit and GET /api/v1/audit/stats
+// Route tests — GET /api/v1/audit
 // ---------------------------------------------------------------------------
 
 describe('Audit routes — /api/v1/audit', () => {
@@ -648,11 +574,6 @@ describe('Audit routes — /api/v1/audit', () => {
 
   it ('GET /api/v1/audit requires authentication', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/audit' });
-    expect(res.statusCode).toBe(401);
-  });
-
-  it ('GET /api/v1/audit/stats requires authentication', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/v1/audit/stats' });
     expect(res.statusCode).toBe(401);
   });
 
@@ -751,27 +672,6 @@ describe('Audit routes — /api/v1/audit', () => {
     const body = JSON.parse(res.payload);
     expect(body.data.length).toBeLessThanOrEqual(2);
     expect(body.limit).toBe(2);
-  });
-
-  it ('GET /api/v1/audit/stats returns aggregated stats', async () => {
-    await app.inject({ method: 'GET', url: '/api/v1/opportunities' });
-    await app.inject({ method: 'POST', url: '/api/v1/analyze' });
-
-    const token = (await signIn('admin', 'user-admin')).token;
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/audit/stats',
-      headers: { authorization: `Bearer ${token}` },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body.data).toBeDefined();
-    expect(typeof body.data.total).toBe('number');
-    expect(body.data.byAction).toBeDefined();
-    expect(body.data.byUser).toBeDefined();
-    expect(body.data.byStatusGroup).toBeDefined();
-    expect(Array.isArray(body.data.recentErrors)).toBe(true);
   });
 
   it ('GET /api/v1/audit includes pagination metadata', async () => {
