@@ -161,37 +161,18 @@ describe('several projects on one server', () => {
     expect(timelineB.snapshots.length).toBe(2); // the one that waited its turn in the first test, then one
   });
 
-  it('exports the selected project, stores the content, applies filters and quotes CSV', async () => {
-    const findings = (await get(`/api/v1/findings?limit=500&project=${A.id}`)).json().data as Array<{ severity: string }>;
-    const severity = findings[0]!.severity;
-    const expected = findings.filter((f) => f.severity === severity).length;
+  it('reports on the selected project, and says of one never analyzed that it has no analysis', async () => {
+    type Report = { project: { name: string }; findings: { total: number } };
+    const reportA = JSON.parse((await get(`/api/v1/reports/json?project=${A.id}`)).body) as Report;
+    const reportB = JSON.parse((await get(`/api/v1/reports/json?project=${B.slug}`)).body) as Report;
+    expect(reportA.project.name).toBe(A.name);
+    expect(reportB.project.name).toBe(B.name);
+    expect(reportA.findings.total).toBe((await get(`/api/v1/findings?limit=500&project=${A.id}`)).json().total as number);
+    expect(reportB.findings.total).toBe((await get(`/api/v1/findings?limit=500&project=${B.id}`)).json().total as number);
 
-    const created = await app.inject({
-      method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth,
-      payload: { format: 'csv', scope: 'findings', filters: { severity } },
-    });
-    expect(created.statusCode, created.body).toBe(201);
-    const record = created.json().data;
-    expect(record).toMatchObject({ record_count: expected, project: { id: A.id } });
-
-    const download = await get(record.download_url);
-    expect(download.statusCode).toBe(200);
-    const rows = download.body.trim().split('\r\n');
-    expect(rows[0]).toBe('id,title,severity,category,rule,confidence,location,occurrences');
-    expect(rows).toHaveLength(expected + 1);
-    // every row has 8 cells once quoted commas are respected
-    for (const row of rows.slice(1)) expect(row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.filter((c) => c !== '').length).toBe(8);
-
-    // what was exported does not change when the project is analyzed again
-    await analyze(dirA);
-    expect((await get(record.download_url)).body).toBe(download.body);
-
-    const history = (await get('/api/v1/export/history')).json().data as Array<{ export_id: string }>;
-    expect(history.map((h) => h.export_id)).toContain(record.export_id);
-
-    // nothing to export from a project that was never analyzed
+    // no report of a project that was never analyzed
     const empty = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'never analyzed', repository: join(tmpdir(), 'never-analyzed') } });
-    const none = await app.inject({ method: 'POST', url: `/api/v1/export?project=${empty.json().data.id}`, headers: auth, payload: { format: 'json', scope: 'all' } });
+    const none = await get(`/api/v1/reports/json?project=${empty.json().data.id}`);
     expect(none.statusCode).toBe(404);
     expect(none.json().code).toBe('NO_ANALYSIS');
     // ...and no opportunity to decide on: the same answer, not a server error
@@ -200,38 +181,15 @@ describe('several projects on one server', () => {
     expect(decide.json().code).toBe('NO_ANALYSIS');
   });
 
-  it('a SARIF export is the open opportunities, and says so', async () => {
-    const res = await get(`/api/v1/opportunities?limit=200&status=open&project=${A.id}`);
-    const opportunities = (res.json().data as unknown[]).length;
-    // Closed ones are not in it, and not counted in it
-    expect(opportunities).toBeLessThan((await opportunityIds(A.id)).length);
-    const sarif = await app.inject({ method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth, payload: { format: 'sarif', scope: 'all' } });
-    expect(sarif.statusCode, sarif.body).toBe(201);
-    expect(sarif.json().data).toMatchObject({ format: 'sarif', scope: 'opportunities', record_count: opportunities });
-    const log = JSON.parse((await get(sarif.json().data.download_url)).body) as { version: string; runs: Array<{ results: unknown[] }> };
-    expect(log.version).toBe('2.1.0');
-    expect(log.runs[0]!.results.length).toBeGreaterThanOrEqual(opportunities);
-
-    for (const scope of ['health', 'findings']) {
-      const refused = await app.inject({ method: 'POST', url: `/api/v1/export?project=${A.id}`, headers: auth, payload: { format: 'sarif', scope } });
-      expect(refused.statusCode, refused.body).toBe(400);
-      expect(refused.json().message).toContain('SARIF holds opportunities');
-    }
-  });
-
-  it('exports the system map as CSV a spreadsheet reads as data: quoted, and never as a formula', async () => {
-    const res = await get(`/api/v1/export/graph/csv?project=${A.id}`);
-    expect(res.statusCode, res.body).toBe(200);
-    const [entities, relationships] = res.body.split('\r\n\r\n') as [string, string];
-    expect(entities.split('\r\n')[0]).toBe('kind,id,name,type,qualified_name');
-    expect(relationships.split('\r\n')[0]).toBe('kind,id,source_id,target_id,type');
-    const cells = (row: string) => row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.filter((c) => c !== '').length;
-    for (const row of entities.trim().split('\r\n')) expect(cells(row), row).toBe(5);
-    for (const row of relationships.trim().split('\r\n')) expect(cells(row), row).toBe(5);
-    // No cell opens with a character a spreadsheet takes for a formula
-    for (const row of res.body.split('\r\n')) {
-      for (const cell of row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []) expect(cell.replace(/^"/, '')).not.toMatch(/^[=+\-@]/);
-    }
+  it('gives the selected project\'s graph as a file, named as the project is', async () => {
+    const graph = (await get(`/api/v1/graph/export/json?project=${A.id}`));
+    expect(graph.statusCode, graph.body.slice(0, 300)).toBe(200);
+    const stats = (await get(`/api/v1/graph/stats?project=${A.id}`)).json().data as { total_entities: number };
+    const file = graph.json() as { project: string; entities: unknown[] };
+    expect(file.entities).toHaveLength(stats.total_entities);
+    expect(file.project).toBe(A.name);
+    const other = (await get(`/api/v1/graph/export/json?project=${B.id}`)).json() as { project: string };
+    expect(other.project).toBe(B.name);
   });
 
   it('a batch takes projects by slug or ID, and records what each analysis found', async () => {
@@ -259,7 +217,7 @@ describe('several projects on one server', () => {
     expect(twice.json().message).toContain('listed more than once');
   });
 
-  it('judges each project by its own gate, exports snapshots and searches the selected project', async () => {
+  it('judges each project by its own gate, and searches the selected project', async () => {
     const gateA = (await get(`/api/v1/gate?project=${A.id}`)).json().data as { open: number; failing: Array<{ id: string }> };
     const gateB = (await get(`/api/v1/gate?project=${B.slug}`)).json().data as { open: number; failing: Array<{ id: string }> };
     expect(gateB.open).toBe((await opportunityIds(B.id)).length);
@@ -267,17 +225,6 @@ describe('several projects on one server', () => {
     // Each is judged on its own opportunities
     const ofB = new Set(await opportunityIds(B.id));
     expect(gateB.failing.every((h) => ofB.has(h.id))).toBe(true);
-
-    const snapshot = await get(`/api/v1/snapshots/export?project=${A.id}`);
-    expect(snapshot.statusCode).toBe(200);
-    expect(snapshot.json().entities.length).toBeGreaterThan(0);
-
-    const invalid = await app.inject({
-      method: 'POST', url: `/api/v1/snapshots/import?project=${A.id}`, headers: auth,
-      payload: { entities: [{ id: 'not-a-uuid', type: 'nonsense' }], relationships: [] },
-    });
-    expect(invalid.statusCode).toBe(400);
-    expect(invalid.json().message).toContain('entities[0]');
 
     const search = await get(`/api/v1/search?q=token&project=${A.id}`);
     expect(search.statusCode).toBe(200);

@@ -239,16 +239,13 @@ describe('schedules', () => {
 });
 
 describe('deleting a project', () => {
-  it('takes its exports, its schedules and their reports with it', async () => {
+  it('takes its schedules and their reports with it', async () => {
     const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url, branch: 'main', include_reasoning: false } });
     expect(started.statusCode, started.body).toBe(202);
     const projectId = started.json().project.id as string;
     const { projects } = await import('../project-states.js');
     await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
 
-    const exported = await app.inject({ method: 'POST', url: `/api/v1/export?project=${projectId}`, headers: admin, payload: { format: 'json', scope: 'all' } });
-    expect(exported.statusCode, exported.body).toBe(201);
-    const exportId = (exported.json().data ?? exported.json()).export_id as string;
     const schedule = await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: admin, payload: { name: 'weekly', schedule: '0 6 * * 1', projectId, reanalyze: false } });
     expect(schedule.statusCode, schedule.body).toBe(201);
     const scheduleId = schedule.json().data.id as string;
@@ -259,8 +256,6 @@ describe('deleting a project', () => {
     expect(await store.get('schedule_runs', runId)).toMatchObject({ status: 'completed' });
 
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${projectId}`, headers: admin })).statusCode).toBe(204);
-    expect(await store.get('exports', exportId)).toBeNull();
-    expect(await store.get('export_files', exportId)).toBeNull();
     expect(await store.get('schedule_runs', runId)).toBeNull();
     expect((await store.all<{ runId: string }>('schedule_files')).some((f) => f.runId === runId)).toBe(false);
     expect(await store.get('schedules', scheduleId)).toBeNull();

@@ -375,6 +375,28 @@ they remain in the git history.
 
 ### Server and dashboard
 
+- The knowledge graph as one file, from the system map. The dashboard's
+  system map offers the whole graph of the selected project in two formats:
+  JSON (every entity and relationship as the graph holds them) and GraphML,
+  which graph tools read (Gephi, yEd, Cytoscape, NetworkX): a node for each
+  entity with its name, type, qualified name and file, an edge for each
+  relationship with its type. `recurrsive graph --export <file>` writes the
+  same file from a local analysis (GraphML by the file's extension or
+  `--format graphml`). The button on the history page that said "Export
+  current analysis" and gave the graph alone is gone.
+- A schedule is edited where it is listed. The Schedules page opens a
+  schedule in the form that made it: its name, its time, every format it
+  writes (a schedule may write several; the form showed one), and whether it
+  re-analyzes first. Its project stays, since its runs are reports of that
+  project, and so do its runs and their files, which deleting and re-creating
+  it lost. A paused schedule that is resumed runs at its next time, not for
+  the times it was paused through.
+- The server's start says where every route is described
+  (`/api/v1/openapi.json`, generated from what is registered) instead of
+  listing fourteen of them by hand, one of which did not exist.
+- The website's CLI reference says which commands are local and which work
+  against a server by the CLI's own word: `change`, which reads the working
+  tree, was listed under the server's.
 - Several repositories per server: each project keeps its own results,
   decisions, outcomes, history and knowledge graph. A request names its
   project (`?project=`, the CLI's `--project`, MCP's `RECURRSIVE_PROJECT`);
@@ -1289,6 +1311,22 @@ they remain in the git history.
 
 ### Removed
 
+- The second way to get a report, and what wrote a graph from a file. One
+  route gives a report (`GET /api/v1/reports/:format`): `POST
+  /api/v1/export`, its downloads and its history are gone, with the CSV they
+  alone offered and the `recurrsive export` commands; the CLI gets the
+  server's report with `recurrsive projects report <project>`. One route gives
+  the graph as a file (`GET /api/v1/graph/export/:format`, below): `GET
+  /api/v1/snapshots/export`, `GET /api/v1/export/graph/:format` and `GET
+  /api/v1/graph/relationships` are gone. Nothing writes a graph but an
+  analysis: `POST /api/v1/snapshots/import`, `recurrsive snapshot import` and
+  MCP's `import_snapshot` are gone (an imported file put into a graph what no
+  analysis had found, and the next analysis took it out again), and with them
+  MCP's `export_snapshot`, which answered with the whole graph as text (the
+  graph tools search it instead; MCP has 31 tools). `POST
+  /api/v1/schedules/:id/toggle` is gone: a schedule is paused and resumed by
+  the request that changes it. A schedule's `description`, which no surface
+  set or showed, is no longer kept.
 - Ten API routes no surface called and no document described: `GET
   /api/v1/audit/stats` and `/audit/summary`, `/findings/categories`,
   `/opportunities/categories`, `/graph/entities/:id/relationships`,

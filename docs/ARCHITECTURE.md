@@ -34,14 +34,13 @@ keeps answering requests, its health check among them, while a large
 repository is analyzed, and the analysis's memory is given back when it
 ends. The worker computes, and writes the run's knowledge graph into the
 project's graph file itself, through its own SQLite connection (the graph is
-in WAL mode, so the server's reads never wait on it, and a snapshot import is
-refused while an analysis runs: one writer at a time). Written on the
+in WAL mode, so the server's reads never wait on it). Written on the
 server's thread, the graph of a 3,436-file repository held it for 16 s in
-production. A snapshot import is written the same way, by its own worker
-(`graph-import-worker.ts`), taking the analyses' turn so neither writes over
-the other. Both run through one primitive, `worker-job.ts` (`runOnWorker`):
-one job per worker thread, given its data when it starts, ending with its
-result or why it failed. A job has as long as the server gives one
+production. An analysis is the graph's one writer: no route writes a graph,
+and the file a graph is taken away in (`GET /api/v1/graph/export/:format`)
+is not read back. The worker runs through one primitive, `worker-job.ts`
+(`runOnWorker`): one job per worker thread, given its data when it starts,
+ending with its result or why it failed. A job has as long as the server gives one
 (`RECURRSIVE_MAX_JOB_MINUTES`, default 30): past it the worker is terminated
 and the job fails saying so, because analyses run one after another and a
 job that never ended held every one behind it. What the worker needs from outside the process (the lookup of
@@ -431,9 +430,9 @@ model, dependency, pipeline, infrastructure resource) and relationships
 (`contains`, `imports`, `depends_on`, `uses_model`; calls between functions are
 not extracted)
 with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
-prunes one source's snapshot in a transaction, and `upsertMany` writes a
-snapshot import (at most 200,000 entities and 200,000 relationships, 413
-beyond) in one, whole or not at all. Traversals use recursive CTEs
+prunes one source's snapshot in a transaction: what an analysis found is what
+the graph holds. `snapshot.ts` gives the whole graph as one file (JSON, or
+GraphML for graph tools), the same from the server and from the CLI. Traversals use recursive CTEs
 (`graph/src/queries/builders.ts`), and each query is tested against a real
 SQLite graph. A neighbourhood (`getNeighbors`) keeps distinct (entity,
 distance) pairs, so each entity is visited once per distance and the work

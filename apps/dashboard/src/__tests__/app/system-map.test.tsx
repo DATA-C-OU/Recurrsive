@@ -1,7 +1,8 @@
 /**
  * The system map: a page of the graph's entities with how many there are in
- * all, and a search that asks the graph's own search for the closest
- * matches. Only fetch is replaced.
+ * all, a search that asks the graph's own search for the closest matches,
+ * and the whole graph as a file in each of its formats. Only fetch is
+ * replaced.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -55,6 +56,22 @@ describe('the system map', () => {
     expect(screen.getByRole('list', { name: 'Entities' }).children).toHaveLength(100);
     expect(screen.getByTestId('entities-note')).toHaveTextContent('The first 100 of 3,143 entities. Choose a type or search to narrow them.');
     expect(asked.some((u) => u.startsWith('/api/v1/graph/entities?') && u.includes('limit=100'))).toBe(true);
+  });
+
+  it('offers the whole graph as a file of the selected project, in each format, saying what each is for', async () => {
+    serve(3, 0);
+    renderProjectPage(<SystemMapPage />, '/system-map');
+    const json = await screen.findByRole('link', { name: 'JSON' });
+    const graphml = screen.getByRole('link', { name: 'GraphML' });
+    for (const [link, format] of [[json, 'json'], [graphml, 'graphml']] as const) {
+      const href = link.getAttribute('href')!;
+      expect(href.startsWith(`/api/v1/graph/export/${format}`), href).toBe(true);
+      // The download is the selected project's: the link carries it
+      expect(href).toMatch(/[?&]project=/);
+      expect(link).toHaveAttribute('download');
+    }
+    expect(screen.getByText('Every entity and relationship, as the graph holds them.')).toBeInTheDocument();
+    expect(screen.getByText(/For tools that draw and query graphs/)).toBeInTheDocument();
   });
 
   it('says nothing more when every entity is listed', async () => {

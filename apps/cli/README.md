@@ -19,7 +19,7 @@ These commands read those files:
 | `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |
 | `report` | The report of the latest analysis in Markdown, HTML, JSON or SARIF, to standard output or `--output <file>`: the same report as the file `analyze` writes, the server's and MCP's |
 | `gate` | Whether the project passes its gate as it stands: the open opportunities of the latest analysis, with the decisions recorded since, judged by the project's rules (`gate` in its config) or the defaults (fail on high, warn on medium). Exit code 0 when it passes, 2 when it fails; `--json`; `--fail-on <severity>` |
-| `graph`, `search`, `snapshot` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables |
+| `graph`, `search` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables. `graph --export <file>` writes the whole graph to one file: JSON, or GraphML (by the file's extension or `--format`) for tools that draw and query graphs |
 | `init`, `config` | Project configuration |
 
 ## Server commands
@@ -27,11 +27,10 @@ These commands read those files:
 | Command | Server endpoints |
 |---------|------------------|
 | `login`, `logout`, `whoami` | `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` |
-| `projects list/show/health-compare` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health` |
+| `projects list/show/health-compare/report` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health`, `/api/v1/reports/{format}` (the server's report of a project, to standard output or `--output <file>`) |
 | `batch run/status/history` | `/api/v1/batch/analyze`, `/api/v1/batch/status/{id}`, `/api/v1/batch/history` |
 | `comparisons list/diff` | `/api/v1/analysis/history`, `/api/v1/analysis/compare` |
 | `analytics summary/categories` | `/api/v1/analytics/summary`, `/api/v1/analytics/top-categories` |
-| `export create/download/history` | `/api/v1/export`, `/api/v1/export/{id}/download`, `/api/v1/export/history` |
 | `webhooks list/add/remove/enable/disable/test/deliveries/events` | `/api/v1/webhooks…` |
 | `notifications channels/test/history` | `/api/v1/notifications/…` |
 | `audit list/export` (admin) | `/api/v1/audit` |

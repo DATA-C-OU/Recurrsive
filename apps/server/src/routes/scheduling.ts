@@ -7,10 +7,9 @@
  *
  * - GET    /api/v1/schedules                         list
  * - POST   /api/v1/schedules                         create (cron validated)
- * - PUT    /api/v1/schedules/:id                     update
+ * - PUT    /api/v1/schedules/:id                     change (name, time, formats, re-analysis, paused or active)
  * - DELETE /api/v1/schedules/:id                     delete
  * - POST   /api/v1/schedules/:id/run                 run now
- * - POST   /api/v1/schedules/:id/toggle              pause / resume
  * - GET    /api/v1/schedules/history                 all runs, newest first
  * - GET    /api/v1/schedules/runs/:runId/:format     download a generated file
  */
@@ -37,7 +36,6 @@ const logger = createLogger({ context: { module: 'scheduling' } });
 interface ScheduledReport {
   id: string;
   name: string;
-  description: string;
   /** 5-field cron expression, evaluated in UTC. */
   schedule: string;
   timezone: 'UTC';
@@ -204,17 +202,18 @@ function stopScheduler(): void {
 // Routes
 // ---------------------------------------------------------------------------
 
-const scheduleFields = {
+/** What a schedule's change may set; its project is set once, when it is created: its runs are reports of that project. */
+const changeableFields = {
   name: { type: 'string', minLength: 1, maxLength: 200 },
-  description: { type: 'string', maxLength: 2000 },
   schedule: { type: 'string', minLength: 9, maxLength: 120 },
   timezone: { type: 'string', enum: ['UTC'] },
   formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] } },
-  projectId: { type: 'string', minLength: 1, maxLength: 200 },
   reanalyze: { type: 'boolean' },
 } as const;
 
-type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'description' | 'schedule' | 'formats' | 'projectId' | 'reanalyze' | 'status'>>;
+const scheduleFields = { ...changeableFields, projectId: { type: 'string', minLength: 1, maxLength: 200 } } as const;
+
+type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'schedule' | 'formats' | 'projectId' | 'reanalyze' | 'status'>>;
 
 function cronProblem(expression: string): string | null {
   try {
@@ -238,11 +237,12 @@ function cronProblem(expression: string): string | null {
 
 /**
  * Fields schedules no longer have: `analyzers` (a report limited to some
- * analyzers scored health from all of them) and `includeExecutiveSummary`
- * (it switched a section the one report does not have). Dropped from stored
- * schedules so none keeps a setting nothing reads.
+ * analyzers scored health from all of them), `includeExecutiveSummary`
+ * (it switched a section the one report does not have) and `description`
+ * (no surface set it or showed it). Dropped from stored schedules so none
+ * keeps a setting nothing reads.
  */
-const RETIRED_FIELDS = ['analyzers', 'includeExecutiveSummary'] as const;
+const RETIRED_FIELDS = ['analyzers', 'includeExecutiveSummary', 'description'] as const;
 
 export async function dropRetiredScheduleFields(): Promise<number> {
   let changed = 0;
@@ -296,7 +296,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     if (!project) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const now = nowISO();
     const schedule: ScheduledReport = {
-      id: generateId(), name: body.name!, description: body.description ?? '', schedule: body.schedule!.trim(), timezone: 'UTC',
+      id: generateId(), name: body.name!, schedule: body.schedule!.trim(), timezone: 'UTC',
       formats: body.formats ?? ['html'],
       projectId: project.id, reanalyze: body.reanalyze ?? true,
       status: 'active', lastRunAt: null, nextRunAt: nextRunAt(body.schedule!), totalRuns: 0, createdAt: now, updatedAt: now,
@@ -305,12 +305,13 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     return reply.status(201).send({ data: schedule });
   });
 
-  app.put<{ Params: { id: string }; Body: ScheduleBody }>('/api/v1/schedules/:id', {
+  // The one way to change a schedule, pausing and resuming it included
+  app.put<{ Params: { id: string }; Body: Omit<ScheduleBody, 'projectId'> }>('/api/v1/schedules/:id', {
     preHandler: [authMiddleware],
     schema: {
       body: {
         type: 'object', additionalProperties: false, minProperties: 1,
-        properties: { ...scheduleFields, status: { type: 'string', enum: ['active', 'paused'] } },
+        properties: { ...changeableFields, status: { type: 'string', enum: ['active', 'paused'] } },
       },
     },
   }, async (request, reply) => {
@@ -321,19 +322,18 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
       const problem = cronProblem(body.schedule);
       if (problem) return reply.status(400).send({ error: 'Bad Request', message: `Invalid cron expression: ${problem}` });
     }
-    const project = body.projectId === undefined ? null : await findProject(body.projectId);
-    if (body.projectId !== undefined && !project) return reply.status(400).send({ error: 'Bad Request', message: 'Unknown project.' });
     const expression = body.schedule?.trim() ?? existing.schedule;
+    const status = body.status ?? existing.status;
+    // The next run is counted from now when the time changes, and when a paused schedule resumes: it does not run for the times it was paused through
+    const counted = body.schedule !== undefined || (status === 'active' && existing.status !== 'active');
     const updated: ScheduledReport = {
       ...existing,
       name: body.name ?? existing.name,
-      description: body.description ?? existing.description,
       schedule: expression,
       formats: body.formats ?? existing.formats,
-      projectId: project?.id ?? existing.projectId,
       reanalyze: body.reanalyze ?? existing.reanalyze,
-      status: body.status ?? existing.status,
-      nextRunAt: body.schedule !== undefined ? nextRunAt(expression) : existing.nextRunAt,
+      status,
+      nextRunAt: counted ? nextRunAt(expression) : existing.nextRunAt,
       updatedAt: nowISO(),
     };
     await store.set('schedules', updated.id, updated);
@@ -372,15 +372,6 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
     void inBackground(`Recording schedule run ${run.id}`, () => completeRun(schedule, project, run));
     return reply.status(202).send({ data: answer });
-  });
-
-  app.post<{ Params: { id: string } }>('/api/v1/schedules/:id/toggle', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
-    if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-    const status: ScheduledReport['status'] = schedule.status === 'active' ? 'paused' : 'active';
-    const updated: ScheduledReport = { ...schedule, status, nextRunAt: status === 'active' ? nextRunAt(schedule.schedule) : schedule.nextRunAt, updatedAt: nowISO() };
-    await store.set('schedules', updated.id, updated);
-    return reply.send({ data: updated });
   });
 
   startScheduler();

@@ -43,7 +43,6 @@ import {
   registerReportCommand,
   registerConfigCommand,
   registerSearchCommand,
-  registerSnapshotCommand,
   registerGateCommand,
   registerChangeCommand,
   registerWebhooksCommand,
@@ -53,9 +52,9 @@ import { registerBatchCommand } from './commands/batch.js';
 import { registerAuditCommand } from './commands/audit.js';
 import { registerAnalyticsCommand } from './commands/analytics.js';
 import { registerComparisonsCommand } from './commands/comparisons.js';
-import { registerExportCommand } from './commands/export.js';
 import { registerProjectsCommand } from './commands/projects.js';
 import { registerLoginCommand } from './commands/login.js';
+import { registerAs } from './scope.js';
 
 /**
  * Create the Recurrsive CLI program with all commands registered.
@@ -83,28 +82,15 @@ export function createProgram(): Command {
       if (project) process.env['RECURRSIVE_PROJECT'] = project;
     });
 
-  // Register all commands
-  registerInitCommand(program);
-  registerAnalyzeCommand(program);
-  registerOpportunitiesCommand(program);
-  registerGraphCommand(program);
-  registerTimelineCommand(program);
-  registerHealthCommand(program);
-  registerReportCommand(program);
-  registerConfigCommand(program);
-  registerSearchCommand(program);
-  registerSnapshotCommand(program);
-  registerGateCommand(program);
-  registerChangeCommand(program);
-  registerWebhooksCommand(program);
-  registerNotificationsCommand(program);
-  registerBatchCommand(program);
-  registerAuditCommand(program);
-  registerAnalyticsCommand(program);
-  registerComparisonsCommand(program);
-  registerExportCommand(program);
-  registerProjectsCommand(program);
-  registerLoginCommand(program);
+  // Each command says where it works: on what `analyze` wrote here, or against a server
+  registerAs('local', program, [
+    registerInitCommand, registerAnalyzeCommand, registerOpportunitiesCommand, registerGraphCommand, registerTimelineCommand,
+    registerHealthCommand, registerReportCommand, registerConfigCommand, registerSearchCommand, registerGateCommand, registerChangeCommand,
+  ]);
+  registerAs('server', program, [
+    registerWebhooksCommand, registerNotificationsCommand, registerBatchCommand, registerAuditCommand, registerAnalyticsCommand,
+    registerComparisonsCommand, registerProjectsCommand, registerLoginCommand,
+  ]);
 
   return program;
 }

@@ -20,7 +20,6 @@ import { registerGraphRoutes } from './graph.js';
 import { registerTimelineRoutes } from './timeline.js';
 import { registerFindingsRoutes } from './findings.js';
 import { registerReportRoutes } from './reports.js';
-import { registerSnapshotRoutes } from './snapshots.js';
 import { registerGateRoutes } from './gate.js';
 import { registerGitCredentialRoutes } from './git-credentials.js';
 import { registerConnectionRoutes } from './connections.js';
@@ -33,7 +32,6 @@ import { registerBatchRoutes } from './batch.js';
 import { registerAuditRoutes } from './audit.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerSearchRoutes } from './search.js';
-import { registerExportRoutes } from './export.js';
 import { registerProjectRoutes } from './projects.js';
 import { registerSchedulingRoutes } from './scheduling.js';
 import { registerOpenAPIRoutes } from './openapi.js';
@@ -53,7 +51,6 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/timeline/*` — Intelligence timeline and trends
  * - `/api/v1/findings/*` — Findings query and detail
  * - `/api/v1/reports/*` — Report generation (markdown, HTML, SARIF, JSON)
- * - `/api/v1/snapshots/*` — Snapshot export/import
  * - `/api/v1/gate` — Whether the project passes its gate as it stands
  * - `/api/v1/webhooks/*` — Webhook management and events
  * - `/api/v1/config` — Configuration management and features
@@ -62,7 +59,6 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/audit` — Audit trail events
  * - `/api/v1/analytics/*` — Analytics summary and categories
  * - `/api/v1/search` — Cross-entity keyword search
- * - `/api/v1/export/*` — Data export in JSON, CSV, Markdown
  * - `/api/v1/projects/*` — Project management
  * - `/api/v1/scheduling/*` — Scheduled analysis and cron jobs
  * - `/api/v1/openapi` — OpenAPI specification and docs
@@ -83,7 +79,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerTimelineRoutes(app);
   await registerFindingsRoutes(app);
   await registerReportRoutes(app);
-  await registerSnapshotRoutes(app);
   await registerGateRoutes(app);
   await registerWebhookRoutes(app);
   await registerGitCredentialRoutes(app);
@@ -96,7 +91,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerAuditRoutes(app);
   await registerAnalyticsRoutes(app);
   await registerSearchRoutes(app);
-  await registerExportRoutes(app);
   await registerProjectRoutes(app);
   await registerSchedulingRoutes(app);
   await registerOpenAPIRoutes(app);

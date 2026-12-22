@@ -5,6 +5,7 @@
  */
 
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
+import { withProject } from '../project-selection';
 
 export interface GraphStats {
   total_entities: number;
@@ -34,6 +35,21 @@ export interface GraphRelationship {
   properties?: Record<string, unknown>;
   confidence?: number;
   source?: string;
+}
+
+/** The formats the whole graph is offered in: everything the graph holds, or what graph tools read. */
+export const GRAPH_EXPORT_FORMATS = [
+  { format: 'json', label: 'JSON', about: 'Every entity and relationship, as the graph holds them.' },
+  { format: 'graphml', label: 'GraphML', about: 'For tools that draw and query graphs (Gephi, yEd, Cytoscape).' },
+] as const;
+export type GraphExportFormat = (typeof GRAPH_EXPORT_FORMATS)[number]['format'];
+
+/**
+ * URL of `GET /api/v1/graph/export/:format` for the selected project (opened
+ * as a download through the proxy, so it carries the project itself).
+ */
+export function graphExportUrl(format: GraphExportFormat): string {
+  return withProject(`/api/v1/graph/export/${seg(format)}`);
 }
 
 /** `GET /api/v1/graph/stats` */

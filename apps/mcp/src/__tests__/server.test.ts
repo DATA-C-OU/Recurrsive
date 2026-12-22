@@ -22,7 +22,7 @@ import { createServer } from '../server.js';
 const LOCAL_TOOLS = [
   'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
   'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
-  'export_snapshot', 'import_snapshot', 'check_gate', 'check_change',
+  'check_gate', 'check_change',
 ];
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
@@ -131,7 +131,7 @@ describe('MCP server', () => {
     const least: Record<string, Record<string, unknown>> = {
       get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity_id: 'x' },
       trace_dependency: { source_id: 'x' }, explain_entity: { entity_id: 'x' }, analyze_impact: { entity_id: 'x' },
-      search_graph: { query: 'x' }, import_snapshot: { snapshot_path: '/nowhere/snapshot.json' },
+      search_graph: { query: 'x' },
     };
     // check_change judges a repository, not an analysis: before any, it asks for the repository's path
     const change = await client.callTool({ name: 'check_change', arguments: {} });

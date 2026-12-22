@@ -1,13 +1,10 @@
 "use client";
 
-import { Download } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
-import { buttonClass } from "@/components/button-class";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
-import { withProject } from "@/lib/project-selection";
 
 export default function SnapshotsPage() {
   const snapshots = useLiveApi(() => getTimelineSnapshots(), []);
@@ -16,12 +13,6 @@ export default function SnapshotsPage() {
     <Page
       title="Snapshots"
       subtitle="What each completed analysis recorded, newest first"
-      actions={
-        <a href={withProject("/api/v1/snapshots/export")} download className={buttonClass("secondary", "sm")}>
-          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          Export current analysis (JSON)
-        </a>
-      }
     >
       <DataView
         state={snapshots}

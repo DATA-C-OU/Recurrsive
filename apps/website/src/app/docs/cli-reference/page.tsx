@@ -10,18 +10,18 @@ export const metadata: Metadata = {
 interface CommandDoc {
   name: string;
   usage: string;
+  scope: string;
   description: string;
   options: string[][];
   subcommands: string[][];
 }
 
-const LOCAL = new Set(['init', 'analyze', 'opportunities', 'graph', 'timeline', 'health', 'report', 'config', 'search', 'snapshot', 'gate']);
-
 export default function CliReferencePage() {
   const all = reference.commands as CommandDoc[];
   const globalOptions = reference.globalOptions as string[][];
-  const local = all.filter((c) => LOCAL.has(c.name.split('|')[0]!));
-  const server = all.filter((c) => !LOCAL.has(c.name.split('|')[0]!));
+  // Each command says where it works (the CLI's own word, in the generated reference)
+  const local = all.filter((c) => c.scope === 'local');
+  const server = all.filter((c) => c.scope !== 'local');
   const render = (c: CommandDoc) => (
     <Section key={c.name} id={c.name.split('|')[0]} title={c.name.replace('|', ' · ')}>
       <p>{c.description}</p>

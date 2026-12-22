@@ -91,14 +91,14 @@ re-analyses or a push is refused with
 `429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
 is recorded as failed with `error: "Refused: …"`. A project that is being
 analyzed, or waits to be, is not deleted or moved to another address (`409`). A server that is stopping
-starts no analysis and no snapshot import (`503 { code: 'SERVER_STOPPING' }`;
+starts no analysis (`503 { code: 'SERVER_STOPPING' }`;
 one waiting its turn is refused when the turn comes), and the one running is
 recorded as interrupted. A clone larger than
 `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
 `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
 removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
 limit. `DELETE /api/v1/projects/:id` (admin) removes a project and everything
-recorded about it, its exports, schedules and their reports included.
+recorded about it, its schedules and their reports included.
 
 A project also says whether its latest analysis was made by another version
 of the engine than the server runs (`engineChanged`): each analysis records
@@ -208,17 +208,16 @@ analysis gives the same text; JSON is the report's object (`report: "recurrsive-
 `version: 1`); SARIF 2.1.0 lists the open opportunities. An unknown format is answered `400` with the
 supported ones, before anything else.
 
-Exports: `POST /api/v1/export` with `{ format, scope, filters? }` stores an export and answers with its
-`download_url`. `json` and `csv` are data exports: the analysis's findings, opportunities and health as
-records, `filters` (`severity`, `category`, `status`) applied. `markdown` and `sarif` are the report
-above, `scope` choosing its parts (`health`, `findings`, `opportunities` or `all`); they refuse
-`filters` (`400`), since a report's health index is computed from every finding.
-`GET /api/v1/export/graph/:format` gives the knowledge graph as `json`, `csv` or `graphml`.
+This route is the one way a report leaves the server: the dashboard's downloads, the CLI
+(`recurrsive projects report <project> --format <format>`) and MCP (`export_report`) call it, and a
+schedule's files are the same report. A table for a spreadsheet (CSV) is not among its formats.
 
-The knowledge graph: `GET /api/v1/graph/entities` and `GET /api/v1/graph/relationships`
-list a page (`limit`, default 50 and at most 500; `offset`), optionally of one
-`type`, in a stable order, with `total`: how many there are in all, the number
-`GET /api/v1/graph/stats` counts. `GET /api/v1/graph/search?q=…` (`type`,
+The knowledge graph: `GET /api/v1/graph/entities` lists a page (`limit`,
+default 50 and at most 500; `offset`), optionally of one `type`, in a stable
+order, with `total`: how many there are in all, the number
+`GET /api/v1/graph/stats` counts. An entity's relationships come with it
+(`GET /api/v1/graph/entities/:id`), and all of them with the graph's file,
+below. `GET /api/v1/graph/search?q=…` (`type`,
 `limit` up to 200) finds the entities whose name, qualified name or
 description contains a term of the query (terms are separated by spaces),
 wherever in it and whatever its case: `analysis` finds `runAnalysis`. The
@@ -234,23 +233,27 @@ closest entities, and the CLI (`search`, `graph --search`) and MCP
 entities within that many hops, each once with its distance (`hops`), nearest
 first, and the relationships between them: at most 500 entities and 5,000
 relationships, with `truncated: true` and a `note` when the neighbourhood is
-larger. `GET /api/v1/snapshots/export` gives the whole graph as one JSON
-document (`version`, `exported_at`, `project`, `entities`, `relationships`
-and `stats`, the counts of what it holds); `recurrsive snapshot export` and
-MCP's `export_snapshot` write the same format, and a file one of them wrote
-is a file each of them imports. `POST /api/v1/snapshots/import` takes at most
-200,000 entities and 200,000 relationships (`413 { code: 'SNAPSHOT_TOO_LARGE' }`
-beyond), checks every record against the graph's schema (`400` naming the
-first that does not match; nothing is written) and writes them in one
-transaction, whole or not at all, by a worker thread when the graph is a file
-(the server keeps answering meanwhile). The graph has one writer at a time:
-while an analysis runs or waits, as a person's analysis would be, the import is
-refused (`409 { code: 'ANALYSIS_RUNNING' }`), and none starts until it is done.
+larger. `GET /api/v1/graph/export/:format` gives the whole graph as one
+file, the one way it leaves the server: `json` is a document of everything
+the graph holds (`version`, `exported_at`, `project`, `entities`,
+`relationships` and `stats`, the counts of what it holds), `graphml` is the
+same graph for the tools that draw and query graphs (a node for each entity
+with its name, type, qualified name and file, an edge for each relationship
+with its type). An unknown format is answered `400` with the supported ones.
+The dashboard's system map offers both, and `recurrsive graph --export <file>`
+writes the same file from a local analysis. Nothing reads such a file back
+into a graph: a graph is what an analysis found, and an analysis is its one
+source.
 
 Schedules: `POST /api/v1/schedules` with `{ name, schedule, projectId, formats?, reanalyze? }`
 writes the report of one project (`projectId` is its id or slug, required) in each format, after
 re-analyzing it unless `reanalyze` is false; `schedule` is a 5-field cron expression in UTC, at most
-every 15 minutes, and a server keeps at most 50.
+every 15 minutes, and a server keeps at most 50. `PUT /api/v1/schedules/:id` is the one way to change
+one: any of `name`, `schedule`, `formats`, `reanalyze` and `status` (`active` or `paused`); what is
+not named stays. Its project is not among them (`400`): a schedule's runs are reports of that
+project. The next run is counted from now when the time changes and when a paused schedule resumes,
+so it does not run for the times it was paused through. The dashboard's Schedules page edits a
+schedule in the form that made it.
 
 Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.

@@ -379,29 +379,6 @@ export class ProjectStates {
   }
 
   /**
-   * Write a knowledge graph outside an analysis (a snapshot import): as a
-   * person's analysis would, it is refused with 409 while an analysis runs or
-   * waits, and it takes the analyses' turn, so none starts writing the graph
-   * until it is done. The graph has one writer at a time.
-   *
-   * @throws {HttpError} 409 while an analysis runs or waits.
-   */
-  async writeOutsideAnalysis<T>(analysedPath: string, work: () => Promise<T>): Promise<T> {
-    this.assertTaking();
-    if (this.turnHeld || this.line.length > 0) {
-      const r = this.running;
-      throw new HttpError(409, r ? `An analysis of ${r.name} is writing a knowledge graph; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
-    }
-    const release = await this.turnFor(analysedPath);
-    try {
-      this.assertTaking();
-      return await work();
-    } finally {
-      release();
-    }
-  }
-
-  /**
    * The server is closing: no analysis and no graph write starts from now on
    * (each is refused with 503 SERVER_STOPPING, a queued one when its turn
    * comes). What runs is stopped by the server's close, and records how it
@@ -461,12 +438,6 @@ export class ProjectStates {
     if (facts) await rm(facts, { force: true });
     await deleteProductionSource(record.id);
     await forgetProject(record.id);
-    // Exports and scheduled reports of it hold its findings: they go with it
-    for (const [id, exported] of await store.entries<{ project?: { id: string | null } }>('exports')) {
-      if (exported.project?.id !== record.id) continue;
-      await store.delete('export_files', id);
-      await store.delete('exports', id);
-    }
     // A schedule belongs to its project: it goes with it, with every report it wrote
     for (const [id, schedule] of await store.entries<{ projectId: string }>('schedules')) {
       if (schedule.projectId === record.id) await store.delete('schedules', id);

@@ -166,24 +166,6 @@ describe('local tools on a real analysis', () => {
     }
   });
 
-  it('export_snapshot and import_snapshot round-trip the graph; an invalid record imports nothing', async () => {
-    const snapshot = JSON.parse((await callTool('export_snapshot')).text);
-    expect(snapshot.version).toBe(VERSION);
-    expect(snapshot.stats.entity_count).toBe(snapshot.entities.length);
-    expect(snapshot.entities.length).toBeGreaterThan(0);
-
-    const file = join(dir, 'snapshot.json');
-    await writeFile(file, JSON.stringify(snapshot));
-    const imported = JSON.parse((await callTool('import_snapshot', { snapshot_path: file })).text);
-    expect(imported).toMatchObject({ entities_imported: snapshot.entities.length, relationships_imported: snapshot.relationships.length });
-
-    const bad = join(dir, 'bad-snapshot.json');
-    await writeFile(bad, JSON.stringify({ ...snapshot, entities: [{ id: 'x' }] }));
-    const refused = await callTool('import_snapshot', { snapshot_path: bad });
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toContain('entities[0] does not match the entity schema. Nothing was imported.');
-  });
-
   it('analyze_impact lists who imports a file, and answers for a function\'s file, saying so', async () => {
     const graph = state.getGraph();
     const rows = (await graph.query(`SELECT id, name, type, qualified_name FROM entities`, [])) as Array<{ id: string; name: string; type: string; qualified_name: string }>;

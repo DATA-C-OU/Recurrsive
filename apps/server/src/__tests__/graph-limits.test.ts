@@ -1,11 +1,10 @@
 /**
  * The knowledge graph's heavy requests on the real server and a real SQLite
  * graph: a neighbourhood visits each entity once, spans at most 3 hops and
- * returns at most 500 entities (saying so when there were more); a snapshot
- * import holds at most 200,000 entities and relationships and is written in
- * one transaction, whole or not at all; the entities and the relationships
- * are listed a page at a time with how many there are in all; a search finds
- * a term anywhere inside a name, in every entity of the graph.
+ * returns at most 500 entities (saying so when there were more); the
+ * entities are listed a page at a time with how many there are in all; a
+ * search finds a term anywhere inside a name, in every entity of the graph;
+ * and the whole graph is given as one file, in each of its formats.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -16,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { MAX_NEIGHBORS } from '../routes/graph.js';
-import { MAX_SNAPSHOT_RECORDS } from '@recurrsive/graph';
+import type { Entity, Relationship } from '@recurrsive/core';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
 
@@ -29,8 +28,8 @@ let dir = '';
 let project = '';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const entity = (n: number) => ({ id: id(n), type: 'function', name: `f${n}`, qualified_name: `src/f.ts:f${n}`, source: 'test', properties: {}, tags: [], created_at: NOW, updated_at: NOW, last_seen_at: NOW });
-const rel = (n: number, from: number, to: number) => ({ id: id(5_000_000 + n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
+const entity = (n: number): Entity => ({ id: id(n), type: 'function', name: `f${n}`, qualified_name: `src/f.ts:f${n}`, source: 'test', properties: {}, tags: [], created_at: NOW, updated_at: NOW, last_seen_at: NOW });
+const rel = (n: number, from: number, to: number): Relationship => ({ id: id(5_000_000 + n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'recurrsive-graph-'));
@@ -45,12 +44,12 @@ beforeAll(async () => {
 
   // A dense neighbourhood: a clique of 40 (every pair related both ways), one of them also the center of a star of 600
   const entities = [...Array.from({ length: 40 }, (_, i) => entity(1 + i)), ...Array.from({ length: 600 }, (_, i) => entity(1000 + i))];
-  const relationships = [];
+  const relationships: Relationship[] = [];
   let n = 0;
   for (let a = 1; a <= 40; a++) for (let b = 1; b <= 40; b++) if (a !== b) relationships.push(rel(n++, a, b));
   for (let i = 0; i < 600; i++) relationships.push(rel(n++, 40, 1000 + i));
-  const imported = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities, relationships } });
-  expect(imported.statusCode, imported.body).toBe(200);
+  // Written beside what the analysis found, by the graph's own client: no route writes a graph
+  await (await projects.resolve(project)).getGraph().upsertMany(entities, relationships);
 });
 
 afterAll(async () => {
@@ -91,91 +90,101 @@ describe('a neighbourhood', () => {
   });
 });
 
-describe('a snapshot import', () => {
-  it('waits for an analysis of the project, whose worker writes the graph: one writer at a time', async () => {
-    const again = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir } });
-    expect(again.statusCode, again.body).toBe(202);
-    // The worker's start alone takes longer than this request: the analysis is running when it is asked
-    const refused = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [entity(1)], relationships: [] } });
-    expect(refused.statusCode, refused.body).toBe(409);
-    expect(refused.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
-    await waitWhile(() => (projects.runningAnalysis() || projects.queued() > 0), '(projects.runningAnalysis() || projects.queued() > 0)');
-    // What was imported before the analysis is still there: the analysis wrote its own source's entities, not another's
-    const still = await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${id(1)}?project=${project}`, headers: admin });
-    expect(still.statusCode, still.body).toBe(200);
-  });
-
-  it('holds at most 200,000 entities and 200,000 relationships', async () => {
-    const tooMany = Array.from({ length: MAX_SNAPSHOT_RECORDS + 1 }, () => ({}));
-    const res = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [], relationships: tooMany } });
-    expect(res.statusCode).toBe(413);
-    expect(res.json()).toMatchObject({ code: 'SNAPSHOT_TOO_LARGE' });
-    expect(res.json().message).toContain('at most 200,000 entities and 200,000 relationships');
-  });
-
-  it('is written whole or not at all', async () => {
-    const stats = async () => (await app.inject({ method: 'GET', url: `/api/v1/graph/stats?project=${project}`, headers: admin })).json().data as { total_entities: number; total_relationships: number };
-    const before = await stats();
-    // the second relationship points at an entity that does not exist: nothing of the import is kept
-    const res = await app.inject({
-      method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin,
-      payload: { entities: [entity(9001), entity(9002)], relationships: [rel(9001, 9001, 9002), rel(9002, 9001, 9999)] },
-    });
-    expect(res.statusCode).toBe(500);
-    expect(await stats()).toEqual(before);
-    // what failed and which request to quote, never the database's own words
-    const body = res.json() as { error: string; message: string; requestId: string };
-    expect(body.error).toBe('Internal Server Error');
-    expect(body.message).toBe(`Failed to import snapshot. The details are in the server log under request ${body.requestId}.`);
-    expect(res.body).not.toMatch(/FOREIGN|constraint|upsert/i);
-  });
-});
-
-describe('the lists of entities and relationships', () => {
+describe('the list of entities', () => {
   type Listed = { data: Array<{ id: string; type: string }>; total: number; limit: number; offset: number };
   const stats = async () => (await app.inject({ method: 'GET', url: `/api/v1/graph/stats?project=${project}`, headers: admin })).json().data as {
     total_entities: number; total_relationships: number; entities_by_type: Record<string, number>; relationships_by_type: Record<string, number>;
   };
-  const list = async (what: 'entities' | 'relationships', query = ''): Promise<Listed> => {
-    const res = await app.inject({ method: 'GET', url: `/api/v1/graph/${what}?project=${project}${query}`, headers: admin });
+  const list = async (query = ''): Promise<Listed> => {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/graph/entities?project=${project}${query}`, headers: admin });
     expect(res.statusCode, res.body).toBe(200);
     return res.json() as Listed;
   };
 
-  it('give a page and how many there are in all, each record once across the pages', async () => {
-    const s = await stats();
-    for (const [what, total] of [['entities', s.total_entities], ['relationships', s.total_relationships]] as const) {
-      const first = await list(what);
-      expect(first, what).toMatchObject({ total, limit: 50, offset: 0 });
-      expect(first.data, what).toHaveLength(50);
-      // Every page, 500 at a time: all of them, none twice
-      const ids = new Set<string>();
-      for (let offset = 0; offset < total; offset += 500) {
-        const page = await list(what, `&limit=500&offset=${offset}`);
-        expect(page.total).toBe(total);
-        for (const r of page.data) ids.add(r.id);
-      }
-      expect(ids.size, what).toBe(total);
-      expect((await list(what, `&limit=500&offset=${total}`)).data).toEqual([]);
-      // More than a page holds is refused, naming the bound: never answered with fewer as if that were all that was asked
-      const tooMany = await app.inject({ method: 'GET', url: `/api/v1/graph/${what}?project=${project}&limit=9999`, headers: admin });
-      expect(tooMany.statusCode).toBe(400);
-      expect(tooMany.json().message).toBe('Query parameter "limit" must be <= 500.');
+  it('gives a page and how many there are in all, each record once across the pages', async () => {
+    const total = (await stats()).total_entities;
+    const first = await list();
+    expect(first).toMatchObject({ total, limit: 50, offset: 0 });
+    expect(first.data).toHaveLength(50);
+    // Every page, 500 at a time: all of them, none twice
+    const ids = new Set<string>();
+    for (let offset = 0; offset < total; offset += 500) {
+      const page = await list(`&limit=500&offset=${offset}`);
+      expect(page.total).toBe(total);
+      for (const r of page.data) ids.add(r.id);
     }
+    expect(ids.size).toBe(total);
+    expect((await list(`&limit=500&offset=${total}`)).data).toEqual([]);
+    // More than a page holds is refused, naming the bound: never answered with fewer as if that were all that was asked
+    const tooMany = await app.inject({ method: 'GET', url: `/api/v1/graph/entities?project=${project}&limit=9999`, headers: admin });
+    expect(tooMany.statusCode).toBe(400);
+    expect(tooMany.json().message).toBe('Query parameter "limit" must be <= 500.');
   });
 
-  it('give those of one type, counted as the statistics count them', async () => {
+  it('gives those of one type, counted as the statistics count them', async () => {
     const s = await stats();
-    const functions = await list('entities', '&type=function&limit=5');
+    const functions = await list('&type=function&limit=5');
     expect(functions.total).toBe(s.entities_by_type['function']);
     expect(functions.data.map((e) => e.type)).toEqual(Array.from({ length: 5 }, () => 'function'));
-    const calls = await list('relationships', '&type=calls&limit=5');
-    expect(calls.total).toBe(s.relationships_by_type['calls']);
-    expect(calls.data.every((r) => r.type === 'calls')).toBe(true);
     // A type the graph does not have is refused with the types it has: never "none found"
-    const unknown = await app.inject({ method: 'GET', url: `/api/v1/graph/relationships?project=${project}&type=no-such-type`, headers: admin });
+    const unknown = await app.inject({ method: 'GET', url: `/api/v1/graph/entities?project=${project}&type=no-such-type`, headers: admin });
     expect(unknown.statusCode).toBe(400);
-    expect(unknown.json().message).toMatch(/^Query parameter "type" must be one of: contains, imports, /);
+    expect(unknown.json().message).toMatch(/^Query parameter "type" must be one of: /);
+  });
+});
+
+describe('the graph as a file', () => {
+  const file = (format: string) => app.inject({ method: 'GET', url: `/api/v1/graph/export/${format}?project=${project}`, headers: admin });
+  const stats = async () => (await app.inject({ method: 'GET', url: `/api/v1/graph/stats?project=${project}`, headers: admin })).json().data as { total_entities: number; total_relationships: number };
+
+  it('is the whole graph as JSON: every entity and relationship, with counts of what it holds', async () => {
+    const res = await file('json');
+    expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="recurrsive-graph-.+\.json"$/);
+    const graph = JSON.parse(res.body) as { project: string; entities: Array<{ id: string }>; relationships: Array<{ source_id: string; target_id: string }>; stats: { entity_count: number; relationship_count: number } };
+    const s = await stats();
+    expect(graph.stats).toMatchObject({ entity_count: s.total_entities, relationship_count: s.total_relationships });
+    expect(graph.entities).toHaveLength(s.total_entities);
+    expect(graph.relationships).toHaveLength(s.total_relationships);
+    // Named as the project is named, never by where the server keeps its checkout
+    expect(graph.project).not.toContain(dir);
+    // Every relationship joins two entities the file holds
+    const ids = new Set(graph.entities.map((e) => e.id));
+    expect(graph.relationships.every((r) => ids.has(r.source_id) && ids.has(r.target_id))).toBe(true);
+  });
+
+  it('is the same graph as GraphML: a node for each entity, an edge for each relationship', async () => {
+    const res = await file('graphml');
+    expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
+    expect(res.headers['content-type']).toContain('application/xml');
+    expect(res.headers['content-disposition']).toMatch(/filename="recurrsive-graph-.+\.graphml"$/);
+    const s = await stats();
+    expect(res.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<graphml xmlns="http://graphml.graphdrawing.org/xmlns">')).toBe(true);
+    expect(res.body.trimEnd().endsWith('</graphml>')).toBe(true);
+    expect(res.body.match(/<node id="/g)).toHaveLength(s.total_entities);
+    expect(res.body.match(/<edge id="/g)).toHaveLength(s.total_relationships);
+    expect(res.body).toContain(`<node id="${id(1)}">`);
+    expect(res.body).toContain('<data key="name">f1</data>');
+  });
+
+  it('refuses a format that is not one of them, naming them, and a project that was never analyzed', async () => {
+    const csv = await file('csv');
+    expect(csv.statusCode).toBe(400);
+    expect(csv.json()).toMatchObject({ supported_formats: ['json', 'graphml'] });
+    const empty = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { name: 'never analyzed', repository: join(tmpdir(), 'graph-never-analyzed') } });
+    expect(empty.statusCode, empty.body).toBe(201);
+    const none = await app.inject({ method: 'GET', url: `/api/v1/graph/export/json?project=${empty.json().data.id}`, headers: admin });
+    expect(none.statusCode).toBe(404);
+    expect(none.json().code).toBe('NO_ANALYSIS');
+  });
+
+  it('is the one way the graph leaves the server: the routes it replaces are gone, and none writes a graph', async () => {
+    for (const url of ['/api/v1/snapshots/export', '/api/v1/export/graph/json', '/api/v1/graph/relationships']) {
+      expect((await app.inject({ method: 'GET', url: `${url}?project=${project}`, headers: admin })).statusCode, url).toBe(404);
+    }
+    const written = await app.inject({ method: 'POST', url: `/api/v1/snapshots/import?project=${project}`, headers: admin, payload: { entities: [], relationships: [] } });
+    expect(written.statusCode).toBe(404);
   });
 });
 

@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { useProjects } from "@/lib/projects-context";
-import { useEffect, useState, type FormEvent } from "react";
-import { Pause, Play, Plus, Trash2, Zap } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Pause, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Section, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -18,7 +18,7 @@ import {
   getScheduleHistory,
   getSchedules,
   runScheduleNow,
-  toggleSchedule,
+  updateSchedule,
   REPORT_FORMATS,
   type ReportSchedule,
 } from "@/lib/api";
@@ -27,29 +27,43 @@ import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
 
-function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
-  const [name, setName] = useState("");
-  const [cron, setCron] = useState(SCHEDULE_PRESETS[0]!.cron);
+/**
+ * The one form of a schedule: a new one, or the one being changed (its
+ * project then stays: a schedule's runs are reports of that project).
+ */
+function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedule; onSaved: () => void; onCancel: () => void }) {
+  const title = schedule ? `Edit ${schedule.name}` : "New schedule";
+  const [name, setName] = useState(schedule?.name ?? "");
+  const [cron, setCron] = useState(schedule?.schedule ?? SCHEDULE_PRESETS[0]!.cron);
   // A preset, or the expression typed when none fits
-  const [custom, setCustom] = useState(false);
-  const [format, setFormat] = useState<string>("html");
+  const [custom, setCustom] = useState(schedule !== undefined && !SCHEDULE_PRESETS.some((p) => p.cron === schedule.schedule));
+  // Every format the schedule writes: one file of each at every run
+  const [formats, setFormats] = useState<string[]>(schedule?.formats ?? ["html"]);
   const { projects, error: projectsError, reload: reloadProjects } = useProjects();
   // A project's settings link here with ?project=<slug>; a workspace of one project needs no choosing
   const wanted = useSearchParams().get("project");
   const preset = projects?.find((p) => p.slug === wanted) ?? (projects?.length === 1 ? projects[0] : undefined);
   const [chosen, setChosen] = useState<string | null>(null);
-  const projectId = chosen ?? preset?.id ?? "";
-  const [reanalyze, setReanalyze] = useState(true);
+  const projectId = schedule?.projectId ?? chosen ?? preset?.id ?? "";
+  const [reanalyze, setReanalyze] = useState(schedule?.reanalyze ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Several forms can be open at once (a new schedule, one being changed): each names its own help
+  const cronHelp = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (formats.length === 0) {
+      setError("Choose at least one format: a run writes one file of each.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await createSchedule({ name: name.trim(), schedule: cron.trim(), formats: [format], projectId, reanalyze });
-      onCreated();
+      const said = { name: name.trim(), schedule: cron.trim(), formats, reanalyze };
+      if (schedule) await updateSchedule(schedule.id, said);
+      else await createSchedule({ ...said, projectId });
+      onSaved();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -59,14 +73,14 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
 
   if (!projects && projectsError) {
     return (
-      <Section title="New schedule">
+      <Section title={title}>
         <ErrorState error={projectsError} onRetry={reloadProjects} title="Could not load the projects" />
       </Section>
     );
   }
-  if (projects?.length === 0) {
+  if (!schedule && projects?.length === 0) {
     return (
-      <Section title="New schedule">
+      <Section title={title}>
         <p className="text-sm text-text-secondary">
           A schedule reports on a project. <Link href="/" className="text-blue-200 underline underline-offset-2">Add a project</Link> first.
         </p>
@@ -75,7 +89,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
   }
 
   return (
-    <Section title="New schedule">
+    <Section title={title}>
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
         <label className="text-xs text-text-secondary md:col-span-2">
           <span className="mb-1 block">Name</span>
@@ -105,31 +119,44 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
         {custom && (
           <label className="text-xs text-text-secondary">
             <span className="mb-1 block">Cron expression (UTC)</span>
-            <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby="cron-help" />
-            <span id="cron-help" className="mt-1 block text-[11px]">
+            <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby={cronHelp} />
+            <span id={cronHelp} className="mt-1 block text-[11px]">
               minute hour day month weekday; at most every 15 minutes. &ldquo;30 7 * * 1-5&rdquo; is weekdays at 07:30.
             </span>
           </label>
         )}
-        <label className="text-xs text-text-secondary">
-          <span className="mb-1 block">Format</span>
-          <select value={format} onChange={(e) => setFormat(e.target.value)} className={inputClass}>
+        <fieldset className="text-xs text-text-secondary md:col-span-2">
+          <legend className="mb-1 block">Formats (a run writes one file of each)</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1.5">
             {REPORT_FORMATS.map((f) => (
-              <option key={f} value={f}>
+              <label key={f} className="flex items-center gap-1.5 text-sm text-text-primary">
+                <input
+                  type="checkbox"
+                  checked={formats.includes(f)}
+                  onChange={(e) => setFormats(REPORT_FORMATS.filter((x) => (x === f ? e.target.checked : formats.includes(x))))}
+                />
                 {f}
-              </option>
+              </label>
             ))}
-          </select>
-        </label>
-        <label className="text-xs text-text-secondary md:col-span-2">
-          <span className="mb-1 block">Project</span>
-          <select required value={projectId} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
-            <option value="" disabled>Choose a project</option>
-            {(projects ?? []).map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
+        {schedule ? (
+          <p className="text-xs text-text-secondary md:col-span-2">
+            <span className="mb-1 block">Project</span>
+            <span className="block py-2 text-sm text-text-primary">{projects?.find((p) => p.id === schedule.projectId)?.name ?? "…"}</span>
+            A schedule keeps its project: its runs are reports of it.
+          </p>
+        ) : (
+          <label className="text-xs text-text-secondary md:col-span-2">
+            <span className="mb-1 block">Project</span>
+            <select required value={projectId} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
+              <option value="" disabled>Choose a project</option>
+              {(projects ?? []).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex items-start gap-2 text-xs text-text-secondary md:col-span-2 md:self-end">
           <input type="checkbox" checked={reanalyze} onChange={(e) => setReanalyze(e.target.checked)} className="mt-0.5" />
           <span>
@@ -144,7 +171,7 @@ function NewScheduleForm({ onCreated, onCancel }: { onCreated: () => void; onCan
         )}
         <div className="flex gap-2 md:col-span-4">
           <button type="submit" disabled={saving} className={buttonClass("primary")}>
-            {saving ? "Creating…" : "Create schedule"}
+            {schedule ? (saving ? "Saving…" : "Save changes") : saving ? "Creating…" : "Create schedule"}
           </button>
           <button type="button" onClick={onCancel} className={buttonClass("secondary")}>
             Cancel
@@ -159,6 +186,7 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
   const { projects } = useProjects();
   const project = projects?.find((p) => p.id === s.projectId);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function act(fn: () => Promise<unknown>) {
@@ -172,6 +200,21 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
     } finally {
       setBusy(false);
     }
+  }
+
+  if (editing) {
+    return (
+      <li>
+        <ScheduleForm
+          schedule={s}
+          onSaved={() => {
+            setEditing(false);
+            onChanged();
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </li>
+    );
   }
 
   return (
@@ -192,9 +235,13 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               Run now
             </button>
-            <button type="button" disabled={busy} onClick={() => act(() => toggleSchedule(s.id))} className={buttonClass("secondary", "sm")}>
+            <button type="button" disabled={busy} onClick={() => act(() => updateSchedule(s.id, { status: s.status === "active" ? "paused" : "active" }))} className={buttonClass("secondary", "sm")}>
               {s.status === "active" ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
               {s.status === "active" ? "Pause" : "Resume"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setEditing(true)} className={buttonClass("secondary", "sm")} aria-label={`Edit schedule ${s.name}`}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit
             </button>
             <ConfirmButton
               label={`Delete schedule ${s.name}`}
@@ -254,8 +301,8 @@ export default function SchedulingPage() {
       }
     >
       {creating && (
-        <NewScheduleForm
-          onCreated={() => {
+        <ScheduleForm
+          onSaved={() => {
             setCreating(false);
             refresh();
           }}

@@ -44,6 +44,7 @@ const NOT_CALLED: Record<string, string> = {
   evidenceCommits: 'reads evidence already fetched; no request',
   ruleOf: 'reads an opportunity already fetched; no request',
   reportUrl: 'builds a link the browser downloads; no JSON is read',
+  graphExportUrl: 'builds a link the browser downloads; the route is checked in the server\'s graph-limits tests',
   revokeSsoSession: 'needs a person signed in through a real identity provider',
 };
 
@@ -222,7 +223,8 @@ describe('the dashboard\'s API client against the real server', () => {
     await analysisDone();
 
     const schedule = await call('createSchedule', { name: 'Weekly', schedule: '0 9 * * 1', projectId: project.id, formats: ['markdown'] });
-    await call('toggleSchedule', schedule.id);
+    await call('updateSchedule', schedule.id, { name: 'Weekly, early', schedule: '0 6 * * 1', formats: ['markdown', 'html'], reanalyze: false });
+    await call('updateSchedule', schedule.id, { status: 'paused' });
     await call('getSchedules');
     await call('runScheduleNow', schedule.id);
     await call('getScheduleHistory');

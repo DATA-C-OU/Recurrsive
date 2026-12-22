@@ -49,13 +49,12 @@ export {
 
 export {
   exportGraphSnapshot,
-  importGraphSnapshot,
-  readGraphSnapshot,
-  isSnapshotRefusal,
-  MAX_SNAPSHOT_RECORDS,
+  graphExportFormatOf,
+  renderGraphExport,
+  GRAPH_EXPORT_FILE_TYPES,
+  GRAPH_EXPORT_FORMATS,
+  type GraphExportFormat,
   type GraphSnapshot,
-  type SnapshotImport,
-  type SnapshotRefusal,
 } from './snapshot.js';
 
 // ─── Migrations ──────────────────────────────────────────────────────────────
