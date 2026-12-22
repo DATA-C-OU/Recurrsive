@@ -7,12 +7,10 @@
  *
  * - GET    /api/v1/schedules                         list
  * - POST   /api/v1/schedules                         create (cron validated)
- * - GET    /api/v1/schedules/:id                     read
  * - PUT    /api/v1/schedules/:id                     update
  * - DELETE /api/v1/schedules/:id                     delete
  * - POST   /api/v1/schedules/:id/run                 run now
  * - POST   /api/v1/schedules/:id/toggle              pause / resume
- * - GET    /api/v1/schedules/:id/runs                runs of one schedule
  * - GET    /api/v1/schedules/history                 all runs, newest first
  * - GET    /api/v1/schedules/runs/:runId/:format     download a generated file
  */
@@ -284,12 +282,6 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
       .send(file.content);
   });
 
-  app.get<{ Params: { id: string } }>('/api/v1/schedules/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const schedule = await store.get<ScheduledReport>('schedules', request.params.id);
-    if (!schedule) return reply.status(404).send({ error: 'Not Found', message: 'Schedule not found' });
-    return reply.send({ data: schedule });
-  });
-
   app.post<{ Body: ScheduleBody }>('/api/v1/schedules', {
     preHandler: [authMiddleware],
     schema: { body: { type: 'object', required: ['name', 'schedule', 'projectId'], additionalProperties: false, properties: scheduleFields } },
@@ -380,13 +372,6 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes
     void inBackground(`Recording schedule run ${run.id}`, () => completeRun(schedule, project, run));
     return reply.status(202).send({ data: answer });
-  });
-
-  app.get<{ Params: { id: string } }>('/api/v1/schedules/:id/runs', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const runs = (await store.all<ReportRun>('schedule_runs'))
-      .filter((r) => r.scheduleId === request.params.id)
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-    return reply.send({ data: runs, total: runs.length });
   });
 
   app.post<{ Params: { id: string } }>('/api/v1/schedules/:id/toggle', { preHandler: [authMiddleware] }, async (request, reply) => {

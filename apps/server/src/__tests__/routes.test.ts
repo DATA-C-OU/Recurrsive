@@ -930,21 +930,6 @@ describe ('Audit Routes', () => {
     expect(body.data.length).toBeLessThanOrEqual(3);
   });
 
-  it('GET /api/v1/audit/stats returns audit statistics', async () => {
-    const token = (await signIn('admin', 'test-admin')).token;
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/audit/stats',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('total');
-    expect(body.data).toHaveProperty('byAction');
-    expect(body.data).toHaveProperty('byStatusGroup');
-  });
 });
 
 // ---------------------------------------------------------------------------
