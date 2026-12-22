@@ -421,6 +421,57 @@ function descriptionBuilder(routes: EndpointFact[], packages: PackageFact[]): st
   return builders.size === 1 ? [...builders][0] : undefined;
 }
 
+/**
+ * The environment variables product code reads that someone deploying it has
+ * to provide: not the standard ones of a runtime, and not what the repository
+ * sets itself, in the code it ships or the configuration it is built with (a
+ * test or a script that sets a variable provides it to no deployment).
+ */
+function providedFromOutside(facts: ProjectFacts, ix: FactIndex): EnvVarFact[] {
+  const ships = (file: string): boolean => ix.isProduct(file) || ix.role(file) === 'config' || ix.role(file) === 'build';
+  const setHere = new Set(facts.envVars.filter((e) => e.sets && ships(e.loc.file)).map((e) => e.name));
+  return facts.envVars.filter((e) => !e.sets && ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name) && !setHere.has(e.name));
+}
+
+/** The package a path is in, by the path alone: an example is in a package whether or not anything else was read of it. */
+function packageByPath(facts: Pick<ProjectFacts, 'packages'>): (file: string) => string {
+  const dirs = facts.packages.map((p) => p.dir).filter((dir) => dir !== '').sort((x, y) => y.length - x.length);
+  return (file) => dirs.find((dir) => file.startsWith(`${dir}/`)) ?? '';
+}
+
+/** The first place each variable is read, by the package that reads it: one entry per variable, not per read. */
+function firstReadByPackage(reads: readonly EnvVarFact[], packageDir: (file: string) => string): Map<string, Map<string, EnvVarFact>> {
+  const first = new Map<string, Map<string, EnvVarFact>>();
+  for (const read of [...reads].sort((x, y) => x.loc.file.localeCompare(y.loc.file) || x.loc.line - y.loc.line)) {
+    const dir = packageDir(read.loc.file);
+    const ofPackage = first.get(dir) ?? first.set(dir, new Map()).get(dir)!;
+    if (!ofPackage.has(read.name)) ofPackage.set(read.name, read);
+  }
+  return first;
+}
+
+/**
+ * What is said of a package's variables that are written down nowhere: held
+ * against the examples that speak for it, or, where none does, said once
+ * there are three (one or two variables are not yet a configuration to write
+ * down).
+ */
+function notWrittenDown(dir: string, missing: readonly string[], firstRead: ReadonlyMap<string, EnvVarFact>, examples: readonly string[]): RuleHit[] {
+  if (missing.length === 0 || (examples.length === 0 && missing.length < 3)) return [];
+  const one = missing.length === 1;
+  const names = `${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', …' : ''}`;
+  const suffix = dir === '' ? '' : `:${dir}`;
+  const message = examples.length === 0
+    ? `${plural(missing.length, 'environment variable')} read${dir === '' ? '' : ` in ${dir}`} ${one ? 'is' : 'are'} written down nowhere (no .env example, no document that names ${one ? 'it' : 'them'}): ${names}.`
+    : `${plural(missing.length, 'variable')} read in ${dir === '' ? 'code' : dir} ${one ? 'is' : 'are'} in no document and not in ${examples.join(', ')}: ${names}.`;
+  return [{
+    key: `${examples.length === 0 ? 'no-example' : 'undocumented'}${suffix}`,
+    message,
+    locations: missing.map((name) => firstRead.get(name)!.loc),
+    data: { variables: [...missing] },
+  }];
+}
+
 export const docsRules: Rule[] = [
   {
     id: 'docs.missing-readme',
@@ -459,47 +510,19 @@ export const docsRules: Rule[] = [
     fix: 'Add each variable to the env example, or to the document that lists the configuration, with what it does and whether it is required.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
     check: (facts, ix) => {
-      // What the repository sets itself, in the code it ships or the configuration it is built with, nobody has to be told
-      // to provide. A test or a script that sets a variable to exercise the code provides it to no deployment.
-      const ships = (file: string): boolean => ix.isProduct(file) || ix.role(file) === 'config' || ix.role(file) === 'build';
-      const setHere = new Set(facts.envVars.filter((e) => e.sets && ships(e.loc.file)).map((e) => e.name));
-      const reads = facts.envVars.filter((e) => !e.sets && ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name) && !setHere.has(e.name));
+      const reads = providedFromOutside(facts, ix);
       if (reads.length === 0) return [];
-      // The package a path is in, by the path alone: an example is in a package whether or not anything else was read of it
-      const packageDirs = facts.packages.map((p) => p.dir).filter((dir) => dir !== '').sort((x, y) => y.length - x.length);
-      const packageDir = (file: string): string => packageDirs.find((dir) => file.startsWith(`${dir}/`)) ?? '';
-      const within = (outer: string, inner: string): boolean => outer === '' || inner === outer || inner.startsWith(`${outer}/`);
       // Named in a document or in a deployment's configuration, wherever in the repository: the project's own account of its configuration
       const referenced = new Set(facts.docs.filter((d) => d.kind === 'env_reference').flatMap((d) => d.keys ?? []));
+      const packageDir = packageByPath(facts);
       const examples = facts.docs.filter((d) => d.kind === 'env_example').map((d) => ({ ...d, dir: packageDir(d.path) }));
-      // The first place each variable is read, by the package that reads it: one entry per variable, not per read
-      const firstRead = new Map<string, Map<string, EnvVarFact>>();
-      for (const read of [...reads].sort((x, y) => x.loc.file.localeCompare(y.loc.file) || x.loc.line - y.loc.line)) {
-        const dir = packageDir(read.loc.file);
-        const ofPackage = firstRead.get(dir) ?? firstRead.set(dir, new Map()).get(dir)!;
-        if (!ofPackage.has(read.name)) ofPackage.set(read.name, read);
-      }
-      const listed = (names: string[]): string => `${names.slice(0, 20).join(', ')}${names.length > 20 ? ', …' : ''}`;
-      const hits: RuleHit[] = [];
-      for (const [dir, variables] of [...firstRead].sort(([x], [y]) => x.localeCompare(y))) {
+      return [...firstReadByPackage(reads, packageDir)].sort(([x], [y]) => x.localeCompare(y)).flatMap(([dir, variables]) => {
         // An example speaks for the package it is in and for the packages under it
-        const covering = examples.filter((example) => within(example.dir, dir));
+        const covering = examples.filter((example) => example.dir === '' || dir === example.dir || dir.startsWith(`${example.dir}/`));
         const inExamples = new Set(covering.flatMap((example) => example.keys ?? []));
         const missing = [...variables.keys()].filter((name) => !inExamples.has(name) && !referenced.has(name)).sort();
-        // Without an example, one or two variables are not yet a configuration to write down
-        if (missing.length === 0 || (covering.length === 0 && missing.length < 3)) continue;
-        const where = dir === '' ? '' : ` in ${dir}`;
-        const suffix = dir === '' ? '' : `:${dir}`;
-        hits.push({
-          key: `${covering.length === 0 ? 'no-example' : 'undocumented'}${suffix}`,
-          message: covering.length === 0
-            ? `${plural(missing.length, 'environment variable')} read${where} ${missing.length === 1 ? 'is' : 'are'} written down nowhere (no .env example, no document that names ${missing.length === 1 ? 'it' : 'them'}): ${listed(missing)}.`
-            : `${plural(missing.length, 'variable')} read${where || ' in code'} ${missing.length === 1 ? 'is' : 'are'} in no document and not in ${covering.map((e) => e.path).join(', ')}: ${listed(missing)}.`,
-          locations: missing.map((name) => variables.get(name)!.loc),
-          data: { variables: missing },
-        });
-      }
-      return hits;
+        return notWrittenDown(dir, missing, variables, covering.map((example) => example.path));
+      });
     },
   },
 ];
