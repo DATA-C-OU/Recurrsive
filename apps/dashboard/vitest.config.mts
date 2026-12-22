@@ -15,5 +15,7 @@ export default defineConfig({
     include: ['src/**/__tests__/**/*.test.{ts,tsx}'],
     setupFiles: ['src/__tests__/setup.tsx'],
     css: false,
+    // Longer than a test waits for an element (setup.tsx), so what fails says what was missing
+    testTimeout: 30_000,
   },
 });
