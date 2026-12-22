@@ -503,6 +503,49 @@ they remain in the git history.
 
 ### Fixed
 
+- Reading a repository ends, whatever the repository holds, and what was
+  not read is said. An analysis reads code nobody here wrote, on a server
+  where other analyses wait behind it. A review of the Python and Django
+  readers, made by a reader that was given the code and not what was
+  thought of it, built inputs that held an analysis for minutes, ended it
+  with "Maximum call stack size exceeded", or were read wrongly. Each reader
+  now has a bound and says when it reaches one (the file, or the URL
+  configuration, is listed among what was not read): the parser has two
+  seconds for a Python file and eight more for each megabyte; code nested
+  deeper than 1,000 levels is refused, the same way every time; a
+  repository's URL configurations are read into at most 50,000 routes. A
+  name is followed once however many names lead to it (sixty names that
+  each wrap the next one twice: 3 ms, where twenty-two took 7.8 s and each
+  two more took four times longer), and the patterns the readers match text
+  with take time in proportion to the text (a body handed from name to name
+  3,000 times: 0.1 s, where it had not ended after 90 s). A repository with
+  more than about 120,000 imports, routes or findings no longer ends its
+  analysis: no source of the product spreads a list into a call
+  (`appendAll`, `largest`). On the server, a job on a worker thread has as
+  long as `RECURRSIVE_MAX_JOB_MINUTES` gives it (default 30), then is
+  stopped and recorded as failed with that reason, so the analyses waiting
+  behind it have their turn.
+- The same analysis lists its files, routes and findings in the same order
+  on every machine. Text was ordered by the language the process runs in,
+  and a Czech one sorts "ch" after "h"; every list an analysis makes is now
+  ordered one way (`inTextOrder`), and a test reads every source for a sort
+  that is not.
+- Django and Python read more closely. A class written first among a
+  view's bases (a mixin, with no base of its own) answers before the
+  framework's class does; another module's class is not taken for the
+  framework's one a module imports under the same name; `@api_view` given
+  its methods by name is read; a router nested in another
+  (drf-nested-routers) has its routes under its parent's prefix and object;
+  the arms of one `if`, and two regular expressions that read as one path,
+  are not a route registered twice. A package kept in a sources directory
+  (`src/shop`) is found from the tests and scripts that import it. `if not
+  TYPE_CHECKING:` is read with its `else`. A file is a test when the
+  project's own pytest settings (`python_files`) say its runner collects
+  it, and `*_tests.py` beside `test_*.py`. A FastAPI parameter that is any
+  object at all (`payload: dict`) is a body taken as it came, one whose
+  values have a type (`dict[str, float]`) is checked by the framework, and
+  a model another parameter is filled with (`= Depends(...)`) says nothing
+  of the body; Flask's `request.files` and `request.values` are read.
 - The routes of Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart
   are read. Each names a route by where its file is, as Next.js does; a
   project that answered its requests with Nuxt, Astro or Remix was told

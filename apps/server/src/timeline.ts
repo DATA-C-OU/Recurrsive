@@ -9,6 +9,7 @@
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
+import { inTextOrder } from '@recurrsive/core';
 
 /** An outcome as stored in the ledger: what the reconciliation recorded, and the project it was recorded for. */
 export type StoredOutcome = Outcome & { project?: string };
@@ -94,7 +95,7 @@ export function buildTimeline(
   outcomes: readonly StoredOutcome[],
   titleOf: (opportunityId: string) => string | undefined,
 ): Timeline {
-  const runs = [...history].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const runs = [...history].sort((a, b) => inTextOrder(a.startedAt, b.startedAt));
   const recorded = outcomes.filter((o): o is StoredOutcome & { kind: Exclude<StoredOutcome['kind'], 'new'> } => o.kind !== 'new');
   const snapshots: TimelineSnapshot[] = [];
   const events: TimelineEvent[] = [];
@@ -165,6 +166,6 @@ export function buildTimeline(
     }
   }
 
-  events.sort((a, b) => b.timestamp.localeCompare(a.timestamp) || a.id.localeCompare(b.id));
+  events.sort((a, b) => inTextOrder(b.timestamp, a.timestamp) || inTextOrder(a.id, b.id));
   return { snapshots, trends, events };
 }

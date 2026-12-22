@@ -63,7 +63,7 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
 
 import type { FastifyInstance } from 'fastify';
 import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredentials, isGitUrl, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
-import { nowISO } from '@recurrsive/core';
+import { nowISO, inTextOrder } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { projects, HttpError } from '../project-states.js';
@@ -85,7 +85,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
       const list = (await store.all<Project>('projects'))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .sort((a, b) => inTextOrder(a.name, b.name));
 
       return reply.status(200).send({
         data: list.map(shown),

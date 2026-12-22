@@ -16,7 +16,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { generateId, nowISO, createLogger, plural } from '@recurrsive/core';
+import { generateId, nowISO, createLogger, plural, inTextOrder } from '@recurrsive/core';
 import { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
 import { reportInputOf } from '../report.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -259,12 +259,12 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
   const dropped = await dropRetiredScheduleFields();
   if (dropped > 0) logger.info(`Dropped retired fields from ${plural(dropped, 'stored schedule')}`);
   app.get('/api/v1/schedules', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const list = (await store.all<ScheduledReport>('schedules')).sort((a, b) => a.name.localeCompare(b.name));
+    const list = (await store.all<ScheduledReport>('schedules')).sort((a, b) => inTextOrder(a.name, b.name));
     return reply.send({ data: list, total: list.length });
   });
 
   app.get('/api/v1/schedules/history', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const runs = (await store.all<ReportRun>('schedule_runs')).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    const runs = (await store.all<ReportRun>('schedule_runs')).sort((a, b) => inTextOrder(b.startedAt, a.startedAt));
     return reply.send({ data: runs, total: runs.length });
   });
 

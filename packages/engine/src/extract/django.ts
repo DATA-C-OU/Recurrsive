@@ -13,7 +13,7 @@
  * the router makes of its actions.
  */
 
-import { stableId } from '@recurrsive/core';
+import { stableId, inTextOrder } from '@recurrsive/core';
 import type { EndpointFact, FactLocation, ImportFact, Presence } from '@recurrsive/core';
 import { PythonModules, sharedDirectories } from './python-modules.js';
 import { HTTP_METHODS, VIEWSET_ACTIONS } from './python-django.js';
@@ -84,6 +84,46 @@ interface ClassAnswers {
 const MAX_DEPTH = 12;
 /** How many modules a view's name is followed through, from one that imports it to the one that defines it. */
 const MAX_HOPS = 4;
+/**
+ * How many routes one repository's URL configurations are read into, and
+ * how many patterns are visited to find them. Lists that mount one another
+ * at several prefixes multiply: twelve lists that each take the next in ten
+ * times are a trillion routes in three kilobytes. The largest project
+ * measured has 878 routes; past these the rest is not read, and said.
+ */
+const MAX_ROUTES = 50_000;
+const MAX_VISITS = 500_000;
+/** How many classes a view's bases are followed through. */
+const MAX_BASES = 64;
+/** How many URL configurations, equally near a test, its requests are taken to reach. */
+const MAX_NEAREST = 8;
+
+/** What a module's `from … import` statements bind: each name to where it is from, and the modules taken whole (`*`). */
+interface ImportedNames {
+  named: Map<string, string[]>;
+  whole: string[];
+}
+
+/** What a class hands to those made from it. */
+type Inherited = Pick<ClassAnswers, 'verbs' | 'actions'> & Partial<ClassAnswers>;
+
+/** What a class does not define itself it takes from what it extends, the first base first. */
+function inherit(answers: ClassAnswers, from: Inherited): void {
+  for (const [verb, answer] of from.verbs) if (!answers.verbs.has(verb)) answers.verbs.set(verb, answer);
+  for (const [action, answer] of from.actions) if (!answers.actions.has(action)) answers.actions.set(action, answer);
+  for (const extra of from.extra ?? []) if (!answers.extra.some((x) => x.name === extra.name)) answers.extra.push(extra);
+  answers.allowed ??= from.allowed;
+  answers.lookup ??= from.lookup;
+}
+
+/** A prefix without the slashes around it. */
+function withoutSlashes(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === '/') start++;
+  while (end > start && text[end - 1] === '/') end--;
+  return text.slice(start, end);
+}
 
 const dottedOf = (ref: PyRef): string => (ref.from === undefined ? ref.path.join('.') : `${ref.from}${ref.from.endsWith('.') || ref.path.length === 0 ? '' : '.'}${ref.path.join('.')}`);
 
@@ -96,6 +136,12 @@ class DjangoProject {
   private readonly out = new Map<string, EndpointFact>();
   /** The routes read so far, by list, method, path and handler. */
   private readonly named = new Set<string>();
+  /** The patterns visited so far, the URL configuration being read, and the one whose reading left a pattern out when it ran out of what it is given. */
+  private visits = 0;
+  private reading = '';
+  private stoppedAt: string | undefined;
+  private readonly importsOf = new Map<string, ImportedNames>();
+  private readonly constantsOf = new Map<string, Map<string, string>>();
 
   constructor(lists: readonly UrlListFact[], views: readonly ViewFact[], private readonly sources: ReadonlyMap<string, string>) {
     this.modules = new PythonModules(sources.keys());
@@ -115,13 +161,26 @@ class DjangoProject {
     for (const list of all) for (const entry of list.entries) for (const inner of this.listsOf(entry, list)) mounted.add(inner);
     // Django starts at a `urlpatterns` no other list takes in; a router nothing takes in is still its viewsets' routes
     const roots = all.filter((list) => !mounted.has(list) && (list.name === 'urlpatterns' || list.router))
-      .sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name));
+      .sort((a, b) => inTextOrder(a.file, b.file) || inTextOrder(a.name, b.name));
     return { all, roots };
   }
 
   endpoints(): EndpointFact[] {
-    for (const root of this.roots().roots) this.walk(root, '', root.router?.trailingSlash ?? true, []);
+    for (const root of this.roots().roots) {
+      this.reading = root.file;
+      this.walk(root, '', root.router?.trailingSlash ?? true, []);
+    }
     return [...this.out.values()];
+  }
+
+  /** Whether as many routes were read, or patterns visited, as one repository is given. */
+  private full(): boolean {
+    return this.out.size >= MAX_ROUTES || this.visits >= MAX_VISITS;
+  }
+
+  /** The URL configuration whose routes were not all read, with why; none when they all were. */
+  unread(): Array<{ file: string; error: string }> {
+    return this.stoppedAt === undefined ? [] : [{ file: this.stoppedAt, error: `its URL patterns lead to more than ${MAX_ROUTES.toLocaleString('en')} routes, or ${MAX_VISITS.toLocaleString('en')} patterns followed to find them: the rest were not read` }];
   }
 
   /**
@@ -152,8 +211,10 @@ class DjangoProject {
     const configurations = [...new Set(roots.filter((list) => list.name === 'urlpatterns').map((list) => list.file))];
     for (const test of requestingTests) {
       const near = configurations.map((file) => ({ file, shared: sharedDirectories(file, test) }));
-      const nearest = Math.max(...near.map((c) => c.shared));
-      for (const { file } of near.filter((c) => c.shared === nearest)) out.push(loaded(test, file, 'ROOT_URLCONF', { file: test, line: 1, column: 1 }));
+      let nearest = 0;
+      for (const c of near) nearest = Math.max(nearest, c.shared);
+      // Several projects equally near share the test; more than a few is not a layout the nearest one can be read from
+      for (const { file } of near.filter((c) => c.shared === nearest).slice(0, MAX_NEAREST)) out.push(loaded(test, file, 'ROOT_URLCONF', { file: test, line: 1, column: 1 }));
     }
     return out;
   }
@@ -174,38 +235,59 @@ class DjangoProject {
   private viewIn(file: string, name: string, hops = 0): ViewFact | undefined {
     const own = this.views.get(file)?.get(name);
     if (own || hops >= MAX_HOPS) return own;
-    for (const from of this.importedFrom(file, name)) {
+    const imports = this.imported(file);
+    const named = imports.named.get(name) ?? [];
+    // `from .views import *`: the name may be any of that module's
+    for (const from of [...named, ...imports.whole.map((module) => `${module}${module.endsWith('.') ? '' : '.'}${name}`)]) {
       const at = this.modules.split(from, file);
       const found = at && at.names.length === 1 ? this.viewIn(at.file, at.names[0]!, hops + 1) : undefined;
       if (found) return found;
     }
-    // A module that hands names on without importing them (a lazy `__getattr__`): the one class of that name in the project
-    const classes = hops === 0 && /^[A-Z]/.test(name) ? (this.classesNamed.get(name) ?? []) : [];
+    // A module that hands names on without importing them (a lazy `__getattr__`): the one class of that name in the
+    // project. A name the module does import is what it imports, the project's or not (Django's own `LoginView`).
+    const classes = hops === 0 && named.length === 0 && /^[A-Z]/.test(name) ? (this.classesNamed.get(name) ?? []) : [];
     return classes.length === 1 ? classes[0] : undefined;
   }
 
-  /** The dotted names a module's `from … import` statements bind a name to: `from .api import UserViewSet as name`. */
-  private importedFrom(file: string, name: string): string[] {
-    const source = this.sources.get(file);
-    if (!source?.includes(name)) return [];
-    const found: string[] = [];
-    for (const statement of source.matchAll(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n]*)/gm)) {
+  /** What a module's `from … import` statements bind, read once for the module: `from .api import UserViewSet as name`. */
+  private imported(file: string): ImportedNames {
+    const known = this.importsOf.get(file);
+    if (known) return known;
+    const imports: ImportedNames = { named: new Map(), whole: [] };
+    for (const statement of (this.sources.get(file) ?? '').matchAll(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]+(\([^()]*\)|[^\n]*)/gm)) {
+      const module = statement[1]!;
       for (const item of statement[2]!.replace(/[()]/g, '').split(',')) {
         const [original, , alias] = item.replace(/#.*$/gm, '').trim().split(/\s+/);
-        if (original && (alias ?? original) === name) found.push(`${statement[1]}${statement[1]!.endsWith('.') ? '' : '.'}${original}`);
-        // `from .views import *`: the name may be any of that module's
-        else if (original === '*') found.push(`${statement[1]}${statement[1]!.endsWith('.') ? '' : '.'}${name}`);
+        if (original === '*') imports.whole.push(module);
+        else if (original) {
+          const local = alias ?? original;
+          const from = imports.named.get(local) ?? [];
+          if (from.length === 0) imports.named.set(local, from);
+          from.push(`${module}${module.endsWith('.') ? '' : '.'}${original}`);
+        }
       }
     }
-    return found;
+    this.importsOf.set(file, imports);
+    return imports;
   }
 
   /** The value of a name a module binds to a plain string. */
   private constant(ref: PyRef, from: string): string | undefined {
     const at = this.resolve(ref, from);
-    const source = at && at.names.length === 1 ? this.sources.get(at.file) : undefined;
-    if (!source) return undefined;
-    return new RegExp(String.raw`^${at!.names[0]}[ \t]*(?::[^=\n]+)?=[ \t]*[rRuUbB]{0,2}(["'])([^"'\n]*)\1[ \t]*(?:#.*)?$`, 'm').exec(source)?.[2];
+    return at && at.names.length === 1 ? this.constants(at.file).get(at.names[0]!) : undefined;
+  }
+
+  /** The names a module binds to a plain string, each to its first value, read once for the module. */
+  private constants(file: string): Map<string, string> {
+    let constants = this.constantsOf.get(file);
+    if (!constants) {
+      constants = new Map();
+      for (const bound of (this.sources.get(file) ?? '').matchAll(/^(\w+)[ \t]*(?::[^=\n]+)?=[ \t]*[rRuUbB]{0,2}(["'])([^"'\n]*)\2[ \t]*(?:#.*)?$/gm)) {
+        if (!constants.has(bound[1]!)) constants.set(bound[1]!, bound[3]!);
+      }
+      this.constantsOf.set(file, constants);
+    }
+    return constants;
   }
 
   /** The lists an entry takes in. */
@@ -226,10 +308,8 @@ class DjangoProject {
 
   // ── Views ──────────────────────────────────────────────────────────────
 
-  private classAnswers(view: ViewFact, seen: ReadonlySet<string> = new Set()): ClassAnswers {
-    const key = `${view.loc.file}#${view.name}`;
-    const known = this.classes.get(key);
-    if (known) return known;
+  /** What a class defines itself: its handlers, by verb, by a router's action, or as an action of its own. */
+  private ownAnswers(view: ViewFact, key: string): ClassAnswers {
     const answers: ClassAnswers = { verbs: new Map(), actions: new Map(), extra: [], ...(view.allowed ? { allowed: view.allowed } : {}), ...(view.lookup ? { lookup: view.lookup } : {}) };
     for (const h of view.handlers ?? []) {
       const answer: Answer = { readsBody: h.readsBody, hasValidation: h.hasValidation, handler: `${key}.${h.name}`, loc: h.loc };
@@ -237,32 +317,38 @@ class DjangoProject {
       else if (VIEWSET_ACTIONS.has(h.name)) answers.actions.set(h.name, answer);
       else answers.verbs.set(h.name.toUpperCase(), answer);
     }
-    // What the class does not define itself it takes from what it extends, the first base first
-    const take = (from: Pick<ClassAnswers, 'verbs' | 'actions'> & Partial<ClassAnswers>): void => {
-      for (const [verb, answer] of from.verbs) if (!answers.verbs.has(verb)) answers.verbs.set(verb, answer);
-      for (const [action, answer] of from.actions) if (!answers.actions.has(action)) answers.actions.set(action, answer);
-      for (const extra of from.extra ?? []) if (!answers.extra.some((x) => x.name === extra.name)) answers.extra.push(extra);
-      answers.allowed ??= from.allowed;
-      answers.lookup ??= from.lookup;
-    };
-    for (const base of view.bases ?? []) {
-      const at = this.resolve(base, view.loc.file);
-      const inProject = at && at.names.length === 1 ? this.viewIn(at.file, at.names[0]!) : undefined;
-      if (inProject?.kind === 'class') {
-        const baseKey = `${inProject.loc.file}#${inProject.name}`;
-        if (!seen.has(baseKey)) take(this.classAnswers(inProject, new Set([...seen, key])));
-        continue;
-      }
-      const framework = FRAMEWORK[base.path.at(-1) ?? ''];
-      if (framework) {
-        const built = { handler: dottedOf(base) };
-        take({
-          verbs: new Map(Object.entries(framework.verbs ?? {}).map(([verb, answer]) => [verb, { ...answer, ...built }])),
-          actions: new Map(Object.entries(framework.actions ?? {}).map(([action, answer]) => [action, { ...answer, ...built }])),
-        });
-      }
+    return answers;
+  }
+
+  /** What one base of a class answers: a class of the project's, read the same way, or the framework's by its name. */
+  private baseAnswers(base: PyRef, view: ViewFact, key: string, seen: ReadonlySet<string>): Inherited | undefined {
+    const at = this.resolve(base, view.loc.file);
+    const inProject = at && at.names.length === 1 ? this.viewIn(at.file, at.names[0]!) : undefined;
+    if (inProject?.kind === 'class') {
+      return seen.has(`${inProject.loc.file}#${inProject.name}`) ? undefined : this.classAnswers(inProject, new Set([...seen, key]));
     }
-    this.classes.set(key, answers);
+    const framework = FRAMEWORK[base.path.at(-1) ?? ''];
+    if (!framework) return undefined;
+    const built = { handler: dottedOf(base) };
+    return {
+      verbs: new Map(Object.entries(framework.verbs ?? {}).map(([verb, answer]) => [verb, { ...answer, ...built }])),
+      actions: new Map(Object.entries(framework.actions ?? {}).map(([action, answer]) => [action, { ...answer, ...built }])),
+    };
+  }
+
+  private classAnswers(view: ViewFact, seen: ReadonlySet<string> = new Set()): ClassAnswers {
+    const key = `${view.loc.file}#${view.name}`;
+    const known = this.classes.get(key);
+    if (known) return known;
+    // Classes that each extend the next are followed as far as a hierarchy goes, the same in every process
+    const followed = seen.size < MAX_BASES;
+    const answers = this.ownAnswers(view, key);
+    for (const base of followed ? view.bases ?? [] : []) {
+      const from = this.baseAnswers(base, view, key, seen);
+      if (from) inherit(answers, from);
+    }
+    // What was read short of its bases is not kept for a view that reaches the class by a shorter way
+    if (followed) this.classes.set(key, answers);
     return answers;
   }
 
@@ -273,7 +359,7 @@ class DjangoProject {
     const id = stableId('endpoint', entry.loc.file, method, path, `${entry.loc.line}:${entry.loc.column}`);
     if (this.out.has(id)) return;
     // The same pattern written again in a list for the same view gives the route another name (`name=`): it is one route
-    const router = entry.variant ? `${list.name}#${entry.variant}` : list.name;
+    const router = `${list.name}${entry.variant ? `#${entry.variant}` : ''}${entry.arm ? `?${entry.arm}` : ''}`;
     const same = `${list.file}|${router}|${method}|${path}|${answer?.handler ?? ''}`;
     if (answer?.handler && this.named.has(same)) return;
     this.named.add(same);
@@ -282,8 +368,9 @@ class DjangoProject {
     this.out.set(id, {
       id, method, path, framework: 'django', loc: entry.loc,
       ...(answer?.handler ? { handler: answer.handler } : {}),
-      // The list the pattern is in; one of several a module binds to the name is its own
+      // The list the pattern is in; one of several a module binds to the name, or an arm of a condition, is its own
       router,
+      ...(entry.pattern !== undefined ? { pattern: entry.pattern } : {}),
       ...elsewhere,
       hasValidation: answer?.hasValidation ?? false,
       readsBody: answer?.readsBody ?? 'unknown',
@@ -327,7 +414,9 @@ class DjangoProject {
     const at = this.resolve(ref, list.file);
     const view = at && at.names.length === 1 ? this.viewIn(at.file, at.names[0]!) : undefined;
     const slash = trailingSlash ? '/' : '';
-    const collection = route.replace(/\/+$/, '');
+    let end = route.length;
+    while (end > 0 && route[end - 1] === '/') end--;
+    const collection = route.slice(0, end);
     // A viewset registered under no prefix answers where the router is mounted
     const under = (rest: string): string => (collection === '' || collection.endsWith('/') ? `${collection}${rest}` : `${collection}/${rest}`);
     if (view?.kind !== 'class') {
@@ -355,12 +444,46 @@ class DjangoProject {
     if (!any) this.add(entry, list, 'ALL', `${collection}${slash}`, { readsBody: 'unknown', hasValidation: false, handler: `${view.loc.file}#${view.name}`, loc: view.loc });
   }
 
+  /**
+   * A router's place among the routers it is nested in (drf-nested-routers):
+   * what its routes are under (its parent's own nesting, the prefix it hangs
+   * from and the parent's object, named `<lookup>_<the parent viewset's
+   * lookup field>` as the package names it), how deep it is nested, and
+   * whether its routes end with a slash, which is its parent's way unless it
+   * says. A router nested in none is under nothing.
+   */
+  private nested(list: UrlListFact, depth = 0): { under: string; count: number; trailingSlash: boolean } {
+    const router = list.router;
+    const under = router?.under;
+    if (!router || !under || depth >= MAX_DEPTH) return { under: '', count: 0, trailingSlash: router?.trailingSlash ?? true };
+    const parent = this.lists.get(list.file)?.get(under.parent);
+    const above = parent ? this.nested(parent, depth + 1) : { under: '', count: 0, trailingSlash: true };
+    const registered = parent?.entries.find((entry) => entry.target.kind === 'viewset' && withoutSlashes(entry.route) === withoutSlashes(under.prefix));
+    const at = registered?.target.kind === 'viewset' ? this.resolve(registered.target.ref, list.file) : undefined;
+    const view = at && at.names.length === 1 ? this.viewIn(at.file, at.names[0]!) : undefined;
+    const field = view?.kind === 'class' ? this.classAnswers(view).lookup ?? 'pk' : 'pk';
+    const count = above.count + 1;
+    return {
+      under: `${above.under}${withoutSlashes(under.prefix)}/<${under.lookup ?? `nested_${count}`}_${field}>/`,
+      count,
+      trailingSlash: under.saysSlash ? router.trailingSlash : above.trailingSlash,
+    };
+  }
+
   private walk(list: UrlListFact, prefix: string, trailingSlash: boolean, within: readonly UrlListFact[]): void {
     if (within.includes(list) || within.length >= MAX_DEPTH) return;
-    const slash = list.router ? list.router.trailingSlash : trailingSlash;
+    const place = list.router ? this.nested(list) : undefined;
+    const slash = place ? place.trailingSlash : trailingSlash;
+    const base = place ? `${prefix}${place.under}` : prefix;
     for (const entry of list.entries) {
+      if (this.full()) {
+        // said only when a pattern is left out: a repository of exactly as many routes as are read was read whole
+        this.stoppedAt ??= this.reading;
+        return;
+      }
+      this.visits++;
       const own = entry.routeRef ? this.constant(entry.routeRef, list.file) ?? entry.route : entry.route;
-      const route = `${prefix}${own}`;
+      const route = `${base}${own}`;
       const target = entry.target;
       if (target.kind === 'view') this.view(entry, list, route, target);
       else if (target.kind === 'viewset') this.viewset(entry, list, route, target.ref, slash);
@@ -382,9 +505,9 @@ const ASKS_FOR_A_URL = /\bself\.client\.(?:get|post|put|patch|delete|head|option
  */
 export function djangoRoutes(
   lists: readonly UrlListFact[], views: readonly ViewFact[], sources: ReadonlyMap<string, string>, tests: ReadonlySet<string>,
-): { endpoints: EndpointFact[]; loads: ImportFact[] } {
-  if (lists.length === 0) return { endpoints: [], loads: [] };
+): { endpoints: EndpointFact[]; loads: ImportFact[]; unread: Array<{ file: string; error: string }> } {
+  if (lists.length === 0) return { endpoints: [], loads: [], unread: [] };
   const project = new DjangoProject(lists, views, sources);
   const requesting = [...tests].filter((test) => ASKS_FOR_A_URL.test(sources.get(test) ?? '')).sort();
-  return { endpoints: project.endpoints(), loads: project.loads(requesting) };
+  return { endpoints: project.endpoints(), loads: project.loads(requesting), unread: project.unread() };
 }

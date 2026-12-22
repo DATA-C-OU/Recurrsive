@@ -22,7 +22,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { VERSION, plural, type Finding, type GateRulesInForce, type Severity } from '@recurrsive/core';
+import { VERSION, appendAll, plural, type Finding, type GateRulesInForce, type Severity, inTextOrder } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { describeGateRules, gateLevelOf } from './gate.js';
 import { analyzeProject, type AnalyzeOptions } from './pipeline.js';
@@ -155,7 +155,7 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
     const bucket = newlySuppressed(f) ? suppressed : unjudgedAtHead(f) ? noLongerAssessed : fixed;
     bucket.push(changeOf(now ?? f, before, after));
   }
-  const bySeverity = (a: FindingChange, b: FindingChange): number => severityRank(a.severity) - severityRank(b.severity) || a.rule.localeCompare(b.rule) || a.id.localeCompare(b.id);
+  const bySeverity = (a: FindingChange, b: FindingChange): number => severityRank(a.severity) - severityRank(b.severity) || inTextOrder(a.rule, b.rule) || inTextOrder(a.id, b.id);
   for (const list of [introduced, fixed, suppressed, noLongerAssessed, newlyAssessed]) list.sort(bySeverity);
 
   const reasons: string[] = [];
@@ -318,7 +318,8 @@ export function changeMarkdown(report: ChangeReport): string {
   ];
   const section = (title: string, list: readonly FindingChange[], line: (c: FindingChange) => string): void => {
     if (list.length === 0) return;
-    lines.push('', `### ${title} (${list.length})`, '', ...list.map((c) => `- ${line(c)}`));
+    lines.push('', `### ${title} (${list.length})`, '');
+    appendAll(lines, list.map((c) => `- ${line(c)}`));
   };
   const gateMark = (c: FindingChange): string => (c.gate === 'fail' ? '**fails the gate** · ' : c.gate === 'warn' ? 'warns · ' : '');
   section('Introduced', report.introduced, (c) => `${gateMark(c)}${changeLine(c)}`);

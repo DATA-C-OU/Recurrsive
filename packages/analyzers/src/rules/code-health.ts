@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName } from '@recurrsive/core';
+import { COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -571,7 +571,7 @@ export const architectureRules: Rule[] = [
           data: { exports: list.map((e) => ({ name: e.name, kind: e.kind, tests: [...use.usersOf(e).tests].sort() })) },
         });
       }
-      return hits.sort((x, y) => x.key.localeCompare(y.key));
+      return hits.sort((x, y) => inTextOrder(x.key, y.key));
     },
   },
 ];

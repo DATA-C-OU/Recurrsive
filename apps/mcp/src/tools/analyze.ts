@@ -26,7 +26,7 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, plural } from '@recurrsive/core';
+  EntityTypeSchema, appendAll, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
@@ -89,31 +89,28 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
   if (coverage.complete) return (coverage.asked ?? []).length > 0 ? [`**Asked:** ${(coverage.asked ?? []).join(' ')}`, ''] : [];
   const lines: string[] = [];
   if (coverage.failed.length > 0) {
+    lines.push('## The analysis is incomplete', '');
+    appendAll(lines, coverage.failed.map((f) => `- Analyzer \`${f.id}\` failed: ${f.error}`));
     lines.push(
-      '## The analysis is incomplete',
-      '',
-      ...coverage.failed.map((f) => `- Analyzer \`${f.id}\` failed: ${f.error}`),
       '',
       'What these analyzers would have found is unknown: the absence of their findings says nothing, and the numbers below leave them out.',
       '',
     );
   }
   if ((coverage.evidenceSkipped ?? []).length > 0) {
+    lines.push('## Some rules could not run', '');
+    // each thing that was missing once, with the rules it stopped: forty rules stopped by one reason are one line
+    appendAll(lines, evidenceGaps(coverage).map(([reason, rules]) => `- ${namedRules(rules)}: ${reason}`));
     lines.push(
-      '## Some rules could not run',
-      '',
-      // each thing that was missing once, with the rules it stopped: forty rules stopped by one reason are one line
-      ...evidenceGaps(coverage).map(([reason, rules]) => `- ${namedRules(rules)}: ${reason}`),
       '',
       'The absence of findings from these rules is not evidence that their issues were fixed.',
       '',
     );
   }
   if ((coverage.evidencePartial ?? []).length > 0) {
+    lines.push('## Some rules ran on part of what they read', '');
+    appendAll(lines, (coverage.evidencePartial ?? []).map((p) => `- Rule \`${p.ruleId}\` ran, but ${p.reason}`));
     lines.push(
-      '## Some rules ran on part of what they read',
-      '',
-      ...(coverage.evidencePartial ?? []).map((p) => `- Rule \`${p.ruleId}\` ran, but ${p.reason}`),
       '',
       'What they found is there; what they did not find was not checked, so their opportunities are left as they were.',
       '',
@@ -238,7 +235,8 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
 
   // Compute health score
   const health = computeHealthIndex(cache.findings, cache.coverage).overall;
-  summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', `${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(cache.coverage.productLines)}`, '', ...coverageLines(cache.coverage));
+  summary.push('', `## Health index: ${health}/100${cache.coverage.complete ? '' : ' (from the rules that ran)'}`, '', `${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(cache.coverage.productLines)}`, '');
+  appendAll(summary, coverageLines(cache.coverage));
   return summary.join('\n');
 }
 

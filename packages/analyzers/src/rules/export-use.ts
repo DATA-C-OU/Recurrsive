@@ -6,6 +6,7 @@
  */
 
 import type { ExportFact, ExportKind, ImportFact, PackageFact, ProjectFacts } from '@recurrsive/core';
+import { appendAll } from '@recurrsive/core';
 
 /** Who an export is used by. */
 export interface ExportUsers {
@@ -236,8 +237,8 @@ export class ExportUse {
     if (declared) return [{ file, local: declared.local ?? declared.name, kind: declared.kind }];
     const found: Array<{ file: string; local: string; kind: ExportKind }> = [];
     for (const p of this.passed.get(file) ?? []) {
-      if (p.as === name) found.push(...this.declarationsOf(p.from, p.name, seen));
-      else if (p.as === '*') found.push(...this.declarationsOf(p.from, name, seen));
+      if (p.as === name) appendAll(found, this.declarationsOf(p.from, p.name, seen));
+      else if (p.as === '*') appendAll(found, this.declarationsOf(p.from, name, seen));
     }
     return found;
   }

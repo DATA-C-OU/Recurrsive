@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { appendAll, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -147,7 +147,10 @@ function opportunities(report: AnalysisReport, limit?: number): string[] {
   lines.push('');
   const detailed = limit === undefined ? open : open.slice(0, limit);
   if (detailed.length < open.length) lines.push(detailedLine(detailed.length, open.length), '');
-  for (const o of detailed) lines.push(...opportunity(o), '---', '');
+  for (const o of detailed) {
+    appendAll(lines, opportunity(o));
+    lines.push('---', '');
+  }
   return lines;
 }
 
@@ -155,9 +158,12 @@ function opportunities(report: AnalysisReport, limit?: number): string[] {
 export function renderMarkdown(report: AnalysisReport, sections?: readonly ReportSection[], limit?: number): string {
   const wants = (s: ReportSection) => !sections || sections.includes(s);
   const lines = [`# ${report.title}`, '', projectLine(report), ''];
-  if (wants('health')) lines.push(...health(report));
-  if (wants('gate')) lines.push(...gate(report));
-  if (wants('findings')) lines.push(...findings(report));
-  if (wants('opportunities')) lines.push(...brief(report), ...opportunities(report, limit));
+  if (wants('health')) appendAll(lines, health(report));
+  if (wants('gate')) appendAll(lines, gate(report));
+  if (wants('findings')) appendAll(lines, findings(report));
+  if (wants('opportunities')) {
+    appendAll(lines, brief(report));
+    appendAll(lines, opportunities(report, limit));
+  }
   return `${lines.join('\n').trimEnd()}\n`;
 }

@@ -12,7 +12,7 @@
  */
 
 import type { FastifyRequest } from 'fastify';
-import { generateId, nowISO } from '@recurrsive/core';
+import { generateId, nowISO, inTextOrder } from '@recurrsive/core';
 import { store } from '../store.js';
 import type { Role } from './rbac.js';
 
@@ -113,7 +113,7 @@ export async function listUserSessions(userId: string): Promise<Session[]> {
   for (const s of await store.all<Session>(TABLE)) {
     if (s.userId === userId && !s.revokedAt && Date.parse(s.expiresAt) > now) live.push(s);
   }
-  return live.sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  return live.sort((a, b) => inTextOrder(b.lastSeenAt, a.lastSeenAt));
 }
 
 /** How long an ended session (revoked or expired) is kept before it is pruned. */

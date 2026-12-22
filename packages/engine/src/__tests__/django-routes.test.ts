@@ -383,6 +383,148 @@ describe('the routes of a Django project', () => {
     expect(route(run, 'GET', '/billing/home/')).toMatchObject({ handler: 'billing/core/views.py#home' });
     expect(route(run, 'GET', '/portal/home/')).toMatchObject({ handler: 'portal/core/views.py#home' });
   });
+  it('takes what a class written first among the bases defines before what the framework\'s class answers', async () => {
+    const run = await analyzed({
+      'shop/urls.py': lines(
+        'from django.urls import include, path',
+        'from rest_framework.routers import DefaultRouter',
+        '',
+        'from .views import ThingViewSet, Upload',
+        '',
+        'router = DefaultRouter()',
+        "router.register('things', ThingViewSet)",
+        "urlpatterns = [path('api/', include(router.urls)), path('upload/', Upload.as_view())]",
+      ),
+      'shop/views.py': lines(
+        'from django.views import View',
+        'from rest_framework import viewsets',
+        'from rest_framework.response import Response',
+        '',
+        'from .models import Thing',
+        '',
+        '',
+        '# a mixin has no base class of its own: it is read for what it defines all the same',
+        'class RawCreateMixin:',
+        '    def create(self, request, *args, **kwargs):',
+        '        Thing.objects.create(**request.data)',
+        '        return Response(status=201)',
+        '',
+        '',
+        'class ThingViewSet(RawCreateMixin, viewsets.ModelViewSet):',
+        '    queryset = Thing.objects.all()',
+        '',
+        '',
+        'class PostsRaw:',
+        '    def post(self, request):',
+        '        Thing.objects.create(**request.POST.dict())',
+        '',
+        '',
+        'class Upload(PostsRaw, View):',
+        '    pass',
+      ),
+      'shop/models.py': lines('class Thing:', '    pass'),
+    });
+    // The mixin's create answers, not the framework's (which checks the body with the serializer)
+    expect(route(run, 'POST', '/api/things/')).toMatchObject({ handler: 'shop/views.py#RawCreateMixin.create', readsBody: 'present', hasValidation: false });
+    expect(route(run, 'PUT', '/api/things/<pk>/')).toMatchObject({ handler: 'rest_framework.viewsets.ModelViewSet', hasValidation: true });
+    expect(route(run, 'POST', '/upload/')).toMatchObject({ handler: 'shop/views.py#PostsRaw.post', readsBody: 'present', hasValidation: false });
+    expect(routes(run).filter((r) => r.endsWith(' /upload/'))).toEqual(['POST /upload/']);
+    expect(findings(run, 'api.mutating-endpoint-without-validation')).toEqual([
+      '2 write endpoints in shop/views.py have no visible validation: POST /api/things/, POST /upload/.',
+    ]);
+  });
+
+  it('does not take another module\'s class for the framework\'s one a module imports under the same name', async () => {
+    const run = await analyzed({
+      'shop/urls.py': lines('from django.urls import path', '', 'from accounts import views', '', "urlpatterns = [path('login/', views.LoginView.as_view())]"),
+      'accounts/__init__.py': '',
+      // the views module hands on Django's own LoginView
+      'accounts/views.py': lines('from django.contrib.auth.views import LoginView', '', "__all__ = ['LoginView']"),
+      // and another application has a class of that name, which takes a body unchecked
+      'partners/__init__.py': '',
+      'partners/api.py': lines(
+        'from rest_framework.views import APIView',
+        '',
+        '',
+        'class LoginView(APIView):',
+        '    def post(self, request):',
+        '        Session.objects.create(**request.data)',
+      ),
+    });
+    expect(route(run, 'POST', '/login/')).toMatchObject({ handler: 'accounts.views.LoginView', hasValidation: true });
+    expect(findings(run, 'api.mutating-endpoint-without-validation')).toEqual([]);
+  });
+
+  it('reads the methods a function view is given, by place or by name', async () => {
+    const run = await analyzed({
+      'shop/urls.py': lines('from django.urls import path', '', 'from . import views', '', "urlpatterns = [path('orders/', views.create_order), path('notes/', views.create_note), path('items/', views.items)]"),
+      'shop/views.py': lines(
+        'from rest_framework.decorators import api_view',
+        '',
+        '',
+        "@api_view(http_method_names=['POST'])",
+        'def create_order(request):',
+        '    Order.objects.create(**request.data)',
+        '',
+        '',
+        "@api_view(['POST'])",
+        'def create_note(request):',
+        '    Note.objects.create(**request.data)',
+        '',
+        '',
+        "@api_view(http_method_names=['GET', 'PUT'])",
+        'def items(request):',
+        '    return None',
+      ),
+    });
+    expect(routes(run)).toEqual(['GET /items/', 'POST /notes/', 'POST /orders/', 'PUT /items/']);
+  });
+
+  it('puts the routes of a router nested in another under the parent\'s prefix and object', async () => {
+    const run = await analyzed({
+      'requirements.txt': 'django==5.1\ndjangorestframework==3.15\ndrf-nested-routers==0.94\n',
+      'dns/urls.py': lines(
+        'from django.urls import include, path',
+        'from rest_framework_nested import routers',
+        '',
+        'from .views import DomainViewSet, NameserverViewSet, RecordViewSet',
+        '',
+        'router = routers.SimpleRouter(trailing_slash=False)',
+        "router.register(r'domains', DomainViewSet)",
+        "domains_router = routers.NestedSimpleRouter(router, r'domains', lookup='domain')",
+        "domains_router.register(r'nameservers', NameserverViewSet, basename='domain-nameservers')",
+        '# one more level, with nothing said of what its parent is called',
+        "records_router = routers.NestedSimpleRouter(domains_router, r'nameservers')",
+        "records_router.register(r'records', RecordViewSet)",
+        '',
+        "urlpatterns = [path('', include(router.urls)), path('', include(domains_router.urls)), path('', include(records_router.urls))]",
+      ),
+      'dns/views.py': lines(
+        'from rest_framework import viewsets',
+        '',
+        '',
+        'class DomainViewSet(viewsets.ReadOnlyModelViewSet):',
+        '    pass',
+        '',
+        '',
+        'class NameserverViewSet(viewsets.ReadOnlyModelViewSet):',
+        "    lookup_field = 'name'",
+        '',
+        '',
+        'class RecordViewSet(viewsets.ReadOnlyModelViewSet):',
+        '    pass',
+      ),
+    });
+    // each nested router ends its routes as its parent does, and names its parent's object `<lookup>_<field>`
+    expect(routes(run)).toEqual([
+      'GET /domains',
+      'GET /domains/<domain_pk>/nameservers',
+      'GET /domains/<domain_pk>/nameservers/<name>',
+      'GET /domains/<domain_pk>/nameservers/<nested_2_name>/records',
+      'GET /domains/<domain_pk>/nameservers/<nested_2_name>/records/<pk>',
+      'GET /domains/<pk>',
+    ]);
+  });
 });
 
 describe('what the rules say of a Django project\'s routes', () => {
@@ -478,6 +620,39 @@ describe('what the rules say of a Django project\'s routes', () => {
     // What either list answers is a route of the project; the second name of a route is not a second route
     expect(routes(run)).toEqual(['ALL /assets/', 'ALL /assets/', 'ALL /products/', 'ALL /products/']);
     expect(findings(run, 'api.duplicate-route')).toEqual([]);
+  });
+
+  it('does not take the arms of a condition, or two expressions that read as one path, for a pattern written twice', async () => {
+    const run = await analyzed({
+      'shop/urls.py': lines(
+        'from django.conf import settings',
+        'from django.urls import path, re_path',
+        '',
+        'from . import views',
+        '',
+        'urlpatterns = [',
+        "    re_path(r'^items/(?P<key>\\d+)/$', views.by_number),",
+        "    re_path(r'^items/(?P<key>[a-z-]+)/$', views.by_slug),",
+        "    re_path(r'^pages/(?P<slug>[a-z-]+)/$', views.page),",
+        "    re_path(r'^pages/(?P<slug>[a-z-]+)/$', views.page_again),",
+        ']',
+        '',
+        'if settings.DEBUG:',
+        "    urlpatterns += [path('media/', views.served_here)]",
+        'elif settings.STAGING:',
+        "    urlpatterns += [path('media/', views.served_by_staging)]",
+        'else:',
+        "    urlpatterns += [path('media/', views.served_elsewhere), path('media/', views.served_twice)]",
+      ),
+      'shop/views.py': lines(...['by_number', 'by_slug', 'page', 'page_again', 'served_here', 'served_by_staging', 'served_elsewhere', 'served_twice'].flatMap((name) => [`def ${name}(request, **kwargs):`, '    return None', '', ''])),
+    });
+    // Django tries each expression in turn: digits and letters under one name are two routes, the same expression twice is one answered by the first
+    expect(findings(run, 'api.duplicate-route').sort()).toEqual([
+      '/media/ (any method) is registered 2 times in shop/urls.py.',
+      '/pages/<slug>/ (any method) is registered 2 times in shop/urls.py.',
+    ]);
+    // of the three arms one is the list when the project runs: only the arm that writes the pattern twice is reported
+    expect(found(run, 'api.duplicate-route').find((f) => f.description.startsWith('/media/'))!.locations.map((l) => l.start_line)).toEqual([18, 18]);
   });
 
   it('takes a view that answers every method for the route of an operation the API\'s description documents', async () => {

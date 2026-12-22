@@ -74,7 +74,10 @@ function parseField(text: string, name: string, min: number, max: number): Field
 export function parseCron(expression: string): Cron {
   const parts = expression.trim().split(/\s+/);
   if (parts.length !== 5) throw new CronError(`expected 5 fields (minute hour day-of-month month day-of-week), got ${parts.length}`);
-  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts.map((p, i) => parseField(p, ...BOUNDS[i]!)) as [Field, Field, Field, Field, Field];
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts.map((p, i) => {
+    const [name, min, max] = BOUNDS[i]!;
+    return parseField(p, name, min, max);
+  }) as [Field, Field, Field, Field, Field];
   if (dayOfWeek.values.has(7)) dayOfWeek.values.add(0);
   return { minute, hour, dayOfMonth, month, dayOfWeek };
 }

@@ -8,6 +8,19 @@
 import { SEVERITY_WEIGHTS } from '../constants/index.js';
 import type { Finding } from '../types/findings.js';
 
+const english = new Intl.Collator('en');
+
+/**
+ * The order text is listed in, the same on every machine. A string's own
+ * `localeCompare`, given no language, asks the one the process runs in (a
+ * Czech one sorts "ch" after "h"), so the same analysis listed its files,
+ * routes and findings in another order there. Every list an analysis makes
+ * is ordered with this.
+ */
+export function inTextOrder(a: string, b: string): number {
+  return english.compare(a, b);
+}
+
 function ruleOf(f: Finding): string {
   const rule = f.metadata?.['rule_id'];
   return typeof rule === 'string' ? rule : f.analyzer_id;
@@ -18,8 +31,8 @@ export function inListingOrder(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
     (a, b) =>
       weight(b) - weight(a) ||
-      ruleOf(a).localeCompare(ruleOf(b)) ||
-      (a.locations[0]?.file ?? '').localeCompare(b.locations[0]?.file ?? '') ||
-      a.id.localeCompare(b.id),
+      inTextOrder(ruleOf(a), ruleOf(b)) ||
+      inTextOrder(a.locations[0]?.file ?? '', b.locations[0]?.file ?? '') ||
+      inTextOrder(a.id, b.id),
   );
 }

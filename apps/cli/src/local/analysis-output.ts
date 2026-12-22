@@ -23,6 +23,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
 import { engineVersion, type AnalysisCoverage } from '@recurrsive/engine';
 import type { ReportInput } from '@recurrsive/presentation';
+import { inTextOrder } from '@recurrsive/core';
 
 /**
  * Keeps what an analysis writes in a project's `.recurrsive/` out of its git
@@ -228,7 +229,7 @@ export async function readRunHistory(outputDir: string): Promise<RunRecord[]> {
       // skip malformed line
     }
   }
-  return runs.sort((a, b) => a.analyzed_at.localeCompare(b.analyzed_at));
+  return runs.sort((a, b) => inTextOrder(a.analyzed_at, b.analyzed_at));
 }
 
 /** The project's knowledge graph: `graph.db` in the output directory. */

@@ -3,7 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
-import { inVersionRanges, isProgrammingLanguage, plural, routeName, versionBefore } from '@recurrsive/core';
+import { inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
@@ -22,9 +22,33 @@ function declaredIn(chain: PackageFact[], name: string): boolean {
     || `@types/${name.replace(/^@/, '').replace('/', '__')}` in p.devDependencies);
 }
 
-/** A route's path with its parameters, however the framework writes them (`:id`, `{id}`, `[id]`, `<int:id>`), as one sign. */
-const normalizePath = (p: string): string =>
-  p.replace(/<[^<>/]+>/g, '{}').replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^}]+\}/g, '{}').replace(/\[[^\]]+\]/g, '{}').replace(/\/+$/, '') || '/';
+/** How many paths' readings are kept: a project's routes and its descriptions' operations, with room to spare. */
+const KEPT_PATHS = 100_000;
+const normalized = new Map<string, string>();
+
+/** A path without its last slashes, however many it ends with. */
+function withoutTrailingSlashes(p: string): string {
+  let end = p.length;
+  while (end > 0 && p[end - 1] === '/') end--;
+  return p.slice(0, end);
+}
+
+/**
+ * A route's path with each parameter written one way, however its framework
+ * writes it (`<int:id>`, `:id`, `{id}`, `[id]`), and no slash at its end.
+ * Read once for each path: a rule that holds every operation of a
+ * description against every route asks for the same ones over and over.
+ */
+function normalizePath(p: string): string {
+  const known = normalized.get(p);
+  if (known !== undefined) return known;
+  const read = withoutTrailingSlashes(
+    p.replace(/<[^<>/]+>/g, '{}').replace(/:[A-Za-z0-9_]+\??/g, '{}').replace(/\{[^{}]+\}/g, '{}').replace(/\[[^[\]]+\]/g, '{}'),
+  ) || '/';
+  if (normalized.size >= KEPT_PATHS) normalized.clear();
+  normalized.set(p, read);
+  return read;
+}
 
 /** The project's product source whose code was not read, in any language: what a rule does not see in the code that was read may be there. */
 function unreadSource(facts: Pick<ProjectFacts, 'files'>): FileFact[] {
@@ -358,6 +382,49 @@ const UNPLACED = /^\/$/;
 /** Whether two normalized paths name one route: equal, or one is the other without the prefix it is mounted under. */
 const matches = (a: string, b: string): boolean => a === b || a.endsWith(b) || b.endsWith(a);
 
+/**
+ * Things kept by their normalized paths, to be found by the paths that
+ * name the same route ({@link matches}) without holding each path against
+ * every other: four thousand routes and four thousand operations were
+ * sixteen million comparisons, three times over. Two paths of which one
+ * ends with the other end with the same last segment, so a path is looked
+ * for among those that share its own; one with no slash at all (a route
+ * registered without its leading one) can end anywhere, and is held
+ * against all.
+ */
+class ByPath<T> {
+  private readonly all: Array<{ path: string; item: T }> = [];
+  private readonly bySegment = new Map<string, Array<{ path: string; item: T }>>();
+  private readonly withoutSlash: Array<{ path: string; item: T }> = [];
+
+  add(path: string, item: T): this {
+    const kept = { path, item };
+    this.all.push(kept);
+    const slash = path.lastIndexOf('/');
+    if (slash < 0) this.withoutSlash.push(kept);
+    else {
+      const segment = path.slice(slash + 1);
+      const sharing = this.bySegment.get(segment);
+      if (sharing) sharing.push(kept);
+      else this.bySegment.set(segment, [kept]);
+    }
+    return this;
+  }
+
+  /** Everything kept under a path that names the same route as this one. */
+  matching(path: string): T[] {
+    const slash = path.lastIndexOf('/');
+    const found: T[] = [];
+    if (slash < 0) {
+      for (const kept of this.all) if (matches(path, kept.path)) found.push(kept.item);
+      return found;
+    }
+    for (const kept of this.bySegment.get(path.slice(slash + 1)) ?? []) if (matches(path, kept.path)) found.push(kept.item);
+    for (const kept of this.withoutSlash) if (matches(path, kept.path)) found.push(kept.item);
+    return found;
+  }
+}
+
 const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageOf(route.loc.file)?.dir ?? '';
 
 /**
@@ -369,12 +436,16 @@ const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageO
  */
 function describedPackages(ops: ReadonlyArray<{ method: string; norm: string }>, code: EndpointFact[], ix: FactIndex): Set<string> {
   const described = new Set<string>();
+  const placed = new ByPath<{ route: EndpointFact; path: string }>();
+  for (const route of code) {
+    const path = normalizePath(route.path);
+    if (!UNPLACED.test(path)) placed.add(path, { route, path });
+  }
   for (const op of ops) {
-    const agreeing = code
-      .map((route) => ({ route, path: normalizePath(route.path) }))
-      .filter(({ route, path }) => route.method === op.method && !UNPLACED.test(path) && matches(op.norm, path))
+    const agreeing = placed.matching(op.norm)
+      .filter(({ route }) => route.method === op.method)
       .map(({ route, path }) => ({ route, agrees: Math.min(op.norm.length, path.length) }));
-    const best = Math.max(...agreeing.map((a) => a.agrees));
+    const best = largest(agreeing.map((a) => a.agrees));
     for (const { route, agrees } of agreeing) if (agrees === best) described.add(packageDirOf(route, ix));
   }
   return described;
@@ -443,7 +514,7 @@ function packageByPath(facts: Pick<ProjectFacts, 'packages'>): (file: string) =>
 /** The first place each variable is read, by the package that reads it: one entry per variable, not per read. */
 function firstReadByPackage(reads: readonly EnvVarFact[], packageDir: (file: string) => string): Map<string, Map<string, EnvVarFact>> {
   const first = new Map<string, Map<string, EnvVarFact>>();
-  for (const read of [...reads].sort((x, y) => x.loc.file.localeCompare(y.loc.file) || x.loc.line - y.loc.line)) {
+  for (const read of [...reads].sort((x, y) => inTextOrder(x.loc.file, y.loc.file) || x.loc.line - y.loc.line)) {
     const dir = packageDir(read.loc.file);
     const ofPackage = first.get(dir) ?? first.set(dir, new Map()).get(dir)!;
     if (!ofPackage.has(read.name)) ofPackage.set(read.name, read);
@@ -517,7 +588,7 @@ export const docsRules: Rule[] = [
       const referenced = new Set(facts.docs.filter((d) => d.kind === 'env_reference').flatMap((d) => d.keys ?? []));
       const packageDir = packageByPath(facts);
       const examples = facts.docs.filter((d) => d.kind === 'env_example').map((d) => ({ ...d, dir: packageDir(d.path) }));
-      return [...firstReadByPackage(reads, packageDir)].sort(([x], [y]) => x.localeCompare(y)).flatMap(([dir, variables]) => {
+      return [...firstReadByPackage(reads, packageDir)].sort(([x], [y]) => inTextOrder(x, y)).flatMap(([dir, variables]) => {
         // An example speaks for the package it is in and for the packages under it
         const covering = examples.filter((example) => example.dir === '' || dir === example.dir || dir.startsWith(`${example.dir}/`));
         const inExamples = new Set(covering.flatMap((example) => example.keys ?? []));
@@ -727,7 +798,7 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file',
+    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too',
     rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -737,7 +808,9 @@ export const apiRules: Rule[] = [
       for (const e of facts.endpoints.filter((x) => ix.isProduct(x.loc.file))) {
         const k = `${e.loc.file}|${e.method}|${e.path}`;
         const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
-        on.set(e.router ?? '', [...(on.get(e.router ?? '') ?? []), e]);
+        // Two regular expressions that read as one path are one route only when they are the same expression
+        const where = `${e.router ?? ''}|${e.pattern ?? ''}`;
+        on.set(where, [...(on.get(where) ?? []), e]);
       }
       return [...seen].flatMap(([key, on]) => {
         const twice = [...on.values()].filter((l) => l.length > 1).flat();
@@ -768,7 +841,9 @@ export const apiRules: Rule[] = [
       const routes = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && !SITE_FILE.test(e.path));
       // A route registered for every method answers any operation on its path; it is not itself an operation to document
       const code = routes.filter((e) => e.method !== 'ALL');
-      const isRoute = (o: { method: string; norm: string }): boolean => routes.some((e) => answers(e, o.method) && matches(o.norm, normalizePath(e.path)));
+      const routesByPath = new ByPath<EndpointFact>();
+      for (const e of routes) routesByPath.add(normalizePath(e.path), e);
+      const isRoute = (o: { method: string; norm: string }): boolean => routesByPath.matching(o.norm).some((e) => answers(e, o.method));
       // Each document is compared only when it describes this code: at least one of its operations is a route here
       const specs = facts.apiSpecs
         .map((s) => ({ path: s.path, ops: s.operations.map((o) => ({ ...o, norm: normalizePath(o.path) })) }))
@@ -778,11 +853,19 @@ export const apiRules: Rule[] = [
       // A route the code keeps out of the description is not missing from it, nor is one whose path does not say where it is
       const packages = describedPackages(ops, code, ix);
       const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)));
-      const undocumented = described.filter((e) => !ops.some((o) => o.method === e.method && matches(o.norm, normalizePath(e.path))));
+      const opsByPath = new ByPath<{ method: string }>();
+      for (const o of ops) opsByPath.add(o.norm, o);
+      const undocumented = described.filter((e) => !opsByPath.matching(normalizePath(e.path)).some((o) => o.method === e.method));
       // Such a route may answer a documented operation: only operations they are too few to answer are without a route
       const noRouteSeen = ops.filter((o) => !isRoute(o));
-      const unplaced = (method: string): number => code.filter((e) => e.method === method && UNPLACED.test(normalizePath(e.path))).length;
-      const stale = unreadSource(facts).length > 0 ? [] : noRouteSeen.filter((o) => noRouteSeen.filter((x) => x.method === o.method).length > unplaced(o.method));
+      const counted = (methods: readonly string[]): Map<string, number> => {
+        const count = new Map<string, number>();
+        for (const method of methods) count.set(method, (count.get(method) ?? 0) + 1);
+        return count;
+      };
+      const withoutRoute = counted(noRouteSeen.map((o) => o.method));
+      const unplaced = counted(code.filter((e) => UNPLACED.test(normalizePath(e.path))).map((e) => e.method));
+      const stale = unreadSource(facts).length > 0 ? [] : noRouteSeen.filter((o) => (withoutRoute.get(o.method) ?? 0) > (unplaced.get(o.method) ?? 0));
       if (undocumented.length === 0 && stale.length === 0) return [];
       const names = specs.map((s) => s.path).join(', ');
       const builder = descriptionBuilder(code.filter((e) => packages.has(packageDirOf(e, ix))), facts.packages);

@@ -203,6 +203,13 @@ export interface EndpointFact {
    */
   router?: string;
   /**
+   * The pattern the route is matched by, as the code writes it, where `path`
+   * is a reading of it (a regular expression's groups read as parameters):
+   * two routes whose paths read the same are the same route only when their
+   * patterns are too.
+   */
+  pattern?: string;
+  /**
    * The code keeps the route out of the API's description
    * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
    */

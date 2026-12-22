@@ -8,7 +8,7 @@ import { getAnalysisHistory, getFindingsSummary, getTopCategories } from "@/lib/
 import { formatDate, formatDuration, humanize } from "@/lib/format";
 
 function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) {
-  const max = Math.max(1, ...entries.map((e) => e.count));
+  const max = entries.reduce((most, e) => Math.max(most, e.count), 1);
   return (
     <ul className="space-y-2.5">
       {entries.map((e) => (

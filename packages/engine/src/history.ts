@@ -24,7 +24,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles, inTextOrder } from '@recurrsive/core';
 import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
 
 const exec = promisify(execFile);
@@ -212,10 +212,10 @@ const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString(
 /** Each file's history, in path order. */
 function fileHistories(tally: HistoryTally): Record<string, FileHistory> {
   const files: Record<string, FileHistory> = {};
-  for (const [path, f] of [...tally.perFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [path, f] of [...tally.perFile.entries()].sort(([a], [b]) => inTextOrder(a, b))) {
     // The person with the most commits on the file (the earliest name among equals, so the same history gives the same
     // answer), and their share of the commits people made: a bot's commits are changes, never knowledge
-    const [mainAuthor = '', mainCommits = 0] = [...f.authors.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
+    const [mainAuthor = '', mainCommits = 0] = [...f.authors.entries()].sort((a, b) => b[1] - a[1] || inTextOrder(a[0], b[0]))[0] ?? [];
     const byPeople = [...f.authors.values()].reduce((n, c) => n + c, 0);
     files[path] = {
       commits: f.changes.length,
@@ -246,7 +246,7 @@ function changeCouplings(tally: HistoryTally, files: Readonly<Record<string, Fil
     const inB = new Set(files[b]!.changes);
     coupling.push({ a, b, together: shared, shared: files[a]!.changes.filter((i) => tally.small.has(i) && inB.has(i)), degree });
   }
-  return coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
+  return coupling.sort((x, y) => y.together - x.together || y.degree - x.degree || inTextOrder(x.a, y.a) || inTextOrder(x.b, y.b));
 }
 
 /**

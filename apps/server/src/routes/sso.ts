@@ -19,7 +19,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { nowISO } from '@recurrsive/core';
+import { nowISO, inTextOrder } from '@recurrsive/core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { AccountConflictError, accountMayAct, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
@@ -99,7 +99,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     if (configurationProblem()) return reply.send({ data: [], total: 0 });
     const providers = (await store.all<SSOConfig>('sso_configs'))
       .map((c) => ({ id: c.provider, displayName: c.displayName }))
-      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      .sort((a, b) => inTextOrder(a.displayName, b.displayName));
     return reply.send({ data: providers, total: providers.length });
   });
 
@@ -381,7 +381,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     const now = Date.now();
     const live = (await store.all<Session>('auth_sessions'))
       .filter((x) => x.method === 'sso' && !x.revokedAt && Date.parse(x.expiresAt) > now)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => inTextOrder(b.createdAt, a.createdAt));
     const sessions = await Promise.all(live.map(async (x) => ({
       sessionId: x.id,
       userId: x.userId,

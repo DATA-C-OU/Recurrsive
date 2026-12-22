@@ -11,7 +11,7 @@
  */
 
 import type { Opportunity, Severity, SourceLocation } from '@recurrsive/core';
-import { VERSION } from '@recurrsive/core';
+import { VERSION, appendAll } from '@recurrsive/core';
 
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
@@ -142,7 +142,7 @@ export function exportToSarif(opportunities: readonly Opportunity[]): string {
       ruleIndex.set(id, rules.length);
       rules.push(sarifRule(o, id));
     }
-    results.push(...sarifResults(o, id, ruleIndex.get(id)!));
+    appendAll(results, sarifResults(o, id, ruleIndex.get(id)!));
   }
 
   const log: SarifLog = {

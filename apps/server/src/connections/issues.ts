@@ -24,7 +24,7 @@
  * kept on the project's record with why, and the work that caused it goes on.
  */
 
-import { createLogger, nowISO, plural, type Opportunity } from '@recurrsive/core';
+import { createLogger, nowISO, plural, type Opportunity, inTextOrder } from '@recurrsive/core';
 import { store } from '../store.js';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
@@ -125,7 +125,7 @@ export function defaultApiUrl(host: string): string {
 export async function listIssueHosts(): Promise<IssueHost[]> {
   return (await store.all<StoredToken>(TOKENS))
     .map(({ host, apiUrl, createdAt, createdBy }) => ({ host, apiUrl: apiUrl ?? defaultApiUrl(host), createdAt, createdBy }))
-    .sort((a, b) => a.host.localeCompare(b.host));
+    .sort((a, b) => inTextOrder(a.host, b.host));
 }
 
 export async function setIssueToken(host: string, token: string, by: string, apiUrl?: string): Promise<IssueHost> {

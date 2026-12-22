@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { largest, plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, ApiError } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -116,7 +116,7 @@ export function registerAnalyticsCommand(program: Command): void {
         info('No findings on the server yet.');
         return;
       }
-      const maxName = Math.max(...categories.map((c) => c.name.length));
+      const maxName = largest(categories.map((c) => c.name.length));
       for (const cat of categories) {
         const bar = '█'.repeat(Math.max(1, Math.round(cat.percentage / 2)));
         console.log(`  ${bold(cat.name.padEnd(maxName))}  ${cyan(bar)} ${dim(`${cat.count} (${cat.percentage}%)`)}`);

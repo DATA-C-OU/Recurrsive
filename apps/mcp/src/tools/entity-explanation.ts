@@ -11,6 +11,7 @@
  */
 
 import type { Entity } from '@recurrsive/core';
+import { appendAll } from '@recurrsive/core';
 import type { Neighborhood } from '@recurrsive/graph';
 
 /** One relationship of the entity, as seen from it. */
@@ -61,14 +62,9 @@ export function structuredExplanation(entity: Entity, context: EntityContext): s
     '',
   ];
   if (context.related.length > 0) {
-    output.push(
-      '## Graph Context',
-      '',
-      `This ${entity.type} entity has ${context.related.length} direct connections in the knowledge graph:`,
-      '',
-      ...context.edges.map((e) => `- **${e.direction}** \`${e.type}\` → ${e.other}`),
-      '',
-    );
+    output.push('## Graph Context', '', `This ${entity.type} entity has ${context.related.length} direct connections in the knowledge graph:`, '');
+    appendAll(output, context.edges.map((e) => `- **${e.direction}** \`${e.type}\` → ${e.other}`));
+    output.push('');
   }
   return output.join('\n');
 }

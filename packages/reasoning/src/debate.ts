@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
-import { FindingVerdictSchema, nowISO } from '@recurrsive/core';
+import { FindingVerdictSchema, appendAll, nowISO } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
 import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
 import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
@@ -272,7 +272,8 @@ function debateStands(o: Opportunity, reading: FindingReading, context: CodeCont
   for (const [i, round] of debate.rounds.entries()) {
     const lookups = i === 0 ? context.firstLookups(at.file, at.line, at.endLine) : round.lookups;
     if (JSON.stringify(lookups) !== JSON.stringify(round.lookups)) return false;
-    parts.push(JSON.stringify(lookups), ...gather(context, { file: at.file, line: at.line }, lookups, shown).map(renderEvidence));
+    parts.push(JSON.stringify(lookups));
+    appendAll(parts, gather(context, { file: at.file, line: at.line }, lookups, shown).map(renderEvidence));
   }
   return debateHash(explanation.input_hash, { location: reading.location, ...debate.first }, parts) === debate.input_hash;
 }
@@ -505,9 +506,10 @@ function addEvidence(context: CodeContext, l: Live, round: number, seen: ShownLi
     return false;
   }
   for (const e of found) seen.add(e.file, e.excerpt);
-  l.evidence.push(...found.map((piece) => ({ piece, round })));
+  appendAll(l.evidence, found.map((piece) => ({ piece, round })));
   l.rounds.push({ lookups, evidence: found.map((e) => e.label) });
-  l.parts.push(JSON.stringify(lookups), ...found.map(renderEvidence));
+  l.parts.push(JSON.stringify(lookups));
+  appendAll(l.parts, found.map(renderEvidence));
   return true;
 }
 

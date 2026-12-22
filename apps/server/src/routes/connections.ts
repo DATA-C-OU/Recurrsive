@@ -23,6 +23,7 @@ import {
   IssueTrackingError, deleteIssueToken, disableTracking, enableTracking, issueRepositoryOf, linksByProject, listIssueHosts, listTracking,
   setIssueToken, syncTracking, trackerGap,
 } from '../connections/issues.js';
+import { inTextOrder } from '@recurrsive/core';
 
 /** A project's opportunities as its last analysis and the decisions since left them (read when called, ranked), and the commit analyzed. */
 async function opportunitiesOf(record: ProjectRecord) {
@@ -43,7 +44,7 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
   app.get('/api/v1/connections/issues', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const [hosts, tracked, allLinks, records] = await Promise.all([listIssueHosts(), listTracking(), linksByProject(), store.all<ProjectRecord>('projects')]);
     const tracking = new Map(tracked.map((t) => [t.projectId, t]));
-    const rows = await Promise.all(records.sort((a, b) => a.name.localeCompare(b.name)).map(async (record) => {
+    const rows = await Promise.all(records.sort((a, b) => inTextOrder(a.name, b.name)).map(async (record) => {
       const t = tracking.get(record.id);
       const repository = t?.repository ?? issueRepositoryOf(record.repository);
       const links = allLinks.get(record.id) ?? new Map();

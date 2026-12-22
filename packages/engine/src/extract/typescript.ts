@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
-import { isComplexFunction, stableId } from '@recurrsive/core';
+import { isComplexFunction, stableId, appendAll } from '@recurrsive/core';
 import type {
   AccessibilityFact,
   CallFact,
@@ -536,7 +536,7 @@ function chainArguments(call: ts.CallExpression): ts.Expression[] {
   let x: ts.Expression = call;
   for (;;) {
     x = unwrap(x);
-    if (ts.isCallExpression(x)) { args.push(...x.arguments); x = x.expression; }
+    if (ts.isCallExpression(x)) { appendAll(args, x.arguments); x = x.expression; }
     else if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) x = x.expression;
     else return args;
   }
@@ -827,7 +827,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const done = scopes.pop();
     if (!done) return;
     if (done.checksIdentity) for (const q of done.privileged) q.ownershipChecked = true;
-    scope().privileged.push(...done.privileged);
+    appendAll(scope().privileged, done.privileged);
   };
 
   /** The function a fact stands in, when it stands in one. */
@@ -1412,20 +1412,20 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const answersByPlace: { handler?: string } = {};
   calls.handler(answersByPlace, defaultHandlerOf(sf, path));
   visit(sf, '');
-  out.objectReconstructions.push(...extractObjectReconstructions(sf, loc));
+  appendAll(out.objectReconstructions, extractObjectReconstructions(sf, loc));
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
   extractNest(sf, path, loc, out);
 
   calls.finish();
-  out.secrets.push(...scanSecrets(path, content));
-  out.exports.push(...exportsOf(sf, path));
+  appendAll(out.secrets, scanSecrets(path, content));
+  appendAll(out.exports, exportsOf(sf, path));
   // Routes a framework names by the file's place: what the module offers one, joined across the project
   const offered = routeModuleOf(sf, path, out, { code: codeOf(sf), loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
   if (offered) out.routeModules.push(offered);
   const listed = routeConfigOf(sf, path, loc);
   if (listed) out.routeConfigs.push(listed);
-  out.envVars.push(...environmentDefinitions(sf, path));
+  appendAll(out.envVars, environmentDefinitions(sf, path));
   return out;
 }
 

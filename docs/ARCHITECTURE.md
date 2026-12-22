@@ -41,7 +41,10 @@ production. A snapshot import is written the same way, by its own worker
 (`graph-import-worker.ts`), taking the analyses' turn so neither writes over
 the other. Both run through one primitive, `worker-job.ts` (`runOnWorker`):
 one job per worker thread, given its data when it starts, ending with its
-result or why it failed. What the worker needs from outside the process (the lookup of
+result or why it failed. A job has as long as the server gives one
+(`RECURRSIVE_MAX_JOB_MINUTES`, default 30): past it the worker is terminated
+and the job fails saying so, because analyses run one after another and a
+job that never ended held every one behind it. What the worker needs from outside the process (the lookup of
 known vulnerabilities) it asks the server's thread for, which does all such
 network I/O. Progress and the result come back as messages
 (`analysis-messages.ts`, the one contract both sides are typed by); the
@@ -175,9 +178,14 @@ without an error).
   whose path ends that way, nearest the one that names it); a class answers
   what it and its bases define, the classes of Django and the REST
   framework known by name; a router's viewset gets the routes the router
-  makes of its actions. An endpoint is located where its pattern is
-  written and carries where its handler is (`handlerLoc`). A view no
-  decorator restricts answers every method (`ALL`).
+  makes of its actions, and a router nested in another
+  (drf-nested-routers) those under its parent's prefix and object. An
+  endpoint is located where its pattern is written and carries where its
+  handler is (`handlerLoc`). A view no decorator restricts answers every
+  method (`ALL`). Two patterns are the same route when they are in the list
+  at the same time and match the same requests: the arms of one `if` are
+  not each other's neighbors, and two regular expressions that read as one
+  path are compared as they are written (`EndpointFact.pattern`).
 - `python-modules.ts`: which file of the repository a Python module name
   is. Python finds a module from the directories it is started with, which
   a repository does not say, so a name is looked up by its end. An `import`
@@ -185,7 +193,9 @@ without an error).
   counted from the repository's root, or from a directory above the file
   that is not part of a package (`resolveImports` in `facts.ts`; an import
   of the project's own code then counts as relative, as one through a
-  TypeScript path alias does). `from pkg import a, b` is an import of each
+  TypeScript path alias does). A package kept in a sources directory
+  (`src/shop`) is found from the files outside it, tests and scripts, when
+  one directory alone holds a package of that name. `from pkg import a, b` is an import of each
   module it loads. What Django loads by a name the code writes is an import
   too (`django.ts`, `loads`): a module taken in with `include('app.urls')`,
   and the project's URL configuration for a test that asks its test client
@@ -225,6 +235,29 @@ without an error).
   function named for checking handed one of them, a test of its kind
   (`typeof`, `instanceof`, `Array.isArray`, a typed getter). A conversion
   that refuses nothing (`parseInt`, `String`) is not one.
+- What the reading is given. An analysis reads code nobody here wrote, on a
+  server other analyses wait behind, so every reader has a bound, and says
+  when it reaches one: the file or the URL configuration is named among
+  what was not read (`stats.parseErrors`), never left out silently. The
+  Python parser has two seconds for a file and eight more for each megabyte
+  (of 13,902 files of three real projects the nearest came to 2% of its
+  time), and is told to start over after a parse it did not finish; a tree
+  nested deeper than 1,000 levels is refused (the deepest of those files
+  has 123), the same way every time, where recursion that ran out of stack
+  read a file or not by how much of it the caller had used. A repository's
+  URL configurations are read into at most 50,000 routes and 500,000
+  patterns followed (the largest project measured has 878 routes), a view's
+  bases are followed through 64 classes, and what a handler binds the body
+  to through 200 names. A name is followed once however many names lead to
+  it, and each pattern the readers match text with takes time in proportion
+  to the text. Two rules hold in every source of the product, read from its
+  syntax tree (`source-guards.test.ts`): no list is spread into a call
+  (`appendAll` and `largest` of `@recurrsive/core`: a call takes about
+  120,000 arguments, and a repository with more imports or findings ended
+  its analysis there), and no text is ordered by the language of the
+  machine (`inTextOrder`: a Czech locale listed the same analysis in
+  another order). The inputs these bounds came from are
+  `reading-ends.test.ts`.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.
@@ -799,7 +832,9 @@ Fastify 5. `createServer()` in `src/index.ts`:
   them at connect time, and follows no redirects.
 - **Configuration limits** (`config/limits.ts`): every numeric limit comes
   from one environment variable with a default, and a value that is not a
-  whole number at or above its minimum stops the boot, naming the variable.
+  whole number at or above its minimum (and at or below its maximum, where
+  the server could not keep a larger one) stops the boot, naming the
+  variable.
 - **State** (`state.ts`): runs analyses and applies the stored analysis
   defaults, disabled rules and calibration. It reconciles with the previous run,
   records outcomes, persists decisions and emits events. A clone larger than

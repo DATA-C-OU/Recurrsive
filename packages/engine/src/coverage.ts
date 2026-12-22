@@ -30,7 +30,7 @@
  */
 
 import { ANALYZER_DEFINITIONS, isOptIn, standingRules, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
-import { parsedLanguageNames, plural, type EvidenceState, type MaturityDimension } from '@recurrsive/core';
+import { appendAll, parsedLanguageNames, plural, type EvidenceState, type MaturityDimension, inTextOrder } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
 
 export interface EvidenceCoverageSkip {
@@ -152,7 +152,7 @@ function countRules(run: RunRecord, skippedRuleIds: ReadonlySet<string>): Pick<A
   return { rules: counted, disabledRules: disabledRules.sort(), dimensions };
 }
 
-const byRuleThenNeed = (a: { ruleId: string; needId: string }, b: { ruleId: string; needId: string }): number => a.ruleId.localeCompare(b.ruleId) || a.needId.localeCompare(b.needId);
+const byRuleThenNeed = (a: { ruleId: string; needId: string }, b: { ruleId: string; needId: string }): number => inTextOrder(a.ruleId, b.ruleId) || inTextOrder(a.needId, b.needId);
 
 /** Coverage of a run, including rules skipped because their declared evidence was unavailable. */
 export function coverageOf(run: RunRecord): AnalysisCoverage {
@@ -160,7 +160,7 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
   const failed = new Set(run.analyzers.failed.map((f) => f.id));
   const evidenceSkipped = [...(run.evidenceSkipped ?? [])];
   const { rules, disabledRules, dimensions } = countRules(run, new Set(evidenceSkipped.map((skip) => skip.ruleId)));
-  const notAssessed = (run.notAssessed ?? []).map((n) => ({ ...n, files: [...n.files].sort() })).sort((a, b) => a.ruleId.localeCompare(b.ruleId));
+  const notAssessed = (run.notAssessed ?? []).map((n) => ({ ...n, files: [...n.files].sort() })).sort((a, b) => inTextOrder(a.ruleId, b.ruleId));
   return {
     rules,
     failed: run.analyzers.failed.map((f) => ({ id: f.id, error: f.error })),
@@ -262,7 +262,7 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   // ran, on less than they read: what they found is there, what they did not find was not checked
   for (const [reason, rules] of ranOnPart) parts.push(`${reason}: ${list(rules)} ran, but what ${they(rules)} did not find was not checked`);
   // ran, and could not judge some files: what is not found there was not checked
-  parts.push(...unjudged);
+  appendAll(parts, unjudged);
   return `${parts.join('; ')}.${asked}`;
 }
 

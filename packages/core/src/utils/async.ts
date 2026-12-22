@@ -6,6 +6,8 @@
  * @packageDocumentation
  */
 
+import { appendAll } from './lists.js';
+
 /**
  * Process items in batches with concurrency control.
  *
@@ -31,7 +33,7 @@ export async function batchProcess<T, R>(
     const batchResults = await Promise.all(
       batch.map((item, j) => processor(item, i + j)),
     );
-    results.push(...batchResults);
+    appendAll(results, batchResults);
   }
 
   return results;

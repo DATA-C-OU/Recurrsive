@@ -3,7 +3,8 @@
  *
  * The server's resource limits, each from one environment variable with a
  * default that is right without configuration. A value that is set must be a
- * whole number at or above the variable's minimum: anything else stops the
+ * whole number at or above the variable's minimum (and at or below its
+ * maximum, where it has one): anything else stops the
  * server at boot with the variable named (`assertLimits`), rather than
  * running with a limit nobody chose. Limits are read when they are applied,
  * so a change takes effect at the next restart and tests can set their own.
@@ -16,6 +17,8 @@ export interface LimitSpec {
   fallback: number;
   /** The smallest value allowed. */
   min: number;
+  /** The largest value allowed, where the server could not keep a larger one. */
+  max?: number;
   /** What it limits, for the error message. */
   what: string;
 }
@@ -25,6 +28,15 @@ export const LIMITS = {
   llmDailyTokens: { env: 'RECURRSIVE_LLM_DAILY_TOKENS', fallback: 3_000_000, min: 0, what: 'model tokens per UTC day (0: no limit)' },
   /** Analyses waiting behind the running one (batches, schedules, pushes). */
   maxQueuedAnalyses: { env: 'RECURRSIVE_MAX_QUEUED_ANALYSES', fallback: 20, min: 1, what: 'analyses waiting for their turn' },
+  /** Minutes one job on a worker thread (an analysis, a snapshot import) may run before it is stopped. */
+  maxJobMinutes: {
+    env: 'RECURRSIVE_MAX_JOB_MINUTES',
+    fallback: 30,
+    min: 1,
+    // A timer holds at most 2^31 - 1 ms, about 24.8 days: past it Node runs the timer at once.
+    max: 35_000,
+    what: 'minutes an analysis or a snapshot import may run',
+  },
   /** Size of a cloned repository's checkout, in megabytes (without .git). */
   maxRepositoryMb: { env: 'RECURRSIVE_MAX_REPOSITORY_MB', fallback: 2048, min: 1, what: 'megabytes of a cloned repository' },
   /** Files in a cloned repository's checkout (without .git). */
@@ -44,6 +56,7 @@ export function limitProblem(spec: LimitSpec, env: NodeJS.ProcessEnv = process.e
   const value = Number(raw.trim());
   if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(value)) return `${spec.env} must be a whole number (${spec.what}); it is "${raw}"`;
   if (value < spec.min) return `${spec.env} must be at least ${spec.min} (${spec.what}); it is ${value}`;
+  if (spec.max !== undefined && value > spec.max) return `${spec.env} must be at most ${spec.max} (${spec.what}); it is ${value}`;
   return null;
 }
 

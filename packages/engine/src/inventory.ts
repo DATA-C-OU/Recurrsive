@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import ts from 'typescript';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
-import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION } from '@recurrsive/core';
+import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
 
 const exec = promisify(execFile);
 
@@ -217,8 +217,70 @@ export function scriptOutputs(scripts: Readonly<Record<string, string>>, dir: st
   return outputs;
 }
 
-/** A file a Python test runner collects by its name: pytest's `test_*.py` and `*_test.py`, unittest's `test*.py`, and what configures them. */
-const COLLECTED_AS_TEST = /(^|\/)(test[^/]*|[^/]*_test|conftest)\.py$/i;
+/** A file a Python test runner collects by its name: pytest's `test_*.py` and `*_test.py` (and the plural, `*_tests.py`), unittest's `test*.py`, and what configures them. */
+const COLLECTED_AS_TEST = /(^|\/)(test[^/]*|[^/]*_tests?|conftest)\.py$/i;
+
+const RUNNER_CONFIGURATION = /(^|\/)(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg)$/;
+/** How many names one configuration's `python_files` is read for, and how long each may be. */
+const MAX_COLLECTED_NAMES = 20;
+const MAX_NAME_LENGTH = 100;
+
+/**
+ * The file names a project tells pytest to collect its tests by
+ * (`python_files = ["*_tests.py", "check_*.py"]` in `pyproject.toml`, or the
+ * same names one after another in `pytest.ini`, `tox.ini` or `setup.cfg`),
+ * as the patterns it writes.
+ */
+export function collectedNames(content: string): string[] {
+  const value = /^[ \t]*python_files[ \t]*=[ \t]*(.*(?:\n[ \t]+[^\s#].*)*)/m.exec(content)?.[1];
+  if (value === undefined) return [];
+  const quoted = [...value.matchAll(/["']([^"'\n]+)["']/g)].map((m) => m[1]!);
+  const names = (quoted.length > 0 ? quoted : value.split(/\s+/)).flatMap((name) => name.split(/\s+/)).filter((name) => name !== '' && name.length <= MAX_NAME_LENGTH);
+  return names.slice(0, MAX_COLLECTED_NAMES);
+}
+
+/**
+ * Whether a file's name fits a pattern as a shell reads one (`*` any run of
+ * characters, `?` any one). Walked with one place to come back to, the last
+ * `*`: at most the two lengths multiplied, where the same pattern made into
+ * a regular expression takes a time that doubles with each `*` it holds.
+ */
+export function fitsPattern(name: string, pattern: string): boolean {
+  let n = 0;
+  let p = 0;
+  let star = -1;
+  let resume = 0;
+  while (n < name.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === name[n])) {
+      n++;
+      p++;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      star = p++;
+      resume = n;
+    } else if (star >= 0) {
+      p = star + 1;
+      n = ++resume;
+    } else return false;
+  }
+  while (p < pattern.length && pattern[p] === '*') p++;
+  return p === pattern.length;
+}
+
+/** The names each test runner's configuration of a repository says tests are collected by, with the directory it speaks for. */
+async function collectedBy(root: string, paths: readonly string[]): Promise<Array<{ dir: string; names: string[] }>> {
+  const collected: Array<{ dir: string; names: string[] }> = [];
+  for (const file of paths.filter((p) => RUNNER_CONFIGURATION.test(p))) {
+    let content: string;
+    try {
+      content = await readFile(join(root, file), 'utf8');
+    } catch {
+      continue; // unreadable: the runner's own names stand
+    }
+    const names = collectedNames(content);
+    if (names.length > 0) collected.push({ dir: posix.dirname(file) === '.' ? '' : posix.dirname(file), names });
+  }
+  return collected;
+}
 
 /**
  * The Python packages called `test` or `tests` that are the product's: a
@@ -227,13 +289,27 @@ const COLLECTED_AS_TEST = /(^|\/)(test[^/]*|[^/]*_test|conftest)\.py$/i;
  * file a test runner would collect, which is what tells it from a directory
  * of tests, where the runner finds them by their names.
  */
-function productPackagesNamedForTests(paths: readonly string[]): Set<string> {
-  const packages = paths.flatMap((p) => /(^|\/)tests?\/__init__\.py$/i.exec(p) ? [posix.dirname(p)] : []);
-  return new Set(packages.filter((dir) => {
-    const inside = paths.filter((p) => p.startsWith(`${dir}/`));
-    const modules = inside.filter((p) => p.endsWith('.py') && !p.endsWith('/__init__.py'));
-    return modules.length > 0 && !inside.some((p) => COLLECTED_AS_TEST.test(p) || /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i.test(p));
-  }));
+function productPackagesNamedForTests(paths: readonly string[], collected: ReadonlyArray<{ dir: string; names: string[] }> = []): Set<string> {
+  const packages = new Map<string, { modules: number; tests: boolean }>();
+  for (const p of paths) if (/(^|\/)tests?\/__init__\.py$/i.test(p)) packages.set(posix.dirname(p), { modules: 0, tests: false });
+  if (packages.size === 0) return new Set();
+  const isCollected = (p: string): boolean => {
+    if (COLLECTED_AS_TEST.test(p) || /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i.test(p)) return true;
+    const name = p.slice(p.lastIndexOf('/') + 1);
+    return collected.some(({ dir, names }) => (dir === '' || p.startsWith(`${dir}/`)) && names.some((pattern) => fitsPattern(name, pattern)));
+  };
+  // Each file is counted in the packages above it: once through the files, not once through them for each package
+  for (const p of paths) {
+    const module = p.endsWith('.py') && !p.endsWith('/__init__.py');
+    let tests: boolean | undefined;
+    for (let dir = posix.dirname(p); dir !== '.' && dir !== '/'; dir = posix.dirname(dir)) {
+      const pkg = packages.get(dir);
+      if (!pkg) continue;
+      if (module) pkg.modules++;
+      pkg.tests ||= (tests ??= isCollected(p));
+    }
+  }
+  return new Set([...packages].filter(([, pkg]) => pkg.modules > 0 && !pkg.tests).map(([dir]) => dir));
 }
 
 /** The layout of a repository from its file list and its package manifests' scripts. */
@@ -244,7 +320,7 @@ export async function layoutOf(root: string, paths: readonly string[]): Promise<
   for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(await readFile(join(root, ...manifest.split('/')), 'utf8'));
+      parsed = JSON.parse(await readFile(join(root, manifest), 'utf8'));
     } catch {
       continue; // unreadable or not JSON: the manifest's own finding, not the layout's
     }
@@ -257,7 +333,7 @@ export async function layoutOf(root: string, paths: readonly string[]): Promise<
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
     }
   }
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths), productPackages: productPackagesNamedForTests(paths) };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths), productPackages: productPackagesNamedForTests(paths, await collectedBy(root, paths)) };
 }
 
 /** The entries of a JSON value at a dotted path that are strings (`files.includes` of a Biome configuration). */
@@ -293,7 +369,7 @@ async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<
   for (const file of paths.filter((p) => LINTER_CONFIGURATION.test(p))) {
     let content: string;
     try {
-      content = await readFile(join(root, ...file.split('/')), 'utf8');
+      content = await readFile(join(root, file), 'utf8');
     } catch {
       continue; // unreadable: nothing is known to be skipped
     }
@@ -312,10 +388,15 @@ const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generate
 
 /** A path with the name of a product package called for tests left out of it, so that the name does not say what its files are. */
 function withoutProductPackageName(path: string, productPackages: ReadonlySet<string>): string {
-  for (const dir of productPackages) {
-    if (path.startsWith(`${dir}/`)) return `${dir.slice(0, dir.lastIndexOf('/') + 1)}_${path.slice(dir.length)}`;
+  if (productPackages.size === 0) return path;
+  // The directories above the file are looked up, not every product package tried on every file
+  const parts = path.split('/');
+  let dir = '';
+  for (let at = 0; at < parts.length - 1; at++) {
+    dir = dir === '' ? parts[at]! : `${dir}/${parts[at]}`;
+    if (productPackages.has(dir)) parts[at] = '_';
   }
-  return path;
+  return parts.join('/');
 }
 
 export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
@@ -435,7 +516,7 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
   await batchProcess(
     paths,
     async (path) => {
-      const absPath = join(root, ...path.split('/'));
+      const absPath = join(root, path);
       let size: number;
       try {
         // lstat: a symbolic link is never followed. A repository can commit one
@@ -472,5 +553,5 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
     },
     { batchSize: 64 },
   );
-  return entries.sort((a, b) => a.path.localeCompare(b.path));
+  return entries.sort((a, b) => inTextOrder(a.path, b.path));
 }

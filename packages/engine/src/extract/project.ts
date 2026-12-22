@@ -9,6 +9,7 @@ import ts from 'typescript';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
+import { inTextOrder, appendAll, largest } from '@recurrsive/core';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
   'pnpm-lock.yaml': 'npm', 'package-lock.json': 'npm', 'yarn.lock': 'npm', 'bun.lockb': 'npm', 'bun.lock': 'npm',
@@ -348,7 +349,7 @@ function peerConstraintsOn(declared: Record<string, string>, locked: readonly Lo
       if (!(out[peer] ?? []).some((c) => c.by === by)) out[peer] = [...(out[peer] ?? []), { by, range }];
     }
   }
-  for (const list of Object.values(out)) list.sort((a, b) => a.by.localeCompare(b.by));
+  for (const list of Object.values(out)) list.sort((a, b) => inTextOrder(a.by, b.by));
   return Object.keys(out).length > 0 ? { peerConstraints: out } : {};
 }
 
@@ -600,7 +601,7 @@ export function extractJsxRuntimes(files: InventoryEntry[]): Array<{ dir: string
     const source = options && typeof options === 'object' && 'jsxImportSource' in options ? options.jsxImportSource : undefined;
     if (typeof source === 'string' && source !== '' && !out.some((r) => r.dir === dirOf(f.path))) out.push({ dir: dirOf(f.path), source });
   }
-  return out.sort((a, b) => a.dir.localeCompare(b.dir));
+  return out.sort((a, b) => inTextOrder(a.dir, b.dir));
 }
 
 /** An environment variable's value that only passes another one on (`$NAME`, `${NAME}`): it sets nothing itself. */
@@ -643,7 +644,7 @@ function dockerfileSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
   const seen = new Set<number>();
   for (let i = stages.length - 1; i >= 0 && !seen.has(i);) {
     seen.add(i);
-    shipped.push(...stages[i]!.env);
+    appendAll(shipped, stages[i]!.env);
     const parent = stages[i]!.from;
     i = stages.findIndex((s, j) => j < i && s.alias === parent);
   }
@@ -687,8 +688,8 @@ export function extractEnvironmentSetByContainers(files: InventoryEntry[]): EnvV
   for (const f of files) {
     if (f.content === undefined || f.role === 'fixture' || f.role === 'example' || f.role === 'test') continue;
     const file = { ...f, content: f.content };
-    if (f.language === 'dockerfile') out.push(...dockerfileSets(file));
-    else if (COMPOSE_FILE.test(f.path)) out.push(...composeSets(file));
+    if (f.language === 'dockerfile') appendAll(out, dockerfileSets(file));
+    else if (COMPOSE_FILE.test(f.path)) appendAll(out, composeSets(file));
   }
   return out;
 }
@@ -704,7 +705,7 @@ export function extractPathAliases(files: InventoryEntry[]): string[] {
  */
 export function aliasTarget(aliases: readonly PathAlias[], file: string, specifier: string): string[] {
   const applicable = aliases.filter((a) => a.dir === '' || file.startsWith(`${a.dir}/`));
-  const nearest = Math.max(-1, ...applicable.map((a) => a.dir.length));
+  const nearest = largest(applicable.map((a) => a.dir.length), -1);
   for (const alias of applicable.filter((a) => a.dir.length === nearest)) {
     const star = alias.pattern.indexOf('*');
     let rest: string | undefined;

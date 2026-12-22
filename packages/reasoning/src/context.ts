@@ -19,7 +19,7 @@
  */
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
-import { plural } from '@recurrsive/core';
+import { plural, inTextOrder } from '@recurrsive/core';
 import { excerptOf, renderExcerpt, type Checkout, type Excerpt } from './excerpt.js';
 
 /** A piece of evidence: what it is, and its numbered lines. */
@@ -325,7 +325,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
       const all = [
         ...(symbolsByName.get(term) ?? []).map(symbolSite),
         ...codeFiles.flatMap((f) => declarationsIn(term, f).filter((n) => functionAround(f, n) === undefined).map((line) => ({ file: f, line, what: 'declaration' }))),
-      ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+      ].sort((a, b) => inTextOrder(a.file, b.file) || a.line - b.line);
       if (all.length <= MAX_DISTINCTIVE) sites = all;
       else elsewhere = all;
     }
@@ -347,7 +347,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
   const hitsOf = (term: string, shown: ShownLines): Array<{ file: string; lines: number[] }> => {
     const hits: Array<{ file: string; lines: number[] }> = [];
     const searched = new Set(lookupFilesOf(facts));
-    const files = facts.files.filter((f) => searched.has(f.path)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.path.localeCompare(b.path));
+    const files = facts.files.filter((f) => searched.has(f.path)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || inTextOrder(a.path, b.path));
     for (const f of files) {
       const lines = read(f.path);
       if (!lines) continue;
@@ -375,7 +375,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
       .sort((a, b) => a.k - b.k
         || roleIndex.get(a.file)! - roleIndex.get(b.file)!
         || ROLE_ORDER.indexOf(roleOf.get(a.file) ?? 'asset') - ROLE_ORDER.indexOf(roleOf.get(b.file) ?? 'asset')
-        || a.file.localeCompare(b.file));
+        || inTextOrder(a.file, b.file));
     const take = new Map<string, number[]>();
     for (const c of order.slice(0, MAX_MENTIONS)) take.set(c.file, [...(take.get(c.file) ?? []), c.n].sort((x, y) => x - y));
     const pieces: Evidence[] = [];

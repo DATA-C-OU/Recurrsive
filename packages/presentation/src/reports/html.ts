@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { appendAll, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -174,7 +174,7 @@ function opportunities(report: AnalysisReport, limit?: number): string {
     open.map((o) => [String(o.ranking.rank), `<a href="#o-${esc(o.id)}">${esc(o.title)}</a>`, esc(o.severity), o.ranking.priority.toFixed(2), esc(plural(o.locations.length, 'location'))])));
   const detailed = limit === undefined ? open : open.slice(0, limit);
   if (detailed.length < open.length) parts.push(`<p class="muted">${esc(detailedLine(detailed.length, open.length))}</p>`);
-  parts.push(...detailed.map(opportunity));
+  appendAll(parts, detailed.map(opportunity));
   return parts.join('\n');
 }
 
