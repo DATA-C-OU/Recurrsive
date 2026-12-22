@@ -1,0 +1,65 @@
+/**
+ * The first thing a person does with an analysis is fix what it shows and
+ * analyze again. That is a fix, whether or not they accepted the opportunity
+ * first: the rule no longer reports it and the code it was found in changed.
+ * A real repository, analyzed twice, compared as the CLI and the server do.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { allRules } from '@recurrsive/analyzers';
+import { reconcileOpportunities, ruleOf } from '@recurrsive/opportunities';
+import { analyzeProject, reconcileScopeOf } from '../index.js';
+import type { AnalysisRun } from '../index.js';
+
+const UNSAFE = "import express from 'express';\nimport { exec } from 'node:child_process';\n\nconst app = express();\napp.post('/run', (req, res) => {\n  exec('ls ' + req.query.dir, () => res.send('ok'));\n});\napp.listen(3000);\n";
+const SAFE = "import express from 'express';\n\nconst app = express();\napp.post('/run', (_req, res) => {\n  res.send('ok');\n});\napp.listen(3000);\n";
+const RULE = 'security.shell-command-from-input';
+
+describe('fixing what an analysis showed, and analyzing again', () => {
+  let root: string;
+  let first: AnalysisRun;
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'recurrsive-fix-'));
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'loop', version: '1.0.0', private: true, dependencies: { express: '^4.19.0' } }));
+    await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
+    await writeFile(join(root, 'src', 'other.ts'), 'export const unrelated = 1;\n');
+    first = await analyzeProject(root);
+  });
+  afterAll(async () => rm(root, { recursive: true, force: true }));
+
+  const compare = (before: AnalysisRun, after: AnalysisRun) => reconcileOpportunities(before.opportunities, after.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(after).scope);
+
+  it('every opportunity records what the files it was found in held', () => {
+    const shell = first.opportunities.find((o) => ruleOf(o) === RULE)!;
+    const file = first.facts.files.find((f) => f.path === 'src/server.ts')!;
+    expect(shell.found_in).toEqual({ 'src/server.ts': file.hash });
+    for (const o of first.opportunities) expect(Object.keys(o.found_in ?? {}).sort(), o.title).toEqual([...new Set(o.locations.map((l) => l.file))].sort());
+  });
+
+  it('an analysis of the same code changes nothing', () => {
+    expect(compare(first, first).outcomes).toEqual([]);
+  });
+
+  it('the opportunity nobody had accepted is validated once its code is fixed', async () => {
+    await writeFile(join(root, 'src', 'server.ts'), SAFE);
+    const second = await analyzeProject(root);
+    const { opportunities, outcomes } = compare(first, second);
+    const shell = opportunities.find((o) => ruleOf(o) === RULE)!;
+    expect(shell).toMatchObject({ status: 'validated', resolution: 'verified' });
+    expect(shell.decision_reason).toBe('Fixed on 2026-12-22 (1 → 0 occurrences) before it was accepted: the rule no longer reports it, and src/server.ts changed since it did.');
+    expect(outcomes.filter((o) => o.ruleId === RULE)).toEqual([{ opportunityId: shell.id, ruleId: RULE, kind: 'validated', before: 1, after: 0, at: '2026-12-22T00:00:00.000Z' }]);
+    await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
+  });
+
+  it('the rules that count commits in a window of the history are never credited that way', () => {
+    const { scope } = reconcileScopeOf(first);
+    const history = allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id).sort();
+    expect(history.length).toBeGreaterThan(0);
+    expect([...(scope.leaveWithTime ?? [])].sort()).toEqual(history);
+  });
+});

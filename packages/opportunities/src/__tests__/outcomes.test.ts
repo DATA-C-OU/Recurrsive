@@ -122,6 +122,81 @@ describe('reconcileOpportunities', () => {
   });
 });
 
+describe('a fix made before anyone accepted the opportunity', () => {
+  /** An opportunity that records what the files it was found in held (`src/0.ts`, `src/1.ts`…: content `h0`, `h1`…). */
+  const found = (id: string, occurrences: number, status: OpportunityStatus = 'proposed'): Opportunity => {
+    const o = opp(id, occurrences, status);
+    return { ...o, found_in: Object.fromEntries(o.locations.map((l, i) => [l.file!, `h${i}`])) };
+  };
+  /** This analysis's files: those given, each with its content's hash; `ours` unless said otherwise. */
+  const files = (held: Record<string, string>, notOurs: string[] = []) => new Map(Object.entries(held).map(([path, hash]) => [path, { hash, ours: !notOurs.includes(path) }]));
+
+  it('is a fix when the code of every file it was found in changed: the person who fixes what the first analysis showed has fixed it', () => {
+    const r = reconcileOpportunities([found('a', 2)], [], T1, { files: files({ 'src/0.ts': 'changed', 'src/1.ts': 'changed too' }) });
+    expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified', validated_at: T1 });
+    expect(r.opportunities[0]!.decision_reason).toBe('Fixed on 2026-11-27 (2 → 0 occurrences) before it was accepted: the rule no longer reports it, and src/0.ts, src/1.ts changed since it did.');
+    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 2 → 0 occurrences.');
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, at: T1 }]);
+  });
+
+  it('is a fix when the file it was found in is gone', () => {
+    const r = reconcileOpportunities([found('a', 1)], [], T1, { files: files({}) });
+    expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified' });
+  });
+
+  it('is a fix when the file a rule said was missing is written, and nothing when it is still missing', () => {
+    const missing = { ...opp('a', 1), locations: [{ file: 'README.md', start_line: 1 }], found_in: { 'README.md': '' } };
+    expect(reconcileOpportunities([missing], [], T1, { files: files({ 'README.md': 'written' }) }).opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified' });
+    expect(reconcileOpportunities([missing], [], T1, { files: files({}) }).opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+  });
+
+  it('is only "no longer detected" when a file it was found in is as it was: something else made the rule stop', () => {
+    for (const held of [{ 'src/0.ts': 'h0', 'src/1.ts': 'h1' }, { 'src/0.ts': 'changed', 'src/1.ts': 'h1' }]) {
+      const r = reconcileOpportunities([found('a', 2)], [], T1, { files: files(held) });
+      expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+      expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (2 → 0 occurrences) with no change to all of the code it was found in: resolved by a change elsewhere, or with time. Not counted as a fix.');
+      expect(r.outcomes.map((o) => o.kind)).toEqual(['resolved_untracked']);
+    }
+  });
+
+  it('is not a fix when the file was not changed but relabeled: one a tool now writes, or copied in, is no longer judged', () => {
+    const r = reconcileOpportunities([found('a', 1)], [], T1, { files: files({ 'src/0.ts': '// @generated' }, ['src/0.ts']) });
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+  });
+
+  it('is not a fix for a rule whose findings leave with time, whatever changed in its files meanwhile', () => {
+    const r = reconcileOpportunities([found('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }), leaveWithTime: new Set(['a']) });
+    expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+  });
+
+  it('is not a fix under a rule that changed, nor where the rule did not run or could not judge the file', () => {
+    const changed = { files: files({ 'src/0.ts': 'changed' }) };
+    const ruleChanged = reconcileOpportunities([{ ...found('a', 1), rule_basis: 'what it detected' }], [], T1, { ...changed, ruleBasis: { a: 'what it detects now' } });
+    expect(ruleChanged.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(ruleChanged.opportunities[0]!.decision_reason).toContain('the rule has changed since the analysis before');
+    expect(reconcileOpportunities([found('a', 1)], [], T1, { ...changed, rulesRun: new Set() }).opportunities[0]!.status).toBe('proposed');
+    expect(reconcileOpportunities([found('a', 1)], [], T1, { ...changed, notAssessed: new Map([['a', new Set(['src/0.ts'])]]) }).opportunities[0]!.status).toBe('proposed');
+  });
+
+  it('is not claimed of an opportunity that does not record its files, or by an analysis that does not say what its files hold', () => {
+    const unrecorded = reconcileOpportunities([opp('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }) });
+    expect(unrecorded.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (1 → 0 occurrences) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.');
+    expect(reconcileOpportunities([found('a', 1)], [], T1).opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+  });
+
+  it('comes back as a regression when the rule reports it again, as any fix does', () => {
+    const fixed = reconcileOpportunities([found('a', 1)], [], T0, { files: files({ 'src/0.ts': 'changed' }) });
+    const again = reconcileOpportunities(fixed.opportunities, [found('a', 1)], T1);
+    expect(again.opportunities[0]!.status).toBe('proposed');
+    expect(again.outcomes[0]!.kind).toBe('regressed');
+  });
+
+  it('names a few files and counts the rest', () => {
+    const r = reconcileOpportunities([found('a', 5)], [], T1, { files: files({}) });
+    expect(r.opportunities[0]!.decision_reason).toContain('and src/0.ts, src/1.ts and 3 more files changed since it did.');
+  });
+});
+
 describe('reconcileOpportunities: what the analysis did not check', () => {
   it('an opportunity whose rule did not run is carried over unchanged: neither fixed nor gone', () => {
     const previous = [opp('a', 4, 'implemented'), opp('b', 2, 'proposed'), opp('c', 3, 'accepted')];

@@ -96,8 +96,12 @@
      "Reject an opportunity"
     ],
     [
+     "--reopen <id>",
+     "Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate"
+    ],
+    [
      "--reason <reason>",
-     "Reason for accept/reject"
+     "Reason for the decision"
     ],
     [
      "--false-positive",
