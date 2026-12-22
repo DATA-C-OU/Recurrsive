@@ -38,6 +38,7 @@ import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
+import { kindLabel } from '@/lib/opportunity-kinds';
 import { SeverityBadge } from './category-badge';
 import { OpportunityStatusBadge } from './opportunity-status-badge';
 import { Inline } from './inline';
@@ -572,7 +573,7 @@ export default function OpportunityDetail({
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
             <SeverityBadge severity={o.severity} />
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.type)}</span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{kindLabel(o.type)}</span>
             {o.ranking.rank !== null && (
               <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
                 Rank {o.ranking.rank} of {o.ranking.of}

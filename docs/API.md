@@ -186,9 +186,13 @@ reads). What they found is there; what they did not find was not checked, so
 keeps its state (never "no longer detected"). `rules.total` is the
 number of rules the analysis had: a rule that reads evidence the analysis did
 not ask for (known vulnerabilities, below) is no part of it and is not
-counted. `asked` is what the analysis asked outside the repository, each in a
-sentence ("osv.dev was asked about 783 installed package versions: none has a
-known vulnerability."); `summary` ends with it. A rule
+counted. It is named instead: `not_asked` lists each such rule with what it
+reads and why (`{ rule_id, need_id, reason }`), and `summary` says it ("1 more
+rule was no part of this analysis (the lookup of known vulnerabilities was not
+asked for): dependency.known-vulnerability."), so a count of rules is never
+read as every rule the product has. `asked` is what the analysis asked outside
+the repository, each in a sentence ("osv.dev was asked about 783 installed
+package versions: none has a known vulnerability."); `summary` ends with it. A rule
 that history only narrows, such as the one for destructive migrations, still
 runs without it. `conclusive` is false when an analyzer failed or required evidence was
 unavailable. An analysis stored before coverage was recorded says

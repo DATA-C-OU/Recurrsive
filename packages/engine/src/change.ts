@@ -208,8 +208,17 @@ export interface ChangeOptions {
   onStage?: (stage: 'base' | 'head', detail: string) => void;
 }
 
+/** A change is judged against a commit: where there is none, that is said in words, never as git's own error. */
+async function assertHasCommits(root: string): Promise<void> {
+  const inside = await git(root, ['rev-parse', '--is-inside-work-tree']).catch(() => '');
+  if (inside !== 'true') throw new Error(`${root} is not in a git repository. A change is what the working tree does against a commit, and there is none here to compare it with.`);
+  const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '');
+  if (!head) throw new Error('This repository has no commit yet. A change is what the working tree does against a commit: commit once, then ask again.');
+}
+
 /** The base a change is judged against, resolved to a commit. */
 export async function changeBase(root: string, base?: string): Promise<{ ref: string; commit: string }> {
+  await assertHasCommits(root);
   if (base) return { ref: base, commit: await git(root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).catch(() => { throw new Error(`No commit "${base}" in this repository.`); }) };
   const upstream = await git(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '');
   for (const candidate of [upstream, 'origin/main', 'origin/master', 'main', 'master']) {

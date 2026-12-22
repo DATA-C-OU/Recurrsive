@@ -21,7 +21,7 @@ export {
   wholeFile,
   dependencyLoc,
   isOptIn,
-  isAskedFor,
+  notAskedFor,
   partialEvidence,
   needsOf,
   codeRead,

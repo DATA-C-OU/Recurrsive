@@ -208,12 +208,17 @@ const OPT_IN_EVIDENCE: ReadonlySet<EvidenceNeedId> = new Set(['vulnerabilities.l
 export const isOptIn = (rule: RuleEvidence): boolean => needsOf(rule).some((need) => OPT_IN_EVIDENCE.has(need));
 
 /**
- * Whether a rule is part of an analysis of these facts: false only for a rule
- * that reads evidence the analysis did not ask for. Such a rule is not counted
- * among the rules of that analysis, and its silence is not a gap in it.
+ * What a rule reads that this analysis did not ask for, and why in words, or
+ * undefined for a rule that is part of the analysis. A rule it names is not
+ * counted among the analysis's rules, its silence is not a gap in it, and it
+ * is named beside the count: left out is said, never passed over.
  */
-export function isAskedFor(rule: RuleEvidence, facts: ProjectFacts): boolean {
-  return needsOf(rule).every((need) => evidenceFor(need, facts).state !== 'not_applicable');
+export function notAskedFor(rule: RuleEvidence, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
+  for (const need of needsOf(rule)) {
+    const evidence = evidenceFor(need, facts);
+    if (evidence.state === 'not_applicable') return { needId: need, reason: evidence.reason ?? 'the evidence it reads was not asked for' };
+  }
+  return undefined;
 }
 
 /** Files a rule ran over but could not judge, and why: its silence there was not a check. */

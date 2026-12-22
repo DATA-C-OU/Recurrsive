@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, plural } from '@recurrsive/core';
+import { appendAll, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -114,7 +114,7 @@ function opportunity(o: ReportOpportunity): string[] {
   return [
     `### ${o.ranking.rank}. ${o.title}`,
     '',
-    `\`${o.severity}\` · ${o.type} · ${o.category} · confidence ${Math.round(o.confidence * 100)}% · ${o.status.replace(/_/g, ' ')} · \`${o.id}\``,
+    `\`${o.severity}\` · ${OPPORTUNITY_KINDS[o.type].one} · ${o.category} · confidence ${Math.round(o.confidence * 100)}% · ${o.status.replace(/_/g, ' ')} · \`${o.id}\``,
     '',
     `**Priority:** ${priorityLine(o)}`,
     '',

@@ -179,7 +179,8 @@ describe('what an analysis checked', () => {
     expect(run.coverage.rules.run + expectedSkipped.length).toBe(run.coverage.rules.total);
     expect(run.coverage.complete).toBe(expectedSkipped.length === 0);
     if (expectedSkipped.length === 0) {
-      expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran.`);
+      // every rule the analysis had ran, and the one it was not asked to run is named beside the count
+      expect(describeCoverage(run.coverage)).toBe(`All ${run.rulesRun.length} rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`);
     } else {
       expect(describeCoverage(run.coverage)).toMatch(/git history/);
     }
@@ -221,7 +222,7 @@ describe('what an analysis checked', () => {
     expect(withoutHistory.coverage.complete).toBe(false);
     expect(isConclusive(withoutHistory.coverage)).toBe(false);
     expect(describeCoverage(withoutHistory.coverage)).toBe(
-      `${withoutHistory.coverage.rules.total - 4} of ${withoutHistory.coverage.rules.total} rules ran; no git history was read: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file.`,
+      `${withoutHistory.coverage.rules.total - 4} of ${withoutHistory.coverage.rules.total} rules ran; no git history was read: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`,
     );
   });
 

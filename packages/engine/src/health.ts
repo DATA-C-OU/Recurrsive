@@ -135,7 +135,9 @@ export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'categ
 export const HEALTH_INDEX_EXPLANATION =
   'Health index: 100 × e^(−points / (200 × size)), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5) '
   + 'and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. '
-  + 'The weights are a choice, not a measurement: use it to compare a project with itself over time.';
+  + 'The weights are a choice, not a measurement: use it to compare a project with itself over time. '
+  + 'A dimension\'s score is 100 × e^(−findings / (10 × size)): it counts that dimension\'s findings whatever their severity, '
+  + 'so it is a number of its own, not a part of the index, and the two are not on one scale.';
 
 /** What size an analysis's index was divided over, in one sentence for every surface that states the formula. */
 export function describeHealthSize(productLines: number | undefined): string {

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { AdvisoryFact, LockedPackageFact } from '@recurrsive/core';
 import { allRules, isOptIn } from '@recurrsive/analyzers';
 import {
-  analyzeProject, coverageReport, describeCoverage, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates,
+  analyzeProject, coverageReport, describeCoverage, describeNotAsked, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates,
 } from '../index.js';
 import type { AdvisorySource } from '../index.js';
 import { asksForVulnerabilities, decideVulnerabilityLookup, vulnerabilityChoice } from '../project-config.js';
@@ -259,10 +259,14 @@ describe('in an analysis', () => {
     expect(run.facts.vulnerabilities).toBeUndefined();
     expect(optIn).toBeGreaterThan(0);
     expect(run.coverage).toMatchObject({ rules: { run: every - optIn, total: every - optIn }, complete: true, evidenceSkipped: [], disabledRules: [] });
-    // Every rule, and the size it measured (the health index's scale)
-    expect(run.coverage).toEqual({ ...fullCoverage(), code: { files: 1, read: 1, unread: {} }, productLines: expect.any(Number) });
+    // Every rule it had, the size it measured (the health index's scale), and the rule it was not asked to run, named with why
+    const notAsked = [{ ruleId: 'dependency.known-vulnerability', needId: 'vulnerabilities.lookup', reason: 'the lookup of known vulnerabilities was not asked for' }];
+    expect(run.coverage).toEqual({ ...fullCoverage(), code: { files: 1, read: 1, unread: {} }, productLines: expect.any(Number), notAsked });
     expect(run.coverage.productLines).toBeGreaterThan(0);
-    expect(describeCoverage(run.coverage)).toBe(`All ${every - optIn} rules ran.`);
+    // The count is of the rules the analysis had: the one more the product has is said, never passed over
+    expect(describeCoverage(run.coverage)).toBe(`All ${every - optIn} rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`);
+    expect(describeNotAsked(run.coverage)).toEqual(['1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.']);
+    expect(coverageReport(run.coverage).not_asked).toEqual([{ rule_id: 'dependency.known-vulnerability', need_id: 'vulnerabilities.lookup', reason: 'the lookup of known vulnerabilities was not asked for' }]);
     expect(isConclusive(run.coverage)).toBe(true);
     expect(run.rulesRun).not.toContain('dependency.known-vulnerability');
   });

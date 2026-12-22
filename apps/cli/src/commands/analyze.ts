@@ -37,6 +37,7 @@ import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
 } from '@recurrsive/engine';
+import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, OpportunityManager, computeScore, describeOutcomes, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
@@ -341,10 +342,21 @@ function printCoverage(run: Run): void {
   if (!run.coverage.complete) {
     const said = describeCoverage(run.coverage);
     console.log(`  ${bold('Rules:')}          ${run.coverage.failed.length === 0 ? yellow(said) : red(said)}`);
+    // the sentence above names what was not asked for; how to ask is the CLI's to say
+    for (const { how } of notAskedLines(run.coverage)) for (const line of how) console.log(dim(`                  ${line}`));
     return;
   }
   // What was asked outside the repository, whenever something was (the line above says it too when it is printed)
   for (const asked of run.coverage.asked ?? []) console.log(`  ${bold('Asked:')}          ${asked}`);
+  printNotAsked(run);
+}
+
+/** The rules that were no part of the analysis, and how to ask for them: a count of rules never passes one over. */
+function printNotAsked(run: Run): void {
+  for (const { said, how } of notAskedLines(run.coverage)) {
+    console.log(`  ${bold('Not asked:')}      ${said}`);
+    for (const line of how) console.log(dim(`                  ${line}`));
+  }
 }
 
 /** The deployment's metrics, when they were read. */
@@ -419,7 +431,7 @@ function printOpportunities({ run, open, reasoned }: Result, outputDir: string, 
   }
   if (open.length === 0) {
     if (reasoned.opportunities.length > 0) success('Nothing open: every opportunity is validated, rejected or archived.');
-    else if (run.coverage.complete) success('No issues found: every rule ran and none matched.');
+    else if (run.coverage.complete) success(`No issues found: ${run.coverage.notAsked?.length ? 'every rule of this analysis' : 'every rule'} ran and none matched.`);
     else info(`No issues found by the rules that ran. ${describeCoverage(run.coverage)}`);
     return;
   }

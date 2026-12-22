@@ -15,11 +15,12 @@
  * @packageDocumentation
  */
 
-import { addUnder, plural } from '@recurrsive/core';
+import { addUnder, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
 import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage } from '@recurrsive/engine';
+import { notAskedLines } from '../output/not-asked.js';
 import type { AnalysisCoverage, HealthIndex } from '@recurrsive/engine';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -122,8 +123,12 @@ function printRun({ summary, coverage, index }: HealthView): void {
     (parseErrors ? red(` · ${parseErrors} could not be parsed`) : ''));
   console.log(`  ${bold('Analyzers:')}  ${analyzers.run.length} run` +
     (failed.length ? red(` · ${failed.length} failed (${failed.map((f) => f.id).join(', ')})`) : ''));
+  // What the numbers below are of: the rules that ran, and those that were no part of the analysis with how to ask for them
   if (!summary.coverage) console.log(`  ${bold('Rules:')}      ${dim(COVERAGE_NOT_RECORDED)}`);
-  else if (!coverage.complete) console.log(`  ${bold('Rules:')}      ${coverage.failed.length ? red(describeCoverage(coverage)) : describeCoverage(coverage)}`);
+  else {
+    console.log(`  ${bold('Rules:')}      ${coverage.failed.length ? red(describeCoverage(coverage)) : describeCoverage(coverage)}`);
+    for (const { how } of notAskedLines(coverage)) for (const line of how) console.log(dim(`              ${line}`));
+  }
   console.log(`  ${bold('Health index:')} ${cyan(`${index.overall}/100`)}${index.complete ? '' : dim(' (from the rules that ran)')}`);
   console.log('');
 }
@@ -165,14 +170,14 @@ function printFindingCounts({ bySeverity, byCategory, index }: HealthView): void
 function printOpenItems({ open, opportunities, byType }: HealthView): void {
   console.log(
     `  ${bold('Open items:')} ${open.length} of ${opportunities.length}  │  ` +
-    `${red('risks:')} ${byType['risk'] ?? 0}  │  ${yellow('debt:')} ${byType['debt'] ?? 0}  │  ${magenta('opportunities:')} ${byType['opportunity'] ?? 0}`,
+    `${red(`${OPPORTUNITY_KINDS.risk.many}:`)} ${byType['risk'] ?? 0}  │  ${yellow(`${OPPORTUNITY_KINDS.debt.many}:`)} ${byType['debt'] ?? 0}  │  ${magenta(`${OPPORTUNITY_KINDS.opportunity.many}:`)} ${byType['opportunity'] ?? 0}`,
   );
   console.log('');
   if (open.length === 0) return;
   header('Highest Priority Open Items');
   for (const o of open.slice(0, 5)) {
     console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
-    console.log(dim(`     ${o.type} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
+    console.log(dim(`     ${OPPORTUNITY_KINDS[o.type].one} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
       `~${o.effort.estimated_hours ?? '?'}h (${o.effort.t_shirt}) · ${impactLabel(o)}`));
   }
   console.log('');
