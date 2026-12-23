@@ -6,7 +6,7 @@
 
 import ts from 'typescript';
 import type { HttpFramework } from '@recurrsive/core';
-import { frameworkOfPackage, packageNameOf } from './frameworks.js';
+import { frameworkOfPackage, isHttpClientPackage, packageNameOf } from './frameworks.js';
 import { declarationOf, moduleOf, unwrap } from './ts-syntax.js';
 
 /** The frameworks whose application or router registers a route as `x.get(path, handler)` and runs middleware given to `x.use(…)`. */
@@ -32,24 +32,73 @@ function madeBy(e: ts.Expression): ts.Identifier | undefined {
   return made && ts.isIdentifier(x) ? x : undefined;
 }
 
+/** How many names a value is followed through to what made it (`const r = router`, `const router = app.route('/x')`). */
+const MAX_NAMES_FOLLOWED = 8;
+
+/**
+ * The module whose export made an expression's value: `express` for
+ * `express()`, `express.Router()` and `new Hono().basePath('/api')`'s
+ * `hono`, read where the value is written or through the variables it is
+ * kept under, and through what is chained on a variable (`app.get(…)`
+ * gives the application back, so what is chained on it is called on what
+ * made `app`). Undefined when nothing shows it: a parameter, a name
+ * imported from another file of the project, a global.
+ */
+function makerModule(e: ts.Expression, followed = 0): string | undefined {
+  if (followed > MAX_NAMES_FOLLOWED) return undefined;
+  const value = unwrap(e);
+  const root = ts.isIdentifier(value) ? value : madeBy(value);
+  const binding = root && declarationOf(root);
+  if (!binding) return undefined;
+  const loaded = moduleOf(binding);
+  // A name bound to a module's export makes something only when it is called or constructed
+  if (loaded !== undefined) return root === value ? undefined : loaded;
+  return ts.isVariableDeclaration(binding) && binding.initializer ? makerModule(binding.initializer, followed + 1) : undefined;
+}
+
 /**
  * The framework whose router or application a method is called on, read
  * through the binding of the name where it is written: a variable set to what
  * a framework's package makes (`new Router()` of `@koa/router`, `express()`,
  * `express.Router()`, `new Hono()`, `Fastify()`), whatever the variable is
- * called. Undefined when the binding does not show it (a parameter, a name
- * imported from another file of the project, a global): what it is called is
- * then all there is to go by.
+ * called, and what is called on such a value where it is made
+ * (`new Hono().get(…).post(…)`). Undefined when the binding does not show it
+ * (a parameter, a name imported from another file of the project, a global):
+ * what it is called is then all there is to go by.
  */
 export function routerFramework(receiver: ts.Expression): HttpFramework | undefined {
-  const name = unwrap(receiver);
-  const binding = ts.isIdentifier(name) ? declarationOf(name) : undefined;
-  if (!binding || !ts.isVariableDeclaration(binding) || !binding.initializer) return undefined;
-  const maker = madeBy(binding.initializer);
-  const source = maker && declarationOf(maker);
-  const spec = source && moduleOf(source);
+  const spec = makerModule(receiver);
   const framework = spec === undefined ? undefined : frameworkOfPackage(packageNameOf(spec));
   return ROUTING.find((f) => f === framework);
+}
+
+/**
+ * Whether what a method is called on was made by a package that sends
+ * requests (`axios.create(…)`, `ky.extend(…)`, `got.extend(…)`): then
+ * `api.post('/events', event)` asks another server, whatever the variable is
+ * called and whether or not its answer is awaited where it stands.
+ */
+export function isHttpClient(receiver: ts.Expression): boolean {
+  const spec = makerModule(receiver);
+  return spec !== undefined && isHttpClientPackage(packageNameOf(spec));
+}
+
+/**
+ * The path a chain of handlers is registered under: `/books` for what is
+ * called on `router.route('/books')` and on the calls chained after it
+ * (`.get(list).post(create)`), with the router. Undefined when the chain
+ * does not start at such a call.
+ */
+export function routedPath(receiver: ts.Expression): { path: string; router: ts.Expression } | undefined {
+  let at = unwrap(receiver);
+  for (;;) {
+    if (!ts.isCallExpression(at) || !ts.isPropertyAccessExpression(at.expression)) return undefined;
+    const first = at.arguments[0];
+    if (at.expression.name.text === 'route' && at.arguments.length === 1 && first && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))) {
+      return { path: first.text, router: at.expression.expression };
+    }
+    at = unwrap(at.expression.expression);
+  }
 }
 
 /**
@@ -127,12 +176,6 @@ export function readsRequestBody(node: ts.Node, framework: HttpFramework): boole
   };
   visit(node);
   return found;
-}
-
-/** Whether code calls a schema's own check (`schema.parse(x)`, `validateBody(x)`, h3's `readValidatedBody(event, check)`), a format's reader not counting. */
-export function checksInput(code: string): boolean {
-  const withoutFormats = code.replace(/\b(JSON|qs|querystring|url|URL|cookie|yaml|YAML)\.parse\s*\(/g, '(');
-  return /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|(?<![A-Za-z0-9])assert[A-Z]\w*\s*\(|\breadValidatedBody\s*\(/.test(withoutFormats);
 }
 
 /**

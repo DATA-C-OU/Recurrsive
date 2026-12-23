@@ -8,7 +8,6 @@
  */
 
 import ts from 'typescript';
-import { builtinModules } from 'node:module';
 import { posix } from 'node:path';
 import { isComplexFunction, stableId, appendAll } from '@recurrsive/core';
 import type {
@@ -41,15 +40,16 @@ import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, s
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
-import { checkedParameters, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
-import { parseSource } from './ts-parse.js';
-import { checksInput, registersRoute, routerFramework, routerOf } from './ts-routes.js';
+import { checkedParameters } from './ts-input.js';
+import { parseSource, scriptKindOf } from './ts-parse.js';
+import { routerFramework } from './ts-routes.js';
+import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
-import { bindingNames, isWrittenText, rootIdentifier, unwrap } from './ts-syntax.js';
+import { bindingNames, isWrittenText, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import { extractNest } from './ts-nest.js';
-import { frameworkOfPackage, isPackageName, packageNameOf } from './frameworks.js';
+import { frameworkOfPackage, isPackageName, isRuntimeModule, packageNameOf } from './frameworks.js';
 
 export interface TsFileFacts {
   symbols: SymbolFact[];
@@ -77,7 +77,6 @@ export interface TsFileFacts {
   frameworks: Set<string>;
 }
 
-const BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 
 /** Import specifier → LLM provider. */
 const PROVIDER_MODULES: Array<[RegExp, LlmProvider]> = [
@@ -132,8 +131,7 @@ const LLM_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
 
 const VERCEL_AI_FUNCS = new Set(['generateText', 'streamText', 'generateObject', 'streamObject']);
 
-const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
-const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes|hono|v1|admin|publicRoutes|protectedRoutes|[a-z]+Router|[a-z]+Routes|[a-z]+App)$/i;
+
 
 /** A name that holds a security value ends with its word: `token`, `resetToken`, `nonce`; `tokensIn` and `maxTokens` count a model's tokens. */
 const TOKENISH_NAME = /(token|secret|password|passwd|passphrase|nonce|salt|otp|apikey|api_key|sessionid|session_id)$/i;
@@ -190,18 +188,6 @@ function handlesCaughtError(clause: ts.CatchClause, sf: ts.SourceFile): boolean 
   return handles;
 }
 
-function scriptKind(path: string): ts.ScriptKind {
-  if (path.endsWith('.tsx')) return ts.ScriptKind.TSX;
-  if (path.endsWith('.jsx')) return ts.ScriptKind.JSX;
-  if (/\.[cm]?js$/.test(path)) return ts.ScriptKind.JS;
-  return ts.ScriptKind.TS;
-}
-
-function stringValue(node: ts.Node | undefined): string | undefined {
-  if (!node) return undefined;
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  return undefined;
-}
 
 /**
  * Dotted text of a callee (`a.b.c`), or undefined when not a plain chain.
@@ -308,19 +294,6 @@ function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<s
   });
 }
 
-
-function readsBody(handler: ts.Node | undefined, framework: HttpFramework): Presence {
-  if (!handler) return 'unknown';
-  if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) return takesFromBody(handler, framework) ? 'present' : 'absent';
-  return 'unknown';
-}
-
-/** What a handler that takes the body and does not check it hands it to: a function that checks what it is handed is one call away. */
-function handedBy(handler: ts.Node | undefined, framework: HttpFramework, facts: Pick<EndpointFact, 'readsBody' | 'hasValidation'>): Pick<EndpointFact, 'bodyHandedTo'> {
-  if (!handler || facts.readsBody !== 'present' || facts.hasValidation) return {};
-  const handed = handsBodyTo(handler, framework);
-  return handed.length > 0 ? { bodyHandedTo: handed } : {};
-}
 
 const SQL_STATEMENT = /\b(insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
 /**
@@ -502,13 +475,6 @@ function fixedHost(url: ts.Node): boolean {
   return text !== undefined && /^https?:\/\/[^/?#]+[/?#]/i.test(text);
 }
 
-/** A call as its readers see it: the callee, its dotted text (`client.messages.create`) and its last name (`create`). */
-interface CallSite {
-  call: ts.CallExpression;
-  callee: ts.Expression;
-  text: string | undefined;
-  last: string | undefined;
-}
 
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
 function interpolatesSql(a: ts.Expression): boolean {
@@ -589,7 +555,7 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
 }
 
 export function extractTypeScript(path: string, content: string): TsFileFacts {
-  const sf = parseSource(path, content, true, scriptKind(path));
+  const sf = parseSource(path, content, true, scriptKindOf(path));
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
@@ -637,7 +603,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     if (spec.startsWith('.') || spec.startsWith('/')) {
       kind = 'relative';
       resolved = posix.normalize(posix.join(posix.dirname(path), spec));
-    } else if (BUILTINS.has(spec) || spec.startsWith('node:') || spec.startsWith('bun:')) {
+    } else if (isRuntimeModule(spec)) {
       kind = 'builtin';
     } else {
       kind = 'package';
@@ -888,6 +854,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
 
   // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
   const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
+  const routes = routeRegistrations({ path, sf, framework: fw, loc, add: (endpoint, handler) => { calls.handler(endpoint, handler); out.endpoints.push(endpoint); } });
 
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
@@ -1030,67 +997,6 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     addImport(spec, call, false, dynamic, takenFrom(call), undefined, bindings);
   };
 
-  /** Whether a route's options, its middleware or its handler check what the request sends. */
-  const routeValidates = (options: Map<string, ts.Expression>, middlewareNames: string, handler: ts.Node, framework: HttpFramework): boolean =>
-    options.has('schema') || /valid|schema|zod/i.test(middlewareNames)
-    || ['preHandler', 'preValidation', 'onRequest'].some((k) => /valid|schema|zod/i.test(codeOf(options.get(k))))
-    || checksInput(codeText(handler, sf)) || checksWhatItReads(handler, framework);
-
-  /** A route whose schema says `hide: true`: @fastify/swagger leaves it out of the description it builds. */
-  const hiddenBy = (schema: ts.Node | undefined): { hidden?: true } => (
-    objectProps(schema).get('hide')?.kind === ts.SyntaxKind.TrueKeyword ? { hidden: true } : {});
-
-  // Endpoints: app.get('/x', …), router.post('documents.list', …)
-  const routeCall = ({ call, callee, last }: CallSite): void => {
-    if (!ts.isPropertyAccessExpression(callee) || !last || !HTTP_METHODS.has(last.toLowerCase()) || call.arguments.length < 2) return;
-    const route = stringValue(call.arguments[0]);
-    if (route === undefined) return;
-    const bound = routerFramework(callee.expression);
-    const recv = rootIdentifier(callee);
-    // A router its binding shows takes any path; one known by its name alone, a path that says it is one
-    if (!bound && !((route.startsWith('/') || route === '*') && recv && ROUTER_RECEIVER.test(recv))) return;
-    if (!registersRoute(call)) return;
-    const options = objectProps(call.arguments.length >= 3 ? call.arguments[1] : undefined);
-    const middlewareNames = call.arguments.slice(1, -1).map((a) => codeText(a, sf)).join(' ');
-    const handlerNode = call.arguments[call.arguments.length - 1]!;
-    const framework = bound ?? fw;
-    const endpoint: EndpointFact = {
-      id: stableId('endpoint', path, last.toUpperCase(), route, call.getStart(sf)),
-      method: last.toUpperCase(),
-      path: route,
-      framework,
-      ...routerOf(callee.expression),
-      loc: loc(call),
-      ...hiddenBy(options.get('schema')),
-      hasValidation: routeValidates(options, middlewareNames, handlerNode, framework),
-      readsBody: readsBody(handlerNode, framework),
-    };
-    Object.assign(endpoint, handedBy(handlerNode, framework, endpoint));
-    calls.handler(endpoint, handlerNode);
-    out.endpoints.push(endpoint);
-  };
-
-  // fastify.route({ method, url, schema })
-  const routeObject = ({ call, callee, last }: CallSite): void => {
-    const options = call.arguments[0];
-    if (!ts.isPropertyAccessExpression(callee) || last !== 'route' || !options || !ts.isObjectLiteralExpression(options)) return;
-    const p = objectProps(options);
-    const url = stringValue(p.get('url') ?? p.get('path'));
-    if (!url) return;
-    const m = p.get('method');
-    const methods = m && ts.isArrayLiteralExpression(m) ? m.elements.map((e) => stringValue(e) ?? '?') : [stringValue(m) ?? 'ALL'];
-    for (const method of methods) {
-      const endpoint: EndpointFact = {
-        id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
-        method: method.toUpperCase(), path: url, framework: fw, ...routerOf(callee.expression), loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
-        readsBody: readsBody(p.get('handler'), fw),
-      };
-      Object.assign(endpoint, handedBy(p.get('handler'), fw, endpoint));
-      calls.handler(endpoint, p.get('handler'));
-      out.endpoints.push(endpoint);
-    }
-  };
-
   // Outbound HTTP
   const fetchCall = (call: ts.CallExpression): void => {
     const url = call.arguments[0];
@@ -1202,8 +1108,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       last: ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : undefined,
     };
     moduleLoad(site);
-    routeCall(site);
-    routeObject(site);
+    routes(site);
     outboundRequest(site);
     modelCall(site);
     dangerousCall(site);
@@ -1476,7 +1381,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   appendAll(out.secrets, scanSecrets(path, content));
   appendAll(out.exports, exportsOf(sf, path));
   // Routes a framework names by the file's place: what the module offers one, joined across the project
-  const offered = routeModuleOf(sf, path, out, { code: codeOf(sf), loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
+  const offered = routeModuleOf(sf, path, out, { loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
   if (offered) out.routeModules.push(offered);
   const listed = routeConfigOf(sf, path, loc);
   if (listed) out.routeConfigs.push(listed);

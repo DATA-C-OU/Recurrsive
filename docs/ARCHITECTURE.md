@@ -219,11 +219,36 @@ without an error).
   API routes (a module under `src/routes` exporting a function named for a
   method). Where two frameworks read a directory of the same name, the
   names of its files say whose it is (SvelteKit's `+` files). A
-  place is read from the package the file is in. Where React Router's
+  place is read from the package the file is in, and is a framework's
+  convention only where a manifest above the file declares the framework
+  (an Express application keeps its routers under `server/routes` too);
+  where no manifest is above it, or the nearest is not read as a package
+  of the project, the place alone is read. A module that holds several
+  handlers is read once for each, without what the others are: the check
+  GET makes of its query says nothing of the body POST takes. Where React Router's
   `app/routes.ts` lists the routes (`route`, `index`, `layout`, `prefix`),
   the list names the URL, and a module it does not list is no route unless
   the list reads the routes directory (`flatRoutes()`). Another framework
   that routes by placement is another row.
+- `ts-routes.ts`: what a call says about routes. A method named for a
+  verb registers a route when it is called on a router: one its binding
+  shows (a variable set to what a routing framework's package makes, the
+  value where it is made, or what is chained on either, as in `new
+  Hono().get(…).post(…)`), or one known by its name for a path that begins
+  with a slash. What a package that sends requests made (`axios.create()`)
+  is a client, whatever it is called. The path is the first argument; the
+  second when the first is a route's name (`router.get('user',
+  '/users/:id', …)`); the argument of the `route('/books')` the handlers
+  are chained on. What answers is the last argument, or the `handler` of
+  the options. Hono's `on(methods, paths, handler)` is read on what its
+  binding shows to be Hono's. `ts-route-calls.ts` turns those calls into
+  a file's routes (the call on a router, the chain on `route()`, `on`, and
+  the object `route({ method, url, handler })` is given), each with what
+  its handler does with the body. `ts-nest.ts` reads NestJS controllers: a
+  route's version (`@Version`, a controller's `version`) is part of which
+  route it is and of its name wherever a route is named (`routeName`,
+  `@recurrsive/core`: `GET /cats (version 2)`), and a pipe on the
+  parameter, the method or the controller is what checks its input.
 - `ts-input.ts`: what TypeScript or JavaScript code does with the request
   body it reads, the question `python-input.ts` answers for Python. The
   names the code gives the body and what it takes from it are followed
@@ -234,7 +259,13 @@ without an error).
   does. A check is one made of the body or of what was taken from it: a
   function named for checking handed one of them, a test of its kind
   (`typeof`, `instanceof`, `Array.isArray`, a typed getter). A conversion
-  that refuses nothing (`parseInt`, `String`) is not one. The same reading
+  that refuses nothing (`parseInt`, `String`) is not one, nor is what reads
+  a format (`Date.parse`, `path.parse`, `marked.parse`: the runtime's own
+  by name, the rest by the package the name is bound to). A schema's own
+  check (`schema.parse(x)`) and a function named for checking the request
+  (`validateBody(req)`) count whatever they are given; one named for
+  asserting counts when it is given the body (`assertSignedIn(req)` says
+  who asks). The same reading
   is given to every named function for what it is handed: the parameters
   its code checks, and for an object of several values the properties the
   checks are made through (`SymbolFact.checksHanded`). A handler that takes

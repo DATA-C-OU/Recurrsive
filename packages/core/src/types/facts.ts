@@ -220,6 +220,12 @@ export interface EndpointFact {
    */
   bodyHandedTo?: Array<{ to: string; argument: number; property?: string }>;
   /**
+   * The version of the API the route answers under, where the code says one
+   * (NestJS's `@Version('2')`, a controller's `version`): the same method
+   * and path under another version is another route.
+   */
+  version?: string;
+  /**
    * The pattern the route is matched by, as the code writes it, where `path`
    * is a reading of it (a regular expression's groups read as parameters):
    * two routes whose paths read the same are the same route only when their

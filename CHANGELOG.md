@@ -503,6 +503,34 @@ they remain in the git history.
 
 ### Fixed
 
+- TypeScript and JavaScript read as projects write them. Routes that were
+  missed are read: Express's `router.route('/books').get(…).post(…)`, routes
+  chained on a router where it is made (`new Hono().get(…).post(…)`), Hono's
+  `app.on(methods, paths, handler)`, Fastify's `post('/items', { schema,
+  handler })`, and a route given a name before its path (`router.get('user',
+  '/users/:id', …)`). Routes that were invented are not: a client a package
+  made (`const api = axios.create(…)`, `api.post('/events', event)`) asks
+  another server whatever it is called, and a file under `server/routes` is
+  Nuxt's route only in a project built with Nuxt (a place is a framework's
+  convention where a manifest above the file declares the framework). A
+  module that answers several methods is read once for each handler: GET's
+  check of its query no longer says POST's body is checked, and POST's body
+  is no longer GET's. Two versions of one NestJS path (`@Version`) are two
+  routes, not one registered twice, each named with its version wherever a
+  route is named (`GET /cats (version 2)`), and a pipe on the method or the
+  controller (`@UsePipes`) checks its input. A word is no longer taken for
+  a check: `Date.parse`, `path.parse` and `marked.parse` read a format,
+  `invalidateCache` and `revalidatePath` clear a cache, and
+  `assertSignedIn(req)` says who asks, not what was sent. Imports: a bare
+  specifier is looked for under a `baseUrl` the configuration sets, and
+  `'.'`, `'..'` and `'./lib/'` are a directory's index, never the file
+  beside it of the same name. Roles: `test-utils`, `setupTests` and a
+  runner's setup file are test code; a directory called `spec` that holds
+  no test (a specification's code) is the product's; a generator that
+  holds the banner it writes in a string is source, where the banner in a
+  comment, or in the text a Python module starts with, says generated. A
+  Poetry section is read to its end (a dependency with a capital Z in its
+  name cut it short).
 - Reading TypeScript, JavaScript and a project's own files ends too, and a
   file that cannot be read no longer ends the analysis. The same review,
   made of the TypeScript reader, built seven small files that each ended a

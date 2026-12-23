@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { stableId } from '@recurrsive/core';
 import type { FactLocation } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
-import { propName } from './ts-options.js';
+import { objectProps, propName } from './ts-options.js';
 import { constantOf, declarationOf, moduleOf, unwrap } from './ts-syntax.js';
 import type { TsFileFacts } from './typescript.js';
 
@@ -47,6 +47,76 @@ function nestPaths(arg: ts.Expression | undefined): string[] | undefined {
   return undefined;
 }
 
+/** The texts a decorator is given: one, or each of a list. None when it is given none that can be read here. */
+function nestTexts(arg: ts.Expression | undefined): string[] {
+  const node = arg && unwrap(arg);
+  if (!node) return [];
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  return ts.isArrayLiteralExpression(node) ? node.elements.flatMap((e) => nestTexts(e)) : [];
+}
+
+/** The version a controller or a method answers under: `@Version('2')`, or `version` in what `@Controller({ … })` is given. */
+function nestVersion(node: ts.HasDecorators): string | undefined {
+  for (const d of ts.getDecorators(node) ?? []) {
+    const said = nestDecorator(d);
+    const given = said?.name === 'Version' ? said.arg : said?.name === 'Controller' ? objectProps(said.arg).get('version') : undefined;
+    const versions = nestTexts(given);
+    if (versions.length > 0) return versions.join(',');
+  }
+  return undefined;
+}
+
+/** Whether a controller or a method sends what it is given through a pipe: `@UsePipes(new ValidationPipe())`. */
+const usesPipes = (node: ts.HasDecorators): boolean => (ts.getDecorators(node) ?? []).some((d) => {
+  const said = nestDecorator(d);
+  return said?.name === 'UsePipes' && said.arg !== undefined;
+});
+
+/** A controller as its methods' routes need it: the class, the name its routes are grouped under, and the paths it is mounted at. */
+interface Controller {
+  cls: ts.ClassDeclaration;
+  router: string;
+  prefixes: string[];
+}
+
+/** What a method says of every route it declares: its handler, whether what it is given is checked, whether it reads a body, its version, whether it is hidden. */
+function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.MethodDeclaration) {
+  const params = m.parameters.map((p) => ({ text: p.getText(sf), decorators: (ts.getDecorators(p) ?? []).map((pd) => pd.getText(sf)) }));
+  const version = nestVersion(m) ?? nestVersion(cls);
+  return {
+    handler: `${path}#${cls.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`,
+    ...(saysExcluded(cls) || saysExcluded(m) ? { hidden: true as const } : {}),
+    ...(version ? { version } : {}),
+    // A pipe on the parameter, on the method or on the controller is what checks what the route is given
+    hasValidation: usesPipes(cls) || usesPipes(m) || params.some((p) => p.decorators.some((pd) => /Body|Query|Param/.test(pd)) && /Pipe|Dto/.test(p.text)),
+    readsBody: params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' as const : 'absent' as const,
+  };
+}
+
+/** The routes one method of a controller declares: each of its route decorators, under each of the controller's paths. */
+function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: TsFileFacts, ctrl: Controller, m: ts.MethodDeclaration): void {
+  const routes = (ts.getDecorators(m) ?? []).flatMap((d) => {
+    const said = nestDecorator(d);
+    return said && NEST_ROUTE.test(said.name) ? [said] : [];
+  });
+  if (routes.length === 0) return;
+  const says = methodSays(sf, path, ctrl, m);
+  for (const info of routes) {
+    const method = info.name.toUpperCase();
+    const owns = nestPaths(info.arg) ?? [];
+    // A controller's paths multiply by each method's: past what a whole project is read to have, the file is not one to read route by route
+    if (out.endpoints.length + ctrl.prefixes.length * owns.length > MAX_ROUTES) throw new Error(`its controllers lead to more than ${MAX_ROUTES.toLocaleString('en')} routes`);
+    for (const prefix of ctrl.prefixes) {
+      for (const own of owns) {
+        const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
+        // Two versions of one path are two routes: the version is part of which route it is
+        const id = says.version ? stableId('endpoint', path, method, route, says.version) : stableId('endpoint', path, method, route);
+        out.endpoints.push({ id, method, path: route, framework: 'nestjs', router: ctrl.router, loc: loc(m), ...says });
+      }
+    }
+  }
+}
+
 /**
  * NestJS: `@Controller('x')` on a class and `@Get('y')` on its methods, by
  * what the decorators are, not by what else the file imports (a controller
@@ -57,31 +127,11 @@ function nestPaths(arg: ts.Expression | undefined): string[] | undefined {
 export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: TsFileFacts): void {
   for (const st of sf.statements) {
     if (!ts.isClassDeclaration(st)) continue;
-    const ctrl = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');
-    if (!ctrl) continue;
-    const router = `${st.name?.text ?? 'Controller'}@${loc(st).line}`;
-    const prefixes = nestPaths(ctrl.arg) ?? [''];
+    const said = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');
+    if (!said) continue;
+    const ctrl: Controller = { cls: st, router: `${st.name?.text ?? 'Controller'}@${loc(st).line}`, prefixes: nestPaths(said.arg) ?? [''] };
     for (const m of st.members) {
-      if (!ts.isMethodDeclaration(m)) continue;
-      for (const d of ts.getDecorators(m) ?? []) {
-        const info = nestDecorator(d);
-        if (!info || !NEST_ROUTE.test(info.name)) continue;
-        const method = info.name.toUpperCase();
-        const params = m.parameters.map((p) => ({ text: p.getText(sf), decorators: (ts.getDecorators(p) ?? []).map((pd) => pd.getText(sf)) }));
-        const hasValidation = params.some((p) => p.decorators.some((pd) => /Body|Query|Param/.test(pd)) && /Pipe|Dto/.test(p.text));
-        const readsBody = params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' : 'absent';
-        const handler = `${path}#${st.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`;
-        const hidden = saysExcluded(st) || saysExcluded(m) ? { hidden: true as const } : {};
-        const owns = nestPaths(info.arg) ?? [];
-        // A controller's paths multiply by each method's: past what a whole project is read to have, the file is not one to read route by route
-        if (out.endpoints.length + prefixes.length * owns.length > MAX_ROUTES) throw new Error(`its controllers lead to more than ${MAX_ROUTES.toLocaleString('en')} routes`);
-        for (const prefix of prefixes) {
-          for (const own of owns) {
-            const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
-            out.endpoints.push({ id: stableId('endpoint', path, method, route), method, path: route, framework: 'nestjs', router, loc: loc(m), handler, ...hidden, hasValidation, readsBody });
-          }
-        }
-      }
+      if (ts.isMethodDeclaration(m)) methodRoutes(sf, path, loc, out, ctrl, m);
     }
   }
 }

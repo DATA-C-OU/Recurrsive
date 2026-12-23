@@ -200,3 +200,10 @@ export function isWrittenText(e: ts.Expression, depth = 0): boolean {
   }
   return false;
 }
+
+/** The text of a string written without parts (`'x'`, a template with no substitution), or undefined. */
+export function stringValue(node: ts.Node | undefined): string | undefined {
+  if (!node) return undefined;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  return undefined;
+}

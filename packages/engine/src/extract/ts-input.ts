@@ -11,10 +11,55 @@ import ts from 'typescript';
 import type { HttpFramework } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
 import { isBodyRead, readsRequestBody } from './ts-routes.js';
-import { bindingNames, rootIdentifier, unwrap } from './ts-syntax.js';
+import { isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';
+import { bindingNames, declarationOf, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
 
 /** Reading a format gives a value, not a checked one: `JSON.parse(body)` validates nothing. */
-const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'path', 'yaml', 'YAML']);
+const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'Intl', 'Math', 'path', 'yaml', 'YAML']);
+
+/**
+ * Whether what a method is called on reads a format: one of the runtime's
+ * own readers by its name (`JSON`, `Date`, `path`), or a name bound to the
+ * runtime's module or to a package that reads one (`marked` of `marked`),
+ * whatever the file calls it.
+ */
+export function readsAFormat(receiver: ts.Expression): boolean {
+  let root = unwrap(receiver);
+  while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root) || ts.isCallExpression(root)) root = unwrap(root.expression);
+  if (!ts.isIdentifier(root)) return false;
+  if (FORMAT_READERS.has(root.text)) return true;
+  const binding = declarationOf(root);
+  const spec = binding && moduleOf(binding);
+  return spec !== undefined && (isRuntimeModule(spec) || isFormatReaderPackage(packageNameOf(spec)));
+}
+
+/** What a schema's own check is called (`schema.parse(x)`, `schema.safeParse(x)`, `schema.validate(x)`). */
+const SCHEMA_CHECKS = new Set(['parse', 'safeParse', 'parseAsync', 'safeParseAsync', 'validate', 'validateAsync', 'validateSync']);
+/** A function named for checking what a request sends (`validateBody(req)`, h3's `readValidatedBody(event, check)`). */
+const REQUEST_CHECK = /^(validate[A-Z]\w*|readValidatedBody|getValidatedQuery|getValidatedRouterParams)$/;
+
+/**
+ * Whether code calls a schema's own check or a function named for checking
+ * a request, whatever it is given. A format's reader does not count
+ * (`Date.parse`, `path.parse`, `marked.parse`), nor does a call named for
+ * asserting something (`assertSignedIn(req)` says who asks, not what was
+ * sent): that one counts when it is given the body, which
+ * {@link checksWhatItReads} reads.
+ */
+export function checksInput(code: ts.Node): boolean {
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isCallExpression(n)) {
+      const callee = unwrap(n.expression);
+      const name = calledName(callee);
+      if (name !== undefined && (REQUEST_CHECK.test(name) || (SCHEMA_CHECKS.has(name) && ts.isPropertyAccessExpression(callee) && !readsAFormat(callee.expression)))) found = true;
+    }
+    if (!found) ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}
 /** What a function that checks its input is called, whoever wrote it. */
 const CHECK_NAME = /^(safe)?(parse|validate|assert|check|decode|coerce|ensure|verify|sanitize)(?!Int\b|Float\b)/i;
 /** Functions that give a value one kind, whatever it was: what they give is still the body, and they refuse nothing, so they check nothing. */
@@ -201,7 +246,7 @@ function isCheckOf(call: ts.CallExpression, body: BodyNames): boolean {
   if (name === undefined) return false;
   const receiver = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : undefined;
   // `parse(Schema, req.body)`, `parseWithZod(formData, …)`, `validate({ email, password })`
-  if (CHECK_NAME.test(name) && !(receiver && FORMAT_READERS.has(rootIdentifier(receiver) ?? '')) && call.arguments.some((a) => body.mentions(a))) return true;
+  if (CHECK_NAME.test(name) && !(receiver && readsAFormat(receiver)) && call.arguments.some((a) => body.mentions(a))) return true;
   // `Array.isArray(body.items)`
   const first = call.arguments[0];
   if (first && body.from(first) && name === 'isArray' && receiver !== undefined && rootIdentifier(receiver) === 'Array') return true;

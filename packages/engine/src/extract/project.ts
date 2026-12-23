@@ -103,7 +103,8 @@ function parsePyproject(text: string): { name?: string; version?: string; deps: 
   const arr = /^[ \t]*dependencies[ \t]*=[ \t]*\[((?:[^\]"']|"[^"]*"|'[^']*')*)\]/m.exec(text);
   if (arr?.[1]) for (const q of arr[1].matchAll(/["']([^"']+)["']/g)) addReq(deps, q[1]!);
   const section = (header: string): string | undefined => {
-    const re = new RegExp(`^\\[${header.replace(/\./g, '\\.')}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\Z)`, 'm');
+    // A section runs to the next one: the text is given a `[` of its own to end the last (`\Z` is no end of text here, it is the letter Z)
+    const re = new RegExp(`^\\[${header.replace(/\./g, '\\.')}\\]\\s*$([\\s\\S]*?)(?=^\\[)`, 'm');
     return re.exec(`${text}\n[`)?.[1];
   };
   for (const [hdr, target] of [['tool.poetry.dependencies', deps], ['tool.poetry.group.dev.dependencies', dev], ['tool.poetry.dev-dependencies', dev]] as const) {
@@ -668,7 +669,12 @@ function manifestNames(files: InventoryEntry[]): PathAlias[] {
   return out;
 }
 
-/** Every `paths` mapping of every tsconfig/jsconfig, its targets resolved against `baseUrl` (or the config's directory). */
+/**
+ * Every `paths` mapping of every tsconfig/jsconfig, its targets resolved
+ * against `baseUrl` (or the config's directory). A `baseUrl` the config
+ * sets is itself a name for anything under it: `lib/helper` is then looked
+ * for there before it is taken for a package, the least specific of names.
+ */
 function configuredPaths(files: InventoryEntry[]): PathAlias[] {
   const out: PathAlias[] = [];
   for (const f of files) {
@@ -680,6 +686,7 @@ function configuredPaths(files: InventoryEntry[]): PathAlias[] {
     const baseUrl = 'baseUrl' in options && typeof options.baseUrl === 'string' ? options.baseUrl : '.';
     const dir = dirOf(f.path);
     const base = posix.normalize(posix.join(dir || '.', baseUrl));
+    if ('baseUrl' in options && typeof options.baseUrl === 'string') out.push({ dir, pattern: '*', targets: [posix.normalize(posix.join(base, '*'))] });
     for (const [pattern, values] of Object.entries(paths)) {
       const targets = Array.isArray(values) ? values.filter((v): v is string => typeof v === 'string').map((v) => posix.normalize(posix.join(base, v))) : [];
       if (targets.length > 0) out.push({ dir, pattern, targets });
