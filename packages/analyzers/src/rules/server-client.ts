@@ -80,6 +80,7 @@ export function boundaryCrossings(facts: ProjectFacts, ix: FactIndex): Crossing[
 export const boundaryRules: Rule[] = [
   {
     id: 'reliability.client-function-called-on-server',
+    languages: ['js'],
     title: 'Pages that call a browser function on the server',
     category: 'reliability',
     severity: 'high',

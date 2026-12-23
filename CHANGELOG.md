@@ -31,6 +31,12 @@ they remain in the git history.
   what an object keeps. Recurrsive had it in its own server, where a moment
   without the database could have cost a project its history (fixed since);
   the rule finds it there.
+- A rule says which languages it reads, and a project with no code in any of
+  them is not told that the rule ran. A project written in Python alone read
+  "All 52 rules ran", among them the ones about React's images and TypeScript's
+  types; now they are named beside the count as no part of its analysis
+  (`coverage.not_asked`, with `need_id` `code`). `GET /api/v1/rules` and the
+  dashboard's rules page show each rule's `languages`.
 - A Python file that does not parse loses only what is broken: an `except`
   without its `try` ended the reading of the whole file.
 - A call graph of each project's TypeScript, JavaScript and Python: the calls

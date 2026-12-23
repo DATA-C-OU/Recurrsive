@@ -19,6 +19,8 @@
  * were not read would say nothing.
  */
 
+import { listed } from './utils/text.js';
+
 interface ProgrammingLanguage {
   /** The language's name as it is written in a sentence. */
   name: string;
@@ -91,8 +93,6 @@ export function languageName(language: string): string {
 export const COMPONENT_LANGUAGES: ReadonlySet<string> = new Set<string>(
   IDS.filter((id) => 'component' in PROGRAMMING_LANGUAGES[id]),
 );
-
-const listed = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
 
 /**
  * "TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro

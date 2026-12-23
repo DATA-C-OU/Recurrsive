@@ -51,6 +51,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.sql-built-from-input',
+    languages: ['js', 'python'],
     title: 'SQL built from request input',
     category: 'security',
     severity: 'high',
@@ -66,6 +67,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.request-chooses-server-url',
+    languages: ['js', 'python'],
     title: 'Server requests to a URL the request chose',
     category: 'security',
     severity: 'high',
@@ -81,6 +83,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.privileged-query-from-request',
+    languages: ['js'],
     title: 'Request data reaches a client that bypasses access control',
     category: 'security',
     severity: 'high',
@@ -97,6 +100,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.shell-command-from-input',
+    languages: ['js', 'python'],
     title: 'Shell commands built from dynamic input',
     category: 'security',
     severity: 'high',
@@ -122,6 +126,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.dynamic-code-evaluation',
+    languages: ['js', 'python'],
     title: 'Dynamic code evaluation',
     category: 'security',
     severity: 'high',
@@ -138,6 +143,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.html-injection',
+    languages: ['js'],
     title: 'HTML injected from dynamic values',
     category: 'security',
     severity: 'medium',
@@ -154,6 +160,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.tls-verification-disabled',
+    languages: ['js', 'python'],
     title: 'TLS certificate verification disabled',
     category: 'security',
     severity: 'high',
@@ -169,6 +176,7 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.insecure-random-token',
+    languages: ['js'],
     title: 'Security tokens generated with Math.random()',
     category: 'security',
     severity: 'medium',

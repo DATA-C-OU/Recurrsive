@@ -625,6 +625,11 @@ findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
 There are 53 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+Every rule that reads code names the languages it reads (`languages`; the
+compiler refuses one that does not), and a test finds something with each rule
+in each language it names. In a project with no code in any of them the rule is
+no part of the analysis: it is named beside the count, and never counted as
+one that ran and found nothing.
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known

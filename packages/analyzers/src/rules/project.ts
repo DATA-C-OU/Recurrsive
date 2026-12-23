@@ -242,6 +242,7 @@ export const dependencyRules: Rule[] = [
   },
   {
     id: 'dependency.undeclared-import',
+    languages: ['js'],
     title: 'Packages imported but not declared',
     category: 'reliability',
     severity: 'high',
@@ -289,6 +290,7 @@ export const dependencyRules: Rule[] = [
   },
   {
     id: 'dependency.unused-runtime-dependency',
+    languages: ['js'],
     title: 'Runtime dependencies that nothing imports',
     category: 'developer_experience',
     severity: 'low',
@@ -675,6 +677,7 @@ export const docsRules: Rule[] = [
   },
   {
     id: 'docs.undocumented-env-vars',
+    languages: ['js', 'python'],
     title: 'Environment variables written down nowhere',
     category: 'documentation',
     severity: 'low',
@@ -747,6 +750,7 @@ export const devexRules: Rule[] = [
 export const dataRules: Rule[] = [
   {
     id: 'data.object-reconstruction-drops-fields',
+    languages: ['js'],
     title: 'Object copies that omit fields of their type',
     category: 'data',
     severity: 'medium',
@@ -766,6 +770,7 @@ export const dataRules: Rule[] = [
   },
   {
     id: 'data.failed-read-saved-over',
+    languages: ['js', 'python'],
     title: 'Data that a failed read would erase',
     category: 'data',
     severity: 'medium',
@@ -815,6 +820,7 @@ function componentMarkup(facts: ProjectFacts, ix: FactIndex): NotAssessed | unde
 export const uxRules: Rule[] = [
   {
     id: 'ux.image-without-alt',
+    languages: ['js'],
     notAssessed: componentMarkup,
     title: 'Images without alternative text',
     category: 'accessibility',
@@ -828,6 +834,7 @@ export const uxRules: Rule[] = [
   },
   {
     id: 'ux.click-handler-not-keyboard-accessible',
+    languages: ['js'],
     notAssessed: componentMarkup,
     title: 'Clickable elements that keyboards cannot reach',
     category: 'accessibility',
@@ -841,6 +848,7 @@ export const uxRules: Rule[] = [
   },
   {
     id: 'ux.anchor-without-href',
+    languages: ['js'],
     notAssessed: componentMarkup,
     title: 'Links without a destination',
     category: 'accessibility',
@@ -927,6 +935,7 @@ function howToCheckABody(reported: readonly EndpointFact[]): string {
 export const apiRules: Rule[] = [
   {
     id: 'api.mutating-endpoint-without-validation',
+    languages: ['js', 'python'],
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'Write endpoints without input validation',
@@ -949,6 +958,7 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.duplicate-route',
+    languages: ['js', 'python'],
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'Same route registered twice',
@@ -978,6 +988,7 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.spec-drift',
+    languages: ['js', 'python'],
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'API description out of sync with the code',

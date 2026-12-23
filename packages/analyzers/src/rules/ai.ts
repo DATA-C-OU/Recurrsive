@@ -41,6 +41,7 @@ const RETIRED_MODELS: Array<{ re: RegExp; note: string }> = [
 export const aiRules: Rule[] = [
   {
     id: 'ai.llm-call-without-timeout',
+    languages: ['js', 'python'],
     title: 'LLM calls without a timeout',
     category: 'reliability',
     severity: 'medium',
@@ -66,6 +67,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.llm-call-without-output-cap',
+    languages: ['js', 'python'],
     title: 'LLM calls without an output token limit',
     category: 'cost',
     severity: 'medium',
@@ -82,6 +84,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.unvalidated-structured-output',
+    languages: ['js', 'python'],
     title: 'Model output parsed as JSON without schema validation',
     category: 'ai_quality',
     severity: 'medium',
@@ -97,6 +100,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.retired-model',
+    languages: ['js', 'python'],
     title: 'Code references a retired model',
     category: 'reliability',
     severity: 'high',
@@ -116,6 +120,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.model-hardcoded-in-many-places',
+    languages: ['js', 'python'],
     title: 'Model identifier hard-coded across several files',
     category: 'developer_experience',
     severity: 'low',
@@ -134,6 +139,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.no-llm-observability',
+    languages: ['js', 'python'],
     title: 'Model calls are not observable',
     category: 'ai_quality',
     severity: 'medium',
@@ -153,6 +159,7 @@ export const aiRules: Rule[] = [
   },
   {
     id: 'ai.llm-call-unhandled',
+    languages: ['js', 'python'],
     title: 'LLM calls without error handling at the call site',
     category: 'reliability',
     severity: 'low',

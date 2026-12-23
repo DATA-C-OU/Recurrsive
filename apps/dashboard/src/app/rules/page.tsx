@@ -31,6 +31,14 @@ function RuleDetails({ rule: r }: { rule: Rule }) {
         <span className="font-medium text-text-primary">Detection basis: </span>
         <span className="text-text-secondary">{r.basis}</span>
       </p>
+      {r.languages !== undefined && (
+        <p>
+          <span className="font-medium text-text-primary">Reads: </span>
+          <span className="text-text-secondary">
+            {r.languages ? `${r.languages.join(", ")} code. A project with none is not told this rule ran.` : "the repository itself, whatever its code is written in."}
+          </span>
+        </p>
+      )}
       <p>
         <span className="font-medium text-text-primary">Precision: </span>
         <span className="text-text-secondary">
@@ -104,6 +112,7 @@ function RuleRow({
               <SeverityBadge severity={r.severity} />
               <code className="wrap-anywhere">{r.id}</code>
               <span>{humanize(r.category)}</span>
+              {r.languages && <span>{r.languages.join(", ")}</span>}
               <span>precision {formatPercent(r.precision)}</span>
               {r.when_asked && <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-blue-100">runs when asked for</span>}
               {!canEdit && !enabled && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-100">off</span>}

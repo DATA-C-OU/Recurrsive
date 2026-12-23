@@ -12,7 +12,7 @@
 
 import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, isOptIn, languagesRead } from '@recurrsive/analyzers';
 import { store } from '../store.js';
 import { outcomeCounts } from '@recurrsive/opportunities';
 import { outcomesOf } from '../run-history.js';
@@ -38,6 +38,8 @@ function catalog(disabled: Set<string>) {
     fix: r.fix,
     effort: r.effort,
     quantifiable_with: r.quantifiableWith ?? [],
+    // the languages whose code it reads: no part of an analysis of a project with none of it; null for one that reads the repository itself
+    languages: languagesRead(r) ?? null,
     // reads evidence gathered only when an analysis asks for it: no part of an analysis that did not
     when_asked: isOptIn(r),
     enabled: !disabled.has(r.id),

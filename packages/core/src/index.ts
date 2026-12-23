@@ -139,6 +139,7 @@ export {
   nowISO,
   formatDuration,
   formatRunTime,
+  listed,
   plural,
   versionBefore,
   isPreRelease,
