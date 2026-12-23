@@ -32,6 +32,11 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- Request input handed to a function of the project is followed into it
+  before a query, a command or a page is said to be built from it: a helper
+  that writes placeholders and keeps the values beside them, or picks a
+  column from its own table, keeps the input out of the text, and the query
+  is no longer reported. One that writes what it was handed still is.
 - Each file's facts are kept between analyses and read again only when the
   file changes (a push to a large repository reads the files it changed).
 - Known vulnerabilities of what the lockfiles install, when an analysis asks

@@ -4,7 +4,7 @@
 
 import { plural } from '@recurrsive/core';
 import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
-import type { Rule, RuleHit } from './framework.js';
+import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
 
 const STRONG_SECRET: Set<SecretKind> = new Set([
@@ -14,6 +14,25 @@ const STRONG_SECRET: Set<SecretKind> = new Set([
 function dangerous(kind: DangerousCallFact['kind'][], filter: (d: DangerousCallFact) => boolean) {
   return (facts: { dangerous: DangerousCallFact[] }, isProduct: (f: string) => boolean): DangerousCallFact[] =>
     facts.dangerous.filter((d) => kind.includes(d.kind) && isProduct(d.loc.file) && filter(d));
+}
+
+/**
+ * Whether request input is in the text a call is given. What the input was
+ * only handed to is followed one call: a function of the project that
+ * returns text of its own (placeholders, a column of its own table) keeps
+ * the input out of it. A function that is not the project's, or that writes
+ * what it was handed into what it returns, does not.
+ */
+function inputInText(d: DangerousCallFact, ix: FactIndex): boolean {
+  if (!d.inputDerived || !d.inputThrough) return d.inputDerived;
+  const { from, calls } = d.inputThrough;
+  return !calls.every(({ to, property }) => {
+    const reached = ix.callGraph.resolve(d.loc.file, from, to);
+    return reached.length > 0 && reached.every((fn) => {
+      const own = ix.symbol(fn)?.ownText;
+      return own !== undefined && (own.includes('') || (property !== undefined && own.includes(property)));
+    });
+  });
 }
 
 export const securityRules: Rule[] = [
@@ -48,12 +67,12 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'high',
     precision: 0.6,
-    basis: 'AST: query text is a template/concatenation whose interpolated expressions reference request-like names (req, body, params, query, input…); data flow is not traced further',
+    basis: 'AST: query text is a template/concatenation whose interpolated expressions reference request-like names (req, body, params, query, input…), directly or through the variables of the file; input handed to a function of the project is followed into it, one call: it is not in the query when what the function returns carries nothing it was handed (placeholders, a column of its own table)',
     rationale: 'Interpolating request data into SQL allows SQL injection: reading or modifying other tenants\' data, or the whole database.',
     fix: 'Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      dangerous(['sql_interpolation'], (d) => d.inputDerived)(facts, (f) => ix.isProduct(f)),
+      dangerous(['sql_interpolation'], (d) => inputInText(d, ix))(facts, (f) => ix.isProduct(f)),
       (file, l) => `${l.length} quer${l.length === 1 ? 'y' : 'ies'} in ${file} interpolate request-derived values: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}`,
     ),
   },
@@ -101,7 +120,7 @@ export const securityRules: Rule[] = [
     check: (facts, ix) => perFile(
       dangerous(['child_process_exec'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
       (file, l) => `${plural(l.length, 'shell command')} in ${file} ${l.length === 1 ? 'is' : 'are'} built dynamically.`,
-      (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'critical', confidence: 0.85 } : {}),
+      (_f, l) => (l.some((d) => inputInText(d, ix)) ? { severity: 'critical', confidence: 0.85 } : {}),
     ),
   },
   {
@@ -132,7 +151,7 @@ export const securityRules: Rule[] = [
     check: (facts, ix) => perFile(
       dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
       (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.`,
-      (_f, l) => (l.some((d) => d.inputDerived) ? { severity: 'high', confidence: 0.8 } : {}),
+      (_f, l) => (l.some((d) => inputInText(d, ix)) ? { severity: 'high', confidence: 0.8 } : {}),
     ),
   },
   {

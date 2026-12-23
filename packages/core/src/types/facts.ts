@@ -124,6 +124,14 @@ export interface SymbolFact {
    * with it.
    */
   checksHanded?: Array<{ parameter: number; properties?: string[] }>;
+  /**
+   * What a function returns that carries nothing it was handed: the names
+   * of the properties when it returns an object (the positions, a list), or
+   * an empty name for the value itself. A helper that turns a filter into
+   * `a = $1 and b = $2` and keeps the values beside it, or looks a sort key
+   * up in its own table. A query built with what it returns is read with it.
+   */
+  ownText?: string[];
 }
 
 export type ImportKind = 'relative' | 'package' | 'builtin' | 'workspace';
@@ -403,6 +411,14 @@ export interface DangerousCallFact {
    * constants and SQL-fragment builders are not.
    */
   inputDerived: boolean;
+  /**
+   * When all of that input came through calls that were handed it, those
+   * calls, each as {@link CallFact.to} names it, with the property (or the
+   * position) read of what it gave back, and the function they are made in
+   * as {@link CallFact.from} names it. Whether the input is in the text is
+   * then for the functions reached to say ({@link SymbolFact.ownText}).
+   */
+  inputThrough?: { from: string; calls: Array<{ to: string; property?: string }> };
   /** For a privileged query: the function asks who is signed in. */
   signedIn?: boolean;
   /** For a privileged query: one of its arguments comes from the signed-in identity, tying its rows to that person. */

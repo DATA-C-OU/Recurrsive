@@ -35,6 +35,26 @@ export function unwrap(e: ts.Expression): ts.Expression {
   return x;
 }
 
+/** Operators that give a flag, and nothing of what they compare. */
+export const FLAG_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InstanceOfKeyword, ts.SyntaxKind.InKeyword,
+]);
+/** Operators that give one side or the other (`a && b`, `a || b`, `a ?? b`). */
+export const EITHER_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+
+/** The parts of a template that write a placeholder's number or name, not a value: `$${params.length + 1}`. */
+export function placeholderSpans(template: ts.TemplateExpression): Set<ts.Expression> {
+  const spans = new Set<ts.Expression>();
+  let before = template.head.text;
+  for (const span of template.templateSpans) {
+    if (/[$?:@]$/.test(before)) spans.add(span.expression);
+    before = span.literal.text;
+  }
+  return spans;
+}
+
 /** What binds a name in a file: a variable, a parameter, a name in a destructuring pattern, a function, a class, an enum, an import. */
 export type Binding =
   | ts.VariableDeclaration

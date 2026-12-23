@@ -304,6 +304,22 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
+- Whether request input is in a text (TypeScript and JavaScript). A query, a
+  command or a page is built from input when a part of its text is read from
+  the request, directly or through the names of the file; a number, a flag,
+  a placeholder's index and a choice between two texts (`a ? x : y`) carry
+  none of it. Input handed to a function is not thereby in what the function
+  gives back, so a call site says which calls the input came through and
+  what was read of their result (`DangerousCallFact.inputThrough`), and every
+  named function says what it returns that carries nothing it was handed
+  (`SymbolFact.ownText`, read by `ts-text.ts`: the clause of a helper that
+  writes `state = $1` and keeps the values beside it, a column looked up in
+  the project's own table). The security rules join the two through the call
+  graph, one call deep: the input is out of the text only when every call it
+  came through reaches a function of the project that returns text of its
+  own. The reading leans one way: whatever is not followed (what a library
+  or another function made of the value, an object spread into the result)
+  counts as carrying it, and is reported.
 - What the reading is given. An analysis reads code nobody here wrote, on a
   server other analyses wait behind, so every reader has a bound, and says
   when it reaches one: the file or the URL configuration is named among
