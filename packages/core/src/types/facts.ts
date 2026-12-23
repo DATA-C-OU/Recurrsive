@@ -330,6 +330,8 @@ export interface EndpointFact {
    * routers that each answer `/` are two routes. Absent when it is not a name.
    */
   router?: string;
+  /** The other addresses it answers at, when its router is mounted at several; `path` is the first. */
+  otherAddresses?: string[];
   /**
    * The calls the handler hands the request's body to, when its own code
    * does not check it: what is called, as the handler's file names it, and
@@ -603,6 +605,37 @@ export interface CallFact {
   kind: 'call' | 'new' | 'reference';
   /** Made once, at first use, whoever comes after (`if self._app is None: self._app = self._build()`; Python). */
   once?: true;
+  loc: FactLocation;
+}
+
+/** A router, or an application, a file registers routes on or mounts others on. */
+export interface RouterFact {
+  /** As {@link EndpointFact.router} names it. */
+  router: string;
+  /**
+   * The names that lead to it from its file or another: the variable that
+   * keeps it, or the function that is handed it (a Fastify plugin); `default`
+   * and `*` for what the module gives without a name (`export default (app)
+   * => …`, `module.exports = …`).
+   */
+  known: string[];
+  /** The prefix it is made with (`APIRouter(prefix="/users")`): its routes' paths start with it as they are read. */
+  prefix?: string;
+  loc: FactLocation;
+}
+
+/** Where a router is given an address: `app.use('/api', users)`, `app.include_router(users, prefix="/users")`. */
+export interface RouterMountFact {
+  /** What is mounted, as the file names it: one it makes (`users@3`), or a name it imports (`users`, `routes.users`). */
+  router: string;
+  /** `router` is a module loaded in place (`app.use('/api', require('./users'))`). */
+  loads?: true;
+  /** What it is mounted on, as {@link EndpointFact.router} names it. */
+  onto: string;
+  /** What goes before its routes' paths, empty when nothing does; absent when the code makes it, and it cannot be said. */
+  prefix?: string;
+  /** The prefix takes the place of the router's own (Flask's `register_blueprint(bp, url_prefix=…)`). */
+  replaces?: true;
   loc: FactLocation;
 }
 
@@ -941,6 +974,8 @@ export interface ProjectFacts {
   /** What those calls hand on of request input and of what their callers were handed (TypeScript and JavaScript). */
   handedOn: HandedOnFact[];
   objects: ModuleObjectFact[];
+  routers: RouterFact[];
+  mounts: RouterMountFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */

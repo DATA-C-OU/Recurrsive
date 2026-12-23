@@ -95,8 +95,8 @@ export interface RouteFile {
   /** The framework the file is written for, by what it imports: a router known by its name alone is that one's. */
   framework: HttpFramework;
   loc: (node: ts.Node) => FactLocation;
-  /** Keeps a route, with what answers it. */
-  add: (endpoint: EndpointFact, handler: ts.Node | undefined) => void;
+  /** Keeps a route, with what answers it and what it is registered on. */
+  add: (endpoint: EndpointFact, handler: ts.Node | undefined, on: ts.Expression) => void;
 }
 
 /** The reader of the routes a file's calls register: given each call of the file, it adds the routes the call registers. */
@@ -123,7 +123,7 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
       readsBody: readsBody(answer.handler, framework),
     };
     Object.assign(endpoint, handedBy(answer.handler, framework, endpoint));
-    file.add(endpoint, answer.handler);
+    file.add(endpoint, answer.handler, on);
   };
 
   /** Whether a name alone says a method is called on a router, for a path that says it is one. */
@@ -188,7 +188,7 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
         readsBody: readsBody(handler, file.framework),
       };
       Object.assign(endpoint, handedBy(handler, file.framework, endpoint));
-      file.add(endpoint, handler);
+      file.add(endpoint, handler, callee.expression);
     }
   };
 

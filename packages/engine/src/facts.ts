@@ -26,6 +26,7 @@ import type { FactCache } from './fact-cache.js';
 import { extractPython, forgetPythonParse } from './extract/python.js';
 import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
+import { placeMounted } from './extract/mounted-routes.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
@@ -56,7 +57,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 }
 
@@ -468,6 +469,9 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
+  // A router's routes are registered in one place, and given their address in another
+  const inProduct = new Set(entries.filter((e) => e.role === 'source').map((e) => e.path));
+  placeMounted(all, (file) => inProduct.has(file));
   handPathParts(all);
   appendAll(all.imports, django.loads);
   // A URL configuration whose routes were not all read is named with the files that were not read, and why
@@ -528,6 +532,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     calls: all.calls,
     handedOn: all.handedOn,
     objects: all.objects,
+    routers: all.routers,
+    mounts: all.mounts,
     accessibility: all.accessibility,
     objectReconstructions: all.objectReconstructions,
     packages,
