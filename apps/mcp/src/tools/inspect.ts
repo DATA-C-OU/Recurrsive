@@ -6,8 +6,8 @@
  *
  * Provides six tools:
  * - `list_findings` — List analysis findings with optional severity filter
- * - `get_entity` — Get full entity details by ID from the knowledge graph
- * - `trace_dependency` — Trace dependency chain between entities
+ * - `get_entity` — An entity's details and what it is connected to, a kind at a time
+ * - `trace_dependency` — What an entity depends on, and the chain that leads to another
  * - `explain_entity` — LLM-powered entity explanation (requires reasoning config)
  * - `analyze_impact` — What depends on an entity (imports, dependencies, model use)
  * - `search_graph` — Search the knowledge graph
@@ -17,15 +17,15 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Finding, Relationship } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
+import type { Finding } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
-import { findDependencyTree } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
-import { answeredFor, dependentsOf, impactReport } from './impact.js';
-import { entityContext, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
+import { answeredFor, dependenceOf, dependencyReport, impactReport } from './impact.js';
+import { connectionSections } from './connections.js';
+import { EXPLAINED_CONNECTIONS, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -65,20 +65,6 @@ function formatFindingSummary(finding: Finding): string {
   }
 
   return lines.join('\n');
-}
-
-
-/**
- * Format a relationship into a compact string.
- *
- * @param rel - The relationship to format.
- * @returns Single-line markdown summary.
- */
-function formatRelationship(rel: Relationship): string {
-  return (
-    `- \`${rel.source_id}\` —[**${rel.type}**]→ \`${rel.target_id}\`` +
-    ` (confidence: ${(rel.confidence * 100).toFixed(0)}%)`
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -166,13 +152,17 @@ export function registerInspectTools(server: McpServer): void {
 
     server,
     'get_entity',
-    'Get the full details of a specific entity from the knowledge graph, ' +
-    'including its properties, source location, and related entities ' +
-    '(neighbors at depth 1).',
+    'Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time ' +
+    '("Imported by", "Contains"), each with how many there are and a page of the entities at the other end, by path ' +
+    'or qualified name.',
     {
       entity_id: z.string().describe('UUID of the entity to retrieve'),
+      direction: z.enum(['out', 'in']).optional().describe('Only relationships from the entity ("out": what it imports, contains) or to it ("in": what imports it)'),
+      relationship: RelationTypeSchema.optional().describe('Only relationships of this type'),
+      limit: z.number().int().min(1).max(200).optional().describe('Connections of each kind to list (default 20)'),
+      offset: z.number().int().min(0).optional().describe('Connections of each kind to skip first (default 0)'),
     },
-    async ({ entity_id }) => {
+    async ({ entity_id, direction, relationship, limit, offset }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
@@ -191,34 +181,18 @@ export function registerInspectTools(server: McpServer): void {
           };
         }
 
+        const connections = await graph.connections(entity_id, {
+          ...(direction ? { direction } : {}), ...(relationship ? { type: relationship } : {}), limit: limit ?? 20, offset: offset ?? 0,
+        });
         const output = [
           `# Entity: ${entity.name}`,
           '',
           formatEntityDetail(entity),
           '',
+          '## Connections',
+          '',
+          ...connectionSections(connections, offset ?? 0),
         ];
-
-        // Fetch neighbors
-        const neighbors = await graph.getNeighbors(entity_id, 1);
-        const relatedEntities = neighbors.entities.filter((e) => e.id !== entity_id);
-
-        if (relatedEntities.length > 0) {
-          output.push('## Related Entities', '');
-          for (const related of relatedEntities) {
-            output.push(
-              `- **${related.name}** (${related.type}) — \`${related.id}\``,
-            );
-          }
-          output.push('');
-        }
-
-        if (neighbors.relationships.length > 0) {
-          output.push('## Relationships', '');
-          for (const rel of neighbors.relationships) {
-            output.push(formatRelationship(rel));
-          }
-          output.push('');
-        }
 
         return {
           content: [{ type: 'text' as const, text: output.join('\n') }],
@@ -239,17 +213,17 @@ export function registerInspectTools(server: McpServer): void {
 
     server,
     'trace_dependency',
-    'Trace the dependency chain from a source entity, following depends_on, ' +
-    'imports, and references edges. Optionally checks if a specific target ' +
-    'entity is in the dependency tree.',
+    'What an entity depends on, directly and through others: the files it imports, the packages and models it uses, ' +
+    'followed transitively, the nearest first. With a target, says whether it depends on that one and by which ' +
+    'shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the ' +
+    'file that contains it, and the answer says so.',
     {
-      source_id: z.string().describe('UUID of the source entity to trace from'),
+      source_id: z.string().describe('UUID of the entity to trace from'),
       target_id: z
         .string()
         .optional()
         .describe(
-          'Optional UUID of a target entity. If provided, checks whether ' +
-          'the target is in the dependency tree of the source.',
+          'Optional UUID of another entity: whether the first depends on it, and the shortest chain between them.',
         ),
     },
     async ({ source_id, target_id }) => {
@@ -272,58 +246,18 @@ export function registerInspectTools(server: McpServer): void {
           };
         }
 
-        const depQuery = findDependencyTree(source_id);
-        const rows = await graph.query(depQuery.sql, depQuery.params);
-
-        // Parse results — rows are entity-shaped records
-        const depEntities: Array<{ id: string; name: string; type: string }> = [];
-        for (const row of rows) {
-          const r = row as Record<string, unknown>;
-          if (r['id'] && r['name'] && r['type']) {
-            depEntities.push({
-              id: String(r['id']),
-              name: String(r['name']),
-              type: String(r['type']),
-            });
-          }
+        const source = await answeredFor(graph, sourceEntity);
+        if (typeof source === 'string') return { content: [{ type: 'text' as const, text: source }] };
+        const asked = target_id ? await graph.getEntity(target_id) : null;
+        if (target_id && !asked) {
+          return { content: [{ type: 'text' as const, text: `Target entity not found: ${target_id}` }], isError: true };
         }
-
-        const output = [
-          `# Dependency Trace`,
-          '',
-          `**Source:** ${sourceEntity.name} (\`${source_id}\`)`,
-          `**Dependencies found:** ${depEntities.length}`,
-          '',
-        ];
-
-        // Check target reachability
-        if (target_id) {
-          const targetEntity = await graph.getEntity(target_id);
-          const targetName = targetEntity?.name ?? target_id;
-          const found = depEntities.some((e) => e.id === target_id);
-
-          output.push(
-            `## Target Reachability`,
-            '',
-            `**Target:** ${targetName} (\`${target_id}\`)`,
-            `**Reachable:** ${found ? '✅ Yes' : '❌ No'}`,
-            '',
-          );
-        }
-
-        // List dependency tree
-        if (depEntities.length > 0) {
-          output.push('## Dependency Tree', '');
-          for (const dep of depEntities) {
-            const isSelf = dep.id === source_id ? ' *(root)*' : '';
-            output.push(`- **${dep.name}** (${dep.type}) — \`${dep.id}\`${isSelf}`);
-          }
-          output.push('');
-        }
-
-        return {
-          content: [{ type: 'text' as const, text: output.join('\n') }],
-        };
+        const target = asked ? await answeredFor(graph, asked) : null;
+        if (typeof target === 'string') return { content: [{ type: 'text' as const, text: target }] };
+        const text = dependencyReport(
+          source.entity, [...source.notes, ...(target?.notes ?? [])], await dependenceOf(graph, source.entity, 'out'), target?.entity,
+        );
+        return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
@@ -341,8 +275,8 @@ export function registerInspectTools(server: McpServer): void {
     server,
     'explain_entity',
     'Use the LLM to explain what an entity does based on its knowledge ' +
-    'graph context. Builds a context prompt from the entity\'s properties, ' +
-    'neighbors, and relationships, then calls the reasoning engine. ' +
+    'graph context: its properties and its own relationships, the first ' +
+    `${EXPLAINED_CONNECTIONS} of each kind. ` +
     'NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.',
     {
       entity_id: z.string().describe('UUID of the entity to explain'),
@@ -359,9 +293,9 @@ export function registerInspectTools(server: McpServer): void {
           return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
         }
 
-        const context = entityContext(entity, await graph.getNeighbors(entity_id, 1));
+        const connections = await graph.connections(entity_id, { limit: EXPLAINED_CONNECTIONS });
         const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-        const text = apiKey ? await modelExplanation(entity, context, apiKey) : structuredExplanation(entity, context);
+        const text = apiKey ? await modelExplanation(entity, connections, apiKey) : structuredExplanation(entity, connections);
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -398,7 +332,7 @@ export function registerInspectTools(server: McpServer): void {
         }
         const answer = await answeredFor(graph, asked);
         if (typeof answer === 'string') return { content: [{ type: 'text' as const, text: answer }] };
-        const text = impactReport(answer.entity, answer.notes, await dependentsOf(graph, answer.entity));
+        const text = impactReport(answer.entity, answer.notes, await dependenceOf(graph, answer.entity, 'in'));
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -416,7 +350,7 @@ export function registerInspectTools(server: McpServer): void {
 
     server,
     'search_graph',
-    'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name that is the query, then names holding more of its terms, names that begin with it, shorter names; matches in a path or a description come last.',
+    'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name or a path that is the query ("src/auth.ts"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.',
     {
       query: z.string().describe(
         'Terms separated by spaces; an entity containing any of them is found. Examples: "auth", "payment handler", "server.ts".',

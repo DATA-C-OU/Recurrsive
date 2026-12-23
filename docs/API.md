@@ -219,16 +219,21 @@ schedule's files are the same report. A table for a spreadsheet (CSV) is not amo
 The knowledge graph: `GET /api/v1/graph/entities` lists a page (`limit`,
 default 50 and at most 500; `offset`), optionally of one `type`, in a stable
 order, with `total`: how many there are in all, the number
-`GET /api/v1/graph/stats` counts. An entity's relationships come with it
-(`GET /api/v1/graph/entities/:id`), and all of them with the graph's file,
-below. `GET /api/v1/graph/search?q=…` (`type`,
+`GET /api/v1/graph/stats` counts. An entity (`GET /api/v1/graph/entities/:id`)
+comes with its `connections`: its own relationships a kind at a time (one
+`type`, one `direction`: `out` from it, `in` to it), each kind with what it is
+in words (`label`: "Imports", "Imported by"), how many there are (`total`) and
+the first 20, each the `relationship` and the `entity` at its other end, by
+qualified name. `GET /api/v1/graph/entities/:id/connections` gives the rest a
+page at a time (`direction`, `type`, `limit` up to 200, `offset`); every
+relationship of the graph is in its file, below. `GET /api/v1/graph/search?q=…` (`type`,
 `limit` up to 200) finds the entities whose name, qualified name or
 description contains a term of the query (terms are separated by spaces),
 wherever in it and whatever its case: `analysis` finds `runAnalysis`. The
-closest come first, in the same order on every run: a name that is the query,
-then the names holding more of its terms, a name that begins with it, the
-shorter name; a match in a path or a description alone comes after every
-match in a name. It is the one search of the product: `GET /api/v1/search?q=…`
+closest come first, in the same order on every run: a name or a path that is
+the query (`src/auth.ts`), a path that ends with it (`lib/auth.ts`), then the
+names holding more of its terms, a name that begins with it, the shorter name;
+any other match in a path or a description comes after every match in a name. It is the one search of the product: `GET /api/v1/search?q=…`
 (`scope`: `findings`, `opportunities`, `entities` or `all`) applies the same
 rule to the titles and texts of findings and opportunities and returns the 50
 closest entities, and the CLI (`search`, `graph --search`) and MCP

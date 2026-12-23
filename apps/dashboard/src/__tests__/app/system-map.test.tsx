@@ -1,12 +1,12 @@
 /**
- * The system map: a page of the graph's entities with how many there are in
- * all, a search that asks the graph's own search for the closest matches,
- * and the whole graph as a file in each of its formats. Only fetch is
- * replaced.
+ * The system map: the graph's entities a page at a time with how many there
+ * are in all, a search that asks the graph's own search for the closest
+ * matches, and the whole graph as a file in each of its formats. Only fetch
+ * is replaced.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import SystemMapPage from '../../app/projects/[project]/system-map/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
@@ -32,7 +32,8 @@ function serve(total: number, found: number) {
       return Promise.resolve(jsonResponse({ data: Array.from({ length: found }, (_, i) => entity(i, `runAnalysis${i}`)), total: found, limit: 100, query: 'analysis' }));
     }
     if (u.startsWith('/api/v1/graph/entities')) {
-      return Promise.resolve(jsonResponse({ data: Array.from({ length: Math.min(total, 100) }, (_, i) => entity(i)), total, limit: 100, offset: 0 }));
+      const offset = Number(new URL(u, 'http://x').searchParams.get('offset'));
+      return Promise.resolve(jsonResponse({ data: Array.from({ length: Math.min(total - offset, 100) }, (_, i) => entity(offset + i)), total, limit: 100, offset }));
     }
     return Promise.resolve(jsonResponse({ data: [], total: 0 }));
   });
@@ -49,13 +50,20 @@ describe('the system map', () => {
     localStorage.clear();
   });
 
-  it('lists the first entities and says how many there are in all', async () => {
+  it('lists the entities a page at a time and says how many there are in all', async () => {
     serve(3143, 0);
     renderProjectPage(<SystemMapPage />, '/system-map');
     expect(await screen.findByText('fn0')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Entities' }).children).toHaveLength(100);
-    expect(screen.getByTestId('entities-note')).toHaveTextContent('The first 100 of 3,143 entities. Choose a type or search to narrow them.');
+    const pages = screen.getByRole('navigation', { name: 'Pagination' });
+    expect(pages).toHaveTextContent('1–100 of 3,143');
     expect(asked.some((u) => u.startsWith('/api/v1/graph/entities?') && u.includes('limit=100'))).toBe(true);
+    fireEvent.click(within(pages).getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('fn100')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('101–200 of 3,143');
+    // Another type starts from its first page
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'function' } });
+    expect(await screen.findByText('fn0')).toBeInTheDocument();
   });
 
   it('offers the whole graph as a file of the selected project, in each format, saying what each is for', async () => {
@@ -79,6 +87,7 @@ describe('the system map', () => {
     renderProjectPage(<SystemMapPage />, '/system-map');
     expect(await screen.findByText('fn2')).toBeInTheDocument();
     expect(screen.queryByTestId('entities-note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });
 
   it('searches with the graph\'s own search, and says when it shows only the closest matches', async () => {

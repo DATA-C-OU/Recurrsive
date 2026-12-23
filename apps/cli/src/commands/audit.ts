@@ -15,6 +15,7 @@ import type { Command } from 'commander';
 import { apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, dim, table, green, yellow, red } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 /** Audit event as returned by the server. */
 interface AuditEvent {
@@ -83,12 +84,11 @@ export function registerAuditCommand(program: Command): void {
     audit
       .command('list')
       .description('List audit events, newest first')
-      .option('--limit <n>', 'Maximum events to show (≤ 1000)', '20')
-      .option('--offset <n>', 'Skip this many events', '0')
+      .option('--limit <n>', 'Maximum events to show (≤ 1000)', wholeNumber({ max: 1000 }), 20)
+      .option('--offset <n>', 'Skip this many events', wholeNumber({ min: 0 }), 0)
       .option('--json', 'Output as JSON'),
-  ).action(async (opts: FilterOptions & { limit: string; offset: string; json?: boolean }) => {
-    const limit = Math.min(1000, Math.max(1, parseInt(opts.limit, 10) || 20));
-    const offset = Math.max(0, parseInt(opts.offset, 10) || 0);
+  ).action(async (opts: FilterOptions & { limit: number; offset: number; json?: boolean }) => {
+    const { limit, offset } = opts;
     let events: AuditEvent[];
     let meta: Record<string, unknown>;
     try {

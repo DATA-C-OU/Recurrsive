@@ -335,7 +335,7 @@ projects, timeline, reports, webhooks and audit log. See
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
 | `packages/analyzers` | The rule framework and the 52 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
-| `packages/graph` | SQLite knowledge graph and tested query builders |
+| `packages/graph` | SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
 | `apps/server` | API server |

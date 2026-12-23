@@ -32,6 +32,22 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- What an entity of the graph is connected to is said a kind at a time, in
+  words ("Imported by", 1,307), each kind a page of named entities, in the
+  dashboard, the API, the CLI and MCP. The dashboard's page listed every
+  relationship at once and named only those near by; MCP's `get_entity` and
+  `explain_entity` also listed relationships between other entities as if
+  they were its own, half of all they said on one project, to the model too.
+- MCP's `analyze_impact` and `trace_dependency` answer on a real project:
+  they followed every way from one file to another, whose number explodes, and
+  gave no answer in 40 seconds for a much-used file of a project of 1,200.
+  Each file is visited once now (milliseconds), and `trace_dependency` gives
+  the shortest chain by which one file depends on another.
+- Searching for a file by its path finds that file first, before what is
+  inside it.
+- A number given to a CLI option (`--limit`, `--depth`, `--top`, `--timeout`,
+  `--offset`) that is not one is refused; it was read as the default, or as
+  no limit.
 - Reading what surrounds an entity of the graph no longer holds the server on
   a large project: the nearest entities are read a distance at a time and
   reading stops at the limit, where everything within three relationships was

@@ -37,6 +37,16 @@ export interface GraphRelationship {
   source?: string;
 }
 
+/** An entity's relationships of one kind (one type, one way): how many there are, and a page of them with the entity at the other end. */
+export interface GraphConnections {
+  direction: 'out' | 'in';
+  type: string;
+  /** What they are in words, said from the entity: "Imports", "Imported by". */
+  label: string;
+  total: number;
+  connections: Array<{ relationship: GraphRelationship; entity: GraphEntity }>;
+}
+
 /** The formats the whole graph is offered in: everything the graph holds, or what graph tools read. */
 export const GRAPH_EXPORT_FORMATS = [
   { format: 'json', label: 'JSON', about: 'Every entity and relationship, as the graph holds them.' },
@@ -67,12 +77,15 @@ export async function searchGraphEntities(q: string, params: { type?: string; li
   return (await apiFetchPage<GraphEntity>(`/api/v1/graph/search${query({ q, ...params })}`)).data;
 }
 
-/** `GET /api/v1/graph/entities/:id` — the entity and its relationships. */
-export function getEntityWithRelationships(id: string): Promise<{ entity: GraphEntity; relationships: GraphRelationship[] }> {
+/** `GET /api/v1/graph/entities/:id` — the entity and what it is connected to: the first of each kind, and how many there are. */
+export function getEntity(id: string): Promise<{ entity: GraphEntity; connections: GraphConnections[] }> {
   return apiFetch(`/api/v1/graph/entities/${seg(id)}`);
 }
 
-/** `GET /api/v1/graph/entities/:id/neighbors` — the entity and the entities it is connected to. */
-export function getEntityNeighbors(id: string): Promise<{ center: GraphEntity; entities: GraphEntity[]; relationships?: GraphRelationship[] }> {
-  return apiFetch(`/api/v1/graph/entities/${seg(id)}/neighbors`);
+/** `GET /api/v1/graph/entities/:id/connections` — a page of an entity's connections, of one kind or of each. */
+export function getEntityConnections(
+  id: string,
+  params: { direction?: 'out' | 'in'; type?: string; limit?: number; offset?: number } = {},
+): Promise<GraphConnections[]> {
+  return apiFetch(`/api/v1/graph/entities/${seg(id)}/connections${query({ ...params })}`);
 }

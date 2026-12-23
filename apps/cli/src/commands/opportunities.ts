@@ -36,6 +36,7 @@ import {
   severityColor,
   severityBadge,
 } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -381,7 +382,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .description('View and manage opportunities')
     .option('--filter <category>', 'Filter by category')
     .option('--status <status>', 'Filter by status')
-    .option('--top <n>', 'Show top N opportunities', parseInt)
+    .option('--top <n>', 'Show top N opportunities', wholeNumber())
     .option('--detail <id>', 'Show full detail for an opportunity')
     .option('--accept <id>', 'Accept an opportunity')
     .option('--reject <id>', 'Reject an opportunity')

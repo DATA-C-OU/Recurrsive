@@ -188,8 +188,8 @@ describe('registerSearchCommand', () => {
       );
       expect(commandChain.option).toHaveBeenCalledWith(
         '--limit <number>',
-        'Maximum number of results',
-        parseInt,
+        'Maximum number of results (default: 20)',
+        expect.any(Function),
       );
       expect(commandChain.option).toHaveBeenCalledWith(
         '--json',

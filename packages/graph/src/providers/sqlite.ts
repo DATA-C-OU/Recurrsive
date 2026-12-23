@@ -3,9 +3,9 @@
  *
  * SQLite implementation of the graph client for local / CLI usage.
  *
- * Uses `better-sqlite3` for synchronous, embedded operation. Graph
- * traversal is implemented via recursive CTEs. All async methods are
- * thin wrappers over synchronous calls to conform to the
+ * Uses `better-sqlite3` for synchronous, embedded operation. The graph is
+ * walked one distance at a time ({@link nearest}), never path by path. All
+ * async methods are thin wrappers over synchronous calls to conform to the
  * {@link GraphClient} interface.
  *
  * @packageDocumentation
@@ -15,9 +15,11 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError, plural, inTextOrder } from '@recurrsive/core';
+import { GraphError, plural, inTextOrder, RelationTypeSchema, relationWords } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
-import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions, GraphListOptions } from './types.js';
+import type {
+  ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, Neighborhood, NeighborOptions, Reach, ReachOptions,
+} from './types.js';
 import { migrate } from '../migrations/index.js';
 
 // ---------------------------------------------------------------------------
@@ -94,31 +96,66 @@ function rowToRelationship(row: Record<string, unknown>): Relationship {
 // SQLite Provider Implementation
 // ---------------------------------------------------------------------------
 
+/** Connections of each kind returned when no number is asked for. */
+export const CONNECTIONS_SHOWN = 20;
+
+/** Where the entities around a starting one are: how far, and which one each was reached from. */
+interface Distances {
+  hops: Map<string, number>;
+  via: Map<string, string>;
+  truncated: boolean;
+}
+
 /**
- * The entities within `depth` relationships of one, followed both ways, with
- * their distance: nearest first, then by id. At most `limit` of them (none
- * left out when it is negative); `truncated` when there are more.
+ * The entities within reach of one, read one distance at a time from the
+ * entities of the one before: each is visited once, at its shortest distance,
+ * whatever the number of ways that lead to it. Nearest first, then by id. At
+ * most `limit` of them when it is given; `truncated` when there are more.
  */
-function nearest(db: Database.Database, from: string, depth: number, limit: number): { hops: Record<string, number>; truncated: boolean } {
+function nearest(db: Database.Database, from: string, { direction = 'both', types, depth = Infinity, limit }: ReachOptions): Distances {
+  const ofTypes = types ? 'AND type IN (SELECT value FROM json_each(@types))' : '';
+  const ways = [
+    ...(direction !== 'in' ? [`SELECT target_id AS id, source_id AS via FROM relationships WHERE source_id IN (SELECT value FROM json_each(@edge)) ${ofTypes}`] : []),
+    ...(direction !== 'out' ? [`SELECT source_id AS id, target_id AS via FROM relationships WHERE target_id IN (SELECT value FROM json_each(@edge)) ${ofTypes}`] : []),
+  ];
   const beyond = db.prepare(`
-    SELECT id FROM (
-      SELECT target_id AS id FROM relationships WHERE source_id IN (SELECT value FROM json_each(@edge))
-      UNION
-      SELECT source_id FROM relationships WHERE target_id IN (SELECT value FROM json_each(@edge))
-    ) WHERE id NOT IN (SELECT value FROM json_each(@seen)) ORDER BY id LIMIT @room
-  `).pluck();
+    SELECT id, MIN(via) AS via FROM (${ways.join(' UNION ALL ')})
+    WHERE id NOT IN (SELECT value FROM json_each(@seen)) GROUP BY id ORDER BY id LIMIT @room
+  `);
   const hops = new Map([[from, 0]]);
+  const via = new Map<string, string>();
   let edge = [from];
   for (let distance = 1; distance <= depth && edge.length > 0; distance++) {
     // One more than there is room for, to tell "exactly the limit" from "more than it"
-    const room = limit < 0 ? -1 : limit - hops.size + 1;
-    edge = beyond.all({ edge: JSON.stringify(edge), seen: JSON.stringify([...hops.keys()]), room }).map(String);
-    const over = limit >= 0 && edge.length === room;
-    for (const id of over ? edge.slice(0, -1) : edge) hops.set(id, distance);
-    if (over) return { hops: Object.fromEntries(hops), truncated: true };
+    const room = limit === undefined ? -1 : limit - hops.size + 1;
+    const found = beyond.all({
+      edge: JSON.stringify(edge), seen: JSON.stringify([...hops.keys()]), room, ...(types ? { types: JSON.stringify(types) } : {}),
+    }) as Array<{ id: string; via: string }>;
+    const over = found.length === room;
+    if (over) found.pop();
+    for (const step of found) {
+      hops.set(step.id, distance);
+      via.set(step.id, step.via);
+    }
+    if (over) return { hops, via, truncated: true };
+    edge = found.map((step) => step.id);
   }
-  return { hops: Object.fromEntries(hops), truncated: false };
+  return { hops, via, truncated: false };
 }
+
+/** The entities at these distances that the graph holds, nearest first, then by id. */
+function entitiesAt(db: Database.Database, hops: ReadonlyMap<string, number>): Entity[] {
+  // The ids go in as one JSON value: thousands of them would pass SQLite's limit on variables
+  const rows = db.prepare('SELECT * FROM entities WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...hops.keys()])) as Record<string, unknown>[];
+  return rows.map(rowToEntity).sort((a, b) => (hops.get(a.id)! - hops.get(b.id)!) || inTextOrder(a.id, b.id));
+}
+
+/** The distances of the entities that exist (a starting id that names none has none). */
+const distancesOf = (entities: readonly Entity[], hops: ReadonlyMap<string, number>): Record<string, number> =>
+  Object.fromEntries(entities.map((e) => [e.id, hops.get(e.id)!]));
+
+/** A whole number from what was asked, never below zero. */
+const atLeastZero = (asked: number): number => Math.max(0, Math.floor(asked));
 
 /**
  * SQLite implementation of {@link ExtendedGraphClient}.
@@ -376,30 +413,20 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   ): Promise<Neighborhood> {
     try {
       const db = this.getDb();
-      const limit = options.limit !== undefined && options.limit > 0 ? Math.floor(options.limit) : -1;
+      const limit = options.limit !== undefined && options.limit > 0 ? Math.floor(options.limit) : undefined;
+      const { hops, truncated: truncatedEntities } = nearest(db, entityId, { depth, ...(limit === undefined ? {} : { limit }) });
+      const entities = entitiesAt(db, hops);
 
-      const { hops, truncated: truncatedEntities } = nearest(db, entityId, depth, limit);
-
-      // The ids go in as one JSON value: thousands of them would pass SQLite's limit on variables
-      const ids = JSON.stringify(Object.keys(hops));
-      const maxRelationships = limit >= 0 ? limit * 10 : -1;
-      const found = {
-        entityRows: db.prepare('SELECT * FROM entities WHERE id IN (SELECT value FROM json_each(?))').all(ids) as Record<string, unknown>[],
-        // `+`: found by their source alone, then held to the targets; by both, SQLite looks up every pair of ids
-        relRows: db.prepare(`
-          SELECT * FROM relationships
-          WHERE source_id IN (SELECT value FROM json_each(@ids)) AND +target_id IN (SELECT value FROM json_each(@ids))
-          ORDER BY id LIMIT @most
-        `).all({ ids, most: maxRelationships < 0 ? -1 : maxRelationships + 1 }) as Record<string, unknown>[],
-      };
-
-      const truncatedRelationships = maxRelationships >= 0 && found.relRows.length > maxRelationships;
-      const entities = found.entityRows.map(rowToEntity).sort((a, b) => (hops[a.id]! - hops[b.id]!) || inTextOrder(a.id, b.id));
-      const relationships = (truncatedRelationships ? found.relRows.slice(0, maxRelationships) : found.relRows).map(rowToRelationship);
-      // Distances of the entities that exist (a starting id that names none has none)
-      const known: Record<string, number> = {};
-      for (const e of entities) known[e.id] = hops[e.id]!;
-      return { entities, relationships, hops: known, truncated: truncatedEntities || truncatedRelationships };
+      const maxRelationships = limit === undefined ? Infinity : limit * 10;
+      // `+`: found by their source alone, then held to the targets; by both, SQLite looks up every pair of ids
+      const rows = db.prepare(`
+        SELECT * FROM relationships
+        WHERE source_id IN (SELECT value FROM json_each(@ids)) AND +target_id IN (SELECT value FROM json_each(@ids))
+        ORDER BY id LIMIT @most
+      `).all({ ids: JSON.stringify([...hops.keys()]), most: maxRelationships === Infinity ? -1 : maxRelationships + 1 }) as Record<string, unknown>[];
+      const truncatedRelationships = rows.length > maxRelationships;
+      const relationships = (truncatedRelationships ? rows.slice(0, maxRelationships) : rows).map(rowToRelationship);
+      return { entities, relationships, hops: distancesOf(entities, hops), truncated: truncatedEntities || truncatedRelationships };
     } catch (error) {
       throw new GraphError(
         `Failed to get neighbors for entity "${entityId}"`,
@@ -407,6 +434,73 @@ export class SqliteGraphClient implements ExtendedGraphClient {
         error,
       );
     }
+  }
+
+  /**
+   * The entities within reach of one, following relationships of some types
+   * one way or both, with each one's distance and the entity it was reached
+   * from ({@link nearest}).
+   *
+   * @param entityId - Starting entity UUID.
+   * @param options - Which way, which types, how far and how many (default: both ways, every type, all).
+   * @throws {GraphError} If the query fails.
+   */
+  async reach(entityId: string, options: ReachOptions = {}): Promise<Reach> {
+    try {
+      const db = this.getDb();
+      const { hops, via, truncated } = nearest(db, entityId, options);
+      const entities = entitiesAt(db, hops).sort((a, b) => (hops.get(a.id)! - hops.get(b.id)!) || inTextOrder(a.qualified_name, b.qualified_name));
+      return { entities, hops: distancesOf(entities, hops), via: Object.fromEntries(via), truncated };
+    } catch (error) {
+      throw new GraphError(`Failed to read what is within reach of entity "${entityId}"`, 'QUERY_FAILED', error);
+    }
+  }
+
+  /**
+   * An entity's own relationships, a kind at a time: how many there are of
+   * each, and a page of them with the entity at each one's other end, by its
+   * qualified name.
+   *
+   * @param entityId - UUID of the entity.
+   * @param options - One direction or type only; `limit` (default 20; 0 counts only) and `offset` of each kind.
+   * @throws {GraphError} If the query fails.
+   */
+  async connections(entityId: string, options: ConnectionOptions = {}): Promise<ConnectionGroup[]> {
+    try {
+      const db = this.getDb();
+      const limit = atLeastZero(options.limit ?? CONNECTIONS_SHOWN);
+      const offset = atLeastZero(options.offset ?? 0);
+      const kinds = db.prepare(`
+        SELECT 'out' AS direction, type, COUNT(*) AS total FROM relationships WHERE source_id = @id GROUP BY type
+        UNION ALL
+        SELECT 'in', type, COUNT(*) FROM relationships WHERE target_id = @id GROUP BY type
+      `).all({ id: entityId }) as Array<Pick<ConnectionGroup, 'direction' | 'type' | 'total'>>;
+      const order = (kind: Pick<ConnectionGroup, 'direction' | 'type'>): number =>
+        RelationTypeSchema.options.indexOf(kind.type) * 2 + (kind.direction === 'in' ? 1 : 0);
+      return kinds
+        .filter((k) => (options.direction ?? k.direction) === k.direction && (options.type ?? k.type) === k.type)
+        .sort((a, b) => order(a) - order(b))
+        .map((kind) => ({ ...kind, label: relationWords(kind.type, kind.direction), connections: limit === 0 ? [] : this.connectionPage(db, entityId, kind, limit, offset) }));
+    } catch (error) {
+      throw new GraphError(`Failed to get the connections of entity "${entityId}"`, 'QUERY_FAILED', error);
+    }
+  }
+
+  /** A page of one kind of an entity's connections, by the qualified name of the entity at the other end. */
+  private connectionPage(
+    db: Database.Database, entityId: string, kind: Pick<ConnectionGroup, 'direction' | 'type'>, limit: number, offset: number,
+  ): ConnectionGroup['connections'] {
+    const [own, other] = kind.direction === 'out' ? ['source_id', 'target_id'] : ['target_id', 'source_id'];
+    // The page is chosen from the index and the names, and only its rows are read whole; each as its two tables, whose columns share names
+    const rows = db.prepare(`
+      SELECT relationships.*, entities.* FROM (
+        SELECT r.rowid AS relationship, e.rowid AS entity FROM relationships r JOIN entities e ON e.id = r.${other}
+        WHERE r.${own} = @id AND r.type = @type
+        ORDER BY e.qualified_name, e.id LIMIT @limit OFFSET @offset
+      ) AS page JOIN relationships ON relationships.rowid = page.relationship JOIN entities ON entities.rowid = page.entity
+      ORDER BY entities.qualified_name, entities.id
+    `).expand().all({ id: entityId, type: kind.type, limit, offset }) as Array<{ relationships: Record<string, unknown>; entities: Record<string, unknown> }>;
+    return rows.map((row) => ({ relationship: rowToRelationship(row.relationships), entity: rowToEntity(row.entities) }));
   }
 
   // ── Extended (Mutation) Methods ─────────────────────────────────────
@@ -676,10 +770,11 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * `runAnalysis`). Terms are separated by spaces; an entity matching any of
    * them is found.
    *
-   * Ranked the same way on every run: a name that is the query first, then
-   * the entities with more of the terms in their name, a name that begins
-   * with the first term, the shorter name, and last the qualified name and
-   * the id. A match in the path or the description alone comes after every
+   * Ranked the same way on every run: a name or a qualified name (a file's
+   * path) that is the query first, then a path that ends with it, then the
+   * entities with more of the terms in their name, a name that begins with
+   * the first term, the shorter name, and last the qualified name and the id.
+   * Any other match in the path or the description alone comes after every
    * match in a name.
    *
    * Terms of three characters or more are answered from the trigram index
@@ -726,7 +821,8 @@ export class SqliteGraphClient implements ExtendedGraphClient {
         FROM ${from}
         WHERE ${where}
         ORDER BY
-          (lower(e.name) = @q) DESC,
+          (lower(e.name) = @q OR lower(e.qualified_name) = @q) DESC,
+          (substr(lower(e.qualified_name), -length(@q) - 1) = '/' || @q) DESC,
           (${terms.map((_, i) => `(${contains('e.name', i)})`).join(' + ')}) DESC,
           (instr(lower(e.name), @t0) = 1) DESC,
           length(e.name),

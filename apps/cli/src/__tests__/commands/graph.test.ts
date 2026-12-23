@@ -5,7 +5,7 @@
  * - `graph --stats` shows entity/relationship counts
  * - `graph --type <type>` lists entities by type
  * - `graph --search <pattern>` finds entities by name
- * - `graph --neighbors <id>` shows entity neighbors
+ * - `graph --neighbors <id>` is tested on a real graph (graph-neighbors.test.ts)
  * - Error handling when graph is not initialized
  */
 
@@ -21,14 +21,12 @@ const {
   mockGetEntities,
   mockSearchEntities,
   mockGetEntity,
-  mockGetNeighbors,
   mockDispose,
 } = vi.hoisted(() => ({
   mockGetStats: vi.fn(),
   mockGetEntities: vi.fn(),
   mockSearchEntities: vi.fn(),
   mockGetEntity: vi.fn(),
-  mockGetNeighbors: vi.fn(),
   mockDispose: vi.fn(),
 }));
 
@@ -44,7 +42,6 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
     getEntities: mockGetEntities,
     searchEntities: mockSearchEntities,
     getEntity: mockGetEntity,
-    getNeighbors: mockGetNeighbors,
     dispose: mockDispose,
   }),
 }));
@@ -67,7 +64,6 @@ vi.mock('../../output/terminal.js', () => ({
   bold: vi.fn((t: string) => t),
   cyan: vi.fn((t: string) => t),
   dim: vi.fn((t: string) => t),
-  magenta: vi.fn((t: string) => t),
   table: vi.fn((_headers: string[], _rows: string[][]) => '<table>'),
   progressBar: vi.fn((_val: number, _max: number, _w: number) => '[████████]'),
 }));
@@ -181,7 +177,6 @@ describe('registerGraphCommand', () => {
     mockGetStats.mockResolvedValue(sampleStats);
     mockGetEntities.mockResolvedValue(sampleEntities);
     mockGetEntity.mockResolvedValue(null);
-    mockGetNeighbors.mockResolvedValue({ entities: [], relationships: [] });
     mockDispose.mockResolvedValue(undefined);
     consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
   });
@@ -344,77 +339,6 @@ describe('registerGraphCommand', () => {
     });
   });
 
-  // ── graph --neighbors ──────────────────────────────────────────────────
-
-  describe('graph --neighbors', () => {
-    it('shows entity detail and neighbors', async () => {
-      const entity = sampleEntities[0]!;
-      mockGetEntity.mockResolvedValue(entity);
-      mockGetNeighbors.mockResolvedValue({
-        entities: [
-          entity,
-          {
-            id: 'neighbor-1',
-            name: 'AuthService',
-            type: 'class',
-            qualified_name: 'src/services/AuthService.ts::AuthService',
-          },
-        ],
-        relationships: [
-          {
-            source_id: entity.id,
-            target_id: 'neighbor-1',
-            type: 'DEPENDS_ON',
-          },
-        ],
-      });
-
-      const { runAction } = createFakeProgram();
-      await runAction({ neighbors: entity.id });
-
-      expect(header).toHaveBeenCalledWith(
-        expect.stringContaining('UserService'),
-      );
-      expect(mockGetEntity).toHaveBeenCalledWith(entity.id);
-      expect(mockGetNeighbors).toHaveBeenCalledWith(entity.id, 1);
-    });
-
-    it('uses custom depth when specified', async () => {
-      const entity = sampleEntities[0]!;
-      mockGetEntity.mockResolvedValue(entity);
-
-      const { runAction } = createFakeProgram();
-      await runAction({ neighbors: entity.id, depth: 3 });
-
-      expect(mockGetNeighbors).toHaveBeenCalledWith(entity.id, 3);
-    });
-
-    it('shows error when entity not found', async () => {
-      mockGetEntity.mockResolvedValue(null);
-
-      const { runAction } = createFakeProgram();
-      await runAction({ neighbors: 'bad-id' });
-
-      expect(termError).toHaveBeenCalledWith(
-        expect.stringContaining('Entity not found'),
-      );
-    });
-
-    it('shows info when entity has no neighbors', async () => {
-      const entity = sampleEntities[0]!;
-      mockGetEntity.mockResolvedValue(entity);
-      mockGetNeighbors.mockResolvedValue({
-        entities: [],
-        relationships: [],
-      });
-
-      const { runAction } = createFakeProgram();
-      await runAction({ neighbors: entity.id });
-
-      expect(info).toHaveBeenCalledWith('No neighbors found.');
-    });
-  });
-
   // ── Error Handling ─────────────────────────────────────────────────────
 
   describe('error handling', () => {
@@ -445,29 +369,6 @@ describe('registerGraphCommand', () => {
       process.exitCode = 0;
     });
 
-    it('resolves an 8-character ID prefix for --neighbors', async () => {
-      (createGraphClient as Mock).mockResolvedValue({
-        getStats: mockGetStats,
-        getEntities: mockGetEntities,
-        searchEntities: mockSearchEntities,
-        getEntity: mockGetEntity,
-        getNeighbors: mockGetNeighbors,
-        dispose: mockDispose,
-      });
-      const entity = sampleEntities[0]!;
-      mockGetEntity.mockImplementation(async (id: string) => (id === entity.id ? entity : null));
-      mockGetStats.mockResolvedValue(sampleStats);
-      // Every entity of the graph in one call (no type), as the prefix is looked up
-      mockGetEntities.mockImplementation(async (type?: string) => (type === undefined || type === 'class' ? sampleEntities : []));
-      mockGetNeighbors.mockResolvedValue({ entities: [entity], relationships: [] });
-
-      const { runAction } = createFakeProgram();
-      await runAction({ neighbors: entity.id.slice(0, 8) });
-
-      expect(mockGetNeighbors).toHaveBeenCalledWith(entity.id, 1);
-      expect(termError).not.toHaveBeenCalled();
-    });
-
     it('disposes graph client even after errors', async () => {
       mockGetStats.mockRejectedValue(new Error('query failed'));
 
@@ -477,8 +378,7 @@ describe('registerGraphCommand', () => {
         getEntities: mockGetEntities,
         searchEntities: mockSearchEntities,
         getEntity: mockGetEntity,
-        getNeighbors: mockGetNeighbors,
-        dispose: mockDispose,
+            dispose: mockDispose,
       });
 
       const { runAction } = createFakeProgram();

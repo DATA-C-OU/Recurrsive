@@ -25,6 +25,7 @@ import {
   type RunRecord,
 } from '../local/analysis-output.js';
 import { header, info, error, bold, cyan, dim, green, red, table } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 function signed(n: number): string {
   if (n > 0) return red(`+${n}`);
@@ -37,10 +38,10 @@ export function registerTimelineCommand(program: Command): void {
   program
     .command('timeline')
     .description('Show how findings changed across analyze runs')
-    .option('--limit <n>', 'Number of most recent runs to show', '10')
+    .option('--limit <n>', 'Number of most recent runs to show', wholeNumber(), 10)
     .option('--compare <runs>', 'Compare two run numbers, e.g. "1,3" (per-rule changes)')
     .option('--json', 'Output as JSON')
-    .action(async (opts: { limit: string; compare?: string; json?: boolean }) => {
+    .action(async (opts: { limit: number; compare?: string; json?: boolean }) => {
       const { config, projectRoot } = await loadConfig();
       const outputDir = outputDirOf(config, projectRoot);
 
@@ -100,7 +101,7 @@ export function registerTimelineCommand(program: Command): void {
       }
 
       // ── List runs ────────────────────────────────────────────────────
-      const limit = Math.max(1, parseInt(opts.limit, 10) || 10);
+      const { limit } = opts;
       const firstShown = Math.max(0, runs.length - limit);
       const shown = runs.slice(firstShown);
       if (opts.json) {

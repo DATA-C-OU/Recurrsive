@@ -469,6 +469,14 @@ describe('SqliteGraphClient', () => {
       );
       expect(results).toHaveLength(1);
     });
+
+    it('takes values by position and by name', async () => {
+      await client.upsertEntity(makeEntity({ id: crypto.randomUUID(), name: 'one', qualified_name: 'src/one.ts' }));
+      await client.upsertEntity(makeEntity({ id: crypto.randomUUID(), name: 'two', qualified_name: 'src/two.ts' }));
+      const name = (rows: unknown[]) => (rows as Array<{ name: string }>).map((r) => r.name);
+      expect(name(await client.query('SELECT name FROM entities WHERE qualified_name = ?', ['src/one.ts']))).toEqual(['one']);
+      expect(name(await client.query('SELECT name FROM entities WHERE qualified_name = $path', { path: 'src/two.ts' }))).toEqual(['two']);
+    });
   });
 
   // ── deleteEntity ──────────────────────────────────────────────────────
@@ -844,6 +852,12 @@ describe('SqliteGraphClient', () => {
       const order = (await client.searchEntities('graph')).map((e) => e.name);
       expect(order).toEqual(['Graph', 'graph', 'GraphStats', 'graphClient', 'createGraphClient', 'helper', 'render']);
       expect((await client.searchEntities('graph')).map((e) => e.name)).toEqual(order);
+      // a path finds what it names before what is inside it, whole or by its end
+      await client.upsertEntity(makeEntity({ name: 'client.ts', qualified_name: 'src/client.ts', description: 'x', type: 'file' as EntityType }));
+      await client.upsertEntity(makeEntity({ name: 'client.ts', qualified_name: 'lib/other/src/client.ts', description: 'x', type: 'file' as EntityType }));
+      await add('go', 'src/client.ts#go');
+      expect((await client.searchEntities('src/client.ts')).map((e) => e.qualified_name).slice(0, 3)).toEqual(['src/client.ts', 'lib/other/src/client.ts', 'src/client.ts#go']);
+      expect((await client.searchEntities('SRC/Client.ts', { limit: 1 })).map((e) => e.qualified_name)).toEqual(['src/client.ts']);
       // two terms: the names holding both come before the names holding one
       expect((await client.searchEntities('graph client')).map((e) => e.name).slice(0, 2)).toEqual(['graphClient', 'createGraphClient']);
       expect((await client.searchEntities('graph', { limit: 2 })).map((e) => e.name)).toEqual(['Graph', 'graph']);

@@ -19,7 +19,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // NOTE: vi.mock factories are hoisted — all references must be inline.
 // We retrieve the mock graph client via the createGraphClient mock's return value.
 
-vi.mock('@recurrsive/graph', () => ({
+// the graph client is replaced; what the package computes without one is the real thing
+vi.mock('@recurrsive/graph', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     dispose: vi.fn().mockResolvedValue(undefined),
     upsertEntity: vi.fn().mockResolvedValue(undefined),

@@ -22,6 +22,7 @@ import {
   cyan,
   table,
 } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -69,7 +70,7 @@ export function registerSearchCommand(program: Command): void {
     .command('search <query>')
     .description('Search the knowledge graph: entities whose name, path or description contains a term of the query')
     .option('--type <entityType>', 'Filter results by entity type')
-    .option('--limit <number>', 'Maximum number of results', parseInt)
+    .option('--limit <number>', 'Maximum number of results (default: 20)', wholeNumber())
     .option('--json', 'Output results as JSON')
     .action(
       async (
