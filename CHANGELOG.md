@@ -517,7 +517,8 @@ they remain in the git history.
   by month: its health and open opportunities at the end of each, the fixes
   verified in it, what came back, and the median time from an opportunity's
   first report to its verified fix (`GET /api/v1/timeline/months`, and
-  `months` in MCP's `get_timeline`). A month in which Recurrsive itself
+  `months` in MCP's `get_timeline`, whose `completed_analyses` is
+  now `runs_on_record`: the runs that are kept, no longer all there were). A month in which Recurrsive itself
   changed says so. Long lists of runs and events are shown a page at a time.
 - Deleting a project deletes its run history. A second copy of it was kept
   under the project's ID, which nothing read and a deletion left behind; it is
