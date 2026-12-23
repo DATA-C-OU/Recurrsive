@@ -52,6 +52,13 @@ function partOf(block: PyNode, p: PyNode): Part {
   }
 }
 
+/** The statement each clause is a part of. In code that does not parse, one can stand by itself: it is then a part of nothing. */
+const STATEMENT_OF: Readonly<Record<string, string>> = { except_clause: 'try_statement', except_group_clause: 'try_statement', finally_clause: 'try_statement', case_clause: 'match_statement' };
+const standsAlone = (n: PyNode): boolean => {
+  const statement = STATEMENT_OF[n.type];
+  return statement !== undefined && n.parent?.type !== statement && !(n.type === 'case_clause' && n.parent?.type === 'block' && n.parent.parent?.type === statement);
+};
+
 export interface Known {
   /** What a condition says where it was true, or false. */
   when(condition: PyNode, is: boolean): ReadonlyArray<Check<PyNode>>;
@@ -69,6 +76,7 @@ export class PythonFlow {
   constructor(private readonly held: Statements, private readonly known: Known) {}
 
   enter(n: PyNode): void {
+    if (standsAlone(n)) return;
     switch (n.type) {
       case 'function_definition':
         this.held.opens(RETURNS);
@@ -97,6 +105,7 @@ export class PythonFlow {
   }
 
   leave(n: PyNode): void {
+    if (standsAlone(n)) return;
     switch (n.type) {
       case 'function_definition':
         this.held.partEnds();

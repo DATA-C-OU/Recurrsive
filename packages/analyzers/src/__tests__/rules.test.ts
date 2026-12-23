@@ -82,6 +82,29 @@ describe('data object reconstruction rule', () => {
   });
 });
 
+describe('data that a failed read would erase', () => {
+  const rule = allRules().find((item) => item.id === 'data.failed-read-saved-over')!;
+  const saved = (path: string): NonNullable<ProjectFacts['savedOver']>[number] => ({
+    kind: 'file', place: 'settings_path', read: { file: path, line: 49, column: 18 }, readIn: 'load_config', write: { file: path, line: 65, column: 9 }, writeIn: 'save_config',
+  });
+
+  it('names the read, the write and both functions, and is one finding a read', () => {
+    const f = facts({ files: [file('src/config.py')], savedOver: [saved('src/config.py')] });
+    expect(rule.check(f, new FactIndex(f))).toMatchObject([{
+      key: 'src/config.py:load_config:settings_path',
+      message: 'src/config.py reads settings_path in load_config and, when that fails, goes on as if nothing were there; save_config then writes what it made of that over it (line 65). A read that fails once erases what was recorded.',
+      locations: [{ file: 'src/config.py', line: 49 }],
+      data: { place: 'settings_path', read_in: 'load_config', written_in: 'save_config', written_at: 'src/config.py:65' },
+    }]);
+  });
+
+  it('reports none in test code, nor without the evidence', () => {
+    const testOnly = facts({ files: [file('tests/config.py', 'test')], savedOver: [saved('tests/config.py')] });
+    expect(rule.check(testOnly, new FactIndex(testOnly))).toEqual([]);
+    expect(rule.check(facts(), new FactIndex(facts()))).toEqual([]);
+  });
+});
+
 describe('a rule that reads evidence gathered only when asked for', () => {
   const rule = allRules().find((r) => r.id === 'dependency.known-vulnerability')!;
   const lookup = (advisories: NonNullable<ProjectFacts['vulnerabilities']>['advisories'], failed?: string) =>

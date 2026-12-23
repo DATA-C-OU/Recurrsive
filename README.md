@@ -8,7 +8,7 @@ that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan. A product of DATA C.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-52 evidence-based rules and turns what it finds into a short, ranked list of
+53 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -61,11 +61,11 @@ Shown, by something that ran:
   of them this repository) it was 39 of 66 when first reviewed; the rules
   were then corrected on those very findings, and of what they still flag
   there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. For 25 of the 52 rules the precision a finding shows is
+  to expect on new code. For 25 of the 53 rules the precision a finding shows is
   its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 27 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 9 known misses (8 in the first
-  corpus, 1 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
+  other 28 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 10 known misses (8 in the first
+  corpus, 2 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first
   figures do not move when a rule is corrected later
@@ -93,7 +93,7 @@ Not shown, and so not promised:
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 52 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -129,7 +129,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 52 rules 
 | Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
 | Documentation | 3 | README, security policy, undocumented env vars |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
-| Data | 2 | destructive migrations; object copies that omit fields from their source |
+| Data | 3 | destructive migrations; object copies that omit fields from their source; data that a failed read would erase |
 | Accessibility | 3 | images without alt, mouse-only click handlers, links without href |
 | API contracts | 3 | write endpoints without validation, duplicate routes, OpenAPI drift |
 
@@ -337,7 +337,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 52 rules |
+| `packages/analyzers` | The rule framework and the 53 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

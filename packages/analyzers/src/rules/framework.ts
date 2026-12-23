@@ -112,7 +112,7 @@ export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.rout
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
 type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
-  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'calls' | 'handedOn' | 'objects' | 'routers' | 'mounts' | 'addressTexts' | 'accessibility';
+  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'savedOver' | 'calls' | 'handedOn' | 'objects' | 'routers' | 'mounts' | 'addressTexts' | 'accessibility';
 
 /**
  * What a rule that reads the repository, not its code, is given: its files

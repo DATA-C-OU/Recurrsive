@@ -491,6 +491,15 @@ reads the values code is written with (`type: 'json_schema'`,
 `usage["input_tokens"]`, the name of an environment variable) keeps the
 literals and drops only the comments.
 
+A read whose failure is saved over (`extract/saved-over.ts`) is found the same
+way in both languages. Each language's reader (`python-saved-over.ts`,
+`ts-saved-over.ts`) says of every function what it gives its names, which
+reads answer a failure with an empty value, what it writes over a file or a
+record, and what it calls with what; one join decides which read and which
+write are of the same place and whether what is written was made of what was
+read. A file without such a read is left after one look, and no loop goes over
+the same code twice for each read in it.
+
 The output is the typed `ProjectFacts` contract (`core/src/types/facts.ts`), the
 only input the rules see.
 
@@ -615,7 +624,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 52 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 53 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known

@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 /* Measured, not aspirational: see docs/ROADMAP.md for how each was produced. */
 const STATS = [
-  { value: '52', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
+  { value: '53', label: 'evidence-based rules in 11 analyzers', icon: ListOrdered },
   { value: '0.7 to 10 s', label: 'to analyze 320 to 3,436 files (four repositories, 12 December 2026)', icon: RefreshCw },
   { value: '0', label: 'language-model calls needed for findings, ranking or effort', icon: Brain },
   { value: '49 of 75', label: 'sampled findings an AI reviewer judged true on three public projects the rules had never run on; 41 more were debatable', icon: BadgeCheck },
@@ -52,7 +52,7 @@ const STEPS = [
   {
     icon: Shield,
     title: 'Check it against stated rules',
-    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 25 of the 52 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
+    text: 'Each rule states how precise its author expects it to be and why; a labeled corpus has measured that for 25 of the 53 so far. Your own decisions recalibrate that confidence: a rejection as a false positive lowers it; accepting or fixing raises it.',
   },
   {
     icon: ListOrdered,
@@ -75,7 +75,7 @@ const ANALYZERS = [
   { name: 'Dependencies', rules: 5, examples: 'imports not declared, unused runtime dependencies, version drift, no lockfile; installed versions with known vulnerabilities, when you ask for the lookup' },
   { name: 'Documentation', rules: 3, examples: 'no README, no security policy, environment variables nobody documented' },
   { name: 'Delivery', rules: 3, examples: 'no CI, no tests, CI that never runs the tests' },
-  { name: 'Data', rules: 2, examples: 'destructive schema migrations; object copies that silently omit fields from their source record' },
+  { name: 'Data', rules: 3, examples: 'destructive schema migrations; object copies that silently omit fields from their source record; data that a failed read would erase' },
   { name: 'Accessibility', rules: 3, examples: 'images without alt text, click handlers keyboards cannot reach' },
   { name: 'API contracts', rules: 3, examples: 'write endpoints without validation, duplicate routes, drift from the OpenAPI description' },
 ];
@@ -109,14 +109,14 @@ const AUDIENCE =
 
 /** What it costs. Prices of offers that cannot be bought yet are not published (docs/STRATEGY.md). */
 const COST = [
-  ['Free, every feature', 'The engine, the 52 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
+  ['Free, every feature', 'The engine, the 53 rules, the CLI and GitHub Action, the MCP server, the API server and the dashboard, SAML SSO and the audit trail included, are Apache-2.0. Nothing is held back for a paid plan.'],
   ['You pay only your model provider', 'Reasoning by a language model is optional and uses your own key. Measured in production on a private repository with 12 open opportunities: $1.49 for an analysis that wrote every explanation, reviewed 23 verdicts against additional repository evidence and wrote the brief; $0.06 for the next one, which reused every reading and reviewed the one verdict left under the limit of 24 per analysis; nothing after that. A re-analysis after new commits pays for what they changed: $0.13 where 1 of 19 explanations had to be rewritten (8 December 2026, Claude Opus 5.5 list price).'],
   ['No paid plan today', 'There is no hosted service and no support contract yet. When there is, its price will be on this page.'],
 ];
 
 const NOT_YET = [
   'Use by a team other than its makers. It has been run on four repositories, by the people who built it; no outside team has used it yet. Nothing here says what it does for a team\'s delivery, defects or incidents, because that has not been observed.',
-  'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. For 25 of the 52 rules the precision a finding shows is its author\'s estimate brought to what reviewers judged of the rule\'s findings; for the other 27 it is the author\'s estimate alone. What it misses is not measured: of 9 known misses (8 in the first corpus, 1 that Recurrsive had in itself), 3 are still missed.',
+  'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. For 25 of the 53 rules the precision a finding shows is its author\'s estimate brought to what reviewers judged of the rule\'s findings; for the other 28 it is the author\'s estimate alone. What it misses is not measured: of 10 known misses (8 in the first corpus, 2 that Recurrsive had in itself), 3 are still missed.',
   'Effort hours checked against real work. They come from each rule\'s author, and have not been compared with the time fixes took.',
   'Languages beyond TypeScript, JavaScript and Python. Of a Vue, Svelte or Astro component the script is read and the markup is not: the rules that read markup say of each component that they did not judge it. Source in another language (Go, Java, C#, Rust and others) is recognized and not read: every analysis says how many source files the rules that read code did not read, and a project none of whose source was read cannot pass the gate.',
   'The routes of every web framework. Routes are read where they are registered with Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado and Falcon. A project that answers requests with Pyramid is told that the rules about routes did not run on it, and what they found in a project that mixes both is said to be part.',
@@ -223,7 +223,7 @@ export default function HomePage() {
         <div className="container">
           <SectionHeading
             badge="What it checks"
-            title={<>52 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            title={<>53 rules, each with its <span className="text-gradient">precision and basis</span></>}
             text="The full catalog, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">

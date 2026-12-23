@@ -765,6 +765,25 @@ export const dataRules: Rule[] = [
       })),
   },
   {
+    id: 'data.failed-read-saved-over',
+    title: 'Data that a failed read would erase',
+    category: 'data',
+    severity: 'medium',
+    precision: 0.75,
+    basis: 'AST: a file (open, pathlib, readFile, readJson, np.load, pd.read_*) or a store (an awaited `get`, or `get` of what is named a store or a client) is read under a catch or except that answers with an empty value (an empty list, record, map or set, a record of empty fields, or what is named a default) or leaves empty what began so, and a value made of the answer is written back to the same path or key: in the same function, through what the object keeps when a method adds to it, or by a function of the same file that is handed it. Not counted: a handler that catches only an absence (FileNotFoundError), asks which failure it was (ENOENT, errno), rethrows, exits or keeps the old file aside; a value nothing is done without (`if not data: return`); and what is named a cache, a checkpoint, a lock or a temporary file, which is made again',
+    rationale: 'A read fails for more reasons than absence: no permission for a moment, a connection reset, a file cut short or edited by hand with one comma too many. Taken for "nothing there yet", the next save writes only what is new, and everything recorded before is gone without an error.',
+    fix: 'Begin empty only when there is nothing there (FileNotFoundError, ENOENT, a key that does not exist), and let any other failure stop the save: raise it, or keep the unreadable file aside under another name first. Write to a temporary file and rename it into place, so that a write cut short leaves no file that cannot be read.',
+    effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
+    check: (facts, ix) => (facts.savedOver ?? [])
+      .filter((item) => ix.isProduct(item.read.file))
+      .map((item) => ({
+        key: `${item.read.file}:${item.readIn ?? ''}:${item.place}`,
+        message: `${item.read.file} reads ${item.place}${item.readIn ? ` in ${item.readIn}` : ''} and, when that fails, goes on as if nothing were there; ${item.writeIn && item.writeIn !== item.readIn ? `${item.writeIn} then` : 'it then'} writes what it made of that over it (line ${item.write.line}). A read that fails once erases what was recorded.`,
+        locations: [item.read],
+        data: { place: item.place, kind: item.kind, ...(item.readIn ? { read_in: item.readIn } : {}), ...(item.writeIn ? { written_in: item.writeIn } : {}), written_at: `${item.write.file}:${item.write.line}` },
+      })),
+  },
+  {
     id: 'data.destructive-migration',
     reads: 'repository',
     title: 'Destructive schema migrations',

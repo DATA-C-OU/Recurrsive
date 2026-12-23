@@ -2254,6 +2254,17 @@
       "expects": [
         "data.object-reconstruction-drops-fields"
       ]
+    },
+    {
+      "url": "https://github.com/Talomia/Recurrsive",
+      "commit": "e128e7126f729d67833892e0c2941b3082633be5",
+      "file": "apps/server/src/state.ts",
+      "line": 59,
+      "what": "When the store could not be read, a project's history was taken for an empty one, and the next analysis was saved over every run recorded before it (fixed by #224: the failure goes to whoever asked).",
+      "kind": "data",
+      "expects": [
+        "data.failed-read-saved-over"
+      ]
     }
   ],
   "note": "Labels from an independent audit of the rules against the code, 2026-12-08, on public repositories at pinned commits. Security defects found in third-party code that no rule caught are kept out of this file until they are disclosed to their maintainers. Labels that carry their own `by` were added later by whoever it names, and say how each was checked."

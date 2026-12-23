@@ -14,7 +14,7 @@ export default function ArchitecturePage() {
       intro={<p>The CLI, the server and the MCP server all run the same function on the same input, so a finding means the same thing everywhere and re-running gives identical results.</p>}
     >
       <Code>{`inventory ─► extract ─► graph ─► rules ─► opportunities ─► outcomes
-(git files)  (facts)   (SQLite)  (52)     (ranked)          (checked on re-analysis)`}</Code>
+(git files)  (facts)   (SQLite)  (53)     (ranked)          (checked on re-analysis)`}</Code>
 
       <Section title="Inventory">
         <p>
