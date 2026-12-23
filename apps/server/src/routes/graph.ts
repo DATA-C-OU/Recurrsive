@@ -1,14 +1,15 @@
 /**
  * @module @recurrsive/server/routes/graph
  *
- * Knowledge graph query routes — entity listing, detail, and
- * neighborhood traversal.
+ * Knowledge graph routes: entity listing, detail, neighborhood traversal,
+ * search, and the whole graph as one file.
  *
  * @packageDocumentation
  */
 
 import type { FastifyInstance } from 'fastify';
-import { EntityTypeSchema, RelationTypeSchema } from '@recurrsive/core';
+import { EntityTypeSchema } from '@recurrsive/core';
+import { exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
@@ -40,7 +41,6 @@ export const MAX_NEIGHBORS = 500;
 
 /** The kinds of entity and of relationship the graph holds: what a `type` filter takes. */
 const ENTITY_TYPE = Q.oneOf(EntityTypeSchema.options, 'Kind of entity');
-const RELATIONSHIP_TYPE = Q.oneOf(RelationTypeSchema.options, 'Kind of relationship');
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -226,40 +226,42 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /**
-   * GET /api/v1/graph/relationships
+   * GET /api/v1/graph/export/:format
    *
-   * List relationships in the knowledge graph, optionally filtered by
-   * relationship type. Supports `limit` and `offset` for pagination.
-   *
-   * Query parameters:
-   * - `type` (optional) — Filter by relationship type (e.g. `imports`, `calls`).
-   * - `limit` (optional) — Maximum results (default 50, max 500).
-   * - `offset` (optional) — Number of results to skip (default 0).
+   * The whole knowledge graph as one file to take away: `json` (every
+   * entity and relationship as the graph holds them) or `graphml` (for the
+   * tools that draw and query graphs). The one graph export
+   * (`@recurrsive/graph`): the CLI's `graph --export` writes the same file.
    */
-  app.get<{ Querystring: GraphListQuery }>(
-    '/api/v1/graph/relationships',
-    { preHandler: [authMiddleware], schema: { querystring: Q.queryOf({ type: RELATIONSHIP_TYPE, ...Q.page(50, 500) }) } },
+  app.get<{ Params: { format: string } }>(
+    '/api/v1/graph/export/:format',
+    { preHandler: [authMiddleware] },
     async (request, reply) => {
+      const format = graphExportFormatOf(request.params.format);
+      if (!format) {
+        return reply.status(400).send({
+          error: 'Unsupported graph format',
+          message: `Format "${request.params.format}" is not supported. Use: ${GRAPH_EXPORT_FORMATS.join(', ')}`,
+          supported_formats: [...GRAPH_EXPORT_FORMATS],
+        });
+      }
       const state = await projectState(request);
       if (!state.isInitialized()) {
         return sendNoAnalysis(reply);
       }
 
-      const { type, limit, offset } = request.query;
-
       try {
-        const graph = state.getGraph();
-
-        // One query for the page and one for the count, however large the graph
-        const result = await graph.listRelationships({ ...(type ? { type } : {}), limit, offset });
-        return reply.status(200).send({
-          data: result.data,
-          total: result.total,
-          limit,
-          offset,
-        });
+        const info = state.getProjectInfo();
+        const snapshot = await exportGraphSnapshot(state.getGraph(), info.name);
+        const file = GRAPH_EXPORT_FILE_TYPES[format];
+        // A file name from the project's name: runs of other characters become one hyphen, none at either end
+        const name = `recurrsive-graph-${info.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'project'}.${file.extension}`;
+        return reply
+          .header('Content-Type', file.contentType)
+          .header('Content-Disposition', `attachment; filename="${name}"`)
+          .send(renderGraphExport(snapshot, format));
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to list graph relationships');
+        return sendInternalError(request, reply, err, 'Failed to export the graph');
       }
     },
   );

@@ -1026,12 +1026,6 @@ export class ServerState {
     return this.projectPath!;
   }
 
-  /** Where the project's knowledge graph is: its file, which a worker can write, or the graph this thread holds in memory. */
-  graphLocation(): { file: string } | { client: ExtendedGraphClient } {
-    const file = this.projectPath ? projectGraphPath(this.projectPath) : ':memory:';
-    return file === ':memory:' ? { client: this.getGraph() } : { file };
-  }
-
   getGraph(): ExtendedGraphClient {
     this.assertInitialized();
     return this.graphClient!;

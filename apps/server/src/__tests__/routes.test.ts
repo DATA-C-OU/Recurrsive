@@ -14,7 +14,9 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
 // Mock all external dependencies before imports
-vi.mock('@recurrsive/graph', () => ({
+// the graph client is replaced; what the package computes without one (the export's formats) is the real thing
+vi.mock('@recurrsive/graph', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({
       entityCount: 42,
@@ -231,13 +233,13 @@ describe ('Pre-initialization endpoint behavior', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it ('GET /api/v1/snapshots/export returns 503 before init', async () => {
+  it ('GET /api/v1/graph/export/json returns 404 before analysis', async () => {
     const res = await app.inject({
       headers: authHeaders,
       method: 'GET',
-      url: '/api/v1/snapshots/export',
+      url: '/api/v1/graph/export/json',
     });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode, res.payload).toBe(404);
     const body = JSON.parse(res.payload);
     expect(body.code).toBe('NO_ANALYSIS');
   });
@@ -484,25 +486,7 @@ describe ('Analysis concurrency', () => {
 // CORS
 // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Snapshots
-// ---------------------------------------------------------------------------
-
-describe ('Snapshot endpoints', () => {
-
-  it ('POST /api/v1/snapshots/import validates body', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/snapshots/import',
-      payload: { invalid: true },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad Request');
-    expect(body.message).toContain('entities');
-  });
-
+describe ('Before any analysis', () => {
 
   it ('GET /api/v1/analysis/compare returns 404 without analysis cache', async () => {
     // state is initialized but no analysis has been run, so no cache
@@ -985,42 +969,6 @@ describe ('Analytics Routes', () => {
       expect(typeof cat.percentage).toBe('number');
     }
   });
-});
-
-// ---------------------------------------------------------------------------
-// Experiment Routes
-// ---------------------------------------------------------------------------
-
-describe ('Export Routes', () => {
-
-  it ('POST /api/v1/export validates format', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/export',
-      payload: { format: 'xml', scope: 'findings' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad Request');
-    expect(body.message).toContain('format');
-  });
-
-  it ('POST /api/v1/export validates scope', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/export',
-      payload: { format: 'json', scope: 'invalid' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad Request');
-    expect(body.message).toContain('scope');
-  });
-
-
-
 });
 
 // ---------------------------------------------------------------------------

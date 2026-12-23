@@ -95,7 +95,6 @@ export function reportUrl(format: ReportFormat): string {
 export interface ReportSchedule {
   id: string;
   name: string;
-  description: string;
   /** Cron expression. */
   schedule: string;
   timezone: string;
@@ -133,13 +132,14 @@ export interface ScheduleRun {
 export interface ScheduleInput {
   name: string;
   schedule: string;
-  description?: string;
-  timezone?: string;
   formats?: string[];
   /** The project reported on: its id or slug. */
   projectId: string;
   reanalyze?: boolean;
 }
+
+/** What a schedule's change may set: anything but its project, whose reports its runs are. */
+export type ScheduleChange = Partial<Omit<ScheduleInput, 'projectId'>> & { status?: 'active' | 'paused' };
 
 /** `GET /api/v1/schedules` */
 export async function getSchedules(): Promise<ReportSchedule[]> {
@@ -156,9 +156,9 @@ export function createSchedule(input: ScheduleInput): Promise<ReportSchedule> {
   return apiFetch<ReportSchedule>('/api/v1/schedules', { method: 'POST', body: input });
 }
 
-/** `POST /api/v1/schedules/:id/toggle` — active ⇄ paused. */
-export function toggleSchedule(id: string): Promise<ReportSchedule> {
-  return apiFetch<ReportSchedule>(`/api/v1/schedules/${seg(id)}/toggle`, { method: 'POST' });
+/** `PUT /api/v1/schedules/:id`: the one way to change a schedule, pausing and resuming it included. */
+export function updateSchedule(id: string, change: ScheduleChange): Promise<ReportSchedule> {
+  return apiFetch<ReportSchedule>(`/api/v1/schedules/${seg(id)}`, { method: 'PUT', body: change });
 }
 
 /** `DELETE /api/v1/schedules/:id` */
@@ -166,7 +166,6 @@ export function deleteSchedule(id: string): Promise<void> {
   return apiSend(`/api/v1/schedules/${seg(id)}`, { method: 'DELETE' });
 }
 
-/** `POST /api/v1/schedules/:id/run` — generate the report now. */
 /** `POST /api/v1/schedules/:id/run`: answers at once with the run, which completes in the background. */
 export function runScheduleNow(id: string): Promise<ScheduleRun> {
   return apiFetch<ScheduleRun>(`/api/v1/schedules/${seg(id)}/run`, { method: 'POST' });

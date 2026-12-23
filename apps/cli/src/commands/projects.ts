@@ -7,6 +7,7 @@
  * - `GET /api/v1/projects`                — list
  * - `GET /api/v1/projects/{id}`           — detail
  * - `GET /api/v1/projects/compare/health` — health scores side by side
+ * - `GET /api/v1/reports/{format}`        — the report of a project's latest analysis
  *
  * Health scores are the server's values; a project that has never been
  * analyzed is shown as "not analyzed" rather than with a score.
@@ -14,11 +15,14 @@
  * @packageDocumentation
  */
 
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { plural } from '@recurrsive/core';
+import { REPORT_FORMATS } from '@recurrsive/presentation';
 import type { Command } from 'commander';
-import { apiGet, apiGetEnvelope } from '../config.js';
+import { apiGet, apiGetEnvelope, apiGetText } from '../config.js';
 import { reportApiError } from '../api-errors.js';
-import { header, info, bold, cyan, dim, progressBar, table, yellow, warning } from '../output/terminal.js';
+import { header, info, bold, cyan, dim, error, progressBar, success, table, yellow, warning } from '../output/terminal.js';
 
 /** Project as returned by the server. */
 interface Project {
@@ -120,6 +124,38 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
       if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
+    });
+
+  // ── projects report ──────────────────────────────────────────────────
+  // The server's one report, as `recurrsive report` gives the local one: to standard output, or to a file
+  projects
+    .command('report <id>')
+    .description('Print or save the report of a project\'s latest analysis on the server')
+    .option('--format <format>', `Report format: ${REPORT_FORMATS.join(', ')}`, 'markdown')
+    .option('--output <path>', 'Write the report to this file (default: standard output)')
+    .action(async (id: string, opts: { format: string; output?: string }) => {
+      const wanted = opts.format.toLowerCase() === 'md' ? 'markdown' : opts.format.toLowerCase();
+      const format = REPORT_FORMATS.find((f) => f === wanted);
+      if (!format) {
+        error(`Invalid format: ${bold(opts.format)}. Valid formats: ${REPORT_FORMATS.map((f) => cyan(f)).join(', ')}`);
+        process.exitCode = 1;
+        return;
+      }
+      let report: string;
+      try {
+        report = await apiGetText(`/api/v1/reports/${format}?project=${encodeURIComponent(id)}`);
+      } catch (err) {
+        reportApiError(`Could not get the report of project ${id}`, err);
+        return;
+      }
+      if (opts.output === undefined) {
+        process.stdout.write(report.endsWith('\n') ? report : `${report}\n`);
+        return;
+      }
+      const path = resolve(opts.output);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, report, 'utf-8');
+      success(`Report (${format}) written to ${dim(path)}`);
     });
 
   // ── projects health-compare ──────────────────────────────────────────

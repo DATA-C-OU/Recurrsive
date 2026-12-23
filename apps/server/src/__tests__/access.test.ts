@@ -124,10 +124,8 @@ describe('access policy', () => {
   });
 
   it('closes the specific holes found in the 2026-11-27 audit', async () => {
-    for (const path of ['/api/v1/export/graph', '/api/v1/export/history']) {
-      const route = routes().find((r) => r.method === 'GET' && r.path.startsWith(path));
-      if (route) expect((await call('GET', route.path)).statusCode).toBe(401);
-    }
+    // The graph as a file is the project's code map: not given without signing in
+    expect((await call('GET', '/api/v1/graph/export/json')).statusCode).toBe(401);
     expect((await call('PUT', '/api/v1/sso/providers/okta', tokens.viewer)).statusCode).toBe(403);
     expect((await call('PATCH', '/api/v1/config', tokens.viewer)).statusCode).toBe(403);
     expect((await call('PUT', '/api/v1/git-credentials/github.com', tokens.analyst)).statusCode).toBe(403);

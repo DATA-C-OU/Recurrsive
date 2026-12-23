@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
+import { buttonClass } from "@/components/button-class";
 import { Page, Section, Stat, inputClass } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
-import { getGraphEntities, getGraphStats, searchGraphEntities } from "@/lib/api";
+import { getGraphEntities, getGraphStats, GRAPH_EXPORT_FORMATS, graphExportUrl, searchGraphEntities } from "@/lib/api";
 import { humanize, plural } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
 
@@ -33,21 +34,37 @@ export default function SystemMapPage() {
     <Page title="System map" subtitle="The knowledge graph extracted from the analyzed code">
       <DataView state={stats} loadingLabel="Loading graph statistics…">
         {(s) => (
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="grid grid-cols-2 gap-4">
-              <Stat label="Entities" value={s.total_entities} />
-              <Stat label="Relationships" value={s.total_relationships} />
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-2 gap-4">
+                <Stat label="Entities" value={s.total_entities} />
+                <Stat label="Relationships" value={s.total_relationships} />
+              </div>
+              <Section title="Relationships by type">
+                <ul className="flex flex-wrap gap-2 text-xs text-text-secondary">
+                  {Object.entries(s.relationships_by_type).map(([t, n]) => (
+                    <li key={t} className="rounded-full border border-white/10 px-2.5 py-1">
+                      {humanize(t)} <span className="tabular-nums text-text-primary">{n}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             </div>
-            <Section title="Relationships by type">
-              <ul className="flex flex-wrap gap-2 text-xs text-text-secondary">
-                {Object.entries(s.relationships_by_type).map(([t, n]) => (
-                  <li key={t} className="rounded-full border border-white/10 px-2.5 py-1">
-                    {humanize(t)} <span className="tabular-nums text-text-primary">{n}</span>
+            {/* The whole graph as one file: the one way it leaves the server, in each of its formats */}
+            <Section title="Download the graph">
+              <ul className="space-y-3">
+                {GRAPH_EXPORT_FORMATS.map((f) => (
+                  <li key={f.format} className="flex flex-wrap items-center gap-3">
+                    <a href={graphExportUrl(f.format)} download className={buttonClass("secondary")}>
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      {f.label}
+                    </a>
+                    <span className="text-sm text-text-secondary">{f.about}</span>
                   </li>
                 ))}
               </ul>
             </Section>
-          </div>
+          </>
         )}
       </DataView>
 

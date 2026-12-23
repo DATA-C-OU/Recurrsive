@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Finding, Opportunity } from '@recurrsive/core';
+import { createProgram } from '../../index.js';
 import { runCli as run } from '../helpers/run-cli.js';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
@@ -141,17 +142,14 @@ describe('commands on real analyze output', () => {
     for (const args of [
       ['opportunities', '--detail', 'no-such-opportunity'],
       ['report', '--format', 'xml'],
-      ['snapshot', 'import', join(root, 'no-such-snapshot.json')],
+      ['graph', '--export', join(root, 'graph.csv'), '--format', 'csv'],
+      ['graph', '--format', 'graphml'],
     ]) {
       const { exitCode, output } = await run(dir, ...args);
       expect(exitCode, `${args.join(' ')}: ${output.slice(-200)}`).toBe(1);
     }
-    const notJson = join(root, 'not-json.json');
-    await writeFile(notJson, 'not json');
-    expect((await run(dir, 'snapshot', 'import', notJson)).exitCode).toBe(1);
-    const wrongShape = join(root, 'wrong-shape.json');
-    await writeFile(wrongShape, JSON.stringify({ entities: [] }));
-    expect((await run(dir, 'snapshot', 'import', wrongShape)).exitCode).toBe(1);
+    // ...and wrote nothing
+    expect(existsSync(join(root, 'graph.csv'))).toBe(false);
 
     const empty = join(root, 'empty-for-opportunities');
     await mkdir(empty, { recursive: true });
@@ -230,24 +228,43 @@ describe('commands on real analyze output', () => {
     expect(output).toContain('Neighbors of: summarize');
   });
 
-  it('snapshot export/import round-trips entities with structured properties', async () => {
-    const snap = join(root, 'snap.json');
-    expect((await run(dir, 'snapshot', 'export', '--output', snap)).exitCode).toBe(0);
-    const exported = await readJson<{ entities: Array<{ properties: unknown; tags: unknown }>; relationships: unknown[] }>(snap);
+  it('graph --export writes the whole graph to one file: JSON with every record, or GraphML by the file\'s extension', async () => {
+    const stats = (await run(dir, 'graph', '--stats')).output;
+    const file = join(root, 'out', 'graph.json');
+    const written = await run(dir, 'graph', '--export', file);
+    expect(written.exitCode, written.output.slice(-300)).toBe(0);
+    const exported = await readJson<{ project: string; entities: Array<{ id: string; properties: unknown; tags: unknown }>; relationships: Array<{ source_id: string; target_id: string }>; stats: { entity_count: number; relationship_count: number } }>(file);
     expect(exported.entities.length).toBeGreaterThan(0);
+    expect(exported.stats).toMatchObject({ entity_count: exported.entities.length, relationship_count: exported.relationships.length });
+    expect(stats).toContain(String(exported.entities.length));
     for (const e of exported.entities) {
       expect(typeof e.properties).toBe('object');
       expect(Array.isArray(e.tags)).toBe(true);
     }
+    expect(written.output).toContain(`${exported.entities.length} entities and ${exported.relationships.length} relationships written to`);
 
-    const target = join(root, 'imported');
-    await mkdir(target, { recursive: true });
-    expect((await run(target, 'snapshot', 'import', snap)).exitCode).toBe(0);
-    expect(existsSync(join(target, '.recurrsive', 'graph.db'))).toBe(true);
-    const reexport = join(root, 'snap2.json');
-    expect((await run(target, 'snapshot', 'export', '--output', reexport)).exitCode).toBe(0);
-    const again = await readJson<typeof exported>(reexport);
-    expect(again.entities.length).toBe(exported.entities.length);
-    expect(again.relationships.length).toBe(exported.relationships.length);
+    const graphml = join(root, 'out', 'graph.graphml');
+    expect((await run(dir, 'graph', '--export', graphml)).exitCode).toBe(0);
+    const xml = await readFile(graphml, 'utf-8');
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(xml.match(/<node id="/g)).toHaveLength(exported.entities.length);
+    expect(xml.match(/<edge id="/g)).toHaveLength(exported.relationships.length);
+    // --format says it whatever the file is called; a file of no known extension is JSON
+    const named = join(root, 'out', 'graph.xml');
+    expect((await run(dir, 'graph', '--export', named, '--format', 'graphml')).exitCode).toBe(0);
+    expect(await readFile(named, 'utf-8')).toBe(xml);
+    const plain = join(root, 'out', 'graph.txt');
+    expect((await run(dir, 'graph', '--export', plain)).exitCode).toBe(0);
+    expect((await readJson<typeof exported>(plain)).entities).toHaveLength(exported.entities.length);
+  });
+
+  it('has one way to take the graph away and none to write one: the snapshot and export commands are gone', async () => {
+    const commands = createProgram().commands.map((c) => c.name());
+    expect(commands).toContain('graph');
+    expect(commands).not.toContain('snapshot');
+    expect(commands).not.toContain('export');
+    for (const args of [['snapshot', 'export'], ['snapshot', 'import', 'x.json'], ['export', 'create', 'findings']]) {
+      await expect(run(dir, ...args), args.join(' ')).rejects.toThrow(/unknown command/);
+    }
   });
 });

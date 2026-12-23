@@ -1,11 +1,16 @@
 /**
- * A knowledge graph as one portable JSON document: written by an export,
- * read back by an import. One definition for every surface (the server's
- * routes, the CLI's `snapshot` commands, the MCP tools), so a file one of
- * them wrote is a file each of them reads, under the same checks.
+ * A knowledge graph as one document to take away: the whole of it as JSON
+ * (every entity and relationship as the graph holds them), or as GraphML
+ * for the tools that draw and query graphs (Gephi, yEd, Cytoscape,
+ * NetworkX). One definition for every surface that offers the download
+ * (the server's route, the CLI's `graph --export`), so each writes the
+ * same file.
+ *
+ * Nothing reads such a file back into a graph: a graph is what an analysis
+ * found, and an analysis is its one source.
  */
 
-import { EntitySchema, RelationshipSchema, VERSION, type Entity, type Relationship } from '@recurrsive/core';
+import { VERSION, type Entity, type Relationship } from '@recurrsive/core';
 import type { ExtendedGraphClient } from './providers/types.js';
 
 /** The file an export writes. */
@@ -25,25 +30,6 @@ export interface GraphSnapshot {
     entity_types: Record<string, number>;
     relationship_types: Record<string, number>;
   };
-}
-
-/** Entities, and relationships, one import may hold: each is validated and written in one transaction. */
-export const MAX_SNAPSHOT_RECORDS = 200_000;
-
-/** Why a document was not imported. Nothing is written when one is returned. */
-export interface SnapshotRefusal {
-  /** `not_a_snapshot`: no entity and relationship lists. `too_large`: more records than one import holds. `invalid_record`: a record that does not match the graph's schema. */
-  code: 'not_a_snapshot' | 'too_large' | 'invalid_record';
-  message: string;
-}
-
-/** What an import wrote, and where the document says it came from. */
-export interface SnapshotImport {
-  entities: number;
-  relationships: number;
-  source_version: string;
-  source_project: string;
-  exported_at: string;
 }
 
 function countBy(items: ReadonlyArray<{ type: string }>): Record<string, number> {
@@ -71,59 +57,61 @@ export async function exportGraphSnapshot(graph: ExtendedGraphClient, project: s
   };
 }
 
-const text = (v: unknown): string => (typeof v === 'string' && v.length > 0 ? v : 'unknown');
-const count = (n: number): string => n.toLocaleString('en-US');
+/** The formats a graph is offered in. */
+export const GRAPH_EXPORT_FORMATS = ['json', 'graphml'] as const;
+export type GraphExportFormat = (typeof GRAPH_EXPORT_FORMATS)[number];
 
-/**
- * Check a parsed document as a snapshot: its lists, their size, and every
- * record against the graph's schema. The records come back as the schema
- * read them, so nothing unchecked reaches the graph.
- */
-export function readGraphSnapshot(data: unknown): { entities: Entity[]; relationships: Relationship[]; source: Pick<SnapshotImport, 'source_version' | 'source_project' | 'exported_at'> } | SnapshotRefusal {
-  const doc = data !== null && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-  const rawEntities = doc['entities'];
-  const rawRelationships = doc['relationships'];
-  if (!Array.isArray(rawEntities) || !Array.isArray(rawRelationships)) {
-    return { code: 'not_a_snapshot', message: 'Not a snapshot: it must hold an "entities" list and a "relationships" list.' };
-  }
-  if (rawEntities.length > MAX_SNAPSHOT_RECORDS || rawRelationships.length > MAX_SNAPSHOT_RECORDS) {
-    return {
-      code: 'too_large',
-      message: `A snapshot import holds at most ${count(MAX_SNAPSHOT_RECORDS)} entities and ${count(MAX_SNAPSHOT_RECORDS)} relationships; this one has ${count(rawEntities.length)} and ${count(rawRelationships.length)}.`,
-    };
-  }
-  const entities: Entity[] = [];
-  for (const [i, raw] of rawEntities.entries()) {
-    const parsed = EntitySchema.safeParse(raw);
-    if (!parsed.success) return { code: 'invalid_record', message: `entities[${i}] does not match the entity schema. Nothing was imported.` };
-    entities.push(parsed.data);
-  }
-  const relationships: Relationship[] = [];
-  for (const [i, raw] of rawRelationships.entries()) {
-    const parsed = RelationshipSchema.safeParse(raw);
-    if (!parsed.success) return { code: 'invalid_record', message: `relationships[${i}] does not match the relationship schema. Nothing was imported.` };
-    relationships.push(parsed.data);
-  }
-  return {
-    entities,
-    relationships,
-    source: { source_version: text(doc['version']), source_project: text(doc['project']), exported_at: text(doc['exported_at']) },
-  };
+/** How each format is served and saved. */
+export const GRAPH_EXPORT_FILE_TYPES: Readonly<Record<GraphExportFormat, { extension: string; contentType: string }>> = {
+  json: { extension: 'json', contentType: 'application/json; charset=utf-8' },
+  graphml: { extension: 'graphml', contentType: 'application/xml; charset=utf-8' },
+};
+
+/** The format a name asks for, or null when it is not one. */
+export function graphExportFormatOf(value: string): GraphExportFormat | null {
+  return GRAPH_EXPORT_FORMATS.find((f) => f === value.toLowerCase()) ?? null;
 }
 
-/** Whether an import was refused (nothing written) rather than done. */
-export function isSnapshotRefusal(result: SnapshotImport | SnapshotRefusal): result is SnapshotRefusal {
-  return 'code' in result;
+/** Text as XML holds it, in an attribute or between tags; what XML 1.0 cannot hold at all (control characters) is left out. */
+function xml(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) continue;
+    if (code === 0xfffe || code === 0xffff) continue;
+    out += ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : ch === "'" ? '&apos;' : ch;
+  }
+  return out;
 }
 
-/**
- * Import a parsed document into the graph: checked whole first, then written
- * in one transaction, so a snapshot is imported whole or not at all. Records
- * are upserted by id; what the graph already holds beside them stays.
- */
-export async function importGraphSnapshot(graph: ExtendedGraphClient, data: unknown): Promise<SnapshotImport | SnapshotRefusal> {
-  const read = readGraphSnapshot(data);
-  if ('code' in read) return read;
-  const written = await graph.upsertMany(read.entities, read.relationships);
-  return { entities: written.entities, relationships: written.relationships, ...read.source };
+/** What GraphML says of each node and edge: the fields a graph tool can show, color and filter by. */
+const NODE_KEYS = ['name', 'type', 'qualified_name', 'file'] as const;
+
+function graphml(snapshot: GraphSnapshot): string {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">',
+    ...NODE_KEYS.map((key) => `  <key id="${key}" for="node" attr.name="${key}" attr.type="string"/>`),
+    '  <key id="relation" for="edge" attr.name="type" attr.type="string"/>',
+    `  <graph id="${xml(snapshot.project)}" edgedefault="directed">`,
+  ];
+  for (const e of snapshot.entities) {
+    const said: Record<(typeof NODE_KEYS)[number], string | undefined> = { name: e.name, type: e.type, qualified_name: e.qualified_name, file: e.source_location?.file };
+    lines.push(`    <node id="${xml(e.id)}">`);
+    for (const key of NODE_KEYS) {
+      const value = said[key];
+      if (value) lines.push(`      <data key="${key}">${xml(value)}</data>`);
+    }
+    lines.push('    </node>');
+  }
+  for (const r of snapshot.relationships) {
+    lines.push(`    <edge id="${xml(r.id)}" source="${xml(r.source_id)}" target="${xml(r.target_id)}"><data key="relation">${xml(r.type)}</data></edge>`);
+  }
+  lines.push('  </graph>', '</graphml>', '');
+  return lines.join('\n');
+}
+
+/** A snapshot as the text of one format: JSON holds everything, GraphML what a graph tool reads. */
+export function renderGraphExport(snapshot: GraphSnapshot, format: GraphExportFormat): string {
+  return format === 'graphml' ? graphml(snapshot) : `${JSON.stringify(snapshot, null, 2)}\n`;
 }

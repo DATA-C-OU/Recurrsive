@@ -69,22 +69,8 @@ async function main(): Promise<void> {
 │   WebSocket:   ws://${HOST}:${PORT}/ws                │
 │   Health:      http://${HOST}:${PORT}/health          │
 │                                                      │
-│   Endpoints:                                         │
-│     POST   /api/v1/analyze                           │
-│     GET    /api/v1/analysis/status                    │
-│     GET    /api/v1/analysis/history                   │
-│     GET    /api/v1/health-score                       │
-│     GET    /api/v1/opportunities                      │
-│     GET    /api/v1/opportunities/:id                  │
-│     PATCH  /api/v1/opportunities/:id                  │
-│     GET    /api/v1/opportunities/export/:format       │
-│     GET    /api/v1/graph/stats                        │
-│     GET    /api/v1/graph/entities                     │
-│     GET    /api/v1/graph/entities/:id                 │
-│     GET    /api/v1/graph/entities/:id/neighbors       │
-│     GET    /api/v1/timeline                           │
-│     GET    /api/v1/timeline/snapshots                 │
-│     GET    /api/v1/timeline/trends                    │
+│   Every route, generated from what is registered:    │
+│     GET /api/v1/openapi.json                         │
 │                                                      │
 └──────────────────────────────────────────────────────┘
 `);

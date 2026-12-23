@@ -1,22 +1,26 @@
 /**
  * @module @recurrsive/cli/commands/graph
  *
- * `recurrsive graph` — Explore the knowledge graph.
+ * `recurrsive graph`: explore the knowledge graph, or take it away.
  *
- * Provides graph statistics, entity listing by type, search by
- * pattern, and neighbor exploration.
+ * Statistics, entities of a type, search and an entity's neighbours; and
+ * `--export <file>`, the whole graph as one file (JSON, or GraphML for the
+ * tools that draw and query graphs): the file the server's download gives.
  *
  * @packageDocumentation
  */
 
+import { mkdir, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { plural, type EntityType } from '@recurrsive/core';
-import type { ExtendedGraphClient, GraphStats } from '@recurrsive/graph';
+import { exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
   header,
   error,
+  success,
   info,
   bold,
   cyan,
@@ -76,13 +80,25 @@ export function registerGraphCommand(program: Command): void {
     .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
     .option('--neighbors <id>', 'Show neighbors of an entity')
     .option('--depth <n>', 'Neighbor traversal depth', parseInt)
-    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number }) => {
+    .option('--export <file>', 'Write the whole graph to this file')
+    .option('--format <format>', `Format of the exported file: ${GRAPH_EXPORT_FORMATS.join(', ')} (default: by the file's extension, else json)`)
+    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number; export?: string; format?: string }) => {
       let client: ExtendedGraphClient | null = null;
       try {
-        client = (await getGraphClient()).client;
+        if (opts.format !== undefined && opts.export === undefined) {
+          error('--format says how --export <file> is written; name the file to write.');
+          process.exitCode = 1;
+          return;
+        }
+        const opened = await getGraphClient();
+        client = opened.client;
         if (!client) {
           error('No knowledge graph found. Run `recurrsive analyze` first.');
           process.exitCode = 1;
+          return;
+        }
+        if (opts.export !== undefined) {
+          await exportGraph(client, basename(opened.projectRoot), opts.export, opts.format);
           return;
         }
         // Each option is a view of the graph; with none, the statistics
@@ -97,6 +113,21 @@ export function registerGraphCommand(program: Command): void {
         if (client) await client.dispose();
       }
     });
+}
+
+/** The whole graph written to one file, in the format asked for or the one its extension names. */
+async function exportGraph(client: ExtendedGraphClient, project: string, file: string, asked: string | undefined): Promise<void> {
+  const format = graphExportFormatOf(asked ?? (extname(file).slice(1) || 'json')) ?? (asked === undefined ? 'json' : null);
+  if (!format) {
+    error(`Invalid format: ${bold(asked ?? '')}. Valid formats: ${GRAPH_EXPORT_FORMATS.map((f) => cyan(f)).join(', ')}`);
+    process.exitCode = 1;
+    return;
+  }
+  const snapshot = await exportGraphSnapshot(client, project);
+  const path = resolve(file);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, renderGraphExport(snapshot, format), 'utf-8');
+  success(`${plural(snapshot.stats.entity_count, 'entity', 'entities')} and ${plural(snapshot.stats.relationship_count, 'relationship')} written to ${dim(path)} (${format})`);
 }
 
 /** `long…`: a name cut to what a table column holds. */

@@ -162,11 +162,46 @@ describe('scheduled reports', () => {
   });
 
   it('drops the fields schedules no longer have from stored ones, once', async () => {
-    await store.set('schedules', 'stored-before', { id: 'stored-before', name: 'Old', analyzers: ['security'], includeExecutiveSummary: true, formats: ['html'] });
+    await store.set('schedules', 'stored-before', { id: 'stored-before', name: 'Old', description: '', analyzers: ['security'], includeExecutiveSummary: true, formats: ['html'] });
     expect(await dropRetiredScheduleFields()).toBe(1);
     expect(await store.get('schedules', 'stored-before')).toEqual({ id: 'stored-before', name: 'Old', formats: ['html'] });
     expect(await dropRetiredScheduleFields()).toBe(0);
     await store.delete('schedules', 'stored-before');
+  });
+
+  it('is changed through one route: its name, time, formats and re-analysis, paused and resumed, never its project', async () => {
+    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'schedule changes', repository: join(tmpdir(), 'recurrsive-schedule-changes') } })).json().data;
+    const made = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'weekly', schedule: '0 6 * * 1', projectId: project.id } })).json().data;
+    expect(made).not.toHaveProperty('description');
+    const change = (payload: Record<string, unknown>, id: string = made.id) => app.inject({ method: 'PUT', url: `/api/v1/schedules/${id}`, headers: auth, payload });
+
+    const changed = await change({ name: 'daily', schedule: '30 7 * * *', formats: ['markdown', 'json'], reanalyze: false });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(changed.json().data).toMatchObject({ id: made.id, name: 'daily', schedule: '30 7 * * *', formats: ['markdown', 'json'], reanalyze: false, status: 'active', projectId: project.id, totalRuns: 0 });
+    // The next run is the new time's
+    const next = new Date(changed.json().data.nextRunAt);
+    expect([next.getUTCHours(), next.getUTCMinutes()]).toEqual([7, 30]);
+    // What was not named stays
+    expect((await change({ name: 'every morning' })).json().data).toMatchObject({ name: 'every morning', schedule: '30 7 * * *', nextRunAt: changed.json().data.nextRunAt });
+
+    // Paused, and paused again: asking twice is asking once
+    expect((await change({ status: 'paused' })).json().data.status).toBe('paused');
+    expect((await change({ status: 'paused' })).json().data.status).toBe('paused');
+    // Resumed after its time went by while it was paused: it does not run for the times it was paused through
+    await store.set('schedules', made.id, { ...(await store.get<Record<string, unknown>>('schedules', made.id)), nextRunAt: '2020-01-01T07:30:00.000Z' });
+    const resumed = (await change({ status: 'active' })).json().data;
+    expect(resumed.status).toBe('active');
+    expect(new Date(resumed.nextRunAt).getTime()).toBeGreaterThan(Date.now());
+
+    // Refused: another project, a field no schedule has, a time that cannot be, a state only a failed run gives, nothing at all
+    for (const payload of [{ projectId: project.id }, { description: 'x' }, { schedule: '61 9 * * *' }, { status: 'error' }, {}]) {
+      expect((await change(payload)).statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    expect((await change({ projectId: project.id })).json().message).toContain('projectId');
+    expect((await change({ name: 'x' }, 'no-such-schedule')).statusCode).toBe(404);
+    // No second way to pause one
+    expect((await app.inject({ method: 'POST', url: `/api/v1/schedules/${made.id}/toggle`, headers: auth })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${project.id}`, headers: auth })).statusCode).toBe(204);
   });
 
   it('verifies a fix without anyone re-analyzing: the schedule re-analyses its project', async () => {

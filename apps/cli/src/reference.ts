@@ -5,10 +5,12 @@
  * the same text `--help` prints, read from the registered commands. The
  * website's generator (apps/website/scripts/cli-reference.mjs) writes it; a
  * test compares the published copy with it, so the docs cannot drift from
- * the CLI (names, descriptions, options and defaults).
+ * the CLI (names, descriptions, options, defaults, and whether a command is
+ * local or works against a server).
  */
 
 import type { Command } from 'commander';
+import { scopeOf, type CommandScope } from './scope.js';
 
 /** One `[usage or flags, description]` row of a help section. */
 export type HelpRow = [string, string];
@@ -17,6 +19,8 @@ export interface ReferenceCommand {
   /** The command's name with its aliases (`a|b`). */
   name: string;
   usage: string;
+  /** Whether it works on what `analyze` wrote in the project's directory, or against a server. */
+  scope: CommandScope;
   description: string;
   options: HelpRow[];
   subcommands: HelpRow[];
@@ -59,6 +63,7 @@ export function buildReference(program: Command): CliReference {
       return {
         name,
         usage: usage.replace(name, primary),
+        scope: scopeOf(command),
         description,
         options: section(text, 'Options').filter(notHelp),
         subcommands: section(text, 'Commands').filter(notHelp).map(([u, d]): HelpRow => [u.replace(' [options]', ''), d]),

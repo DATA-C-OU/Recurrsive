@@ -225,31 +225,38 @@ describe('notifications', () => {
   });
 });
 
-// ── export ─────────────────────────────────────────────────────────────────
+// ── projects report ────────────────────────────────────────────────────────
 
-describe('export', () => {
-  const record = { export_id: 'exp_81d2bc4b', format: 'csv', scope: 'findings', status: 'completed', download_url: '/api/v1/export/exp_81d2bc4b/download', record_count: 31, generated_at: '2026-11-27T20:43:56.018Z' };
-
-  it('create posts { format, scope } and downloads the content with --output', async () => {
-    api.on('POST /api/v1/export', { status: 201, body: { data: record } });
-    api.on('GET /api/v1/export/exp_81d2bc4b/download', { body: 'id,title\n1,LLM calls without a timeout\n', contentType: 'text/csv' });
-    const out = join(home, 'findings.csv');
-    const { exitCode } = await run('export', 'create', 'findings', '--format', 'csv', '--output', out);
+describe('projects report', () => {
+  it('gets the server\'s one report of the project, and writes it to --output', async () => {
+    api.on('GET /api/v1/reports/markdown', { body: '# Recurrsive report: api\n\nAll 3 open opportunities.\n', contentType: 'text/markdown' });
+    const out = join(home, 'reports', 'api.md');
+    const { exitCode } = await run('projects', 'report', 'api', '--output', out);
     expect(exitCode).toBe(0);
-    expect(api.requests[0]).toMatchObject({ method: 'POST', path: '/api/v1/export', body: { format: 'csv', scope: 'findings' } });
-    expect(await readFile(out, 'utf-8')).toContain('LLM calls without a timeout');
+    expect(api.requests).toHaveLength(1);
+    expect(api.requests[0]).toMatchObject({ method: 'GET', path: '/api/v1/reports/markdown' });
+    expect(await readFile(out, 'utf-8')).toBe('# Recurrsive report: api\n\nAll 3 open opportunities.\n');
   });
 
-  it('history reads GET /api/v1/export/history', async () => {
-    api.on('GET /api/v1/export/history', { body: { data: [record], total: 1 } });
-    const { output } = await run('export', 'history');
-    expect(output).toContain('exp_81d2bc4b');
+  it('prints it, and nothing else, without --output; `md` is Markdown', async () => {
+    api.on('GET /api/v1/reports/markdown', { body: '# Recurrsive report: api\n', contentType: 'text/markdown' });
+    const { output, exitCode } = await run('projects', 'report', 'api', '--format', 'md');
+    expect(exitCode).toBe(0);
+    expect(output).toBe('# Recurrsive report: api\n');
   });
 
-  it('rejects unknown scopes locally', async () => {
-    const { exitCode } = await run('export', 'create', 'everything');
+  it('rejects a format the report does not have before asking the server', async () => {
+    const { exitCode, output } = await run('projects', 'report', 'api', '--format', 'csv');
     expect(exitCode).toBe(1);
+    expect(output).toContain('Valid formats');
     expect(api.requests).toHaveLength(0);
+  });
+
+  it('says so when the project was never analyzed, and exits with 1', async () => {
+    api.on('GET /api/v1/reports/json', { status: 404, body: { error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet. Run POST /api/v1/analyze first.' } });
+    const { exitCode, output } = await run('projects', 'report', 'never', '--format', 'json');
+    expect(exitCode).toBe(1);
+    expect(output).toContain('Could not get the report of project never');
   });
 });
 

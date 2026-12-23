@@ -1,12 +1,12 @@
 /**
- * The snapshot file: a graph exported and imported through the one format
- * every surface uses, on real SQLite graphs.
+ * The graph as one file to take away: the whole of it as JSON, and as
+ * GraphML for the tools that draw and query graphs, on a real SQLite graph.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { VERSION, type Entity, type EntityType, type Relationship } from '@recurrsive/core';
 import { createSqliteClient, type SqliteGraphClient } from '../providers/sqlite.js';
-import { exportGraphSnapshot, importGraphSnapshot, isSnapshotRefusal, readGraphSnapshot, MAX_SNAPSHOT_RECORDS } from '../snapshot.js';
+import { exportGraphSnapshot, graphExportFormatOf, renderGraphExport, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '../snapshot.js';
 
 const at = '2026-12-01T00:00:00.000Z';
 
@@ -25,7 +25,6 @@ function relationship(from: Entity, to: Entity, type: Relationship['type'] = 'ca
 
 describe('a graph snapshot', () => {
   let source: SqliteGraphClient;
-  let target: SqliteGraphClient;
   const file = entity('app.ts', 'file');
   const a = entity('a');
   const b = entity('b');
@@ -33,13 +32,11 @@ describe('a graph snapshot', () => {
 
   beforeEach(async () => {
     source = await createSqliteClient({ path: ':memory:' }, true);
-    target = await createSqliteClient({ path: ':memory:' }, true);
     await source.upsertMany([a, file, b], rels);
   });
 
   afterEach(async () => {
     await source.dispose();
-    await target.dispose();
   });
 
   it('holds the whole graph, with counts of what it holds', async () => {
@@ -57,58 +54,58 @@ describe('a graph snapshot', () => {
     expect(Object.keys(snapshot.stats.entity_types)).toEqual(['function', 'file']); // most first
   });
 
-  it('imports into another graph what the export wrote, through JSON, and says where it came from', async () => {
-    const written = JSON.parse(JSON.stringify(await exportGraphSnapshot(source, 'sample'))) as unknown;
-    const result = await importGraphSnapshot(target, written);
-    expect(result).toMatchObject({ entities: 3, relationships: 3, source_version: VERSION, source_project: 'sample' });
-    const again = await exportGraphSnapshot(target, 'copy');
-    expect(again.entities).toEqual(expect.arrayContaining([a, b, file]));
-    expect(again.relationships).toEqual(expect.arrayContaining(rels));
-    expect(again.stats).toMatchObject({ entity_count: 3, relationship_count: 3 });
+  it('is written as JSON whole: reading the file back gives every record as the graph holds it', async () => {
+    const snapshot = await exportGraphSnapshot(source, 'sample');
+    const text = renderGraphExport(snapshot, 'json');
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(text)).toEqual(snapshot);
   });
 
-  it('adds to what the graph holds: records are upserted by id, nothing is removed', async () => {
-    const kept = entity('kept');
-    await target.upsertEntity(kept);
-    await importGraphSnapshot(target, await exportGraphSnapshot(source, 'sample'));
-    await importGraphSnapshot(target, await exportGraphSnapshot(source, 'sample')); // a second import changes nothing
-    expect((await target.getStats()).totalEntities).toBe(4);
-    expect(await target.getEntity(kept.id)).toEqual(kept);
+  it('is written as GraphML: a node for each entity with what a graph tool shows, an edge for each relationship', async () => {
+    const snapshot = await exportGraphSnapshot(source, 'sample');
+    const text = renderGraphExport(snapshot, 'graphml');
+    expect(text.split('\n').slice(0, 2)).toEqual(['<?xml version="1.0" encoding="UTF-8"?>', '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">']);
+    expect(text).toContain('<key id="name" for="node" attr.name="name" attr.type="string"/>');
+    expect(text).toContain('<key id="relation" for="edge" attr.name="type" attr.type="string"/>');
+    expect(text).toContain('<graph id="sample" edgedefault="directed">');
+    expect(text.match(/<node id="/g)).toHaveLength(3);
+    expect(text.match(/<edge id="/g)).toHaveLength(3);
+    // A node says its name, its type, where it is named and its file; an edge says what joins which two
+    expect(text).toContain([`    <node id="${a.id}">`, '      <data key="name">a</data>', '      <data key="type">function</data>', '      <data key="qualified_name">src/app.ts:a</data>', '      <data key="file">src/app.ts</data>', '    </node>'].join('\n'));
+    expect(text).toContain(`<edge id="${rels[2]!.id}" source="${a.id}" target="${b.id}"><data key="relation">calls</data></edge>`);
+    // Every edge joins two nodes of the file
+    const nodes = new Set([...text.matchAll(/<node id="([^"]+)"/g)].map((m) => m[1]));
+    for (const m of text.matchAll(/<edge id="[^"]+" source="([^"]+)" target="([^"]+)"/g)) expect(nodes.has(m[1]) && nodes.has(m[2])).toBe(true);
+    expect(text.trimEnd().endsWith('</graphml>')).toBe(true);
   });
 
-  it('refuses what is not a snapshot, and writes nothing', async () => {
-    for (const data of [null, 'text', [], {}, { entities: [] }, { relationships: [] }, { entities: {}, relationships: [] }]) {
-      const result = await importGraphSnapshot(target, data);
-      expect(result, JSON.stringify(data)).toMatchObject({ code: 'not_a_snapshot' });
-    }
-    expect((await target.getStats()).totalEntities).toBe(0);
+  it('writes names as XML holds them: markup in a name is text, and what XML cannot hold is left out', async () => {
+    const odd = { ...entity('odd'), name: 'a<b> & "c" \'d\'\u0001\u0000', qualified_name: 'src/<gen>.ts:odd' };
+    await source.upsertMany([odd], []);
+    const text = renderGraphExport(await exportGraphSnapshot(source, 'R&D <"sample">'), 'graphml');
+    expect(text).toContain('<data key="name">a&lt;b&gt; &amp; &quot;c&quot; &apos;d&apos;</data>');
+    expect(text).toContain('<data key="qualified_name">src/&lt;gen&gt;.ts:odd</data>');
+    expect(text).toContain('<graph id="R&amp;D &lt;&quot;sample&quot;&gt;" edgedefault="directed">');
+    // No raw markup or control character from a name reaches the file
+    expect(text).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
+    expect(text).not.toContain('a<b>');
   });
 
-  it('refuses a snapshot with a record that does not match the schema, naming it, and writes none of it', async () => {
-    const bad = { ...b, type: 'no-such-type' };
-    const entities = await importGraphSnapshot(target, { entities: [a, bad], relationships: [] });
-    expect(entities).toEqual({ code: 'invalid_record', message: 'entities[1] does not match the entity schema. Nothing was imported.' });
-    const relationships = await importGraphSnapshot(target, { entities: [a, b], relationships: [rels[2], { ...rels[2], confidence: 2 }] });
-    expect(relationships).toEqual({ code: 'invalid_record', message: 'relationships[1] does not match the relationship schema. Nothing was imported.' });
-    expect((await target.getStats()).totalEntities).toBe(0);
+  it('leaves out what an entity does not have, never an empty value', async () => {
+    const bare = { ...entity('bare'), source_location: undefined };
+    await source.upsertMany([bare], []);
+    const text = renderGraphExport(await exportGraphSnapshot(source, 'sample'), 'graphml');
+    const node = text.slice(text.indexOf(`<node id="${bare.id}">`), text.indexOf('</node>', text.indexOf(`<node id="${bare.id}">`)));
+    expect(node).toContain('<data key="name">bare</data>');
+    expect(node).not.toContain('key="file"');
   });
 
-  it('refuses more records than one import holds, before reading any', () => {
-    const tooMany = Array.from({ length: MAX_SNAPSHOT_RECORDS + 1 }, () => ({}));
-    const result = readGraphSnapshot({ entities: tooMany, relationships: [] });
-    expect(result).toMatchObject({ code: 'too_large' });
-    expect('code' in result && result.message).toBe('A snapshot import holds at most 200,000 entities and 200,000 relationships; this one has 200,001 and 0.');
-  });
-
-  it('writes a snapshot whole or not at all', async () => {
-    // A relationship to an entity the snapshot does not hold breaks the graph's foreign key: none of it is kept
-    await expect(importGraphSnapshot(target, { entities: [a], relationships: [rels[2]] })).rejects.toThrow();
-    expect((await target.getStats()).totalEntities).toBe(0);
-  });
-
-  it('says "unknown" for where a snapshot came from when the document does not', async () => {
-    const result = await importGraphSnapshot(target, { entities: [a], relationships: [] });
-    expect(isSnapshotRefusal(result)).toBe(false);
-    expect(result).toEqual({ entities: 1, relationships: 0, source_version: 'unknown', source_project: 'unknown', exported_at: 'unknown' });
+  it('names its formats, and how each is served and saved', () => {
+    expect([...GRAPH_EXPORT_FORMATS]).toEqual(['json', 'graphml']);
+    expect(graphExportFormatOf('GraphML')).toBe('graphml');
+    expect(graphExportFormatOf('json')).toBe('json');
+    expect(graphExportFormatOf('csv')).toBeNull();
+    expect(GRAPH_EXPORT_FILE_TYPES.graphml).toEqual({ extension: 'graphml', contentType: 'application/xml; charset=utf-8' });
+    expect(GRAPH_EXPORT_FILE_TYPES.json.extension).toBe('json');
   });
 });

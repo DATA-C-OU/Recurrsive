@@ -45,11 +45,9 @@ async function get<T>(url: string): Promise<T> {
 }
 
 async function exportMarkdown(): Promise<string> {
-  const made = await app.inject({ method: 'POST', url: '/api/v1/export', headers: auth, payload: { format: 'markdown', scope: 'health' } });
-  expect(made.statusCode, made.body).toBeLessThan(300);
-  const download = await app.inject({ method: 'GET', url: made.json().data.download_url, headers: auth });
-  expect(download.statusCode, download.body).toBe(200);
-  return download.body;
+  const report = await app.inject({ method: 'GET', url: '/api/v1/reports/markdown', headers: auth });
+  expect(report.statusCode, report.body).toBe(200);
+  return report.body;
 }
 
 type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; product_lines: number | null; summary: string };

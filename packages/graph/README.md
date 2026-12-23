@@ -49,15 +49,15 @@ await graph.dispose();
 | `syncSnapshot(source, entities, relationships)` | Make the graph hold exactly this for a source: upsert, then remove what is no longer there, in one transaction. How an analysis is stored |
 | `getStats()` | Counts of entities and relationships, by type |
 
-### Snapshot files
+### The graph as a file
 
-One format for every surface (the server's routes, the CLI's `snapshot` commands, the MCP tools).
+One definition for every surface that offers the download (the server's route, the CLI's `graph --export`). Nothing reads such a file back into a graph: an analysis is a graph's one source.
 
 | Export | Description |
 |--------|-------------|
-| `exportGraphSnapshot(graph, project)` | The whole graph as one JSON document, with counts of what it holds |
-| `importGraphSnapshot(graph, data)` | Check a parsed document (its lists, at most 200,000 records each, every record against the schema), then write it in one transaction; a refusal says why and writes nothing |
-| `readGraphSnapshot(data)` | The check alone |
+| `exportGraphSnapshot(graph, project)` | The whole graph as one document, with counts of what it holds |
+| `renderGraphExport(snapshot, format)` | That document as the text of a format: `json` (everything the graph holds) or `graphml` (a node for each entity with its name, type, qualified name and file, an edge for each relationship with its type) |
+| `GRAPH_EXPORT_FORMATS`, `GRAPH_EXPORT_FILE_TYPES`, `graphExportFormatOf(name)` | The formats, how each is served and saved, and the format a name asks for (null when it is not one) |
 
 ### Query Builders
 

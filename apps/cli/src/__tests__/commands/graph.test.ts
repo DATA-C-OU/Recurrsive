@@ -36,7 +36,9 @@ vi.mock('../../config/loader.js', () => ({
   loadConfig: vi.fn(),
 }));
 
-vi.mock('@recurrsive/graph', () => ({
+// the graph client is replaced; what the package computes without one (the export's formats) is the real thing
+vi.mock('@recurrsive/graph', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: mockGetStats,
     getEntities: mockGetEntities,

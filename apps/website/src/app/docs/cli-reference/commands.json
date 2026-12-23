@@ -9,6 +9,7 @@
   {
    "name": "init",
    "usage": "init [options] [path]",
+   "scope": "local",
    "description": "Initialize Recurrsive in a project",
    "options": [
     [
@@ -21,6 +22,7 @@
   {
    "name": "analyze",
    "usage": "analyze [options] [path]",
+   "scope": "local",
    "description": "Analyze a project: facts → knowledge graph → findings → ranked opportunities",
    "options": [
     [
@@ -69,6 +71,7 @@
   {
    "name": "opportunities|opps",
    "usage": "opportunities [options]",
+   "scope": "local",
    "description": "View and manage opportunities",
    "options": [
     [
@@ -117,6 +120,7 @@
   {
    "name": "graph",
    "usage": "graph [options]",
+   "scope": "local",
    "description": "Explore the knowledge graph",
    "options": [
     [
@@ -138,6 +142,14 @@
     [
      "--depth <n>",
      "Neighbor traversal depth"
+    ],
+    [
+     "--export <file>",
+     "Write the whole graph to this file"
+    ],
+    [
+     "--format <format>",
+     "Format of the exported file: json, graphml (default: by the file's extension, else json)"
     ]
    ],
    "subcommands": []
@@ -145,6 +157,7 @@
   {
    "name": "timeline",
    "usage": "timeline [options]",
+   "scope": "local",
    "description": "Show how findings changed across analyze runs",
    "options": [
     [
@@ -165,6 +178,7 @@
   {
    "name": "health",
    "usage": "health [options]",
+   "scope": "local",
    "description": "Summarize the latest analysis: findings by severity and category, top open items",
    "options": [
     [
@@ -177,6 +191,7 @@
   {
    "name": "report",
    "usage": "report [options]",
+   "scope": "local",
    "description": "Print or save the report of the latest analysis",
    "options": [
     [
@@ -197,6 +212,7 @@
   {
    "name": "config",
    "usage": "config",
+   "scope": "local",
    "description": "View, validate, and inspect Recurrsive configuration",
    "options": [],
    "subcommands": [
@@ -229,6 +245,7 @@
   {
    "name": "search",
    "usage": "search [options] <query>",
+   "scope": "local",
    "description": "Search the knowledge graph: entities whose name, path or description contains a term of the query",
    "options": [
     [
@@ -247,24 +264,9 @@
    "subcommands": []
   },
   {
-   "name": "snapshot",
-   "usage": "snapshot",
-   "description": "Export or import knowledge graph snapshots",
-   "options": [],
-   "subcommands": [
-    [
-     "export",
-     "Export the knowledge graph to a JSON snapshot file"
-    ],
-    [
-     "import <file>",
-     "Import a JSON snapshot file into the knowledge graph"
-    ]
-   ]
-  },
-  {
    "name": "gate",
    "usage": "gate [options]",
+   "scope": "local",
    "description": "Whether the project passes its gate as it stands: exit code 0 when it does, 2 when it does not",
    "options": [
     [
@@ -281,6 +283,7 @@
   {
    "name": "change",
    "usage": "change [options] [path]",
+   "scope": "local",
    "description": "What the working tree's change does against its base: the findings it introduces, fixes and suppresses, judged by the gate (exit code 2 when it does not pass)",
    "options": [
     [
@@ -309,6 +312,7 @@
   {
    "name": "webhooks",
    "usage": "webhooks",
+   "scope": "server",
    "description": "Webhook integrations on the Recurrsive server",
    "options": [],
    "subcommands": [
@@ -349,6 +353,7 @@
   {
    "name": "notifications|notify",
    "usage": "notifications",
+   "scope": "server",
    "description": "Notification channel (Slack)",
    "options": [],
    "subcommands": [
@@ -369,6 +374,7 @@
   {
    "name": "batch",
    "usage": "batch",
+   "scope": "server",
    "description": "Several projects analyzed by the server, one after another",
    "options": [],
    "subcommands": [
@@ -389,6 +395,7 @@
   {
    "name": "audit",
    "usage": "audit",
+   "scope": "server",
    "description": "View the server audit trail (admin role)",
    "options": [],
    "subcommands": [
@@ -405,6 +412,7 @@
   {
    "name": "analytics",
    "usage": "analytics",
+   "scope": "server",
    "description": "Server-side analysis statistics",
    "options": [],
    "subcommands": [
@@ -421,6 +429,7 @@
   {
    "name": "comparisons",
    "usage": "comparisons",
+   "scope": "server",
    "description": "Compare the server's analysis runs",
    "options": [],
    "subcommands": [
@@ -435,28 +444,9 @@
    ]
   },
   {
-   "name": "export",
-   "usage": "export",
-   "description": "Exports of the server's latest analysis",
-   "options": [],
-   "subcommands": [
-    [
-     "create <scope>",
-     "Create an export (scope: findings, opportunities, health, all)"
-    ],
-    [
-     "download <exportId>",
-     "Download an export (to stdout, or --output <file>)"
-    ],
-    [
-     "history",
-     "List previous exports"
-    ]
-   ]
-  },
-  {
    "name": "projects",
    "usage": "projects",
+   "scope": "server",
    "description": "Projects registered on the Recurrsive server",
    "options": [],
    "subcommands": [
@@ -469,6 +459,10 @@
      "Show project details"
     ],
     [
+     "report <id>",
+     "Print or save the report of a project's latest analysis on the server"
+    ],
+    [
      "health-compare",
      "Compare health scores across projects"
     ]
@@ -477,6 +471,7 @@
   {
    "name": "login",
    "usage": "login [options]",
+   "scope": "server",
    "description": "Sign in to a Recurrsive server and save the session token",
    "options": [
     [
@@ -497,6 +492,7 @@
   {
    "name": "logout",
    "usage": "logout [options]",
+   "scope": "server",
    "description": "Revoke the saved session on the server and delete the token",
    "options": [
     [
@@ -509,6 +505,7 @@
   {
    "name": "whoami",
    "usage": "whoami [options]",
+   "scope": "server",
    "description": "Show the user the server authenticates you as",
    "options": [
     [
