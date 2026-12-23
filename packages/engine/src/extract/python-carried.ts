@@ -66,7 +66,7 @@ export class PythonCarried {
    */
   constructor(private readonly root: PyNode, private readonly importedFrom: ReadonlyMap<string, string>, private readonly deep = MOST_CALLS) {
     this.scopes = new PythonScopes(root);
-    this.receivers = new PythonReceivers(this.scopes, (name) => this.givenTo(name));
+    this.receivers = new PythonReceivers(this.scopes, (name) => this.givenTo(name), (name) => importedFrom.has(name));
     this.requests = new PythonRequests(this.scopes, importedFrom);
     this.said = new Said(new PythonConditions({
       of: (e) => this.of(e), textOf: (e) => this.textOf(e), declaredAtTop: (name) => this.scopes.declaredAtTop(name),
@@ -83,6 +83,11 @@ export class PythonCarried {
     return this.requests.onRequests;
   }
 
+  /** Whether only a request runs a function, as far as its code read so far says ({@link PythonRequests.answers}). */
+  answers(fn: PyNode): boolean {
+    return this.requests.answers(fn);
+  }
+
   /** A function is entered under the name the call graph knows it by: its parameters are values it was handed. */
   entered(fn: PyNode, name: string): void {
     this.functions.set(fn, name);
@@ -91,6 +96,11 @@ export class PythonCarried {
   /** What a call names, as the call graph follows it. */
   named(callee: PyNode): string | undefined {
     return this.receivers.named(callee);
+  }
+
+  /** The class an expression gives an object of, or what of the file gives it, by the name the file knows it by. */
+  classOf(e: PyNode): string | undefined {
+    return this.receivers.classOf(e);
   }
 
   /** The values an expression carries. */
@@ -498,7 +508,11 @@ export class PythonCarried {
   /** The request input a function of the file reads itself and gives back (`def term(): return request.args.get("q")`, `self.term()`). */
   private readBy(callee: PyNode): Values {
     const fn = this.deep > 0 ? this.scopes.functionCalled(callee) : undefined;
-    return fn ? (this.ahead ??= new PythonCarried(this.root, this.importedFrom, this.deep - 1)).inputGivenBy(fn) : NONE;
+    if (!fn) return NONE;
+    this.ahead ??= new PythonCarried(this.root, this.importedFrom, this.deep - 1);
+    const input = this.ahead.inputGivenBy(fn);
+    if (input.length > 0 && this.ahead.answers(fn)) this.requests.asked(callee);
+    return input;
   }
 
   private inputGivenBy(fn: PyNode): Values {

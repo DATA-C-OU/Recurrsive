@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
 import { stableId, appendAll } from '@recurrsive/core';
-import type { CarriedValue, DangerousCallFact, FactLocation, LlmProvider, Presence } from '@recurrsive/core';
+import type { CarriedValue, DangerousCallFact, FactLocation, LlmProvider, Presence, SymbolFact } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
@@ -13,12 +13,13 @@ import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
 import { chainOf, keywordArguments, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
 import { PythonCarried } from './python-carried.js';
 import { distinctValues } from './carried-values.js';
+import { blockingCall, keepsResult, runsOnce } from './python-blocking.js';
 import { PUTS_IN } from './python-names.js';
 import { ownTextOf } from './python-own-text.js';
 import { PythonCallRecorder } from './python-calls.js';
 import { KeptSql, commandRun, evaluates, fullName, queryRun, requestSent, speaksToDatabase } from './python-sinks.js';
 import type { CallReading } from './python-sinks.js';
-import { declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
+import { classIn, declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
 import type { Declared } from './python-types.js';
 import { scanSecrets } from './secrets.js';
 import { UrlGuards } from './url-guard.js';
@@ -208,12 +209,33 @@ function forTheTypeChecker(n: TSNode): boolean {
 }
 
 /** A function or class being read, or the module: what the facts found inside it are attributed to. */
-interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; sql: KeptSql }
+interface Scope {
+  name: string;
+  tryDepth: number;
+  node: TSNode | null;
+  async: boolean;
+  sql: KeptSql;
+  /** What its return statements give an object of; undefined among them for one nobody can say. */
+  gives: Set<string | undefined>;
+  /** The names of the file's top level it gives values to (`global client`). */
+  globals: Set<string>;
+}
+
+/** A scope as it is entered. */
+const entered = (at: Pick<Scope, 'name' | 'node' | 'async' | 'sql'>): Scope => ({ ...at, tryDepth: 0, gives: new Set(), globals: new Set() });
 
 /** A call being read: its callee as written, and its arguments. */
 interface CallSite { node: TSNode; text: string; kw: Map<string, TSNode>; args: TSNode[] }
 
 const ROUTE_DECORATOR = /^(\w+)\.(get|post|put|patch|delete|route|api_route)$/;
+/** Decorators that hand a function requests of another kind than a route's: a connection kept open, and what runs around every request or on a failed one. */
+const HOOK_DECORATOR = /^\w+\.(websocket|websocket_route|middleware|exception_handler|errorhandler|app_errorhandler|before_request|before_app_request|after_request|after_app_request|teardown_request)$/;
+/** Whether a method is what an ASGI server runs for each request: `__call__(self, scope, receive, send)`, or `dispatch` of Starlette's `BaseHTTPMiddleware`. */
+function isMiddleware(method: TSNode, cls: TSNode): boolean {
+  const name = method.childForFieldName('name')?.text;
+  if (name === 'dispatch') return /\bBaseHTTPMiddleware\b/.test(cls.childForFieldName('superclasses')?.text ?? '');
+  return name === '__call__' && handedParameters(method).map((p) => p.name).join() === 'scope,receive,send';
+}
 /** What a router or an application made in another file is called, when its name is all there is to go by. */
 const ROUTER_NAME = /^(app|router|api|bp|blueprint|[a-z_]+_router|[a-z_]+_bp)$/;
 /** What makes one, in FastAPI and Flask. */
@@ -229,7 +251,7 @@ const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('i
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
@@ -262,7 +284,7 @@ class PythonFile {
       mounts: /\.mount\(/.test(content),
       get database() { return database ??= speaksToDatabase(importedFrom.values()); },
     };
-    this.stack = [{ name: '<module>', tryDepth: 0, node: null, async: false, sql: new KeptSql(this.carried) }];
+    this.stack = [entered({ name: '<module>', node: null, async: false, sql: new KeptSql(this.carried) })];
     this.urlGuards = new UrlGuards(content, () => ({ text: pythonCodeText(root), from: root.startIndex }));
   }
 
@@ -305,6 +327,18 @@ class PythonFile {
     if (!this.followed) return;
     this.carried.leave(n);
     if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'call') this.given(n);
+    if (n.type === 'assignment') this.keeps(n);
+    else if (n.type === 'return_statement' && n.namedChildren[0] && n.namedChildren[0].type !== 'none') this.top().gives.add(this.carried.classOf(n.namedChildren[0]));
+    else if (n.type === 'global_statement') for (const name of n.namedChildren) this.top().globals.add(name.text);
+  }
+
+  /** An object kept under a name of the file's top level (`orders = OrderService()`): what the name is, wherever it is imported. */
+  private keeps(n: TSNode): void {
+    const name = n.childForFieldName('left');
+    const value = n.childForFieldName('right');
+    if (name?.type !== 'identifier' || !(this.stack.length === 1 || this.top().globals.has(name.text))) return;
+    const of = classIn(n.childForFieldName('type'), this.declared) ?? (value ? this.carried.classOf(value) : undefined);
+    if (of !== undefined && of !== name.text) this.out.objects.push({ name: name.text, of, loc: this.loc(n) });
   }
 
   /** A name is given a text, or a list one is put into: the SQL it now holds. */
@@ -436,11 +470,12 @@ class PythonFile {
       parameterCount: isFn ? (n.childForFieldName('parameters')?.namedChildren.filter((p) => p.text !== 'self' && p.text !== 'cls').length ?? 0) : 0,
       ...declaredTypes(n, this.declared),
     });
-    const symbol = this.out.symbols[this.out.symbols.length - 1]!;
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
     if (isFn && decorated) this.routes(n, decorated, q);
+    if (isFn && this.followed) this.hooks(n, decorated, q);
     const around = this.runsIn;
-    this.stack.push({ name: q, tryDepth: 0, node: n, async: isAsync, sql: new KeptSql(this.carried) });
+    const scope = entered({ name: q, node: n, async: isAsync, sql: new KeptSql(this.carried) });
+    this.stack.push(scope);
     if (isFn && this.followed) {
       this.carried.entered(n, q);
       this.dependencies(n, q);
@@ -448,16 +483,36 @@ class PythonFile {
       // A function written inside another runs when it does, or later
       if (around !== '<module>') this.out.calls.push({ from: around, to: `${this.path}#${q}`, kind: 'reference', loc: l });
     }
+    const symbol = this.out.symbols[this.out.symbols.length - 1]!;
     for (const c of n.namedChildren) this.visit(c);
     this.stack.pop();
-    const back = isFn && this.followed ? this.carried.givenBack(n, q) : [];
+    if (isFn && this.followed) this.learned(n, symbol, scope);
+  }
+
+  /** What the walk through a function's body told of it: what it gives back, what it keeps, and whether it reads the request. */
+  private learned(fn: TSNode, symbol: SymbolFact, { name: q, gives }: Scope): void {
+    if (!fn.childForFieldName('return_type') && gives.size === 1) for (const cls of gives) if (cls !== undefined) symbol.returns = cls;
+    const back = this.carried.givenBack(fn, q);
     if (back.length > 0) symbol.givesBack = distinctValues(back);
     // One that reads the request itself says nothing of its own
-    const own = isFn && this.followed && !this.carried.onRequests.has(n) ? ownTextOf(n) : undefined;
-    if (own) Object.assign(symbol, own);
-    if (isFn && this.followed && this.guards(n)) symbol.guardsUrl = true;
-    // Flask's own `request`, read where no route names the function: a view of another kind, or what one calls
-    if (this.carried.onRequests.has(n) && !this.out.endpoints.some((e) => e.handler === `${this.path}#${q}`)) this.out.requestHooks.push({ hook: `${q}()`, handler: `${this.path}#${q}`, loc: l });
+    if (!this.carried.onRequests.has(fn)) Object.assign(symbol, ownTextOf(fn));
+    if (this.guards(fn)) symbol.guardsUrl = true;
+    if (keepsResult(fn)) symbol.keepsResult = true;
+    // A request runs it, and no route names it: a view of a kind that is not read, or what one calls
+    const handler = `${this.path}#${q}`;
+    const named = (e: { handler?: string }): boolean => e.handler === handler;
+    if (this.carried.answers(fn) && !this.out.endpoints.some(named) && !this.out.requestHooks.some(named)) this.out.requestHooks.push({ hook: `${q}()`, handler, loc: symbol.loc });
+  }
+
+  /** A function the framework runs for requests that no route names: by its decorator (`@app.websocket("/ws")`, `@app.middleware("http")`), or as a middleware of ASGI's. */
+  private hooks(fn: TSNode, decorated: TSNode | null, q: string): void {
+    const by = decorated?.namedChildren.find((d) => {
+      const made = d.type === 'decorator' ? d.namedChildren[0] : undefined;
+      return HOOK_DECORATOR.test((made?.type === 'call' ? made.childForFieldName('function') : made)?.text ?? '');
+    });
+    const cls = this.stack[this.stack.length - 1]?.node;
+    const hook = by ? by.text.slice(1).split('\n')[0]!.slice(0, 80) : cls?.type === 'class_definition' && isMiddleware(fn, cls) ? `the middleware ${cls.childForFieldName('name')?.text ?? ''}` : undefined;
+    if (hook !== undefined) this.out.requestHooks.push({ hook, handler: `${this.path}#${q}`, loc: this.loc(by ?? fn) });
   }
 
   /** The functions that fill a function's parameters when a request comes in (`Depends(current_user)`): a request runs them too. */
@@ -572,10 +627,26 @@ class PythonFile {
     this.dangerousCall(site);
     if (this.followed) this.calls.call(n, this.runsIn);
     if (this.followed) this.calls.handsOn(n, this.runsIn, this.carried, { guardsUrl: () => this.guardsUrl(), sqlIn: (e) => { const built = this.top().sql.builtAs(e, e); return built && { text: built.text.slice(0, SNIPPET), loc: this.loc(built) }; } });
-    if (/^(open|os\.listdir|os\.path\.exists|time\.sleep)$/.test(site.text) && this.top().async) {
-      // A blocking call is known to hold up other requests only inside an async function: what it is reached from is not asked yet
-      this.out.performance.push({ kind: 'blocking_call', detail: site.text, loc: this.loc(n), ...this.enclosing(), inAsync: true });
-    }
+    this.blockingWork(n);
+  }
+
+  /** A call that holds the thread until it is done, in a function: whether anything waits for it is the rule's to ask. */
+  private blockingWork(n: TSNode): void {
+    const { runsIn } = this;
+    if (!this.followed || runsIn === '<module>') return;
+    const blocking = blockingCall(n, this.fullReceiver(n.childForFieldName('function')!));
+    const inAsync = this.top().async;
+    // One small file read by a helper is not worth a thread of its own
+    if (!blocking || (blocking.onDisk && !inAsync)) return;
+    this.out.performance.push({ kind: 'blocking_call', detail: blocking.api, loc: this.loc(n), ...this.enclosing(), inAsync, runsIn, ...(blocking.onDisk ? { onDisk: true as const } : {}), ...(runsOnce(n) ? { once: true } : {}) });
+  }
+
+  /** What a call names, by the full name of its module; of a method, by the class of what it is called on (`sqlalchemy.orm.Session.execute`). */
+  private fullReceiver(callee: TSNode): string | undefined {
+    const named = this.carried.named(callee);
+    if (named === undefined || named === chainOf(callee)) return this.reading.fullName(callee);
+    const [root = '', ...rest] = named.split('.');
+    return [this.origins.get(root) ?? root, ...rest].join('.');
   }
 
   /** An LLM client being constructed (`OpenAI(timeout=…)`), remembered under the name it is bound to. */

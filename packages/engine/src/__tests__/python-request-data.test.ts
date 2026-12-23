@@ -311,6 +311,40 @@ describe('request data handed from one Python function to the next', () => {
     expect(at).toEqual([]);
   });
 
+  it('is a request\'s where a framework says so, though the package\'s other routes do not lead there', async () => {
+    const run = 'def find(name):\n    cursor.execute(f"SELECT * FROM orders WHERE name = \'{name}\'")';
+    const { at } = await findings(SQL, {
+      'app/main.py': text('from fastapi import FastAPI', 'app = FastAPI()', '@app.get("/health")', 'def health():', '    return "ok"'),
+      'app/tornado_views.py': text('from tornado.web import RequestHandler', 'from app.a import find', 'class Orders(RequestHandler):', '    def get(self):', '        find(self.get_query_argument("name"))'),
+      'app/a.py': text('from app.db import cursor', run),
+      'app/typed.py': text('from starlette.requests import Request', 'from app.b import find', 'async def orders(request: Request):', '    find(request.query_params["name"])'),
+      'app/b.py': text('from app.db import cursor', run),
+      'app/helped.py': text('from flask import request', 'from app.c import find', 'class Orders:', '    def show(self):', '        find(self.name())', '    def name(self):', '        return request.args["name"]'),
+      'app/c.py': text('from app.db import cursor', run),
+      // What a program asks of a model, and no request of a server
+      'app/model.py': text('from app.d import find', 'def ask(request):', '    find(request.params["name"])'),
+      'app/d.py': text('from app.db import cursor', run),
+    });
+    expect(at).toEqual(['app/a.py:3', 'app/b.py:3', 'app/c.py:3']);
+  });
+
+  it('goes to the function a call names: through the class an import gives, and the modules of a package', async () => {
+    const written = 'cursor.execute(f"SELECT * FROM orders WHERE name = \'{name}\'")';
+    const passed = 'cursor.execute("SELECT * FROM orders WHERE name = %s", [name])';
+    const { at, says } = await findings(SQL, {
+      'app/main.py': text('from fastapi import FastAPI', 'from app import stores', 'from app.safe import Orders', 'app = FastAPI()',
+        '@app.get("/safe")', 'def safe(name: str):', '    orders = Orders()', '    return orders.lookup(name), Orders().lookup(name), stores.safe.lookup(name)',
+        '@app.get("/open")', 'def opened(name: str):', '    return stores.open.lookup(name)'),
+      'app/safe.py': text('from app.db import cursor', 'class Orders:', '    def lookup(self, name):', `        ${passed}`),
+      'app/other.py': text('from app.db import cursor', 'class Others:', '    def lookup(self, name):', `        ${written}`),
+      'app/stores/__init__.py': '',
+      'app/stores/safe.py': text('from app.db import cursor', 'def lookup(name):', `    ${passed}`),
+      'app/stores/open.py': text('from app.db import cursor', 'def lookup(name):', `    ${written}`),
+    });
+    expect(at).toEqual(['app/stores/open.py:3']);
+    expect(says).toContain('GET /open: stores.open.lookup()');
+  });
+
   it('ends, and soon, where functions give each other\'s results back in circles, or wrap a value round and round', async () => {
     const n = 60;
     const python = Array.from({ length: n }, (_, i) => `def f${i}(x):\n    return f${(i + 1) % n}(x) + f${(i + 7) % n}(x) + f${(3 * i + 1) % n}(x)`);

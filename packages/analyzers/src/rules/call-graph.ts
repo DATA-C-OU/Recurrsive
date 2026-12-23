@@ -35,6 +35,13 @@ import type { ExportUse } from './export-use.js';
 /** What a name is declared as, and where. */
 interface Declared { file: string; local: string; kind: string }
 
+/** What a class is when it is a package's from outside the repository. */
+const ELSEWHERE = Symbol('elsewhere');
+/** An object kept under another name, or given by another function, is followed through this many. */
+const MOST_NAMES = 4;
+/** More objects than this kept under one name, and it is not known which a call is made on. */
+const MOST_OBJECTS = 4;
+
 /** More functions than this under one name, and a call by that name alone is not followed. */
 const MAX_NAMESAKES = 3;
 
@@ -46,6 +53,12 @@ export interface GraphEdge {
   to: GraphNode;
   /** What the caller wrote (`state.runPipeline`, `analyzeProject`). */
   text: string;
+  /** Called there, or handed over to be called by something else (a thread, a queue, a callback). */
+  kind: CallFact['kind'];
+  /** Joined by the function's name alone: nothing read says what it is called on. */
+  guessed?: true;
+  /** Made once, at first use ({@link CallFact.once}). */
+  once?: true;
   loc: FactLocation;
 }
 
@@ -71,6 +84,10 @@ export class CallGraph {
   private readonly holders = new Map<string, Map<string, { imp: ProjectFacts['imports'][number]; exported: string }>>();
   /** The classes, by qualified name. */
   private readonly classes = new Map<GraphNode, SymbolFact>();
+  /** The methods, by qualified name, that say what class they give an object of. */
+  private readonly giving = new Map<GraphNode, SymbolFact>();
+  /** Each file's names that hold an object, or give one when called, with its class as the file names it (Python). */
+  private readonly objects = new Map<string, Map<string, string[]>>();
 
   /** Each file's package directory; and, by package directory, the package directories its code can call into. */
   private readonly packageDirOf = new Map<string, string>();
@@ -93,8 +110,11 @@ export class CallGraph {
       addUnder(names, s.name, s);
       this.qualified.add(s.qualifiedName);
       if (s.kind === 'class') this.classes.set(s.qualifiedName, s);
+      else if (s.returns !== undefined) this.giving.set(s.qualifiedName, s);
+      if (s.returns !== undefined && s.qualifiedName === `${file}#${s.name}`) this.holdsObject(file, s.name, s.returns);
       if ((s.kind === 'method' || s.kind === 'function') && isProduct(file)) addUnder(this.byName, s.name, s);
     }
+    for (const o of facts.objects) this.holdsObject(o.loc.file, o.name, o.of);
     for (const imp of facts.imports) {
       if (this.python.has(imp.file) && imp.names?.includes('*')) addUnder(this.takenWhole, imp.file, imp);
       if (!imp.bindings) continue;
@@ -109,6 +129,13 @@ export class CallGraph {
       if (held.size > 0) this.holders.set(imp.file, held);
     }
     for (const call of facts.calls) this.add(call);
+  }
+
+  private holdsObject(file: string, name: string, of: string): void {
+    let names = this.objects.get(file);
+    if (!names) this.objects.set(file, names = new Map());
+    const held = names.get(name) ?? [];
+    if (held.length <= MOST_OBJECTS && !held.includes(of)) addUnder(names, name, of);
   }
 
   private declaredIn(file: string, name: string): readonly SymbolFact[] {
@@ -157,11 +184,14 @@ export class CallGraph {
     const targets = this.resolve(call.loc.file, call.from, call.to, call.kind);
     if (targets.length === 0) return;
     const list = this.edges.get(from) ?? [];
-    for (const to of targets) if (to !== from) list.push({ to, text: call.to, loc: call.loc });
+    const how = { ...(this.guesses.has(targets) ? { guessed: true as const } : {}), ...(call.once ? { once: true as const } : {}) };
+    for (const to of targets) if (to !== from) list.push({ to, text: call.to, kind: call.kind, ...how, loc: call.loc });
     this.edges.set(from, list);
   }
 
   private readonly resolved = new Map<string, GraphNode[]>();
+  /** The answers that follow a name alone ({@link GraphEdge.guessed}). */
+  private readonly guesses = new Set<readonly GraphNode[]>();
 
   /** The functions a reference written in `file`, inside the function `from`, can reach. Asked of the same names by every rule that follows calls: each is looked up once. */
   resolve(file: string, from: string, to: string, kind: CallFact['kind'] = 'call'): readonly GraphNode[] {
@@ -192,8 +222,11 @@ export class CallGraph {
       return this.byItsName(file, last, 'method');
     }
     // A method of a class, by the class: Python's calls say what they are called on when the code does
-    const called = this.python.has(file) ? this.classNamed(file, parts.slice(0, -1).join('.')) : undefined;
+    const called = this.python.has(file) ? this.classOf(file, parts.slice(0, -1).join('.')) : undefined;
+    if (called === ELSEWHERE) return [];
     if (called !== undefined) return orNone(this.methodOf(called, last)) ?? this.byItsName(file, last, 'method');
+    const inModule = this.python.has(file) ? this.memberOfModule(file, parts, kind) : [];
+    if (inModule.length > 0) return inModule;
     const binding = root !== '' ? this.bindings.get(file)?.get(root) : undefined;
     const targets = binding ? this.exportUse.targetsOf(binding.imp) : [];
     // A member of what a package from outside the repository exports never leads into the repository
@@ -249,6 +282,22 @@ export class CallGraph {
     return [...parts];
   }
 
+  /** A function of a module that a package the file imports holds: `models.orders.create`, where `models` is a package and `orders` a module of it. */
+  private memberOfModule(file: string, parts: readonly string[], kind: CallFact['kind']): GraphNode[] {
+    const binding = this.bindings.get(file)?.get(parts[0]!);
+    if (binding?.exported !== '*' || parts.length < 3) return [];
+    let modules = [...this.exportUse.targetsOf(binding.imp)];
+    for (const part of parts.slice(1, -1)) modules = modules.flatMap((m) => this.submodule(m, part));
+    return modules.flatMap((m) => this.declarationsOf(m, parts[parts.length - 1]!)).flatMap((d) => this.entry(d.file, d.local, kind));
+  }
+
+  /** The module, or the package, a package holds under a name. */
+  private submodule(module: string, name: string): string[] {
+    if (!module.endsWith('__init__.py')) return [];
+    const dir = module.slice(0, -'__init__.py'.length);
+    return [`${dir}${name}.py`, `${dir}${name}/__init__.py`].filter((f) => this.python.has(f)).slice(0, 1);
+  }
+
   /** Where what a module gives as `name` is declared: what a TypeScript module exports, what a Python module declares or imports itself. */
   private declarationsOf(file: string, name: string, seen = new Set<string>()): Declared[] {
     if (!this.python.has(file)) return this.exportUse.declarationsOf(file, name);
@@ -275,6 +324,52 @@ export class CallGraph {
     return one && `${one.file}#${one.local}`;
   }
 
+  /**
+   * The class of what a chain of names is in a file: the class itself, or
+   * that of the object kept under the name where it is declared, given back
+   * by the function it names, or held in a field. {@link ELSEWHERE} for an
+   * object of a package's from outside the repository.
+   */
+  private classOf(file: string, name: string, deep = MOST_NAMES): GraphNode | typeof ELSEWHERE | undefined {
+    const cls = this.classNamed(file, name);
+    if (cls !== undefined || deep === 0) return cls;
+    const parts = this.pastModule(file, name.split('.'));
+    const root = parts[0]!;
+    const binding = this.bindings.get(file)?.get(root);
+    if (binding && this.exportUse.targetsOf(binding.imp).length === 0) return ELSEWHERE;
+    const last = parts[parts.length - 1]!;
+    const kept = parts.length === 1 ? this.objectsNamed(file, root)
+      : binding?.exported === '*' && parts.length === 2 ? this.exportUse.targetsOf(binding.imp).flatMap((target) => this.objectsNamed(target, last))
+        : this.heldBy(this.classOf(file, parts.slice(0, -1).join('.'), deep - 1), last);
+    for (const { in: at, of } of kept) {
+      const found = this.classOf(at, of, deep - 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+
+  /** What a file keeps under a name, as the file that made it names its class. */
+  private objectsNamed(file: string, name: string, seen = new Set<string>()): Array<{ in: string; of: string }> {
+    if (seen.has(file)) return [];
+    seen.add(file);
+    const own = this.objects.get(file)?.get(name);
+    if (own && own.length > MOST_OBJECTS) return []; // what is so many things says nothing of any call
+    if (own) return own.map((of) => ({ in: file, of }));
+    const binding = this.bindings.get(file)?.get(name);
+    if (binding) return binding.exported === '*' ? [] : this.exportUse.targetsOf(binding.imp).flatMap((target) => this.objectsNamed(target, binding.exported, seen));
+    return (this.takenWhole.get(file) ?? []).flatMap((imp) => this.exportUse.targetsOf(imp)).flatMap((target) => this.objectsNamed(target, name, seen));
+  }
+
+  /** What the objects of a class give under a name: a method that says what it returns, or a field declared as a class. */
+  private heldBy(cls: GraphNode | typeof ELSEWHERE | undefined, name: string): Array<{ in: string; of: string }> {
+    if (cls === undefined || cls === ELSEWHERE) return [];
+    const methods = this.methodOf(cls, name).flatMap((node) => this.giving.get(node) ?? []);
+    if (methods.length > 0) return methods.map((m) => ({ in: m.loc.file, of: m.returns! }));
+    const declared = this.classes.get(cls);
+    const field = declared?.fields?.find((f) => f.name === name && f.type !== undefined && !f.list);
+    return field ? [{ in: declared!.loc.file, of: field.type! }] : [];
+  }
+
   /** The function a call of a declaration enters: the function itself, or a class's constructor for a `new`. */
   private entry(file: string, local: string, kind: CallFact['kind']): GraphNode[] {
     const node = `${file}#${local}`;
@@ -295,7 +390,10 @@ export class CallGraph {
     const all = (this.byName.get(name) ?? []).filter((s) => this.canCall(file, s.loc.file));
     const methods = all.filter((s) => s.kind === 'method');
     const chosen = methods.length > 0 || only === 'method' ? methods : all;
-    return chosen.length > 0 && chosen.length <= MAX_NAMESAKES ? chosen.map((s) => s.qualifiedName) : [];
+    if (chosen.length === 0 || chosen.length > MAX_NAMESAKES) return [];
+    const nodes = chosen.map((s) => s.qualifiedName);
+    this.guesses.add(nodes);
+    return nodes;
   }
 
   /** The calls out of a function that the graph could follow. */
@@ -306,8 +404,10 @@ export class CallGraph {
   /**
    * Every function reached from the starting ones, each with how it was
    * first reached (breadth first: the fewest calls from a start).
+   *
+   * @param follows - Which calls are followed; all of them when it is not given.
    */
-  reachFrom(starts: Iterable<GraphNode>): Map<GraphNode, Reached> {
+  reachFrom(starts: Iterable<GraphNode>, follows: (edge: GraphEdge) => boolean = () => true): Map<GraphNode, Reached> {
     const reached = new Map<GraphNode, Reached>();
     const queue: GraphNode[] = [];
     for (const start of starts) {
@@ -319,7 +419,7 @@ export class CallGraph {
       const from = queue[i]!;
       const start = reached.get(from)!.start;
       for (const edge of this.callsOf(from)) {
-        if (reached.has(edge.to)) continue;
+        if (reached.has(edge.to) || !follows(edge)) continue;
         reached.set(edge.to, { start, via: { from, edge } });
         queue.push(edge.to);
       }

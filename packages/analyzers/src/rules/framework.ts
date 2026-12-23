@@ -112,7 +112,7 @@ export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.rout
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
 type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
-  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'calls' | 'accessibility';
+  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'calls' | 'handedOn' | 'objects' | 'accessibility';
 
 /**
  * What a rule that reads the repository, not its code, is given: its files
@@ -459,9 +459,9 @@ export class FactIndex {
 
   private endpointDirs?: Set<string>;
 
-  /** The directories of the packages in which a route is read. */
+  /** The directories of the packages in which a route is read; what no manifest describes is one package, at the root. */
   private get dirsWithRoutes(): ReadonlySet<string> {
-    return this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
+    return this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir ?? ''));
   }
 
   /** Whether a route is read in the file's package. */
@@ -558,6 +558,26 @@ export class FactIndex {
   get callGraph(): CallGraph {
     this.graph ??= new CallGraph(this.facts, this.exportUse, (file) => this.isProduct(file));
     return this.graph;
+  }
+
+  private served?: Set<string>;
+
+  /**
+   * Whether the server loads a module: one that answers requests does, or is
+   * reached from one through imports. A command, a benchmark or a release
+   * script kept in the same package runs in a process of its own. Where no
+   * route of the package was read, nobody can tell, and it is taken to.
+   */
+  loadedToServe(file: string): boolean {
+    if (!this.hasRoutes(file)) return true;
+    if (!this.served) {
+      const onward = new Map<string, string[]>();
+      for (const imp of this.facts.imports) if (imp.resolved && !imp.typeOnly && this.isProduct(imp.file)) addUnder(onward, imp.file, imp.resolved);
+      // A test makes a server of its own to ask, and loads what it likes
+      this.served = new Set([...this.facts.endpoints, ...this.facts.requestHooks].map((e) => e.loc.file).filter((file) => this.isProduct(file)));
+      for (const at of this.served) for (const next of onward.get(at) ?? []) this.served.add(next);
+    }
+    return this.served.has(file);
   }
 
   private request?: RequestData;

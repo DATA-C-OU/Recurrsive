@@ -48,6 +48,27 @@ they remain in the git history.
   the 15 in the five nobody had looked at, 6 and then 10, before what they
   missed was read. What a handler's types and a model's class say counts: a
   number, listed words, a pattern, a method that checks the field.
+- "Work that holds the server's thread" follows Python as it follows
+  TypeScript. It looked for an opened file or `time.sleep` written in an
+  async function itself, and took a check of whether a file is there for one
+  that waits. It now knows what waits (requests, queries, processes, mail and
+  model clients that are not awaited, password hashes) by the module or the
+  class it comes from, starts from the async handlers, WebSocket handlers,
+  middleware and dependencies, goes through the functions they call, and
+  stops where a thread takes over, a result is kept, or the work is done
+  once. The finding shows the way there.
+- A Python call goes to the function it names in more of the ways projects
+  are written: through an object a module keeps (`from .services import
+  orders`, then `orders.create()`), one a function gives (`get_store()`), one
+  held in a field, a module of an imported package, and the class an import
+  gives. That last one was read wrong: a method called on an object of an
+  imported class was looked for by its name alone, which could lead to
+  another class's method and miss its own. Request data is followed the same
+  ways.
+- A Python function that a web framework hands its request to, or that asks
+  Tornado's handler for it, is known to answer one though no route that was
+  read leads there. Such a function was believed only in a package where no
+  route was read at all.
 - What a name holds is followed through branches, loops and `try`, in both
   languages: `if x not in COLUMNS: x = "name"`, `limit = int(limit)` in a
   `try`, and a check of every item of a list are read as what they do, and a

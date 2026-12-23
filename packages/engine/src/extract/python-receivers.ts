@@ -25,8 +25,11 @@ export class PythonReceivers {
   private readonly kept = new Map<PyNode, Map<string, { value: PyNode; type: PyNode | null }>>();
   private readonly declared: Declared;
 
-  /** @param givenTo - What a name was last given, as it is written. */
-  constructor(private readonly scopes: PythonScopes, private readonly givenTo: (name: PyNode) => PyNode | undefined) {
+  /**
+   * @param givenTo - What a name was last given, as it is written.
+   * @param isImported - Whether the file imports a name.
+   */
+  constructor(private readonly scopes: PythonScopes, private readonly givenTo: (name: PyNode) => PyNode | undefined, private readonly isImported: (name: string) => boolean) {
     this.declared = (name) => scopes.declaredAtTop(name);
   }
 
@@ -44,7 +47,7 @@ export class PythonReceivers {
   }
 
   /** What an expression gives an object of, by the name the file knows it by: a class, or the function that made it. */
-  private classOf(e: PyNode, deep = MOST_NAMES): string | undefined {
+  classOf(e: PyNode, deep = MOST_NAMES): string | undefined {
     const x = unwrapped(e);
     if (deep === 0) return undefined;
     switch (x.type) {
@@ -52,11 +55,17 @@ export class PythonReceivers {
         const { scope } = this.scopes.nameOf(x);
         const given = this.givenTo(x);
         const p = this.scopes.parameterOf(scope, x.text)?.p;
-        return (given && !isDefinition(given) ? this.classOf(given, deep - 1) : undefined) ?? (p && this.declaredAs(p));
+        if (!given && !p && scope === this.scopes.root && this.isImported(x.text)) return x.text; // what it is, its own file says
+        // `engine: Engine = connect()`: what it is declared as, before what gives it
+        const declaredAs = given?.parent?.type === 'assignment' ? classIn(given.parent.childForFieldName('type'), this.declared) : undefined;
+        return declaredAs ?? (given && !isDefinition(given) ? this.classOf(given, deep - 1) : undefined) ?? (p && this.declaredAs(p));
       }
       case 'attribute': {
         const kept = this.keptUnder(x);
-        return kept && (classIn(kept.type, this.declared) ?? this.classOf(kept.value, deep - 1));
+        if (kept) return classIn(kept.type, this.declared) ?? this.classOf(kept.value, deep - 1);
+        // A part of an object, by what it is a part of: `OpenAI.chat.completions` for `client.chat.completions`
+        const of = this.classOf(x.childForFieldName('object')!, deep - 1);
+        return of && `${of}.${lastName(x) ?? ''}`;
       }
       case 'call':
         return this.madeBy(x.childForFieldName('function')!);

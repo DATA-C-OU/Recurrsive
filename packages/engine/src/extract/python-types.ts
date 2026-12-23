@@ -182,13 +182,15 @@ const neverTextByDefault = (e: PyNode | null): boolean => e !== null && ['intege
 type Field = NonNullable<SymbolFact['fields']>[number];
 
 /** What a class or a function declares of its values, for whoever calls it from another file. */
-export function declaredTypes(node: PyNode, declared: Declared): Pick<SymbolFact, 'parameters' | 'fields' | 'enumerates' | 'extends' | 'ownText' | 'takesAnyName'> {
+export function declaredTypes(node: PyNode, declared: Declared): Pick<SymbolFact, 'parameters' | 'returns' | 'fields' | 'enumerates' | 'extends' | 'ownText' | 'takesAnyName'> {
   if (node.type === 'function_definition') {
     const parameters = handedParameters(node).map((p) => {
       const type = classIn(p.type, declared);
       return { name: p.name, ...(isPlain(p, declared) ? { plain: true as const } : type ? { type, ...(holdsSeveral(p.type) ? { list: true as const } : {}) } : {}) };
     });
-    return parameters.length > 0 ? { parameters } : {};
+    const gives = node.childForFieldName('return_type');
+    const returns = holdsSeveral(gives) ? undefined : classIn(gives, declared);
+    return { ...(parameters.length > 0 ? { parameters } : {}), ...(returns !== undefined ? { returns } : {}) };
   }
   const bases = node.childForFieldName('superclasses')?.namedChildren.filter((b) => b.type !== 'keyword_argument') ?? [];
   const enumerates = bases.some((b) => /(^|\.)(\w*Enum|Flag|IntFlag)$/.test(b.text));

@@ -78,8 +78,10 @@ export class PythonScopes {
       for (const st of this.root.namedChildren) {
         const d = st.type === 'decorated_definition' ? st.childForFieldName('definition') : st;
         const given = d?.type === 'expression_statement' && d.namedChildren[0]?.type === 'assignment' ? d.namedChildren[0] : undefined;
-        const key = given ? given.childForFieldName('left')?.text : d?.childForFieldName('name')?.text;
-        const value = given ? given.childForFieldName('right') : d;
+        // An import has a name too, and is no value of it: what it stands for is another file's
+        const defined = d?.type === 'function_definition' || d?.type === 'class_definition' ? d : undefined;
+        const key = given ? given.childForFieldName('left')?.text : defined?.childForFieldName('name')?.text;
+        const value = given ? given.childForFieldName('right') : defined;
         if (key !== undefined && value) this.topLevel.set(key, value);
       }
     }
