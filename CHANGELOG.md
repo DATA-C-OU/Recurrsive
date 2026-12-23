@@ -503,6 +503,14 @@ they remain in the git history.
 
 ### Fixed
 
+- A package of the product called `test` is the product's. A directory
+  named `test` or `tests` was a directory of tests whatever it held, so an
+  application whose subject is testing (a "Test" object, with its models,
+  views and URLs in `app/test/`) had that package read and nothing reported
+  in it. A Python package of that name that holds no file a test runner
+  collects (`test_*.py`, `*_test.py`, `test*.py`, `conftest.py`) is now
+  source; a directory where a runner finds tests by their names stays one,
+  with what helps them.
 - A Django project's routes are read. Django was recognized and its routes
   were not: the rules about routes said they had not run on it. The URL
   configuration is now followed from each `urlpatterns` through every

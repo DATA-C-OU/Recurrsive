@@ -73,16 +73,16 @@ describe('scripts are scripts only at the root of the repository or of a package
   const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
 
   it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
-    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
-    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
-    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
-    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('script');
+    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
   });
 
   it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
-    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
-    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
-    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set() })).toBe('source');
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
   });
 });
 
@@ -247,3 +247,36 @@ describe('a file is read by what it is, not only by its size', () => {
     }
   });
 });
+
+describe('a Python package of the product called test', () => {
+  // A project about testing names a package after its subject: an application's "Test" object, with its models, views and URLs
+  it('is the product\'s when it holds no file a test runner collects, and a directory of tests stays one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'recurrsive-named-test-'));
+    const files = [
+      'app/__init__.py', 'app/models.py',
+      // the product's package for its "Test" object
+      'app/test/__init__.py', 'app/test/models.py', 'app/test/ui/__init__.py', 'app/test/ui/views.py',
+      // tests a runner finds by their names, and what helps them
+      'app/tests/__init__.py', 'app/tests/test_models.py', 'app/tests/helpers.py',
+      'lib/tests/__init__.py', 'lib/tests/checks.py', 'lib/tests/conftest.py',
+      // not a Python package: tests by their place
+      'web/test/app.js', 'scripts/test/run.py',
+    ];
+    try {
+      for (const file of files) {
+        await mkdir(join(root, file, '..'), { recursive: true });
+        await writeFile(join(root, file), file.endsWith('.py') ? 'x = 1\n' : 'module.exports = 1;\n');
+      }
+      const roles = Object.fromEntries((await inventory(root)).map((e) => [e.path, e.role]));
+      expect(roles).toMatchObject({
+        'app/test/models.py': 'source', 'app/test/ui/views.py': 'source', 'app/test/__init__.py': 'source',
+        'app/tests/test_models.py': 'test', 'app/tests/helpers.py': 'test',
+        'lib/tests/checks.py': 'test', 'lib/tests/conftest.py': 'test',
+        'web/test/app.js': 'test', 'scripts/test/run.py': 'test',
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+

@@ -174,6 +174,8 @@ export interface RepositoryLayout {
    * generator installed, a generated client). Not the project's code to maintain, whatever its path.
    */
   notLinted: ReadonlySet<string>;
+  /** Python packages called `test` or `tests` that are the product's and hold none: their name does not make their files tests. */
+  productPackages: ReadonlySet<string>;
 }
 
 const OUTPUT_FLAGS = new Set(['-o', '--out', '--output', '--outfile', '--out-file', '--output-file', '--outdir', '--out-dir', '--output-dir']);
@@ -215,6 +217,25 @@ export function scriptOutputs(scripts: Readonly<Record<string, string>>, dir: st
   return outputs;
 }
 
+/** A file a Python test runner collects by its name: pytest's `test_*.py` and `*_test.py`, unittest's `test*.py`, and what configures them. */
+const COLLECTED_AS_TEST = /(^|\/)(test[^/]*|[^/]*_test|conftest)\.py$/i;
+
+/**
+ * The Python packages called `test` or `tests` that are the product's: a
+ * project about testing names a package after its subject (an application's
+ * "Test" object, with its models, views and URLs). Such a package holds no
+ * file a test runner would collect, which is what tells it from a directory
+ * of tests, where the runner finds them by their names.
+ */
+function productPackagesNamedForTests(paths: readonly string[]): Set<string> {
+  const packages = paths.flatMap((p) => /(^|\/)tests?\/__init__\.py$/i.exec(p) ? [posix.dirname(p)] : []);
+  return new Set(packages.filter((dir) => {
+    const inside = paths.filter((p) => p.startsWith(`${dir}/`));
+    const modules = inside.filter((p) => p.endsWith('.py') && !p.endsWith('/__init__.py'));
+    return modules.length > 0 && !inside.some((p) => COLLECTED_AS_TEST.test(p) || /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i.test(p));
+  }));
+}
+
 /** The layout of a repository from its file list and its package manifests' scripts. */
 export async function layoutOf(root: string, paths: readonly string[]): Promise<RepositoryLayout> {
   const packageRoots = packageRootsOf(paths);
@@ -236,7 +257,7 @@ export async function layoutOf(root: string, paths: readonly string[]): Promise<
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
     }
   }
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths) };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths), productPackages: productPackagesNamedForTests(paths) };
 }
 
 /** The entries of a JSON value at a dotted path that are strings (`files.includes` of a Biome configuration). */
@@ -287,7 +308,15 @@ async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<
   return skipped;
 }
 
-const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set() };
+const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set(), productPackages: new Set() };
+
+/** A path with the name of a product package called for tests left out of it, so that the name does not say what its files are. */
+function withoutProductPackageName(path: string, productPackages: ReadonlySet<string>): string {
+  for (const dir of productPackages) {
+    if (path.startsWith(`${dir}/`)) return `${dir.slice(0, dir.lastIndexOf('/') + 1)}_${path.slice(dir.length)}`;
+  }
+  return path;
+}
 
 export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
   const { packageRoots } = layout;
@@ -297,7 +326,8 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
     return 'generated';
   }
   if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
-  if (TEST_PATTERNS.some((p) => p.test(path))) return 'test';
+  const named = withoutProductPackageName(path, layout.productPackages);
+  if (TEST_PATTERNS.some((p) => p.test(named))) return 'test';
   if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || isProgrammingLanguage(language))) return 'migration';
