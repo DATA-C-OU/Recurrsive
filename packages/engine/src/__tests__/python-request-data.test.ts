@@ -140,6 +140,17 @@ describe('request input in a command or in code, in Python', () => {
     expect(code('exec(compile(request.data, "<input>", "exec"))')).toBe(true);
     expect(code('compile(request.data, "<input>", "exec")')).toBe(false);
   });
+
+  it('ignores explicitly sandboxed exec without request data, while still flagging request-derived input', () => {
+    const clean = file([
+      'def compile_custom(compiled):',
+      '    sandbox_globals = build_sandbox_globals()',
+      '    exec(compiled, sandbox_globals)',
+    ]).dangerous.filter((d) => d.kind === 'eval');
+    expect(clean).toEqual([]);
+
+    expect(code('sandbox_globals = build_sandbox_globals()', 'exec(request.data, sandbox_globals)')).toBe(true);
+  });
 });
 
 describe('an address the request chose, in Python', () => {

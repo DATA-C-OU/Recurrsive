@@ -1228,7 +1228,11 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       // `{{ __html: … }}`: text written in the file (a constant script, a literal) carries no data into the page
       const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
       const dynamic = !markup || !isWrittenText(markup);
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, ...inputIn(dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
+      const values = inputIn(dynamic ? html : undefined);
+      // `<style dangerouslySetInnerHTML>` is CSS theme/token injection (e.g. shadcn/ui chart.tsx), not HTML XSS unless request data reaches it
+      if (tag !== 'style' || values.carries) {
+        out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, ...values, snippet: snippet(node), loc: loc(node) });
+      }
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;

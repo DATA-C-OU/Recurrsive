@@ -46,6 +46,22 @@ describe('HTML put into a page', () => {
       '}',
     ].join('\n'))).toEqual(['inner_html dynamic']);
   });
+
+  it('ignores <style dangerouslySetInnerHTML> unless request data reaches it', () => {
+    const css = extractTypeScript('src/chart.tsx', [
+      'export function ChartStyle({ css }: { css: string }) {',
+      '  return <style dangerouslySetInnerHTML={{ __html: css }} />;',
+      '}',
+    ].join('\n')).dangerous.filter((d) => d.kind === 'dangerously_set_inner_html');
+    expect(css).toEqual([]);
+
+    const div = extractTypeScript('src/card.tsx', [
+      'export function Card({ markup }: { markup: string }) {',
+      '  return <div dangerouslySetInnerHTML={{ __html: markup }} />;',
+      '}',
+    ].join('\n')).dangerous.filter((d) => d.kind === 'dangerously_set_inner_html');
+    expect(div).toHaveLength(1);
+  });
 });
 
 describe('a model call that traces itself', () => {

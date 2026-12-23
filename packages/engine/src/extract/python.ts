@@ -765,8 +765,14 @@ class PythonFile {
         kind, dynamic, inputDerived: carries.some((v) => !v.parameter), ...(carries.length > 0 ? { carries, runsIn: this.runsIn } : {}), snippet: built.text.slice(0, SNIPPET), loc: this.loc(built),
       });
     };
-    const [first] = args;
-    if (first && evaluates(node, this.reading)) record('eval', isDynamic(first), this.carried.freeInText(first));
+    const [first, second] = args;
+    if (first && evaluates(node, this.reading)) {
+      const values = this.carried.freeInText(first);
+      const globalsArg = second ?? kw.get('globals');
+      const sandboxed = text === 'exec' && !values.some((v) => !v.parameter)
+        && ((globalsArg !== undefined && /sandbox|__builtins__/i.test(globalsArg.text)) || /sandbox/i.test(first.text));
+      if (!sandboxed) record('eval', isDynamic(first), values);
+    }
     const command = commandRun(node, this.reading);
     if (command && (command.kind === 'child_process_exec' || command.values.length > 0)) record(command.kind, !command.own && isDynamic(command.text), command.values);
     const query = queryRun(node, this.reading);
