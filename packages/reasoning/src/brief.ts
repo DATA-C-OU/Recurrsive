@@ -15,7 +15,8 @@ import { z } from 'zod';
 import type { Finding, Opportunity, ProjectBrief } from '@recurrsive/core';
 import { nowISO, plural } from '@recurrsive/core';
 import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
-import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
+import type { LLMAdapter } from './llm/adapter.js';
+import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 import { ungroundedFigures } from './explain.js';
 
 /** What the brief is written from: one analysis. */
@@ -68,12 +69,12 @@ export interface BriefResult {
 
 const AnswerSchema = z.object({
   summary: z.string().min(40).max(1500),
-  start_with: z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })).min(1).max(5),
-  likely_noise: z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })).max(5),
+  start_with: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })).min(1), 5),
+  likely_noise: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })), 5),
   health: z.string().min(20).max(1200),
 });
 
-const ANSWER_JSON_SCHEMA = {
+export const ANSWER_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['summary', 'start_with', 'likely_noise', 'health'],
@@ -118,9 +119,6 @@ const SYSTEM_PROMPT = [
 
 /** Changes when the prompt or the answer's shape changes, so briefs written for the old one are not reused. */
 const PROMPT_VERSION = 'brief-3';
-
-/** Thinking counts toward the cap, so it leaves room for it; the answer itself is short. */
-const DEFAULT_MAX_TOKENS = 16_000;
 
 /** The short id an opportunity is named by in the brief's input (unique within it). */
 function shortIds(open: readonly Opportunity[]): Map<string, string> {
@@ -217,43 +215,30 @@ export async function briefProject(source: BriefSource, adapter: LLMAdapter, opt
   if (options.previous?.input_hash === hash) return { brief: options.previous, reused: true, usage };
 
   const check = (content: string): z.infer<typeof AnswerSchema> => {
-    const json = /\{[\s\S]*\}/.exec(content)?.[0];
-    if (!json) throw new Error('response contained no JSON object');
-    const parsed = AnswerSchema.safeParse(JSON.parse(json));
-    if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
-    for (const list of [parsed.data.start_with, parsed.data.likely_noise]) {
+    const d = readAnswer(content, AnswerSchema);
+    for (const list of [d.start_with, d.likely_noise]) {
       const named = list.map((i) => i.opportunity.replace(/^\[|\]$/g, ''));
       const unknown = named.filter((n) => !ids.has(n));
-      if (unknown.length > 0) throw new Error(`named opportunities that are not among the open ones given: ${unknown.join(', ')}`);
-      if (new Set(named).size !== named.length) throw new Error('named the same opportunity twice in one list');
+      if (unknown.length > 0) throw new RejectedAnswer(`it named opportunities that are not among the open ones given: ${unknown.join(', ')}`);
+      if (new Set(named).size !== named.length) throw new RejectedAnswer('it named the same opportunity twice in one list');
     }
-    const d = parsed.data;
     const invented = ungroundedFigures([d.summary, d.health, ...d.start_with.map((i) => i.why), ...d.likely_noise.map((i) => i.why)].join('\n'), text);
-    if (invented.length > 0) throw new Error(`response introduced figures not present in the input: ${invented.join(', ')}`);
+    if (invented.length > 0) throw new RejectedAnswer(`it introduced figures not present in the input: ${invented.join(', ')}`);
     return d;
   };
 
-  const messages: LLMMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: text }];
-  const ask = async () => {
-    const res = await adapter.chat(messages, {
-      max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: ANSWER_JSON_SCHEMA, effort: 'medium', timeout_ms: options.timeoutMs ?? 180_000,
-    });
-    usage.prompt_tokens += res.usage.prompt_tokens;
-    usage.completion_tokens += res.usage.completion_tokens;
-    return res;
-  };
   try {
-    let res = await ask();
-    let answer: z.infer<typeof AnswerSchema>;
-    try {
-      answer = check(res.content);
-    } catch (err) {
-      // One more try, told exactly why; a second rejection is final
-      const reason = err instanceof Error ? err.message : String(err);
-      messages.push({ role: 'assistant', content: res.content }, { role: 'user', content: `That answer was rejected: ${reason}. Answer again, keeping to the limits, naming opportunities only by the ids given, and using only figures that appear in the input: one you worked out from them (a sum, a difference, a share) does not.` });
-      res = await ask();
-      answer = check(res.content);
-    }
+    const { answer, model } = await ask(adapter, {
+      system: SYSTEM_PROMPT, user: text, schema: ANSWER_JSON_SCHEMA, timeoutMs: options.timeoutMs ?? 180_000,
+      judge: check,
+      again: 'keeping to the limits, naming opportunities only by the ids given, and using only figures that appear in the input: one you worked out from them (a sum, a difference, a share) does not.',
+    }, {
+      maxTokens: options.maxTokens,
+      onAnswer: (res) => {
+        usage.prompt_tokens += res.usage.prompt_tokens;
+        usage.completion_tokens += res.usage.completion_tokens;
+      },
+    });
     const full = (short: string) => ids.get(short.replace(/^\[|\]$/g, ''))!;
     // Prose is for people: an id the model still wrote in it becomes the opportunity's title
     const titles = new Map(open.map((o) => [o.id, o.title]));
@@ -267,7 +252,7 @@ export async function briefProject(source: BriefSource, adapter: LLMAdapter, opt
         start_with: answer.start_with.map((i) => ({ opportunity_id: full(i.opportunity), why: readable(i.why) })),
         likely_noise: answer.likely_noise.map((i) => ({ opportunity_id: full(i.opportunity), why: readable(i.why) })),
         health: readable(answer.health),
-        model: res.model || options.model || 'unknown',
+        model: model || options.model || 'unknown',
         generated_at: nowISO(),
         input_hash: hash,
       },

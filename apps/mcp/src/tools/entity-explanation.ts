@@ -30,12 +30,12 @@ export function entityContext(entity: Entity, connections: readonly ConnectionGr
   ].join('\n');
 }
 
-/** With no model configured: the entity and its graph context, saying no model wrote it. */
-export function structuredExplanation(entity: Entity, connections: readonly ConnectionGroup[]): string {
+/** What is known without the model: the entity and its graph context, saying why no model wrote it. */
+export function structuredExplanation(entity: Entity, connections: readonly ConnectionGroup[], why = 'RECURRSIVE_LLM_API_KEY is not set'): string {
   return [
     `# Entity Explanation: ${entity.name}`,
     '',
-    '> **Note:** LLM explanation unavailable — RECURRSIVE_LLM_API_KEY is not set. Providing structured context instead.',
+    `> **Note:** LLM explanation unavailable — ${why}. Providing structured context instead.`,
     '',
     formatEntityDetail(entity),
     '',

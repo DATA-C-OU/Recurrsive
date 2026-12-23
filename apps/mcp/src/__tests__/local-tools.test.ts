@@ -232,6 +232,47 @@ describe('local tools on a real analysis', () => {
     }
   });
 
+  it('explain_entity gives the model the entity\'s own connections, and says what is known when no answer holds', async () => {
+    let answer = '';
+    const asked: string[] = [];
+    const llm = createHttpServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += String(chunk)));
+      req.on('end', () => {
+        asked.push(body);
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          id: 'c1', object: 'chat.completion', created: 0, model: 'local-model',
+          choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: answer } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }));
+      });
+    });
+    await new Promise<void>((r) => llm.listen(0, '127.0.0.1', r));
+    const set = { RECURRSIVE_LLM_API_KEY: 'k', RECURRSIVE_LLM_PROVIDER: 'openai', RECURRSIVE_LLM_MODEL: 'local-model', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(llm.address() as AddressInfo).port}/v1` };
+    const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, set);
+    try {
+      answer = JSON.stringify({ summary: 'It opens the database and is used by the server.', responsibilities: ['Opens the database'], risks: [] });
+      const explained = await callTool('explain_entity', { entity: 'src/db.ts' });
+      expect(explained.text).toContain('It opens the database and is used by the server.');
+      expect(explained.text).toContain('_Written by local-model from the knowledge-graph context above');
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain('Imported by (1): src/server.ts (file)');
+
+      answer = 'I would rather not.';
+      const without = await callTool('explain_entity', { entity: 'src/db.ts' });
+      expect(asked).toHaveLength(3);
+      expect(without.isError).toBe(false);
+      expect(without.text).toContain('LLM explanation unavailable — the model gave none that holds (it contained no JSON object). Providing structured context instead.');
+      expect(without.text).toContain('- Imported by (1): src/server.ts (file)');
+    } finally {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await new Promise((r) => llm.close(r));
+    }
+  });
+
   it('get_entity reads one kind a page at a time, and says how to read the rest', async () => {
     const repo = ((await state.getGraph().query(`SELECT id FROM entities WHERE type = 'repository'`))[0] as { id: string }).id;
     const total = Number(/### Contains \((\d+)/.exec((await callTool('get_entity', { entity: repo })).text)![1]);
