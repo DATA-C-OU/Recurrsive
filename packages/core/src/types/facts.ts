@@ -542,12 +542,17 @@ export type DocKind =
   | 'adr'
   | 'codeowners'
   | 'env_example'
+  | 'env_reference'
   | 'architecture';
 
 export interface DocFact {
   kind: DocKind;
   path: string;
-  /** For `env_example`: the variable names it documents. */
+  /**
+   * For `env_example`: the variable names it documents. For `env_reference`
+   * (a document, or a deployment's configuration, that names environment
+   * variables the code reads): those names.
+   */
   keys?: string[];
 }
 

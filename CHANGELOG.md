@@ -503,6 +503,16 @@ they remain in the git history.
 
 ### Fixed
 
+- An environment variable is reported once, and not when the project wrote it
+  down. "Environment variables missing from the env example" listed every
+  place a variable was read against one example file, whichever package the
+  file described: 1,129 places and 113 hours on a project whose one example
+  is for its container. It is now one entry per variable, at the first place
+  it is read; a variable named in a document or in a deployment's
+  configuration is written down, as one in an env example is; and an example
+  speaks for the package it is in and those under it, each package reported
+  for itself. The rule is titled "Environment variables written down
+  nowhere". On that project: 617 variables in four entries.
 - A server told to stop exits. Its log is written without holding a request
   for each line, and the logger writes what is left when the process exits,
   retrying a write it cannot make for ever: a server whose log was piped to

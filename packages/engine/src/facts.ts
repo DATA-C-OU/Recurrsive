@@ -22,7 +22,7 @@ import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
-import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -307,7 +307,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     objectReconstructions: all.objectReconstructions,
     packages,
     lockedPackages,
-    docs: extractDocs(entries),
+    docs: [...extractDocs(entries), ...extractEnvReferences(entries, new Set(all.envVars.filter((e) => !e.sets).map((e) => e.name)))],
     ci: extractCi(entries, rootPkg?.scripts ?? {}),
     containers: extractContainers(entries),
     migrations: extractMigrations(entries),
