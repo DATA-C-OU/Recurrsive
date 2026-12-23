@@ -21,6 +21,9 @@
  * - **Landed**: branches whose work is in main however it got there (a merge,
  *   the same patches, or the same file contents after a squash), still on the
  *   remote. `--landed` prints their names alone, one per line.
+ * - **Apart**: branches that share no history with main (a project kept to try
+ *   the product on, say): there is nothing of theirs to merge. In a shallow
+ *   clone git cannot tell, and this says so.
  *
  * It fetches first (`git fetch --prune`) unless told `--no-fetch`: a board read
  * from stale refs is the drift it exists to prevent. `--json` prints the same
@@ -132,14 +135,23 @@ function conflicts(tip) {
 }
 
 const names = new Set(refs.map((b) => b.name));
+const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
 const landed = [];
+const apart = [];
 const inFlight = [];
 for (const b of refs) {
   if (merged.has(b.ref)) {
     landed.push({ branch: b.name, how: 'merged' });
     continue;
   }
-  const base = git('merge-base', mainRef, b.commit).trim();
+  // Exit status 1, and nothing said: the two have no commit in common
+  const shared = gitStatus('merge-base', mainRef, b.commit);
+  if (shared.status === 1) {
+    apart.push({ branch: b.name, date: b.date, why: shallow ? 'this clone is shallow and holds no commit it shares with main (git fetch --unshallow)' : 'it shares no history with main' });
+    continue;
+  }
+  if (shared.status !== 0) throw new Error(`git merge-base ${mainRef} ${b.name}: ${shared.stderr}`);
+  const base = shared.stdout.trim();
   const files = changes(base, b.commit);
   const paths = files.map((f) => f.path);
   const tipBlobs = blobsAt(b.commit, paths);
@@ -179,6 +191,7 @@ for (const b of refs) {
 }
 inFlight.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.branch.localeCompare(b.branch));
 landed.sort((a, b) => a.branch.localeCompare(b.branch));
+apart.sort((a, b) => a.branch.localeCompare(b.branch));
 
 /** Branches whose work is all on another in-flight branch: a copy, or the base of a stack that must land first. */
 const sameWork = [];
@@ -259,6 +272,7 @@ const board = {
   staleClaims,
   outsideMerge,
   landed,
+  apart,
   attention,
 };
 
@@ -296,6 +310,10 @@ if (args.includes('--json')) {
   if (outsideMerge.length) {
     out.push('', `Reached main without a merge commit (last ${days} days)`);
     for (const c of outsideMerge) out.push(`  ${short(c.commit)} ${c.date.slice(0, 10)} ${c.how}: ${c.subject}`);
+  }
+  if (apart.length) {
+    out.push('', 'Apart from main');
+    for (const b of apart) out.push(`  ${b.branch}  ${b.date.slice(0, 10)}: ${b.why}`);
   }
   out.push('', `Landed, still on the remote: ${landed.length} (names: node scripts/board.mjs --landed)`);
   out.push('', attention.length ? `Needs someone: ${attention.length}` : 'Nothing needs anyone.');

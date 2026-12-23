@@ -2,7 +2,8 @@
  * scripts/board.mjs on a repository of its own: a bare remote, the clones
  * that push to it, and every case the board tells apart (work merged, landed
  * as the same patches, landed by a squash, in flight, a stack, two branches on
- * the same files, a claim on main gone stale, a commit outside a merge).
+ * the same files, a claim on main gone stale, a commit outside a merge, a
+ * branch that shares no history with main).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -53,6 +54,7 @@ interface Board {
   staleClaims: Array<{ line: number; name: string; why: string }>;
   outsideMerge: Array<{ subject: string; how: string }>;
   landed: Array<{ branch: string; how: string }>;
+  apart: Array<{ branch: string; date: string; why: string }>;
   attention: string[];
 }
 let other = '';
@@ -124,6 +126,12 @@ describe('node scripts/board.mjs', { timeout: 60_000 }, () => {
     branch('fix/on-top', 'feat/in-flight');
     commit(work, 'on top', { 'd.ts': 'd\n' }, '2026-12-19T13:00:00Z');
     push('fix/on-top');
+
+    // A project of its own, kept on the remote to try the product on
+    git(work, ['checkout', '-q', '--orphan', 'verify/other-project']);
+    git(work, ['rm', '-rq', '--cached', '.']);
+    commit(work, 'another project', { 'own.ts': 'own\n' }, '2026-12-17T12:00:00Z');
+    push('verify/other-project');
 
     result = JSON.parse(board(other, '--json')) as Board;
   }, 60_000);
@@ -198,8 +206,22 @@ describe('node scripts/board.mjs', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('sets apart a branch that shares no history with main: nothing to merge, and nobody needed', () => {
+    expect(result.apart).toEqual([{ branch: 'verify/other-project', date: expect.stringMatching(/^2026-12-17/), why: 'it shares no history with main' }]);
+    expect(result.attention.join('\n')).not.toContain('verify/other-project');
+  });
+
+  it('in a shallow clone, says that it cannot tell, and how to', () => {
+    const shallow = join(dir, 'shallow');
+    git(dir, ['clone', '-q', '--depth', '1', '--no-single-branch', `file://${join(dir, 'remote.git')}`, shallow]);
+    const read = JSON.parse(board(shallow, '--json')) as Board;
+    expect(read.apart.map((b) => b.branch)).toContain('feat/in-flight');
+    expect(new Set(read.apart.map((b) => b.why))).toEqual(new Set(['this clone is shallow and holds no commit it shares with main (git fetch --unshallow)']));
+  });
+
   it('prints the same board for a person, and the landed branches alone', () => {
     const text = board(other, '--no-fetch');
+    expect(text).toContain('Apart from main\n  verify/other-project  2026-12-17: it shares no history with main');
     expect(text).toContain('In flight (6)');
     expect(text).toMatch(/claude\/elsewhere {2}2026-12-19 active, 1 ahead, 5 behind, 2 files, conflicts with main in a\.ts/);
     expect(text).toContain('feat/in-flight: its commits are all on fix/on-top');
