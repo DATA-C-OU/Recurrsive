@@ -13,11 +13,14 @@
  */
 
 import ts from 'typescript';
-import { ANY_ITEM, appendAll, isItem, leftAfterReading } from '@recurrsive/core';
+import { ANY_ITEM, appendAll } from '@recurrsive/core';
 import type { CarriedValue } from '@recurrsive/core';
+import { MOST_CALLS, NONE, asText, heldTo, inside, made, moved, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
+import type { Limit } from './carried-values.js';
 import { calleeRef } from './ts-calls.js';
-import { whereHolds } from './ts-holds.js';
-import type { Stretch } from './ts-holds.js';
+import { whereHolds } from './holds.js';
+import type { Stretch } from './holds.js';
+import { TS_CONDITIONS } from './ts-holds.js';
 import { propName } from './ts-options.js';
 import { EITHER_OPERATORS, bindingNames, chainText, constantOf, declarationOf, isCallback, placeholderSpans, stringValue, unwrap } from './ts-syntax.js';
 import { givesOnlyAnAnswer, returnsOf } from './ts-text.js';
@@ -30,12 +33,6 @@ const EVENT_READER = /^(getQuery|getValidatedQuery|readBody|readValidatedBody|re
 
 /** The request's own address: the server's, whatever the request asked for. What its query says is the request's to choose. */
 const OWN_ADDRESS = /\b(req|request)\.(url|originalUrl)\b(?!.*\b(searchParams|query)\b)/;
-/** The part of an address whose values the request chooses freely. */
-const QUERY_PART = new Set(['searchParams', 'query']);
-
-/** What is written before a value that still decides a URL's host: nothing, a scheme, the start of the host itself. */
-const BEFORE_HOST = /^\s*(https?:?)?(\/\/[^/?#]*)?$/i;
-
 /** Functions that give the text they are handed, written another way. */
 const REWRITES = new Set([
   'String', 'encodeURIComponent', 'encodeURI', 'decodeURIComponent', 'decodeURI', 'unescape', 'structuredClone',
@@ -72,18 +69,6 @@ const WHOLE_HOST = /^https?:\/\/[^/?#]+\//i;
 /** A pattern for an address of a host it names: `/^https:\/\/([a-z]+\.)?example\.com\//`. */
 const HOST_PATTERN = /^\/\^https?\??:\\\/\\\/[^]*?\\\.[a-z]{2,}(\\\/|\((\?:)?\\\/|\$)/i;
 
-/** What a check says of a value: it is one of a list, a pattern of plain characters matched all of it, or it is an address of a host the check names. */
-type Limit = 'listed' | 'shaped' | 'placed';
-
-/** More values than this in one expression: those past it are left out, the request's own kept first. */
-const MOST_VALUES = 16;
-/** A value deeper than this in an object is not followed: past it, nothing hands the object on by name. */
-const MOST_NAMES = 4;
-/** More calls than this between a value and where it is used, and it is not followed further. */
-const MOST_CALLS = 4;
-
-const NONE: readonly CarriedValue[] = [];
-
 /** What holds a value under a name: a variable, a parameter, or a name of either's pattern. */
 type Variable = ts.VariableDeclaration | ts.ParameterDeclaration | ts.BindingElement;
 
@@ -98,89 +83,6 @@ function ownerOf(variable: Variable): ts.VariableDeclaration | ts.ParameterDecla
   let owner: ts.Node = variable;
   while (ts.isBindingElement(owner)) owner = owner.parent.parent;
   return owner as ts.VariableDeclaration | ts.ParameterDeclaration;
-}
-
-/** What a value is, whichever way it came: two entries of one value differ only in the calls between. */
-const keyOf = (v: CarriedValue): string => JSON.stringify([v.parameter ?? 0, v.under ?? 0, v.through ?? 0, v.shaped ?? false, v.leads ?? false, v.itself ?? false, v.except ?? 0]);
-
-/** Several expressions' values together, each once. */
-function together(lists: ReadonlyArray<readonly CarriedValue[]>): readonly CarriedValue[] {
-  const some = lists.filter((l) => l.length > 0);
-  return some.length < 2 && (some[0]?.length ?? 0) < 2 ? some[0] ?? NONE : distinctValues(some.flat());
-}
-
-/** Values, each once, and no more than an expression is read to carry. */
-export function distinctValues(values: readonly CarriedValue[]): CarriedValue[] {
-  const seen = new Set<string>();
-  const out: CarriedValue[] = [];
-  for (const v of values) {
-    const key = keyOf(v);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(v);
-  }
-  return out.length <= MOST_VALUES ? out : [...out.filter((v) => !v.parameter), ...out.filter((v) => v.parameter)].slice(0, MOST_VALUES);
-}
-
-/** A value something was made of: no longer the value itself. */
-function made(v: CarriedValue, leads = v.leads === true): CarriedValue {
-  const { itself: _itself, except: _except, leads: _leads, ...rest } = v;
-  return leads ? { ...rest, leads: true } : rest;
-}
-
-/** A path inside another (`options` and `url`: `options.url`); false for one too deep to follow. */
-function deeper(path: string | undefined, name: string | undefined): string | undefined | false {
-  if (path === undefined || name === undefined) return path ?? name;
-  const all = `${path}.${name}`;
-  return all.split('.').length <= MOST_NAMES && all;
-}
-
-/** A value put into an object under a name, or into a list. */
-function put(v: CarriedValue, name: string): CarriedValue[] {
-  const under = deeper(name, v.under);
-  return under === false || under === undefined ? [] : [{ ...v, under }];
-}
-
-/** The same values, of a list whose items may have moved: at no known position. */
-function moved(values: readonly CarriedValue[]): CarriedValue[] {
-  return values.map((v) => {
-    const [first, ...rest] = v.under?.split('.') ?? [];
-    return first !== undefined && first !== ANY_ITEM && isItem(first) ? { ...v, under: [ANY_ITEM, ...rest].join('.') } : v;
-  });
-}
-
-/** What is read at a name of what carries `values`: a property, or an item of a list; `name` is undefined when it cannot be read here. */
-function propertyOf(values: readonly CarriedValue[], name: string | undefined): readonly CarriedValue[] {
-  return values.flatMap((v): CarriedValue[] => {
-    if (v.under !== undefined) {
-      const left = leftAfterReading(v.under, name ?? ANY_ITEM);
-      if (left === undefined) return [];
-      const { under: _under, ...rest } = v;
-      return [left === '' ? rest : { ...rest, under: left }];
-    }
-    if (name !== undefined && v.except?.includes(name)) return [];
-    const { except: _except, ...value } = v;
-    const last = v.through?.[v.through.length - 1];
-    if (v.itself && name !== undefined && last) {
-      const gives = deeper(last.gives, name);
-      return gives === false || gives === undefined ? [] : [{ ...value, through: [...v.through!.slice(0, -1), { ...last, gives }] }];
-    }
-    if (v.itself && name !== undefined && v.parameter) {
-      const property = deeper(v.parameter.property, name);
-      return property === false || property === undefined ? [] : [{ ...value, parameter: { ...v.parameter, property } }];
-    }
-    return [made(v, v.leads === true || (!v.parameter && name !== undefined && QUERY_PART.has(name)))];
-  });
-}
-
-/** What of these is in a text made of the expression: what it is, or the items of a list, which are written one after the other. */
-function asText(values: readonly CarriedValue[]): CarriedValue[] {
-  return values.flatMap((v): CarriedValue[] => {
-    if (v.under === undefined) return [v];
-    if (!isItem(v.under)) return [];
-    const { under: _under, ...rest } = v;
-    return [rest];
-  });
 }
 
 /** Whether what a chain starts from is a request the code makes, or the answer to one: `const request = await fetch(url)`, `new Request(url)`. */
@@ -347,9 +249,7 @@ export class Carried {
     if (!checks || values.length === 0) return values;
     const at = use.getStart(this.sf);
     const limits = new Set(checks.filter((c) => c.property === property && at >= c.from && at < c.to).map((c) => c.limit));
-    if (limits.size === 0) return values;
-    if (limits.has('listed')) return NONE;
-    return values.map(({ leads, ...v }) => ({ ...v, ...(limits.has('shaped') ? { shaped: true as const } : {}), ...(leads && !limits.has('placed') ? { leads } : {}) }));
+    return heldTo(values, limits);
   }
 
   /** What a variable holds: what was last given to it, what a parameter is handed, or, for one the walk has not come to yet, what it is declared with. */
@@ -423,23 +323,15 @@ export class Carried {
     return EITHER_OPERATORS.has(operator) ? together([this.of(x.left), this.of(x.right)]) : NONE;
   }
 
-  /** What is written into a text, piece by piece: only what nothing stands before leads it. */
+  /** What is written into a text, piece by piece. */
   private ofText(pieces: ReadonlyArray<string | ts.Expression>): readonly CarriedValue[] {
-    let before = '';
-    let first = true;
-    const lists: Array<readonly CarriedValue[]> = [];
-    for (const piece of pieces) {
-      if (typeof piece === 'string') { before += piece; continue; }
-      const written = stringValue(piece);
-      if (written !== undefined) { before += written; continue; }
+    return writtenInOrder(pieces.map((piece) => {
+      const written = typeof piece === 'string' ? piece : stringValue(piece);
+      if (written !== undefined) return written;
+      const value = piece as ts.Expression;
       // `${url.protocol}//${host}`: a scheme, whatever it is
-      if (first && ts.isPropertyAccessExpression(piece) && piece.name.text === 'protocol') { before += 'https:'; continue; }
-      const leads = first ? BEFORE_HOST.test(before) : /:\/\/$/.test(before);
-      lists.push(asText(this.of(piece)).map((v) => made(v, leads && v.leads === true)));
-      first = false;
-      before = '';
-    }
-    return together(lists);
+      return { values: this.of(value), scheme: ts.isPropertyAccessExpression(value) && value.name.text === 'protocol' };
+    }));
   }
 
   /** A list written out: each item at its position, until a list spread into it makes the positions after it unknown. */
@@ -638,7 +530,7 @@ export class Carried {
     const variable = ts.isIdentifier(name) ? variableOf(name) : undefined;
     if (!variable) return;
     const checks = this.limited.get(variable) ?? [];
-    for (const stretch of whereHolds(node)) checks.push({ ...stretch, property, limit });
+    for (const stretch of whereHolds<ts.Node>(node, TS_CONDITIONS)) checks.push({ ...stretch, property, limit });
     this.limited.set(variable, checks);
   }
 
@@ -668,21 +560,6 @@ export class Carried {
     if (ts.isCallExpression(condition) || ts.isBinaryExpression(condition)) this.checked(condition);
     ts.forEachChild(condition, (child) => this.checkedIn(child));
   }
-}
-
-/** A value somewhere in something made of an object, in no place that can be named. */
-function inside(v: CarriedValue): CarriedValue {
-  const { under: _under, ...rest } = made(v);
-  return rest;
-}
-
-/** What is left of an object when these properties are taken out of it, or written over. */
-function without(values: readonly CarriedValue[], names: readonly string[]): readonly CarriedValue[] {
-  if (names.length === 0) return values;
-  return values.flatMap((v): CarriedValue[] => {
-    if (v.under === undefined) return [{ ...v, except: [...(v.except ?? []), ...names] }];
-    return names.some((n) => v.under === n || v.under!.startsWith(`${n}.`)) ? [] : [v];
-  });
 }
 
 /** Whether a default says a parameter is a number or a flag (`limit = 20`, `desc = false`). */
